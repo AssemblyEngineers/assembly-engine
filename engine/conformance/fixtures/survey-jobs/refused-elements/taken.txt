@@ -1,0 +1,4 @@
+summary taken
+taken keep
+taken free
+file notes/taken.txt taken.txt

@@ -1,0 +1,5 @@
+list
+job test.chain lay
+no surveys
+start
+error -32602 Unknown survey {"survey":"copy"}

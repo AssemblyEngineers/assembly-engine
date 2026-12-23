@@ -1,0 +1,32 @@
+start
+started 1
+result
+outcome stopped
+summary no room
+stop no room {"max":[3,64,0],"min":[3,64,0]}
+use null.txt
+start
+started 1
+result
+outcome failed
+summary survey returned no outcome
+use fail.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalStateException: the survey failed
+use inside.txt
+start
+started 1
+result
+outcome done
+summary outside minecraft:air
+file 0-cell.txt
+change dataFile data/notes/cell.txt
+use outside.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalStateException: Unknown cell at 100,64,0

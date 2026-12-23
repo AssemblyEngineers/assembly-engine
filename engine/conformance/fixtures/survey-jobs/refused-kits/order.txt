@@ -1,0 +1,3 @@
+new test.chain sign old
+file kits/b.aekit bad.aekit
+file kits/a.aekit bad.aekit

@@ -1,0 +1,369 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import com.networknt.schema.SchemaLocation;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SchemaRegistryConfig;
+import com.networknt.schema.dialect.Dialects;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.lsp.StandaloneCapture;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/// Runs each case of the survey fixtures against the server: what it lists, how it answers a start,
+/// what a survey offers, and the site a client leaves once it accepts.
+class SurveyJobsConformanceTest {
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final Path ROOT =
+      Path.of(System.getProperty("assembly.fixtureRoot"), "survey-jobs");
+
+  // Two boxes of one cell each, the first on the one block of the stored world that is not air.
+  private static final String PARAMS =
+      """
+      {"component":"test.chain","survey":"copy","path":"design.ae","settings":{"edge":"open"},
+       "boxes":[{"min":[3,64,0],"max":[3,64,0]},{"min":[0,64,0],"max":[0,64,0]}]}
+      """;
+
+  @TempDir Path temp;
+
+  @TestFactory
+  Stream<DynamicTest> cases() throws IOException {
+    try (var listed = Files.list(ROOT)) {
+      return listed.filter(Files::isDirectory).sorted().toList().stream()
+          .map(
+              directory -> dynamicTest(directory.getFileName().toString(), () -> check(directory)));
+    }
+  }
+
+  /// One case as it runs: the site, the server on it and what each step printed.
+  private static final class Run implements AutoCloseable {
+    private final StaleCase c;
+    private final Path site;
+    private final PendingSolveSession session;
+    private final List<String> actual = new ArrayList<>();
+    private final List<String> jobs = new ArrayList<>();
+    // What a job offered, which the same request has to offer again.
+    private final Map<String, JsonNode> offered = new LinkedHashMap<>();
+    private JsonNode result;
+    // The files outside `.ae` as the case's own steps leave them, which nothing else changes.
+    private Map<String, String> design;
+
+    private Run(StaleCase c, Path site, PendingSolveSession session) throws IOException {
+      this.c = c;
+      this.site = site;
+      this.session = session;
+      this.design = authored(site);
+    }
+
+    @Override
+    public void close() {
+      session.close();
+    }
+
+    /// Performs one line of `run.txt`, if it is a step and not what an earlier step printed.
+    private void step(String line) throws Exception {
+      String[] words = line.split(" ", 2);
+      String rest = words.length > 1 ? words[1] : "";
+      switch (words[0]) {
+        case "list", "start", "result", "accept", "plan" -> {}
+        case "use", "write", "delete", "open", "cancel", "discard", "release" -> {}
+        default -> {
+          return;
+        }
+      }
+      actual.add(line);
+      switch (words[0]) {
+        case "list" -> list();
+        case "start" -> start(rest);
+        case "result" -> result(rest);
+        case "accept" -> accept();
+        case "plan" -> actual.addAll(plan(site));
+        case "use" -> use(c, site, rest);
+        case "write" -> write(rest.split(" ", -1));
+        case "delete" -> delete(rest);
+        case "open" -> open(rest.split(" ", -1));
+        case "cancel", "discard" -> end(words[0], rest);
+        default -> {
+          // A survey that holds or waits says so, and goes on once the file is there.
+          await(site.resolve(StaleCase.CONTROL).resolve("holding"));
+          Files.createFile(site.resolve(StaleCase.CONTROL).resolve("release"));
+        }
+      }
+    }
+
+    private void list() throws Exception {
+      JsonNode listed = valid("serve-jobs", session.request("ae/job/list"));
+      for (JsonNode solver : listed.path("jobs")) {
+        actual.add(
+            "job " + solver.path("component").stringValue() + " " + solver.path("name").asString());
+      }
+      if (!listed.has("surveys")) actual.add("no surveys");
+      for (JsonNode survey : listed.path("surveys")) {
+        actual.add(
+            "survey "
+                + survey.path("component").stringValue()
+                + " "
+                + survey.path("name").stringValue());
+        for (JsonNode setting : survey.path("settings")) actual.add("setting " + setting);
+      }
+    }
+
+    /// Starts a survey with the parameters of every case, changed by the members of the line, where
+    /// a null member is left out.
+    private void start(String changes) throws Exception {
+      var params = (ObjectNode) JSON.readTree(PARAMS);
+      if (!changes.isEmpty()) {
+        for (var change : JSON.readTree(changes).properties()) {
+          if (change.getValue().isNull()) {
+            params.remove(change.getKey());
+          } else {
+            params.set(change.getKey(), change.getValue());
+          }
+        }
+      }
+      JsonNode reply = session.reply("ae/job/start", params);
+      if (reply.has("error")) {
+        JsonNode error = reply.path("error");
+        actual.add(
+            "error "
+                + error.path("code").asInt()
+                + " "
+                + error.path("message").stringValue()
+                + (error.has("data") ? " " + error.path("data") : ""));
+        return;
+      }
+      valid("serve-survey-params", params);
+      String directory = valid("serve-job", reply.path("result")).path("directory").stringValue();
+      String job = directory.substring(".ae/jobs/".length(), directory.length() - 1);
+      if (!jobs.contains(job)) jobs.add(job);
+      actual.add("started " + (jobs.indexOf(job) + 1));
+    }
+
+    private ObjectNode named(String number) {
+      int index = number.isEmpty() ? jobs.size() - 1 : Integer.parseInt(number) - 1;
+      return JSON.createObjectNode().put("job", jobs.get(index));
+    }
+
+    private void end(String method, String number) throws Exception {
+      // A cancel of a survey that has not begun to wait would find it before its first step.
+      if (method.equals("cancel")) await(site.resolve(StaleCase.CONTROL).resolve("holding"));
+      session.request("ae/job/" + method, named(number));
+    }
+
+    private void result(String number) throws Exception {
+      JsonNode reply = session.reply("ae/job/result", named(number));
+      assertEquals(design, authored(site), "a survey writes nothing outside .ae");
+      if (reply.has("error")) {
+        actual.add("error " + reply.path("error").path("message").stringValue());
+        return;
+      }
+      result = valid("serve-job", reply.path("result"));
+      actual.add("outcome " + result.path("outcome").stringValue());
+      String summary = result.path("report").path("summary").stringValue();
+      if (!summary.isEmpty()) actual.add("summary " + summary);
+      for (JsonNode stop : result.path("report").path("stops")) {
+        actual.add("stop " + stop.path("reason").stringValue() + " " + stop.path("box"));
+      }
+      String job = result.path("job").stringValue();
+      for (JsonNode file : result.path("files")) {
+        actual.add("file " + file.stringValue().substring((".ae/jobs/" + job + "/").length()));
+      }
+      describe();
+    }
+
+    private void describe() {
+      for (JsonNode change : result.path("edit").path("documentChanges")) {
+        String kind = change.path("kind").stringValue();
+        boolean data = kind.equals("dataFile");
+        String path = relative(change.path(data ? "newUri" : "uri").stringValue());
+        String made = !data && change.path("fingerprint").isNull() ? " create" : "";
+        actual.add("change " + kind + " " + path + made);
+      }
+      JsonNode refused = result.path("refused");
+      if (!refused.isMissingNode()) actual.add("refused " + refused.path("reason").stringValue());
+      if (!result.path("edit").isNull()) {
+        var held = offered.putIfAbsent(result.path("job").stringValue(), result.path("edit"));
+        if (held != null) assertEquals(held, result.path("edit"), "the same offer again");
+      }
+    }
+
+    private String relative(String uri) {
+      Path file = Path.of(URI.create(uri)).toAbsolutePath();
+      return site.relativize(file).toString().replace('\\', '/');
+    }
+
+    /// Accepts the last result. An accepted site has the files of the case's `after` directory,
+    /// goes back with one undo, and a refused offer leaves the site as it was.
+    private void accept() throws IOException {
+      var before = authored(site);
+      var refusal = SurveyAcceptance.refusal(result);
+      if (refusal.isPresent()) {
+        assertEquals(before, authored(site));
+        // The line does not begin with a step's word, so that reading the case runs nothing for it.
+        actual.add("client refused " + refusal.orElseThrow());
+        return;
+      }
+      var undo = SurveyAcceptance.commit(result);
+      Path after = c.directory().resolve("after");
+      try (var walk = Files.walk(after)) {
+        for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+          String path = after.relativize(file).toString();
+          assertEquals(
+              Files.readString(file, StandardCharsets.UTF_8),
+              Files.readString(site.resolve(path), StandardCharsets.UTF_8),
+              path);
+        }
+      }
+      var accepted = authored(site);
+      undo.run(site);
+      assertEquals(before, authored(site));
+      SurveyAcceptance.commit(result);
+      assertEquals(accepted, authored(site));
+      design = accepted;
+    }
+
+    /// Writes a file of the case into the site.
+    private void write(String[] words) throws IOException {
+      Path target = site.resolve(words[0]);
+      Files.createDirectories(target.getParent());
+      Files.copy(
+          c.directory().resolve(words[1]),
+          target,
+          java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      design = authored(site);
+    }
+
+    private void delete(String path) throws IOException {
+      Files.delete(site.resolve(path));
+      design = authored(site);
+    }
+
+    /// Opens a document with the text of a file of the case, and waits for the server to take it.
+    private void open(String[] words) throws Exception {
+      var open = JSON.createObjectNode();
+      open.putObject("textDocument")
+          .put("uri", site.resolve(words[0]).toUri().toString())
+          .put("languageId", "ae")
+          .put("version", 1)
+          .put("text", Files.readString(c.directory().resolve(words[1])));
+      session.notify("textDocument/didOpen", open);
+      session.status();
+    }
+  }
+
+  private void check(Path directory) throws Exception {
+    var c = StaleCase.read(directory);
+    Path site = site(c, temp.resolve(c.name()));
+    var inputs = StaleRun.inputs(site);
+    var stored =
+        List.of(
+            "--snapshot",
+            inputs.snapshot().orElseThrow().digits(),
+            "--registry",
+            inputs.registry().orElseThrow().digits());
+    var session = PendingSolveSession.start(site, stored, temp.resolve(c.name() + ".stderr"));
+    try (var run = new Run(c, site, session)) {
+      session.status();
+      for (String line : c.run()) run.step(line);
+      assertEquals(c.run(), run.actual);
+      session.shutdown();
+    }
+  }
+
+  /// A case's site with its other files and what its survey proposes.
+  private Path site(StaleCase c, Path root) throws Exception {
+    // The data files are there before the compile that checks what the case says is pending.
+    copy(c.directory().resolve("data"), root.resolve("data"));
+    Path site = SolveStaleConformanceTest.prepare(temp, c, root);
+    copy(c.directory().resolve("designs"), site);
+    copy(c.directory().resolve("proposed"), site.resolve(StaleCase.CONTROL).resolve("proposed"));
+    use(c, site, "survey.txt");
+    return site;
+  }
+
+  private static void use(StaleCase c, Path site, String file) throws IOException {
+    Path chosen = c.directory().resolve(file);
+    if (!Files.exists(chosen)) return;
+    Files.copy(
+        chosen,
+        site.resolve(StaleCase.CONTROL).resolve("survey"),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  }
+
+  private static void copy(Path from, Path to) throws IOException {
+    if (!Files.isDirectory(from)) return;
+    try (var walk = Files.walk(from)) {
+      for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+        Path target = to.resolve(from.relativize(file).toString());
+        Files.createDirectories(target.getParent());
+        Files.copy(file, target);
+      }
+    }
+  }
+
+  /// The files a person's design lives in, by path and content.
+  private static Map<String, String> authored(Path site) throws IOException {
+    var files = new TreeMap<String, String>(SolveStaleConformanceTest.entries(site));
+    files.keySet().removeIf(path -> path.startsWith(".ae"));
+    return files;
+  }
+
+  private static void await(Path file) throws InterruptedException {
+    for (int attempt = 0; attempt < 6000 && !Files.exists(file); attempt++) Thread.sleep(10);
+    assertTrue(Files.exists(file), () -> "nothing wrote " + file);
+  }
+
+  private static JsonNode valid(String contract, JsonNode value) throws IOException {
+    String name = contract + ".schema.json";
+    String address = "https://assembly.invalid/schemas/" + name;
+    String schema = Files.readString(Path.of("..", "..", "contracts", "schemas", name));
+    var config = SchemaRegistryConfig.builder().locale(Locale.ROOT).build();
+    var registry =
+        SchemaRegistry.withDialect(
+            Dialects.getDraft202012(),
+            b -> b.schemas(Map.of(address, schema)).schemaRegistryConfig(config));
+    var loaded = registry.getSchema(SchemaLocation.of(address));
+    loaded.initializeValidators();
+    assertTrue(loaded.validate(value).isEmpty(), value::toString);
+    return value;
+  }
+
+  /// The compile's pending and error findings.
+  private static List<String> plan(Path site) throws Exception {
+    var lines = new ArrayList<String>();
+    var inputs = StaleRun.inputs(site);
+    for (var diagnostic : StandaloneCapture.compile(site, inputs).result().findings()) {
+      if (diagnostic.standing() == Finding.Standing.WARNING) continue;
+      var finding = diagnostic.finding();
+      lines.add(
+          finding.code().text()
+              + " "
+              + finding.cause().text()
+              + (finding instanceof Finding.Named named ? " " + named.name() : "")
+              + " "
+              + diagnostic.standing().name().toLowerCase(Locale.ROOT));
+    }
+    lines.sort(CodePointOrder.INSTANCE);
+    return lines;
+  }
+}

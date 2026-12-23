@@ -1,0 +1,1 @@
+A survey that stops offers its stops and nothing else. One that returns nothing, throws, or reads a cell that the snapshot does not hold fails. A cell outside the boxes can be read. Verifies `R-SURVEY-4` and `R-SURVEY-13`.

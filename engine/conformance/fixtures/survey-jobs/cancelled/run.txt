@@ -1,0 +1,8 @@
+start
+started 1
+cancel
+result
+outcome cancelled
+discard
+result
+error Unknown job

@@ -1,0 +1,253 @@
+package @PACKAGE@;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.assemblyengine.authoring.api.DataFile;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.SurveyDeclaration;
+import org.assemblyengine.authoring.api.SurveyOutcome;
+import org.assemblyengine.authoring.api.SurveyProblem;
+import org.assemblyengine.authoring.api.SurveyProposal;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Surveys as the case's control file `.ae/chain-control/survey` says, one step a line, in order:
+///
+/// - `hold` waits until the file `release` is there.
+/// - `wait` waits until the job is cancelled, then goes on.
+/// - `null` returns no outcome, and `fail` throws.
+/// - `stopped REASON` returns a stop at the first box.
+/// - `summary TEXT` starts the summary, to which the steps below add.
+/// - `read N` adds the block at the lowest corner of box `N`.
+/// - `cell X,Y,Z` adds the block at a cell.
+/// - `taken NAME` and `has PATH` add what the problem says of a name or a path.
+/// - `settings` adds each setting of the survey `copy`, read as a field of a record.
+/// - `stop REASON` leaves a stop at the first box.
+/// - `file PATH FROM` proposes a data file with the bytes of `.ae/chain-control/proposed/FROM`, in
+///   which `@0` and `@1` stand for the blocks that `read` gives for those boxes.
+/// - `new COMPONENT KIND NAME [NAME=TEXT ...] [file=PATH]` proposes an element.
+///
+/// In a reason, a path or a value, `~` stands for a space, which would split a word.
+final class Surveying {
+  private static final Path CONTROL = Path.of(".ae/chain-control");
+  private static final int POLL_MILLIS = 10;
+  private static final int WAIT_ATTEMPTS = 6000;
+
+  private static final Member WIDTH = Member.optional(new Name("width"), Member.Type.INTEGER);
+  private static final Member GRADE = Member.optional(new Name("grade"), Member.Type.NUMBER);
+  private static final Member EDGE = Member.choice(new Name("edge"), "open", "closed");
+  private static final Member SURFACE =
+      Member.optional(new Name("surface"), Member.Type.RESOURCE_ID);
+  private static final Member STYLE =
+      Member.optional(Member.openName(new Name("style"), new Name("style")));
+  private static final MemberPresentation.Declaration WIDTH_SHOWN =
+      WIDTH.withPresentation(
+          MemberPresentation.builder().minimum(1).maximum(9).defaultValue(3).build());
+  private static final MemberPresentation.Declaration GRADE_SHOWN =
+      GRADE.withPresentation(
+          MemberPresentation.builder()
+              .minimum(new Rational(1, 4))
+              .maximum(new Rational(2, 1))
+              .defaultValue(new Rational(1, 2))
+              .build());
+
+  private final SurveyProblem problem;
+  private final Job job;
+  private final List<DataFile> files = new ArrayList<>();
+  private final List<DesignEdit.NewElement> elements = new ArrayList<>();
+  private final List<Stop> stops = new ArrayList<>();
+  private final StringBuilder summary = new StringBuilder();
+
+  private Surveying(SurveyProblem problem, Job job) {
+    this.problem = problem;
+    this.job = job;
+  }
+
+  /// The survey `copy` takes a setting of each type, and another survey takes none.
+  static SurveyDeclaration declaration(String name) {
+    if (!name.equals("copy")) {
+      return new SurveyDeclaration(new Name(name), List.of(), Surveying::survey);
+    }
+    return new SurveyDeclaration(
+        new Name(name),
+        List.of(WIDTH, GRADE, EDGE, SURFACE, STYLE),
+        List.of(WIDTH_SHOWN, GRADE_SHOWN),
+        Surveying::survey);
+  }
+
+  private static SurveyOutcome survey(SurveyProblem problem, Job job) {
+    var surveying = new Surveying(problem, job);
+    for (String line : lines()) {
+      String[] words = line.split(" ", -1);
+      switch (words[0]) {
+        case "null" -> {
+          return null;
+        }
+        case "fail" -> throw new IllegalStateException("the survey failed");
+        case "stopped" -> {
+          return new Stopped(text(words[1]), List.of(surveying.stop(words[1])));
+        }
+        default -> surveying.step(words);
+      }
+    }
+    return new SurveyProposal(
+        surveying.files, surveying.elements, surveying.summary.toString(), surveying.stops);
+  }
+
+  private void step(String[] words) {
+    switch (words[0]) {
+      case "hold" -> hold();
+      case "wait" -> await();
+      case "summary" -> summary.append(String.join(" ", List.of(words).subList(1, words.length)));
+      case "read" -> summary.append(' ').append(read(Integer.parseInt(words[1])));
+      case "cell" -> {
+        Position cell = position(words[1]);
+        summary.append(' ').append(problem.world().block(at(cell.x()), at(cell.y()), at(cell.z())));
+      }
+      case "taken" ->
+          summary
+              .append(' ')
+              .append(words[1])
+              .append(' ')
+              .append(problem.hasElement(new Name(words[1])));
+      case "has" ->
+          summary
+              .append(' ')
+              .append(words[1])
+              .append(' ')
+              .append(problem.hasDataFile(text(words[1])));
+      case "settings" -> settings();
+      case "stop" -> stops.add(stop(words[1]));
+      case "file" -> files.add(new DataFile(text(words[1]), bytes(words[2])));
+      case "new" ->
+          elements.add(
+              new DesignEdit.NewElement(
+                  words[1], new Name(words[2]), new Name(words[3]), values(words), file(words)));
+      default -> throw new IllegalArgumentException(words[0]);
+    }
+  }
+
+  private void settings() {
+    var settings = problem.settings();
+    Rational grade = settings.numberOrDefault(GRADE);
+    summary
+        .append(" width ")
+        .append(settings.integerOrDefault(WIDTH))
+        .append(" grade ")
+        .append(grade.numerator())
+        .append('/')
+        .append(grade.denominator())
+        .append(" edge ")
+        .append(settings.choice(EDGE.name()))
+        .append(" surface ")
+        .append(
+            settings.has(SURFACE.name()) ? settings.resourceId(SURFACE.name()) : "absent");
+  }
+
+  private String read(int index) {
+    Box box = problem.boxes().get(index);
+    Position min = box.min();
+    return problem.world().blockState(at(min.x()), at(min.y()), at(min.z())).block();
+  }
+
+  private Stop stop(String reason) {
+    return new Stop(text(reason), problem.boxes().getFirst(), Optional.empty());
+  }
+
+  private static int at(long coordinate) {
+    return Math.toIntExact(coordinate);
+  }
+
+  /// The bytes of a proposed file, with the blocks of the boxes written into it.
+  private ByteBuffer bytes(String from) {
+    try {
+      String text = Files.readString(CONTROL.resolve("proposed").resolve(from));
+      for (int index = 0; index < problem.boxes().size(); index++) {
+        if (text.contains("@" + index)) text = text.replace("@" + index, read(index));
+      }
+      return ByteBuffer.wrap(text.getBytes(StandardCharsets.UTF_8));
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
+  }
+
+  private static List<Edit> values(String[] words) {
+    var values = new ArrayList<Edit>();
+    for (int index = 4; index < words.length; index++) {
+      if (words[index].startsWith("file=")) continue;
+      String[] parts = words[index].split("=", 2);
+      values.add(new Edit(new Name(parts[0]), text(parts[1])));
+    }
+    return values;
+  }
+
+  private static Optional<String> file(String[] words) {
+    for (String word : words) {
+      if (word.startsWith("file=")) return Optional.of(text(word.substring("file=".length())));
+    }
+    return Optional.empty();
+  }
+
+  private static String text(String word) {
+    return word.replace('~', ' ');
+  }
+
+  private static Position position(String text) {
+    String[] parts = text.split(",", -1);
+    return new Position(
+        Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
+  }
+
+  private static void hold() {
+    try {
+      Files.createFile(CONTROL.resolve("holding"));
+      for (int attempt = 0; attempt < WAIT_ATTEMPTS; attempt++) {
+        if (Files.exists(CONTROL.resolve("release"))) return;
+        Thread.sleep(POLL_MILLIS);
+      }
+      throw new IllegalStateException("nothing released the survey");
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    } catch (InterruptedException failure) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(failure);
+    }
+  }
+
+  private void await() {
+    try {
+      Files.createFile(CONTROL.resolve("holding"));
+      for (int attempt = 0; attempt < WAIT_ATTEMPTS && !job.cancelled(); attempt++) {
+        Thread.sleep(POLL_MILLIS);
+      }
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    } catch (InterruptedException failure) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(failure);
+    }
+  }
+
+  private static List<String> lines() {
+    try {
+      return Files.readAllLines(CONTROL.resolve("survey"));
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
+  }
+}

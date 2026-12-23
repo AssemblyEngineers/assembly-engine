@@ -1,0 +1,6 @@
+kind sign
+member sketch DATA_FILE optional
+kind road
+member width INTEGER required
+solved solved
+survey test.chain copy

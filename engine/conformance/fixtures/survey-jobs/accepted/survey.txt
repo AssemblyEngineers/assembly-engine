@@ -1,0 +1,12 @@
+summary read
+read 0
+read 1
+taken old
+has kits/old.aekit
+settings
+file notes/read.txt read.txt
+file kits/stone.aekit stone.aekit
+new test.chain sign board sketch="kits/stone.aekit"
+new test.chain road spur width=2
+new test.chain sign other file=extra.ae
+stop unsure~of~the~edge

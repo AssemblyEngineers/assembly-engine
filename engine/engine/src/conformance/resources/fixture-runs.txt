@@ -69,6 +69,7 @@ solver-private-store cli
 solver-stop-subjects cli
 stranded engine
 streamed-fetch engine
+survey-jobs cli
 sync-protocol sync-protocol
 syntax-brace-names engine
 syntax-messages engine

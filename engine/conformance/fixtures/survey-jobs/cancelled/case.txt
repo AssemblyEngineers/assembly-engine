@@ -1,0 +1,1 @@
+A survey that is cancelled returns a proposal all the same, and offers nothing: its job has no file, and once discarded it is unknown. Verifies `R-SURVEY-20`.

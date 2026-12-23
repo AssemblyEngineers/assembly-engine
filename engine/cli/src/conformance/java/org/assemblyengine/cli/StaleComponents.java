@@ -36,6 +36,10 @@ final class StaleComponents {
   /// control files.
   static final String DESIGNS = "designs";
 
+  /// Has the authoring part of a component register a survey, which `Surveying.java.txt` declares:
+  /// `survey ID NAME`.
+  private static final String SURVEY = "survey ";
+
   /// Has a component's descriptor require another: `requires ID REQUIRED`.
   private static final String REQUIRES = "requires ";
 
@@ -89,10 +93,20 @@ final class StaleComponents {
                 engineName.replace('.', '/') + "/Entry.java",
                 engine(engineName, id.equals(OWNER) ? parsed : List.of(), refusal)));
     boolean designs = asked.contains(DESIGNS);
+    var surveys =
+        asked.stream()
+            .filter(line -> line.startsWith(SURVEY + id + " "))
+            .map(line -> line.substring(line.lastIndexOf(' ') + 1))
+            .toList();
     var sources = new TreeMap<String, String>();
     sources.put(
         authoringName.replace('.', '/') + "/Entry.java",
-        authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE), designs));
+        authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE), designs, surveys));
+    if (!surveys.isEmpty()) {
+      sources.put(
+          authoringName.replace('.', '/') + "/Surveying.java",
+          template("Surveying").replace("@PACKAGE@", authoringName));
+    }
     sources.put(
         authoringName.replace('.', '/') + "/Solving.java",
         template("Solving").replace("@PACKAGE@", authoringName));
@@ -122,7 +136,7 @@ final class StaleComponents {
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
-              + (designs ? "0.2.5" : "0.2.1")
+              + (designs || !surveys.isEmpty() ? "0.2.5" : "0.2.1")
               + "\",\"entry\":\""
               + authoringName
               + ".Entry\",\"exports\":[]}}";
@@ -172,7 +186,7 @@ final class StaleComponents {
         }
         case "read" -> reads.add(words[1]);
         case "solved" -> solved = words[1];
-        case UNPAIRED, ANNOUNCE, DESIGNS -> {}
+        case UNPAIRED, ANNOUNCE, DESIGNS, "survey" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }
@@ -333,7 +347,12 @@ final class StaleComponents {
   }
 
   private static String authoring(
-      String pack, List<Kind> kinds, List<String> solvers, boolean announce, boolean designs) {
+      String pack,
+      List<Kind> kinds,
+      List<String> solvers,
+      boolean announce,
+      boolean designs,
+      List<String> surveys) {
     String solving = designs ? "new Designing(solving)" : "solving";
     String solve =
         announce
@@ -367,6 +386,9 @@ final class StaleComponents {
           .append("), ")
           .append(solve)
           .append("));\n");
+    }
+    for (String survey : surveys) {
+      registrations.append("    registry.survey(Surveying.declaration(\"" + survey + "\"));\n");
     }
     return """
     package %s;
