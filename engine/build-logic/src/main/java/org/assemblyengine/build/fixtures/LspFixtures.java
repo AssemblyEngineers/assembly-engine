@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,8 @@ final class LspFixtures {
   private static final String GRAMMAR = "contracts/language.ebnf";
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String URI = "file:///site/";
+  // The most bytes of body a response may have.
+  private static final int RESPONSE_BOUND = 64 * 1024 * 1024;
   private static final Pattern CITATION = Pattern.compile("R-LSP-[1-9][0-9]*");
   private static final Pattern SELECTOR = Pattern.compile("[0-9a-f]{1,64}");
   private static final Comparator<String> ORDER = ReferenceJson::compareCodePoints;
@@ -1014,6 +1017,7 @@ final class LspFixtures {
               "ae/context",
               "ae/setContext",
               "ae/status",
+              "ae/workspace/kit",
               "textDocument/completion",
               "textDocument/hover",
               "textDocument/definition",
@@ -1129,7 +1133,30 @@ final class LspFixtures {
       if (method.startsWith("textDocument/")) {
         return documentError(method, request.path("params"));
       }
+      if (method.equals("ae/workspace/kit")) {
+        return kitSizeError(request);
+      }
       return method.equals("ae/elementCells") ? elementCellsError(request.path("params")) : null;
+    }
+
+    /// The error of a kit request whose answer is longer than a response may be, computed from the
+    /// kit of its text, or null for an answer that can be sent.
+    private JsonNode kitSizeError(JsonNode request) {
+      var kits = new ServeKits(contracts.language(), utf32, new HashSet<>());
+      Optional<JsonNode> result =
+          kits.answer("ae/workspace/kit", request.path("params")).flatMap(ServeKits.Answer::result);
+      if (result.isEmpty()) {
+        return null;
+      }
+      ObjectNode response = JSON.createObjectNode().put("jsonrpc", "2.0");
+      response.set("id", request.path("id"));
+      response.set("result", result.orElseThrow());
+      if (JSON.writeValueAsBytes(response).length <= RESPONSE_BOUND) {
+        return null;
+      }
+      ObjectNode refused = JSON.createObjectNode().put("code", -32803);
+      refused.put("message", "Response too large").putObject("data").put("limit", RESPONSE_BOUND);
+      return refused;
     }
 
     private JsonNode documentError(String method, JsonNode params) throws IOException {

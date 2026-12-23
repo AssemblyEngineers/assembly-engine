@@ -2,6 +2,7 @@ package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -22,8 +24,10 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.workspace.MessageBound;
 import org.junit.jupiter.api.Test;
 
 /// Tests lifecycle and resynchronization through framed session streams.
@@ -379,6 +383,76 @@ class LspSessionTest {
     }
   }
 
+  @Test
+  void refusesAReplyLongerThanAMessageMayBeAndFreesItsId() throws IOException {
+    // The same result is one byte longer under the id 10 than under the id 1.
+    int empty = CanonicalJson.write(JsonRpc.result(new JsonInteger(1), new JsonString(""))).length;
+    var result = new JsonString("x".repeat(MessageBound.BYTES - empty));
+    var operations =
+        new FakeOperations() {
+          @Override
+          public Optional<CompletableFuture<LspSession.Reply>> request(LspSession.Call call) {
+            return Optional.of(CompletableFuture.completedFuture(new LspSession.Success(result)));
+          }
+        };
+    var channel =
+        new Scripted(
+            "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}",
+            "{\"id\":10,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}",
+            "{\"id\":10,\"jsonrpc\":\"2.0\",\"method\":\"shutdown\"}");
+
+    new LspSession(channel, operations).run();
+
+    var limit = new JsonObject(Map.of("limit", new JsonInteger(MessageBound.BYTES)));
+    assertEquals(
+        List.of(
+            JsonRpc.result(new JsonInteger(1), result),
+            JsonRpc.error(new JsonInteger(10), -32803, "Response too large", limit),
+            JsonRpc.result(new JsonInteger(10), JsonNull.NULL)),
+        channel.written);
+  }
+
+  @Test
+  void endsWithTheFaultWhenWritingAReplyThrows() {
+    var operations =
+        new FakeOperations() {
+          @Override
+          public Optional<CompletableFuture<LspSession.Reply>> request(LspSession.Call call) {
+            return Optional.of(
+                CompletableFuture.completedFuture(new LspSession.Success(JsonNull.NULL)));
+          }
+        };
+    var channel =
+        new Scripted("{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}") {
+          @Override
+          public void write(JsonObject message) {
+            throw new IllegalStateException("no room");
+          }
+        };
+
+    var failure = assertThrows(IOException.class, () -> new LspSession(channel, operations).run());
+
+    assertEquals("no room", failure.getCause().getCause().getMessage());
+    assertTrue(channel.closed);
+  }
+
+  @Test
+  void endsWithTheFaultWhenAnOperationAnswersWithNothing() {
+    var operations =
+        new FakeOperations() {
+          @Override
+          public Optional<CompletableFuture<LspSession.Reply>> request(LspSession.Call call) {
+            return Optional.of(CompletableFuture.completedFuture(null));
+          }
+        };
+    var channel = new Scripted("{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}");
+
+    var failure = assertThrows(IOException.class, () -> new LspSession(channel, operations).run());
+
+    assertEquals("editor reply failed", failure.getMessage());
+    assertTrue(channel.closed);
+  }
+
   private static JsonValue value(String text) {
     return ((ReadResult.Accepted) CanonicalJson.readValue(text.getBytes(StandardCharsets.UTF_8)))
         .value();
@@ -401,6 +475,38 @@ class LspSessionTest {
       messages.add(new String(CanonicalJson.write(accepted.value()), StandardCharsets.UTF_8));
     }
     return messages;
+  }
+
+  /// A channel of an active session that reads the given frames and keeps what is written to it.
+  private static class Scripted implements LspSession.Channel {
+    private final ArrayDeque<LspSession.Input> inputs = new ArrayDeque<>();
+    final List<JsonObject> written = new ArrayList<>();
+    boolean closed;
+
+    Scripted(String... frames) {
+      var selection =
+          new Initialize.Selection(
+              Path.of("/site"), SourcePositions.Encoding.UTF16, EditorWorkspaceTest.PLAIN_CLIENT);
+      inputs.add(new LspSession.Begin(selection, true, Optional.empty()));
+      for (String frame : frames) {
+        inputs.add(new LspSession.Frame(new ReadResult.Accepted(value(frame))));
+      }
+    }
+
+    @Override
+    public Optional<LspSession.Input> read() {
+      return Optional.ofNullable(inputs.poll());
+    }
+
+    @Override
+    public void write(JsonObject message) {
+      written.add(message);
+    }
+
+    @Override
+    public void close() {
+      closed = true;
+    }
   }
 
   /// An operation boundary that recognizes no editor methods.

@@ -3,17 +3,21 @@ package org.assemblyengine.lsp;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicReference;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.workspace.MessageBound;
 
 /// Runs one framed JSON-RPC session while editor operations complete asynchronously.
 final class LspSession {
@@ -43,6 +47,14 @@ final class LspSession {
 
     /// Writes one complete protocol message.
     void write(JsonObject message) throws IOException;
+
+    /// Writes one complete protocol message, or nothing at all when its body would be longer than
+    /// `bound` bytes, and says whether it wrote.
+    default boolean writeWithin(JsonObject message, int bound) throws IOException {
+      if (CanonicalJson.writeWithin(message, bound).isEmpty()) return false;
+      write(message);
+      return true;
+    }
 
     /// Ends the client's stream, so a reader waiting on it returns.
     void close() throws IOException;
@@ -78,6 +90,13 @@ final class LspSession {
     @Override
     public void write(JsonObject message) throws IOException {
       transport.write(message);
+    }
+
+    @Override
+    public boolean writeWithin(JsonObject message, int bound) throws IOException {
+      Optional<byte[]> body = CanonicalJson.writeWithin(message, bound);
+      if (body.isPresent()) transport.writeFrame(body.orElseThrow());
+      return body.isPresent();
     }
 
     @Override
@@ -306,7 +325,8 @@ final class LspSession {
     }
     var registration = registered.orElseThrow();
     callbacks.removeIf(CompletableFuture::isDone);
-    callbacks.add(registration.response().thenAccept(this::writeAsync));
+    callbacks.add(
+        registration.response().thenAccept(this::writeReply).whenComplete(this::endOnFault));
     var call = new Call(request.method(), request.params());
     if (startProbe(id, call, registration)) return;
 
@@ -321,7 +341,15 @@ final class LspSession {
             .handle((reply, failure) -> {
               settle(id, registration, reply, failure);
               return null;
-            }));
+            })
+            .whenComplete((done, fault) -> endOnFault(null, fault)));
+  }
+
+  /// Ends the session when a callback threw. Nothing waits on a callback, so what it threw would
+  /// otherwise be lost and its request never answered. The session does not answer instead, since a
+  /// message may be half written.
+  private void endOnFault(Void done, Throwable fault) {
+    if (fault != null) failAsync(new IOException("editor reply failed", fault));
   }
 
   /// Attaches task cancellation before the reader can take another frame. The worker may finish
@@ -419,13 +447,19 @@ final class LspSession {
     channel.write(JsonRpc.notification("ae/resync"));
   }
 
-  /// Propagates output failure to the reader by closing its input and retaining the cause.
-  private synchronized void writeAsync(JsonObject message) {
+  /// Writes the reply to a request, or an error in its place when it is longer than a message may
+  /// be. The id is free either way. An output failure reaches the reader, which closing its input
+  /// wakes, with its cause.
+  private synchronized void writeReply(JsonObject reply) {
     if (outputState.get() instanceof Ended) {
       return;
     }
     try {
-      channel.write(message);
+      if (!channel.writeWithin(reply, MessageBound.BYTES)) {
+        var limit = new JsonObject(Map.of("limit", new JsonInteger(MessageBound.BYTES)));
+        var id = Objects.requireNonNull(reply.members().get("id"));
+        channel.write(JsonRpc.error(id, -32803, "Response too large", limit));
+      }
     } catch (IOException failure) {
       failAsync(failure);
     }

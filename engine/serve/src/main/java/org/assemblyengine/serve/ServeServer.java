@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.workspace.MessageBound;
 import org.jspecify.annotations.Nullable;
 
 /// Serves one `ae serve` session on standard input and output: the front process, which reads the
@@ -19,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 public final class ServeServer {
   /// The most message body the compile queue or the worker queue holds, and the most a client that
   /// has stopped reading may leave unread: 64 MiB.
-  static final long BOUND = 64L * 1024 * 1024;
+  static final long BOUND = MessageBound.BYTES;
 
   private ServeServer() {}
 
