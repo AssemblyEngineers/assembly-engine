@@ -138,6 +138,7 @@
         "outcome": {"enum": ["done", "stopped", "failed", "cancelled"]},
         "files": {"type": "array", "items": {"type": "string", "pattern": "^\\.ae/jobs/[0-9a-f]{64}/"}},
         "report": {
+          "description": "What the job says of its end. A solve or a survey whose summary or stop text is not valid Unicode, as one with half of a surrogate pair is not, ends failed, and its summary here says so.",
           "type": "object",
           "required": ["summary", "stops"],
           "additionalProperties": false,
