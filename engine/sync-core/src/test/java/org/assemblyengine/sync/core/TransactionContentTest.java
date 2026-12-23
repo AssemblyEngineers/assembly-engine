@@ -156,11 +156,13 @@ class TransactionContentTest {
 
       runToEnd(mod);
 
-      assertTrue(
+      List<Content> written =
           game.writes().stream()
-              .anyMatch(write ->
-                  write.at().equals(at(1, 5, 5)) && write.content().equals(TxFixtures.AIR)));
-      assertEquals(TxFixtures.STONE, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+              .filter(write -> write.at().equals(at(1, 5, 5)))
+              .map(FakeGame.Write::content)
+              .toList();
+      // Air and the stair as the unit is written, then air and the stone as it is put back.
+      assertEquals(List.of(TxFixtures.AIR, planned, TxFixtures.AIR, TxFixtures.STONE), written);
     }
   }
 
