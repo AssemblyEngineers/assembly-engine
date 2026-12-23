@@ -83,6 +83,9 @@ public final class DesignCheck {
         if (other != index) others.add("data/" + files.get(other).path());
       }
       String path = files.get(index).path();
+      // Before any refusal that quotes the path, which the job's report could not hold.
+      String unwritable = DesignPrinter.refusedText(path);
+      if (!unwritable.isEmpty()) return "a data file: " + unwritable;
       String refusal = SiteDirectory.refusedDataFile(site, others, path);
       if (!refusal.isEmpty()) return "data/" + path + ": " + refusal;
     }

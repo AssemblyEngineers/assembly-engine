@@ -243,6 +243,11 @@ public final class DesignPrinter {
     return "";
   }
 
+  /// Why a refusal may not quote a text, or nothing: a report cannot hold half of a surrogate pair.
+  public static String refusedText(String text) {
+    return unicode(text) ? "" : NOT_UNICODE;
+  }
+
   /// Whether a text has no half of a surrogate pair, which UTF-8 cannot write.
   private static boolean unicode(String text) {
     return StandardCharsets.UTF_8.newEncoder().canEncode(text);

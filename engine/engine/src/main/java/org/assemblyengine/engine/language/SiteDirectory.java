@@ -35,6 +35,9 @@ public final class SiteDirectory {
   private static final String ROOT = ".";
   // Below the 255 bytes that common file systems allow one name.
   private static final int NAME_LIMIT = 200;
+  // For a proposed data file, below `data/`: far past what a design needs, and short enough for a
+  // file system to create and for the expression that judges its form.
+  private static final int PATH_LIMIT = 500;
 
   /// Where the directories of a site's locked libraries are, relative to the site.
   static final String LIBRARIES = ".ae/libraries/";
@@ -143,6 +146,10 @@ public final class SiteDirectory {
   /// @param path the path below `data/` as proposed
   public static String refusedDataFile(Path site, Collection<String> others, String path)
       throws EngineIoException {
+    // Asked first, since what judges the form recurses once for each folder of the path.
+    if (path.getBytes(StandardCharsets.UTF_8).length > PATH_LIMIT) {
+      return "the path is longer than " + PATH_LIMIT + " bytes of UTF-8";
+    }
     if (!MemberChecks.dataPath(path)) return "no data file member can name the path";
     var names = Arrays.asList(path.split("/", -1));
     if (names.getFirst().equals("solved") || names.getFirst().equals("stores")) {

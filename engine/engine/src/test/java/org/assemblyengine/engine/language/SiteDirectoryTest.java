@@ -291,6 +291,22 @@ class SiteDirectoryTest {
   }
 
   @Test
+  void aProposedDataFilePathHasAtMost500Bytes() throws IOException {
+    String folders = "a".repeat(199) + "/" + "b".repeat(199) + "/";
+    assertEquals("", SiteDirectory.refusedDataFile(site, List.of(), folders + "c".repeat(100)));
+
+    // The second of these has 499 characters and 501 bytes. Judging the form of the third before
+    // its length would run out of stack.
+    for (String path :
+        List.of(
+            folders + "c".repeat(101), folders + "c".repeat(97) + "éé", "a/".repeat(6_000) + "a")) {
+      assertEquals(
+          "the path is longer than 500 bytes of UTF-8",
+          SiteDirectory.refusedDataFile(site, List.of(), path));
+    }
+  }
+
+  @Test
   void ordersByCodePointNotByUtf16Unit() {
     // U+FF61 is one UTF-16 unit above the surrogates, U+1F600 is a pair; by code point U+FF61 is
     // first. The paths are not made on disk, because the file system's name encoding follows the
