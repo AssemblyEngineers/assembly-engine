@@ -7,6 +7,7 @@ import static org.assemblyengine.sync.core.TransactionTestSupport.runToEnd;
 import static org.assemblyengine.sync.core.TransactionTestSupport.unit;
 import static org.assemblyengine.sync.core.TransactionTestSupport.worldFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -92,6 +93,41 @@ class TransactionContentTest {
 
       assertEquals(planned, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
       assertEquals(1, mod.state(KEY).written());
+    }
+  }
+
+  /// A restore puts back a written cell of which the game has since changed a predicted property
+  /// alone, and leaves as it is, without skipping it, one that differs from what it held only in
+  /// such a property.
+  @Test
+  void aRestoreTakesACellThatDiffersOnlyInAPredictedPropertyForNobodyElsesChange() {
+    var masks =
+        Map.of("minecraft:oak_stairs", new Mask(List.of(), List.of(), List.of(), List.of("half")));
+    Content before = TxFixtures.stairs("north", "bottom");
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            masks,
+            List.of(
+                unit(TxFixtures.over(1, 5, 5, TxFixtures.stairs("south", "bottom"))),
+                unit(TxFixtures.cell(2, 5, 5, before, TxFixtures.stairs("east", "bottom"))),
+                unit(TxFixtures.over(3, 5, 5, TxFixtures.DIRT)),
+                unit(TxFixtures.over(5, 5, 5, TxFixtures.DIRT))));
+    FakeGame game =
+        worldFor(request)
+            .reacts(at(3, 5, 5), TxFixtures.DIRT, at(1, 5, 5), TxFixtures.stairs("south", "top"))
+            .reacts(at(3, 5, 5), TxFixtures.DIRT, at(2, 5, 5), TxFixtures.stairs("north", "top"))
+            .reacts(at(3, 5, 5), TxFixtures.DIRT, at(5, 5, 5), TxFixtures.grass("false"));
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      var failed = assertInstanceOf(Progress.Failed.class, mod.state(KEY).progress());
+      assertEquals(List.of(), failed.skipped());
+      assertEquals(TxFixtures.STONE, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+      assertEquals(TxFixtures.stairs("north", "top"), game.memoryAt(TxFixtures.WORLD, 2, 5, 5));
     }
   }
 
