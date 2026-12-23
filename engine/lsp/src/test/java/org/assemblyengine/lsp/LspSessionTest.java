@@ -403,13 +403,16 @@ class LspSessionTest {
 
     new LspSession(channel, operations).run();
 
+    // Which replies were results comes first, since a failure that prints the long one runs out of
+    // memory.
+    assertEquals(
+        List.of(true, false, true),
+        channel.written.stream().map(message -> message.members().containsKey("result")).toList());
     var limit = new JsonObject(Map.of("limit", new JsonInteger(MessageBound.BYTES)));
     assertEquals(
-        List.of(
-            JsonRpc.result(new JsonInteger(1), result),
-            JsonRpc.error(new JsonInteger(10), -32803, "Response too large", limit),
-            JsonRpc.result(new JsonInteger(10), JsonNull.NULL)),
-        channel.written);
+        JsonRpc.error(new JsonInteger(10), -32803, "Response too large", limit),
+        channel.written.get(1));
+    assertEquals(JsonRpc.result(new JsonInteger(10), JsonNull.NULL), channel.written.get(2));
   }
 
   @Test
