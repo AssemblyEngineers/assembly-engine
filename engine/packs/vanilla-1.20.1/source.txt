@@ -20,6 +20,9 @@
 # wall         a block the game's walls tag lists; its up is planned by the post rule and not masked
 # wooden_fence a fence the game's wooden fences tag lists
 #
+# A bars, nether_fence or wooden_fence family declares raises_post as well: the post in the middle of
+# such a block covers the post of a wall under it, and its arms cover the sides below them.
+#
 # The dump holds no tags, so the check holds the leaf list complete but only checks that each
 # falling block, log and block that raises a post exists: those three lists are the game's, read
 # from its source.

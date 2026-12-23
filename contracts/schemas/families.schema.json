@@ -84,7 +84,7 @@
           "$ref": "#/$defs/Corner"
         },
         "raises_post": {
-          "description": "The block raises the post of a block with a post below it, as the game's wall post override tag does.",
+          "description": "The middle of the block covers the post of a block with a post below it, so it raises that post, as a torch, a sign, a fence or a pane does. A connection rule of the family for a side is an arm of the block at that side: arms at two opposite sides over a line of the post's block lower the post instead.",
           "const": true
         },
         "merge": {

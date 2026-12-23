@@ -1,0 +1,5 @@
+valid
+Cobblestone walls under fences, panes and bars, and beside a slab and a stair that only the stored
+snapshot holds. The language gives a block no meaning, so the site compiles with no finding. Every
+file is already in canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`,
+`R-LANG-22`, `R-LANG-24`.

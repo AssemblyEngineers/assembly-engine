@@ -40,6 +40,11 @@ final class CellPrediction {
   /// The property a leaf's distance is in.
   private static final String LEAF_DISTANCE = "distance";
 
+  /// The property that tells which half or halves a slab fills, and its values.
+  private static final String SLAB_TYPE = "type";
+
+  private static final Set<String> SLAB_TYPES = Set.of("bottom", "double", "top");
+
   /// The four sides of a post, in the order the rule reads them: each and its opposite in turn.
   static final List<Registry.Direction> SIDES =
       List.of(
@@ -63,12 +68,12 @@ final class CellPrediction {
     record Untold(Cause cause) implements PostOf {}
   }
 
-  /// The connection rule of a family with a post whose direction is a side.
+  /// The connection rule of a family whose direction is a side.
   ///
   /// @param property the property the rule predicts
   private record SideRule(String property, Connection connection) {}
 
-  /// The horizontal arms of a wall, whether observed in its content or predicted from neighbors.
+  /// The horizontal arms of a block, whether observed in its content or predicted from neighbors.
   private record PostSides(boolean north, boolean south, boolean west, boolean east) {
     /// Convert lookup directions to named sides so opposite pairs do not depend on list offsets.
     static PostSides of(Set<Registry.Direction> sides) {
@@ -189,14 +194,14 @@ final class CellPrediction {
     for (Registry.Direction side : SIDES) {
       Position next = step(at, side);
       if (setting.apply(next).isEmpty()
-          && snapshotContent(next).filter(this::facesDepend).isPresent()) {
+          && snapshotContent(next).filter(content -> unsettledFaces(next, content)).isPresent()) {
         return true;
       }
     }
 
     Position up = step(at, Registry.Direction.UP);
     if (setting.apply(up).isPresent()
-        || snapshotContent(up).filter(over -> posts.containsKey(over.block())).isEmpty()) {
+        || snapshotContent(up).filter(over -> armed(over.block())).isEmpty()) {
       return false;
     }
 
@@ -281,7 +286,10 @@ final class CellPrediction {
     }
 
     if (raisers.contains(over.block())) {
-      return new PostOf.Told(post, post.raised());
+      // Arms over both sides of a line make them tall, which lowers the post. Without them the
+      // block's middle covers the post, so unlike a wall with no arm it raises one.
+      boolean tall = heldArms(over).coversLineOf(sides);
+      return new PostOf.Told(post, tall ? post.lowered() : post.raised());
     }
 
     if (PhysicsRules.free(registry, over) || sturdyDown(over)) {
@@ -302,12 +310,26 @@ final class CellPrediction {
     return PostSides.of(arms);
   }
 
-  /// Whether a post content connects at a side, read from its own family's side property, which may
-  /// differ from that of the wall below it.
+  /// Whether a content connects at a side, read from its own family's side property, which may
+  /// differ from that of the wall below it. A family with no rule for the side has no arm there.
   private boolean holdsArm(Content content, Registry.Direction side) {
-    SideRule rule = rule(content.block(), side);
-    String held = content.properties().get(rule.property());
-    return held != null && !held.equals(rule.connection().unconnected());
+    return sideRule(content.block(), side)
+        .filter(rule -> {
+          String held = content.properties().get(rule.property());
+          return held != null && !held.equals(rule.connection().unconnected());
+        })
+        .isPresent();
+  }
+
+  /// Whether a block can hold arms over a wall: a post block, or one that raises a post.
+  private boolean overhangs(String block) {
+    return posts.containsKey(block) || raisers.contains(block);
+  }
+
+  /// Whether a block has arms that its neighbors set, so that the game can change what it does to
+  /// the post under it.
+  private boolean armed(String block) {
+    return overhangs(block) && SIDES.stream().anyMatch(side -> sideRule(block, side).isPresent());
   }
 
   /// The content above a set cell: the planned content of the cell above when it is a set cell,
@@ -329,10 +351,10 @@ final class CellPrediction {
         .or(() -> snapshotContent(up));
   }
 
-  /// Whether a content covers a side of the cell below it: a post content that connects at the same
-  /// side, or a content with a full bottom face.
+  /// Whether a content covers a side of the cell below it: an arm at the same side, or a full
+  /// bottom face.
   private boolean covers(Content over, Registry.Direction side) {
-    return sturdyDown(over) || (posts.containsKey(over.block()) && holdsArm(over, side));
+    return sturdyDown(over) || (overhangs(over.block()) && holdsArm(over, side));
   }
 
   /// The post state to check.
@@ -371,17 +393,21 @@ final class CellPrediction {
   /// The connection rule of a family with a post whose direction is the side. A load gives each
   /// such family one.
   private SideRule rule(String block, Registry.Direction side) {
+    return sideRule(block, side).orElseThrow(() -> new EngineFault("post-without-side", block));
+  }
+
+  /// The connection rule of a block's family whose direction is the side, when it has one.
+  private Optional<SideRule> sideRule(String block, Registry.Direction side) {
     return connections.getOrDefault(block, new TreeMap<>()).entrySet().stream()
         .filter(rule -> rule.getValue().direction() == side)
         .findFirst()
-        .map(rule -> new SideRule(rule.getKey(), rule.getValue()))
-        .orElseThrow(() -> new EngineFault("post-without-side", block));
+        .map(rule -> new SideRule(rule.getKey(), rule.getValue()));
   }
 
   /// Whether a write reaches the unset cell `start` for the set cell `owner`: a written cell other
   /// than `owner` is next to `start`, or next to a cell of a chain of unset cells that starts at
-  /// it, each next to the one before it and each with a seen content whose shape depends on its
-  /// state.
+  /// it, each next to the one before it and each with a seen content that a write beside it can
+  /// change.
   private boolean reaches(Position start, Position owner, Set<Position> written) {
     var chain = new TreeSet<Position>(BOTTOM_UP);
     var queue = new ArrayDeque<Position>();
@@ -402,7 +428,7 @@ final class CellPrediction {
 
         if (!chain.contains(next)
             && setting.apply(next).isEmpty()
-            && snapshotContent(next).filter(this::shapeDepends).isPresent()) {
+            && snapshotContent(next).filter(content -> shapeDepends(next, content)).isPresent()) {
           chain.add(next);
           queue.add(next);
         }
@@ -412,18 +438,32 @@ final class CellPrediction {
     return false;
   }
 
-  /// Whether the registry dump lists the content's block and a rule of its `sturdy` trait names a
-  /// property, so the faces it shows a neighbor depend on its state.
-  private boolean facesDepend(Content content) {
+  /// Whether the faces an unset block shows a neighbor can change as the plan writes: a rule of its
+  /// `sturdy` trait names a property, and what the plan leaves beside it does not keep that
+  /// property as it is.
+  private boolean unsettledFaces(Position at, Content content) {
     Registry.Family listed = registry.blocks().get(content.block());
-    return listed != null
-        && listed.traits().sturdy().stream().anyMatch(rule -> !rule.when().isEmpty());
+    if (listed == null) {
+      return false;
+    }
+
+    var named = new TreeSet<String>(CodePointOrder.INSTANCE);
+    listed.traits().sturdy().forEach(rule -> named.addAll(rule.when().keySet()));
+    return !named.isEmpty()
+        && !followsSlabType(listed, named)
+        && !corners.keeps(at, content, named);
   }
 
-  /// Whether a content is a post content or its faces depend on its state, so the game recomputes
-  /// its shape when a neighbor changes.
-  private boolean shapeDepends(Content content) {
-    return posts.containsKey(content.block()) || facesDepend(content);
+  /// Whether the faces follow nothing but a slab's `type`, which no neighbor changes.
+  private static boolean followsSlabType(Registry.Family listed, Set<String> named) {
+    List<String> types = listed.states().properties().get(SLAB_TYPE);
+    return named.equals(Set.of(SLAB_TYPE)) && types != null && Set.copyOf(types).equals(SLAB_TYPES);
+  }
+
+  /// Whether a content has arms or faces that follow its neighbors, so that the game can change its
+  /// shape when a neighbor changes.
+  private boolean shapeDepends(Position at, Content content) {
+    return armed(content.block()) || unsettledFaces(at, content);
   }
 
   /// Whether the registry dump lists the content's block and gives its state `down` among its

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -47,12 +48,11 @@ final class CornerRule {
   /// none of the four sides or a cell the rule has to read has no content.
   Content cornered(Position at, Content set) {
     Corner corner = corners.get(set.block());
-    if (corner == null || !shaped(set.block(), corner)) {
+    if (corner == null) {
       return set;
     }
 
-    Optional<String> shape =
-        side(set.properties().get(corner.facing())).flatMap(front -> shape(at, set, corner, front));
+    Optional<String> shape = told(at, set, corner);
     if (shape.isEmpty()) {
       return set;
     }
@@ -63,6 +63,30 @@ final class CornerRule {
     return set.optionalPayload()
         .<Content>map(payload -> new Content.WithPayload(set.block(), properties, payload))
         .orElseGet(() -> new Content.Plain(set.block(), properties));
+  }
+
+  /// Whether a block that no element sets stays as it is: the properties `named`, which its faces
+  /// follow, are all its corner's, and the rule over what the plan leaves beside it gives the value
+  /// it holds.
+  boolean keeps(Position at, Content held, Set<String> named) {
+    Corner corner = corners.get(held.block());
+    return corner != null
+        && List.of(corner.property(), corner.facing(), corner.half()).containsAll(named)
+        && told(at, held, corner)
+            .filter(value -> value.equals(held.properties().get(corner.property())))
+            .isPresent();
+  }
+
+  /// The value the rule gives a content with this corner, or none when the dump does not give the
+  /// block the property and its five values, the block faces none of the four sides or a cell the
+  /// rule has to read has no content.
+  private Optional<String> told(Position at, Content content, Corner corner) {
+    if (!shaped(content.block(), corner)) {
+      return Optional.empty();
+    }
+
+    return side(content.properties().get(corner.facing()))
+        .flatMap(front -> shape(at, content, corner, front));
   }
 
   /// A pack's corner can be predicted only when the dump gives the block every value it writes.

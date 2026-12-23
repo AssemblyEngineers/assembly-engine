@@ -3,5 +3,5 @@ cells cap {
     min = [2, 1, 11]
     max = [2, 1, 11]
   }
-  block = "minecraft:oak_fence"
+  block = "minecraft:oak_fence_gate"
 }

@@ -1,0 +1,7 @@
+cells gap {
+  box = {
+    min = [12, 0, 15]
+    max = [12, 0, 15]
+  }
+  block = "minecraft:air"
+}
