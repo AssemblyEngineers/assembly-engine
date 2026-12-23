@@ -20,21 +20,33 @@ import org.junit.jupiter.api.Test;
 
 /// A broken read can offer an example for a valid publisher and a fix only for a unique typo.
 class ReadCandidateExplanationsTest {
-  private static final String READER = "deck reader { after = \"quary\" }";
+  private static final String READER = "deck reader { after = quary }";
   private static final String FACET = "shapes:frame";
   private static final String COMPONENT = "example.shapes";
   private static final String PATH = "design.ae";
+  private static final String SITE =
+      """
+      site test {
+        language = 1
+        dimension = "minecraft:overworld"
+        bounds = {
+          min = [0, 0, 0]
+          max = [15, 15, 15]
+        }
+        uses = ["example.shapes"]
+      }
+      """;
 
   @Test
   void theUniqueSpellingFixWinsOverTheFirstCandidateInNameOrder() {
     Explanation explanation = explain("zulu");
     Explanation.Fix fix = explanation.fixes().getFirst();
-    int start = READER.indexOf("\"quary\"");
+    int start = READER.indexOf("quary");
     assertEquals(1, explanation.fixes().size());
     assertTrue(fix.preferred());
     assertEquals("Change `quary` to `quarry`", fix.title());
     assertEquals(
-        List.of(new Explanation.Edit(new EditorQuery.Range(PATH, start, start + 7), "\"quarry\"")),
+        List.of(new Explanation.Edit(new EditorQuery.Range(PATH, start, start + 5), "quarry")),
         fix.edits());
     assertTrue(
         explanation.facts().contains(new Explanation.Fact("candidates", "anchor, quarry, zulu")));
@@ -42,7 +54,7 @@ class ReadCandidateExplanationsTest {
         new Explanation.Step(
             "Name an element that can be read instead, such as `quarry` (`pier quarry` in"
                 + " `design.ae`); `anchor`, `zulu` also pass this check.",
-            Optional.of("deck reader { after = \"quarry\" }")),
+            Optional.of("deck reader { after = quarry }")),
         explanation.steps().getFirst());
     assertEquals(
         "If you did mean `quary`, it has to be an extension element, whose cells under"
@@ -60,16 +72,52 @@ class ReadCandidateExplanationsTest {
         new Explanation.Step(
             "Name an element that can be read instead, such as `anchor` (`pier anchor` in"
                 + " `design.ae`); `quarry`, `query` also pass this check.",
-            Optional.of("deck reader { after = \"anchor\" }")),
+            Optional.of("deck reader { after = anchor }")),
         explanation.steps().getFirst());
+  }
+
+  @Test
+  void theSpellingFixOfAnElementNameIsTextThatBindingAccepts() {
+    assertFixBinds("ELEMENT", Kinds.Type.ELEMENT, "quary", "quarry");
+    assertFixBinds("ELEMENTS", Kinds.Type.ELEMENTS, "[anchor, quary]", "[anchor, quarry]");
+  }
+
+  // Binds the design that the fix and the step's example each leave, against the same member type.
+  private static void assertFixBinds(String type, Kinds.Type bound, String written, String fixed) {
+    String design = "deck reader { after = " + written + " }\npier quarry {}\npier anchor {}\n";
+    Explanation explanation = explain(design, type);
+
+    Explanation.Edit edit = explanation.fixes().getFirst().edits().getFirst();
+    String applied =
+        design.substring(0, edit.range().start())
+            + edit.text()
+            + design.substring(edit.range().end());
+    Kinds kinds =
+        TestSites.kinds(
+            Map.of(COMPONENT, Map.of("deck", Map.of("after", bound), "pier", Map.of())));
+    var files =
+        Map.of(
+            "site.ae",
+            SITE.getBytes(StandardCharsets.UTF_8),
+            PATH,
+            applied.getBytes(StandardCharsets.UTF_8));
+    assertEquals(List.of(), TestSites.check(files, kinds));
+    assertEquals(design.replace(written, fixed), applied);
+    assertEquals(
+        Optional.of("deck reader { after = " + fixed + " }"),
+        explanation.steps().getFirst().example());
   }
 
   private static Explanation explain(String otherPublisher) {
     String design = READER + "\npier " + otherPublisher + " {}\npier quarry {}\npier anchor {}\n";
+    return explain(design, "ELEMENT");
+  }
+
+  private static Explanation explain(String design, String type) {
     var deck =
         kind(
             "deck",
-            Map.of("after", "ELEMENT"),
+            Map.of("after", type),
             List.of(new EditorResult.KindRead("after", EditorResult.ReadKind.FACET, FACET)));
     var pier = kind("pier", Map.of(), List.of());
     var unselected = new EditorResult.Stored.Unselected();

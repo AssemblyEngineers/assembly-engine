@@ -188,7 +188,8 @@ final class ReadExplanations {
         .orElseGet(() -> new Candidate(candidates.getFirst(), false));
   }
 
-  /// Replaces only the token that named the unreadable element, including inside a list.
+  /// Replaces only the token that named the unreadable element, including inside a list. An element
+  /// is named by a bare word, so a string would be refused.
   private static void spellingFix(
       Draft draft, Subject element, Broken broken, Candidate candidate, Token token) {
     String name = candidate.name();
@@ -202,7 +203,7 @@ final class ReadExplanations {
                 List.of(
                     new Explanation.Edit(
                         Explainer.range(element.declaration().path(), token.start(), token.end()),
-                        "\"" + name + "\"")),
+                        name)),
                 true));
   }
 
@@ -216,7 +217,7 @@ final class ReadExplanations {
             .value()
             .map(token ->
                 explainer.rewritten(
-                    source.path(), source.block(), token.start(), token.end(), "\"" + name + "\""))
+                    source.path(), source.block(), token.start(), token.end(), name))
             .orElse("");
     if (candidate.correctsSpelling()) {
       broken.value().ifPresent(token -> spellingFix(draft, element, broken, candidate, token));

@@ -61,7 +61,7 @@ Next steps:
 
    ```
    statue idol {
-     on = "podium"
+     on = podium
    }
    ```
 2. If you did mean `lamp`, it has to be an extension element whose kind publishes the feature `level`. Change its block type to such a kind.
