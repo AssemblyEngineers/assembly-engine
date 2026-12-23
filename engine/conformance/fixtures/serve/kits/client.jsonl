@@ -6,5 +6,8 @@
 {"id":5,"jsonrpc":"2.0","method":"ae/workspace/paint","params":{"sections":[{"cells":[["deck",null,"deck"],["deck","deck","deck"]],"name":"run"}],"text":"# 🌿 A rail on a deck.\nkit plank {\n  version = 1\n  roles = {\n    deck = \"minecraft:spruce_planks\"\n    rail = \"minecraft:spruce_fence\"\n  }\n  legend = { d = deck } # 🌿\n}\n\nsection walk {\n  bay = 1\n  at = [1, 1]\n  rows = [ # 🌿\n    \"d.d\",\n    \"ddd\"\n  ]\n}\n"}}
 {"id":6,"jsonrpc":"2.0","method":"ae/workspace/kit","params":{"text":"kit k {\n  version = 1\n  roles = { deck = \"🌿 stone\" }\n  legend = {}\n}\n"}}
 {"id":7,"jsonrpc":"2.0","method":"ae/workspace/paint","params":{"sections":[{"cells":[["deck",null,"deck"],["deck","deck","deck"]],"name":"walk"}],"text":"kit k {\n  version = 1\n  roles = { deck = \"🌿 stone\" }\n  legend = {}\n}\n"}}
-{"id":8,"jsonrpc":"2.0","method":"shutdown"}
+{"id":8,"jsonrpc":"2.0","method":"ae/workspace/section","params":{"section":"walk","text":"# 🌿 A rail on a deck.\nkit plank {\n  version = 1\n  roles = {\n    deck = \"minecraft:spruce_planks\"\n    rail = \"minecraft:spruce_fence\"\n  }\n  legend = { d = deck } # 🌿\n}\n\nsection walk {\n  bay = 1\n  at = [1, 1]\n  rows = [ # 🌿\n    \"d.d\",\n    \"ddd\"\n  ]\n}\n"}}
+{"id":9,"jsonrpc":"2.0","method":"ae/workspace/section","params":{"section":"run","text":"# 🌿 A rail on a deck.\nkit plank {\n  version = 1\n  roles = {\n    deck = \"minecraft:spruce_planks\"\n    rail = \"minecraft:spruce_fence\"\n  }\n  legend = { d = deck } # 🌿\n}\n\nsection walk {\n  bay = 1\n  at = [1, 1]\n  rows = [ # 🌿\n    \"d.d\",\n    \"ddd\"\n  ]\n}\n"}}
+{"id":10,"jsonrpc":"2.0","method":"ae/workspace/section","params":{"section":"walk","text":"kit k {\n  version = 1\n  roles = { deck = \"🌿 stone\" }\n  legend = {}\n}\n"}}
+{"id":11,"jsonrpc":"2.0","method":"shutdown"}
 {"jsonrpc":"2.0","method":"exit"}

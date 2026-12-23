@@ -1,5 +1,5 @@
-# A kit is read and painted while no compile of the inputs may run. Neither is among the requests that
-# need one, so both are queued for the compile process and neither is refused.
+# A kit is read, painted and shown while no compile of the inputs may run. None of these is among
+# the requests that need one, so each is queued for the compile process and none is refused.
 limit 30
 client notify textDocument/didChange 500 identity=a
 compile takes
@@ -12,6 +12,7 @@ client reads
 client request 1 ae/elements 100
 client request 2 ae/workspace/kit 100
 client request 3 ae/workspace/paint 100
+client request 4 ae/workspace/section 100
 = client #1 error -32803 Compile stopped time_limit
-= compile #2 ae/workspace/kit | #3 ae/workspace/paint
+= compile #2 ae/workspace/kit | #3 ae/workspace/paint | #4 ae/workspace/section
 = scheduled no

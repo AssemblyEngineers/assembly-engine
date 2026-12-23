@@ -106,11 +106,12 @@ the stored files when the session selects them. The model answers `initialize`, 
 `ae/tool/` and `ae/job/`, other than `ae/job/pending`, for a site whose components have no
 authoring module, and compares each
 server line with its answer exactly, and each result also with its schema. It also answers
-`ae/workspace/kit` and `ae/workspace/paint` in any turn, by the rules of the
-[kit grid fixtures](../kit-grids/README.md), for a kit with no finding or with malformed blocks
-alone, and a paint of any kit. A client line that holds a lone surrogate while a document is open
-is a body no reader accepts, after which the model holds `ae/workspace/print` to be refused until
-the session ends. A change a client sends
+`ae/workspace/kit`, `ae/workspace/paint` and `ae/workspace/section` in any turn, by the rules of
+the [kit grid fixtures](../kit-grids/README.md): a read of a kit with no finding or with malformed
+blocks alone, a paint of any kit, and a section of any kit while no design can be retained, which
+is until the first compile or in a session with no stored file. A client line that holds a lone
+surrogate while a document is open is a body no reader accepts, after which the model holds
+`ae/workspace/print` to be refused until the session ends. A change a client sends
 for a document after print offered an edit of it must be one of those edits applied to the text it
 was made for. A `textDocument/publishDiagnostics` line is held to its uri, its version, and whether
 it has diagnostics, which a document with a syntax finding has and a document published before and
@@ -342,9 +343,9 @@ and a solver.
 | `settings-groups` | `R-SERVE-45`, `R-SERVE-46`, `R-SERVE-47`, `R-SERVE-49`, `R-SERVE-145` | Two groups in order, one with no block, and a print into each |
 | `settings-protections` | [Workspace settings](#workspace-settings) | Opt-in protection boxes across design files and open edits, with omission for an older binding or missing capture |
 | `slot` | `R-SERVE-36`, `R-SERVE-144`, `R-SERVE-157`, `R-SERVE-49`, `R-SERVE-50`, `R-SERVE-145`, `R-SERVE-52` | A part's members, with the kernel's labels for its host and slot, and slot printing, including refusals |
-| `kits` | `R-GRID-1`, `R-GRID-5`, `R-GRID-6`, `R-GRID-11`, `R-GRID-12`, `R-GRID-14` | A kit read, painted and refused in UTF-16, with characters outside the basic plane |
-| `kits-any-state` | `R-GRID-2` | A kit read and painted before the first compile and while the server resynchronizes |
-| `kits-compile-stopped` | `R-GRID-2` | A read and a paint of a kit queued while no compile may run |
+| `kits` | `R-GRID-1`, `R-GRID-5`, `R-GRID-6`, `R-GRID-11`, `R-GRID-12`, `R-GRID-14`, `R-GRID-16`, `R-GRID-17`, `R-GRID-21` | A kit read, painted, shown and refused in UTF-16, with characters outside the basic plane |
+| `kits-any-state` | `R-GRID-2`, `R-GRID-15`, `R-GRID-17` | A kit read, painted and shown before the first compile and while the server resynchronizes |
+| `kits-compile-stopped` | `R-GRID-2`, `R-GRID-15` | A read, a paint and a shown section of a kit queued while no compile may run |
 | `before-bound` | `R-SERVE-35`, `R-SERVE-87` | Requests before any compile has bound |
 | `no-authoring` | `R-SERVE-53`, `R-SERVE-59`, `R-SERVE-64`, `R-SERVE-65`, `R-SERVE-67`, `R-SERVE-75`, `R-SERVE-87` | Tools and jobs of a site with no authoring module |
 | `reader` | `R-SERVE-13`, `R-SERVE-14`, `R-SERVE-17`, `R-SERVE-21`, `R-SERVE-22` | The reader takes every message while both processes are busy, and shutdown is answered at once |

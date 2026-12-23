@@ -11,8 +11,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/// The serve model's answers to `ae/workspace/kit` and `ae/workspace/paint`, worked out from their
-/// params alone with the reader and the painter of the kit fixtures.
+/// The serve model's answers to `ae/workspace/kit`, `ae/workspace/paint` and
+/// `ae/workspace/section`, worked out from their params alone with the reader, the painter and the
+/// section model of the kit fixtures. A section is answered as with no retained design.
 ///
 /// A finding's message is the engine's explanation of it, so of the findings the model answers only
 /// those whose message it has here.
@@ -35,8 +36,10 @@ final class ServeKits {
   /// A result, or the error object of a refusal.
   record Answer(Optional<JsonNode> result, Optional<ObjectNode> error) {}
 
-  /// The answer to one of the two requests, or empty when the model has none for its params.
+  /// The answer to one of the three requests, or empty when the model has none for its params.
   Optional<Answer> answer(String method, JsonNode params) {
+    if (method.equals("ae/workspace/section")) return Optional.of(section(params));
+
     boolean paint = method.equals("ae/workspace/paint");
     if (!params.isObject()
         || params.size() != (paint ? 2 : 1)
@@ -48,6 +51,31 @@ final class ServeKits {
     Language.Reading reading =
         language.read("kit.aekit", params.path("text").asString().getBytes(StandardCharsets.UTF_8));
     return paint ? Optional.of(paint(reading, params.path("sections"))) : read(reading);
+  }
+
+  private Answer section(JsonNode params) {
+    if (!params.isObject()
+        || params.size() != 2
+        || !params.path("text").isString()
+        || !params.path("section").isString()) {
+      return refused("Invalid params");
+    }
+
+    Language.Reading reading =
+        language.read("kit.aekit", params.path("text").asString().getBytes(StandardCharsets.UTF_8));
+    ObjectNode named = JSON.createObjectNode().set("section", params.path("section"));
+    KitSectionReference.Answer answer =
+        KitSectionReference.answer(reading, named, Optional.empty());
+    if (answer instanceof KitSectionReference.Refused refused) {
+      facts.add("section-refused " + refused.error().path("message").asString());
+      return new Answer(Optional.empty(), Optional.of(refused.error()));
+    }
+
+    facts.add("section-shown");
+    ObjectNode result = JSON.createObjectNode();
+    result.putNull("snapshot");
+    result.set("rows", ((KitSectionReference.Shown) answer).rows());
+    return new Answer(Optional.of(result), Optional.empty());
   }
 
   private Optional<Answer> read(Language.Reading reading) {

@@ -305,8 +305,13 @@ final class ServeSession {
       case "textDocument/didOpen", "textDocument/didChange" -> change(params);
       case "textDocument/didClose" -> close(params);
       case "ae/tool/move" -> facts.add("tool-move-ignored");
-      // These two are answered in every state, so they can stand in any turn.
-      case "ae/workspace/kit", "ae/workspace/paint" -> {
+      // These are answered in every state, so they can stand in any turn.
+      case "ae/workspace/kit", "ae/workspace/paint", "ae/workspace/section" -> {
+        // A retained design predicts a section's states, which the model does not.
+        if (method.equals("ae/workspace/section") && selected && retained.isPresent()) {
+          fail("client.jsonl", "line " + number + " shows a section of a retained design");
+          return false;
+        }
         Optional<ServeKits.Answer> answer =
             new ServeKits(contracts.language(), utf32, facts).answer(method, params);
         if (answer.isEmpty()) {

@@ -79,8 +79,11 @@ class ServeReferenceReplayTest {
                     "paint-unchanged",
                     "paint-refused Unknown section",
                     "paint-refused Unreadable kit",
-                    "position-utf16-differs")),
-            new Coverage("kits-any-state", Set.of("kit-read", "paint-new-letter")))
+                    "position-utf16-differs",
+                    "section-shown",
+                    "section-refused Unknown section",
+                    "section-refused Unreadable kit")),
+            new Coverage("kits-any-state", Set.of("kit-read", "paint-new-letter", "section-shown")))
         .map(sample -> dynamicTest(sample.name(), () -> replaySession(sample, contracts)));
   }
 

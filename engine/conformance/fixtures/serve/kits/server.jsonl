@@ -5,4 +5,7 @@
 {"error":{"code":-32602,"data":{"section":"run"},"message":"Unknown section"},"id":5,"jsonrpc":"2.0"}
 {"id":6,"jsonrpc":"2.0","result":{"findings":[{"cause":"malformed_block","code":"AE2601","message":"`🌿 stone` is not written as a block of a kit.\nWrite the block's id, then any properties in brackets with no spaces, such as `minecraft:lantern[hanging=true]`.","name":"🌿 stone","range":{"end":{"character":29,"line":2},"start":{"character":19,"line":2}}}],"kit":null}}
 {"error":{"code":-32803,"message":"Unreadable kit"},"id":7,"jsonrpc":"2.0"}
-{"id":8,"jsonrpc":"2.0","result":null}
+{"id":8,"jsonrpc":"2.0","result":{"rows":[[{"block":"minecraft:spruce_planks","properties":{}},null,{"block":"minecraft:spruce_planks","properties":{}}],[{"block":"minecraft:spruce_planks","properties":{}},{"block":"minecraft:spruce_planks","properties":{}},{"block":"minecraft:spruce_planks","properties":{}}]],"snapshot":null}}
+{"error":{"code":-32602,"data":{"section":"run"},"message":"Unknown section"},"id":9,"jsonrpc":"2.0"}
+{"error":{"code":-32803,"message":"Unreadable kit"},"id":10,"jsonrpc":"2.0"}
+{"id":11,"jsonrpc":"2.0","result":null}
