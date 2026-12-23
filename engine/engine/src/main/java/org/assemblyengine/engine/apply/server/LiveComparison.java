@@ -17,13 +17,12 @@ import org.assemblyengine.sync.protocol.Info;
 /// Step 2 of the apply pipeline for a sandbox target: reads the sandbox's info and compares its
 /// protocol version and settings with those of each live server before anything is written to it. A
 /// live server whose mod speaks another version is sent another request than the sandbox was, so a
-/// plan that finishes on the sandbox can fail part way there. A live server is a
-/// server not marked as a sandbox that serves a site the sandbox serves, and a sandbox has none,
-/// one or several. A difference, or a live server whose info cannot be read, is a warning and does
-/// not refuse the apply. The only refusals are the sandbox being a live server under another name,
-/// decided before any request, and a sandbox info that is answered but cannot be read. A sandbox
-/// info request that gets no answer is a fault, which leaves `run` as an exception with no
-/// comparison and no warning.
+/// plan that finishes on the sandbox can fail part way there. A live server is a server not marked
+/// as a sandbox that serves a site the sandbox serves, and a sandbox has none, one or several. A
+/// difference, or a live server whose info cannot be read, is a warning and does not refuse the
+/// apply. The only refusals are the sandbox being a live server under another name, decided before
+/// any request, and a sandbox info that is answered but cannot be read. A sandbox info request that
+/// gets no answer is a fault, which leaves `run` as an exception with no comparison and no warning.
 ///
 /// A live server's info is read within a short time so that a server that never answers cannot hold
 /// the apply up. The sandbox's own info is read with the time any other read of it has.

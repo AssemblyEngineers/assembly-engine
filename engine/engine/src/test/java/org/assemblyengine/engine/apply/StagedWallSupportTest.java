@@ -41,9 +41,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /// Pins what an apply reads before a request of cells whose post the game has set otherwise than
-/// planned: the supports an earlier stage wrote, and the cells a plan confirms. The stages are a run
-/// of walls and then a torch on its middle, whose post the run's last wall lowers until the torch
-/// stands on it.
+/// planned: the supports an earlier stage wrote, and the cells a plan confirms. The stages are a
+/// run of walls and then a torch on its middle, whose post the run's last wall lowers until the
+/// torch stands on it.
 class StagedWallSupportTest {
   private static final Position MIDDLE = new Position(2, 0, 9);
   private static final Position TORCH = new Position(2, 1, 9);
@@ -183,8 +183,7 @@ class StagedWallSupportTest {
 
   private static TransactionRequest lastPosted(ScriptedMod sandbox) {
     return (TransactionRequest)
-        assertInstanceOf(
-                Parsed.Accepted.class, TransactionRequest.read(sandbox.posted().getLast()))
+        assertInstanceOf(Parsed.Accepted.class, TransactionRequest.read(sandbox.posted().getLast()))
             .value();
   }
 
@@ -281,8 +280,7 @@ class StagedWallSupportTest {
   @Test
   void confirmsAnAdoptedWallWhosePostAloneDiffers() throws IOException {
     try (var sandbox = new ScriptedMod()) {
-      assertInstanceOf(
-          ApplyOutcome.Applied.class, applyOverALoweredPost(sandbox, Info.PROTOCOL));
+      assertInstanceOf(ApplyOutcome.Applied.class, applyOverALoweredPost(sandbox, Info.PROTOCOL));
     }
   }
 
