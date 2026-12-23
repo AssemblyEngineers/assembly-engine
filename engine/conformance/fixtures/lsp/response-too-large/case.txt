@@ -1,0 +1,8 @@
+A kit result repeats a role's name in every cell, so this one is longer than a message may be. The
+request gets an error in its place and its id is free: `shutdown` uses it again and is answered.
+
+`R-LSP-190`. A response whose body would be longer than 67108864 bytes (64 MiB) is not sent, neither
+whole nor in part. Its request is answered instead with `-32803` `Response too large` and the data
+`{"limit":67108864}`, and its id is free again. Notifications have no such bound.
+
+This case verifies `R-LSP-190`.

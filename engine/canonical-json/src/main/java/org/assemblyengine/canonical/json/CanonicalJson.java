@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Optional;
 
 /// The writer and the reader of canonical JSON.
 ///
@@ -28,8 +29,22 @@ public final class CanonicalJson {
   /// surrogate, or a nesting that is too deep, is refused when the value is built.
   public static byte[] write(JsonValue value) {
     var out = new StringBuilder();
-    write(value, out);
+    write(value, out, Integer.MAX_VALUE);
     return out.toString().getBytes(StandardCharsets.UTF_8);
+  }
+
+  /// The canonical bytes of a value when there are at most `limit` of them, else empty. Writing
+  /// stops once they are too many, so the memory it takes follows the limit and not the value, and
+  /// a value too large for any array gets an answer too.
+  public static Optional<byte[]> writeWithin(JsonValue value, int limit) {
+    var out = new StringBuilder();
+    write(value, out, limit);
+    // A char is at least one byte, so this many chars need no encoding to be too many.
+    if (out.length() > limit) {
+      return Optional.empty();
+    }
+    byte[] bytes = out.toString().getBytes(StandardCharsets.UTF_8);
+    return bytes.length > limit ? Optional.empty() : Optional.of(bytes);
   }
 
   /// Reads bytes that a format requires to be canonical JSON, accepting them exactly when they are
@@ -99,9 +114,10 @@ public final class CanonicalJson {
     }
   }
 
-  /// Appends the canonical form of a value. This module is built for Java 17, which has no pattern
-  /// matching in switch, so the sealed kinds are taken apart with instanceof.
-  private static void write(JsonValue value, StringBuilder out) {
+  /// Appends the canonical form of a value, leaving off the rest of it once the output is longer
+  /// than `limit` chars. This module is built for Java 17, which has no pattern matching in switch,
+  /// so the sealed kinds are taken apart with instanceof.
+  private static void write(JsonValue value, StringBuilder out, int limit) {
     if (value instanceof JsonNull) {
       out.append("null");
     } else if (value instanceof JsonBoolean bool) {
@@ -109,23 +125,26 @@ public final class CanonicalJson {
     } else if (value instanceof JsonInteger integer) {
       out.append(integer.value());
     } else if (value instanceof JsonString string) {
-      writeString(string.value(), out);
+      writeString(string.value(), out, limit);
     } else if (value instanceof JsonArray array) {
-      writeArray(array, out);
+      writeArray(array, out, limit);
     } else if (value instanceof JsonObject object) {
-      writeObject(object, out);
+      writeObject(object, out, limit);
     } else {
       throw new IllegalStateException("the writer has no case for " + value.getClass().getName());
     }
   }
 
   /// Appends an array: its elements in their order, separated by commas.
-  private static void writeArray(JsonArray array, StringBuilder out) {
+  private static void writeArray(JsonArray array, StringBuilder out, int limit) {
     out.append('[');
     String separator = "";
     for (JsonValue element : array.elements()) {
+      if (out.length() > limit) {
+        return;
+      }
       out.append(separator);
-      write(element, out);
+      write(element, out, limit);
       separator = ",";
     }
     out.append(']');
@@ -133,14 +152,17 @@ public final class CanonicalJson {
 
   /// Appends an object. The members are already in code point order of their keys, as an object
   /// keeps them.
-  private static void writeObject(JsonObject object, StringBuilder out) {
+  private static void writeObject(JsonObject object, StringBuilder out, int limit) {
     out.append('{');
     String separator = "";
     for (Map.Entry<String, JsonValue> member : object.members().entrySet()) {
+      if (out.length() > limit) {
+        return;
+      }
       out.append(separator);
-      writeString(member.getKey(), out);
+      writeString(member.getKey(), out, limit);
       out.append(':');
-      write(member.getValue(), out);
+      write(member.getValue(), out, limit);
       separator = ",";
     }
     out.append('}');
@@ -149,9 +171,9 @@ public final class CanonicalJson {
   /// Appends a string with the escapes the canonical form uses: the quotation mark, the reverse
   /// solidus and the code points below U+0020. Every other char is written as it is: a string holds
   /// no lone surrogate, so a surrogate pair passes through and encodes as one UTF-8 sequence.
-  private static void writeString(String text, StringBuilder out) {
+  private static void writeString(String text, StringBuilder out, int limit) {
     out.append('"');
-    for (int i = 0; i < text.length(); i++) {
+    for (int i = 0; i < text.length() && out.length() <= limit; i++) {
       char c = text.charAt(i);
       switch (c) {
         case '"' -> out.append("\\\"");

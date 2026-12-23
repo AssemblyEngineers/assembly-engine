@@ -1,11 +1,14 @@
 package org.assemblyengine.canonical.json;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /// Pins the canonical bytes with values built by hand, so the expected bytes are worked out from
@@ -142,6 +145,24 @@ class CanonicalJsonWriterTest {
 
     // The first code points decide: U+0065 is smaller than U+00E9, so the decomposed key is first.
     assertBytes("{\"e\u0301\":1,\"\u00e9\":2}", new JsonObject(members));
+  }
+
+  @Test
+  void writesAValueOfAtMostTheLimitAndNoLongerOne() {
+    // Nine bytes: the brackets and quotes, a three byte letter and a two byte one.
+    var value = new JsonArray(List.of(new JsonString("\u20ac\u00e9")));
+
+    assertArrayEquals(
+        CanonicalJson.write(value), CanonicalJson.writeWithin(value, 9).orElseThrow());
+    assertEquals(Optional.empty(), CanonicalJson.writeWithin(value, 8));
+  }
+
+  @Test
+  void refusesAValueWhoseBytesNoArrayHolds() {
+    var long1 = new JsonString("x".repeat(1_000_000));
+    var value = new JsonArray(Collections.nCopies(3_000, long1));
+
+    assertEquals(Optional.empty(), CanonicalJson.writeWithin(value, 100));
   }
 
   private static void assertBytes(String expected, JsonValue value) {
