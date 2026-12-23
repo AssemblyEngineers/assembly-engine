@@ -1,0 +1,1 @@
+A brace with joints at every station of a curved path, so that the joints of neighboring lines meet in a cell and face different ways. The one of the later station stands (`R-LOWER-416`, `R-LOWER-437`).
