@@ -72,7 +72,8 @@ final class DefaultExplanations {
                   + use.library()
                   + "` under `libraries` in `ae.lock`, or "
                   + use.instead()
-                  + ".");
+                  + ".")
+          .stepIfLocked("Add `" + use.library() + "` under `libraries` in `ae.lock`.");
     } else if (cause == Cause.MISSING) {
       draft
           .summary(use.opening() + "the locked library has no such file.")
@@ -81,7 +82,8 @@ final class DefaultExplanations {
                   + use.library()
                   + "` that has the file, or "
                   + use.instead()
-                  + ".");
+                  + ".")
+          .stepIfLocked("Lock a version of `" + use.library() + "` that has the file.");
     } else if (cause == Cause.UNREADABLE_KIT) {
       draft
           .summary(use.opening() + "that kit has findings, which are reported in the kit.")
@@ -90,7 +92,8 @@ final class DefaultExplanations {
                   + use.library()
                   + "` whose kit has no findings, or "
                   + use.instead()
-                  + ".");
+                  + ".")
+          .stepIfLocked("Lock a version of `" + use.library() + "` whose kit has no findings.");
     }
   }
 
@@ -102,18 +105,22 @@ final class DefaultExplanations {
             .metadata()
             .filter(metadata -> metadata.libraryIds().containsKey(use.library()))
             .isPresent();
+    String change =
+        locked
+            ? "Lock a version of `"
+                + use.library()
+                + "` whose library declares `"
+                + use.declared()
+                + "`"
+            : "Add the library `"
+                + use.library()
+                + "` under `libraries` in `ae.lock`, for `"
+                + use.declared()
+                + "` to come from it";
     draft
         .summary(use.opening() + "no design file declares an element of that name.")
-        .step(
-            (locked
-                    ? "Lock a version of `" + use.library() + "` whose library declares `"
-                    : "Add the library `"
-                        + use.library()
-                        + "` under `libraries` in `ae.lock`, for `")
-                + use.declared()
-                + (locked ? "`, or " : "` to come from it, or ")
-                + use.instead()
-                + ".");
+        .step(change + ", or " + use.instead() + ".")
+        .stepIfLocked(change + ".");
   }
 
   /// The members of the finding's element that stand for the default it names.

@@ -20,8 +20,9 @@ class LibraryFileEditorTest {
   private static final String LIBRARY = ".ae/libraries/locked";
   private static final String LIBRARY_DESIGN = LIBRARY + "/readers.ae";
   private static final String AUTHOR_STEP =
-      "Tell the library's author, or lock another version of the library. Do not edit the file"
-          + " here: a change to a locked library's file breaks its fingerprint.";
+      "Tell the library's author, or lock another version of the library, or of the component that"
+          + " carries it. Do not edit the file here: a change to a locked library's file breaks its"
+          + " fingerprint.";
 
   private static String design(String written) {
     return "road route { file = \"" + written + "\" }";

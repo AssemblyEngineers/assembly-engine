@@ -111,7 +111,8 @@ final class KitExplanations {
               "The kit `"
                   + name
                   + "` is written for a version of the kit format this engine does not read.")
-          .step("Write `version = 1`, or use an engine that reads the version it was written for.");
+          .step("Write `version = 1`, or use an engine that reads the version it was written for.")
+          .stepIfLocked("Use an engine that reads the version it was written for.");
     }
   }
 
@@ -126,7 +127,8 @@ final class KitExplanations {
     } else if (cause == Cause.UNLISTED_BLOCK) {
       draft
           .summary("The registry dump the site is compiled with lists no block `" + name + "`.")
-          .step("Use a block the dump lists, or select the dump of the server that has this one.");
+          .step("Use a block the dump lists, or select the dump of the server that has this one.")
+          .stepIfLocked("Select the dump of the server that has this block, if one does.");
     } else if (cause == Cause.UNDESCRIBED_STATE) {
       draft
           .summary(
@@ -135,7 +137,8 @@ final class KitExplanations {
                   + "` follow its neighbors, and the string does not give them.")
           .step(
               "Lock a block pack that describes the block, use another block, or write its sides or"
-                  + " shape out, such as `minecraft:rail[shape=east_west]`.");
+                  + " shape out, such as `minecraft:rail[shape=east_west]`.")
+          .stepIfLocked("Lock a block pack that describes the block.");
     } else {
       draft
           .summary(

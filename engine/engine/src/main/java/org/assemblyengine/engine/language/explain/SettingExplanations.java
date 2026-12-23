@@ -93,7 +93,7 @@ final class SettingExplanations {
                 + "`, and the site writes no `settings "
                 + group
                 + "` block.")
-        .step(
+        .stepElsewhere(
             "Write `settings "
                 + group
                 + " { ... }` in a design file of the site, with `"
