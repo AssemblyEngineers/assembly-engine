@@ -85,9 +85,11 @@ Use the case files to verify the expected outcome.
 - A `trace` case must follow these steps: a box is read only after the frame before it has
   been written, nothing happens after the connection closes, and an `end complete` follows a frame
   for every box.
-- A `version` case's finding is worked out by comparing the version as numbers with `0.2.0`, and the
-  info must match the sync protocol's `Info`, with `protocol` the case's own. A case with a status
-  other than 200 is worked out as the fetch maps the same answer to its other requests.
+- A `version` case's finding is worked out from the two protocols the client takes, 0.2.0 and
+  0.3.0 (`R-SYNC-309`): a version before 0.2.0, compared as numbers, is `too_old`, and any other
+  that is neither is `too_new`. The info must match the sync protocol's `Info`, with `protocol` the
+  case's own. A case with a status other than 200 is worked out as the fetch maps the same answer to
+  its other requests.
 - A `registry` case must match the registry schema, which holds `biomes` as an optional member, and
   the schema of `biomes`. A stored file must match the stored schemas, which hold `biomes` the same
   way, and hold `biomes` on all of the `ok` chunks of a snapshot or on none, and each must follow
@@ -113,8 +115,9 @@ would put it at 204.
 | `version-invalid-members` | `version` | `R-STREAM-26` | The info is answered 400 `invalid_members`, which the route lists: `AE6001` `invalid_members`, and nothing else is sent |
 | `version-fault` | `version` | `R-STREAM-26` | The info is answered 500 `fault`, which the route lists: `AE6001` `fault`, and nothing else is sent |
 | `version-older` | `version` | `R-STREAM-19` | The info of a mod at 0.1.0, which is a valid info of its own version: the fetch is refused as `too_old`, not as an invalid info |
-| `version-newer` | `version` | `R-STREAM-19` | A mod at 0.3.0 is refused as `too_new` |
-| `version-ten` | `version` | `R-STREAM-19` | A mod at 0.10.0 is later than 0.2.0, compared as numbers, so `too_new` and not `too_old` |
+| `version-predicting` | `version` | `R-STREAM-19` | A mod at 0.3.0: `ae fetch` goes on to its request |
+| `version-newer` | `version` | `R-STREAM-19` | A mod at 0.4.0 is refused as `too_new` |
+| `version-ten` | `version` | `R-STREAM-19` | A mod at 0.10.0 is later than 0.3.0, compared as numbers, so `too_new` and not `too_old` |
 | `version-not-a-version` | `version` | `R-STREAM-20` | A protocol of `0.2` is no version, so the info is an invalid info |
 | `version-info-invalid` | `version` | `R-STREAM-20` | An info at 0.2.0 with no `tick` is an invalid info |
 | `registry` | `registry` | `R-BIOME-7`, `R-BIOME-8`, `R-BIOME-9`, `R-BIOME-10`, `R-BIOME-11`, `R-BIOME-14` | Eight biomes, a modded one among them. Swamp sets its foliage color and has the swamp modifier, dark forest has its modifier and no color, and the modded biome sets both colors. Desert and the modded biome sit at x 0, frozen peaks at x 255, and taiga at y 203 where arithmetic in floats gives 204 |

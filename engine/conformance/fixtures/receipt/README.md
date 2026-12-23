@@ -25,7 +25,9 @@ of the rollback fixtures' `servers.json`. The answers the conformance test's syn
 fixed:
 
 - `GET /v1/info` answers `tick` 1728000 before the apply and 1728100 before the rollback, so the
-  apply's `not_after_tick` is 1728600 and the rollback's 1728700;
+  apply's `not_after_tick` is 1728600 and the rollback's 1728700, and it gives protocol 0.2.0,
+  but 0.3.0 to the apply of `applied-turned-stairs-predicted` and to the rollback of
+  `rolled-back-turned-stairs-old-receipt` and of `rolled-back-predicted-widened`;
 - in `applied` and `rolled-back` the apply transaction ends `done` at tick 1728003, writing all 256
   cells;
 - in `applied-adopted` it ends `done` at tick 1728003, writing all 3 cells, in
@@ -38,9 +40,11 @@ fixed:
 - in `applied-vanilla-walls-unset` the apply ends `done` at tick 1728003, writing its one cell, and
   in `rolled-back-vanilla-walls-unset`, `rolled-back-wrong-post`, `rolled-back-masks-widened` and
   `live-rolled-back-vanilla-walls-unset` its rollback ends `done` at tick 1728103, writing it;
-- in `applied-turned-stairs` the apply ends `done` at tick 1728003, writing all 3 cells, and in
-  `live-rolled-back-turned-stairs` its rollback ends `done` at tick 1728103, writing the 2 cells
-  it sends;
+- in `applied-turned-stairs` and `applied-turned-stairs-predicted` the apply ends `done` at tick
+  1728003, writing all 3 cells, in `live-rolled-back-turned-stairs` its rollback ends `done` at
+  tick 1728103, writing the 2 cells it sends, and in `rolled-back-turned-stairs-old-receipt`,
+  `rolled-back-turned-stairs-old-server` and `rolled-back-predicted-widened` it ends `done` at tick
+  1728103, writing all 3;
 - in `refused` the mod answers the request 422 `request_expired`, which reserves no key;
 - in `prepared` it never answers;
 - in `rolled-back` the rollback transaction ends `done` at tick 1728103, and in
@@ -133,8 +137,10 @@ Use the case files to verify a saved store.
 - an apply receipt's request is computed from the plan: its id, dimension, units, `expect` and
   `write` (`R-RCPT-16`, `R-RCPT-17`, `R-RCPT-19` to `R-RCPT-21`), and so is its `confirm_chunks`
   (`R-RCPT-81`, `R-RCPT-82`), and its masks from a read of the block pack data of the plan case's
-  site (`R-RCPT-83`), without the corner property of a block that a cell of the request writes
-  over the same block (`R-NEAR-17`). The receipt fixtures here derive
+  site (`R-RCPT-83`), in the form of the server the request goes to: for one of protocol 0.2.0
+  without the corner property of a block that a cell of the request writes over the same block
+  (`R-NEAR-17`), and for one of 0.3.0 with each corner and post property under `predicted`
+  (`R-NEAR-18`). The receipt fixtures here derive
   `supports` from the plan's `registry.json` (`R-RCPT-100`, `R-RCPT-101`). Apply also records
   the cell below each written block whose block pack declares the `falls` role, when that cell
   lies outside the request.
@@ -148,10 +154,15 @@ Use the case files to verify a saved store.
   reversed, without the units that `left` holds, in the order of the named receipt's
   `rollback_order` or in plain reverse order when it has none (`R-RCPT-200`, `R-RESTORE-15`);
 - a rollback receipt's masks are those of the named receipt's request, for the same blocks with
-  the same fields and transitions, each with the properties a rollback adds after its own
-  (`R-RCPT-33`, `R-ROLLBACK-160`, `R-NEAR-17`). A reader has no block pack data, so it takes one
-  added property for any block, and a second only for a block that the named request writes over
-  the same block and the rollback's request does not (`R-RCPT-175`);
+  the same fields and transitions, each with the properties a rollback adds, in the form of the
+  server the rollback goes to (`R-RCPT-33`, `R-ROLLBACK-160`, `R-NEAR-19`). A reader has no block
+  pack data, so it holds them to these counts (`R-RCPT-175`). A mask that lists nothing under
+  `predicted` has the named mask's `properties`, followed by what the named mask lists under
+  `predicted` when the named request does not write that block over itself, and then at most one
+  added property, or two for a block that the named request writes over the same block and the
+  rollback's request does not. A mask that lists something under `predicted` has there what the
+  named mask lists under `predicted`, followed by at most two more, and has as `properties` the
+  named mask's without those, in the same order, with nothing added;
 - a rollback receipt's request is computed from the receipt it names, which is an earlier apply
   receipt that is done (`R-RCPT-28` to `R-RCPT-36`), and the state of every receipt agrees with
   the rollback receipts that name it (`R-RCPT-38` to `R-RCPT-40`);
@@ -183,6 +194,10 @@ the saved `result-of-another-request` and `result-without-request` cases below.
 | `applied-vanilla-walls-unset` | none | `vanilla-walls-unset` | | `R-RCPT-16`, `R-RCPT-17`, `R-RCPT-19`, `R-RCPT-20`, `R-RCPT-21`, `R-RCPT-23`, `R-RCPT-24`, `R-RCPT-25`, `R-RCPT-83` | The apply of the one wall of `vanilla-walls-unset`, whose site locks the vanilla block pack as it is now, which gives a wall the post `up` and leaves it out of the wall's mask: `masks` holds the 211 families that pack declares, a wall's with its four sides alone, and the mod's `done` answer is for the one cell. The receipt holds the `index` of the merge of the index case `merged-vanilla-walls-unset` |
 | `refused` | none | `one-box` | `prepared` | `R-RCPT-26`, `R-RCPT-27`, `R-RCPT-44` | The mod refuses the request with a refusal that reserves no key, so the receipt is `failed` with no `result`, the store a transaction treated as failed by `R-SYNC-33` also leaves |
 | `applied-turned-stairs` | none | `turned-stairs` | | `R-RCPT-16`, `R-RCPT-17`, `R-RCPT-19`, `R-RCPT-20`, `R-RCPT-21`, `R-RCPT-23`, `R-RCPT-24`, `R-RCPT-25`, `R-RCPT-83` | The apply of `turned-stairs`, whose site locks a block pack with a `corner` for the oak stair. Its second cell writes an oak stair over an oak stair, so `masks` holds the four families of that pack with no property for the stair, though the pack masks its `shape` (`R-NEAR-17`). The mod's `done` answer is for all 3 cells. The receipt holds the `index` of the merge of the index case `merged-turned-stairs` |
+| `applied-turned-stairs-predicted` | none | `turned-stairs` | | `R-RCPT-45`, `R-RCPT-83` | The apply of `applied-turned-stairs` sent to a mod of protocol 0.3.0: `masks` lists the stair's `shape` and the wall's post `up` under `predicted`, though a cell writes its stair over a stair (`R-NEAR-18`) |
+| `rolled-back-turned-stairs-old-receipt` | none | `turned-stairs` | `applied-turned-stairs` | `R-RCPT-33`, `R-RCPT-45`, `R-RCPT-175`, `R-RCPT-200` | The receipt of an apply to a mod of 0.2.0 rolled back on one of 0.3.0: the rollback's `masks` lists `shape` and `up` under `predicted`, which the apply's lists nowhere (`R-NEAR-19`) |
+| `rolled-back-turned-stairs-old-server` | none | `turned-stairs` | `applied-turned-stairs-predicted` | `R-RCPT-33`, `R-RCPT-45`, `R-RCPT-175`, `R-RCPT-200` | The receipt of an apply to a mod of 0.3.0 rolled back on one of 0.2.0: the wall's `up` goes back under `properties`, and the stair's `shape` is listed nowhere, since the apply writes that block over itself (`R-NEAR-19`) |
+| `rolled-back-predicted-widened` | `R-RCPT-175` | `turned-stairs` | `applied-turned-stairs` | `R-RCPT-45`, `R-RCPT-175` | The rolled-back store of `rolled-back-turned-stairs-old-receipt` with the rollback's mask for the stair also adding `waterlogged` under `properties`, which a reader refuses whatever the pack declares, since a mask that lists something under `predicted` adds nothing there |
 | `rolled-back` | none | `one-box` | `applied` | `R-RCPT-28`, `R-RCPT-29`, `R-RCPT-30`, `R-RCPT-31`, `R-RCPT-32`, `R-RCPT-33`, `R-RCPT-200`, `R-RCPT-35`, `R-RCPT-36`, `R-RCPT-37`, `R-RCPT-38`, `R-RCPT-39`, `R-RCPT-40`, `R-RCPT-41`, `R-RCPT-42`, `R-RCPT-43`, `R-RCPT-44` | A rollback of the applied receipt, built from it alone: the units reversed, writing the chest back last and expecting stone, and the applied receipt set to `rolled_back` |
 | `rolled-back-vanilla-lines` | none | `vanilla-lines` | `applied-vanilla-lines` | `R-RCPT-31`, `R-RCPT-32`, `R-RCPT-33`, `R-RCPT-200`, `R-RCPT-35`, `R-RCPT-36`, `R-RCPT-37`, `R-RCPT-38` | A rollback of the applied receipt, built from it alone: the 17 cells in reverse order, each expecting the content the apply wrote and writing back air, and `masks` the 138 families of the applied receipt's request, so the game's own values of the sides, walls' `up` and gates' `in_wall` are no difference. The applied receipt is set to `rolled_back` |
 | `rolled-back-vanilla-walls-unset` | none | `vanilla-walls-unset` | `applied-vanilla-walls-unset` | `R-RCPT-31`, `R-RCPT-32`, `R-RCPT-33`, `R-RCPT-200`, `R-RCPT-35`, `R-RCPT-36`, `R-RCPT-37`, `R-RCPT-38`, `R-RCPT-175` | A rollback of the applied receipt, built from it and one read of its site's block pack data: the one cell expecting the wall the apply wrote and writing back stone, and `masks` the 211 families of the applied receipt's request with `up` added after the four sides in the mask of each of the 22 wall families, which declare it as their post, so the game's settling of a wall's `up` as the rollback clears the walls beside it is no difference (`R-ROLLBACK-160`). The applied receipt is set to `rolled_back` |

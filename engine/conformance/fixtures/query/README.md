@@ -72,6 +72,7 @@ a case that cites a requirement its run does not exercise.
 | Case | Requirements | What it shows |
 |---|---|---|
 | `info-text` | `R-QUERY-1`, `R-QUERY-5`, `R-QUERY-6`, `R-QUERY-8`, `R-QUERY-9`, `R-QUERY-10` | A finished info as text, the dimensions in the order of the info, one request with the key |
+| `info-predicting-text` | `R-QUERY-1`, `R-QUERY-5`, `R-QUERY-6`, `R-QUERY-8`, `R-QUERY-9`, `R-QUERY-10` | A mod of protocol 0.3.0 is taken too (`R-SYNC-309`), and the protocol printed is the server's |
 | `info-json` | `R-QUERY-1`, `R-QUERY-5`, `R-QUERY-7`, `R-QUERY-8` | The same as a JSON stream, with the options in the other order, and without the tick, settings, scratch box and protection version |
 | `info-refused-unauthorized` | `R-QUERY-5`, `R-QUERY-9`, `R-QUERY-10` | A 401 refusal is `AE6001` `unauthorized` |
 | `info-refused-too-old` | `R-QUERY-5`, `R-QUERY-7` | An info of protocol 0.1.0 is `AE6018` `too_old`, as a JSON refusal |

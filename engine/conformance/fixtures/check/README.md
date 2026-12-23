@@ -86,6 +86,7 @@ chunk `[0, 0]` the layer at y -64 is bedrock and every cell above the layers nam
 | `d4ed` | The world of `6bdb` with the chest at `[1, 0, 0]` holding a valid payload whose `Items` list has one item, where the plan writes the empty list |
 | `e81b` | The world of `3490` with the layer at y -1 air, as if dug out after the plan was made: stone from y -63 to -2, air at y -1, and the floor's stone at y 0 |
 | `e3ec` | The world of `e81b`, read at tick 1728002, before the apply finished |
+| `b138` | The world after the apply of the `turned-stairs` plan, at tick 1728100, of chunk `[0, 0]` alone: the plan's three `write` cells hold their `to`, but the stair at `[6, 0, 2]` is `straight`, where the plan writes `outer_right`. The stair at `[2, 0, 2]` and the stone below y 0 are as in the snapshot the plan was made from |
 | `fd3b` | The world of the `door-and-floor-removed` site after both receipts of `doorway-twice-claimed`, at tick 1728100, of chunk `[0, 0]` alone: air at the floor cell `[3, -1, 1]`, where receipt 1 wrote air, and stone at both door cells `[3, 0, 1]` and `[3, 1, 1]`, where receipt 1 wrote air and receipt 2 also wrote air, so the stone is neither receipt's content, and stone at `[4, 0, 1]` so the door cells stand on the floor beside them. The rest is stone from y -63 to -1 and air above |
 | `85cd` | The world of the `staged-door-and-floor` site after its first stage alone, at tick 1728100, of chunk `[0, 0]` alone: stone from y -63 to -1, so the floor cell `[3, -1, 1]` still holds stone, and air above, so both door cells hold the air the first stage wrote |
 | `43df` | The world of the `staged-door-and-floor` site after both its stages, at tick 1728100, of chunk `[0, 0]` alone, with a block left standing on a cell the second stage clears: bedrock at y -64, a pillar of stone at `x` 3, `z` 1 from y -63 to -2 that stands on it, air at the door cells and at the floor cell `[3, -1, 1]`, and a block of stone at `[4, -1, 1]`, placed after the plan was made to rest on the floor cell, which touches no other block. Everything else is air |
@@ -119,9 +120,11 @@ fingerprints. For a receipt with `stage`, keep the cells of the
 units of that stage, which `stages.json` counts from the first unit of `order.json`.
 The check answers `wrong_plan` when the receipt and the plan disagree about stages
 (`R-CHECK-100`, `R-CHECK-101`). Compare written cells under the receipt's `masks`
-using `R-SYNC-52` and `R-SYNC-56` (`R-CHECK-51`). Those masks list no corner property
-for a block that the receipt's request writes over itself, so the check compares the shape
-of every stair of that block (`R-NEAR-17`). Set aside a written cell only when
+using `R-SYNC-52` and `R-SYNC-56` (`R-CHECK-51`). In a receipt of a request to a mod of protocol
+0.3.0 the masks list each corner and post property under `predicted`, so the check compares no
+shape and no post (`R-NEAR-18`). In one of a request to a mod of 0.2.0 they list no corner property
+for a block that the request writes over itself, so the check compares the shape of every stair of
+that block (`R-NEAR-17`). Set aside a written cell only when
 the accepted index has a live record of the receipt and one of a later receipt's scoped
 roles (`R-CHECK-90`, `R-CHECK-91`). For a build that would land, check for newly
 floating components using the snapshot and each write's `from` content
@@ -152,6 +155,8 @@ a file the plan leaves unlisted.
 | `differs-designs-changed` | `R-CHECK-31` | A floor one row shorter than the floor applied, and air at `[5, 0, 5]`: the difference outranks the changed designs |
 | `landed-index-only-staged` | `R-CHECK-100`, `R-CHECK-33`, `R-CHECK-14` | The `adopt-all-in-place-released-staged` site, whose plan has `stages.json` with no stage, and the receipt case `applied-index-only-staged`, which has no `stage`: that is the plan the receipt applied, not a pair that breaks `R-RCPT-161`, so the plan is not unreadable and the build landed (`R-RCPT-190`) |
 | `landed-index-only` | `R-CHECK-33`, `R-CHECK-50`, `R-CHECK-14` | The `adopt-all-in-place-released` site and the receipt case `applied-index-only`, an apply that sent no transaction, with a snapshot of the overworld: there is no `request.json` to take masks from, no `result` to take a finished tick from and no written cell to judge, so the build landed with 0 cells judged (`R-RCPT-195`) |
+| `landed-predicted-shape` | `R-CHECK-50`, `R-CHECK-51`, `R-CHECK-32`, `R-CHECK-14` | The `turned-stairs` site and the receipt case `applied-turned-stairs-predicted`, whose request lists the stair's `shape` under `predicted`, with the snapshot `b138`: the stair of another shape is no difference and the build landed |
+| `differs-turned-stair-shape` | `R-CHECK-50`, `R-CHECK-51`, `R-CHECK-31`, `R-CHECK-32` | The same snapshot with the receipt case `applied-turned-stairs`, whose request lists no `shape` for the stair: that cell differs |
 | `landed-adopted-in-place` | `R-CHECK-29`, `R-CHECK-32`, `R-CHECK-14` | The `adopt-partly-in-place` site and the receipt case `applied-adopted`, with the snapshot after the apply: the plan reader reads the applied plan with its two `confirm` cells, the check compares only its three `write` cells, each holds its `to`, and the designs are those applied, so the build landed |
 | `landed-masked-property` | `R-CHECK-50`, `R-CHECK-51`, `R-CHECK-32`, `R-CHECK-14` | The `fence-line` site and the receipt case `applied-fence-line`, whose request masks `oak_fence` by its four side properties, with the snapshot `168c` in which the game changed only a masked property of one cell: the content is equal to the cell's `to` under the masks, so no cell differs and the build landed |
 | `differs-unmasked-property` | `R-CHECK-50`, `R-CHECK-51`, `R-CHECK-31`, `R-CHECK-32` | The same check with the snapshot `ba6d`, in which one cell also holds a property no mask names, `waterlogged`, changed: that cell differs and the cell with only a masked change does not, so the count is 1 |
