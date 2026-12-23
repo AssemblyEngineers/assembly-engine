@@ -21,7 +21,8 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// holds what it held before is left alone, because a crash can stop a restoration or leave a write
 /// that never reached disk. Any other cell was changed by someone else since, so it is skipped and
 /// reported, never overwritten. Restoring a batch twice therefore does no harm. A collateral cell
-/// is put back the same way, with what the game left in it as what the transaction wrote.
+/// is put back the same way, with what the game left in it as what the transaction wrote, except
+/// one the game has worked out again since.
 ///
 /// A cell of a unit of more than one cell that went from one block to another is put back through
 /// air, as it was written: put back one at a time, a restored half would turn to air beside the
@@ -83,7 +84,9 @@ final class Restorer {
       }
 
       for (CellChange collateral : batch.collateral()) {
-        restoreCell(collateral);
+        if (!workedOutAgain(collateral)) {
+          restoreCell(collateral);
+        }
       }
     } finally {
       for (ChunkPos chunk : retained) {
@@ -116,6 +119,20 @@ final class Restorer {
       }
     }
     return cleared;
+  }
+
+  /// Whether the game has worked a collateral cell out again since the batch. That can only be told
+  /// where the batch changed predicted properties alone: [Equality#matches] ignores them, so the
+  /// cell would still pass for untouched, and putting it back would write an old post or shape over
+  /// the one its neighbors now call for.
+  private boolean workedOutAgain(CellChange collateral) {
+    if (!equality.matches(collateral.before(), collateral.after())) {
+      return false;
+    }
+
+    var current = game.readCell(dimension, collateral.at());
+    return equality.matches(current, collateral.after())
+        && equality.needsWrite(current, collateral.after());
   }
 
   /// Puts one cell back, or skips it when someone else changed it. What the game changes in turn is

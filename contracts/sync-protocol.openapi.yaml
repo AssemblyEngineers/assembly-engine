@@ -1326,10 +1326,13 @@ components:
         batch's last cell, its content and the content it held before the batch's first write
         would not be equal by `R-SYNC-56` if no mask had `predicted`. A predicted property counts
         here as it does for a write (`R-SYNC-307`), so that a wall whose post alone the game
-        changed beside the cells of a batch gets its post back with them. A change the game makes
-        in a later tick, by a scheduled tick, a random tick or a falling block, is not made while
-        the mod writes a cell, so it makes no cell collateral. Restoring a collateral cell retains its chunk, which can be a neighbor
-        chunk of the unit; `R-SYNC-184` bars only retaining one to restore the unit's own cells.
+        changed beside the cells of a batch is collateral too. Restoring puts its post back unless
+        the game has worked the cell out again since (`R-SYNC-311`), as a restoring write beside it
+        can make it do, and a restoring write beside it after that can still change it. A change
+        the game makes in a later tick, by a scheduled tick, a random tick or a falling block, is
+        not made while the mod writes a cell, so it makes no cell collateral. Restoring a
+        collateral cell retains its chunk, which can be a neighbor chunk of the unit;
+        `R-SYNC-184` bars only retaining one to restore the unit's own cells.
 
         - The mod MUST NOT let the game save a chunk that holds a collateral cell of a batch
           before the journal flush of the batch is confirmed, unless the batch has been restored.
@@ -1366,11 +1369,12 @@ components:
           and once the game has added all of them, a line that says so: a log with the first and
           not the second shows the loss. [R-SYNC-306]
         - When the game throws from inside the mod's write of a cell of a batch, the mod MUST
-          use, in the definition above and in `R-SYNC-101`, the content a cell holds once the game
-          has thrown in place of its content once the mod has written the batch's last cell. So
-          each cell the game changed before the throw, in that write or an earlier one of the
-          batch, is a collateral cell of the batch when the other three conditions hold for it,
-          and `R-SYNC-97` and `R-SYNC-99` apply to it as to any other. [R-SYNC-116]
+          use, in the definition above, in `R-SYNC-101` and in `R-SYNC-311`, the content a cell
+          holds once the game has thrown in place of its content once the mod has written the
+          batch's last cell. So each cell the game changed before the throw, in that write or an
+          earlier one of the batch, is a collateral cell of the batch when the other three
+          conditions hold for it, and `R-SYNC-97` and `R-SYNC-99` apply to it as to any other.
+          [R-SYNC-116]
       type: object
       required: [dimension, key, masks, not_after_tick, units]
       additionalProperties: false
@@ -1502,13 +1506,22 @@ components:
         - Restoring a batch, the mod MUST put each collateral cell of the batch (defined under
           `TransactionRequest`) back to the content it held before the batch's first write, in the
           run that wrote the batch and at startup (`R-SYNC-71`) alike, except a cell `R-SYNC-70`
-          skips. [R-SYNC-99]
+          skips or `R-SYNC-311` leaves. [R-SYNC-99]
         - Restoring a batch, the mod MUST restore its collateral cells after the cells its units
           changed, in the order in which the game first changed them, so that a block goes back
           after the support it lost. [R-SYNC-100]
         - For `R-SYNC-70`, a collateral cell MUST count as a cell the transaction wrote, with the
           content it held once the mod had written the batch's last cell as what the transaction
           wrote. [R-SYNC-101]
+        - Where a collateral cell's content before the batch's first write equals (`R-SYNC-56`) its
+          content once the mod had written the batch's last cell, the two differ only in predicted
+          properties, such as a wall's post, so `R-SYNC-70` cannot tell that the game has worked
+          the cell out again. In the run that wrote the batch and at startup (`R-SYNC-71`) alike,
+          the mod MUST put such a cell back only while its content would be equal by `R-SYNC-56`,
+          if no mask had `predicted`, to the content it held once the mod had written the batch's
+          last cell. A cell that no longer does, and still equals that content by `R-SYNC-56`, has
+          been worked out again by the game, as when a block is set beside it: the mod MUST leave
+          it as it is and MUST NOT list it in `skipped`. [R-SYNC-311]
 
         Restoration covers direct writes and recorded collateral cells. It does not promise to
         undo game updates outside the write call that records collateral cells. For example, a
