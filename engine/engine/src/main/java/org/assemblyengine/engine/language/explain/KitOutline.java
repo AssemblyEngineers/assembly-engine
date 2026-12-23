@@ -187,7 +187,7 @@ final class KitOutline {
   /// A value that opens a record.
   Optional<Braced> braced(List<Token> value) {
     if (value.isEmpty() || !value.getFirst().spelling().equals("{")) return Optional.empty();
-    int close = EditorSyntax.closing(value, 0);
+    int close = EditorSyntax.closing(value, 0, value.size());
     int limit = close < 0 ? value.size() : close;
     int end = close < 0 ? document.source().length() : value.get(close).start();
     return Optional.of(new Braced(value.getFirst(), end, EditorSyntax.members(value, 1, limit)));

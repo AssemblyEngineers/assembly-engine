@@ -38,11 +38,11 @@ final class EditorSyntax {
         continue;
       }
 
-      int close = closing(tokens, at + 2);
-      int recovery = close < -1 ? -close - 2 : tokens.size();
-      int limit = close < 0 ? recovery : close;
-      int header = nextHeader(tokens, at + 3, limit);
-      if (header < limit) {
+      // A block still open at the next header ends there. The search for its closer stops there
+      // too, or headers without an end would each search the rest of the file.
+      int header = nextHeader(tokens, at + 3);
+      int close = closing(tokens, at + 2, header);
+      if (close == -1 && header < tokens.size()) {
         blocks.add(
             new Block(
                 kind,
@@ -54,6 +54,8 @@ final class EditorSyntax {
         at = header;
         continue;
       }
+      int recovery = close < -1 ? -close - 2 : tokens.size();
+      int limit = close < 0 ? recovery : close;
       int end =
           close < -1
               ? tokens.get(recovery).end()
@@ -73,19 +75,20 @@ final class EditorSyntax {
   }
 
   /// A header cannot occur within a well-formed record or list value.
-  private static int nextHeader(List<Token> tokens, int start, int limit) {
-    for (int i = start; i + 2 < limit; i++) {
+  private static int nextHeader(List<Token> tokens, int start) {
+    for (int i = start; i + 2 < tokens.size(); i++) {
       if (tokens.get(i).kind() == Tokens.Kind.NAME
           && tokens.get(i + 1).kind() == Tokens.Kind.NAME
           && tokens.get(i + 2).spelling().equals("{")) return i;
     }
-    return limit;
+    return tokens.size();
   }
 
-  /// Finds a matching delimiter, or encodes a mismatch as its negated index minus two.
-  static int closing(List<Token> tokens, int open) {
+  /// Finds a matching delimiter before the limit, or encodes a mismatch as its negated index minus
+  /// two. A delimiter still open at the limit gives -1.
+  static int closing(List<Token> tokens, int open, int limit) {
     var openers = new ArrayList<String>();
-    for (int i = open; i < tokens.size(); i++) {
+    for (int i = open; i < limit; i++) {
       String text = tokens.get(i).spelling();
       if (text.equals("{") || text.equals("[")) openers.add(text);
       if (text.equals("}") || text.equals("]")) {
@@ -118,8 +121,8 @@ final class EditorSyntax {
               && tokens.get(value + 1).spelling().equals("="))) {
         String first = tokens.get(value).spelling();
         if (first.equals("{") || first.equals("[")) {
-          int close = closing(tokens, value);
-          end = close < 0 || close >= limit ? limit : close + 1;
+          int close = closing(tokens, value, limit);
+          end = close < 0 ? limit : close + 1;
         } else {
           end = value + 1;
         }
