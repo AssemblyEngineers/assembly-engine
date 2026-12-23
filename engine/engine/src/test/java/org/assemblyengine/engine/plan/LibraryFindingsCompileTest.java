@@ -14,8 +14,10 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -351,6 +353,7 @@ class LibraryFindingsCompileTest {
         mirror blind { on = dull }
         mirror waits { on = stuck }
         mirror leans { on = mine }
+        mirror asks { on = dim }
         refuser stuck {}
         needy dim {}
         shaft bent {}
@@ -362,8 +365,11 @@ class LibraryFindingsCompileTest {
         Set.of(
             "Break the loop by changing an element member of `pane` so it names an element outside"
                 + " it."));
-    // Only a prerequisite in the site's own files is the site's to mend.
-    expected.put("AE3003 dependency", Set.of("Fix the finding on `mine` first."));
+    // Only a prerequisite in the site's own files, or one a setting of the site's mends, is the
+    // site's to mend.
+    expected.put(
+        "AE3003 dependency",
+        Set.of("Fix the finding on `dim` first.", "Fix the finding on `mine` first."));
     expected.put(
         "AE3003 terminal_outside",
         Set.of(
@@ -382,6 +388,82 @@ class LibraryFindingsCompileTest {
                 + " other required settings of the group. If the component that declares the group"
                 + " is not in `uses` in `site.ae`, add it first."));
     assertEquals(expected, explained());
+  }
+
+  @Test
+  void theSummaryOfADependencyOrdersNothingOfTheLibrarysElements() throws Exception {
+    write("site.ae", SITE);
+    write("own.ae", "mirror pane { on = stuck }\nrefuser mine {}\n");
+    write(
+        LIBRARY + "/reads.ae",
+        "mirror leans { on = mine }\nrefuser stuck {}\nmirror waits { on = stuck }\n");
+
+    var compiling = compiling();
+    var designs = SiteDirectory.captureWithDisk(site, List.of(LIBRARY), Map.of());
+    var data = SiteDirectory.captureData(site, List.of(LIBRARY));
+    var planner = new Planner(site, Fingerprint.of(new byte[0]).text());
+    EditorResult result = EditorProjection.of(planner.compile(compiling, designs, data));
+    var summaries =
+        new Explainer(result)
+            .explainAll().stream()
+                .map(Explanation::summary)
+                .filter(summary -> summary.contains("This is a consequence"))
+                .collect(Collectors.toUnmodifiableSet());
+
+    String reads = "` cannot be lowered because it reads `";
+    String refused = "`, which cannot be lowered itself (refused). This is a consequence";
+    String locked =
+        " of the finding on `stuck`, an element of a locked library, and clears when that one does.";
+    assertEquals(
+        Set.of(
+            "`leans" + reads + "mine" + refused + ": fix `mine` and this finding clears with it.",
+            "`pane" + reads + "stuck" + refused + locked,
+            "`waits" + reads + "stuck" + refused + locked),
+        summaries);
+  }
+
+  @Test
+  void anOrphanSolvedFileOfALibraryIsNotTheSitesToDelete() throws Exception {
+    write("site.ae", SITE);
+    write("data/solved/mine.path.json", "{}");
+    write(LIBRARY + "/data/solved/theirs.path.json", "{}");
+
+    assertEquals(
+        Map.of(
+            "data/solved/mine.path.json",
+            List.of("Rename the element back, or deliberately delete the orphan file."),
+            LIBRARY + "/data/solved/theirs.path.json",
+            List.of(AUTHOR)),
+        stepsByName("AE2342"));
+  }
+
+  @Test
+  void aReservedSpellingOfALibraryIsNotTheSitesToRename() throws Exception {
+    write("site.ae", SITE);
+    write(LIBRARY + "/data/Solved/theirs.path.json", "{}");
+
+    assertEquals(
+        Map.of(
+            LIBRARY + "/data/Solved must be spelled " + LIBRARY + "/data/solved", List.of(AUTHOR)),
+        stepsByName("AE2343"));
+  }
+
+  /// The steps of each finding of a code, by the name it gives.
+  private Map<String, List<String>> stepsByName(String code) throws Exception {
+    var compiling = compiling();
+    var designs = SiteDirectory.captureWithDisk(site, List.of(LIBRARY), Map.of());
+    var data = SiteDirectory.captureData(site, List.of(LIBRARY));
+    var planner = new Planner(site, Fingerprint.of(new byte[0]).text());
+    EditorResult result = EditorProjection.of(planner.compile(compiling, designs, data));
+
+    var found = new TreeMap<String, List<String>>();
+    for (Explanation explanation : new Explainer(result).explainAll()) {
+      if (explanation.finding().code().text().equals(code)
+          && explanation.finding() instanceof Finding.Named named) {
+        found.put(named.name(), explanation.steps().stream().map(Explanation.Step::text).toList());
+      }
+    }
+    return found;
   }
 
   @Test
@@ -624,14 +706,17 @@ class LibraryFindingsCompileTest {
         kind(
             "tally", LAMPS, List.of(Member.required(new Name("count"), Member.Type.INTEGER)), none);
     var needy =
-        kind(
+        new Registration(
             "needy",
             LAMPS,
+            List.of(),
+            List.of(Member.required(new Name("level"), Member.Type.INTEGER)),
             List.of(),
             new Lowers.Forms(element -> {
               element.setting(new Name("reach")).integer();
               return List.of();
-            }));
+            }),
+            new TreeMap<>());
     var refuser =
         new Registration(
             "refuser",

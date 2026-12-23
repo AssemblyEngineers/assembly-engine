@@ -2,6 +2,8 @@ package org.assemblyengine.engine.language.explain;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -11,10 +13,10 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation.Category;
 import org.assemblyengine.engine.language.explain.Explainer.Located;
 
-/// What the explanation of a finding in a locked library's design or kit says to do. The library's
-/// files are held to its fingerprint, so every step and fix that would change one is withheld,
-/// whichever handler wrote it. What the site can still do, in its own files or outside them, stays,
-/// and the reader is sent to the library's author or to another version.
+/// What the explanation of a finding about a locked library's file says to do. The library's files
+/// are held to its fingerprint, so every step and fix that would change one is withheld, whichever
+/// handler wrote it. What the site can still do, in its own files or outside them, stays, and the
+/// reader is sent to the library's author or to another version.
 final class LibraryExplanations {
   // A library that a component carries is locked under the component's id and changes with the
   // component's version, so the words cover both ways of locking one.
@@ -72,17 +74,24 @@ final class LibraryExplanations {
               Set.of(Cause.BLOCK_ENTITY),
               "Lock a block pack whose `families.json` declares the block with a"
                   + " `default_payload`."),
-          new Remedy(
-              Code.PLAN_CELLS,
-              Set.of(Cause.NO_BLOCK_ENTITY),
-              "Lock the block pack that matches the registry dump."),
           new Remedy(Code.PLAN_CELLS, Set.of(Cause.UNDECLARED_FIELD, Cause.FIELD_TYPE), COMPONENT),
           new Remedy(
               Code.PLAN_UNDESCRIBED,
               "Lock a block pack that describes how the block follows its neighbors."),
           new Remedy(
               Code.PLAN_POST,
+              Set.of(Cause.UNKNOWN_NEIGHBOR),
               "Fetch a snapshot that reads each cell beside and above the element's walls."),
+          new Remedy(
+              Code.PLAN_POST,
+              Set.of(Cause.UNKNOWN_SHAPE),
+              "If the block above the wall is your own, move it, or change it to one whose bottom"
+                  + " face is full."),
+          new Remedy(
+              Code.PLAN_POST,
+              Set.of(Cause.UNSETTLED_NEIGHBOR),
+              "Add a `cells` element of your own that sets the neighbor (the wall above, or the"
+                  + " block beside the wall, such as a stair or a slab) to the state it has."),
           new Remedy(
               Code.PLAN_SUPPORT,
               "Add a `cells` element of your own that sets air where the block that leans on this"
@@ -119,15 +128,14 @@ final class LibraryExplanations {
                   + " through leaves."),
           new Remedy(
               Code.PHYSICAL_SEAM,
-              "Add an element of your own that sets the seam cell to a block the component's seam"
-                  + " condition lists."),
+              "Add an element of your own at the seam cell: one of a kind the component's seam"
+                  + " condition lists, or one that sets a block the condition lists."),
           new Remedy(
               Code.PHYSICAL_SUPPORT,
               "Add an element of your own that sets the neighbor to a block the role's support"
                   + " condition accepts."),
           new Remedy(
               Code.PHYSICAL_UNCARRIED_SPAN, "Add an element of your own that carries the span."),
-          new Remedy(Code.PHYSICAL_MISSING_SEAM, COMPONENT),
           new Remedy(Code.PHYSICAL_EMPTY_SPAN, COMPONENT));
 
   /// The findings placed at each of the things that clash, with what the site can do about the one
@@ -156,15 +164,17 @@ final class LibraryExplanations {
 
   private LibraryExplanations() {}
 
-  /// Turns the explanation of a finding in a library's file, or of one with a fix that would edit
-  /// such a file, into one its reader can act on. Any other explanation is left as it is.
+  /// Turns the explanation of a finding about a library's file, or of one with a fix that would
+  /// edit such a file, into one its reader can act on. Any other explanation is left as it is.
   static void apply(Explainer explainer, Draft draft, Located at) {
     boolean withheld = draft.withholdFixes(edit -> library(explainer, edit.range().path()));
-    if (!withheld && !library(explainer, at.path())) return;
+    if (!withheld && !library(explainer, subject(draft.finding(), at))) return;
 
+    restate(draft);
     REMEDIES.stream()
         .filter(remedy -> remedy.fits(draft.finding()))
         .forEach(remedy -> draft.stepIfLocked(remedy.step()));
+    elementStep(explainer, draft, at);
     otherSide(explainer, draft);
     draft.leaveFile();
     // With no step of the site's left, no edit of the site's resolves the finding.
@@ -174,6 +184,70 @@ final class LibraryExplanations {
 
   private static boolean library(Explainer explainer, String path) {
     return explainer.queries().library(path).isPresent();
+  }
+
+  /// The path a finding is about. Those of the reserved solved directory are placed at `site.ae`,
+  /// and their names start with the path.
+  private static String subject(Finding finding, Located at) {
+    boolean namesPath =
+        finding.code() == Code.ORPHAN_SOLVED_FILE || finding.code() == Code.RESERVED_PATH_SPELLING;
+    return namesPath && finding instanceof Finding.Named named ? named.name() : at.path();
+  }
+
+  /// States the findings whose catalog message orders an edit of the locked file without the order.
+  private static void restate(Draft draft) {
+    if (!(draft.finding() instanceof Finding.Named named)) return;
+    if (named.code() == Code.WRITTEN_SOLVED_MEMBER) {
+      draft.summary(
+          "`"
+              + named.name()
+              + "` is a solved member, read from its solved file, and the library's design writes"
+              + " it.");
+    }
+    if (named.code() == Code.ORPHAN_SOLVED_FILE) {
+      draft.summary(
+          "`"
+              + named.name()
+              + "` is a solved file of a locked library, and no element of the library declares"
+              + " it.");
+    }
+  }
+
+  /// Adds the step that turns on more than the code and the cause: what the element is, or what the
+  /// site has written about it.
+  private static void elementStep(Explainer explainer, Draft draft, Located at) {
+    Finding finding = draft.finding();
+    if (finding.code() == Code.PLAN_CELLS && finding.cause() == Cause.NO_BLOCK_ENTITY) {
+      // A `cells` element's payload comes from the block pack, any other's from its lowerer.
+      boolean cells =
+          at.block().filter(block -> block.kind().spelling().equals("cells")).isPresent();
+      draft.stepIfLocked(cells ? "Lock the block pack that matches the registry dump." : COMPONENT);
+    }
+    if (finding.code() == Code.PHYSICAL_MISSING_SEAM && finding instanceof Finding.Named element) {
+      // An `owns` block of the site's may have dropped the roles the seams stand on.
+      draft.stepIfLocked(
+          siteOwns(explainer, element.name())
+              .map(path ->
+                  "If your `owns` block of `"
+                      + element.name()
+                      + "` in `"
+                      + path
+                      + "` leaves out a role the element's seams stand on, list that role in it.")
+              .orElse(COMPONENT));
+    }
+  }
+
+  /// The first of the site's own files with an `owns` block of the element.
+  private static Optional<String> siteOwns(Explainer explainer, String element) {
+    return explainer.queries().documents().entrySet().stream()
+        .filter(file -> !library(explainer, file.getKey()))
+        .filter(file ->
+            file.getValue().blocks().stream()
+                .anyMatch(block ->
+                    block.kind().spelling().equals("owns")
+                        && block.name().spelling().equals(element)))
+        .map(Map.Entry::getKey)
+        .findFirst();
   }
 
   /// Adds the step for the site's side of a clash, when the other side is in the site's own files.
