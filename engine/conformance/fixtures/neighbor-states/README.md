@@ -182,8 +182,8 @@ The Engine also reads the world before it sends a request: the cells a plan conf
 supports that earlier stages wrote. To a server of 0.3.0 it compares them under the request's masks,
 so that a corner or post the game has worked out again is no difference. A wall of a run that a
 later write of its stage lowered still holds up the torch of the next stage. To a server of 0.2.0 it
-compares them under the packs' masks. A support whose block is another one, or is gone, is a
-difference under either.
+compares them under the packs' masks. A support that is gone, or holds another block that no
+`transition` of the masks allows, is a difference under either.
 
 The limits on a server of 0.2.0. A request that writes a stair over the same block compares the
 shape of every stair of that block that it reaches. When the game has reshaped one since its content
