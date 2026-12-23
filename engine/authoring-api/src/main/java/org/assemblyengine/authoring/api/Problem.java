@@ -40,7 +40,7 @@ public interface Problem extends ProblemWorld {
   /// @throws IllegalArgumentException when two edits are of one member or a value does not fit the
   ///   kind's declaration
   /// @throws UnsupportedOperationException if this implementation does not support the digest
-  /// @since 0.2.4
+  /// @since 0.2.5
   default ByteBuffer digestWith(List<Edit> edits) {
     Checks.edits(List.copyOf(edits), "a digest");
     throw new UnsupportedOperationException("Digests of edited members are not supported");

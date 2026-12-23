@@ -122,7 +122,7 @@ final class StaleComponents {
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
-              + (designs ? "0.2.4" : "0.2.1")
+              + (designs ? "0.2.5" : "0.2.1")
               + "\",\"entry\":\""
               + authoringName
               + ".Entry\",\"exports\":[]}}";
