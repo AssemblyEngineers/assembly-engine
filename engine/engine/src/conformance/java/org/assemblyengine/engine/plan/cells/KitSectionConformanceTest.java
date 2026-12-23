@@ -51,7 +51,8 @@ class KitSectionConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Path VANILLA = Path.of("..", "packs", "vanilla-1.20.1");
 
-  // Fences, walls, a wall on a wall, a stair, a brace and leaves at four distances from a log.
+  // Fences, walls, a wall on a wall and one under a fence, a stair, a brace and leaves at four
+  // distances from a log.
   private static final String SWEPT =
       """
       kit cross {
@@ -78,7 +79,7 @@ class KitSectionConformanceTest {
         bay = 1
         at = [1, 1]
         rows = [
-          "w.....",
+          "w...f.",
           "wwfcwl",
           "sbolll"
         ]
@@ -92,7 +93,7 @@ class KitSectionConformanceTest {
         kit = "kits/cross.aekit"
         from = { min = [1, 64, 4] max = [1, 64, 4] }
         to = { min = [13, 64, 4] max = [13, 64, 4] }
-        runs = 11
+        runs = 12
       }
       """;
 

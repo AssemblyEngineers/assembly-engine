@@ -1,0 +1,5 @@
+Fences and a torch, which raise a post, stand on walls. Under one fence, whose arms run along the
+path, the wall's sides there are `tall` and its post is down, though the kit writes nothing of
+either. Under the torch, which has no arms, the sides stay `low` and the post is up, though the kit
+writes it down. Under two fences that connect to each other, each wall has a third side, covered by
+its fence's arm and so `tall`, and keeps its post. Verifies `R-GRID-19`.

@@ -1,0 +1,19 @@
+kit rails {
+  version = 1
+  roles = {
+    wall = "minecraft:stone_brick_wall"
+    low_wall = "minecraft:stone_brick_wall[up=false]"
+    fence = "minecraft:oak_fence"
+    torch = "minecraft:torch"
+  }
+  legend = { w = wall p = low_wall f = fence t = torch }
+}
+
+section capped {
+  bay = 1
+  at = [0, 1]
+  rows = [
+    "f.t.ff",
+    "w.p.ww"
+  ]
+}

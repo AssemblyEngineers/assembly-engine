@@ -368,10 +368,16 @@ final class KitSectionReference {
   }
 
   private boolean covers(State over, String side) {
-    return sturdy(over, "down") || (families.path(over.id()).has("post") && arm(over, side));
+    boolean overhangs = families.path(over.id()).has("post") || raisesPost(over);
+    return sturdy(over, "down") || (overhangs && arm(over, side));
   }
 
-  /// Whether a block with a post connects at a side, read from its own family's property.
+  private boolean raisesPost(State state) {
+    return families.path(state.id()).path("raises_post").asBoolean(false);
+  }
+
+  /// Whether a block connects at a side, read from its own family's property. A family with no rule
+  /// for the side has no arm there.
   private boolean arm(State state, String side) {
     for (var rule : families.path(state.id()).path("connections").properties()) {
       if (rule.getValue().path("direction").asString().equals(side)) {
@@ -440,8 +446,9 @@ final class KitSectionReference {
       boolean covered = covers(over, arms, "north", "south") || covers(over, arms, "west", "east");
       return state.with(property, held && !covered ? raised : lowered);
     }
-    if (families.path(over.id()).path("raises_post").asBoolean(false)) {
-      return state.with(property, raised);
+    if (raisesPost(over)) {
+      boolean covered = covers(over, arms, "north", "south") || covers(over, arms, "west", "east");
+      return state.with(property, covered ? lowered : raised);
     }
     boolean free =
         FREE.contains(over.id())

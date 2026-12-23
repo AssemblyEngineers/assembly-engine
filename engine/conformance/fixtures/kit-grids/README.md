@@ -167,8 +167,8 @@ cell is air, the cells where the grid is empty among them. Nothing of a stored w
 of the block with the written properties over it (`R-PLAN-60`), and then what the plan predicts from
 the cells around it. That is its corner (`R-NEAR-5` to `R-NEAR-8`), the sides its connection rules
 give, covered ones among them (`R-PLAN-65`, `R-PLAN-66`, `R-NEAR-1` to `R-NEAR-3`), its post
-(`R-PLAN-301` to `R-PLAN-306`) and the distance of a leaf that is not kept (`R-PLAN-200`). Every
-other property keeps its value (`R-PLAN-309`).
+(`R-PLAN-301` to `R-PLAN-306`, and `R-NEAR-20` under a block that raises a post) and the distance
+of a leaf that is not kept (`R-PLAN-200`). Every other property keeps its value (`R-PLAN-309`).
 
 The cells beside a cell along the path are copies of it, which settles two things. A stair's shape is
 predicted `straight`, since the stair beside it continues its run. A leaf's distance is counted from
@@ -218,6 +218,7 @@ row.
 | `refuse-` cases | `R-GRID-14` | Each row of the table, and each pair of neighboring rows that can meet |
 | `section-parapet` | `R-GRID-16`, `R-GRID-18`, `R-GRID-19` | Walls on a deck connect along the path and drop their posts, and an empty cell is null |
 | `section-wall-under-wall` | `R-GRID-19` | A wall under a wall takes `tall` where it is covered and `low` where it is not, and a post stays up where the sides form no line |
+| `section-wall-under-arms` | `R-GRID-19` | A wall under a fence takes `tall` where an arm covers it and drops its post under arms along its line, and a block that raises a post with no arms raises it |
 | `section-beside-a-block` | `R-GRID-19` | A fence and a wall connect to the full face of a block and not to air |
 | `section-stairs` | `R-GRID-19` | Stairs that would turn a corner at a single station are straight, whatever shape the kit writes |
 | `section-leaves` | `R-GRID-18`, `R-GRID-19` | Leaves beside a log, leaves away from it, leaves with none in reach and kept leaves |

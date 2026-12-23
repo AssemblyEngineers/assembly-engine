@@ -1,0 +1,18 @@
+[
+  [
+    {"block": "minecraft:oak_fence", "properties": {"east": "true", "north": "false", "south": "false", "waterlogged": "false", "west": "true"}},
+    null,
+    {"block": "minecraft:torch", "properties": {}},
+    null,
+    {"block": "minecraft:oak_fence", "properties": {"east": "true", "north": "false", "south": "true", "waterlogged": "false", "west": "true"}},
+    {"block": "minecraft:oak_fence", "properties": {"east": "true", "north": "true", "south": "false", "waterlogged": "false", "west": "true"}}
+  ],
+  [
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "tall", "north": "none", "south": "none", "up": "false", "waterlogged": "false", "west": "tall"}},
+    null,
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "none", "south": "none", "up": "true", "waterlogged": "false", "west": "low"}},
+    null,
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "tall", "north": "none", "south": "tall", "up": "true", "waterlogged": "false", "west": "tall"}},
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "tall", "north": "tall", "south": "none", "up": "true", "waterlogged": "false", "west": "tall"}}
+  ]
+]
