@@ -36,7 +36,7 @@ public final class SiteDirectory {
   // Below the 255 bytes that common file systems allow one name.
   private static final int NAME_LIMIT = 200;
   // For a proposed data file, below `data/`: far past what a design needs, and short enough for a
-  // file system to create and for the expression that judges its form.
+  // file system to create.
   private static final int PATH_LIMIT = 500;
 
   /// Where the directories of a site's locked libraries are, relative to the site.
@@ -146,7 +146,6 @@ public final class SiteDirectory {
   /// @param path the path below `data/` as proposed
   public static String refusedDataFile(Path site, Collection<String> others, String path)
       throws EngineIoException {
-    // Asked first, since what judges the form recurses once for each folder of the path.
     if (path.getBytes(StandardCharsets.UTF_8).length > PATH_LIMIT) {
       return "the path is longer than " + PATH_LIMIT + " bytes of UTF-8";
     }
@@ -692,7 +691,9 @@ public final class SiteDirectory {
 
     for (Path name : Path.of(below)) {
       current = current.resolve(name);
-      if (Files.isSymbolicLink(current)) {
+      // Nothing is below a name that is not there or cannot be asked for, and going on would copy a
+      // path of many folders once for each of them.
+      if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(current)) {
         return false;
       }
     }

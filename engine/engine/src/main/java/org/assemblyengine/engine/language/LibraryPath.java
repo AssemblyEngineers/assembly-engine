@@ -1,7 +1,7 @@
 package org.assemblyengine.engine.language;
 
 import java.util.Optional;
-import java.util.regex.Pattern;
+import org.assemblyengine.engine.schema.Forms;
 
 /// The string of a data member that names a file of a locked library: the library's id, a colon and
 /// a path under the library's `data/`. It means the same in every design file, so what holds the
@@ -10,9 +10,6 @@ import java.util.regex.Pattern;
 /// @param library the library's id, as the lock's `libraries` keys it
 /// @param path the path under the library's `data/`
 public record LibraryPath(String library, String path) {
-  // A library id has the form of a component id: lowercase `Name`s joined by `.`.
-  private static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*");
-
   /// Whether a string is meant to name a library's file, whether or not it has the form. A path of
   /// the owner's own file holds no colon, so one is enough to tell the two apart.
   public static boolean meant(String written) {
@@ -23,7 +20,10 @@ public record LibraryPath(String library, String path) {
   /// does not have its form.
   public static Optional<LibraryPath> read(String written) {
     String[] parts = written.split(":", -1);
-    if (parts.length != 2 || !ID.matcher(parts[0]).matches() || !MemberChecks.dataPath(parts[1])) {
+    // A library id has the form of a component id.
+    if (parts.length != 2
+        || !Forms.COMPONENT_ID.matcher(parts[0]).matches()
+        || !MemberChecks.dataPath(parts[1])) {
       return Optional.empty();
     }
 

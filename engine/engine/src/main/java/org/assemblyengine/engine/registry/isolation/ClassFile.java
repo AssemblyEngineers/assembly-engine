@@ -27,9 +27,12 @@ record ClassFile(
   /// The class a handler with no `Class` entry catches, which is every throwable.
   static final String THROWABLE = "java.lang.Throwable";
 
-  private static final String CLASS_NAME = "[^./;\\[]+(?:/[^./;\\[]+)*";
-  private static final Pattern CLASS = Pattern.compile(CLASS_NAME);
-  private static final Pattern ARRAY = Pattern.compile("\\[+(?:[BCDFIJSZ]|L(" + CLASS_NAME + ");)");
+  // The repeats are possessive, since Java's matcher recurses once for each repeat of a group that
+  // it may have to take back, and a name in a jar may hold thousands of parts. No part can take a
+  // `/`, so the same names match.
+  private static final String CLASS_NAME = "[^./;\\[]++(?:/[^./;\\[]++)*+";
+  static final Pattern CLASS = Pattern.compile(CLASS_NAME);
+  static final Pattern ARRAY = Pattern.compile("\\[++(?:[BCDFIJSZ]|L(" + CLASS_NAME + ");)");
 
   /// A field or method a class names.
   ///

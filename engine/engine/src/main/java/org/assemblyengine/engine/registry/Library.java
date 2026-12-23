@@ -28,6 +28,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
 
 /// A locked library's directory, checked in the step of the component load that precedes any class
@@ -176,7 +177,7 @@ final class Library {
     var uses = new ArrayList<String>();
     root.object(List.of(USES), List.of());
     for (Tree item : root.member(USES).array()) {
-      String id = item.string(Lock.ID, "must be a component id");
+      String id = item.string(Forms.COMPONENT_ID, "must be a component id");
       if (uses.contains(id)) {
         throw item.mismatch("must be listed once");
       }

@@ -25,6 +25,7 @@ import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.registry.isolation.Api;
+import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
 
 /// A component's jar, read whole into memory and checked in the step of the component load that
@@ -57,8 +58,9 @@ final class Jar {
   private static final List<String> OPTIONAL_MEMBERS = List.of("authoring", "studio");
   private static final Pattern LEVEL =
       Pattern.compile("(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})");
-  private static final Pattern JAVA_NAME =
-      Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+  // Possessive for the reason `Forms` gives.
+  static final Pattern JAVA_NAME =
+      Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*+(?:\\.[A-Za-z_$][A-Za-z0-9_$]*+)*+");
 
   private Jar() {}
 
@@ -363,11 +365,11 @@ final class Jar {
     Level level;
     Descriptor descriptor;
     root.object(MEMBERS, OPTIONAL_MEMBERS);
-    named = root.member("id").string(Lock.ID, "must be a component id");
+    named = root.member("id").string(Forms.COMPONENT_ID, "must be a component id");
     level = new Level(root.member("api").string(LEVEL, "must be an API level"));
     descriptor =
         new Descriptor(
-            unique(root.member("requires"), Lock.ID, "must be a component id"),
+            unique(root.member("requires"), Forms.COMPONENT_ID, "must be a component id"),
             unique(root.member("exports"), JAVA_NAME, "must be a package name"),
             root.member("entry").string(JAVA_NAME, "must be a binary name"),
             root.optional("authoring").map(Jar::authoring),

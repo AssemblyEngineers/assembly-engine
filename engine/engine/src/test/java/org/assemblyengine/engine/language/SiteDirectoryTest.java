@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -381,6 +383,23 @@ class SiteDirectoryTest {
       }
       saves.get();
     }
+  }
+
+  @Test
+  void aPathFarTooLongForAFileSystemNamesNoFile() throws IOException {
+    file("data/a/kept.txt");
+
+    // Long enough that copying the path once for each folder would not end in the time given.
+    String folders = "data/" + "a/".repeat(500_000) + "kept.txt";
+    String name = "data/" + "a".repeat(100_000) + ".txt";
+
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(20),
+        () -> {
+          assertFalse(SiteDirectory.isDataFile(site, List.of(), folders));
+          assertFalse(SiteDirectory.isDataFile(site, List.of(), name));
+          assertFalse(SiteDirectory.holdsDataFile(site, Set.of(), folders.substring(5)));
+        });
   }
 
   @Test

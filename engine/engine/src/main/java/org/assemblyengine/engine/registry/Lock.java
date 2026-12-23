@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
 
 /// A site's `ae.lock`, the first file the component load reads: each locked component and library
@@ -30,9 +31,6 @@ import org.assemblyengine.engine.schema.Tree;
 record Lock(SortedMap<String, Fingerprint> components, SortedMap<String, Fingerprint> libraries) {
   /// The name of the lock in the site directory.
   static final String FILE = "ae.lock";
-
-  /// A component id or a library id: lowercase `Name`s joined by `.`.
-  static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*");
 
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
   private static final String FINGERPRINT_RULE = "must be a fingerprint";
@@ -112,7 +110,7 @@ record Lock(SortedMap<String, Fingerprint> components, SortedMap<String, Fingerp
     for (Map.Entry<String, Tree> entry : member.entries().entrySet()) {
       Tree fingerprint = entry.getValue();
       // The id is checked before the fingerprint it locks.
-      if (!ID.matcher(entry.getKey()).matches()) {
+      if (!Forms.COMPONENT_ID.matcher(entry.getKey()).matches()) {
         throw fingerprint.mismatch(ID_RULE);
       }
       String text = fingerprint.string(FINGERPRINT, FINGERPRINT_RULE);

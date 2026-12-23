@@ -49,9 +49,10 @@ public final class Reach {
           + "Ljava/lang/invoke/MethodType;Ljava/lang/String;[Ljava/lang/Object;)"
           + "Ljava/lang/invoke/CallSite;";
 
-  // A string join converts a parameter of any other type with its `toString`.
-  private static final Pattern JOINS_ONLY_TEXT =
-      Pattern.compile("\\((?:[BCDFIJSZ]|Ljava/lang/String;)*\\).*");
+  // A string join converts a parameter of any other type with its `toString`. The repeat is
+  // possessive so that a long descriptor cannot overflow the stack.
+  static final Pattern JOINS_ONLY_TEXT =
+      Pattern.compile("\\((?:[BCDFIJSZ]|Ljava/lang/String;)*+\\).*");
 
   private final Map<String, Boolean> found = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<Cause, String> examples = new EnumMap<>(Cause.class);
