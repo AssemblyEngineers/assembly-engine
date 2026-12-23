@@ -403,6 +403,52 @@ class SiteDirectoryTest {
   }
 
   @Test
+  void anOpenDocumentBelowManyFoldersIsResolvedInOnePass() {
+    // Long enough that copying the path once for each folder would not end in the time given.
+    String folders = "a/".repeat(100_000);
+    String design = folders + "new.ae";
+    String data = "data/" + folders + "new.csv";
+    String kit = "data/" + folders + "new.aekit";
+    byte[] text = "x".getBytes(StandardCharsets.UTF_8);
+
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(30),
+        () -> {
+          assertEquals(
+              design,
+              SiteDirectory.editorDocumentPath(site, List.of(), site.resolve(design))
+                  .orElseThrow());
+          assertEquals(
+              data,
+              SiteDirectory.editorDataPath(site, List.of(), site.resolve(data)).orElseThrow());
+          assertEquals(
+              kit, SiteDirectory.editorKitPath(site, List.of(), site.resolve(kit)).orElseThrow());
+          assertEquals(
+              Set.of(design),
+              SiteDirectory.captureWithDisk(site, List.of(), Map.of(design, text)).absent());
+        });
+  }
+
+  @Test
+  void aLinkIsSeenAfterFoldersThatAreNotThereAreLeftAgain() throws IOException {
+    file("kept/a.ae");
+    Files.createSymbolicLink(site.resolve("linked"), site.resolve("kept"));
+
+    assertEquals(
+        "kept/new.ae",
+        SiteDirectory.editorDocumentPath(
+                site, List.of(), site.resolve("gone/deeper/../../kept/./new.ae"))
+            .orElseThrow());
+    assertTrue(
+        SiteDirectory.editorDocumentPath(
+                site, List.of(), site.resolve("gone/deeper/../../linked/new.ae"))
+            .isEmpty());
+    assertTrue(
+        SiteDirectory.editorDocumentPath(site, List.of(), site.resolve("gone/../../out.ae"))
+            .isEmpty());
+  }
+
+  @Test
   void aMissingSiteDirectoryFailsAtTheDirectory() {
     var failure =
         assertThrows(EngineIoException.class, () -> SiteDirectory.list(site.resolve("gone")));

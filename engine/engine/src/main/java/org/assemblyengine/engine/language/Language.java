@@ -84,13 +84,17 @@ public final class Language {
     if (!path.endsWith(DESIGN_SUFFIX) || path.equals(SITE_FILE)) {
       return false;
     }
-    // Only the names of directories are tested, not the file's own name.
-    int slash = path.indexOf('/');
-    while (slash >= 0) {
-      if (skipsDirectory(path.substring(0, slash))) {
+    // Only the names of directories are tested, not the file's own name. Each is tested where it
+    // stands, as `skipsDirectory` would test the path to it: that path, copied once for each of
+    // many folders, takes time that grows with the square of their number.
+    int name = 0;
+    for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', name)) {
+      boolean data =
+          name == 0 && slash == DATA_DIRECTORY.length() && path.startsWith(DATA_DIRECTORY);
+      if (data || path.startsWith(".", name)) {
         return false;
       }
-      slash = path.indexOf('/', slash + 1);
+      name = slash + 1;
     }
     return true;
   }
