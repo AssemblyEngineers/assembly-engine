@@ -24,7 +24,8 @@ the callback.
 - `world()`, `defaultBlockState`, `bounds()`, `protections()` and `setting` give what a solver's
   `Problem` gives, from the same capture. A cell outside the boxes can be read. [R-SURVEY-4]
 - `hasElement(Name)` and `hasDataFile(String)` say whether a name or a path is taken, so that a
-  survey can stop with a reason of its own. [R-SURVEY-5]
+  survey can stop with a reason of its own. A name is taken by any named block, a protection
+  included. [R-SURVEY-5]
 - Nothing a survey reads is recorded. What it proposes is ordinary design once it is accepted, and
   a later change of the world makes none of it stale. [R-SURVEY-6]
 
@@ -37,24 +38,31 @@ summary, and stops that say what the survey was unsure of. It has at least one f
   limits are those of a solver's store: 1,024 files, 64 MiB for each and 256 MiB together.
   [R-SURVEY-7]
 - A path is refused when it is not one that a data file member could name, when it is in `solved` or
-  `stores`, or when a proposed or existing file has it. A path that differs from one of those only in
-  letter case is refused too, and so is one that goes through a file or a link. An existing file is
-  never overwritten. [R-SURVEY-8]
-- A new element is a `NewElement` (`R-SOLVEEDIT-1`, `R-SOLVEEDIT-2`). One that names no design file
-  goes in the file the request names. The site may have nothing of the same name, of whatever kind it
-  is. A solve skips an element that is there already because it runs again, and a survey does not.
-  [R-SURVEY-9]
+  `stores`, when a name in it is longer than 200 bytes of UTF-8, or when a proposed or existing file
+  has it. An open document that is not saved counts as an existing file. A path that differs from one
+  of those only in letter case or in how its characters are composed (`R-SOLVEEDIT-19`) is refused
+  too, and so is one that goes through a file or a link. An existing file is never overwritten.
+  [R-SURVEY-8]
+- A new element is a `NewElement` (`R-SOLVEEDIT-1`, and `R-SOLVEEDIT-2` with the survey's component in
+  place of the solver's). One that names no design file goes in the file the request names. The site
+  may have nothing of the same name, of whatever kind it is. A solve skips an element that is there
+  already because it runs again, and a survey does not. A proposal has at most 1,024 new elements, no
+  two of one name, and the limits of `R-SOLVEEDIT-20` hold. [R-SURVEY-9]
 - A survey changes no element, protection or setting that the site has. [R-SURVEY-10]
 
 ## How the Engine checks a proposal
 
 - The Engine prints the elements into the captured design files and binds the whole site with the
-  proposed data files in place. A finding of syntax, binding or form that the captured site does not
-  have refuses the proposal. An element that waits for a solve is not a finding here. [R-SURVEY-11]
+  proposed data files in place. The captured site has no finding of syntax, binding or form
+  (`R-SURVEY-19`), so any such finding comes from the proposal and refuses it. An element that waits
+  for a solve is not a finding here. [R-SURVEY-11]
 - A proposed file whose path ends in `.aekit` is read as a kit whether or not an element names it, and
   a finding in it refuses the proposal. [R-SURVEY-12]
 - A refused proposal ends the job `failed`. Nothing is offered, and the report's summary names the
-  file or the element and says why. The same holds for a null outcome and for a callback that throws.
+  file or the element and says why. With several reasons it gives the first: the paths of data files
+  in code point order, then the findings of kits by path, then the elements that cannot be printed in
+  the order of the proposal, then the findings of the bound site in the order a solve's check gives
+  them. The job fails in the same way for a null outcome and for a callback that throws.
   [R-SURVEY-13]
 
 ## Requests
@@ -65,18 +73,26 @@ summary, and stops that say what the survey was unsure of. It has at least one f
   Parameters with both `survey` and `solver` are invalid. Those of a survey are `component`,
   `survey`, 1 to 64 `boxes`, the `settings` by name, the `path` of the design file for new elements,
   and optionally `snapshot`. See `serve-survey-params.schema.json`. [R-SURVEY-15]
-- `path` is a design file of the site, or a path at which the site could have one and has nothing.
-  `site.ae` and a file of a locked library are refused. [R-SURVEY-16]
+- `path` is a design file of the site, or a path at which the site could have one and has nothing. The
+  rules of `R-SOLVEEDIT-19` hold for a file that would be new. `site.ae` and a file of a locked
+  library are refused. [R-SURVEY-16]
 - Refusals come in this order: `Invalid params` for the shape; `Compile stopped`; `Content modified`
   for the snapshot or an incomplete capture; `Unknown survey` with the name; `Invalid setting` with
   the name of the first setting, in code point order, that the survey does not declare, that has the
-  wrong type or a value outside its limits, or that is required and missing; and `Invalid path` with
-  the path. Each but the second and third has the code -32602. [R-SURVEY-17]
+  wrong type or a value outside its limits, or that is required and missing; `Invalid path` with the
+  path; and `Session open` while a tool session is open. `Compile stopped`, `Content modified` and
+  `Session open` have the codes a solve gives them, and the others have -32602. [R-SURVEY-17]
 - The name of a survey's job is a digest of the component, the survey, the boxes, the settings, the
   path, the snapshot and the session's number. A second start of a running one joins it. The order of
-  the boxes counts and the order of the settings does not. [R-SURVEY-18]
-- Findings in the site do not stop a survey, since it reads the world and not the design. A design
-  file that has to change and has a syntax finding refuses the offer with `syntax`. [R-SURVEY-19]
+  the boxes counts and the order of the settings does not. A setting that is written with its default
+  and one that is left out give different names. [R-SURVEY-18]
+- A survey starts from the capture of a site that binds, as a solve does. Findings of lowering and of
+  checks do not stop it, and neither does an element that waits for a solve. A site with a finding of
+  binding or form, or in a kit, gives `Content modified`, since the Engine takes bounds, protections
+  and the world only from a bound site. After a syntax finding the last bound capture stays in place,
+  and a survey can start from it. A design file that has to change and has a syntax finding refuses
+  the offer with `syntax`, which is asked of every design file of the offer before
+  `content_modified` is. [R-SURVEY-19]
 - Progress, cancel, discard and the refusal of tool requests while a job runs are those of a solve. A
   cancelled survey offers nothing, whatever it returns. [R-SURVEY-20]
 
