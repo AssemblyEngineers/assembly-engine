@@ -30,3 +30,22 @@ started 1
 result
 outcome failed
 summary java.lang.IllegalStateException: Unknown cell at 100,64,0
+use half.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: a text of the report is not valid Unicode
+use subject.txt
+start {"settings":{"edge":"closed"}}
+started 2
+result
+outcome done
+stop unsure {"max":[3,64,0],"min":[3,64,0]} {"element":"old","member":"width"}
+change designFile design.ae
+use proposed.txt
+start
+started 1
+result 1
+outcome failed
+summary java.lang.IllegalArgumentException: invalid stop subject: spur.width

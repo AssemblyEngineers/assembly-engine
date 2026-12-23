@@ -36,6 +36,8 @@ start {"path":".ae/hidden.ae"}
 error -32602 Invalid path {"path":".ae/hidden.ae"}
 start {"path":"Design.ae"}
 error -32602 Invalid path {"path":"Design.ae"}
+start {"path":"@library/wall.ae"}
+error -32602 Invalid path {"path":"@library/wall.ae"}
 start
 started 1
 start
@@ -55,6 +57,19 @@ started 3
 start
 started 1
 result 1
+outcome stopped
+summary again
+stop again {"max":[3,64,0],"min":[3,64,0]}
+start {"path":"walls/new.ae"}
+started 4
+result
+outcome stopped
+summary again
+stop again {"max":[3,64,0],"min":[3,64,0]}
+second
+start
+started 5
+result
 outcome stopped
 summary again
 stop again {"max":[3,64,0],"min":[3,64,0]}

@@ -14,6 +14,7 @@ import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.authoring.api.SurveyDeclaration;
 import org.assemblyengine.authoring.api.SurveyOutcome;
@@ -23,6 +24,7 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -35,14 +37,21 @@ import org.assemblyengine.extension.api.space.Position;
 /// - `summary TEXT` starts the summary, to which the steps below add.
 /// - `read N` adds the block at the lowest corner of box `N`.
 /// - `cell X,Y,Z` adds the block at a cell.
-/// - `taken NAME` and `has PATH` add what the problem says of a name or a path.
+/// - `taken NAME` and `has PATH` add what the problem says of a name or a path, and `unnamed` how it
+///   takes a null path.
+/// - `bounds` and `protections` add the site's box and those of its protections.
+/// - `setting GROUP NAME` adds an integer setting of the site.
+/// - `default BLOCK` adds the block of the default state of a block, or `none`.
 /// - `settings` adds each setting of the survey `copy`, read as a field of a record.
-/// - `stop REASON` leaves a stop at the first box.
+/// - `progress DONE TOTAL` reports a progress.
+/// - `stop REASON` leaves a stop at the first box, and `stop REASON ELEMENT MEMBER` one with a
+///   subject.
 /// - `file PATH FROM` proposes a data file with the bytes of `.ae/chain-control/proposed/FROM`, in
 ///   which `@0` and `@1` stand for the blocks that `read` gives for those boxes.
 /// - `new COMPONENT KIND NAME [NAME=TEXT ...] [file=PATH]` proposes an element.
 ///
-/// In a reason, a path or a value, `~` stands for a space, which would split a word.
+/// In a summary, a reason, a path or a value, `~` stands for a space, which would split a word, and
+/// `^` for half of a surrogate pair.
 final class Surveying {
   private static final Path CONTROL = Path.of(".ae/chain-control");
   private static final int POLL_MILLIS = 10;
@@ -100,7 +109,7 @@ final class Surveying {
         }
         case "fail" -> throw new IllegalStateException("the survey failed");
         case "stopped" -> {
-          return new Stopped(text(words[1]), List.of(surveying.stop(words[1])));
+          return new Stopped(text(words[1]), List.of(surveying.stop(words)));
         }
         default -> surveying.step(words);
       }
@@ -113,7 +122,8 @@ final class Surveying {
     switch (words[0]) {
       case "hold" -> hold();
       case "wait" -> await();
-      case "summary" -> summary.append(String.join(" ", List.of(words).subList(1, words.length)));
+      case "summary" ->
+          summary.append(text(String.join(" ", List.of(words).subList(1, words.length))));
       case "read" -> summary.append(' ').append(read(Integer.parseInt(words[1])));
       case "cell" -> {
         Position cell = position(words[1]);
@@ -132,14 +142,50 @@ final class Surveying {
               .append(' ')
               .append(problem.hasDataFile(text(words[1])));
       case "settings" -> settings();
-      case "stop" -> stops.add(stop(words[1]));
+      case "stop" -> stops.add(stop(words));
       case "file" -> files.add(new DataFile(text(words[1]), bytes(words[2])));
       case "new" ->
           elements.add(
               new DesignEdit.NewElement(
                   words[1], new Name(words[2]), new Name(words[3]), values(words), file(words)));
+      case "progress" -> job.progress(Long.parseLong(words[1]), Long.parseLong(words[2]));
+      default -> site(words);
+    }
+  }
+
+  /// The steps that add what the problem says of the site.
+  private void site(String[] words) {
+    switch (words[0]) {
+      case "bounds" -> summary.append(' ').append(span(problem.bounds()));
+      case "protections" -> {
+        for (Box box : problem.protections()) summary.append(' ').append(span(box));
+      }
+      case "setting" ->
+          summary
+              .append(' ')
+              .append(problem.setting(new Name(words[1]), new Name(words[2])).integer());
+      case "default" ->
+          summary
+              .append(' ')
+              .append(
+                  problem.defaultBlockState(words[1]).map(BlockState::block).orElse("none"));
+      case "unnamed" -> {
+        String answer;
+        try {
+          answer = String.valueOf(problem.hasDataFile(null));
+        } catch (NullPointerException refused) {
+          answer = "refused";
+        }
+        summary.append(" null ").append(answer);
+      }
       default -> throw new IllegalArgumentException(words[0]);
     }
+  }
+
+  private static String span(Box box) {
+    Position min = box.min();
+    Position max = box.max();
+    return min.x() + "," + min.y() + "," + min.z() + ".." + max.x() + "," + max.y() + "," + max.z();
   }
 
   private void settings() {
@@ -165,8 +211,13 @@ final class Surveying {
     return problem.world().blockState(at(min.x()), at(min.y()), at(min.z())).block();
   }
 
-  private Stop stop(String reason) {
-    return new Stop(text(reason), problem.boxes().getFirst(), Optional.empty());
+  /// The stop of a `stop` or `stopped` step.
+  private Stop stop(String[] words) {
+    Optional<StopSubject> subject =
+        words.length > 2
+            ? Optional.of(new StopSubject(new Name(words[2]), new Name(words[3])))
+            : Optional.empty();
+    return new Stop(text(words[1]), problem.boxes().getFirst(), subject);
   }
 
   private static int at(long coordinate) {
@@ -204,7 +255,7 @@ final class Surveying {
   }
 
   private static String text(String word) {
-    return word.replace('~', ' ');
+    return word.replace('~', ' ').replace('^', (char) 0xD83D);
   }
 
   private static Position position(String text) {

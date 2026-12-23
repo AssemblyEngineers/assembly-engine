@@ -59,25 +59,46 @@ class SurveyJobsConformanceTest {
   private static final class Run implements AutoCloseable {
     private final StaleCase c;
     private final Path site;
-    private final PendingSolveSession session;
+    // What a server on the site starts with, and where it writes its errors.
+    private final List<String> stored;
+    private final Path errors;
     private final List<String> actual = new ArrayList<>();
     private final List<String> jobs = new ArrayList<>();
     // What a job offered, which the same request has to offer again.
     private final Map<String, JsonNode> offered = new LinkedHashMap<>();
+    // The servers that a `second` step leaves running behind the one that is asked.
+    private final List<PendingSolveSession> beside = new ArrayList<>();
+    private PendingSolveSession session;
     private JsonNode result;
+    // The tool session that the last `begin` opened.
+    private String tool = "";
     // The files outside `.ae` as the case's own steps leave them, which nothing else changes.
     private Map<String, String> design;
 
-    private Run(StaleCase c, Path site, PendingSolveSession session) throws IOException {
+    private Run(StaleCase c, Path site, List<String> stored, Path errors) throws Exception {
       this.c = c;
       this.site = site;
-      this.session = session;
+      this.stored = stored;
+      this.errors = errors;
       this.design = authored(site);
+      this.session = serve();
+    }
+
+    private PendingSolveSession serve() throws Exception {
+      var started = PendingSolveSession.start(site, stored, errors);
+      started.status();
+      return started;
     }
 
     @Override
     public void close() {
       session.close();
+      beside.forEach(PendingSolveSession::close);
+    }
+
+    private void shutdown() throws Exception {
+      session.shutdown();
+      for (var other : beside) other.shutdown();
     }
 
     /// Performs one line of `run.txt`, if it is a step and not what an earlier step printed.
@@ -87,6 +108,7 @@ class SurveyJobsConformanceTest {
       switch (words[0]) {
         case "list", "start", "result", "accept", "plan" -> {}
         case "use", "write", "delete", "open", "cancel", "discard", "release" -> {}
+        case "holding", "second", "begin", "close" -> {}
         default -> {
           return;
         }
@@ -103,6 +125,15 @@ class SurveyJobsConformanceTest {
         case "delete" -> delete(rest);
         case "open" -> open(rest.split(" ", -1));
         case "cancel", "discard" -> end(words[0], rest);
+        case "holding" -> await(site.resolve(StaleCase.CONTROL).resolve("holding"));
+        // A second server on the site, beside the first, which the steps after ask.
+        case "second" -> {
+          beside.add(session);
+          session = serve();
+        }
+        case "begin" -> begin();
+        case "close" ->
+            session.request("ae/tool/cancel", JSON.createObjectNode().put("session", tool));
         default -> {
           // A survey that holds or waits says so, and goes on once the file is there.
           await(site.resolve(StaleCase.CONTROL).resolve("holding"));
@@ -128,12 +159,52 @@ class SurveyJobsConformanceTest {
       }
     }
 
+    /// Opens a session of the tool `copy` on the first element of the design.
+    private void begin() throws Exception {
+      var params =
+          JSON.readTree(
+              "{\"component\":\"test.chain\",\"tool\":\"copy\",\"target\":"
+                  + "{\"path\":\"design.ae\",\"start\":{\"line\":0,\"character\":0}}}");
+      JsonNode reply = session.reply("ae/tool/begin", params);
+      if (reply.has("error")) {
+        actual.add(refusal(reply.path("error")));
+        return;
+      }
+      tool = reply.path("result").path("session").stringValue();
+      actual.add("begun");
+    }
+
+    /// The line of an error, with the ids that change from run to run replaced by what they name.
+    private String refusal(JsonNode error) throws IOException {
+      String line =
+          "error "
+              + error.path("code").asInt()
+              + " "
+              + error.path("message").stringValue()
+              + (error.has("data") ? " " + error.path("data") : "");
+      for (int index = 0; index < jobs.size(); index++) {
+        line = line.replace(jobs.get(index), "<job " + (index + 1) + ">");
+      }
+      if (!tool.isEmpty()) line = line.replace(tool, "<session>");
+      String library = library();
+      return library.isEmpty() ? line : line.replace(library, "@library");
+    }
+
+    /// The directory of the site's locked library, relative to the site, or nothing.
+    private String library() throws IOException {
+      Path libraries = site.resolve(".ae/libraries");
+      if (!Files.isDirectory(libraries)) return "";
+      try (var listed = Files.list(libraries)) {
+        return ".ae/libraries/" + listed.findFirst().orElseThrow().getFileName();
+      }
+    }
+
     /// Starts a survey with the parameters of every case, changed by the members of the line, where
-    /// a null member is left out.
+    /// a null member is left out and `@library` stands for the directory of the locked library.
     private void start(String changes) throws Exception {
       var params = (ObjectNode) JSON.readTree(PARAMS);
       if (!changes.isEmpty()) {
-        for (var change : JSON.readTree(changes).properties()) {
+        for (var change : JSON.readTree(changes.replace("@library", library())).properties()) {
           if (change.getValue().isNull()) {
             params.remove(change.getKey());
           } else {
@@ -143,13 +214,7 @@ class SurveyJobsConformanceTest {
       }
       JsonNode reply = session.reply("ae/job/start", params);
       if (reply.has("error")) {
-        JsonNode error = reply.path("error");
-        actual.add(
-            "error "
-                + error.path("code").asInt()
-                + " "
-                + error.path("message").stringValue()
-                + (error.has("data") ? " " + error.path("data") : ""));
+        actual.add(refusal(reply.path("error")));
         return;
       }
       valid("serve-survey-params", params);
@@ -178,11 +243,18 @@ class SurveyJobsConformanceTest {
         return;
       }
       result = valid("serve-job", reply.path("result"));
+      // The progress of a job reaches the client before the reply to its result.
+      for (JsonNode notification : session.taken("ae/job/progress")) {
+        JsonNode progress = valid("serve-job", notification.path("params"));
+        actual.add(
+            "progress " + progress.path("done").asInt() + " " + progress.path("total").asInt());
+      }
       actual.add("outcome " + result.path("outcome").stringValue());
       String summary = result.path("report").path("summary").stringValue();
       if (!summary.isEmpty()) actual.add("summary " + summary);
       for (JsonNode stop : result.path("report").path("stops")) {
-        actual.add("stop " + stop.path("reason").stringValue() + " " + stop.path("box"));
+        String subject = stop.has("subject") ? " " + stop.path("subject") : "";
+        actual.add("stop " + stop.path("reason").stringValue() + " " + stop.path("box") + subject);
       }
       String job = result.path("job").stringValue();
       for (JsonNode file : result.path("files")) {
@@ -281,12 +353,10 @@ class SurveyJobsConformanceTest {
             inputs.snapshot().orElseThrow().digits(),
             "--registry",
             inputs.registry().orElseThrow().digits());
-    var session = PendingSolveSession.start(site, stored, temp.resolve(c.name() + ".stderr"));
-    try (var run = new Run(c, site, session)) {
-      session.status();
+    try (var run = new Run(c, site, stored, temp.resolve(c.name() + ".stderr"))) {
       for (String line : c.run()) run.step(line);
       assertEquals(c.run(), run.actual);
-      session.shutdown();
+      run.shutdown();
     }
   }
 

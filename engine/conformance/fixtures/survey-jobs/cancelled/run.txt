@@ -6,3 +6,10 @@ outcome cancelled
 discard
 result
 error Unknown job
+delete .ae/chain-control/holding
+start
+started 1
+holding
+discard
+result
+error Unknown job

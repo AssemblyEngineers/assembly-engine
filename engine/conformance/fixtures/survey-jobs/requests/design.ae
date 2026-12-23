@@ -1,3 +1,6 @@
 road old {
   width = 5
 }
+
+sign wall {
+}

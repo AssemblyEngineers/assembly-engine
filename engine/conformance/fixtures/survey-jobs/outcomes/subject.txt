@@ -1,0 +1,2 @@
+stop unsure old width
+new test.chain road spur width=2

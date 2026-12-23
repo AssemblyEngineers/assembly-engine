@@ -158,6 +158,17 @@ final class PendingSolveSession implements AutoCloseable {
     return unread.stream().anyMatch(message -> message.path("id").asInt() == id);
   }
 
+  /// Takes the notifications of a method that were read before what was last awaited, in their
+  /// order.
+  List<JsonNode> taken(String method) {
+    var taken =
+        unread.stream()
+            .filter(message -> message.path("method").asString().equals(method))
+            .toList();
+    unread.removeAll(taken);
+    return taken;
+  }
+
   /// Ends the session through the protocol, and requires a clean exit.
   void shutdown() throws Exception {
     request("shutdown");

@@ -1,0 +1,58 @@
+package @PACKAGE@;
+
+import java.util.List;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.Point;
+import org.assemblyengine.authoring.api.Proposal;
+import org.assemblyengine.authoring.api.Session;
+import org.assemblyengine.authoring.api.State;
+import org.assemblyengine.authoring.api.Tool;
+import org.assemblyengine.authoring.api.ToolDeclaration;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+
+/// A tool without controls, whose session proposes one width for as long as it is open. A case uses
+/// it to hold a tool session open.
+final class Idling implements Tool, Session {
+  static ToolDeclaration declaration(String name, String kind) {
+    return new ToolDeclaration(new Name(name), List.of(new Name(kind)), List.of(), new Idling());
+  }
+
+  @Override
+  public Session begin(Element element) {
+    return this;
+  }
+
+  @Override
+  public Session scratch(Name kind, Name element) {
+    return this;
+  }
+
+  @Override
+  public State state() {
+    return new State(List.of(), new Proposal(List.of(new Edit(new Name("width"), "4"))));
+  }
+
+  @Override
+  public State move(Name handle, int index, Point to) {
+    return state();
+  }
+
+  @Override
+  public State insert(Name handle, int index, Point at) {
+    return state();
+  }
+
+  @Override
+  public State remove(Name handle, int index) {
+    return state();
+  }
+
+  @Override
+  public Proposal commit() {
+    return state().proposal();
+  }
+
+  @Override
+  public void cancel() {}
+}
