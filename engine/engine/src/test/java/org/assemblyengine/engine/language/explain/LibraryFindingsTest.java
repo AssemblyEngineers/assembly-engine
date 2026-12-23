@@ -11,12 +11,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.language.Language;
 import org.junit.jupiter.api.Test;
 
 /// Asks for the explanation of every finding that a locked library's design or kit can have. Each
@@ -30,6 +33,11 @@ class LibraryFindingsTest {
       "Tell the library's author, or lock another version of the library, or of the component that"
           + " carries it. Do not edit the file here: a change to a locked library's file breaks its"
           + " fingerprint.";
+  private static final String COMPONENT =
+      "Report it to the author of the component that registers the element's kind.";
+  // A verb that opens a sentence and tells the reader to edit something.
+  private static final Pattern ORDER =
+      Pattern.compile("(^|\\. )(Add|Change|Delete|Fix|Move|Remove|Rename|Set|Write) ");
 
   private static final Set<Code> IN_A_DESIGN =
       EnumSet.of(
@@ -86,16 +94,18 @@ class LibraryFindingsTest {
           Code.KIT_SECTION,
           Code.KIT_PART);
 
+  // Placed at `site.ae`, and about a locked library's file when the path they name is in one.
+  private static final Set<Code> ABOUT_A_SOLVED_DIRECTORY =
+      EnumSet.of(Code.ORPHAN_SOLVED_FILE, Code.RESERVED_PATH_SPELLING);
+
   // Findings of `site.ae`, of the command line, of a plan, of a server or of the files under
-  // `.ae/`, none of which is placed in a library's design or kit.
+  // `.ae/`, none of which is about a library's file.
   private static final Set<Code> IN_NEITHER =
       EnumSet.of(
           Code.NOT_CANONICAL,
           Code.COMMAND_LINE,
           Code.SITE_FILE,
           Code.USES,
-          Code.ORPHAN_SOLVED_FILE,
-          Code.RESERVED_PATH_SPELLING,
           Code.PLAN_APPLY,
           Code.INDEX,
           Code.INDEX_DRIFT,
@@ -161,6 +171,7 @@ class LibraryFindingsTest {
   void everyCodeIsSaidToBeOrNotToBeInALibrarysFile() {
     var listed = EnumSet.copyOf(IN_A_DESIGN);
     listed.addAll(IN_A_KIT);
+    listed.addAll(ABOUT_A_SOLVED_DIRECTORY);
     assertEquals(Set.of(), intersection(listed, IN_NEITHER));
 
     listed.addAll(IN_NEITHER);
@@ -180,6 +191,113 @@ class LibraryFindingsTest {
     assertEquals(siteSteps(), others);
   }
 
+  @Test
+  void noSummaryOrdersAnEditOfALibrarysFile() {
+    var summaries = new LinkedHashMap<String, String>();
+    var explainer = new Explainer(result());
+    for (Code code : Code.values()) {
+      for (Cause cause : code.causes()) {
+        var findings = new ArrayList<Finding>();
+        if (IN_A_DESIGN.contains(code)) findings.add(finding(code, cause, DESIGN));
+        if (IN_A_KIT.contains(code)) findings.add(finding(code, cause, KIT));
+        if (ABOUT_A_SOLVED_DIRECTORY.contains(code)) {
+          findings.add(solvedDirectory(code, LIBRARY + "/data/solved/porch.path.json"));
+        }
+        for (Finding finding : findings) {
+          if (!ORDER.matcher(finding.message()).find()) continue;
+          summaries.put(code.text(), explainer.explain(finding).summary());
+        }
+      }
+    }
+
+    // These are the findings whose catalog message orders an edit.
+    assertEquals(
+        Map.of(
+            "AE2341",
+            "`porch` is a solved member, read from its solved file, and the library's design writes"
+                + " it.",
+            "AE2342",
+            "`"
+                + LIBRARY
+                + "/data/solved/porch.path.json` is a solved file of a locked library, and no"
+                + " element of the library declares it."),
+        summaries);
+  }
+
+  @Test
+  void aSolvedDirectoryFindingAboutALibraryIsTheAuthorsAlone() {
+    var explainer = new Explainer(result());
+    for (Code code : ABOUT_A_SOLVED_DIRECTORY) {
+      Explanation theirs =
+          explainer.explain(solvedDirectory(code, LIBRARY + "/data/solved/porch.path.json"));
+      assertEquals(List.of(AUTHOR), texts(theirs), code.text());
+      assertEquals(Explanation.Category.ENVIRONMENT, theirs.category(), code.text());
+
+      Finding own = solvedDirectory(code, "data/solved/porch.path.json");
+      Explanation ours = explainer.explain(own);
+      assertEquals(own.message(), ours.summary(), code.text());
+      assertEquals(
+          List.of(FindingCatalog.entry(code).orElseThrow().remedy()), texts(ours), code.text());
+    }
+  }
+
+  @Test
+  void onlyTheSitesSideOfTheSameClashIsOffered() {
+    var theirs = named(Code.DOWNGRADE, Cause.DUPLICATE_CODE, DESIGN, "porch");
+    var findings =
+        List.of(
+            theirs,
+            named(Code.DOWNGRADE, Cause.DUPLICATE_CODE, "own.ae", "porch"),
+            named(Code.DOWNGRADE, Cause.DUPLICATE_CODE, "other.ae", "shed"),
+            named(Code.DOWNGRADE, Cause.BLANK_REASON, "blank.ae", "porch"));
+
+    assertEquals(
+        List.of("Remove the repeated code from your own `downgrade` block in `own.ae`.", AUTHOR),
+        texts(new Explainer(result(Map.of(), findings)).explain(theirs)));
+  }
+
+  @Test
+  void onlyACellsElementsPayloadComesFromTheBlockPack() {
+    var finding = named(Code.PLAN_CELLS, Cause.NO_BLOCK_ENTITY, DESIGN, "porch");
+
+    assertEquals(
+        List.of("Lock the block pack that matches the registry dump.", AUTHOR),
+        texts(new Explainer(result(Map.of(DESIGN, "cells porch {}"), List.of())).explain(finding)));
+    assertEquals(List.of(COMPONENT, AUTHOR), texts(new Explainer(result()).explain(finding)));
+  }
+
+  @Test
+  void anOwnsBlockOfTheSiteIsWhereItsSeamsCanHaveGone() {
+    var finding = named(Code.PHYSICAL_MISSING_SEAM, Cause.NO_SEAM, DESIGN, "porch");
+    String owns = "owns porch { roles = [\"core:base\"] }";
+
+    assertEquals(
+        List.of(
+            "If your `owns` block of `porch` in `own.ae` leaves out a role the element's seams"
+                + " stand on, list that role in it.",
+            AUTHOR),
+        texts(new Explainer(result(Map.of("own.ae", owns), List.of())).explain(finding)));
+    var theirs = Map.of(DESIGN, "lamp porch {}\n" + owns, "own.ae", "owns shed { roles = [] }");
+    assertEquals(
+        List.of(COMPONENT, AUTHOR),
+        texts(new Explainer(result(theirs, List.of())).explain(finding)));
+  }
+
+  private static List<String> texts(Explanation explanation) {
+    return explanation.steps().stream().map(Explanation.Step::text).toList();
+  }
+
+  private static Finding named(Code code, Cause cause, String path, String name) {
+    return new Finding.Named(code, cause, new Place.Position(path, 1, 1), name);
+  }
+
+  private static Finding solvedDirectory(Code code, String path) {
+    String name =
+        code == Code.RESERVED_PATH_SPELLING ? path + " must be spelled data/solved" : path;
+    return new Finding.Named(
+        code, Cause.NOT_ACCEPTED, new Place.WholeFile(Language.SITE_FILE), name);
+  }
+
   private static <T> Set<T> intersection(Set<T> first, Set<T> second) {
     return first.stream()
         .filter(second::contains)
@@ -190,7 +308,7 @@ class LibraryFindingsTest {
   private static void check(Map<String, List<String>> others, Code code, Cause cause, String path) {
     String key = code.text() + " " + cause.text() + (path.equals(KIT) ? " in a kit" : "");
     Explanation explanation = new Explainer(result()).explain(finding(code, cause, path));
-    var steps = new ArrayList<>(explanation.steps().stream().map(Explanation.Step::text).toList());
+    var steps = new ArrayList<>(texts(explanation));
 
     assertEquals(AUTHOR, steps.removeLast(), key);
     assertEquals(List.of(), explanation.fixes(), key);
@@ -214,6 +332,19 @@ class LibraryFindingsTest {
   }
 
   private static EditorResult result() {
+    return result(Map.of(), List.of());
+  }
+
+  /// One compile with `designs` added to or in place of its two files, and `findings` reported.
+  private static EditorResult result(Map<String, String> designs, List<Finding> findings) {
+    var sources = new LinkedHashMap<String, EditorResult.Source>();
+    sources.put("site.ae", source("site test {}"));
+    sources.put(DESIGN, source("lamp porch {}"));
+    designs.forEach((path, text) -> sources.put(path, source(text)));
+    var diagnostics =
+        findings.stream()
+            .map(finding -> new EditorResult.Diagnostic(finding, Finding.Standing.ERROR))
+            .toList();
     var metadata =
         new EditorResult.Metadata(
             List.of(),
@@ -223,8 +354,8 @@ class LibraryFindingsTest {
             EditorResult.BlockStates.NONE,
             Map.of("fixture.halls", LIBRARY));
     return new EditorResult(
-        List.of(),
-        Map.of("site.ae", source("site test {}"), DESIGN, source("lamp porch {}")),
+        diagnostics,
+        sources,
         List.of(),
         Optional.of(List.of()),
         Optional.of(metadata),
@@ -268,11 +399,13 @@ class LibraryFindingsTest {
         "AE3003 unknown_ground");
     add(
         steps,
-        "Report it to the author of the component that registers the element's kind.",
+        COMPONENT,
         "AE3003 invalid_payload",
         "AE4172 no_seam",
         "AE4174 no_cells",
         "AE5001 field_type",
+        // The synthetic element is an extension's.
+        "AE5001 no_block_entity",
         "AE5001 undeclared_field");
     add(
         steps,
@@ -301,8 +434,8 @@ class LibraryFindingsTest {
         "AE4161 decaying");
     add(
         steps,
-        "Add an element of your own that sets the seam cell to a block the component's seam"
-            + " condition lists.",
+        "Add an element of your own at the seam cell: one of a kind the component's seam"
+            + " condition lists, or one that sets a block the condition lists.",
         "AE4170 open_seam");
     add(
         steps,
@@ -318,7 +451,6 @@ class LibraryFindingsTest {
         "Lock a block pack whose `families.json` declares the block with a `default_payload`.",
         "AE5001 block_entity");
     add(steps, "Roll back the apply that recorded the claim.", "AE5001 claimed");
-    add(steps, "Lock the block pack that matches the registry dump.", "AE5001 no_block_entity");
     add(
         steps,
         "If the protection is your own, move or remove it, or name the element in its `allows`.",
@@ -343,8 +475,16 @@ class LibraryFindingsTest {
     add(
         steps,
         "Fetch a snapshot that reads each cell beside and above the element's walls.",
-        "AE5270 unknown_neighbor",
-        "AE5270 unknown_shape",
+        "AE5270 unknown_neighbor");
+    add(
+        steps,
+        "If the block above the wall is your own, move it, or change it to one whose bottom face"
+            + " is full.",
+        "AE5270 unknown_shape");
+    add(
+        steps,
+        "Add a `cells` element of your own that sets the neighbor (the wall above, or the block"
+            + " beside the wall, such as a stair or a slab) to the state it has.",
         "AE5270 unsettled_neighbor");
     add(
         steps,

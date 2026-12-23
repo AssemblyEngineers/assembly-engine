@@ -442,6 +442,11 @@ final class ReadExplanations {
       // An element a lowerer's read refused has a finding of `AE3510` that names the setting.
       Finding root = failed.getOrDefault(publisher, explainer.settingRefusals().get(publisher));
       if (root == null || publisher.equals(element.name())) continue;
+      // An element of a locked library cannot be edited, so nothing is ordered of it.
+      boolean locked =
+          declaration(explainer, publisher)
+              .filter(found -> explainer.queries().library(found.path()).isPresent())
+              .isPresent();
       draft
           .root(root)
           .fact("depends_on", publisher)
@@ -452,9 +457,12 @@ final class ReadExplanations {
                   + publisher
                   + "`, which cannot be lowered itself ("
                   + root.cause().text()
-                  + "). This is a consequence: fix `"
-                  + publisher
-                  + "` and this finding clears with it.");
+                  + "). This is a consequence"
+                  + (locked
+                      ? " of the finding on `"
+                          + publisher
+                          + "`, an element of a locked library, and clears when that one does."
+                      : ": fix `" + publisher + "` and this finding clears with it."));
       String first = "Fix the finding on `" + publisher + "` first.";
       // A missing setting is the site's to write, wherever the element that needs it is.
       if (root.code() == Code.SETTING || isSiteElement(explainer, publisher)) {
