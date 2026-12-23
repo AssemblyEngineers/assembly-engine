@@ -157,17 +157,20 @@ class VanillaPackTest {
       assertEquals(sides, names(families.path(id).path("connections")), id);
       assertEquals(sides, names(families.path(id).path("mask").path("properties")), id);
     }
-    // No family of a connection kind declares physics or any member beyond its rules and mask.
+    // No family of a connection kind declares physics, and beyond its rules and mask a wall
+    // declares its post and bars and fences that they raise one.
     families.propertyNames().forEach(id -> assertFalse(families.path(id).has("physics"), id));
     assertEquals(
         List.of("connections", "mask", "post"), names(families.path("minecraft:cobblestone_wall")));
+    assertEquals(
+        List.of("connections", "mask", "raises_post"), names(families.path("minecraft:oak_fence")));
   }
 
   // Every family of a source with each kind, so a post or a `raises_post` on another kind, a post
-  // with another property or values, and any further member of a block that raises a post each
-  // fail here.
+  // with another property or values, and any further member of a block of the tag's kind each
+  // fail here. Bars and fences raise a post too, beside the rules that give them arms.
   @Test
-  void aWallDeclaresThePostUpAndABlockThatRaisesAPostDeclaresOnlyThatAndNoOtherKindEither() {
+  void aWallDeclaresThePostUpAndBarsFencesAndTheTagsBlocksRaiseAPostAndNoOtherKindDoes() {
     JsonNode families = families(POSTS);
     String bareMask = "{\"fields\":[],\"properties\":[],\"transition\":[]}";
 
@@ -178,14 +181,18 @@ class VanillaPackTest {
       assertEquals(
           JSON.readTree("{\"mask\":" + bareMask + ",\"raises_post\":true}"), families.path(id), id);
     }
+    List<String> raisers =
+        List.of(
+            "minecraft:glass_pane",
+            "minecraft:nether_brick_fence",
+            "minecraft:oak_fence",
+            "minecraft:oak_sign",
+            "minecraft:torch");
     families
         .propertyNames()
         .forEach(id -> {
           assertEquals(id.equals("minecraft:cobblestone_wall"), families.path(id).has("post"), id);
-          assertEquals(
-              id.equals("minecraft:oak_sign") || id.equals("minecraft:torch"),
-              families.path(id).has("raises_post"),
-              id);
+          assertEquals(raisers.contains(id), families.path(id).has("raises_post"), id);
         });
     // No rule lists a block that raises a post as a neighbor.
     for (String side : List.of("east", "north", "south", "west")) {

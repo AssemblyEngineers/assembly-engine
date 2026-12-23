@@ -1,0 +1,342 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.assemblyengine.engine.plan.PlanData.STONE;
+import static org.assemblyengine.engine.plan.PlanData.element;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.FENCE;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.SLAB;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.any;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.described;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.family;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.holding;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.predicted;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.side;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.slab;
+import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.sturdy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
+import org.assemblyengine.engine.plan.core.Post;
+import org.assemblyengine.engine.registry.Family;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Mask;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.sync.protocol.RegistryFixtures;
+import org.assemblyengine.world.Coordinates;
+import org.assemblyengine.world.snapshot.StoredSnapshot;
+import org.junit.jupiter.api.Test;
+
+/// Pins what a block with arms above a wall does to it, and which blocks of unset cells a write can
+/// change.
+class ArmedCapCellPlannerTest {
+  private static final String WALL = "minecraft:cobblestone_wall";
+  private static final String STAIR = "minecraft:oak_stairs";
+  // A block whose family raises a post and has rules for the north and south sides alone.
+  private static final String RAIL = "fixture:rail";
+
+  private static final Position AT = new Position(5, 1, 5);
+  private static final Position ABOVE = new Position(5, 2, 5);
+  private static final Position EAST = new Position(6, 1, 5);
+  private static final Position WEST = new Position(4, 1, 5);
+
+  private static final List<Registry.Direction> SIDES =
+      List.of(
+          Registry.Direction.NORTH,
+          Registry.Direction.SOUTH,
+          Registry.Direction.WEST,
+          Registry.Direction.EAST);
+
+  private static Registry.States sided(List<String> values, String unconnected) {
+    var properties = new LinkedHashMap<String, List<String>>();
+    var defaults = new LinkedHashMap<String, String>();
+    for (Registry.Direction side : SIDES) {
+      properties.put(side(side), values);
+      defaults.put(side(side), unconnected);
+    }
+    if (values.size() > 2) {
+      properties.put("up", List.of("true", "false"));
+      defaults.put("up", "true");
+    }
+    return new Registry.States(properties, defaults);
+  }
+
+  private static Registry.FaceRule faces(Map<String, String> when, Registry.Direction... faces) {
+    return new Registry.FaceRule(List.of(faces), when);
+  }
+
+  private static Registry.Family sturdyWhen(Registry.States states, Registry.FaceRule... rules) {
+    return RegistryFixtures.family(
+        states, new Registry.Traits(false, List.of(), List.of(), List.of(rules), false, false));
+  }
+
+  private static Registry registry() {
+    var blocks = new LinkedHashMap<>(sturdy().blocks());
+    blocks.put(WALL, RegistryFixtures.family(sided(List.of("none", "low", "tall"), "none")));
+    blocks.put(FENCE, RegistryFixtures.family(sided(List.of("true", "false"), "false")));
+    blocks.put(RAIL, RegistryFixtures.family(sided(List.of("true", "false"), "false")));
+    var stair =
+        new Registry.States(
+            Map.of(
+                "facing", List.of("north", "south", "west", "east"),
+                "half", List.of("bottom", "top"),
+                "shape",
+                    List.of("straight", "inner_left", "inner_right", "outer_left", "outer_right")),
+            Map.of("facing", "north", "half", "bottom", "shape", "straight"));
+    blocks.put(
+        STAIR,
+        sturdyWhen(
+            stair,
+            faces(Map.of("facing", "north", "shape", "straight"), Registry.Direction.NORTH),
+            faces(
+                Map.of("facing", "north", "shape", "inner_left"),
+                Registry.Direction.NORTH,
+                Registry.Direction.WEST),
+            faces(Map.of("facing", "east", "shape", "straight"), Registry.Direction.WEST)));
+    return new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
+  }
+
+  private static SortedMap<String, Connection> rules(
+      List<Registry.Direction> sides, String connected, String unconnected, String neighbor) {
+    var rules = new TreeMap<String, Connection>();
+    for (Registry.Direction side : sides) {
+      rules.put(
+          side(side),
+          new Connection(
+              side,
+              connected,
+              unconnected,
+              List.of(any(neighbor), new Connection.Neighbor.Sturdy(CellPrediction.opposite(side))),
+              neighbor.equals(WALL) ? Optional.of("tall") : Optional.empty()));
+    }
+    return rules;
+  }
+
+  private static Family block(String block, Family.Behavior behavior) {
+    var mask = new Mask(List.copyOf(behavior.connections().keySet()), List.of(), List.of());
+    return family(block, new Family.Writes(Optional.empty(), mask, List.of(), List.of()), behavior);
+  }
+
+  private static Map<String, Family> families() {
+    var none = new TreeMap<String, Connection>();
+    Corner corner =
+        new Corner(
+            "shape",
+            "facing",
+            "half",
+            "straight",
+            "inner_left",
+            "inner_right",
+            "outer_left",
+            "outer_right");
+    return Map.of(
+        WALL,
+            block(
+                WALL,
+                new Family.Behavior(
+                    rules(SIDES, "low", "none", WALL),
+                    Optional.empty(),
+                    Optional.of(new Post("up", "true", "false")),
+                    false)),
+        FENCE,
+            block(
+                FENCE,
+                new Family.Behavior(
+                    rules(SIDES, "true", "false", FENCE),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true)),
+        RAIL,
+            block(
+                RAIL,
+                new Family.Behavior(
+                    rules(SIDES.subList(0, 2), "true", "false", RAIL),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true)),
+        STAIR,
+            block(
+                STAIR,
+                new Family.Behavior(
+                    none, Optional.empty(), Optional.empty(), false, Optional.of(corner))));
+  }
+
+  // A content of a sided block with the sides named by their letters connected.
+  private static Content arms(String block, String connected) {
+    var properties = new TreeMap<String, String>();
+    for (Registry.Direction side : SIDES) {
+      properties.put(side(side), Boolean.toString(connected.contains(side(side).substring(0, 1))));
+    }
+    return new Content.Plain(block, properties);
+  }
+
+  private static Content stair(String facing, String shape) {
+    return new Content.Plain(STAIR, Map.of("facing", facing, "half", "bottom", "shape", shape));
+  }
+
+  private static CellPlanner.Planned planned(StoredSnapshot snapshot, Site.Element... elements) {
+    return predicted(registry(), families(), snapshot, List.of(), elements);
+  }
+
+  private static List<String> untold(CellPlanner.Planned planned) {
+    return described(planned).stream().filter(found -> found.startsWith("AE5270 ")).toList();
+  }
+
+  private static Map<String, String> to(CellPlanner.Planned planned, Position at) {
+    var to = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    for (var cell : planned.cells()) {
+      to.put(cell.at(), cell.to());
+    }
+    return to.get(at).properties();
+  }
+
+  // A wall lined from west to east by the stone on each side of it.
+  private static Map<Position, Content> lined() {
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(WEST, STONE);
+    held.put(EAST, STONE);
+    return held;
+  }
+
+  private static Site.Element wall() {
+    return element("wall", WALL, AT, AT);
+  }
+
+  @Test
+  void aFamilyWithRulesForSomeSidesHasArmsAtThoseOnly() {
+    var held = lined();
+    // The snapshot's rail says it connects on every side, but its family reads north and south, so
+    // it has no arm over the line.
+    held.put(ABOVE, arms(RAIL, "nswe"));
+
+    CellPlanner.Planned across = planned(holding(held), wall());
+
+    assertEquals("true", to(across, AT).get("up"));
+    assertEquals("low", to(across, AT).get("west"));
+
+    var turned = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    turned.put(new Position(5, 1, 4), STONE);
+    turned.put(new Position(5, 1, 6), STONE);
+    turned.put(ABOVE, arms(RAIL, "ns"));
+
+    CellPlanner.Planned along = planned(holding(turned), wall());
+
+    assertEquals("false", to(along, AT).get("up"));
+    assertEquals("tall", to(along, AT).get("north"));
+  }
+
+  @Test
+  void aWriteBesideAnUnsetBlockWithArmsAboveALinedWallUnsettlesIt() {
+    var held = lined();
+    held.put(ABOVE, arms(FENCE, ""));
+    var beside = element("beside", "minecraft:stone", new Position(5, 2, 4), new Position(5, 2, 4));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall())));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall(), beside)));
+
+    // An end is raised whatever stands on it.
+    held.remove(EAST);
+    assertEquals(List.of(), untold(planned(holding(held), wall(), beside)));
+  }
+
+  @Test
+  void aSlabIsSettledAndABlockWhoseTypeHasOtherValuesIsNot() {
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(EAST, slab("bottom"));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall())));
+
+    // The same faces under values that are not a slab's.
+    var blocks = new LinkedHashMap<>(registry().blocks());
+    blocks.put(
+        SLAB,
+        sturdyWhen(
+            new Registry.States(Map.of("type", List.of("bottom", "top")), Map.of("type", "bottom")),
+            faces(Map.of("type", "bottom"), Registry.Direction.DOWN)));
+    var other = new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
+
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(predicted(other, families(), holding(held), List.of(), wall())));
+  }
+
+  @Test
+  void aSlabWhoseFacesFollowAnotherPropertyIsNotSettled() {
+    var blocks = new LinkedHashMap<>(registry().blocks());
+    blocks.put(
+        SLAB,
+        sturdyWhen(
+            new Registry.States(
+                Map.of("type", List.of("top", "bottom", "double"), "lit", List.of("true", "false")),
+                Map.of("type", "bottom", "lit", "false")),
+            faces(Map.of("type", "bottom", "lit", "false"), Registry.Direction.DOWN)));
+    var other = new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
+    var held = holding(Map.of(EAST, slab("bottom")));
+
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(predicted(other, families(), held, List.of(), wall())));
+  }
+
+  @Test
+  void aStairIsSettledWhileTheCornerRuleGivesTheShapeItHolds() {
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(WEST, STONE);
+    held.put(EAST, stair("north", "inner_left"));
+    // The stair behind turns it, so it holds the shape the rule gives.
+    held.put(new Position(6, 1, 6), stair("west", "straight"));
+
+    CellPlanner.Planned settled = planned(holding(held), wall());
+
+    assertEquals(List.of(), untold(settled));
+    assertEquals("low", to(settled, AT).get("east"));
+    assertEquals("false", to(settled, AT).get("up"));
+
+    var gap = element("gap", "minecraft:air", new Position(6, 1, 6), new Position(6, 1, 6));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall(), gap)));
+  }
+
+  @Test
+  void aStairWhoseRuleReadsAnUnknownCellIsNotSettled() {
+    var edge = element("wall", WALL, new Position(14, 1, 5), new Position(14, 1, 5));
+    var held = holding(Map.of(new Position(15, 1, 5), stair("east", "straight")));
+
+    assertEquals(List.of("AE5270 unsettled_neighbor wall"), untold(planned(held, edge)));
+  }
+
+  @Test
+  void aStairWithNoCornerDeclaredIsNotSettled() {
+    var families = new LinkedHashMap<>(families());
+    families.remove(STAIR);
+    var held = holding(Map.of(EAST, stair("north", "straight")));
+
+    assertEquals(List.of(), untold(planned(held, wall())));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(predicted(registry(), families, held, List.of(), wall())));
+  }
+
+  @Test
+  void aWriteReachesTheBlockAboveThroughAStairItTurnsAndNotThroughASettledOne() {
+    var held = lined();
+    held.put(ABOVE, arms(FENCE, ""));
+    var far = element("far", "minecraft:stone", new Position(7, 2, 5), new Position(7, 2, 5));
+
+    held.put(new Position(6, 2, 5), stair("north", "straight"));
+    assertEquals(List.of(), untold(planned(holding(held), wall(), far)));
+
+    // No stair turns this one, so the rule gives it another shape than it holds.
+    held.put(new Position(6, 2, 5), stair("north", "inner_left"));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall(), far)));
+  }
+}

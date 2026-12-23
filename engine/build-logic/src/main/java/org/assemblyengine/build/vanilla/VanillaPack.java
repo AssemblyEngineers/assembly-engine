@@ -128,6 +128,15 @@ public final class VanillaPack {
       };
     }
 
+    // Whether a block of this kind covers the middle of the post of a wall under it: one of the
+    // game's wall post override tag, and bars, panes and fences, whose own posts stand there.
+    private boolean raisesPost() {
+      return switch (this) {
+        case BARS, NETHER_FENCE, RAISES_POST, WOODEN_FENCE -> true;
+        case FALLS, GATE, LEAF, LOG, STAIRS, WALL -> false;
+      };
+    }
+
     // Whether a listed block of this kind has to have exactly the kind's properties and values in
     // the dump: not for a falling block or one that raises a post, whose blocks have several
     // shapes.
@@ -536,7 +545,7 @@ public final class VanillaPack {
       json.append(",\"post\":{\"lowered\":\"false\",\"property\":\"up\",\"raised\":\"true\"}");
     }
 
-    if (kind == Kind.RAISES_POST) {
+    if (kind.raisesPost()) {
       json.append(",\"raises_post\":true");
     }
 

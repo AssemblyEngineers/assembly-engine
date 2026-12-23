@@ -7,8 +7,9 @@ neighbors decide its state in a way that no pack describes stops the plan, unles
 that state out.
 
 The `block-packs` fixtures cover how a pack is read. These rules cover what the two newer
-declarations, `covered` and `corner`, predict, which blocks count as undescribed and when a request
-masks a corner's property.
+declarations, `covered` and `corner`, predict, what a block with `raises_post` does to the wall
+under it, which blocks of unset cells a write can change, which blocks count as undescribed and when
+a request masks a corner's property.
 
 ## Rules
 
@@ -21,24 +22,69 @@ matches and the block above covers that side. For a wall of the vanilla pack it 
 
 `R-NEAR-2`. The block above covers a side in two cases:
 
-- its family has a `post`, and its own side property for the same direction is at another value
-  than that rule's `unconnected`, as when one wall stands on another and both run the same way;
+- its family has a `post` or declares `raises_post`, and its own side property for the same
+  direction is at another value than that rule's `unconnected`, as when one wall stands on another
+  and both run the same way, or a fence runs along the top of a wall;
 - the registry dump gives its state a sturdy `down` face, as a full block, a bottom slab or an
   upright stair has.
 
 Any other content above covers nothing, and the side takes `connected`. That is right for air, a
 liquid, a torch, a sign or a top slab. The registry dump does not give the shape of a block such as
-a fence or leaves, so a side under one can be planned `low` where the game makes it `tall`. The
-mask lists the property (`R-PACK-15`), so neither a check nor an apply takes that for a
-difference.
+a fence gate or leaves, and a pack declares no arms for one, so a side under one can be planned
+`low` where the game makes it `tall`. The mask lists the property (`R-PACK-15`), so neither a check
+nor an apply takes that for a difference.
 
 `R-NEAR-3`. The content above is what the design leaves there: a set cell with its predicted sides,
 or else what the snapshot holds. When it is unknown, the side takes `connected`. Whether a side of
-the wall above connects never depends on what is above that wall, so a column of walls is worked
+the block above connects never depends on what is above that block, so a column of walls is worked
 out one cell at a time.
 
 `R-NEAR-4`. `covered` changes no post. The post rule reads whether a side connects, and a side that
-is covered connects.
+is covered connects. It reads the block above for itself, so the two opposite sides that the block
+above makes `tall` lower the post there (`R-NEAR-20`).
+
+### The post under a block with arms
+
+`R-NEAR-20`. A family that declares `raises_post` says that the middle of its block covers the post
+of a wall under it, as a torch, a sign, a fence or a pane does. Its connection rules for sides, when
+it has any, are the block's arms: a side property of the block is read as that of a wall above is
+(`R-NEAR-2`), at the sides the family has a rule for and at no other. Under such a block, a wall
+whose sides form a line has a lowered post when the block has arms at two opposite sides that the
+wall connects on too, since both those sides of the wall are then `tall`, and a raised post
+otherwise. So a block with no arm there raises the post, unlike a lowered wall above with no arm,
+which covers nothing. A family with `raises_post` and no connection rules raises the post always. A
+wall whose sides form no line is raised whatever is above it.
+
+A fence gate raises the post only when it is closed, and a chain only when it stands upright. No
+pack can declare that, so the vanilla pack declares neither, and a straight wall under one is
+`AE5270` `unknown_shape` (`R-PLAN-308`), as under any block whose shape no pack or registry dump
+gives.
+
+### Unset cells that a write can change
+
+`R-NEAR-21`. A block with a `post`, or with `raises_post` and a connection rule for a side, takes
+its arms from its neighbors. When one stands above a wall and no element sets it, the game can
+change it as the plan writes beside it, so the wall is unsettled from above as under an unset wall
+(`R-PLAN-311`): its sides form a line, and a written cell other than the wall is next to the block
+above, or next to a cell of a chain of unset cells that starts there, each next to the one before it
+and each holding such a block or a block that is not settled. The element gets `AE5270`
+`unsettled_neighbor`.
+
+`R-NEAR-22`. A block of an unset cell whose `sturdy` faces follow its state can show a wall beside
+it other faces after a write, so it is not settled, and the wall's element gets `AE5270`
+`unsettled_neighbor`. It is settled when its registry dump entry has a property `type` with exactly
+the values `bottom`, `double` and `top`, as a slab has, and its `sturdy` rules name no other
+property, since nothing beside a slab changes its type. The name is the registry dump's, as in
+`R-NEAR-10`.
+
+`R-NEAR-23`. Such a block is also settled when its family declares a `corner`, its `sturdy` rules
+name no property but the corner's `property`, `facing` and `half`, and the corner rule
+(`R-NEAR-6`), read over what the plan leaves beside it, gives the value of `property` that the
+snapshot holds. It is not settled when the rule gives another value, or has to read a cell whose
+content is unknown, or can give none (`R-NEAR-7`). Every other block whose faces follow its state,
+such as a trapdoor, a piston or a door, is not settled.
+
+A settled block gives no `unsettled_neighbor` beside a wall and is no cell of a chain.
 
 ### Corners
 
@@ -121,6 +167,9 @@ the snapshot that no element sets has no finding, whatever it is.
 `R-NEAR-16`. The design recipe that a plan keeps for a later check copies `covered` and `corner`
 with the other rules. Each is written only when a family declares one, so the recipe of a site
 whose packs declare neither has the bytes it had before, and a recipe without them is still read.
+`raises_post` and the connection rules are in every recipe already, so an arm (`R-NEAR-20`) needs
+no member of its own. A recipe made with a pack whose fences and panes declare no `raises_post` is
+read as it was.
 
 ### What a request masks
 
@@ -222,7 +271,9 @@ The pack's source lists every block with the properties and values of a stair as
 generator fails when the registry dump has one that is missing. A stair's mask lists `shape`, which
 a request to a server of 0.3.0 lists under `predicted` (`R-NEAR-18`) and one to a server of 0.2.0
 leaves out when it writes that stair's block over itself (`R-NEAR-17`). Each rule for a side of a
-wall has `covered` `tall`.
+wall has `covered` `tall`. Bars, panes, the wooden fences and the nether brick fence declare
+`raises_post` beside their connection rules (`R-NEAR-20`), since the post in their middle covers the
+post of a wall and their arms cover its sides.
 
 The pack does not describe rails, redstone wire, tripwire, mushroom blocks and stems, chorus
 plants, glow lichen, sculk veins, vines or fire. A design that uses one writes its sides or shape
@@ -257,6 +308,14 @@ The implementation adds the cases below and names here the requirement each one 
 | `rollback` | `rolled-back-turned-stairs-old-server` | The receipt of `applied-turned-stairs-predicted` rolled back on a sandbox of 0.2.0 | `R-NEAR-19` |
 | `check` | `landed-predicted-shape` | A check under the receipt of `applied-turned-stairs-predicted` of a world where a stair has another shape | `R-NEAR-18` |
 | `check` | `differs-turned-stair-shape` | The same world under the receipt of `applied-turned-stairs`, which lists no shape | `R-NEAR-17` |
+| `neighbor-states` | `wall-posts` | The post of a wall for every set of arms of the block above and every set of sides the wall connects on | `R-NEAR-2`, `R-NEAR-20` |
+| `plan-directory` | `capped-walls` | A fence, a pane and bars on the middle, the end and the corner of a wall, and lines of them that run along a wall and cross one | `R-NEAR-2`, `R-NEAR-20` |
+| `plan-directory` | `capped-walls` | A slab and a stair that no element sets beside a wall, and a wall under a fence that no element sets with no write near it | `R-NEAR-21`, `R-NEAR-22`, `R-NEAR-23` |
+| `plan` | `blocking-post-unset-cap` | A write beside a fence that no element sets, above a straight wall | `R-NEAR-21` |
+| `plan` | `blocking-post-turned-stair` | A write that turns a stair that no element sets, beside a wall | `R-NEAR-23` |
+| `plan` | `blocking-post-shape` | A fence gate above a straight wall | `R-NEAR-20` |
 
-The expected states of the corner and wall cases are worked out from `R-NEAR-2` and `R-NEAR-6` and
-from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.
+The expected states of the corner and wall cases are worked out from `R-NEAR-2`, `R-NEAR-6` and
+`R-NEAR-20` and from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.
+`:sync-mod-1.20.1:conformance` asks the game's own classes for every row of `wall-posts`, and
+`:engine:test` asks a plan with the vanilla pack for the same rows.

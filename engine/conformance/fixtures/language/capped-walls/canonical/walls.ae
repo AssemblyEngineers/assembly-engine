@@ -1,0 +1,129 @@
+cells fence_run {
+  box = { min = [1, 0, 1] max = [5, 0, 1] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells fence_leg {
+  box = { min = [5, 0, 2] max = [5, 0, 3] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells fence_end {
+  box = { min = [1, 1, 1] max = [1, 1, 1] }
+  block = "minecraft:oak_fence"
+}
+
+cells fence_middle {
+  box = { min = [3, 1, 1] max = [3, 1, 1] }
+  block = "minecraft:oak_fence"
+}
+
+cells fence_corner {
+  box = { min = [5, 1, 1] max = [5, 1, 1] }
+  block = "minecraft:oak_fence"
+}
+
+cells pane_run {
+  box = { min = [7, 0, 1] max = [11, 0, 1] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells pane_leg {
+  box = { min = [11, 0, 2] max = [11, 0, 3] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells pane_end {
+  box = { min = [7, 1, 1] max = [7, 1, 1] }
+  block = "minecraft:glass_pane"
+}
+
+cells pane_middle {
+  box = { min = [9, 1, 1] max = [9, 1, 1] }
+  block = "minecraft:glass_pane"
+}
+
+cells pane_corner {
+  box = { min = [11, 1, 1] max = [11, 1, 1] }
+  block = "minecraft:glass_pane"
+}
+
+cells bars_run {
+  box = { min = [1, 0, 5] max = [5, 0, 5] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells bars_leg {
+  box = { min = [5, 0, 6] max = [5, 0, 7] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells bars_end {
+  box = { min = [1, 1, 5] max = [1, 1, 5] }
+  block = "minecraft:iron_bars"
+}
+
+cells bars_middle {
+  box = { min = [3, 1, 5] max = [3, 1, 5] }
+  block = "minecraft:iron_bars"
+}
+
+cells bars_corner {
+  box = { min = [5, 1, 5] max = [5, 1, 5] }
+  block = "minecraft:iron_bars"
+}
+
+cells along_fence_wall {
+  box = { min = [1, 0, 9] max = [5, 0, 9] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells along_fence {
+  box = { min = [1, 1, 9] max = [5, 1, 9] }
+  block = "minecraft:oak_fence"
+}
+
+cells along_pane_wall {
+  box = { min = [7, 0, 9] max = [11, 0, 9] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells along_pane {
+  box = { min = [7, 1, 9] max = [11, 1, 9] }
+  block = "minecraft:glass_pane"
+}
+
+cells across_fence_wall {
+  box = { min = [5, 0, 12] max = [7, 0, 12] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells across_fence {
+  box = { min = [6, 1, 11] max = [6, 1, 13] }
+  block = "minecraft:oak_fence"
+}
+
+cells across_bars_wall {
+  box = { min = [9, 0, 12] max = [11, 0, 12] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells across_bars {
+  box = { min = [10, 1, 11] max = [10, 1, 13] }
+  block = "minecraft:iron_bars"
+}
+
+cells under_stored_fence {
+  box = { min = [1, 0, 14] max = [3, 0, 14] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells beside_slab {
+  box = { min = [6, 0, 14] max = [6, 0, 14] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells beside_stair {
+  box = { min = [11, 0, 14] max = [11, 0, 14] }
+  block = "minecraft:cobblestone_wall"
+}

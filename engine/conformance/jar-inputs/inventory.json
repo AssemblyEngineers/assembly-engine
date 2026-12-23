@@ -3214,7 +3214,7 @@
     {
       "path": "engine/packs/vanilla-1.20.1/vanilla-1.20.1.jar",
       "classification": "excluded",
-      "sha256": "90adf7220d72783725e7cd0610f632a98917de3fe648b2ffb25ab4ca6cc7c7bf",
+      "sha256": "6e8ff446edd5e4865a86b431d252c118888e618480ece42beeefbd1a28fc579d",
       "reason": "Production pack"
     },
     {
@@ -3492,6 +3492,12 @@
       "classification": "generated",
       "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
       "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/capped-walls/.ae/components/950b5db7eeaa6f4b845460ece65494e18a5176c16a5dcf615a980580ba300391.jar",
+      "classification": "generated",
+      "sha256": "950b5db7eeaa6f4b845460ece65494e18a5176c16a5dcf615a980580ba300391",
+      "reason": "Block pack of the capped wall cases, built from its source, descriptor and families"
     },
     {
       "path": "engine/conformance/fixtures/plan-directory/covered-walls/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",

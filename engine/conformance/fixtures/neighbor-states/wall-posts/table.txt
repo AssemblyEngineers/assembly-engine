@@ -1,0 +1,17 @@
+arms ---- ---e --w- --we -s-- -s-e -sw- -swe n--- n--e n-w- n-we ns-- ns-e nsw- nswe
+---- R R R R R R R R R R R R R R R R
+---e R R R R R R R R R R R R R R R R
+--w- R R R R R R R R R R R R R R R R
+--we R R R L R R R L R R R L R R R L
+-s-- R R R R R R R R R R R R R R R R
+-s-e R R R R R R R R R R R R R R R R
+-sw- R R R R R R R R R R R R R R R R
+-swe R R R R R R R R R R R R R R R R
+n--- R R R R R R R R R R R R R R R R
+n--e R R R R R R R R R R R R R R R R
+n-w- R R R R R R R R R R R R R R R R
+n-we R R R R R R R R R R R R R R R R
+ns-- R R R R R R R R R R R R L L L L
+ns-e R R R R R R R R R R R R R R R R
+nsw- R R R R R R R R R R R R R R R R
+nswe R R R L R R R L R R R L L L L L

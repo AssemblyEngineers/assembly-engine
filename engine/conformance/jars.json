@@ -2193,6 +2193,15 @@
       ],
       "compiler": "release25"
     },
+    "plan-directory/capped-walls/fixture.caps": {
+      "sources": [
+        "engine/conformance/jar-inputs/plan-directory/capped-walls/fixture.caps"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "lowering/masked/engine/fixture.masks": {
       "sources": [
         "engine/conformance/fixtures/lowering/masked/sources/fixture.masks"
@@ -24836,6 +24845,77 @@
       ],
       "comment": ""
     },
+    "plan-directory/capped-walls/fixture.caps/950b5db7eeaa": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/plan-directory/capped-walls/fixture.caps/component.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/caps/Entry.class",
+          "data": {
+            "class": {
+              "unit": "plan-directory/capped-walls/fixture.caps",
+              "path": "fixture/caps/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/plan-directory/capped-walls/fixture.caps/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "plan-directory/neighbor-states/fixture.neighbors/c27498310772": {
       "entries": [
         {
@@ -32214,6 +32294,12 @@
       "case": "plan/doorway-ground-read",
       "archive": "lowering/base/fixture.joins/8d4d3abaa239",
       "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "plan-directory/capped-walls/.ae/components/950b5db7eeaa6f4b845460ece65494e18a5176c16a5dcf615a980580ba300391.jar",
+      "case": "plan-directory/capped-walls",
+      "archive": "plan-directory/capped-walls/fixture.caps/950b5db7eeaa",
+      "sha256": "950b5db7eeaa6f4b845460ece65494e18a5176c16a5dcf615a980580ba300391"
     },
     {
       "path": "plan-directory/covered-walls/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",

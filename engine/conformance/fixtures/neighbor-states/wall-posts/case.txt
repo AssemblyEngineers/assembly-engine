@@ -1,0 +1,9 @@
+The post of a wall under a fence, a pane or bars. A set of sides is written as four letters in the
+order north, south, west, east, with `-` for a side that is not in it. Each row of `table.txt` after
+the first is the set of sides the wall connects on, followed by the post for each set of arms the
+block above holds, in the order of the first row: `R` raised and `L` lowered. A side of the wall
+that connects is `tall` where the block above has an arm and `low` where it has none, and a side
+that does not connect is `none`. Every fence, pane and bars of the game has the same answers, since
+each has a middle that covers the post and arms that cover the sides.
+
+Verifies `R-NEAR-2` and `R-NEAR-20`.

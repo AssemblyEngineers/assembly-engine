@@ -1,0 +1,2 @@
+AE5270 unsettled_neighbor at walls.ae:126:7: The post of a wall beside_stair sets cannot be predicted: unsettled_neighbor.
+planned: .ae/plans/p-e65a616f230cf8cf

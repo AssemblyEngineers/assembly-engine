@@ -3,7 +3,6 @@ package org.assemblyengine.engine.plan.cells;
 import static org.assemblyengine.engine.plan.PlanData.AIR;
 import static org.assemblyengine.engine.plan.PlanData.STONE;
 import static org.assemblyengine.engine.plan.PlanData.element;
-import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.SLAB;
 import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.any;
 import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.cells;
 import static org.assemblyengine.engine.plan.cells.CellPlannerFixtures.described;
@@ -47,8 +46,16 @@ class WallPostCellPlannerTest {
 
   private static final Post UP = new Post("up", "true", "false");
 
+  private static final String TRAPDOOR = "minecraft:oak_trapdoor";
+
+  // A block whose faces follow a property that the plan cannot settle.
+  private static Content trapdoor() {
+    return new Content.Plain(TRAPDOOR, Map.of("half", "bottom"));
+  }
+
   // The sturdy registry with a wall, whose `up` is true or false and whose sides are each `none`,
-  // `low` or `tall`, and a torch. The wall's default state is raised with no side connected.
+  // `low` or `tall`, a torch and a trapdoor whose sturdy face follows its `half`. The wall's
+  // default state is raised with no side connected.
   private static Registry walled() {
     var blocks = new LinkedHashMap<>(sturdy().blocks());
     List<String> shapes = List.of("none", "low", "tall");
@@ -66,6 +73,19 @@ class WallPostCellPlannerTest {
                     "up", "true", "north", "none", "south", "none", "west", "none", "east",
                     "none"))));
     blocks.put(TORCH, RegistryFixtures.family(new Registry.States(Map.of(), Map.of())));
+    blocks.put(
+        TRAPDOOR,
+        RegistryFixtures.family(
+            new Registry.States(Map.of("half", List.of("top", "bottom")), Map.of("half", "bottom")),
+            new Registry.Traits(
+                false,
+                List.of(),
+                List.of(),
+                List.of(
+                    new Registry.FaceRule(
+                        List.of(Registry.Direction.DOWN), Map.of("half", "bottom"))),
+                false,
+                false)));
 
     return new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
   }
@@ -404,12 +424,17 @@ class WallPostCellPlannerTest {
         List.of("AE5270 unsettled_neighbor middle"),
         untold(walled(holding(snapshot), middle, beyond)));
 
-    // A slab's faces depend on its type, so a slab is joined likewise.
-    snapshot.put(next, slab("bottom"));
+    // A trapdoor's faces depend on its state, so a trapdoor is joined likewise.
+    snapshot.put(next, trapdoor());
 
     assertEquals(
         List.of("AE5270 unsettled_neighbor middle"),
         untold(walled(holding(snapshot), middle, beyond)));
+
+    // Nothing beside a slab changes its type, so a write beyond one reaches nothing.
+    snapshot.put(next, slab("bottom"));
+
+    assertEquals(List.of(), untold(walled(holding(snapshot), middle, beyond)));
 
     // Stone shows the same faces in every state, so a write beyond it reaches nothing.
     snapshot.put(next, STONE);
@@ -466,31 +491,32 @@ class WallPostCellPlannerTest {
   void aWallBesideAnUnsetBlockWhoseFacesDependOnItsStateIsUnsettledUnlessTheDesignSetsIt() {
     var run = element("run", WALL, new Position(1, 1, 2), new Position(1, 1, 2));
     var beside = new Position(2, 1, 2);
-    var held = element("held", SLAB, beside, beside, true);
+    var held = element("held", TRAPDOOR, beside, beside, true);
 
     // The game changes a stair's shape, and with it the faces it shows the wall,
-    // when a stair beside it changes. The slab stands for a block whose faces follow its state.
+    // when a stair beside it changes. The trapdoor stands for a block whose faces follow its state
+    // and that the plan cannot settle.
     assertEquals(
         List.of("AE5270 unsettled_neighbor run"),
-        untold(walled(holding(Map.of(beside, slab("bottom"))), run)));
+        untold(walled(holding(Map.of(beside, trapdoor())), run)));
 
     // Stone shows the same faces in every state.
     assertEquals(List.of(), untold(walled(holding(Map.of(beside, STONE)), run)));
 
     // A cell the design sets is a set cell, which the plan holds at the content it sets.
-    assertEquals(List.of(), untold(walled(holding(Map.of(beside, slab("bottom"))), run, held)));
+    assertEquals(List.of(), untold(walled(holding(Map.of(beside, trapdoor())), run, held)));
   }
 
   @Test
   void anElementGetsEachCauseOfAWallPostOnce() {
     // The run's last cell has a side in a chunk the snapshot does not read, a lined cell has a
-    // lantern above it, and another has a slab beside it.
+    // lantern above it, and another has a trapdoor beside it.
     var run = element("run", WALL, new Position(8, 1, 1), new Position(15, 1, 1));
     var snapshot =
         holding(
             Map.of(
                 new Position(10, 2, 1), PlanData.lantern(false),
-                new Position(12, 1, 2), slab("bottom")));
+                new Position(12, 1, 2), trapdoor()));
 
     CellPlanner.Planned planned = walled(snapshot, run);
 
@@ -506,7 +532,7 @@ class WallPostCellPlannerTest {
   @Test
   void anUnknownSideAndAnUnsettledSideBothGiveFindingsForTheSameCell() {
     var edge = element("edge", WALL, new Position(15, 1, 1), new Position(15, 1, 1));
-    var snapshot = holding(Map.of(new Position(15, 1, 2), slab("bottom")));
+    var snapshot = holding(Map.of(new Position(15, 1, 2), trapdoor()));
 
     CellPlanner.Planned planned = walled(snapshot, edge);
 
