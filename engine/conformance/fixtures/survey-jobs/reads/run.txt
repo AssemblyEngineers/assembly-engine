@@ -3,7 +3,6 @@ start
 started 1
 result
 progress 1 2
-progress 2 2
 outcome done
 summary site 0,64,0..15,79,15 1,65,1..2,66,2 8,70,8..9,71,9 2 minecraft:stone none kits/draft.aekit true null refused
 change designFile design.ae
