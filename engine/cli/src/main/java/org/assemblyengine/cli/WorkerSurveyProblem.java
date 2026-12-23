@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -113,6 +114,8 @@ final class WorkerSurveyProblem implements SurveyProblem {
 
   @Override
   public boolean hasDataFile(String path) {
+    // Joined to `data/`, a null would be asked about as a file of that name.
+    Objects.requireNonNull(path, "a data file needs its path");
     try {
       return Engine.hasDataFile(site, open, path);
     } catch (IOException unreadable) {
