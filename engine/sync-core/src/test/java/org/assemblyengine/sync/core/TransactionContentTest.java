@@ -148,11 +148,7 @@ class TransactionContentTest {
     FakeGame game =
         worldFor(request)
             .cell(TxFixtures.WORLD, 4, 5, 5, held)
-            .reacts(
-                at(3, 5, 5),
-                TxFixtures.DIRT,
-                at(4, 5, 5),
-                TxFixtures.stairs("north", "bottom"))
+            .reacts(at(3, 5, 5), TxFixtures.DIRT, at(4, 5, 5), TxFixtures.stairs("north", "bottom"))
             .reacts(at(3, 5, 5), TxFixtures.DIRT, at(5, 5, 5), TxFixtures.grass("false"));
 
     try (var mod = Harness.over(game)) {
