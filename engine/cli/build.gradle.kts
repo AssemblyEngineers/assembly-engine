@@ -46,6 +46,9 @@ tasks.named("compileConformanceJava") {
 }
 
 tasks.named<Test>("conformance") {
+    // Most of these tests start `ae` and wait for it, so several JVMs finish much sooner than one.
+    // -PtestForks=1 runs them all in one.
+    maxParallelForks = (findProperty("testForks") as String?)?.toInt() ?: 4
     dependsOn(prepareReplay, tasks.jar, tasks.named("libraryJars"), tasks.testClasses)
     dependsOn(
         ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
