@@ -1,0 +1,15 @@
+cells course {
+  box = {
+    min = [2, 1, 2]
+    max = [2, 1, 2]
+  }
+  block = "minecraft:cobblestone_wall"
+  properties = { up = false }
+}
+cells gate {
+  box = {
+    min = [2, 2, 2]
+    max = [2, 2, 2]
+  }
+  block = "minecraft:oak_fence_gate"
+}

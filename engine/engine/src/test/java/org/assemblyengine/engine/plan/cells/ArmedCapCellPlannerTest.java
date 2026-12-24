@@ -20,11 +20,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.registry.Family;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
@@ -633,6 +636,201 @@ class ArmedCapCellPlannerTest {
     assertEquals(
         List.of("AE5270 unsettled_neighbor wall"),
         untold(planned(holding(held), wall(), cap, far)));
+  }
+
+  @Test
+  void aWallWithAnUnreadSideIsUnsettledUnderARaisedWallThatAWriteCanChange() {
+    var edge = new Position(15, 1, 5);
+    var under = element("wall", WALL, edge, edge);
+    var beside =
+        element("beside", "minecraft:stone", new Position(15, 2, 4), new Position(15, 2, 4));
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(new Position(14, 1, 5), STONE);
+    held.put(new Position(15, 2, 5), capping(true, "nwe"));
+
+    // With no write near it the wall above stays raised, which tells the post under it.
+    assertEquals(List.of(), untold(planned(holding(held), under)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), under, beside)));
+
+    // With air to the west no line is left, whatever the unread side does.
+    held.remove(new Position(14, 1, 5));
+    assertEquals(List.of(), untold(planned(holding(held), under, beside)));
+
+    // No write gives the wall above an arm over the edge, so it never lowers a line through it.
+    held.put(new Position(14, 1, 5), STONE);
+    held.put(new Position(15, 2, 5), capping(true, "nw"));
+    assertEquals(List.of(), untold(planned(holding(held), under, beside)));
+
+    // An arm missing at a side that is read can come with a write there.
+    held.put(new Position(15, 2, 5), capping(true, "ne"));
+    assertEquals(List.of(), untold(planned(holding(held), under, beside)));
+    var west = element("west", "minecraft:stone", new Position(14, 2, 5), new Position(14, 2, 5));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), under, west)));
+  }
+
+  @Test
+  void anUnreadSideLeavesALineAlongTheOtherTwoSides() {
+    var edge = new Position(15, 1, 5);
+    var under = element("wall", WALL, edge, edge);
+    var beside =
+        element("beside", "minecraft:stone", new Position(14, 2, 5), new Position(14, 2, 5));
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(new Position(15, 1, 4), STONE);
+    held.put(new Position(15, 1, 6), STONE);
+    held.put(new Position(15, 2, 5), capping(true, "nse"));
+
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), under, beside)));
+
+    // One of the two alone is a line with no choice for the unread side.
+    held.remove(new Position(15, 1, 6));
+    assertEquals(List.of(), untold(planned(holding(held), under, beside)));
+
+    // A side in no line raises the wall whatever is above it, though the other two sides may form
+    // one.
+    held.put(new Position(14, 1, 5), STONE);
+    held.put(new Position(15, 2, 5), capping(true, "we"));
+    assertEquals(List.of(), untold(planned(holding(held), under, beside)));
+    held.remove(new Position(15, 1, 4));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), under, beside)));
+  }
+
+  @Test
+  void aWallInPlaceAboveWhosePostCannotBeToldAgainUnsettlesTheWallUnderIt() {
+    var held = linedUnder("we");
+    var upper = lowered("upper", ABOVE);
+    var lamp = element("lamp", "minecraft:lantern", new Position(5, 3, 5), new Position(5, 3, 5));
+    var torch = element("torch", TORCH, new Position(5, 2, 4), new Position(5, 2, 4));
+    var north = element("north", "minecraft:stone", new Position(5, 2, 4), new Position(5, 2, 4));
+    var south = element("south", "minecraft:stone", new Position(5, 2, 6), new Position(5, 2, 6));
+
+    // Nothing that the post of the wall in place follows changes, so it keeps the one it holds.
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper, torch)));
+    // Under a lantern the plan cannot tell what the game makes of it.
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), upper, lamp)));
+
+    held.put(new Position(5, 3, 5), PlanData.lantern(false));
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper, torch)));
+    // Two more arms leave the sides in a line, so the lantern still decides.
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), upper, north, south)));
+    // A third arm alone raises it whatever is above, so it is written raised.
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper, north)));
+  }
+
+  @Test
+  void aWallInPlaceWhoseArmsCoverNoLineBelowRaisesThePostUnderItEitherWay() {
+    var held = linedUnder("");
+    held.put(new Position(5, 2, 4), STONE);
+    held.put(new Position(5, 2, 6), STONE);
+    held.put(ABOVE, capping(false, "ns"));
+    var upper = lowered("upper", ABOVE);
+    var lamp = element("lamp", "minecraft:lantern", new Position(5, 3, 5), new Position(5, 3, 5));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper, lamp)));
+  }
+
+  @Test
+  void aPostThatTurnsOnACellAboveTheSnapshotIsAnUnknownNeighbor() {
+    // The snapshot reads the sixteen layers from y 0, so nothing is known above y 15.
+    var lower = new Position(5, 14, 5);
+    var high = new Position(5, 15, 5);
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(new Position(4, 14, 5), STONE);
+    held.put(new Position(6, 14, 5), STONE);
+    held.put(new Position(4, 15, 5), STONE);
+    held.put(new Position(6, 15, 5), STONE);
+    held.put(high, capping(false, "we"));
+    var north = element("north", "minecraft:stone", new Position(5, 15, 4), new Position(5, 15, 4));
+    var south = element("south", "minecraft:stone", new Position(5, 15, 6), new Position(5, 15, 6));
+
+    assertEquals(
+        List.of("AE5270 unknown_neighbor wall"),
+        untold(
+            planned(
+                holding(held),
+                element("wall", WALL, lower, lower),
+                lowered("upper", high),
+                north,
+                south)));
+  }
+
+  @Test
+  void aWallInPlaceIsJudgedForTheWallsInPlaceOverIt() {
+    var held = linedUnder("we");
+    held.put(new Position(4, 3, 5), STONE);
+    held.put(new Position(6, 3, 5), STONE);
+    held.put(new Position(5, 3, 5), capping(false, "we"));
+    var middle = lowered("middle", ABOVE);
+    var top = lowered("top", new Position(5, 3, 5));
+    var lamp = element("lamp", "minecraft:lantern", new Position(5, 4, 5), new Position(5, 4, 5));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), middle, top)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), middle, top, lamp)));
+
+    // Over arms in no line a wall is raised whatever is above it, so no wall higher counts.
+    held.put(new Position(5, 2, 4), STONE);
+    held.put(ABOVE, capping(true, "nwe"));
+    var crossed = element("middle", WALL, ABOVE, ABOVE);
+    assertEquals(List.of(), untold(planned(holding(held), wall(), crossed, top, lamp)));
+  }
+
+  @Test
+  void aWallInPlaceWithAnUnreadSideIsReadByTheArmItKeeps() {
+    var edge = new Position(15, 1, 5);
+    var over = new Position(15, 2, 5);
+    var under = element("wall", WALL, edge, edge);
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(new Position(14, 1, 5), STONE);
+    held.put(new Position(14, 2, 5), STONE);
+    held.put(over, capping(true, "we"));
+    held.put(new Position(15, 3, 5), capping(true, ""));
+    var upper = element("upper", WALL, over, over);
+    var beside =
+        element("beside", "minecraft:stone", new Position(15, 3, 4), new Position(15, 3, 4));
+
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), under, upper, beside)));
+
+    // Its east arm is off and stays off, so it is raised whatever stands on it.
+    held.put(over, capping(true, "w"));
+    assertEquals(List.of(), untold(planned(holding(held), under, upper, beside)));
+
+    // The write takes its north arm, which leaves it lined under air and so lowers it.
+    held.remove(new Position(15, 3, 5));
+    held.put(new Position(15, 2, 4), STONE);
+    held.put(over, capping(true, "nwe"));
+    var cut = element("cut", "minecraft:air", new Position(15, 2, 4), new Position(15, 2, 4));
+    assertEquals(List.of(), untold(planned(holding(held), under, upper)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), under, upper, cut)));
+  }
+
+  // A wall lined from west to east, under a wall with the arms given whose post is lowered, with
+  // stone at the ends of its own line.
+  private static Map<Position, Content> linedUnder(String arms) {
+    var held = lined();
+    held.put(new Position(4, 2, 5), STONE);
+    held.put(new Position(6, 2, 5), STONE);
+    held.put(ABOVE, capping(false, arms));
+    return held;
+  }
+
+  // A wall that the design sets with its post lowered, as a wall that is in place under a line.
+  private static Site.Element lowered(String name, Position at) {
+    var box = new Box(at, at);
+    var place = new Place.Position(name + ".ae", 1, 7);
+    return new Site.Element(name, place, box, WALL, false, new TreeMap<>(Map.of("up", "false")));
   }
 
   // The families with the stair's shape masked, so a stair that holds another shape than the plan
