@@ -162,17 +162,19 @@ another dimension or an error stops the compile. See the
 
 `R-SERVE-168`. When the Java virtual machine fails on a thread that the compile process or the
 worker needs, as it does when memory or the stack runs out, that process does not go on. It writes
-one line that names the error to standard error and exits with status 3. `ae serve` takes this as it
-takes any end of the process by itself: each request it holds for the process is answered with
-`-32803`, `Compile stopped` or `Worker stopped` with the reason `exited`, and the rule for starting
-another is unchanged. The compile process ends the same way for any other Java error that ends a
-compile or its publication, such as a failed assertion. An error that a part of the authoring module
-throws is reported as the [authoring cases](../authoring/README.md) have it and does not end the
-worker.
+one line that names the error to standard error, cut to 1,000 characters, and exits with status 3,
+waiting no more than a second for the line to be written. A process that has no memory left at all
+may end without the line. `ae serve` takes this as it takes any end of the process by itself: each
+request it holds for the process is answered with `-32803`, `Compile stopped` or `Worker stopped`
+with the reason `exited`, and the rule for starting another is unchanged. The compile process ends
+the same way for any other Java error that ends the publication of a compile, or a compile that no
+later change has replaced, such as a failed assertion. Such an error of a replaced compile is dropped
+with it. An error that a part of the authoring module throws is reported as the
+[authoring cases](../authoring/README.md) have it and does not end the worker.
 
-`R-SERVE-169`. When the virtual machine fails in this way in `ae serve` itself, it writes one line
-that names the error to standard error and exits with status 3. It answers nothing more, so the
-connection closing is how the client is told.
+`R-SERVE-169`. When the virtual machine fails in this way in `ae serve` itself, it writes its line
+and exits with status 3 as a child process does. It answers nothing more, so the connection closing
+is how the client is told.
 
 ### Traces
 

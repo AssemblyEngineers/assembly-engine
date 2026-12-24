@@ -116,6 +116,7 @@ class LspLifetimeConformanceTest {
     private ComponentRegistry.Inspection original;
     private String running;
     private boolean cancelled;
+    private boolean ended;
 
     Runner(Path site) throws Exception {
       this.site = site;
@@ -141,6 +142,7 @@ class LspLifetimeConformanceTest {
 
     /// Executes one fixture operation against the session or its compiler.
     void apply(JsonObject event) throws Exception {
+      assertFalse(ended, "an event after the server ended");
       switch (string(event, "op")) {
         case "capture" -> capture(event);
         case "start" -> start(event);
@@ -152,8 +154,21 @@ class LspLifetimeConformanceTest {
         case "finish" -> finish(event);
         case "release" -> assertEquals(running, string(event, "id"));
         case "unrelated-watch" -> Files.writeString(site.resolve("unrelated.txt"), "changed");
+        case "machine-failure" -> machineFailure(event);
         default -> fail("unknown operation " + string(event, "op"));
       }
+    }
+
+    /// A failure of the virtual machine halts the server, which a test cannot do to its own
+    /// process, so nothing fails here: the process tests of `ae lsp` hold what the server does.
+    /// What is checked is what the trace says of its end. A compile was running, no generation
+    /// stays required, and no event follows. The held compile is ended, as the halt ends it.
+    private void machineFailure(JsonObject event) {
+      assertTrue(compile != null, "no compile was running");
+      assertEquals(running, string(event, "id"));
+      assertTrue(((JsonArray) event.members().get("required")).elements().isEmpty());
+      close();
+      ended = true;
     }
 
     /// Captures the fixture's exact input variant and compares the real load and identity.
