@@ -19,8 +19,8 @@ data that waits for a solve, or is a dependency that ends at such a finding. Whi
 findings belong to does not matter: the solve's target does not have to be one of them or to name
 one of them.
 
-`R-SOLVEADMIT-4`. Any other blocking finding refuses the solve, and the refusal gives every
-blocking finding of the compile. No job starts and no job directory is made.
+`R-SOLVEADMIT-4`. Any other blocking finding but that of `R-SOLVEADMIT-6` refuses the solve, and the
+refusal gives every blocking finding of the compile. No job starts and no job directory is made.
 
 `R-SOLVEADMIT-5`. `ae/job/start` does not ask this question: rules 1 to 4 are about `ae solve`.
 After its own guards, it starts a solve of any element whose problem the checkpoint holds whole,
@@ -31,15 +31,23 @@ contract still judges what the result offers: a syntax finding in the element's 
 edit with `syntax`. The plan of an accepted result is judged as any plan is. The
 [pending solve cases](../pending-solve/README.md) pin this.
 
+`R-SOLVEADMIT-6`. `AE4173` `uncarried` refuses no solve, of `ae solve <element>` or of
+`ae solve --stale`. It says that a deck must not be built before something carries it, and the plan
+blocks on it (`R-CARRY-11`). The deck keeps its cells and every solver's problem is whole, and the
+carrier that is missing may itself need solving first. A run that another finding refuses still
+gives this one among the blocking findings. `AE4174` says that a component states a span wrongly,
+and it refuses a solve by `R-SOLVEADMIT-4`.
+
 ## Cases
 
 Each line of `cases.txt` starts with five pipe-separated fields: case name, requirement ids,
 solve target, captured extensions, and expected result. In the last field `start` means
 admission; otherwise the field lists the original blocking findings in output order as
 `code:cause:element` entries separated by commas.
-The `target-declared` case also has two fields for its `ae plan` run: `needs_solve` for the
-refusal of a plan that waits for a solve, which publishes no plan (`R-PENDSOLVE-9`), then
-the ordered planning findings, in the same notation.
+Some cases also have two fields for their `ae plan` run: `needs_solve` for the refusal of a plan
+that waits for a solve, which publishes no plan (`R-PENDSOLVE-9`), or `blocked` with the number of
+cell files of a published plan that must not be applied, then the ordered planning findings, in the
+same notation.
 
 `refusals.txt` pins the mixed cases independently as four pipe-separated fields: case
 name, number of worker starts, job directory state and the complete canonical JSON
@@ -68,6 +76,8 @@ The generated design declares elements in name order, one per line of the same f
 | `wrong-name` | Valid envelope; legacy reason names another element. |
 | `refused` | Ordinary lowering refusal. |
 | `absent-read` | Lowerer attempts to read an absent optional input. |
+| `hangs` | Lowerer sets one cell and states a span over it, which nothing carries. |
+| `hangs-nowhere` | Lowerer states a span over no cell of the element. |
 
 The CLI conformance run uses these cases with an actual registered lowerer, captured binding and
 solver. A successful admission starts the worker; a refusal does not create a job directory and

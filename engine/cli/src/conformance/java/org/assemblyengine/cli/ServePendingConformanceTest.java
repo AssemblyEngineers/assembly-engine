@@ -45,6 +45,7 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /// Asks `ae/job/pending` of the site of each stale solve case that says what it answers, through
 /// the packaged server, and asks the worker alone for what a session cannot bring about.
@@ -120,6 +121,8 @@ class ServePendingConformanceTest {
     var written = new ArrayList<String>();
     for (JsonNode finding : findings) written.add(SolveStaleConformanceTest.written(finding));
     assertEquals(c.findings(), written);
+    // The request answers from the checkpoint, which keeps no cells of a finding.
+    for (JsonNode finding : findings) ((ObjectNode) finding).remove("cells");
     return findings;
   }
 

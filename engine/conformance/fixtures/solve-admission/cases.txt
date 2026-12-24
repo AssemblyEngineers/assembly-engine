@@ -20,3 +20,8 @@ mixed-unknown|R-SOLVEADMIT-2,R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|grade:legacy:+ro
 absent-read|R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:stale:-;grade:absent-read:road|AE3003:dependency:grade,AE3005:stale:road
 local-name-reader|R-NAMES-11,R-SOLVEADMIT-3|road|road:stale:-;grade:stale:~road|start
 local-name-target|R-NAMES-11,R-SOLVEADMIT-3|road|road:stale:~grade;grade:fresh:-|start
+uncarried|R-SOLVEADMIT-6|road|deck:hangs:-;road:fresh:-|start
+uncarried-target|R-CARRY-11,R-SOLVEADMIT-6|deck|deck:hangs:-|start|blocked:1|AE4173:uncarried:deck
+uncarried-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-6|road|deck:hangs:-;grade:fresh:+road;road:stale:-|start
+uncarried-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-6|road|deck:hangs:-;gate:refused:-;road:stale:-|AE4173:uncarried:deck,AE3003:refused:gate,AE3005:stale:road
+span-nowhere|R-SOLVEADMIT-4,R-SOLVEADMIT-6|road|deck:hangs-nowhere:-;road:fresh:-|AE4174:no_cells:deck

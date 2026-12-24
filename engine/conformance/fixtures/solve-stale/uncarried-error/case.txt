@@ -1,0 +1,1 @@
+The `uncarried` site with a road `x` whose lowerer refuses it. The run refuses with every finding of the compile that has `error` or `pending` standing, that of the deck among them, and starts no job. Verifies `R-SOLVE-25` and `R-SOLVEADMIT-6`.

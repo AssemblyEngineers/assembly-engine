@@ -1,16 +1,26 @@
 package fixture.solveadmission.engine;
 
 import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleDeclaration;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.read.Read;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 
 /// Registers a solved member and distinct named-input and failure-propagation edges.
 public final class Entry implements Component, Lowerer {
@@ -18,6 +28,7 @@ public final class Entry implements Component, Lowerer {
   public void register(Registry registry) {
     Name digest = new Name("digest");
     Name omitted = new Name("omitted");
+    registry.role(new RoleDeclaration(new Name("deck"), SpatialClass.BODY, Scope.UNSCOPED));
     registry.elementKind(
         new ElementKind(
             new Name("route"),
@@ -44,6 +55,16 @@ public final class Entry implements Component, Lowerer {
     if (mode == 5) throw new LoweringRefusal("some other problem");
     if (mode == 6) element.digestOf(new Name("omitted"));
     if (mode == 7) throw new LoweringRefusal("stale_solution later");
+    // On the floor of the site, where a block does not float.
+    var at = new Position(4, 0, 4);
+    var span = new Form.Span(new Box(at, at), "the deck");
+    if (mode == 8) return List.of(new Form.Solid(new Box(at, at), stone()), span);
+    if (mode == 9) return List.of(span);
     return List.of();
+  }
+
+  private static Part stone() {
+    var role = new Role(new RoleName("solveadmission:deck"), SpatialClass.BODY, Scope.UNSCOPED);
+    return Part.of(role, "deck", new BlockState("minecraft:stone", Map.of()));
   }
 }

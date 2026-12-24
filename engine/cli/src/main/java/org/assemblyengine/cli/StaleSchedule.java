@@ -151,7 +151,9 @@ final class StaleSchedule {
       return new Order(List.of(), refused);
     }
 
-    boolean errors = blocking.stream().anyMatch(finding -> !finding.pending());
+    boolean errors =
+        blocking.stream()
+            .anyMatch(finding -> !finding.pending() && !SolveAdmission.stopsOnlyThePlan(finding));
     return new Order(
         graph.order(toSolve(blocking, elements, metadata)), errors ? blocking : List.of());
   }

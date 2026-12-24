@@ -1,0 +1,3 @@
+solver test.chain lay carried road
+accepted bridge
+accepted trunk

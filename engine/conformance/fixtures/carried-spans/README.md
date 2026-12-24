@@ -99,7 +99,8 @@ is written and blocks. A `downgrade` block of the element that names `AE4173` ma
 that code at the element a warning. `downgrades.json` has one entry for the element and the code, however many
 labels were found, and each label is still in a warning of the command's output. The block waives the
 whole element, so it also covers a stretch whose carrier is deleted later. `ae check` evaluates no
-span.
+span, and `AE4173` refuses no solve (`R-SOLVEADMIT-6` of the
+[solve admission cases](../solve-admission/README.md)).
 
 ## Layout
 
