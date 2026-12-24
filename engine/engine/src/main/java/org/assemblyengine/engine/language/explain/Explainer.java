@@ -49,6 +49,8 @@ public final class Explainer {
   private Near.@Nullable Names blockNames;
   // The names each list of allowed elements holds, by where its member is.
   private final Map<EditorQuery.Range, Set<String>> listed = new LinkedHashMap<>();
+  // The brackets open along each member of records a finding was placed in, by where the member is.
+  private final Map<EditorQuery.Range, List<List<String>>> openings = new LinkedHashMap<>();
   // What reads could name, made on the first ask.
   private ReadExplanations.@Nullable Nameable nameable;
 
@@ -230,17 +232,36 @@ public final class Explainer {
         queries.recordFields(at.path(), at.block().orElseThrow()).get(member.name().spelling());
     if (fields == null || at.offset() < member.name().end()) return Optional.empty();
 
-    var open = new ArrayList<String>();
-    for (Token token : member.value()) {
-      if (token.start() >= at.offset()) break;
-      String text = token.spelling();
-      if (text.equals("{") || text.equals("[")) open.add(text);
-      if ((text.equals("}") || text.equals("]")) && !open.isEmpty()) open.removeLast();
-    }
+    List<List<String>> open =
+        openings.computeIfAbsent(
+            range(at.path(), member.name().start(), member.name().end()),
+            _ -> openings(member.value()));
+    int before = EditorSyntax.firstIndex(member.value(), token -> at.offset() <= token.start());
 
-    return open.equals(around)
+    return open.get(before).equals(around)
         ? Optional.of(new RecordContext(member.name().spelling(), fields))
         : Optional.empty();
+  }
+
+  /// The brackets and braces open before each token of a value and after its last. No record is
+  /// asked about where more than two are open, so none is listed there. Kept for the member, since
+  /// each finding inside it asks and a walk from its start for each takes the square of their
+  /// number.
+  private static List<List<String>> openings(List<Token> value) {
+    var open = new ArrayList<String>();
+    var before = new ArrayList<List<String>>(value.size() + 1);
+    List<String> now = List.of();
+    before.add(now);
+    for (Token token : value) {
+      String text = token.spelling();
+      boolean opens = text.equals("{") || text.equals("[");
+      boolean closes = (text.equals("}") || text.equals("]")) && !open.isEmpty();
+      if (opens) open.add(text);
+      if (closes) open.removeLast();
+      if (opens || closes) now = open.size() > 2 ? List.of() : List.copyOf(open);
+      before.add(now);
+    }
+    return before;
   }
 
   /// Locates a finding in the captured sources.
