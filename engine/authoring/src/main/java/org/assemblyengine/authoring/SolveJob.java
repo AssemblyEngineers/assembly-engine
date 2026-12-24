@@ -4,10 +4,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.SurveyOutcome;
 import org.assemblyengine.authoring.api.SurveyProblem;
@@ -105,16 +107,25 @@ public final class SolveJob {
     return called;
   }
 
-  /// The end of an outcome, failing a solution whose member is no data file member of the kind as a
-  /// solve that throws an [IllegalArgumentException] would.
+  /// The end of an outcome, failing a solution with a member that is no data file member of the
+  /// kind as a solve that throws an [IllegalArgumentException] would. The first such member in the
+  /// order the solution gives them is named.
   private static JobEnd checked(Outcome outcome, Name element, List<Name> dataFiles) {
-    if (outcome instanceof Solution solution && !dataFiles.contains(solution.member())) {
-      return new JobEnd.Failed(
-          IllegalArgumentException.class.getName()
-              + ": "
-              + solution.member().text()
-              + " is not a data file member of "
-              + element.text());
+    if (outcome instanceof Solution solution) {
+      var unknown =
+          Stream.concat(
+                  Stream.of(solution.member()),
+                  solution.others().stream().map(SolvedMember::member))
+              .filter(member -> !dataFiles.contains(member))
+              .findFirst();
+      if (unknown.isPresent()) {
+        return new JobEnd.Failed(
+            IllegalArgumentException.class.getName()
+                + ": "
+                + unknown.orElseThrow().text()
+                + " is not a data file member of "
+                + element.text());
+      }
     }
     return JobEnd.of(outcome);
   }

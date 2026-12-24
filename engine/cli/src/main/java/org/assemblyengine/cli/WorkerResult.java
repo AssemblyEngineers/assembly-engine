@@ -28,13 +28,18 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.ToolBinding;
 
 /// Value-only acceptance facts carried across worker replacement for a completed job.
 final class WorkerResult {
   static final String INVALID_STORE = "invalid solver store";
+
+  /// The member of a retained acceptance that lists the solved files after the first.
+  private static final String OTHER_MEMBERS = "others";
 
   private static final String STORE_MODIFIED = "store_modified";
   private static final int STAGED_CHUNK_BYTES = 1_048_576;
@@ -171,13 +176,15 @@ final class WorkerResult {
     }
   }
 
-  /// Stages the complete envelope, retaining the destination precondition from the pinned binding.
-  /// The design edits are checked first, so that a refused solution stages nothing.
+  /// Stages the complete envelope of each solved member the solution answers for, retaining the
+  /// destination preconditions from the pinned binding. The design edits are checked first, so that
+  /// a refused solution stages nothing.
   ///
   /// @param component the solver's component
   /// @param open the text of each document that was open when the solve started, which the design
   ///   edits are judged with
-  /// @throws IllegalArgumentException when the solution is refused, with why
+  /// @throws IllegalArgumentException when the solution is refused, with why, or when it answers
+  ///   for several members and not all of its files can be staged
   static Done done(
       Path site,
       String job,
@@ -197,36 +204,24 @@ final class WorkerResult {
             .filter(value -> value.name().equals(name))
             .findFirst()
             .orElseThrow();
-    byte[] context = problem.context(solution.member());
-    ByteBuffer data = solution.data();
-    byte[] payload = new byte[data.remaining()];
-    data.get(payload);
-    byte[] envelope = Engine.solvedEnvelope(context, payload);
-    var solutionFingerprint = Fingerprint.of(envelope);
-    String file = ".ae/jobs/" + job + "/solution";
-    String destination = "data/solved/" + name + "." + solution.member().text();
+    var proposed = proposed(name, problem, solution);
     byte[] source = Objects.requireNonNull(binding.sources().get(element.start().path())).bytes();
     String designFingerprint = Fingerprint.of(source).text();
-    var previous =
-        facts.inputs().orElseThrow().stream()
-            .filter(input -> input.kind().equals("data") && input.path().equals(destination))
-            .findFirst()
-            .flatMap(EditorResult.Input::digest);
-    var designs = DesignOffer.of(site, binding, problem, name, component, solution, envelope, open);
-    List<Companion> staged = stageGuarded(site, file, envelope, companions);
+    var designs =
+        DesignOffer.of(site, binding, problem, name, component, proposed, solution.edits(), open);
+    List<Companion> staged = stage(site, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
     accepted.put("element", new JsonString(name));
     accepted.put("path", new JsonString(element.start().path()));
     accepted.put("designFingerprint", new JsonString(designFingerprint));
-    accepted.put("member", new JsonString(solution.member().text()));
-    accepted.put(
-        "previousFingerprint",
-        previous
-            .<JsonValue>map(digest -> new JsonString("sha256:" + digest))
-            .orElse(JsonNull.NULL));
-    accepted.put("solutionFingerprint", new JsonString(solutionFingerprint.text()));
-    accepted.put("file", new JsonString(file));
+    var first = retained(facts, job, proposed, 0);
+    accepted.putAll(first.members());
+    var others = new ArrayList<JsonValue>();
+    for (int index = 1; index < proposed.size(); index++) {
+      others.add(retained(facts, job, proposed, index));
+    }
+    if (!others.isEmpty()) accepted.put(OTHER_MEMBERS, new JsonArray(others));
     if (store.isPresent()) {
       var capture = store.orElseThrow();
       var guard =
@@ -234,7 +229,7 @@ final class WorkerResult {
               capture.component(),
               capture.fingerprint(),
               designFingerprint,
-              solutionFingerprint.text(),
+              text(first, "solutionFingerprint"),
               staged);
       accepted.put("store", guard.wire());
     }
@@ -245,21 +240,104 @@ final class WorkerResult {
     return new Done(new JsonObject(accepted), designs);
   }
 
-  /// Writes staged artifacts through directory handles so a changed path cannot redirect bytes.
-  private static List<Companion> stageGuarded(
-      Path site, String file, byte[] envelope, List<StoreFile> files) throws IOException {
-    Path relative = Path.of(file);
-    Path jobPath = Objects.requireNonNull(relative.getParent(), "solution needs a job directory");
-    Path job = Objects.requireNonNull(jobPath.getFileName(), "job directory needs a name");
-    Path name = Objects.requireNonNull(relative.getFileName(), "solution needs a file name");
+  /// The solved files a solution proposes: that of its first member, then those of the others in
+  /// code point order of their names, which is the order of the offer.
+  private static List<DesignRewrite.SolvedFile> proposed(
+      String element, WorkerProblem problem, Solution solution) {
+    var proposed = new ArrayList<DesignRewrite.SolvedFile>();
+    proposed.add(proposed(element, problem, solution.member(), solution.data()));
+    solution.others().stream()
+        .sorted(Comparator.comparing(other -> other.member().text(), CodePointOrder.INSTANCE))
+        .forEach(other -> proposed.add(proposed(element, problem, other.member(), other.data())));
+    return proposed;
+  }
+
+  /// One solved file, whose envelope records the context of this solve for its member.
+  private static DesignRewrite.SolvedFile proposed(
+      String element, WorkerProblem problem, Name member, ByteBuffer data) {
+    byte[] context = problem.context(member);
+    byte[] payload = new byte[data.remaining()];
+    data.get(payload);
+    return new DesignRewrite.SolvedFile(
+        member.text(),
+        destination(element, member.text()),
+        new EditorResult.Source(Engine.solvedEnvelope(context, payload)));
+  }
+
+  private static String destination(String element, String member) {
+    return "data/solved/" + element + "." + member;
+  }
+
+  /// The name of a solved file in the job directory. The first keeps the name a solution of one
+  /// member has, and the others add their member so that no two share one.
+  private static String stagedName(List<DesignRewrite.SolvedFile> proposed, int index) {
+    return index == 0 ? "solution" : "solution." + proposed.get(index).member();
+  }
+
+  /// What a retained acceptance keeps of one solved file.
+  private static JsonObject retained(
+      ToolBinding.Facts facts, String job, List<DesignRewrite.SolvedFile> proposed, int index) {
+    var file = proposed.get(index);
+    var previous =
+        facts.inputs().orElseThrow().stream()
+            .filter(input -> input.kind().equals("data") && input.path().equals(file.path()))
+            .findFirst()
+            .flatMap(EditorResult.Input::digest);
+    return new JsonObject(
+        Map.of(
+            "member",
+            new JsonString(file.member()),
+            "previousFingerprint",
+            previous
+                .<JsonValue>map(digest -> new JsonString("sha256:" + digest))
+                .orElse(JsonNull.NULL),
+            "solutionFingerprint",
+            new JsonString(Fingerprint.of(file.envelope().bytes()).text()),
+            "file",
+            new JsonString(".ae/jobs/" + job + "/" + stagedName(proposed, index))));
+  }
+
+  /// Writes staged artifacts through directory handles so a changed path cannot redirect bytes. A
+  /// solution of several members is offered whole or not at all, so when one of its files cannot be
+  /// written, what this job wrote is removed and the solution is refused.
+  private static List<Companion> stage(
+      Path site, String job, List<DesignRewrite.SolvedFile> proposed, List<StoreFile> files)
+      throws IOException {
     Path realSite = site.toRealPath();
-    try (var directory = CompanionDirectory.openJob(realSite, job)) {
-      List<Companion> companions =
-          files.isEmpty()
-              ? List.of()
-              : stageCompanions(realSite.resolve(jobPath), directory, files);
-      writeStaged(directory, name, ByteBuffer.wrap(envelope));
+    Path jobPath = realSite.resolve(".ae/jobs").resolve(job);
+    var written = new ArrayList<Path>();
+    String staging = CompanionDirectory.NAME;
+    try (var directory = CompanionDirectory.openJob(realSite, Path.of(job))) {
+      List<Companion> companions = List.of();
+      if (!files.isEmpty()) {
+        // Absent until now, so whatever is there after a failure is this job's.
+        if (stagedEntry(directory, Path.of(staging)).isEmpty()) {
+          written.add(jobPath.resolve(staging));
+        }
+        companions = stageCompanions(jobPath, directory, files);
+      }
+      for (int index = 0; index < proposed.size(); index++) {
+        staging = stagedName(proposed, index);
+        Path name = Path.of(staging);
+        if (stagedEntry(directory, name).isPresent()) {
+          throw new FileAlreadyExistsException(staging);
+        }
+        written.add(jobPath.resolve(name));
+        writeStaged(directory, name, ByteBuffer.wrap(proposed.get(index).envelope().bytes()));
+      }
       return companions;
+    } catch (IOException failed) {
+      if (proposed.size() == 1) throw failed;
+      for (Path path : written) removeStaged(path);
+      throw new IllegalArgumentException("cannot stage " + staging, failed);
+    }
+  }
+
+  /// Removes a staged file or directory, without following a link.
+  private static void removeStaged(Path staged) throws IOException {
+    if (!Files.exists(staged, LinkOption.NOFOLLOW_LINKS)) return;
+    try (var entries = Files.walk(staged)) {
+      for (Path entry : entries.sorted(Comparator.reverseOrder()).toList()) Files.delete(entry);
     }
   }
 
@@ -412,32 +490,43 @@ final class WorkerResult {
       if (!storeRefusal.isEmpty()) return refused(result, storeRefusal);
     }
 
-    String destination =
-        "data/solved/" + text(acceptance, "element") + "." + text(acceptance, "member");
+    var version = request.current().orElseThrow().version();
     var changes = new ArrayList<JsonValue>();
-    changes.add(
-        new JsonObject(
-            Map.of(
-                "kind",
-                new JsonString("solvedFile"),
-                "oldUri",
-                fileUri(site.resolve(text(acceptance, "file"))),
-                "newUri",
-                fileUri(site.resolve(destination)),
-                "designUri",
-                fileUri(site.resolve(text(acceptance, "path"))),
-                "version",
-                request.current().orElseThrow().version(),
-                "designFingerprint",
-                Objects.requireNonNull(acceptance.members().get("designFingerprint")),
-                "previousFingerprint",
-                Objects.requireNonNull(acceptance.members().get("previousFingerprint")),
-                "solutionFingerprint",
-                Objects.requireNonNull(acceptance.members().get("solutionFingerprint")))));
+    changes.add(solvedFile(site, acceptance, acceptance, version));
+    if (acceptance.members().get(OTHER_MEMBERS) instanceof JsonArray others) {
+      for (JsonValue other : others.elements()) {
+        changes.add(solvedFile(site, acceptance, (JsonObject) other, version));
+      }
+    }
     store.ifPresent(guard -> changes.add(guard.edit(site, text(acceptance, "file"))));
     changes.addAll(files.orElseThrow());
     result.put("edit", new JsonObject(Map.of("documentChanges", new JsonArray(changes))));
     return new JsonObject(result);
+  }
+
+  /// One `solvedFile` entry. Its file, member and fingerprints are those of one solved file, and
+  /// the guard on the design text is that of the whole acceptance.
+  private static JsonObject solvedFile(
+      Path site, JsonObject acceptance, JsonObject solved, JsonValue version) {
+    String destination = destination(text(acceptance, "element"), text(solved, "member"));
+    return new JsonObject(
+        Map.of(
+            "kind",
+            new JsonString("solvedFile"),
+            "oldUri",
+            fileUri(site.resolve(text(solved, "file"))),
+            "newUri",
+            fileUri(site.resolve(destination)),
+            "designUri",
+            fileUri(site.resolve(text(acceptance, "path"))),
+            "version",
+            version,
+            "designFingerprint",
+            Objects.requireNonNull(acceptance.members().get("designFingerprint")),
+            "previousFingerprint",
+            Objects.requireNonNull(solved.members().get("previousFingerprint")),
+            "solutionFingerprint",
+            Objects.requireNonNull(solved.members().get("solutionFingerprint"))));
   }
 
   /// The `designFile` entries of an offer, in code point order of path, or empty when the text of

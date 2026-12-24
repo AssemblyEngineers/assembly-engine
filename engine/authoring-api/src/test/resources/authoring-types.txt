@@ -24,7 +24,8 @@
 | `Problem` | interface | `Element element()`, `ByteBuffer digestWith(List<Edit> edits)`, `Element named(Name element)`, `Setting setting(Name group, Name setting)`, `WorldView world()`, `Box bounds()`, `List<Box> protections()`, `List<Position> stranded(List<Position> removed)`, `List<Position> stranded(List<Position> removed, Map<Position, BlockState> replacements)` |
 | `Job` | interface | `void progress(long done, long total)`, `void progress(long done)`, `boolean cancelled()` |
 | `Outcome` | sealed interface | permits `Solution`, `Stopped` |
-| `Solution` | record | implements `Outcome`: `Name member`, `ByteBuffer data`, `String summary`, `List<Stop> stops`, `List<StoreFile> storeFiles`, `List<DesignEdit> edits` |
+| `Solution` | record | implements `Outcome`: `Name member`, `ByteBuffer data`, `String summary`, `List<Stop> stops`, `List<StoreFile> storeFiles`, `List<DesignEdit> edits`, `List<SolvedMember> others` |
+| `SolvedMember` | record | `Name member`, `ByteBuffer data` |
 | `DesignEdit` | sealed interface | permits `Members`, `NewElement`, `GuardBox`, `RemoveGuard` |
 | `Stopped` | record | implements `Outcome`, `SurveyOutcome`: `String summary`, `List<Stop> stops` |
 | `Stop` | record | `String reason`, `Box box` |

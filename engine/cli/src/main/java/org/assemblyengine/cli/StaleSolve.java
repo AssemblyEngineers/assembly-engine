@@ -51,12 +51,14 @@ final class StaleSolve {
 
   /// A job that ended `done`: what a later job captures of it and what the review set holds.
   ///
+  /// @param solved the name in the job directory of each solved file the job's offer holds, by the
+  ///   member it fills
   /// @param designs the text of each design file the job's offer edits, by path
   private record Done(
       StaleSchedule.Step step,
       String job,
       JsonObject result,
-      Optional<String> solved,
+      Map<String, String> solved,
       List<String> store,
       Map<String, String> designs) {
     String directory() {
@@ -196,9 +198,11 @@ final class StaleSolve {
     designs.forEach((path, text) -> buffers.put(path, text.getBytes(StandardCharsets.UTF_8)));
     var solved = new LinkedHashMap<String, byte[]>();
     for (Done job : done) {
-      if (job.solved().isEmpty()) continue;
-      String path = "data/solved/" + job.step().element() + "." + job.solved().orElseThrow();
-      solved.put(path, Files.readAllBytes(site.resolve(job.directory()).resolve("solution")));
+      for (var file : job.solved().entrySet()) {
+        String path = "data/solved/" + job.step().element() + "." + file.getKey();
+        solved.put(
+            path, Files.readAllBytes(site.resolve(job.directory()).resolve(file.getValue())));
+      }
     }
 
     var result =
@@ -381,17 +385,17 @@ final class StaleSolve {
     return new JsonObject(texts);
   }
 
-  /// The staged envelope each earlier job proposed, by its element and the member it fills.
+  /// The staged envelopes each earlier job proposed, by its element and the member each fills.
   private static JsonObject proposals(List<Done> done) {
     var solved = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     for (Done earlier : done) {
-      earlier
-          .solved()
-          .ifPresent(member ->
-              solved.put(
-                  earlier.step().element(),
-                  new JsonObject(
-                      Map.of(member, new JsonString(earlier.directory() + "/solution")))));
+      if (earlier.solved().isEmpty()) continue;
+      var members = new LinkedHashMap<String, JsonValue>();
+      for (var file : earlier.solved().entrySet()) {
+        String path = earlier.directory() + "/" + file.getValue();
+        members.put(file.getKey(), new JsonString(path));
+      }
+      solved.put(earlier.step().element(), new JsonObject(members));
     }
     return new JsonObject(solved);
   }
@@ -409,12 +413,21 @@ final class StaleSolve {
     return new JsonObject(store);
   }
 
-  /// The member of the element's proposed solved file, from the destination its edit names.
-  private static Optional<String> solved(JsonObject result) {
-    if (!(result.members().get("edit") instanceof JsonObject edit)) return Optional.empty();
-    var uri = text((JsonObject) items(edit, "documentChanges").getFirst(), "newUri");
-    String file = uri.substring(uri.lastIndexOf('/') + 1);
-    return Optional.of(file.substring(file.lastIndexOf('.') + 1));
+  /// The staged name of each solved file the job offers, by the member it fills, from the names its
+  /// edit gives.
+  private static Map<String, String> solved(JsonObject result) {
+    if (!(result.members().get("edit") instanceof JsonObject edit)) return Map.of();
+    var staged = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    for (JsonValue value : items(edit, "documentChanges")) {
+      var change = (JsonObject) value;
+      if (!"solvedFile".equals(text(change, "kind"))) continue;
+      String source = text(change, "oldUri");
+      String destination = text(change, "newUri");
+      staged.put(
+          destination.substring(destination.lastIndexOf('.') + 1),
+          source.substring(source.lastIndexOf('/') + 1));
+    }
+    return staged;
   }
 
   /// The paths of the store files a job staged, below its own store directory.

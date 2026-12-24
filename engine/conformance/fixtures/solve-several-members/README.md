@@ -55,7 +55,11 @@ always the answer of the same solve. A person accepts or refuses them together.
 `solve-stale` fixtures. In `kinds.txt` a kind can have several `solved` lines, and `gives.txt` lists
 the members each element's solver gives, the first one first. `run.txt` has a `change` line for each
 entry of an offer in order, and `after.txt` lists the files under `data/solved` once the set is
-accepted, with the job each came from.
+accepted, with the job each came from. The accepted files of `site.txt` are those of a solve of
+`before.ae`, or of `design.ae` without one. `edits.txt` gives the design edits of an element's
+solver as in the `solve-design-edits` fixtures, and `block.txt` the member whose staged name the
+element's solver takes first. `pending.txt` is what `ae/job/pending` lists, as in the `solve-stale`
+fixtures. `not-solved` holds one case for each name it refuses.
 
 | Case | What it shows | Requirements |
 |---|---|---|
@@ -64,6 +68,7 @@ accepted, with the job each came from.
 | `half-absent` | One of two files is missing. One job gives both | `R-SEVERAL-12` |
 | `left-out` | The solution gives one of two members, and the other keeps its file | `R-SEVERAL-2`, `R-SEVERAL-12` |
 | `not-solved` | An other member is a raw file member, or no member of the kind | `R-SEVERAL-1` |
+| `order` | One solve gives three members, the two others given in the reverse of the order of their names | `R-SEVERAL-7` |
 | `refused-offer` | The file of the second member changes before acceptance, and nothing is written | `R-SEVERAL-8`, `R-SEVERAL-10` |
 | `second-stale` | A design edit would outdate the context of the second file, and the solution is refused | `R-SEVERAL-11` |
 | `served` | The same solve through `ae serve` gives the same offer | `R-SEVERAL-7` |

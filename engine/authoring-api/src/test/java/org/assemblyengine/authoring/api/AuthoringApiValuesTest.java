@@ -251,6 +251,49 @@ class AuthoringApiValuesTest {
   }
 
   @Test
+  void aSolutionGivesEachSolvedMemberOnce() {
+    var first = new SolvedMember(B, ByteBuffer.allocate(0));
+    var second = new SolvedMember(C, ByteBuffer.allocate(0));
+    var others = new ArrayList<>(List.of(second, first));
+    var solution = solutionOfOthers(others);
+    others.clear();
+
+    assertEquals(List.of(second, first), solution.others(), "the order given is kept");
+    assertThrows(UnsupportedOperationException.class, () -> solution.others().clear());
+    var repeated =
+        assertThrows(IllegalArgumentException.class, () -> solutionOfOthers(List.of(first, first)));
+    assertEquals("a solution gives the member b twice", repeated.getMessage());
+    var again =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> solutionOfOthers(List.of(new SolvedMember(A, ByteBuffer.allocate(0)))));
+    assertEquals("a solution gives the member a twice", again.getMessage());
+    assertThrows(NullPointerException.class, () -> solutionOfOthers(null));
+    assertThrows(
+        NullPointerException.class, () -> solutionOfOthers(Arrays.asList((SolvedMember) null)));
+  }
+
+  private static Solution solutionOfOthers(List<SolvedMember> others) {
+    return new Solution(A, ByteBuffer.allocate(0), "", List.of(), List.of(), List.of(), others);
+  }
+
+  @Test
+  void aSolvedMemberHoldsAReadOnlyCopyOfItsBuffersRemainingBytes() {
+    ByteBuffer given = ByteBuffer.wrap(new byte[] {9, 1, 2, 3});
+    given.position(1);
+    var solved = new SolvedMember(B, given);
+    given.put(1, (byte) 7);
+
+    assertEquals(1, given.position(), "the buffer given is left where it was");
+    ByteBuffer data = solved.data();
+    assertEquals(1, data.get());
+    assertEquals(ByteBuffer.wrap(new byte[] {1, 2, 3}), solved.data(), "each read starts afresh");
+    assertTrue(data.isReadOnly());
+    assertThrows(NullPointerException.class, () -> new SolvedMember(null, given));
+    assertThrows(NullPointerException.class, () -> new SolvedMember(B, null));
+  }
+
+  @Test
   void aStoppedSolveKeepsItsStopsInOrder() {
     var stopped =
         new Stopped("why", List.of(new Stop("2", CELL), new Stop("1", CELL), new Stop("3", CELL)));

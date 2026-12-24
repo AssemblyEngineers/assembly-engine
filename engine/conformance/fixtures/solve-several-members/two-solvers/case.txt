@@ -1,0 +1,1 @@
+Two solvers list the kind of a bridge `span`, one of which would give `solved` and the other `formation`. A stale run refuses it with `ambiguous_solver` before any job, and `ae/job/pending` reports the same cause. Verifies `R-SEVERAL-13`.

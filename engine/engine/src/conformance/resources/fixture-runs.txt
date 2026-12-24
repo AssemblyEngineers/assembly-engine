@@ -61,6 +61,7 @@ snapshot-store engine
 solve-admission cli
 solve cli
 solve-design-edits cli
+solve-several-members cli
 solve-stale cli
 solver-biome engine
 solver-inputs engine

@@ -1,3 +1,7 @@
+The fields of an offer of one solved member, which is all that the models of the solver store
+acceptance read: `WireOffer`, `ModeledOffer` and `OfferDecoder`. `StaleAcceptance` accepts an offer
+of several solved members, which `SolveSeveralMembersConformanceTest` tests.
+
 | result | `job` | string | Job: exactly 64 lowercase hexadecimal digits | Both |
 | result | `edit` | object | Edit with an offer; null is not an offer | Both |
 | result | `outcome` | string | `done` for an offer | Transport schema only |

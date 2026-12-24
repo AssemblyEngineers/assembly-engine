@@ -1,0 +1,138 @@
+package @PACKAGE@;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
+import org.assemblyengine.authoring.api.Solver;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+
+/// Answers for several solved members of an element in one solve. It solves as the solver it wraps
+/// does and gives that payload, followed by the member's own name, to each member that the case's
+/// control file `gives.<element>` lists, the first one first. Without the file it gives every solved
+/// member that the kind declares. An element whose kind declares one solved member gets the wrapped
+/// solver's solution as it is.
+///
+/// It leaves every solved file of each element that the element names in `peers.<element>`, and, for
+/// a member that `block.<element>` names, puts a file of its own where the job would stage it.
+final class Several {
+  private static final Path CONTROL = Path.of(".ae/chain-control");
+  private final Solver solving;
+  private final TreeSet<String> elementMembers;
+  private final List<String> solved;
+
+  Several(Solver solving, List<String> elementMembers, List<String> solved) {
+    this.solving = solving;
+    this.elementMembers = new TreeSet<>(elementMembers);
+    this.solved = List.copyOf(solved);
+  }
+
+  Outcome solve(Problem problem, Job job) {
+    Element element = problem.element();
+    String name = element.name().text();
+    try {
+      log(problem, element, name);
+      Outcome outcome = solving.solve(problem, job);
+      if (!(outcome instanceof Solution solution)) return outcome;
+
+      var declared = declared(element);
+      if (declared.size() < 2) return solution;
+      block(name);
+      String gives = read("gives." + name);
+      List<String> members = gives.isEmpty() ? declared : List.of(gives.split(" ", -1));
+      var others = new ArrayList<SolvedMember>();
+      for (String member : members.subList(1, members.size())) {
+        others.add(new SolvedMember(new Name(member), payload(solution.data(), member)));
+      }
+      return new Solution(
+          new Name(members.getFirst()),
+          payload(solution.data(), members.getFirst()),
+          solution.summary(),
+          solution.stops(),
+          solution.storeFiles(),
+          solution.edits(),
+          others);
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
+  }
+
+  private static ByteBuffer payload(ByteBuffer digests, String member) {
+    byte[] name = member.getBytes(StandardCharsets.UTF_8);
+    var payload = ByteBuffer.allocate(digests.remaining() + name.length);
+    payload.put(digests).put(name);
+    return payload.flip();
+  }
+
+  private static void block(String element) throws IOException {
+    String member = read("block." + element);
+    if (member.isEmpty()) return;
+    try (var jobs = Files.list(Path.of(".ae/jobs"))) {
+      for (Path job : jobs.filter(Files::isDirectory).toList()) {
+        Files.writeString(job.resolve("solution." + member), "theirs");
+      }
+    }
+  }
+
+  private List<String> declared(Element element) {
+    return solved.stream().filter(member -> declares(element, member)).toList();
+  }
+
+  private static boolean declares(Element element, String member) {
+    try {
+      element.dataFile(new Name(member));
+    } catch (IllegalArgumentException notDeclared) {
+      return false;
+    } catch (IllegalStateException absent) {
+      return true;
+    }
+    return true;
+  }
+
+  private void log(Problem problem, Element element, String name) throws IOException {
+    var named = new TreeSet<String>();
+    for (String member : elementMembers) {
+      try {
+        named.add(element.element(new Name(member)).text());
+      } catch (IllegalArgumentException | IllegalStateException none) {
+        // The kind has no such member of one name.
+      }
+    }
+    var lines = new ArrayList<String>();
+    for (String other : named) {
+      Element peer = problem.named(new Name(other));
+      for (String member : new TreeSet<>(declared(peer))) {
+        lines.add(other + "." + member + " " + hex(peer, member));
+      }
+    }
+    Files.write(CONTROL.resolve("peers." + name), lines);
+  }
+
+  private static String hex(Element element, String member) {
+    try {
+      ByteBuffer file = element.dataFile(new Name(member));
+      byte[] bytes = new byte[file.remaining()];
+      file.get(bytes);
+      return HexFormat.of().formatHex(bytes);
+    } catch (IllegalStateException absent) {
+      return "absent";
+    }
+  }
+
+  private static String read(String file) throws IOException {
+    Path path = CONTROL.resolve(file);
+    return Files.exists(path) ? Files.readString(path).strip() : "";
+  }
+}

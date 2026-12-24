@@ -148,7 +148,8 @@ public final class DesignCheck {
 
     files.forEach(file -> designs.put(file.path(), file.after().bytes()));
     switch (request.origin()) {
-      case DesignRewrite.Origin.Solved solve -> data.put(solve.path(), solve.envelope().bytes());
+      case DesignRewrite.Origin.Solved solve ->
+          solve.files().forEach(file -> data.put(file.path(), file.envelope().bytes()));
       case DesignRewrite.Origin.Surveyed survey ->
           survey.data().forEach(file -> data.put("data/" + file.path(), file.bytes().bytes()));
     }
@@ -168,7 +169,7 @@ public final class DesignCheck {
         : "";
   }
 
-  /// Why the edited site would call the proposed solved file stale, or nothing.
+  /// Why the edited site would call a proposed solved file stale, or nothing.
   private String stale(
       DesignRewrite.Origin.Solved solve,
       SiteCheck.Inspection edited,
@@ -178,9 +179,10 @@ public final class DesignCheck {
     var bound = edited.boundSite().orElseThrow();
     var binding = Planner.solvedBinding(edited, request.metadata(), bound);
     var facts = SolvedPreflight.editorFacts(bound, data, binding, world);
-    String member = solve.path().substring(solve.path().lastIndexOf('.') + 1);
-    var state = facts.getOrDefault(solve.element().name(), Map.of()).get(member);
-    return state == SolveState.CURRENT
+    var states = facts.getOrDefault(solve.element().name(), Map.of());
+    boolean current =
+        solve.files().stream().allMatch(file -> states.get(file.member()) == SolveState.CURRENT);
+    return current
         ? ""
         : labels()
             + ": the solved file would be stale in the edited design, "

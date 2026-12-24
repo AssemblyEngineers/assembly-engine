@@ -1,0 +1,1 @@
+The solver of a bridge `span` stages a store file, gives both members and leaves a file of its own where the job would stage `formation`. The job ends `failed` and offers nothing. It takes back the store file and the first solved file that it staged, and leaves the solver's file. The same solve through `ae serve` ends the same way. Verifies `R-SEVERAL-6`.

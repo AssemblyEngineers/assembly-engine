@@ -1,0 +1,9 @@
+kind bridge
+member road ELEMENT required
+member raw DATA_FILE optional
+read road digest
+solved solved
+solved formation
+kind road
+member width INTEGER required
+solved solved

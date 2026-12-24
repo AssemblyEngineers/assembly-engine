@@ -1,0 +1,3 @@
+span.formation span
+span.solved span
+trunk.solved accepted

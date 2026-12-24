@@ -1,0 +1,1 @@
+The offer of a bridge `span` holds two solved files. The accepted file of `formation`, the second, changes before the client accepts, so the client refuses the whole set and writes nothing. Verifies `R-SEVERAL-8` and `R-SEVERAL-10`.

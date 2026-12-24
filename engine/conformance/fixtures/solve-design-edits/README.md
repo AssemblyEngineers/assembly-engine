@@ -78,7 +78,7 @@ file.
 
 ## The offer
 
-- `edit.documentChanges` holds, after the `solvedFile` and the `solverStore` if there is one, one
+- `edit.documentChanges` holds, after the `solvedFile` entries and the `solverStore` if any, one
   `designFile` for each design file whose text changes, in code point order of path. It has the
   file's `uri`, the `version` of the open document or null, the `fingerprint` of the text the edits
   apply to or null for a file to create, and the text `edits`, in ascending order and not

@@ -1,0 +1,1 @@
+The bridge of the case `both`, solved by `ae solve` and, on another copy of the site, through `ae serve`. The two offers have the same entries in the same order, with the same fingerprints, and the served result fits its schema. Accepting the served offer leaves nothing to solve. Verifies `R-SEVERAL-7`.

@@ -1,0 +1,4 @@
+solver test.chain lay bridge road
+accepted span.formation
+accepted trunk.solved
+modified span.formation

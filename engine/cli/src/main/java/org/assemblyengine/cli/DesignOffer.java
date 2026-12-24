@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Edit;
-import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -43,8 +42,9 @@ record DesignOffer(
 
   /// Checks the design edits of a solution and gives the files they rewrite.
   ///
-  /// @param envelope the solved file the job proposes, which the edited site is judged with
   /// @param component the solver's component
+  /// @param solved the solved files the job proposes, which the edited site is judged with
+  /// @param designEdits the design edits of the solution
   /// @param open the text of each document that was open when the solve started
   /// @throws IllegalArgumentException when the solution is refused, with why
   static List<DesignOffer> of(
@@ -53,11 +53,11 @@ record DesignOffer(
       WorkerProblem problem,
       String element,
       String component,
-      Solution solution,
-      byte[] envelope,
+      List<DesignRewrite.SolvedFile> solved,
+      List<DesignEdit> designEdits,
       Map<String, EditorResult.Source> open)
       throws IOException {
-    if (solution.edits().isEmpty()) return List.of();
+    if (designEdits.isEmpty()) return List.of();
 
     var facts = binding.facts();
     var target =
@@ -72,12 +72,9 @@ record DesignOffer(
             facts.load().orElseThrow(),
             facts.authoring().orElseThrow(),
             facts.inputs().orElse(List.of()),
-            new DesignRewrite.Origin.Solved(
-                target,
-                "data/solved/" + element + "." + solution.member().text(),
-                new EditorResult.Source(envelope)),
+            new DesignRewrite.Origin.Solved(target, solved),
             problem.reach(component),
-            solution.edits().stream().map(edit -> change(edit, problem)).toList(),
+            designEdits.stream().map(edit -> change(edit, problem)).toList(),
             open);
     return switch (Engine.rewriteDesign(site, request)) {
       case DesignRewrite.Refused refusal -> throw refused(refusal.reason());
