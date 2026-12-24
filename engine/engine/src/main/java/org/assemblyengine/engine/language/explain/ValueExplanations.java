@@ -311,8 +311,6 @@ final class ValueExplanations {
           "Write the id of the thing you mean, which is shorter than what the string holds.");
       return;
     }
-    List<String> blocks =
-        explainer.result().metadata().map(EditorResult.Metadata::blockIds).orElse(List.of());
     draft.summary(
         "`"
             + name
@@ -324,10 +322,11 @@ final class ValueExplanations {
             + " all lower case, such as `\"minecraft:stone\"`.");
     if (token.isEmpty() || name.equals("dimension")) return;
 
+    Near.Names blocks = explainer.blockNames();
     Optional<String> candidate =
         blocks.contains("minecraft:" + written)
             ? Optional.of("minecraft:" + written)
-            : Near.single(written, blocks);
+            : blocks.single(written);
     if (candidate.isPresent()) {
       String fixed = candidate.orElseThrow();
       draft
@@ -753,8 +752,6 @@ final class ValueExplanations {
     if (value.isEmpty()) return;
 
     String written = EditorQueries.string(value.orElseThrow());
-    List<String> blocks =
-        explainer.result().metadata().map(EditorResult.Metadata::blockIds).orElse(List.of());
     draft
         .category(Category.SOURCE)
         .summary(
@@ -767,7 +764,7 @@ final class ValueExplanations {
         .related(
             Explainer.range(at.path(), value.orElseThrow().start(), value.orElseThrow().end()),
             "The block id the registry does not list.");
-    Optional<String> near = Near.single(written, blocks);
+    Optional<String> near = explainer.blockNames().single(written);
     if (near.isPresent()) {
       draft
           .summary(draft.summaryText() + " Did you mean `" + near.orElseThrow() + "`?")
