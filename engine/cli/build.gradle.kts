@@ -88,3 +88,16 @@ tasks.register<Sync>("libraryJars") {
     )
     into(layout.buildDirectory.dir("library-jars"))
 }
+
+// The commands and their options as JSON, for documentation built outside this repository. Not
+// part of check.
+tasks.register<JavaExec>("commandReference") {
+    group = "documentation"
+    description = "Writes the commands of ae and their options to build/command-reference/commands.json."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "org.assemblyengine.cli.CommandReference"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    val commands = layout.buildDirectory.file("command-reference/commands.json")
+    outputs.file(commands).withPropertyName("commands")
+    argumentProviders.add(CommandLineArgumentProvider { listOf(commands.get().asFile.absolutePath) })
+}
