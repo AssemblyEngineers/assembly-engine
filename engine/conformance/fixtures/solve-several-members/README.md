@@ -29,7 +29,7 @@ files it gives are always the answer of the same solve. A person accepts or refu
   `solution.<member>`. All are in the `files` of the result. [R-SEVERAL-5]
 - When a file cannot be staged the job ends `failed` and offers nothing, whether the solution
   gives one solved file or several. `ae solve` removes what the job wrote and nothing else. A
-  served job discards its whole directory, so what the solver left there goes too. [R-SEVERAL-6]
+  served job empties its directory, so what the solver left there goes too. [R-SEVERAL-6]
 
 ## The offer
 

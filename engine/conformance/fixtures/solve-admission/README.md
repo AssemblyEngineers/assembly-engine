@@ -24,10 +24,11 @@ blocking finding of the compile. No job starts and no job directory is made.
 
 `R-SOLVEADMIT-5`. `ae/job/start` does not ask this question: rules 1 to 4 are about `ae solve`.
 After its own guards, it starts a solve of any element whose problem the checkpoint holds whole,
-whatever findings other elements have. The checkpoint is that of the last compile that bound, so a
-design whose current text does not bind is solved as it last bound, and the jobs contract still
-judges what the result offers: a syntax finding in the element's file refuses the edit with
-`syntax`. The plan of an accepted result is judged as any plan is. The
+whatever findings other elements have. A finding of form, or in a kit, leaves no element's problem
+whole, so a start then gives `Content modified`. The checkpoint is that of the last compile that
+bound, so a design whose current text does not bind is solved as it last bound, and the jobs
+contract still judges what the result offers: a syntax finding in the element's file refuses the
+edit with `syntax`. The plan of an accepted result is judged as any plan is. The
 [pending solve cases](../pending-solve/README.md) pin this.
 
 ## Cases
