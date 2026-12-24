@@ -1,0 +1,18 @@
+job span test.chain lay
+capture trunk.solved accepted
+outcome span done
+change span solvedFile data/solved/span.solved from solution
+change span designFile design.ae
+pending span spur
+accept span
+exit 0
+again
+job span test.chain lay
+capture trunk.solved accepted
+outcome span done
+job spur test.chain lay
+outcome spur done
+change span solvedFile data/solved/span.solved from solution
+change spur solvedFile data/solved/spur.solved from solution
+pending span
+exit 0

@@ -73,6 +73,12 @@ interface StoreDirectory extends Closeable {
   /// Creates one named directory in this pinned parent.
   void createChild(Path parent, Path child) throws IOException;
 
+  /// Removes one named entry that is not a directory, a link itself rather than its target.
+  void deleteFile(Path name) throws IOException;
+
+  /// Removes one named directory, which has to be empty.
+  void deleteDirectory(Path name) throws IOException;
+
   /// The JDK implements these operations with a directory handle on supported providers.
   record Jdk(SecureDirectoryStream<Path> directory) implements StoreDirectory {
     @Override
@@ -105,6 +111,16 @@ interface StoreDirectory extends Closeable {
     @Override
     public void createChild(Path parent, Path child) throws IOException {
       CompanionDirectory.createPinned(parent, directory, child);
+    }
+
+    @Override
+    public void deleteFile(Path name) throws IOException {
+      directory.deleteFile(name(name));
+    }
+
+    @Override
+    public void deleteDirectory(Path name) throws IOException {
+      directory.deleteDirectory(name(name));
     }
 
     @Override

@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -43,7 +44,7 @@ final class WorkerResult {
 
   private static final String STORE_MODIFIED = "store_modified";
   private static final int STAGED_CHUNK_BYTES = 1_048_576;
-  private static final Set<OpenOption> NEW_ARTIFACT =
+  static final Set<OpenOption> NEW_ARTIFACT =
       Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 
   private WorkerResult() {}
@@ -84,7 +85,7 @@ final class WorkerResult {
   }
 
   /// Binds one companion name to the exact bytes written to its job artifact.
-  private record Companion(String name, String fingerprint) {
+  record Companion(String name, String fingerprint) {
     private static Companion read(JsonValue value) {
       var companion = (JsonObject) value;
       return new Companion(text(companion, "name"), text(companion, "fingerprint"));
@@ -300,63 +301,52 @@ final class WorkerResult {
   /// Writes staged artifacts through directory handles so a changed path cannot redirect bytes. A
   /// solution of several members is offered whole or not at all, so when one of its files cannot be
   /// written, what this job wrote is removed and the solution is refused.
-  private static List<Companion> stage(
+  static List<Companion> stage(
       Path site, String job, List<DesignRewrite.SolvedFile> proposed, List<StoreFile> files)
       throws IOException {
     Path realSite = site.toRealPath();
     Path jobPath = realSite.resolve(".ae/jobs").resolve(job);
-    var written = new ArrayList<Path>();
-    String staging = CompanionDirectory.NAME;
+    String staging = files.isEmpty() ? stagedName(proposed, 0) : CompanionDirectory.NAME;
     try (var directory = CompanionDirectory.openJob(realSite, Path.of(job))) {
-      List<Companion> companions = List.of();
-      if (!files.isEmpty()) {
-        // Absent until now, so whatever is there after a failure is this job's.
-        if (stagedEntry(directory, Path.of(staging)).isEmpty()) {
-          written.add(jobPath.resolve(staging));
+      var staged = new StagedArtifacts(directory);
+      try {
+        List<Companion> companions =
+            files.isEmpty() ? List.of() : stageCompanions(jobPath, directory, staged, files);
+        for (int index = 0; index < proposed.size(); index++) {
+          staging = stagedName(proposed, index);
+          var envelope = ByteBuffer.wrap(proposed.get(index).envelope().bytes());
+          staged.write(directory, Path.of(staging), envelope);
         }
-        companions = stageCompanions(jobPath, directory, files);
+        return companions;
+      } catch (IOException failed) {
+        if (proposed.size() > 1) staged.remove(failed);
+        throw failed;
       }
-      for (int index = 0; index < proposed.size(); index++) {
-        staging = stagedName(proposed, index);
-        Path name = Path.of(staging);
-        if (stagedEntry(directory, name).isPresent()) {
-          throw new FileAlreadyExistsException(staging);
-        }
-        written.add(jobPath.resolve(name));
-        writeStaged(directory, name, ByteBuffer.wrap(proposed.get(index).envelope().bytes()));
-      }
-      return companions;
     } catch (IOException failed) {
       if (proposed.size() == 1) throw failed;
-      for (Path path : written) removeStaged(path);
       throw new IllegalArgumentException("cannot stage " + staging, failed);
-    }
-  }
-
-  /// Removes a staged file or directory, without following a link.
-  private static void removeStaged(Path staged) throws IOException {
-    if (!Files.exists(staged, LinkOption.NOFOLLOW_LINKS)) return;
-    try (var entries = Files.walk(staged)) {
-      for (Path entry : entries.sorted(Comparator.reverseOrder()).toList()) Files.delete(entry);
     }
   }
 
   /// Creates the companion directory only after all ancestors have been opened without links.
   private static List<Companion> stageCompanions(
-      Path path, StoreDirectory job, List<StoreFile> files) throws IOException {
+      Path path, StoreDirectory job, StagedArtifacts staged, List<StoreFile> files)
+      throws IOException {
     Path child = Path.of(CompanionDirectory.NAME);
     if (stagedEntry(job, child).isPresent()) throw new FileAlreadyExistsException(child.toString());
 
     job.createChild(path, child);
+    staged.made(child);
     try (var directory = job.child(child)) {
       if (!directory.isEmpty()) throw new IOException("companion directory is not empty");
       var owned = files.stream().flatMap(file -> file.name().owner().stream()).findFirst();
-      if (owned.isEmpty()) return writeCompanions(directory, directory, files);
+      if (owned.isEmpty()) return writeCompanions(staged, directory, directory, files);
       var owner = Path.of(owned.orElseThrow().text());
       directory.createChild(path.resolve(child), owner);
+      staged.made(child.resolve(owner));
       try (var scoped = directory.child(owner)) {
         if (!scoped.isEmpty()) throw new IOException("owned companion directory is not empty");
-        return writeCompanions(directory, scoped, files);
+        return writeCompanions(staged, directory, scoped, files);
       }
     }
   }
@@ -373,15 +363,21 @@ final class WorkerResult {
 
   /// Hashes the same immutable bytes written to each companion, then orders their retained facts.
   private static List<Companion> writeCompanions(
-      StoreDirectory directory, StoreDirectory scoped, List<StoreFile> files) throws IOException {
+      StagedArtifacts staged,
+      StoreDirectory directory,
+      StoreDirectory scoped,
+      List<StoreFile> files)
+      throws IOException {
     var companions = new ArrayList<Companion>(files.size());
     var digest = SolverStore.sha256();
     for (var file : files) {
       ByteBuffer bytes = file.data();
       digest.update(bytes.mark());
       var name = file.name();
-      writeStaged(
-          name.owner().isPresent() ? scoped : directory, Path.of(name.filename()), bytes.reset());
+      staged.write(
+          name.owner().isPresent() ? scoped : directory,
+          Path.of(CompanionDirectory.NAME).resolve(name.path()),
+          bytes.reset());
       companions.add(new Companion(name.path(), SolverStore.finishFingerprint(digest)));
     }
 
@@ -389,15 +385,20 @@ final class WorkerResult {
     return companions;
   }
 
-  /// Bounds the temporary buffer that channel writes may need for heap-backed bytes.
+  /// Writes a new file of a job directory through its handle.
   static void writeStaged(StoreDirectory directory, Path file, ByteBuffer data) throws IOException {
-    int end = data.limit();
     try (var channel = directory.channel(file, NEW_ARTIFACT)) {
-      while (data.position() < end) {
-        int offset = data.position();
-        data.limit(offset + Math.min(end - offset, STAGED_CHUNK_BYTES));
-        channel.write(data);
-      }
+      write(channel, data);
+    }
+  }
+
+  /// Bounds the temporary buffer that channel writes may need for heap-backed bytes.
+  static void write(SeekableByteChannel channel, ByteBuffer data) throws IOException {
+    int end = data.limit();
+    while (data.position() < end) {
+      int offset = data.position();
+      data.limit(offset + Math.min(end - offset, STAGED_CHUNK_BYTES));
+      channel.write(data);
     }
   }
 

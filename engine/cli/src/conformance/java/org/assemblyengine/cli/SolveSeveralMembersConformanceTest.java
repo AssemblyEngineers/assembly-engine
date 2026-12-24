@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
@@ -17,11 +18,18 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.DesignChange;
+import org.assemblyengine.engine.editor.DesignRewrite;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.lsp.StandaloneCapture;
+import org.assemblyengine.serve.ToolBinding;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -78,6 +86,22 @@ class SolveSeveralMembersConformanceTest {
     assertEquals(c.findings(), findings);
 
     var actual = new ArrayList<String>();
+    var offers = reviewed(c, site, events, actual);
+    boolean accepted = !offers.isEmpty() && accept(c, site, offers, actual);
+    actual.add("exit " + run.exit().status());
+    if (accepted) {
+      if (events.getLast().has("pending")) second(c, site, actual);
+      else again(site);
+    }
+    assertEquals(c.run(), actual);
+
+    if (Files.exists(directory.resolve(PENDING))) pending(c);
+    if (Files.exists(directory.resolve("block.txt"))) tookBack(c, site, events);
+  }
+
+  /// The lines of a run: its jobs, the entries of its offers and the elements it lists as pending.
+  private static List<StaleAcceptance.Offer> reviewed(
+      StaleCase c, Path site, List<JsonNode> events, List<String> actual) throws IOException {
     jobs(site, events, actual);
     var offers = offers(events);
     for (var offer : offers) {
@@ -85,12 +109,132 @@ class SolveSeveralMembersConformanceTest {
       invariants(c, site, offer);
       describe(site, offer, actual);
     }
-    if (!offers.isEmpty()) accept(c, site, offers, actual);
-    actual.add("exit " + run.exit().status());
-    assertEquals(c.run(), actual);
+    if (events.getLast().has("pending")) {
+      var pending = new ArrayList<String>();
+      events.getLast().path("pending").forEach(name -> pending.add(name.stringValue()));
+      actual.add("pending " + String.join(" ", pending));
+    }
+    return offers;
+  }
 
-    if (Files.exists(directory.resolve(PENDING))) pending(c);
-    if (Files.exists(directory.resolve("block.txt"))) tookBack(c, site, events);
+  /// A second run on a site that the first left with elements to solve, whose solver gives what it
+  /// gave and edits no design.
+  private static void second(StaleCase c, Path site, List<String> actual) throws Exception {
+    try (var control = Files.list(site.resolve(StaleCase.CONTROL))) {
+      for (Path file : control.toList()) {
+        if (file.getFileName().toString().startsWith("edits.")) Files.delete(file);
+      }
+    }
+    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
+    assertEquals("", run.err());
+    actual.add("again");
+    reviewed(c, site, events(run.out()), actual);
+    actual.add("exit " + run.exit().status());
+  }
+
+  /// A solver that leaves a member out leaves its element to solve, which the text of a run says.
+  @Test
+  void theTextOfARunNamesWhatALeftOutMemberLeavesPending() throws Exception {
+    Path site = prepare(StaleCase.read(ROOT.resolve("left-absent")));
+    var run = StaleRun.run(site, Rendering.TEXT, StaleRun.Interruption.NONE);
+    assertTrue(
+        run.out()
+            .endsWith(
+                "pending: cut, span; run `ae solve --stale` again once the set is accepted\n"),
+        run.out());
+  }
+
+  /// The files of one solve record the same reads, and each is judged by the context that names its
+  /// own member, so no solver makes one of them stale alone. The check of a design edit is
+  /// therefore handed files made apart, to hold that it puts each into the edited site and judges
+  /// each there.
+  @Test
+  void aDesignEditIsRefusedWhenAnyOneOfTheFilesWouldBeStale() throws Exception {
+    var c = StaleCase.read(ROOT.resolve("both"));
+    var files = bootstrap(c);
+    Path site = Files.createTempDirectory(temp, "check").toRealPath();
+    StaleCase.install(site, c.kinds(), c.design(), c.solvers(), true, List.of(), Map.of());
+    var captured = StandaloneCapture.compile(site, StaleRun.inputs(site));
+    var binding = ToolBinding.read(captured.checkpoint().orElseThrow());
+    byte[] solved = files.get("span.solved");
+    byte[] formation = files.get("span.formation");
+
+    var current = checked(site, binding, solved, formation);
+    assertInstanceOf(DesignRewrite.Written.class, current, current::toString);
+    for (var refused :
+        List.of(
+            checked(site, binding, outdated(solved, "solved"), formation),
+            checked(site, binding, solved, outdated(formation, "formation")))) {
+      var reason = assertInstanceOf(DesignRewrite.Refused.class, refused, refused::toString);
+      assertTrue(reason.reason().contains("would be stale"), reason::reason);
+    }
+  }
+
+  /// What the engine says to a new guard box beside the two solved files of the bridge.
+  private static DesignRewrite checked(
+      Path site, ToolBinding binding, byte[] solved, byte[] formation) throws Exception {
+    var facts = binding.facts();
+    var bridge =
+        facts.elements().stream()
+            .filter(element -> element.name().equals("span"))
+            .findFirst()
+            .orElseThrow();
+    var files =
+        List.of(
+            new DesignRewrite.SolvedFile(
+                "solved", "data/solved/span.solved", new EditorResult.Source(solved)),
+            new DesignRewrite.SolvedFile(
+                "formation", "data/solved/span.formation", new EditorResult.Source(formation)));
+    var wall =
+        new DesignChange.Guard("wall", new EditorResult.Box(0, 70, 0, 3, 72, 3), Optional.empty());
+    return Engine.rewriteDesign(
+        site,
+        new DesignRewrite.Request(
+            binding.sources(),
+            binding.metadata().orElseThrow(),
+            facts.load().orElseThrow(),
+            facts.authoring().orElseThrow(),
+            facts.inputs().orElse(List.of()),
+            new DesignRewrite.Origin.Solved(bridge, files),
+            Set.of("test.chain"),
+            List.of(wall),
+            Map.of()));
+  }
+
+  /// The solved file as a solve of a wider site would have written it.
+  private static byte[] outdated(byte[] file, String member) throws IOException {
+    var context = context(file);
+    ((ArrayNode) context.at("/bounds/1")).set(0, JSON.getNodeFactory().numberNode(99));
+    var payload = Engine.solvedPayload(file, member);
+    byte[] bytes = new byte[payload.remaining()];
+    payload.get(bytes);
+    return Engine.solvedEnvelope(JSON.writeValueAsBytes(context), bytes);
+  }
+
+  /// Every solved entry names the version of the open design, which a client checks before it
+  /// writes.
+  @Test
+  void everySolvedEntryOfAServedOfferNamesTheVersionOfTheOpenDesign() throws Exception {
+    Path site = prepare(StaleCase.read(ROOT.resolve(SERVED)));
+    try (var session = serve(site)) {
+      Path design = site.resolve("design.ae");
+      var open = JSON.createObjectNode();
+      open.putObject("textDocument")
+          .put("uri", design.toUri().toString())
+          .put("languageId", "ae")
+          .put("version", 7)
+          .put("text", Files.readString(design));
+      session.notify("textDocument/didOpen", open);
+      session.status();
+
+      JsonNode result = session.request("ae/job/result", start(session, site));
+      var solved = entries(result, "solvedFile");
+      assertEquals(2, solved.size(), result::toString);
+      for (JsonNode entry : solved) {
+        assertEquals(7, entry.path("version").asInt(), entry::toString);
+      }
+      session.shutdown();
+    }
   }
 
   /// The client refuses an offer whose entries the schema takes in any order.
@@ -150,7 +294,8 @@ class SolveSeveralMembersConformanceTest {
       var offer = new StaleAcceptance.Offer("span", result);
       invariants(c, site, offer);
       describe(site, offer, actual);
-      accept(c, site, List.of(offer), actual);
+      assertTrue(accept(c, site, List.of(offer), actual), actual::toString);
+      again(site);
       session.shutdown();
     }
     assertEquals(c.run(), actual);
@@ -174,14 +319,29 @@ class SolveSeveralMembersConformanceTest {
     }
   }
 
-  /// The job took back the store file and the first solved file that it wrote, and left the file
-  /// that the solver put in its way.
+  /// The job took back what it wrote and nothing else, so beside its log and result its directory
+  /// holds what the solver put in its way.
   private static void tookBack(StaleCase c, Path site, List<JsonNode> events) throws IOException {
     String job = events.getLast().path("result").path("job").stringValue();
     Path directory = site.resolve(".ae/jobs").resolve(job);
-    assertTrue(Files.notExists(directory.resolve("solution")), c::name);
-    assertTrue(Files.notExists(directory.resolve("store")), c::name);
-    assertEquals("theirs", Files.readString(directory.resolve("solution.formation")));
+    var left = new ArrayList<String>();
+    try (var walk = Files.walk(directory)) {
+      for (Path path : walk.filter(path -> !path.equals(directory)).sorted().toList()) {
+        String name = relative(directory, path);
+        if (name.equals("result.json") || name.equals("worker.log")) continue;
+        left.add(Files.isDirectory(path) ? name + "/" : name);
+      }
+    }
+    var taken =
+        Files.readAllLines(c.directory().resolve("block.txt")).stream()
+            .map(line -> line.substring(line.indexOf(' ') + 1))
+            .toList();
+    assertEquals(taken, left, c::name);
+    for (String entry : taken) {
+      if (!entry.endsWith("/")) {
+        assertEquals("theirs", Files.readString(directory.resolve(entry)));
+      }
+    }
   }
 
   /// `ae/job/pending` names no solver for the element, and refuses a run as the command does.
@@ -230,16 +390,15 @@ class SolveSeveralMembersConformanceTest {
     assertEquals(pending, found, "the compile's findings");
 
     c.state(site);
-    control(c, site, "gives");
-    control(c, site, "block");
-    control(c, site, "edits");
+    for (String name : List.of("gives", "block", "edits")) {
+      control(c.directory().resolve(name + ".txt"), site, name);
+    }
     return site;
   }
 
   /// Writes a control file for each element that a file of the case names, its lines holding what
   /// follows the element's name.
-  private static void control(StaleCase c, Path site, String name) throws IOException {
-    Path file = c.directory().resolve(name + ".txt");
+  private static void control(Path file, Path site, String name) throws IOException {
     if (!Files.exists(file)) return;
     var elements = new LinkedHashMap<String, List<String>>();
     for (String line : Files.readAllLines(file)) {
@@ -255,7 +414,8 @@ class SolveSeveralMembersConformanceTest {
   }
 
   /// The solved files of the design before the case's edit, or of the design when there is none:
-  /// those of a run on a site of its own, whose solver gives every member, accepted whole.
+  /// those of a run on a site of its own, accepted whole, whose solver gives every member and does
+  /// what `accepted-edits.txt` says.
   private Map<String, byte[]> bootstrap(StaleCase c) throws Exception {
     Path before = c.directory().resolve("before.ae");
     String design = Files.exists(before) ? Files.readString(before) : c.design();
@@ -269,6 +429,7 @@ class SolveSeveralMembersConformanceTest {
     var solvers = Map.of("test.chain", List.of("solver lay " + String.join(" ", kinds)));
     StaleCase.install(site, c.kinds(), design, solvers, true, List.of(), Map.of());
     Files.createDirectories(site.resolve(StaleCase.CONTROL));
+    control(c.directory().resolve("accepted-edits.txt"), site, "edits");
 
     var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
     assertEquals(0, run.exit().status(), run.out());
@@ -462,8 +623,8 @@ class SolveSeveralMembersConformanceTest {
     }
   }
 
-  /// Accepts the set whole and then finds nothing left to solve, or finds it refused and unwritten.
-  private static void accept(
+  /// Accepts the set whole, or finds it refused and unwritten.
+  private static boolean accept(
       StaleCase c, Path site, List<StaleAcceptance.Offer> offers, List<String> actual)
       throws Exception {
     if (c.modified().isPresent()) {
@@ -477,14 +638,14 @@ class SolveSeveralMembersConformanceTest {
       var refused = refusal.orElseThrow();
       actual.add("accept refused " + refused.reason() + " " + refused.element());
       assertEquals(before, SolveStaleConformanceTest.entries(site));
-      return;
+      return false;
     }
 
     StaleAcceptance.commit(offers);
     var names = offers.stream().map(StaleAcceptance.Offer::element).toList();
     actual.add("accept " + String.join(" ", names));
     assertEquals(Files.readAllLines(c.directory().resolve("after.txt")), after(site, offers, held));
-    again(site);
+    return true;
   }
 
   /// Each file under `data/solved` with the element whose job proposed it, or `accepted` for one

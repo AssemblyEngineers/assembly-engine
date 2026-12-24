@@ -1,0 +1,3 @@
+cut.solved cut
+span.solved span
+trunk.solved accepted

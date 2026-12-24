@@ -51,6 +51,16 @@ record LinuxStoreDirectory(StoreDescriptor descriptor) implements StoreDirectory
   }
 
   @Override
+  public void deleteFile(Path name) throws IOException {
+    Files.delete(descriptor.alias().resolve(StoreDirectory.name(name)));
+  }
+
+  @Override
+  public void deleteDirectory(Path name) throws IOException {
+    Files.delete(descriptor.alias().resolve(StoreDirectory.name(name)));
+  }
+
+  @Override
   public void close() throws IOException {
     descriptor.close();
   }

@@ -1,0 +1,1 @@
+A bridge `span` has neither of its two solved files and its solver gives `solved` alone. The offer holds one solved file, and since `formation` is still absent the run lists the bridge as pending, with the earthwork `cut` that reads its digest. A second run after accepting solves both again and lists them again. Verifies `R-SEVERAL-2` and `R-SEVERAL-12`.

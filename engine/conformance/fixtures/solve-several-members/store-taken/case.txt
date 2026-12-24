@@ -1,0 +1,1 @@
+The solver of a bridge `span` stages a store file and gives both members, and first makes an empty directory of its own where the job would put the store files. The job ends `failed`, saying that it cannot stage `store`, and offers nothing. The directory that was there stays. Verifies `R-SEVERAL-6`.

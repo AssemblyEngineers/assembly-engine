@@ -174,7 +174,7 @@ final class StaleSolve {
         if (ended.isPresent()) return ended.orElseThrow();
       }
 
-      var pending = pending(run.site(), done);
+      var pending = pending(run, done);
       noteInterruption();
       return finish(run, done, pending);
     }
@@ -188,11 +188,13 @@ final class StaleSolve {
     return designs;
   }
 
-  /// The elements that would be left to solve once the whole set is accepted: none unless an offer
-  /// edits the design, since a run solves every element that is pending before it.
-  private List<String> pending(Path site, List<Done> done) throws IOException, ExecutionException {
+  /// The elements that would be left to solve once the whole set is accepted. A run solves every
+  /// element that is pending before it, so there are none unless an offer edits the design or
+  /// leaves out a solved file, which can then still be absent or stale.
+  private List<String> pending(Run run, List<Done> done) throws IOException, ExecutionException {
+    Path site = run.site();
     var designs = designs(done);
-    if (designs.isEmpty()) return List.of();
+    if (designs.isEmpty() && done.stream().noneMatch(job -> leavesOut(run, job))) return List.of();
 
     var buffers = new LinkedHashMap<String, byte[]>();
     designs.forEach((path, text) -> buffers.put(path, text.getBytes(StandardCharsets.UTF_8)));
@@ -213,6 +215,21 @@ final class StaleSolve {
             result.blocking().findings(),
             result.bound().orElseThrow().elements(),
             result.metadata().orElseThrow()));
+  }
+
+  /// Whether the offer of a job holds no file for one of the solved members of its element.
+  private static boolean leavesOut(Run run, Done job) {
+    var compiled = run.captured().result();
+    var element =
+        compiled.bound().orElseThrow().elements().stream()
+            .filter(value -> value.name().equals(job.step().element()))
+            .findFirst()
+            .orElseThrow();
+    return compiled.metadata().orElseThrow().kinds().stream()
+        .filter(kind -> kind.component().equals(element.component()))
+        .filter(kind -> kind.name().equals(element.kind()))
+        .flatMap(kind -> kind.solved().orElseThrow().stream())
+        .anyMatch(member -> !job.solved().containsKey(member));
   }
 
   /// Runs the job of one step. Gives the exit when the run ends with it, and nothing when its job

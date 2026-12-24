@@ -1,0 +1,24 @@
+job span test.chain lay
+capture trunk.solved accepted
+outcome span done
+job cut test.chain lay
+capture span.formation absent
+capture span.solved proposal
+outcome cut done
+change span solvedFile data/solved/span.solved from solution
+change cut solvedFile data/solved/cut.solved from solution
+pending cut span
+accept span cut
+exit 0
+again
+job span test.chain lay
+capture trunk.solved accepted
+outcome span done
+job cut test.chain lay
+capture span.formation absent
+capture span.solved proposal
+outcome cut done
+change span solvedFile data/solved/span.solved from solution
+change cut solvedFile data/solved/cut.solved from solution
+pending cut span
+exit 0

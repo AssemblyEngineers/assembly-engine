@@ -25,8 +25,9 @@ import org.assemblyengine.extension.api.Name;
 /// member that the kind declares. An element whose kind declares one solved member gets the wrapped
 /// solver's solution as it is.
 ///
-/// It leaves every solved file of each element that the element names in `peers.<element>`, and, for
-/// a member that `block.<element>` names, puts a file of its own where the job would stage it.
+/// It leaves every solved file of each element that the element names in `peers.<element>`, and
+/// takes the entry that `block.<element>` names below the job directory before the job stages there:
+/// a directory when the name ends in a slash, and a file otherwise.
 final class Several {
   private static final Path CONTROL = Path.of(".ae/chain-control");
   private final Solver solving;
@@ -77,11 +78,16 @@ final class Several {
   }
 
   private static void block(String element) throws IOException {
-    String member = read("block." + element);
-    if (member.isEmpty()) return;
+    String entry = read("block." + element);
+    if (entry.isEmpty()) return;
     try (var jobs = Files.list(Path.of(".ae/jobs"))) {
       for (Path job : jobs.filter(Files::isDirectory).toList()) {
-        Files.writeString(job.resolve("solution." + member), "theirs");
+        Path taken = job.resolve(entry);
+        if (entry.endsWith("/")) {
+          Files.createDirectories(taken);
+        } else {
+          Files.writeString(taken, "theirs");
+        }
       }
     }
   }
