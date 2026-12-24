@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCatalog;
@@ -39,6 +40,8 @@ public final class Explainer {
   private @Nullable Map<String, Finding> settingRefusals;
   // The element declarations by name, made on the first ask.
   private @Nullable Map<String, List<EditorQueries.Declaration>> declarations;
+  // The element names each list of allowed elements leaves out, by where its member is.
+  private final Map<EditorQuery.Range, Set<String>> unlisted = new LinkedHashMap<>();
 
   /// An explainer for one compile.
   public Explainer(EditorResult result) {
@@ -383,6 +386,19 @@ public final class Explainer {
     }
     declarations = byName;
     return byName;
+  }
+
+  /// The declared element names that the list of a member does not hold, as a word or a string, in
+  /// declaration order. They are kept for the member, since each unknown name in its list asks and
+  /// making them reads the list.
+  Set<String> unlisted(String path, Member member) {
+    return unlisted.computeIfAbsent(
+        range(path, member.name().start(), member.name().end()),
+        _ -> {
+          var names = new LinkedHashSet<>(declarations().keySet());
+          member.value().forEach(item -> names.remove(item.spelling().replace("\"", "")));
+          return names;
+        });
   }
 
   /// The registered kind a block of a file is, when it is an unambiguous extension kind.

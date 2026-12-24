@@ -155,6 +155,26 @@ class ManyFindingsTest {
         explained.getLast().steps().getFirst().example());
   }
 
+  /// Each name of this list is of no element. Reading the list for each takes minutes, whether to
+  /// leave its names out of the candidates or to find the name to remove.
+  @Test
+  void manyUnknownNamesOfOneListAreExplainedWithoutReadingItForEach() {
+    var findings = new ArrayList<Finding>();
+    for (int line = 0; line < MANY; line++) {
+      findings.add(
+          new Finding.Named(
+              Code.PROTECTION,
+              Cause.UNKNOWN_ELEMENT,
+              new Place.Position("a.ae", line + 3, 1),
+              "p"));
+    }
+    String design = "protection p {\nallows = [\n" + "n,\n".repeat(MANY) + "z\n]\n}\n";
+
+    List<Explanation> explained = explainsInTime(result(design, findings));
+
+    assertEquals(1, explained.getLast().fixes().size());
+  }
+
   private static List<Explanation> explainsInTime(EditorResult result) {
     List<Explanation> explained =
         Objects.requireNonNull(

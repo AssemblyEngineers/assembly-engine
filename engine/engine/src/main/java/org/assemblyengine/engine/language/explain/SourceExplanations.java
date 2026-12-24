@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -921,9 +922,8 @@ final class SourceExplanations {
                 + " misspelled, or the element may be gone.")
         .fact("element", name);
 
-    var unlisted = new LinkedHashSet<>(explainer.declarations().keySet());
     // A name written as a string is in the list too, and proposing it would repeat it.
-    list.forEach(item -> unlisted.remove(item.spelling().replace("\"", "")));
+    Set<String> unlisted = explainer.unlisted(at.path(), at.member().orElseThrow());
     Optional<String> near = Near.single(name, unlisted);
     near.ifPresent(other -> renamedAllowance(draft, at.path(), token, other));
     removedAllowance(draft, at.path(), list, token);
@@ -956,7 +956,7 @@ final class SourceExplanations {
   /// the comments and line breaks around them stay and the list still parses. The removal of an
   /// only name is left to the reader, since an empty list is refused.
   private static void removedAllowance(Draft draft, String path, List<Token> list, Token name) {
-    int index = list.indexOf(name);
+    int index = Collections.binarySearch(list, name, Comparator.comparingInt(Token::start));
     Token before = list.get(index - 1);
     Token after = list.get(index + 1);
     if (before.spelling().equals("[") && after.spelling().equals("]")) {
