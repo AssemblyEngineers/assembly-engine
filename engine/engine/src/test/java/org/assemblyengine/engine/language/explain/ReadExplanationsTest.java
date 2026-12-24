@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -103,7 +104,7 @@ class ReadExplanationsTest {
 
   /// The explanation of the `dependency` of `d1`, which reads the feature of `r1`, when `r1` has
   /// the finding given.
-  private static Explanation explainDependencyOn(Finding refusal) {
+  private static Explanation explainDependencyOn(Finding... refusals) {
     var route =
         new EditorResult.Kind(
             "example.seams",
@@ -129,7 +130,9 @@ class ReadExplanationsTest {
     String design = "route r1 { x = 0 }\ndependent d1 { x = 4 on = \"r1\" }\n";
     var result =
         new EditorResult(
-            List.of(new EditorResult.Diagnostic(refusal, Finding.Standing.ERROR)),
+            Stream.of(refusals)
+                .map(found -> new EditorResult.Diagnostic(found, Finding.Standing.ERROR))
+                .toList(),
             Map.of(
                 "site.ae", new EditorResult.Source(SITE.getBytes(StandardCharsets.UTF_8)),
                 "a.ae", new EditorResult.Source(design.getBytes(StandardCharsets.UTF_8))),
@@ -462,6 +465,94 @@ class ReadExplanationsTest {
         .filter(section -> section.heading().equals("Reads"))
         .flatMap(section -> section.items().stream())
         .toList();
+  }
+
+  /// Other codes can name an element too, and lowering can find two things wrong with one.
+  @Test
+  void theRootOfADependencyIsTheFirstFindingOfLoweringThatNamesTheElement() {
+    var place = new Place.Position("a.ae", 1, 1);
+    var taken = new Finding.Named(Code.OWNS, Cause.UNKNOWN_ELEMENT, place, "r1");
+    var first = new Finding.Named(Code.LOWERING, Cause.UNKNOWN_READ, place, "r1");
+    var second = new Finding.Named(Code.LOWERING, Cause.MISSING_FEATURE, place, "r1");
+
+    assertEquals(Optional.of(first), explainDependencyOn(taken, first, second).root());
+  }
+
+  /// `alpha` reads an element that is not there. It could name any ramp that does not read it,
+  /// directly or through others, or a deck, which has the level a ramp reads, but not a road.
+  @Test
+  void aReadIsOfferedTheElementsThatAnswerItAndDoNotReadBack() {
+    var level = new EditorResult.Feature("level", "integer");
+    var deck =
+        new EditorResult.Kind(
+            "example.seams",
+            "deck",
+            Map.of(),
+            List.of(level),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var ramp =
+        new EditorResult.Kind(
+            "example.seams",
+            "ramp",
+            Map.of("on", "ELEMENT"),
+            List.of(level),
+            List.of(new EditorResult.KindRead("on", EditorResult.ReadKind.FEATURE, "level")),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var road =
+        new EditorResult.Kind(
+            "example.seams",
+            "road",
+            Map.of(),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    String design =
+        """
+        ramp alpha { on = gamm }
+        ramp beta { on = alpha }
+        ramp gamma { on = beta }
+        deck zed { }
+        ramp other { on = zed }
+        deck mid { }
+        road lane { }
+        """;
+    var result =
+        new EditorResult(
+            List.of(),
+            Map.of(
+                "site.ae", new EditorResult.Source(SITE.getBytes(StandardCharsets.UTF_8)),
+                "a.ae", new EditorResult.Source(design.getBytes(StandardCharsets.UTF_8))),
+            List.of(),
+            Optional.empty(),
+            Optional.of(new EditorResult.Metadata(List.of(deck, ramp, road), Map.of(), List.of())),
+            Optional.empty(),
+            NOTHING_RAN);
+
+    Explanation explanation =
+        new Explainer(result)
+            .explain(
+                new Finding.Named(
+                    Code.LOWERING, Cause.UNKNOWN_READ, new Place.Position("a.ae", 1, 1), "alpha"));
+
+    assertEquals(
+        "mid, other, zed",
+        explanation.facts().stream()
+            .filter(fact -> fact.name().equals("candidates"))
+            .findFirst()
+            .orElseThrow()
+            .value());
+    // `gamma` is one letter from what is written, and reads `alpha` through `beta`.
+    assertEquals(List.of(), explanation.fixes());
   }
 
   @Test
