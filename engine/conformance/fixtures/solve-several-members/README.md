@@ -14,8 +14,9 @@ files it gives are always the answer of the same solve. A person accepts or refu
   the kind ends the job as it does for the first member, and nothing is offered. [R-SEVERAL-1]
 - A solved member that the solution leaves out keeps the file it has, or stays without one. A solver
   cannot take a file away, so a kind whose member can become empty needs a payload that says so.
-  When that file is absent or stale, the element still needs a solve once the offer is accepted, and
-  a run of `ae solve --stale` lists it in `pending`. [R-SEVERAL-2]
+  When that file is stale, or is absent and the element cannot do without it, the element still needs
+  a solve once the offer is accepted, and a run of `ae solve --stale` lists it in `pending`. A lowerer
+  that works without an absent file gives no finding, and then nothing is listed. [R-SEVERAL-2]
 - A solution without others is staged, reported and offered with the same bytes as before there
   were any. [R-SEVERAL-3]
 

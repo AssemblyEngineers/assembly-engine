@@ -147,9 +147,9 @@ class SolveSeveralMembersConformanceTest {
   }
 
   /// The files of one solve record the same reads, and each is judged by the context that names its
-  /// own member, so no solver makes one of them stale alone. The check of a design edit is
-  /// therefore handed files made apart, to hold that it puts each into the edited site and judges
-  /// each there.
+  /// own member, so no solver whose work is done when it returns makes one of them stale alone. The
+  /// check of a design edit is therefore handed files made apart, to hold that it puts each into
+  /// the edited site and judges each there.
   @Test
   void aDesignEditIsRefusedWhenAnyOneOfTheFilesWouldBeStale() throws Exception {
     var c = StaleCase.read(ROOT.resolve("both"));
