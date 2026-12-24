@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language.explain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -248,6 +249,34 @@ class ManyFindingsTest {
     List<Explanation> explained = explainsInTime(result(design.toString(), findings));
 
     assertEquals("Remove `gone` from `allows`", explained.getLast().fixes().getLast().title());
+  }
+
+  /// Every element reads a feature nobody publishes of an element that is not there, and could read
+  /// a facet of any other. Walking every element for each, or listing the facet's candidates, which
+  /// are not shown, takes minutes.
+  @Test
+  void manyElementsThatReadAMissingOneAreExplainedWithoutWalkingEveryElementForEach() {
+    var design = new StringBuilder();
+    var findings = new ArrayList<Finding>();
+    for (int i = 0; i < MANY / 2; i++) {
+      design.append("ramp d").append(i).append(" { on = r }\n");
+      findings.add(
+          new Finding.Named(
+              Code.LOWERING, Cause.UNKNOWN_READ, new Place.Position("a.ae", i + 1, 1), "d" + i));
+    }
+    var reads =
+        List.of(
+            new EditorResult.KindRead("on", EditorResult.ReadKind.FEATURE, "level"),
+            new EditorResult.KindRead("on", EditorResult.ReadKind.FACET, "shapes:body"));
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(kind("ramp", Map.of("on", "ELEMENT"), reads)), Map.of(), List.of());
+
+    List<Explanation> explained = explainsInTime(result(design.toString(), findings, metadata));
+
+    assertTrue(
+        explained.getLast().steps().getFirst().text().startsWith("No element of the site"),
+        explained.getLast().steps().getFirst().text());
   }
 
   /// Each name is another one that no element has. Copying and sorting the declared names, or
