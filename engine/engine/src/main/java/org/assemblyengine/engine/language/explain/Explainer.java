@@ -38,6 +38,8 @@ public final class Explainer {
   private final Map<String, int[]> texts = new LinkedHashMap<>();
   // The refusals by a setting, made on the first ask.
   private @Nullable Map<String, Finding> settingRefusals;
+  // The findings of lowering by element, made on the first ask.
+  private @Nullable Map<String, Finding> loweringFindings;
   // The element declarations by name, made on the first ask.
   private @Nullable Map<String, List<EditorQueries.Declaration>> declarations;
   // The element names each list of allowed elements leaves out, by where its member is.
@@ -326,6 +328,24 @@ public final class Explainer {
       }
     }
     settingRefusals = found;
+    return found;
+  }
+
+  /// The first finding of lowering that names each element. The map is made on the first ask and
+  /// kept, since every dependency asks.
+  Map<String, Finding> loweringFindings() {
+    Map<String, Finding> found = loweringFindings;
+    if (found != null) {
+      return found;
+    }
+
+    found = new LinkedHashMap<>();
+    for (EditorResult.Diagnostic diagnostic : result.findings()) {
+      if (diagnostic.finding() instanceof Finding.Named named && named.code() == Code.LOWERING) {
+        found.putIfAbsent(named.name(), named);
+      }
+    }
+    loweringFindings = found;
     return found;
   }
 
