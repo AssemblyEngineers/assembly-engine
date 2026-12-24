@@ -256,6 +256,11 @@ final class LibraryExplanations {
   /// Adds the step for the site's side of a clash, when the other side is in the site's own files.
   private static void otherSide(Explainer explainer, Draft draft) {
     Finding finding = draft.finding();
+    List<Remedy> fitting = CLASHES.stream().filter(clash -> clash.fits(finding)).toList();
+    // The other side takes every finding of the compile to find, so only a code that has advice
+    // about it looks.
+    if (fitting.isEmpty()) return;
+
     List<String> own =
         explainer.result().findings().stream()
             .map(EditorResult.Diagnostic::finding)
@@ -270,9 +275,7 @@ final class LibraryExplanations {
     if (own.isEmpty()) return;
 
     String files = String.join(" and ", own);
-    CLASHES.stream()
-        .filter(clash -> clash.fits(finding))
-        .forEach(clash -> draft.stepIfLocked(String.format(Locale.ROOT, clash.step(), files)));
+    fitting.forEach(clash -> draft.stepIfLocked(String.format(Locale.ROOT, clash.step(), files)));
   }
 
   /// Whether two findings are about one clash, as far as their codes, causes and names tell.
