@@ -406,7 +406,7 @@ class ServePendingConformanceTest {
         .put("line", design.indexOf("road trunk {"))
         .put("character", 0);
     String directory = session.request("ae/job/start", start).path("directory").asString();
-    await(site.resolve(StaleCase.CONTROL).resolve("waiting"));
+    awaitText(site.resolve(StaleCase.CONTROL).resolve("waiting"));
     return directory.substring(".ae/jobs/".length(), directory.length() - 1);
   }
 
@@ -640,9 +640,11 @@ class ServePendingConformanceTest {
     return loaded;
   }
 
-  private static void await(Path file) throws Exception {
+  /// Waits until the file has its text. It is there, still empty, a moment before that, and a test
+  /// that lists the site then would find it changed later.
+  private static void awaitText(Path file) throws Exception {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
-    while (Files.notExists(file)) pause(deadline);
+    while (Files.notExists(file) || Files.size(file) == 0) pause(deadline);
   }
 
   private static void pause(long deadline) throws InterruptedException {
