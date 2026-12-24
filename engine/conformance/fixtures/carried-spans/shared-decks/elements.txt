@@ -1,0 +1,4 @@
+a_bridge|north_deck,south_deck|-|a_bridge.ae:1:8
+b_bridge|south_deck|-|b_bridge.ae:1:8
+north_deck|-|-|north_deck.ae:1:6
+south_deck|-|-|south_deck.ae:1:6

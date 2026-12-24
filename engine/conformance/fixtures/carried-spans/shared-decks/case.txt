@@ -1,0 +1,1 @@
+The first bridge carries the north deck and the south deck, the south one over two boxes that overlap, and the second bridge carries the south deck alone. Only the south deck is claimed twice, so each bridge has one finding, which names that deck, with each shared cell once. Verifies R-CARRY-12.

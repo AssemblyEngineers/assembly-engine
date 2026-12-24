@@ -1,0 +1,6 @@
+bridge|solid|3,3,0|6,3,0
+bridge|carrier|deck|3,4,0|6,4,0
+deck|solid|0,4,0|9,4,0
+deck|span|3,4,0|6,4,0|cells 3 to 6
+wrecker|clear|3,2,0|6,2,0
+wrecker|carrier|deck|3,4,0|6,4,0
