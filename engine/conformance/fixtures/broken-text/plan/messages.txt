@@ -1,0 +1,19 @@
+refused cannot be lowered: refused: cut 😀 off �
+No element carries this span of deck: deck �
+A span of empty holds none of its cells: gap �
+mistagged cannot be lowered: malformed_tag.
+removed cannot be lowered: malformed_resource_id.
+guarded cannot be lowered: malformed_resource_id.
+passed cannot be lowered: malformed_resource_id.
+marked cannot be lowered: malformed_resource_id.
+stamped cannot be lowered: malformed_resource_id.
+swept cannot be lowered: malformed_resource_id.
+misnamed cannot be lowered: malformed_resource_id.
+misset cannot be lowered: malformed_property.
+loaded cannot be lowered: invalid_payload.
+signed cannot be lowered: malformed_resource_id.
+fixture.brokentext/check: too tall �
+fixture.brokentext/probe: leaks �
+worded cannot be lowered: malformed_report.
+keyed cannot be lowered: malformed_report.
+listed cannot be lowered: malformed_report.

@@ -143,7 +143,7 @@ class SolveStaleConformanceTest {
   }
 
   /// A lowerer's reason can hold half of a surrogate pair, which the checkpoint of a compile cannot
-  /// hold. The text of either command still refuses with the finding.
+  /// hold. The text of either command still refuses with the finding, the half replaced.
   @Test
   void refusesWithAFindingWhoseReasonHoldsAnUnpairedSurrogate() throws Exception {
     Path root = temp.resolve("unpaired");
@@ -175,7 +175,7 @@ class SolveStaleConformanceTest {
       var run = CaseFiles.run(arguments, site);
       assertEquals(1, run.status(), run.printed());
       assertTrue(run.out().contains("AE3003 refused at design.ae"), run.printed());
-      assertTrue(run.out().contains("too narrow for ?"), run.printed());
+      assertTrue(run.out().contains("too narrow for \uFFFD"), run.printed());
     }
   }
 

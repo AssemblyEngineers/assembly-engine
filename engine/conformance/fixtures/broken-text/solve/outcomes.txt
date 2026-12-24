@@ -1,0 +1,6 @@
+summed failed java.lang.IllegalArgumentException: a text of the report is not valid Unicode
+stopping failed java.lang.IllegalArgumentException: a text of the report is not valid Unicode
+stopped failed java.lang.IllegalArgumentException: a text of the report is not valid Unicode
+thrown failed java.lang.IllegalStateException: its message is not valid Unicode
+edited failed java.lang.IllegalArgumentException: refused design edit, member edits of edited: a text is not valid Unicode
+sound done summed 😀

@@ -65,6 +65,8 @@ final class ReadExplanations {
           Cause.DUPLICATE_SLOT,
           Cause.MALFORMED_RESOURCE_ID,
           Cause.MALFORMED_PROPERTY,
+          Cause.MALFORMED_TAG,
+          Cause.MALFORMED_REPORT,
           Cause.UNDECLARED_FEATURE,
           Cause.DUPLICATE_FEATURE,
           Cause.FEATURE_TYPE,
@@ -638,15 +640,19 @@ final class ReadExplanations {
         .ifPresent(docs -> draft.detail("`" + element.kind().name() + "`: " + docs.summary()));
   }
 
-  /// A lowerer output that breaks the extension contract: a component defect.
+  /// Output of a component that breaks the extension contract: a component defect. A report is made
+  /// after composition, so a broken one costs its element no cells.
   private static void componentDefect(Draft draft, Subject element) {
     String component = element.kind().component();
+    boolean report = draft.finding().cause() == Cause.MALFORMED_REPORT;
     draft
         .category(Category.COMPONENT)
         .summary(
             "The `"
                 + component
-                + "` component broke the extension contract while lowering `"
+                + "` component broke the extension contract while "
+                + (report ? "reporting on" : "lowering")
+                + " `"
                 + element.name()
                 + "` ("
                 + draft.finding().cause().text()
@@ -658,7 +664,9 @@ final class ReadExplanations {
                 + component
                 + "` with this finding's code and cause, the kind `"
                 + element.kind().name()
-                + "` and the element's members. Until it is fixed, other elements still plan;"
-                + " only this one sets no cells.");
+                + "` and the element's members. Until it is fixed, "
+                + (report
+                    ? "the plan is blocked and has no report for this element."
+                    : "other elements still plan; only this one sets no cells."));
   }
 }

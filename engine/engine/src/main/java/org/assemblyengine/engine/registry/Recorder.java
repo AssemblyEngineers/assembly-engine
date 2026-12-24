@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -464,6 +465,10 @@ final class Recorder implements Registry {
       refused.add(new Refusal(Cause.EMPTY_SEAM, kind));
       return;
     }
+    if (!condition.blocks().stream().allMatch(ScalarText::isWhole)) {
+      refused.add(new Refusal(Cause.MALFORMED_BLOCK, kind));
+      return;
+    }
 
     seams.add(
         new Seam(
@@ -482,6 +487,10 @@ final class Recorder implements Registry {
     boolean sturdy = condition.sturdyFace() == SupportCondition.SturdyFace.MEETS;
     if (condition.blocks().isEmpty() && !sturdy) {
       refused.add(new Refusal(Cause.EMPTY_SUPPORT, kind));
+      return;
+    }
+    if (!condition.blocks().stream().allMatch(ScalarText::isWhole)) {
+      refused.add(new Refusal(Cause.MALFORMED_BLOCK, kind));
       return;
     }
 

@@ -295,8 +295,9 @@ profile, keys, braces and joints, and those a part lowerer gives. A part that br
 rule of the lowering as `R-LOWER-34` says: its element gets `AE3003`, of cause
 `malformed_resource_id` for an id and `malformed_property` for a property name or value, sets no
 cell, and the plan goes on. Of the rules that one form breaks, a foreign role comes first, then a
-slot named twice, then an id, then a property, then a payload text. Whether the registry dump lists
-the block and takes each property is judged afterwards, of blocks that keep this rule (`AE5001`).
+slot named twice, then an id, then a property, then a payload text, then a tag (`R-TEXT-2` of the
+[broken text fixtures](../broken-text/README.md)). Whether the registry dump lists the block and
+takes each property is judged afterwards, of blocks that keep this rule (`AE5001`).
 
 ## Conflicts and design files
 

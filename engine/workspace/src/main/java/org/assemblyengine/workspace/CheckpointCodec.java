@@ -25,6 +25,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.editor.EditorResult;
 
 /// The retained checkpoint value shared by compile processes and the front.
@@ -145,14 +146,10 @@ public final class CheckpointCodec {
     return new JsonObject(members);
   }
 
-  /// A text of a finding as a JSON string can hold it, each unpaired surrogate as U+FFFD. A
-  /// lowerer's reason is whatever its component gives, so it can hold half of a pair.
+  /// A text of a finding as a JSON string can hold it. A component's texts are replaced where the
+  /// Engine takes them over, and a checkpoint cannot afford to stop on one that is not.
   private static JsonString scalarString(String text) {
-    var held =
-        text.codePoints()
-            .map(point -> Character.getType(point) == Character.SURROGATE ? 0xFFFD : point)
-            .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append);
-    return new JsonString(held.toString());
+    return new JsonString(ScalarText.replaced(text));
   }
 
   /// The files and digests held for authoring calls.

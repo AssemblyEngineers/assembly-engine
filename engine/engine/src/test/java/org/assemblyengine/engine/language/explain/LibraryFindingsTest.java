@@ -404,6 +404,8 @@ class LibraryFindingsTest {
         "AE3003 invalid_payload",
         "AE3003 malformed_property",
         "AE3003 malformed_resource_id",
+        "AE3003 malformed_tag",
+        "AE3003 malformed_report",
         "AE4172 no_seam",
         "AE4174 no_cells",
         "AE5001 field_type",
