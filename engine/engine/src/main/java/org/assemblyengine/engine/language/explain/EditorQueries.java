@@ -771,10 +771,10 @@ public final class EditorQueries {
     return document.source().offset(position.line(), position.column());
   }
 
+  /// The token holding an offset, or none between tokens and past the last.
   static Optional<Token> tokenAt(Document document, int offset) {
-    return document.tokens().stream()
-        .filter(t -> t.start() <= offset && offset < t.end())
-        .findFirst();
+    return EditorSyntax.firstPassing(document.tokens(), token -> offset < token.end())
+        .filter(token -> token.start() <= offset);
   }
 
   private static EditorQuery.Range range(String path, int start, int end) {
