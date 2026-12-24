@@ -205,4 +205,6 @@ a record and through a list, one failed by each code of `R-CARRY-8`, an element 
 (`R-CARRY-4`, `R-CARRY-5`) and the entry of `downgrades.json` (`R-CARRY-11`). The plan fixtures `span-carried`,
 `span-uncarried` and `downgrade-span` show the rules through `R-CARRY-11` on a site with the component `fixture.spans`,
 where the floor the deck stands on is solid stone and still does not count (`R-CARRY-10`,
-`R-CARRY-11`).
+`R-CARRY-11`), and `span-shared` shows there that `AE4175` leaves the plan unblocked (`R-CARRY-14`).
+Engine tests also show claims that the layout cannot state, such as those of copies, of columns and
+of failed elements (`R-CARRY-13`).

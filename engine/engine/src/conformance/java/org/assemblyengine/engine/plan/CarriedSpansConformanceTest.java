@@ -20,6 +20,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
@@ -68,10 +69,11 @@ import org.junit.jupiter.api.TestFactory;
 /// The lowerers run in `Lowering` and the plan is the cell planner's. The findings of `AE3003`,
 /// `AE4173`, `AE4174` and `AE5001`, the cells each element sets, the places of the findings of
 /// `AE4173` and `AE4174`, the cells of the former and the labels of the latter are compared with
-/// `expected.txt`, `findings.txt`, `uncarried.txt` and `empty.txt`. The cases state nothing of the
-/// physical rules, which find the elements in a world of air, so their findings are not compared.
-/// The cases are found by listing the directory, apart from `components`, so a new case runs
-/// without a change here and an empty directory fails.
+/// `expected.txt`, `findings.txt`, `uncarried.txt` and `empty.txt`, and the findings of `AE4175`,
+/// which are warnings, with `shared.txt`. The cases state nothing of the physical rules, which find
+/// the elements in a world of air, so their findings are not compared. The cases are found by
+/// listing the directory, apart from `components`, so a new case runs without a change here and an
+/// empty directory fails.
 class CarriedSpansConformanceTest {
   private static final Path FIXTURES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "carried-spans");
@@ -105,7 +107,8 @@ class CarriedSpansConformanceTest {
       List<String> expected,
       List<String> findings,
       List<String> uncarried,
-      List<String> empty) {}
+      List<String> empty,
+      List<String> shared) {}
 
   @TestFactory
   Stream<DynamicTest> everyCase() throws IOException {
@@ -153,6 +156,54 @@ class CarriedSpansConformanceTest {
     assertEquals(each.blocking(), !stated.isEmpty(), "blocking");
     assertEquals(each.expected(), elementLines(each, lowered, stated, bounds), "expected.txt");
     spanFindings(each, stated);
+    sharedStretches(each, planned.findings());
+  }
+
+  // The findings of the stretches two elements carry, against `shared.txt`.
+  private static void sharedStretches(Case each, List<Finding> findings) {
+    List<Finding.Named> shared =
+        findings.stream()
+            .filter(finding -> finding.code() == Code.PHYSICAL_SHARED_STRETCH)
+            .map(finding -> assertInstanceOf(Finding.Named.class, finding))
+            .toList();
+
+    assertEquals(each.shared().size(), shared.size(), "the findings of shared.txt");
+    for (int i = 0; i < shared.size(); i++) {
+      String line = each.shared().get(i);
+      String[] fields = line.split("\\|", -1);
+      Finding.Named finding = shared.get(i);
+      var place = (Place.Position) finding.place();
+
+      assertEquals(fields[0], finding.name(), line);
+      assertEquals(
+          fields[1],
+          place.path() + " " + place.line() + ":" + place.column(),
+          "the place: " + line);
+      assertEquals(Cause.SHARED_STRETCH, finding.cause(), line);
+      assertEquals(Finding.Standing.WARNING, Finding.Standing.of(finding, Set.of()), line);
+      assertEquals(
+          fields[0]
+              + " carries the same stretch as another element: "
+              + fields[2]
+              + " on "
+              + fields[3],
+          finding.message(),
+          line);
+      assertEquals(listed(fields[4]), finding.cells(), line);
+    }
+  }
+
+  // The cells a finding lists of those the field names, as `uncarried.txt` and `shared.txt` write
+  // them.
+  private static FindingCells listed(String field) {
+    List<FindingCells.Cell> all =
+        Stream.of(field.split(";", -1))
+            .map(CarriedSpansConformanceTest::position)
+            .map(at -> new FindingCells.Cell(at.x(), at.y(), at.z()))
+            .toList();
+    int listed = Math.min(all.size(), FindingCells.CAP);
+
+    return new FindingCells(all.subList(0, listed), all.size() - listed);
   }
 
   // The findings of the spans, against `findings.txt`, `uncarried.txt` and `empty.txt`.
@@ -207,18 +258,11 @@ class CarriedSpansConformanceTest {
   // `uncarried.txt`, which lists every cell.
   private static void cells(String line, Finding.Named finding) {
     String[] fields = line.split("\\|", -1);
-    List<FindingCells.Cell> all =
-        Stream.of(fields[2].split(";", -1))
-            .map(CarriedSpansConformanceTest::position)
-            .map(at -> new FindingCells.Cell(at.x(), at.y(), at.z()))
-            .toList();
-    int listed = Math.min(all.size(), FindingCells.CAP);
 
     assertEquals(fields[0], finding.name(), line);
     assertEquals(
         "No element carries this span of " + fields[0] + ": " + fields[1], finding.message(), line);
-    assertEquals(
-        new FindingCells(all.subList(0, listed), all.size() - listed), finding.cells(), line);
+    assertEquals(listed(fields[2]), finding.cells(), line);
   }
 
   // A line `name|sets|findings` for each element, in the order of `elements.txt`.
@@ -435,7 +479,8 @@ class CarriedSpansConformanceTest {
         expected.subList(1, expected.size()),
         lines(directory.resolve("findings.txt")),
         lines(directory.resolve("uncarried.txt")),
-        lines(directory.resolve("empty.txt")));
+        lines(directory.resolve("empty.txt")),
+        lines(directory.resolve("shared.txt")));
   }
 
   private static Box box(String min, String max) {

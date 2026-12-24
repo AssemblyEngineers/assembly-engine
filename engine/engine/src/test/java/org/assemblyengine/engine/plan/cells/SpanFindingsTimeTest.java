@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.engine.core.Finding;
@@ -16,6 +18,7 @@ import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PartPayloads;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
@@ -29,12 +32,14 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
 import org.junit.jupiter.api.Test;
 
 /// Judges an element of 400,000 cells with 30,000 boxes of spans and 30,000 of carriers in time
-/// that a test of every cell against every box would exceed several times over. The sizes are four
-/// and ten times those of a long road, since at its size such a product takes only seconds and no
-/// time limit tells the two apart on a loaded machine.
+/// that a test of every cell against every box would exceed several times over, and one with 40,000
+/// bridges in time that comparing what each claims with what every other claims would exceed. The
+/// sizes are four and ten times those of a long road, since at its size such a product takes only
+/// seconds and no time limit tells the two apart on a loaded machine.
 class SpanFindingsTimeTest {
   private static final String COMPONENT = "fixture.spans";
   private static final Role BODY =
@@ -46,6 +51,9 @@ class SpanFindingsTimeTest {
   private static final int BOXES = 30_000;
   // The boxes of a column are laid end to end, each this many rows long.
   private static final int LENGTH = 13;
+  // A column holds this many stretches end to end, so the bridges cover the whole element.
+  private static final int STRETCH = 10;
+  private static final int BRIDGES = COLUMNS * ROWS / STRETCH;
 
   // Seconds, where the lowering and the judging take a few and the product over a minute.
   private static final Duration LIMIT = Duration.ofSeconds(30);
@@ -89,22 +97,85 @@ class SpanFindingsTimeTest {
         findings.stream().map(finding -> finding.cells().listed().size()).distinct().toList());
   }
 
-  private static List<Finding> judgeInTime(List<Form> deck, List<Form> pier) {
-    return assertTimeoutPreemptively(LIMIT, () -> judge(deck, pier));
+  @Test
+  void aLongElementWithManyBridgesThatDoNotOverlapIsNotJudgedPairByPair() {
+    var deck = new ArrayList<Form>();
+    deck.add(new Form.Solid(box(0, 1, 0, COLUMNS - 1, 1, ROWS - 1), STONE));
+    deck.add(new Form.Span(box(0, 1, 0, COLUMNS - 1, 1, ROWS - 1), "all of it"));
+
+    // Each bridge carries its own stretch of a column, but one that is the first one's copy.
+    var bridges = new ArrayList<Lowered>();
+    for (int i = 0; i < BRIDGES; i++) {
+      bridges.add(bridge("bridge_" + i, i, 3));
+    }
+    bridges.add(bridge("copy", 0, 2));
+
+    List<Finding> findings = judgeBesideInTime(deck, bridges);
+
+    assertEquals(
+        List.of("bridge_0", "copy"),
+        findings.stream().map(finding -> ((Finding.Named) finding).name()).toList());
   }
 
-  // Lowers the two elements and judges their spans as the cell planner does.
-  private static List<Finding> judge(List<Form> deck, List<Form> pier) {
+  private static List<Finding> judgeBesideInTime(List<Form> deck, List<Lowered> bridges) {
+    return assertTimeoutPreemptively(
+        LIMIT,
+        () -> {
+          var lowered = new ArrayList<>(lower(List.of(kind("deck", deck))));
+          lowered.addAll(bridges);
+          return judge(lowered);
+        });
+  }
+
+  // What a bridge lowers to: one stone cell at the height given, which it owns, and a carrier of
+  // the stretch of the deck that the index gives.
+  private static Lowered bridge(String name, int index, int height) {
+    long x = index % COLUMNS;
+    long z = (long) (index / COLUMNS) * STRETCH;
+    var owner = new PlanCell.Owner(name, new PlanCell.Role("spans:body", "body", false));
+    var cells = new TreeMap<Position, Lowered.SetCell>(Coordinates.BOTTOM_UP);
+    cells.put(
+        new Position(x, height, index / COLUMNS),
+        new Lowered.SetCell(
+            "minecraft:stone",
+            Map.of(),
+            Optional.of(owner),
+            Lowered.Standing.STRUCTURE,
+            Optional.empty()));
+    Form carrier = new Form.Carrier(new Name("deck"), box(x, 1, z, x, 1, z + STRETCH - 1));
+
+    return new Lowered.Composed(
+        element(name),
+        cells,
+        false,
+        Collections.emptySortedSet(),
+        false,
+        Lowered.GuardedFill.NONE,
+        false,
+        Lowered.Carrying.of(List.of(carrier), _ -> true, Collections.emptySortedSet()));
+  }
+
+  private static List<Finding> judgeInTime(List<Form> deck, List<Form> pier) {
+    return assertTimeoutPreemptively(
+        LIMIT, () -> judge(lower(List.of(kind("deck", deck), kind("pier", pier)))));
+  }
+
+  // Lowers an element of each kind, named as its kind is.
+  private static List<Lowered> lower(List<Registration> kinds) {
     Box bounds = box(0, 0, 0, COLUMNS - 1, 3, ROWS - 1);
-    List<Site.Extension> elements = List.of(element("deck"), element("pier"));
+    List<Site.Extension> elements = kinds.stream().map(kind -> element(kind.name())).toList();
     var site =
         new Site(
             "minecraft:overworld", bounds, List.of(), elements, List.of(), List.of(), Map.of());
     var inputs =
         new Lowering.Inputs(
             site, PlanData.airChunk(), PlanData.registry(), Map.of(), Map.of(), Map.of());
-    List<Lowered> lowered = Lowering.lower(List.of(kind("deck", deck), kind("pier", pier)), inputs);
 
+    return Lowering.lower(kinds, inputs);
+  }
+
+  // Judges the spans of what the elements lowered to as the cell planner does.
+  private static List<Finding> judge(List<Lowered> lowered) {
     var composition =
         Composition.of(
             PlanData.registry(),
@@ -116,7 +187,7 @@ class SpanFindingsTimeTest {
     var setting = new SettingElements(composition);
     Lowered.composed(lowered).forEach(setting::add);
     var places = new TreeMap<String, Place.Position>();
-    elements.forEach(element -> places.put(element.name(), element.place()));
+    lowered.forEach(one -> places.put(one.element().name(), one.element().place()));
 
     return new SpanFindings(setting).findings(lowered, Set.of(), Set.of(), places);
   }

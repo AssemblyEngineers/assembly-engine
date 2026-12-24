@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan.cells;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -8,6 +9,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -24,11 +26,12 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 
 /// Finds the spans that hold none of their element's cells and the spans nothing carries, once
-/// every element is placed. An element's span cells are the cells inside its span boxes that it
-/// owns in the plan, alone or with another element, or that a guarded solid of it leaves as they
-/// stand, and each must lie in the box of a carrier that names it, returned by another element that
-/// is in the plan and has a block of its own there. No block of the world is read to judge a span,
-/// since a carrier the design no longer has can leave its blocks standing.
+/// every element is placed, and has [SharedStretches] judge each element whose spans it judges. An
+/// element's span cells are the cells inside its span boxes that it owns in the plan, alone or with
+/// another element, or that a guarded solid of it leaves as they stand, and each must lie in the
+/// box of a carrier that names it, returned by another element that is in the plan and has a block
+/// of its own there. No block of the world is read to judge a span, since a carrier the design no
+/// longer has can leave its blocks standing.
 ///
 /// A failed element is one the plan cannot take at its word: its own spans are not judged, its
 /// carriers do not count, and no element that a member of it names is judged for what carries it,
@@ -42,7 +45,8 @@ final class SpanFindings {
   }
 
   /// A finding of `AE4174` for each label of each element with a box that holds none of its cells,
-  /// and of `AE4173`, with the cells, for each label under which some cell is not carried.
+  /// of `AE4173`, with the cells, for each label under which some cell is not carried, and of
+  /// `AE4175` for each element that carries the same stretch as another.
   ///
   /// @param lowered what the extension elements lowered to
   /// @param failed the elements with a finding of `AE3003`, `AE3005`, `AE3510` or `AE5001`
@@ -57,7 +61,19 @@ final class SpanFindings {
     Set<String> unjudged = new TreeSet<>(CodePointOrder.INSTANCE);
     unjudged.addAll(failed);
     unjudged.addAll(held);
-    Map<String, List<Box>> carriers = carriers(composed, unjudged, held);
+    // Whether the element has a block is asked only of one with a carrier.
+    Map<String, SortedMap<String, List<Box>>> carriers =
+        carriers(
+            composed,
+            element ->
+                !unjudged.contains(element.element().name()) && setting.builds(element, held));
+    // An element held out for a conflict still claims, so that two copies of it say why.
+    var shared =
+        new SharedStretches(
+            carriers(
+                composed,
+                element ->
+                    !failed.contains(element.element().name()) && SharedStretches.claims(element)));
     var named = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (Lowered element : lowered) {
       if (failed.contains(element.element().name())) {
@@ -78,34 +94,36 @@ final class SpanFindings {
             new Finding.Named(
                 Code.PHYSICAL_EMPTY_SPAN, Cause.NO_CELLS, place, name, FindingCells.NONE, label));
       }
+      List<Position> has = cellsOf(element, held);
       if (!named.contains(name)) {
-        List<Position> open = uncarriedCells(element, carriers.getOrDefault(name, List.of()), held);
-        uncarried(element.carrying().spans(), open, findings, place, name);
+        SortedMap<String, List<Box>> on = carriers.getOrDefault(name, Collections.emptySortedMap());
+        uncarried(element.carrying().spans(), uncarriedCells(has, on), findings, place, name);
       }
+      shared.judge(name, has, element.carrying().spans(), places, findings);
     }
 
     return findings;
   }
 
-  /// The boxes of the carriers that count, by the element they carry.
-  ///
-  /// @param absent the elements whose carriers do not count
-  /// @param held the elements that are kept out of the plan
-  private Map<String, List<Box>> carriers(
-      List<Lowered.Composed> composed, Set<String> absent, Set<String> held) {
-    var carriers = new TreeMap<String, List<Box>>(CodePointOrder.INSTANCE);
+  /// The boxes of the carriers of the elements that count, by the element they carry and then by
+  /// the element that returned them. A carrier that names its own element is left out.
+  private static Map<String, SortedMap<String, List<Box>>> carriers(
+      List<Lowered.Composed> composed, Predicate<Lowered.Composed> counts) {
+    var carriers = new TreeMap<String, SortedMap<String, List<Box>>>(CodePointOrder.INSTANCE);
     for (Lowered.Composed element : composed) {
       String name = element.element().name();
       List<Form.Carrier> returned = element.carrying().carriers();
-      // Whether the element has a block is asked only of one with a carrier.
-      if (returned.isEmpty() || absent.contains(name) || !setting.builds(element, held)) {
+      if (returned.isEmpty() || !counts.test(element)) {
         continue;
       }
 
       for (Form.Carrier carrier : returned) {
         String carried = carrier.element().text();
         if (!carried.equals(name)) {
-          carriers.computeIfAbsent(carried, _ -> new ArrayList<>()).add(carrier.box());
+          carriers
+              .computeIfAbsent(carried, _ -> new TreeMap<>(CodePointOrder.INSTANCE))
+              .computeIfAbsent(name, _ -> new ArrayList<>())
+              .add(carrier.box());
         }
       }
     }
@@ -126,10 +144,9 @@ final class SpanFindings {
     }
   }
 
-  /// The cells the element has that no carrier's box holds, from the bottom up: those it owns, and
-  /// those inside its spans that its guarded solids leave.
-  private List<Position> uncarriedCells(
-      Lowered.Composed element, List<Box> carriers, Set<String> held) {
+  /// The cells the element has, from the bottom up: those it owns, and those inside its spans that
+  /// its guarded solids leave.
+  private List<Position> cellsOf(Lowered.Composed element, Set<String> held) {
     var has = new TreeSet<Position>(Coordinates.BOTTOM_UP);
     element.cells().keySet().stream()
         .filter(at -> setting.owns(element, at, held))
@@ -141,8 +158,16 @@ final class SpanFindings {
           .forEach(has::add);
     }
 
-    var tree = new CellTree(List.copyOf(has));
-    carriers.forEach(tree::take);
+    return List.copyOf(has);
+  }
+
+  /// The cells that no carrier's box holds, in their order.
+  private static List<Position> uncarriedCells(
+      List<Position> has, SortedMap<String, List<Box>> carriers) {
+    var tree = new CellTree(has);
+    for (List<Box> boxes : carriers.values()) {
+      boxes.forEach(tree::take);
+    }
     return tree.left();
   }
 

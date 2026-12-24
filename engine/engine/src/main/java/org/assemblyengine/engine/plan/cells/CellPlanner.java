@@ -363,7 +363,8 @@ public final class CellPlanner {
       all.addAll(refused);
       findings.removeIf(finding ->
           finding.code() == Code.PHYSICAL_UNCARRIED_SPAN
-              || finding.code() == Code.PHYSICAL_EMPTY_SPAN);
+              || finding.code() == Code.PHYSICAL_EMPTY_SPAN
+              || finding.code() == Code.PHYSICAL_SHARED_STRETCH);
       findings.addAll(spanFindings.findings(input.lowered(), all, held, places));
     }
   }

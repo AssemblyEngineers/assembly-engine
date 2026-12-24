@@ -73,6 +73,7 @@ class LibraryFindingsTest {
           Code.PHYSICAL_MISSING_SEAM,
           Code.PHYSICAL_UNCARRIED_SPAN,
           Code.PHYSICAL_EMPTY_SPAN,
+          Code.PHYSICAL_SHARED_STRETCH,
           Code.RULE_EXTENSION,
           Code.PLAN_CELLS,
           Code.PLAN_SUPPORT,
@@ -448,6 +449,11 @@ class LibraryFindingsTest {
             + " accepts.",
         "AE4171 unmet_support");
     add(steps, "Add an element of your own that carries the span.", "AE4173 uncarried");
+    add(
+        steps,
+        "If the other element is your own, delete it, or shorten it so that each element carries its"
+            + " own part.",
+        "AE4175 shared_stretch");
   }
 
   private static void planningSteps(Map<String, List<String>> steps) {

@@ -144,7 +144,11 @@ final class LibraryExplanations {
                   + " condition accepts."),
           new Remedy(
               Code.PHYSICAL_UNCARRIED_SPAN, "Add an element of your own that carries the span."),
-          new Remedy(Code.PHYSICAL_EMPTY_SPAN, COMPONENT));
+          new Remedy(Code.PHYSICAL_EMPTY_SPAN, COMPONENT),
+          new Remedy(
+              Code.PHYSICAL_SHARED_STRETCH,
+              "If the other element is your own, delete it, or shorten it so that each element"
+                  + " carries its own part."));
 
   /// The findings placed at each of the things that clash, with what the site can do about the one
   /// in its own files, which resolves the finding in the library's too. `%s` names those files.

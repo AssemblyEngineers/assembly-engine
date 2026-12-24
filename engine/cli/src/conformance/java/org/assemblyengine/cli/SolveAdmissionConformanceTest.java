@@ -83,8 +83,18 @@ class SolveAdmissionConformanceTest {
     DigestPrefix snapshot = new DigestPrefix(SNAPSHOT);
     DigestPrefix registry = new DigestPrefix(REGISTRY);
     var inputs = new EditorInputs(Optional.of(snapshot), Optional.of(registry));
+    var compiled = StandaloneCapture.compile(site, inputs).result().findings();
+    // The case is about a warning, which the findings kept below leave out.
+    if (row[0].startsWith("shared")) {
+      assertEquals(
+          List.of("AE4175:shared_stretch:east", "AE4175:shared_stretch:west"),
+          compiled.stream()
+              .filter(diagnostic -> diagnostic.standing() == Finding.Standing.WARNING)
+              .map(diagnostic -> key(diagnostic.finding()))
+              .toList());
+    }
     List<Finding> before =
-        StandaloneCapture.compile(site, inputs).result().findings().stream()
+        compiled.stream()
             .filter(diagnostic -> diagnostic.standing() != Finding.Standing.WARNING)
             .map(EditorResult.Diagnostic::finding)
             .toList();
@@ -295,7 +305,8 @@ class SolveAdmissionConformanceTest {
                 REFUSED,
                 ABSENT_READ,
                 HANGS,
-                HANGS_NOWHERE ->
+                HANGS_NOWHERE,
+                BRIDGE ->
                 throw new AssertionError("state has no saved envelope: " + state);
           };
       Files.write(data.resolve(file), bytes);
@@ -400,7 +411,8 @@ class SolveAdmissionConformanceTest {
     ABSENT_READ(6, false),
     DECLARED_PREFIX(7, true),
     HANGS(8, false),
-    HANGS_NOWHERE(9, false);
+    HANGS_NOWHERE(9, false),
+    BRIDGE(10, false);
 
     private final int mode;
     private final boolean envelope;

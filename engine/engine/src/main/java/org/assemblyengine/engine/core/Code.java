@@ -70,6 +70,7 @@ public enum Code {
   PHYSICAL_MISSING_SEAM("AE4172", "{name} has a seam condition and no seam to test."),
   PHYSICAL_UNCARRIED_SPAN("AE4173", "No element carries this span of {name}."),
   PHYSICAL_EMPTY_SPAN("AE4174", "A span of {name} holds none of its cells."),
+  PHYSICAL_SHARED_STRETCH("AE4175", "{name} carries the same stretch as another element."),
   RULE_EXTENSION("AE4360", "{name}"),
 
   // Planning cells, reading a plan, and the ownership index (AE5xxx).
@@ -187,6 +188,7 @@ public enum Code {
         || this == PLAN_DOWNGRADE
         || this == PLAN_UNCHANGED
         || this == PLAN_FILL_SKIPPED
+        || this == PHYSICAL_SHARED_STRETCH
         || this == APPLY_SETTING
         || this == APPLY_LIVE;
   }
