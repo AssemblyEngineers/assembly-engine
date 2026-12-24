@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.workspace.KeptErrors;
 import org.assemblyengine.workspace.MessageBound;
 import org.jspecify.annotations.Nullable;
 
@@ -104,6 +105,10 @@ public final class ServeServer {
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw new InterruptedIOException("the session was interrupted");
+    } catch (Error error) {
+      // Before the children are waited for, which could hold the process up.
+      KeptErrors.raise(error);
+      throw error;
     } finally {
       finish(router);
     }

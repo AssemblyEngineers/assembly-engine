@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.workspace.KeptErrors;
 import org.assemblyengine.workspace.MessageBound;
 
 /// Runs one framed JSON-RPC session while editor operations complete asynchronously.
@@ -228,6 +229,10 @@ final class LspSession {
         throw failed.failure();
       }
       throw failure;
+    } catch (Error error) {
+      // Before anything closes: a shutdown waits for the compiles, and one may never end.
+      KeptErrors.raise(error);
+      throw error;
     } finally {
       finishSession();
     }
@@ -352,7 +357,9 @@ final class LspSession {
   /// otherwise be lost and its request never answered. The session does not answer instead, since a
   /// message may be half written.
   private void endOnFault(Throwable fault) {
-    if (fault != null) failAsync(new IOException("editor reply failed", fault));
+    if (fault == null) return;
+    KeptErrors.raiseMachineError(fault);
+    failAsync(new IOException("editor reply failed", fault));
   }
 
   /// Attaches task cancellation before the reader can take another frame. The worker may finish
@@ -372,6 +379,8 @@ final class LspSession {
   /// A stale completion may neither answer a reused id nor close its session.
   private void settle(
       JsonValue id, PendingRequests.Registration registration, Reply reply, Throwable failure) {
+    // Even for a request cancelled since, the process cannot go on.
+    if (failure != null) KeptErrors.raiseMachineError(failure);
     if (!requests.claim(id, registration)) return;
     if (failure == null) {
       registration.response().complete(replyMessage(id, reply));

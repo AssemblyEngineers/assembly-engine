@@ -19,12 +19,15 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -109,6 +112,56 @@ class ServeServerTest {
       }
       return children.last(role);
     });
+  }
+
+  @Test
+  void anErrorOfTheFrontsOwnThreadIsRaisedBeforeTheChildrenAreWaitedFor() {
+    var error = new OutOfMemoryError("unable to create native thread");
+    Launcher failing =
+        _ -> {
+          throw error;
+        };
+    var streams =
+        new ServeServer.Streams(
+            InputStream.nullInputStream(),
+            new ByteArrayOutputStream(),
+            new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+    var raised = new ArrayList<Throwable>();
+    Thread thread = Thread.currentThread();
+    var before = thread.getUncaughtExceptionHandler();
+    thread.setUncaughtExceptionHandler((_, thrown) -> raised.add(thrown));
+    try {
+      var thrown =
+          assertThrows(
+              OutOfMemoryError.class, () -> ServeServer.run(streams, PROTOCOL, failing, site));
+
+      assertEquals(error, thrown);
+      assertEquals(List.of(error), raised);
+    } finally {
+      thread.setUncaughtExceptionHandler(before);
+    }
+  }
+
+  @Test
+  void anErrorOfATimedTaskIsRaised() throws Exception {
+    var error = new StackOverflowError("in a timer");
+    var raised = new LinkedBlockingQueue<Throwable>();
+    var before = Thread.getDefaultUncaughtExceptionHandler();
+    Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> raised.add(thrown));
+    var scheduler = Executors.newSingleThreadScheduledExecutor();
+    try {
+      Timers.on(scheduler)
+          .after(
+              Duration.ZERO,
+              () -> {
+                throw error;
+              });
+
+      assertEquals(error, raised.poll(10, TimeUnit.SECONDS));
+    } finally {
+      scheduler.shutdownNow();
+      Thread.setDefaultUncaughtExceptionHandler(before);
+    }
   }
 
   @Test

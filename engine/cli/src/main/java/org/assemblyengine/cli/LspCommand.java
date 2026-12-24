@@ -18,6 +18,7 @@ final class LspCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
+    UncaughtFaults.serveASession();
     try {
       int status = LspServer.run(events.input(), events.output(), selectors.startup());
       return status == 0 ? ExitCode.FINISHED : ExitCode.REFUSED;

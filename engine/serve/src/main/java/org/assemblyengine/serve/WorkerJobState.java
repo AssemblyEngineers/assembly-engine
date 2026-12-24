@@ -16,6 +16,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.workspace.KeptErrors;
 import org.jspecify.annotations.Nullable;
 
 /// Owns jobs across worker generations. A job can be running, completed or awaiting discard
@@ -80,8 +81,23 @@ final class WorkerJobState {
         || !job.matches("[0-9a-f]{64}")) return false;
     registration =
         CompletableFuture.runAsync(() -> append(owner, job), task -> Thread.ofVirtual().start(task))
-            .whenCompleteAsync((_, failure) -> settled.accept(pending, failure));
+            .whenCompleteAsync((_, failure) -> settle(pending, failure, settled));
     return true;
+  }
+
+  /// Settles a registration. Nothing may wait on this stage's future, so an error is raised here
+  /// rather than left in it.
+  private static void settle(
+      Registration pending,
+      @Nullable Throwable failure,
+      BiConsumer<Registration, @Nullable Throwable> settled) {
+    if (failure != null) KeptErrors.raiseMachineError(failure);
+    try {
+      settled.accept(pending, failure);
+    } catch (Error error) {
+      KeptErrors.raise(error);
+      throw error;
+    }
   }
 
   /// Carries a storage failure back through the same fence as the append.

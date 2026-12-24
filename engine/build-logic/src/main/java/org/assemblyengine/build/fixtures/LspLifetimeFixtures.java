@@ -74,6 +74,7 @@ final class LspLifetimeFixtures {
     private final Set<String> loads = new HashSet<>();
     private String current;
     private String outcome;
+    private boolean ended;
 
     Trace(Path file, List<Finding> findings) {
       this.file = file;
@@ -96,6 +97,10 @@ final class LspLifetimeFixtures {
         cited.add(requirement.asString());
       }
       for (JsonNode event : trace.path("events")) {
+        if (ended) {
+          fail("an event after the server ended");
+          return;
+        }
         apply(event);
         required(event.path("required"));
       }
@@ -120,8 +125,25 @@ final class LspLifetimeFixtures {
           running.remove(id);
         }
         case "unrelated-watch" -> {}
+        case "machine-failure" -> machineFailure(event, id);
         default -> fail("unknown operation: " + operation);
       }
+    }
+
+    /// The virtual machine fails on a compile thread. The server ends, so neither the compile nor
+    /// the capture holds a generation any more.
+    private void machineFailure(JsonNode event, String id) {
+      if (!running.containsKey(id) || finished.contains(id)) {
+        fail("a machine failure requires a running compile: " + id);
+      }
+      if (!Set.of("OutOfMemoryError", "StackOverflowError").contains(event.path("error").asString())
+          || event.path("status").asInt() != 3) {
+        fail("a machine failure names its error and ends the server with status 3");
+      }
+      running.clear();
+      finished.clear();
+      current = null;
+      ended = true;
     }
 
     private void capture(JsonNode event) {

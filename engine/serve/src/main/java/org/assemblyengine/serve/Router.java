@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.serve.RetainedPublication.CheckpointKind;
+import org.assemblyengine.workspace.KeptErrors;
 import org.jspecify.annotations.Nullable;
 
 /// Routes client messages and supervises the compile and worker processes. Captures accepted
@@ -1380,7 +1381,9 @@ final class Router implements Child.Listener {
         exited
             .thenRunAsync(afterExit)
             .whenComplete((_, failure) -> {
-              if (failure != null) failed(resourceFailure("worker exit failed", failure));
+              if (failure == null) return;
+              KeptErrors.raiseMachineError(failure);
+              failed(resourceFailure("worker exit failed", failure));
             });
   }
 

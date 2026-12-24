@@ -121,7 +121,9 @@ class ServeReferenceReplayTest {
                 Set.of(
                     "notification-dropped-after-stop",
                     "carried resynchronize",
-                    "partial-wait-restored")))
+                    "partial-wait-restored")),
+            new Coverage(
+                "machine-failure", Set.of("compile-exited", "worker-exited", "front-failed")))
         .map(sample -> dynamicTest(sample.name(), () -> replayTrace(sample)));
   }
 

@@ -173,8 +173,21 @@ final class ServeTraces {
       case "compile" -> compile(parts);
       case "worker" -> worker(parts);
       case "old" -> late(parts);
+      case "front" -> front(parts);
       default -> problem("is not an event, a state or a setting");
     };
+  }
+
+  // A front process the virtual machine fails sends nothing more, so what the client queue holds is
+  // lost with it.
+  private boolean front(String[] parts) {
+    if (parts.length != 2 || !parts[1].equals("fails")) {
+      return problem("a front line is `front fails`");
+    }
+    facts.add("front-failed");
+    clientQueue.clear();
+    exit = Optional.of(3);
+    return true;
   }
 
   private boolean setting(String[] parts, String name) {

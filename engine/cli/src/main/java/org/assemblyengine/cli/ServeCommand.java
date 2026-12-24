@@ -19,6 +19,7 @@ final class ServeCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
+    UncaughtFaults.serveASession();
     return SiteCommand.reportingFailure(events, () -> serve(site, events));
   }
 

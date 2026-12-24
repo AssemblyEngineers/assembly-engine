@@ -1,0 +1,1 @@
+{"requirements":["R-LSP-191"],"events":[{"op":"capture","lock":"original","jar":"original","fingerprint":"original-lock-and-jar","generation":"g1","outcome":"fresh","required":["g1"]},{"op":"start","id":"c1","load":"l1","generation":"g1","required":["g1"]},{"op":"machine-failure","id":"c1","error":"OutOfMemoryError","status":3,"required":[]}]}
