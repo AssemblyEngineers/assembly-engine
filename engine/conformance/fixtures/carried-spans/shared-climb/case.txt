@@ -1,0 +1,1 @@
+The deck climbs one block halfway along, so the stretch both bridges carry stands on two heights. The finding lists the shared cells by y, then z, then x. Verifies R-CARRY-12 and R-CARRY-14.

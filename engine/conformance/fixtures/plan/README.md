@@ -29,7 +29,7 @@ A case is a directory holding:
 | `protections.json` | The bytes the run leaves at `.ae/protections.json`; absent when the run leaves the base site's file as it was |
 | `reports/` | The files of the written plan's `reports/` directory, byte for byte; absent when the plan has none, and then the plan has no such directory |
 | `downgrades.json` | The written plan's `downgrades.json`, byte for byte; absent when the plan has none (`R-PLAN-383`) |
-| `blocking.txt` | `true` or `false`, the written plan's `blocking`; absent when the plan blocks exactly when the run prints a finding, which a case with a downgraded finding, an `AE5470` or an `AE5007` is not |
+| `blocking.txt` | `true` or `false`, the written plan's `blocking`; absent when the plan blocks exactly when the run prints a finding, which a case with a downgraded finding, an `AE4175`, an `AE5470` or an `AE5007` is not |
 
 A conformance test in `cli` runs every case in a copy of its site, and expects every file outside
 `.ae/plans/` but `.ae/protections.json` to be unchanged, the receipts and the index among them, `.ae/protections.json` to be the case's

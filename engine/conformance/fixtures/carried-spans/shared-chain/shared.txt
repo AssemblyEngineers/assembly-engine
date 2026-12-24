@@ -1,0 +1,2 @@
+a_bridge|a_bridge.ae 1:8|b_bridge|deck|3,5,0;4,5,0;5,5,0;6,5,0
+b_bridge|b_bridge.ae 1:8|a_bridge|deck|3,5,0;4,5,0;5,5,0;6,5,0

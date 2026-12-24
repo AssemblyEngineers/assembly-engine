@@ -1,0 +1,5 @@
+blocking: false
+a_bridge|2|-
+b_bridge|2|-
+north_deck|10|-
+south_deck|10|-

@@ -1,0 +1,1 @@
+The first bridge claims the cells of the deck from x 0 to 11 and the second those from x 0 to 5, so they share all 6 of the smaller claim. The span is from x 8 to 11, so none of the shared cells lies in it, and there is no finding. Verifies R-CARRY-12.

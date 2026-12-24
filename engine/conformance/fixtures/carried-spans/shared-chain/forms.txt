@@ -1,0 +1,11 @@
+a_bridge|solid|3,4,0|4,4,0
+a_bridge|span|3,4,0|4,4,0|west half
+a_bridge|carrier|deck|3,5,0|6,5,0
+b_bridge|solid|5,4,0|6,4,0
+b_bridge|span|5,4,0|6,4,0|east half
+b_bridge|carrier|deck|3,5,0|6,5,0
+deck|solid|0,5,0|9,5,0
+deck|span|3,5,0|6,5,0|cells 3 to 6
+frame|solid|3,3,0|3,3,0
+frame|carrier|a_bridge|3,4,0|4,4,0
+frame|carrier|b_bridge|5,4,0|6,4,0
