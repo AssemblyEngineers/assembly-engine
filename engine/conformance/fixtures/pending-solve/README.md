@@ -19,8 +19,11 @@ replaces each premise field independently while leaving the case description and
 unchanged.
 
 `expected.json` holds the compile findings and counts, diagnostic fields governed here, element
-geometry, the pending refusal if any and standalone admission. A case that admits the solve also
-starts it through `ae serve`, which has to offer the same files. Geometry projects the element and
+geometry, the pending refusal if any and standalone admission. Every case also starts the solve
+through `ae serve`, which asks nothing about findings (`R-SOLVEADMIT-5`): where `ae solve` admits
+it the server has to offer the same files, and where `ae solve` refuses it the server still offers.
+The `mixed` site is also solved after its design file stops reading: the job ends `done` and its
+edit is refused with `syntax`. Geometry projects the element and
 cell replies onto `name`, `lowered`, `box` (when present) and `runs`. The diagnostic projection
 includes `message` only for pending roots: other diagnostics keep their existing explanations.
 `findings.txt` holds the same ordered code, cause and source place triples. The shared `status.json`

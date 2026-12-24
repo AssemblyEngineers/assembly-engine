@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import static org.assemblyengine.cli.PendingSolveSession.JSON;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
@@ -25,6 +26,7 @@ import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -32,8 +34,8 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /// Runs every pending solve case through a real editor compile, the packaged language server, `ae
-/// plan` with and without stages, and a standalone `ae solve`, on a site that realizes the case's
-/// premises.
+/// plan` with and without stages, a standalone `ae solve` and a job of `ae serve`, on a site that
+/// realizes the case's premises.
 class PendingSolveConformanceTest {
   private static final Path CASES = PendingSolveSite.FIXTURES.resolve("pending-solve");
   private static final String SHARED = "base";
@@ -71,7 +73,29 @@ class PendingSolveConformanceTest {
     plan(site, expected.path("plan"));
     Optional<List<String>> offered = solved(site);
     assertEquals(expected.path("solveAdmitted").asBoolean(), offered.isPresent());
-    if (offered.isPresent()) assertEquals(offered.orElseThrow(), served(site, name));
+    // The server asks nothing about findings, so it offers on a site the command refuses too.
+    List<String> served = served(site, name);
+    offered.ifPresent(changes -> assertEquals(changes, served));
+  }
+
+  /// The server solves from the checkpoint of the last compile that bound, so a design that has
+  /// stopped binding is still solved. Its edit waits for the file to read again.
+  @Test
+  void servesASolveOfTheLastBoundDesign() throws Exception {
+    var site =
+        PendingSolveSite.install(temp.resolve("unbound"), PendingSolveSite.CASES.get("mixed"));
+    try (var session = PendingSolveSession.start(site, temp.resolve("unbound-stderr"))) {
+      JsonNode diagnostics = session.published().diagnostics();
+      Files.writeString(site.root().resolve(PendingSolveSite.DESIGN), "route {");
+      session.changed(site, PendingSolveSite.DESIGN);
+      assertNotEquals(diagnostics, session.published().diagnostics());
+
+      JsonNode result = solvedBy(session);
+      assertEquals("done", result.path("outcome").asString(), result::toString);
+      assertEquals("syntax", result.path("refused").path("reason").asString(), result::toString);
+      assertTrue(result.path("edit").isNull(), result::toString);
+      session.shutdown();
+    }
   }
 
   /// Compiles in the packaged server, after an earlier solve when the case has one, and compares
@@ -302,24 +326,27 @@ class PendingSolveConformanceTest {
   private List<String> served(PendingSolveSite site, String name) throws Exception {
     try (var session = PendingSolveSession.start(site, temp.resolve(name + "-job-stderr"))) {
       session.published();
-      var start =
-          JSON.createObjectNode()
-              .put("component", PendingSolveSite.COMPONENT)
-              .put("solver", "route");
-      start
-          .putObject("target")
-          .put("path", PendingSolveSite.DESIGN)
-          .putObject("start")
-          .put("line", 0)
-          .put("character", 0);
-      String directory = session.request("ae/job/start", start).path("directory").asString();
-      var job =
-          JSON.createObjectNode()
-              .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));
-      List<String> changes = changes(site, session.request("ae/job/result", job));
+      List<String> changes = changes(site, solvedBy(session));
       session.shutdown();
       return changes;
     }
+  }
+
+  /// The result of a job of the session that solves the route.
+  private static JsonNode solvedBy(PendingSolveSession session) throws Exception {
+    var start =
+        JSON.createObjectNode().put("component", PendingSolveSite.COMPONENT).put("solver", "route");
+    start
+        .putObject("target")
+        .put("path", PendingSolveSite.DESIGN)
+        .putObject("start")
+        .put("line", 0)
+        .put("character", 0);
+    String directory = session.request("ae/job/start", start).path("directory").asString();
+    var job =
+        JSON.createObjectNode()
+            .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));
+    return session.request("ae/job/result", job);
   }
 
   /// A result's changes with the site's root and the job's id left out, which the two solves differ
