@@ -92,8 +92,9 @@ A block with arms that an element sets has a finding of its own only when it has
 written. Otherwise, over a wall whose sides form a line, it is judged for that wall. When it has no
 `post`, the cells at its sides are judged as those at the wall's sides are: one that no element sets
 and that is not settled gives the wall's element `unsettled_neighbor`. When it has a `post`, and so
-is in place, it is judged in full as the wall is, by the cells at its sides and by what is above it.
-Beside a block that is in place, such a cell counts only when a write reaches it.
+is in place, it is judged in full as the wall is, by the cells at its sides and by what is above it,
+and its own post is judged by `R-NEAR-25`. Beside a block that is in place, such a cell counts only
+when a write reaches it.
 
 `R-NEAR-22`. A block of an unset cell whose `sturdy` faces follow its state can show a wall beside
 it other faces after a write, so it is not settled, and the wall's element gets `AE5270`
@@ -112,6 +113,32 @@ unknown too. Every other block whose faces follow its state, such as a trapdoor,
 is not settled.
 
 A settled block gives no `unsettled_neighbor` beside a wall and is no cell of a chain.
+
+### Walls with sides that are not read, and walls in place above
+
+`R-NEAR-24`. For `R-NEAR-21`, the sides of a wall that the plan writes form a line also when they
+can form one with a side that is not read, one whose neighbor no element sets and the snapshot
+gives no content. Such a side may connect or not. A wall above lowers a line only when its arms run
+over both ends of it, so a wall with a side that is not read is unsettled from above only when, at
+each end of one line it can form, the wall above has an arm or the plan changes the block beside the
+wall above (`R-NEAR-3`). At a side that is not read no write does, so the wall above needs an arm
+there already. A wall in place has at every side the arm it keeps. So a wall at the edge of the
+chunks that were read, under a raised wall with arms over such a line that a write can reach, is
+`AE5270` `unsettled_neighbor`, since only that raised post told its own. Under a raised wall with
+arms over no such line, its post stays raised whatever the writes do to the wall above.
+
+`R-NEAR-25`. A wall that an element sets above a wall and that is in place has no finding of its
+own, since the plan does not write it. The game works its post out again only when one of its arms
+or the block above it changes, as `R-NEAR-3` uses the word, and then from the arms it has and the
+block that is above it once the plan is written. So while neither changes, it keeps the post the
+snapshot holds, which is taken to match them as arms are. When one changes, the wall under it is
+`AE5270` `unknown_neighbor` when that post turns on a block above that the snapshot gives no content,
+and `unsettled_neighbor` when neither a pack nor the registry dump gives the shape of the block
+above (`R-PLAN-308`), or when the post is then another than the snapshot holds. The wall under it
+gets neither when its sides can form no line (`R-NEAR-24`), nor when the wall above has an arm and
+has no two arms over both ends of a line that the wall under it can form, since that raises the post
+under it whichever post the wall above has. Walls in place one above another are each judged in this
+way for the wall under them.
 
 ### Corners
 
@@ -347,6 +374,8 @@ The implementation adds the cases below and names here the requirement each one 
 | `plan` | `kept-cap-arms` | Fences in place above walls, whose arms are not what their neighbors give | `R-NEAR-3` |
 | `plan` | `blocking-post-kept-stair` | A stair that the design sets as it stands and that turns with another, beside a fence that no element sets | `R-NEAR-21`, `R-NEAR-23` |
 | `plan` | `blocking-post-kept-fence` | A fence in place that takes arms from writes, above a wall that no element sets | `R-NEAR-21` |
+| `plan` | `blocking-post-edge-raised` | A wall with a side in a chunk that was not read, under a raised wall that no element sets and a write lowers | `R-NEAR-24` |
+| `plan` | `blocking-post-kept-wall` | A wall under a wall in place whose post the game works out again, under a fence gate that the plan writes | `R-NEAR-25` |
 
 The expected states of the corner and wall cases are worked out from `R-NEAR-2`, `R-NEAR-6` and
 `R-NEAR-20` and from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.

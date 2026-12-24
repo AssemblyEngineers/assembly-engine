@@ -12,6 +12,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
@@ -99,6 +100,19 @@ final class CellPrediction {
     boolean coversLineOf(PostSides below) {
       return (north && south && below.north && below.south)
           || (west && east && below.west && below.east);
+    }
+
+    /// The sides of each opposite pair that has both of its sides here.
+    PostSides pairs() {
+      return new PostSides(north && south, north && south, west && east, west && east);
+    }
+
+    /// Whether each of the other's sides is here too.
+    boolean holds(PostSides other) {
+      return (north || !other.north)
+          && (south || !other.south)
+          && (west || !other.west)
+          && (east || !other.east);
     }
   }
 
@@ -220,8 +234,8 @@ final class CellPrediction {
 
   /// What the post rule says about a write cell, for the findings of `AE5270`.
   ///
-  /// @param untold the cause the rule cannot tell the cell's post for, empty when it can or the
-  ///   rule does not apply to the cell
+  /// @param untold the cause the cell's post cannot be told for, by the rule or because of a wall
+  ///   in place above it, empty when it can or the rule does not apply to the cell
   /// @param unsettled whether the rule applies and the game can change the post as the plan writes
   record PostCheck(Optional<Cause> untold, boolean unsettled) {}
 
@@ -230,11 +244,112 @@ final class CellPrediction {
   /// @param written the cells the plan writes
   PostCheck postCheck(Position at, Content set, Set<Position> written) {
     PostOf told = postOf(at, set, posts.containsKey(set.block()) ? above(at).orElse(null) : null);
-    Optional<Cause> untold =
-        told instanceof PostOf.Untold(Cause cause) ? Optional.of(cause) : Optional.empty();
-    boolean unsettled = !(told instanceof PostOf.None) && unsettled(at, set, written);
+    if (told instanceof PostOf.None) {
+      return new PostCheck(Optional.empty(), false);
+    }
 
-    return new PostCheck(untold, unsettled);
+    Optional<Cause> untold =
+        told instanceof PostOf.Untold(Cause cause)
+            ? Optional.of(cause)
+            : line(at, set, written).flatMap(line -> untoldAbove(at, line, written));
+
+    return new PostCheck(untold, unsettled(at, set, written));
+  }
+
+  /// The longest line that the sides of a wall can form and what is above it can bear on, or none.
+  /// A wall in place has the arms it keeps. A written wall may or may not connect at a side with no
+  /// seen neighbor.
+  private Optional<PostSides> line(Position at, Content set, Set<Position> written) {
+    if (!written.contains(at)) {
+      return Optional.of(heldArms(standing(at, set))).filter(PostSides::lined);
+    }
+
+    var connected = EnumSet.noneOf(Registry.Direction.class);
+    var unread = EnumSet.noneOf(Registry.Direction.class);
+    for (Registry.Direction side : SIDES) {
+      Optional<Content> neighbor = seen(step(at, side));
+      if (neighbor.isEmpty()) {
+        unread.add(side);
+      } else if (rule(set.block(), side).connection().connects(neighbor.get(), registry)) {
+        connected.add(side);
+      }
+    }
+    var open = EnumSet.copyOf(connected);
+    open.addAll(unread);
+
+    PostSides line = PostSides.of(open).pairs();
+    boolean possible = line.hasArm() && line.holds(PostSides.of(connected));
+    // With a side unread, only the post of the wall above tells this one, so that wall has to be
+    // able to lower the line.
+    return possible && (unread.isEmpty() || armsAbove(at).coversLineOf(line))
+        ? Optional.of(line)
+        : Optional.empty();
+  }
+
+  /// The sides at which the block above a cell can have an arm once the plan is written: those
+  /// where it has one, and those where the plan changes the block beside it.
+  private PostSides armsAbove(Position at) {
+    Position up = step(at, Registry.Direction.UP);
+    var arms = EnumSet.noneOf(Registry.Direction.class);
+    above(at)
+        .ifPresent(over -> {
+          for (Registry.Direction side : SIDES) {
+            if (holdsArm(over, side) || changes(step(up, side))) {
+              arms.add(side);
+            }
+          }
+        });
+    return PostSides.of(arms);
+  }
+
+  /// Why the walls in place above a wall whose sides can form `line` leave its post untold, or
+  /// none. A wall in place is not written, so it has no finding of its own, and the plan reads the
+  /// post it holds, which the game can work out again.
+  private Optional<Cause> untoldAbove(Position at, PostSides line, Set<Position> written) {
+    PostSides below = line;
+    for (Position up = step(at, Registry.Direction.UP);
+        !written.contains(up);
+        up = step(up, Registry.Direction.UP)) {
+      Content set =
+          setting.apply(up).filter(content -> posts.containsKey(content.block())).orElse(null);
+      Content held = snapshotContent(up).orElse(null);
+      if (set == null || held == null || !held.block().equals(set.block())) {
+        break;
+      }
+
+      PostSides arms = heldArms(standing(up, set));
+      // Arms that cover no side of the line raise the post below, whichever post this wall has.
+      if (arms.hasArm() && !arms.coversLineOf(below)) {
+        break;
+      }
+
+      Optional<Cause> cause = changedPost(up, held, arms);
+      // Over sides in no line this wall is raised whatever is above it, so no wall higher counts.
+      if (cause.isPresent() || !arms.lined()) {
+        return cause;
+      }
+      below = arms;
+    }
+
+    return Optional.empty();
+  }
+
+  /// Why a wall in place with the arms given may not keep the post it holds, or none when it does.
+  private Optional<Cause> changedPost(Position at, Content held, PostSides arms) {
+    // The game works the post out from the arms and the block above, so it stays while both do.
+    if (arms.equals(heldArms(held)) && !changes(step(at, Registry.Direction.UP))) {
+      return Optional.empty();
+    }
+
+    return switch (postFrom(held.block(), () -> Optional.of(arms), above(at).orElse(null))) {
+      case PostOf.None() -> Optional.empty();
+      case PostOf.Told(Post post, String value) ->
+          value.equals(held.properties().get(post.property()))
+              ? Optional.empty()
+              : Optional.of(Cause.UNSETTLED_NEIGHBOR);
+      case PostOf.Untold(Cause cause) ->
+          Optional.of(cause == Cause.UNKNOWN_NEIGHBOR ? cause : Cause.UNSETTLED_NEIGHBOR);
+    };
   }
 
   /// Whether a write cell the post rule applies to is unsettled by a side or from above, so that
@@ -245,7 +360,7 @@ final class CellPrediction {
     }
 
     // What stands above matters only over a line.
-    if (connecting(at, set).filter(PostSides::lined).isEmpty()) {
+    if (line(at, set, written).isEmpty()) {
       return false;
     }
 
@@ -320,8 +435,15 @@ final class CellPrediction {
   /// The post the post rule gives a set cell the design sets to `set`, as the game's
   /// `WallBlock.shouldRaisePost` settles it from the cell's sides and the content above it.
   private PostOf postOf(Position at, Content set, @Nullable Content above) {
-    Post post = posts.get(set.block());
-    if (post == null || !supportsPost(set.block(), post)) {
+    return postFrom(set.block(), () -> connecting(at, set), above);
+  }
+
+  /// The post of a wall of the block from the sides it connects on, asked for only when the post
+  /// turns on them, and the content above it.
+  private PostOf postFrom(
+      String block, Supplier<Optional<PostSides>> sidesOf, @Nullable Content above) {
+    Post post = posts.get(block);
+    if (post == null || !supportsPost(block, post)) {
       return new PostOf.None();
     }
 
@@ -330,7 +452,7 @@ final class CellPrediction {
       return new PostOf.Told(post, post.raised());
     }
 
-    Optional<PostSides> connected = connecting(at, set);
+    Optional<PostSides> connected = sidesOf.get();
     if (connected.isEmpty()) {
       return new PostOf.Untold(Cause.UNKNOWN_NEIGHBOR);
     }

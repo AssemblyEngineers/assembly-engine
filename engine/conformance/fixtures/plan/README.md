@@ -53,10 +53,12 @@ site, and `sand-over-pit`, `sand-over-water`, `sand-over-grass`,
 `blocking-post-neighbor` and `blocking-post-shape`, which use their `vanilla-walls` site, whose
 stored snapshot is `bda5...` and stored registry dump `d824...`, so they lay no dump over it, and
 `blocking-post-unset-above`, `blocking-post-unset-side`, `blocking-post-causes`,
-`blocking-undescribed` and `planned-beside-undescribed`, which use their
-`vanilla-walls-unset` site, whose stored snapshot is `2e53...` and stored registry dump `2798...`,
-and `blocking-post-unset-cap`, `blocking-post-turned-stair`, `blocking-post-gate`,
-`blocking-post-turned-cap`, `blocking-post-replaced-stair`, `kept-cap-arms`,
+`blocking-post-kept-wall`, `blocking-post-edge-raised`, `blocking-undescribed` and
+`planned-beside-undescribed`, which use their `vanilla-walls-unset` site, whose stored snapshot is
+`2e53...` and stored registry dump `2798...` (`blocking-post-edge-raised` lays the snapshot
+`7cb8...` of `snapshot-edge-walls` over it), and `blocking-post-unset-cap`,
+`blocking-post-turned-stair`, `blocking-post-gate`, `blocking-post-turned-cap`,
+`blocking-post-replaced-stair`, `kept-cap-arms`,
 `blocking-post-kept-stair` and `blocking-post-kept-fence`, which use their `capped-walls` site, whose
 stored snapshot is `d142...` and stored registry dump `2798...`. `blocking-post-replaced-stair` and
 `kept-cap-arms` lay the snapshot `6a41...` of `snapshot-moved-caps` over it, and the last two lay the
@@ -181,6 +183,8 @@ Cases with blocking findings include:
 | `blocking-post-kept-fence` | A wall under a wall that no element sets, under a fence that the design sets as the snapshot holds it, with stone set on both sides of the fence: the fence is in place and is not written, and the chain to a write runs through it, so the element of the lowest wall is `AE5270` `unsettled_neighbor` (`R-NEAR-21`); the plan is written and blocks |
 | `blocking-post-unset-cap` | A straight run of wall under an oak fence that the snapshot holds with no arm and the design does not set, with a fence set on each end of the run beside it: the fence between them gets arms along the wall, so the run's element is `AE5270` `unsettled_neighbor` (`R-NEAR-21`), keeping its cell with the `up` the rule tells from the snapshot, `true` (`R-PLAN-312`); the plan is written and blocks |
 | `blocking-post-turned-stair` | A wall beside an oak stair that the snapshot holds in the inner left shape and the design does not set, with the stair behind it set to air: the corner rule over what the plan leaves gives another shape than the stair holds, so it is not settled and the element is `AE5270` `unsettled_neighbor` (`R-NEAR-23`), keeping its cell with the `up` the rule tells from the snapshot, `false` (`R-PLAN-312`); the plan is written and blocks |
+| `blocking-post-edge-raised` | A wall at the east edge of the snapshot's one read chunk, under a raised wall that no element sets and that a write beside it lowers: the raised post no longer tells the one below, whose sides can still form a line under its arms, so the element is `AE5270` `unsettled_neighbor` (`R-NEAR-24`), keeping its cell with the `up` the rule tells from the snapshot, `true` (`R-PLAN-312`); the plan is written and blocks |
+| `blocking-post-kept-wall` | A wall under a lowered wall that the design sets as the snapshot holds it, under an oak fence gate that the plan writes: the game works out the post of the wall in place again under a shape nothing describes, so the element of the wall under it is `AE5270` `unsettled_neighbor` (`R-NEAR-25`) and the element of the wall in place is `AE5007` `nothing_written` and nothing else; the plan is written and blocks |
 | `blocking-undescribed` | Two oak stairs in a site whose packs declare none: the element that writes no shape is `AE5271` `undescribed_state` and the element that writes it has no finding; both cells are planned and the plan is written and blocks (`R-NEAR-10`, `R-NEAR-11`, `R-NEAR-12`, `R-NEAR-14`) |
 | `planned-beside-undescribed` | An oak fence set beside an oak stair that the stored snapshot holds and no pack describes: no element sets the stair, so the plan has no finding and writes the fence alone beside it, connected to the stair's sturdy face (`R-NEAR-15`) |
 | `condition-seam-open` | A `lane` whose two seam cells nothing owns is `AE4170` `open_seam` once (`R-EXTCOND-8`, `R-EXTCOND-9`) and keeps its cells (`R-EXTCOND-18`), while a `strip` of the same shape, of a kind with no condition, gets none (`R-EXTCOND-6`); the plan is written and blocks, and its identity holds `rule_margin` 1 (`R-EXTCOND-5`, `R-EXTCOND-16`) |

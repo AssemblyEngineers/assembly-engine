@@ -1,0 +1,14 @@
+cells open {
+  box = {
+    min = [15, 1, 11]
+    max = [15, 1, 11]
+  }
+  block = "minecraft:air"
+}
+cells under_raised {
+  box = {
+    min = [15, 0, 12]
+    max = [15, 0, 12]
+  }
+  block = "minecraft:cobblestone_wall"
+}
