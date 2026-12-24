@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -128,8 +129,8 @@ final class StaleSchedule {
   /// @param refused empty when the compile does not stop the run
   record Order(List<String> elements, List<Finding> refused) {}
 
-  /// A command that solves one element with one of the solvers that list its kind, and what it
-  /// does. It is a step of the finding that refuses a run because it cannot choose.
+  /// A command that solves one element alone with a solver that lists its kind, and what it does.
+  /// It is a step of the finding that refuses a run because it cannot choose.
   record Alone(String text, String command) {}
 
   /// The steps of a run, or the first refusal that keeps it from its first job.
@@ -178,7 +179,7 @@ final class StaleSchedule {
         var alone =
             listing.locked().contains(element)
                 ? List.<Alone>of()
-                : alone(element, matching, authoring);
+                : alone(steps, element, matching, authoring);
         return new Selection(List.of(), Optional.of(named(Cause.AMBIGUOUS_SOLVER, element)), alone);
       }
       if (listing.locked().contains(element)) return refused(solve(Cause.LOCKED_LIBRARY, element));
@@ -194,32 +195,46 @@ final class StaleSchedule {
     return new Selection(steps, Optional.empty(), List.of());
   }
 
-  /// The command that solves the element with each of the solvers, by component and then name. A
-  /// run reaches a choice of solver only after its compile lowered the site, so both stored files
-  /// were selected, and a command that did not select them would lower nothing.
+  /// The commands that get past a choice of solver: one for each element the run had picked a
+  /// solver for, in its order, and then one for each solver of the ambiguous element, by component
+  /// and then name. The earlier ones come first because the element cannot be solved for good while
+  /// one it reads is pending. A run reaches a choice of solver only after its compile lowered the
+  /// site, so both stored files were selected, and a command that did not select them would lower
+  /// nothing.
   private static List<Alone> alone(
-      String element, List<Offered> matching, EditorResult.AuthoringCapture authoring) {
+      List<Step> earlier,
+      String element,
+      List<Offered> matching,
+      EditorResult.AuthoringCapture authoring) {
     var constraints = authoring.constraints().orElseThrow();
     var world = (EditorResult.WorldSelection.Selected) constraints.world().orElseThrow();
     var registry = (EditorResult.RegistrySelection.Selected) constraints.registry().orElseThrow();
     String stored =
         " --snapshot " + digest(world.path()) + " --registry " + digest(registry.path());
 
-    return matching.stream()
-        .sorted(
-            Comparator.comparing(Offered::component, CodePointOrder.INSTANCE)
-                .thenComparing(Offered::name, CodePointOrder.INSTANCE))
-        .map(solver ->
-            new Alone(
-                "Solve " + element + " with " + solver.name() + " of " + solver.component() + ".",
-                "ae solve "
-                    + element
-                    + " --component "
-                    + solver.component()
-                    + " --solver "
-                    + solver.name()
-                    + stored))
-        .toList();
+    var first = earlier.stream().map(step -> command(step, " first.", stored));
+    var choices =
+        matching.stream()
+            .sorted(
+                Comparator.comparing(Offered::component, CodePointOrder.INSTANCE)
+                    .thenComparing(Offered::name, CodePointOrder.INSTANCE))
+            .map(solver -> command(new Step(element, solver), ".", stored));
+    return Stream.concat(first, choices).toList();
+  }
+
+  /// The command that runs one step on its element alone, with the text that says what it does.
+  private static Alone command(Step step, String end, String stored) {
+    String element = step.element();
+    var solver = step.solver();
+    return new Alone(
+        "Solve " + element + " with " + solver.name() + " of " + solver.component() + end,
+        "ae solve "
+            + element
+            + " --component "
+            + solver.component()
+            + " --solver "
+            + solver.name()
+            + stored);
   }
 
   /// The digest a stored file is named by.

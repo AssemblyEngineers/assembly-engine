@@ -48,14 +48,19 @@ The lines of `run.txt`:
 
 ## An ambiguous solver
 
-`R-SOLVE-37`. An `ambiguous_solver` finding has `steps`, one for each solver that lists the
-element's kind, in code point order of component id and then of solver name. A step has a `text`
-and, as its `example`, the command that runs that solver alone:
+`R-SOLVE-37`. An `ambiguous_solver` finding has `steps`. A step has a `text` and, as its
+`example`, a command that runs one solver on one element alone:
 `ae solve <element> --component <id> --solver <name> --snapshot <digest> --registry <digest>`, with
-the digests of the stored files the compile read, in full. Without `--json` a run prints each
-command after the finding, on a line of its own that begins with `step: `. `ae/job/pending` gives
-the same steps. An element of a locked library has none, since `ae solve` refuses it. The
-`ambiguous` case pins the steps in `events.jsonl` and `stdout.txt`.
+the digests of the stored files the compile read, in full. The steps begin with one for each
+element that the run had picked a solver for before it reached the ambiguous one, in the order of
+the run, with that solver and the text `Solve <element> with <solver> of <component> first.` Each
+of them is run, and its result accepted, before the next. Then comes one step for each solver that
+lists the ambiguous element's kind, in code point order of component id and then of solver name,
+with the text `Solve <element> with <solver> of <component>.`, of which one is run. Without
+`--json` a run prints each command after the finding, on a line of its own that begins with
+`step: `. `ae/job/pending` gives the same steps. An ambiguous element of a locked library has no
+steps at all, since `ae solve` refuses it. The `ambiguous` and `ambiguous-after-pending` cases pin
+the steps in `events.jsonl` and `stdout.txt`.
 
 ## Listing a run before it starts
 
@@ -128,6 +133,7 @@ The command line has no option for this. A run prints each element as its job st
 | `absent` | `R-SOLVE-26`, `R-SOLVE-29`, `R-SOLVE-30` |
 | `accept-refused` | `R-SOLVE-33` |
 | `ambiguous` | `R-SOLVE-27`, `R-SOLVE-37` |
+| `ambiguous-after-pending` | `R-SOLVE-27`, `R-SOLVE-37` |
 | `cancelled` | `R-SOLVE-31`, `R-SOLVE-34` |
 | `chain` | `R-SOLVE-23`, `R-SOLVE-26`, `R-SOLVE-28`, `R-SOLVE-29`, `R-SOLVE-30`, `R-SOLVE-32`, `R-SOLVE-33`, `R-SOLVE-34`, `R-SOLVE-35`, `R-SOLVE-36` |
 | `command-line` | `R-SOLVE-20`, `R-SOLVE-21`, `R-SOLVE-22` |

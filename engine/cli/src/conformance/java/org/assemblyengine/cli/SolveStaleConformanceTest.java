@@ -14,6 +14,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -142,6 +143,43 @@ class SolveStaleConformanceTest {
       assertEquals(ExitCode.FINISHED.status(), solved.status(), solved.printed());
       assertTrue(solved.out().contains("\"outcome\":\"done\""), solved.printed());
     }
+  }
+
+  /// The step for the element before the ambiguous one is run and accepted, and then either step of
+  /// the ambiguous element, which leaves nothing to solve.
+  @Test
+  void followingTheStepsAfterAnEarlierElementSettlesTheSite() throws Exception {
+    var c = StaleCase.read(StaleCase.ROOT.resolve("ambiguous-after-pending"));
+    for (int choice = 1; choice <= 2; choice++) {
+      Path site = prepare(c, temp.resolve("after-pending-" + choice));
+      var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
+      JsonNode terminal = JSON.readTree(run.out().lines().toList().getLast());
+      JsonNode steps = terminal.path("findings").path(0).path("steps");
+      assertEquals(3, steps.size(), run.out());
+
+      follow(site, "trunk", steps.get(0));
+      follow(site, "bridge", steps.get(choice));
+
+      // The fixture kinds set no cells, which each element gets a warning for.
+      var compiled = StandaloneCapture.compile(site, StaleRun.inputs(site));
+      var left =
+          compiled.result().findings().stream()
+              .filter(found -> found.standing() != Finding.Standing.WARNING);
+      assertEquals(List.of(), left.toList());
+    }
+  }
+
+  /// Runs the command of a step and accepts what it offers.
+  private static void follow(Path site, String element, JsonNode step) throws Exception {
+    var words = new ArrayList<>(List.of(step.path("example").stringValue().split(" ", -1)));
+    assertEquals("ae", words.removeFirst());
+    // The command as written prints for a person, and the offer is read from the events.
+    words.addFirst("--json");
+    var solved = CaseFiles.run(words, site);
+    JsonNode result = JSON.readTree(solved.out().lines().toList().getLast()).path("result");
+    var offers = List.of(new StaleAcceptance.Offer(element, result));
+    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers), solved.printed());
+    StaleAcceptance.commit(offers);
   }
 
   /// A lowerer's reason can hold half of a surrogate pair, which the checkpoint of a compile cannot
