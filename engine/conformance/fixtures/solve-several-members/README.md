@@ -26,8 +26,9 @@ files it gives are always the answer of the same solve. A person accepts or refu
   the envelope records. [R-SEVERAL-4]
 - The job stages the first member as `solution` in its directory, and each other one as
   `solution.<member>`. All are in the `files` of the result. [R-SEVERAL-5]
-- When a file cannot be staged the job ends `failed` and offers none of them. What the job wrote is
-  removed again, and nothing else. [R-SEVERAL-6]
+- When a file cannot be staged the job ends `failed` and offers nothing, whether the solution
+  gives one solved file or several. What the job wrote is removed again, and nothing else.
+  [R-SEVERAL-6]
 
 ## The offer
 
@@ -82,6 +83,7 @@ fixtures. `not-solved` holds one case for each name it refuses.
 | `second-stale` | A design edit would outdate the context of the second file, and the solution is refused | `R-SEVERAL-11` |
 | `served` | The same solve through `ae serve` gives the same offer | `R-SEVERAL-7` |
 | `staging-failed` | The second file cannot be staged | `R-SEVERAL-6` |
+| `staging-failed-alone` | The solution gives one solved file, which cannot be staged | `R-SEVERAL-6` |
 | `store-taken` | The store files cannot be staged, and the directory that was there stays | `R-SEVERAL-6` |
 | `two-solvers` | Two solvers list the kind, one for each member | `R-SEVERAL-13` |
 
