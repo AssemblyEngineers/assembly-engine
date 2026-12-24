@@ -1,0 +1,3 @@
+AE4175 shared_stretch at bridge.ae:1:8: bridge carries the same stretch as another element: copy on deck
+AE4175 shared_stretch at bridge.ae:13:8: copy carries the same stretch as another element: bridge on deck
+planned: .ae/plans/p-dfa6dddc1b84cd0b

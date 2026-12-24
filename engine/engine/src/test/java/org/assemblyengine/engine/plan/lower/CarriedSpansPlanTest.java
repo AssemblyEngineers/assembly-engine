@@ -72,7 +72,8 @@ import org.junit.jupiter.api.Test;
 
 /// Pins the clauses of spans and carriers that the fixtures' model cannot state: which cells are
 /// asked where elements share them or a guarded solid leaves them, which carriers count, the
-/// elements a failure silences and which spans hold none of their element's cells.
+/// elements a failure silences, which spans hold none of their element's cells and which elements
+/// claim a stretch that another claims too.
 class CarriedSpansPlanTest {
   private static final String COMPONENT = "fixture.spans";
   private static final Role BODY = role("body", SpatialClass.BODY);
@@ -1311,6 +1312,219 @@ class CarriedSpansPlanTest {
 
     assertTrue(codes(planned).contains(Code.PLAN_CELLS));
     assertEquals(List.of(), empty(planned));
+  }
+
+  // Each finding of a shared stretch as the element, the other and the carried element, and the x
+  // of each listed cell.
+  private static List<String> shared(CellPlanner.Planned planned) {
+    var shared = new ArrayList<String>();
+    for (Finding finding : planned.findings()) {
+      if (finding.code() == Code.PHYSICAL_SHARED_STRETCH) {
+        var named = assertInstanceOf(Finding.Named.class, finding);
+        assertEquals(Cause.SHARED_STRETCH, named.cause());
+        assertEquals(Finding.Standing.WARNING, Finding.Standing.of(named, Set.of()));
+        List<Long> xs = named.cells().listed().stream().map(FindingCells.Cell::x).toList();
+        shared.add(named.name() + " " + named.reason() + " " + xs);
+      }
+    }
+
+    return shared;
+  }
+
+  private static List<String> shared(Map<String, List<Form>> forms) {
+    return shared(World.PLAIN.plan(forms));
+  }
+
+  // The findings of the two elements of a pair that share the cells of the deck at these x.
+  private static List<String> pair(String first, String second, String xs) {
+    return List.of(
+        first + " " + second + " on deck " + xs, second + " " + first + " on deck " + xs);
+  }
+
+  private static final String WHOLE = "[2, 3, 4, 5]";
+
+  // A bridge of one stone cell beside the deck, at x 9 or the x given, that carries the whole deck.
+  private static List<Form> bridge(long x) {
+    return List.of(new Form.Solid(box(x, 1, 0, x, 1, 0), STONE), CARRIES);
+  }
+
+  // The deck and two bridges that carry it, `east` and `west`, with the forms given.
+  private static Map<String, List<Form>> twoBridges(List<Form> east, List<Form> west) {
+    return Map.of("deck", List.of(DECK_CELLS, DECK_SPAN), "east", east, "west", west);
+  }
+
+  @Test
+  void aCopyInOneFileThatTakesEveryCellGetsTheFindingToo() {
+    var elements = new ArrayList<Site.Extension>();
+    elements.add(element("deck", "deck"));
+    for (String name : List.of("east", "west")) {
+      int line = elements.size();
+      var place = new Place.Position("bridges.ae", line, 8);
+      elements.add(new Site.Extension(name, place, COMPONENT, "bridge", Map.of(), Map.of()));
+    }
+    var lowered =
+        World.PLAIN.lower(
+            elements,
+            Map.of(),
+            kind("deck", e -> List.of(DECK_CELLS, DECK_SPAN)),
+            kind("bridge", e -> bridge(9)));
+
+    var planned = World.PLAIN.plan(lowered, Rules.NONE, Reports.NONE, Set.of());
+
+    assertEquals(
+        List.of(Code.PHYSICAL_SHARED_STRETCH, Code.PHYSICAL_SHARED_STRETCH), codes(planned));
+    assertEquals(pair("east", "west", WHOLE), shared(planned));
+  }
+
+  @Test
+  void twoCopiesInTwoFilesAreHeldOutAndBothGetTheFinding() {
+    var planned = World.PLAIN.plan(twoBridges(bridge(9), bridge(9)));
+
+    assertEquals(
+        List.of(
+            Code.CONFLICT,
+            Code.CONFLICT,
+            Code.PHYSICAL_UNCARRIED_SPAN,
+            Code.PHYSICAL_SHARED_STRETCH,
+            Code.PHYSICAL_SHARED_STRETCH),
+        codes(planned));
+    assertEquals(pair("east", "west", WHOLE), shared(planned));
+  }
+
+  @Test
+  void aDeckHeldForAConflictHasNoStretchJudged() {
+    var forms = new TreeMap<>(twoBridges(bridge(9), bridge(10)));
+    forms.put("wall", List.of(new Form.Solid(box(5, 1, 0, 5, 1, 0), STONE)));
+
+    var planned = World.PLAIN.plan(forms);
+
+    assertTrue(codes(planned).contains(Code.CONFLICT));
+    assertEquals(List.of(), shared(planned));
+  }
+
+  @Test
+  void anElementOfColumnsAloneClaimsBeforeAndAfterTheyStand() {
+    var more = new Form.Columns(box(10, 1, 0, 10, 3, 0), STONE, List.of());
+    var forms = twoBridges(List.of(pierColumns(STONE), CARRIES), List.of(more, CARRIES));
+
+    CellPlanner.Planned before = World.PLAIN.plan(forms);
+    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+
+    assertEquals(pair("east", "west", WHOLE), shared(before));
+    assertEquals(pair("east", "west", WHOLE), shared(after));
+  }
+
+  @Test
+  void aPartUnderARoleTheOwnsBlockDropsClaimsNothing() {
+    var owns = Map.of("west", Set.of(SHELL.name().text()));
+    var world = new World(BOUNDS, List.of(), owns, PlanData.registry());
+    var clear = new Form.Clear(box(11, 1, 0, 11, 1, 0));
+
+    for (Form dropped :
+        List.of(new Form.Solid(pierCell(2), STONE), floorColumns(STONE), pierColumns(STONE))) {
+      var forms = twoBridges(bridge(10), List.of(dropped, clear, CARRIES));
+      assertEquals(List.of(), shared(world.plan(forms)));
+    }
+    var kept = List.<Form>of(new Form.Solid(pierCell(2), DIRT_SHELL), clear, CARRIES);
+    assertEquals(pair("east", "west", WHOLE), shared(world.plan(twoBridges(bridge(10), kept))));
+  }
+
+  @Test
+  void aPartOfAirClaimsNothing() {
+    for (Form air :
+        List.of(
+            new Form.Solid(pierCell(1), part(BODY, "air")),
+            new Form.Columns(pierCell(1), part(BODY, "air"), List.of()))) {
+      assertEquals(List.of(), shared(twoBridges(bridge(10), List.of(air, CARRIES))));
+    }
+  }
+
+  @Test
+  void anElementThatNamesItselfClaimsNothing() {
+    var deck = List.of(DECK_CELLS, DECK_SPAN, CARRIES);
+
+    assertEquals(List.of(), shared(Map.of("deck", deck, "east", bridge(9))));
+  }
+
+  @Test
+  void aFailedElementClaimsNothing() {
+    var good = besidePier("minecraft:dirt", Map.of(), carriesTheDeck());
+    var bad = besidePier("test:unlisted", Map.of(), carriesTheDeck());
+    var post = World.PLAIN.lower(Map.of("post", bridge(10))).get("post");
+    good.put("post", post);
+    bad.put("post", post);
+
+    assertEquals(
+        pair("pier", "post", WHOLE),
+        shared(World.PLAIN.plan(good, Rules.NONE, Reports.NONE, Set.of())));
+    assertEquals(List.of(), shared(World.PLAIN.plan(bad, Rules.NONE, Reports.NONE, Set.of())));
+  }
+
+  @Test
+  void aDeckThatAFailedElementNamesStillHasItsStretchJudged() {
+    var elements =
+        List.of(
+            element("deck", "deck"),
+            element("east", "bridge"),
+            element("post", "post", namingTheDeck()),
+            element("west", "bridge"));
+    var lowered =
+        World.PLAIN.lower(
+            elements,
+            Map.of(),
+            kind("deck", e -> List.of(DECK_CELLS, DECK_SPAN)),
+            kind("bridge", e -> bridge(e.name().text().equals("east") ? 9 : 10)),
+            refusing("post"));
+
+    var planned = World.PLAIN.plan(lowered, Rules.NONE, Reports.NONE, Set.of());
+
+    assertEquals(pair("east", "west", WHOLE), shared(planned));
+  }
+
+  @Test
+  void aClaimIsOfTheCellsTheDeckHasAlone() {
+    // The cover's body takes x 3 and x 4 from the deck's envelope.
+    var forms = new TreeMap<>(twoBridges(bridge(9), bridge(10)));
+    forms.put("deck", List.of(new Form.Solid(box(2, 1, 0, 5, 1, 0), DIRT_SHELL), DECK_SPAN));
+    forms.put("cover", List.of(new Form.Solid(box(3, 1, 0, 4, 1, 0), STONE)));
+
+    assertEquals(pair("east", "west", "[2, 5]"), shared(forms));
+  }
+
+  @Test
+  void aClaimHoldsTheCellsAGuardOfTheDeckLeaves() {
+    Form guard = new Form.GuardedSolid(box(2, 1, 0, 5, 1, 0), DIRT, List.of("minecraft:air"));
+    var forms = new TreeMap<>(twoBridges(bridge(9), bridge(10)));
+    forms.put("deck", List.of(guard, DECK_SPAN));
+
+    CellPlanner.Planned before = World.PLAIN.plan(forms);
+    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+
+    assertEquals(pair("east", "west", WHOLE), shared(before));
+    assertEquals(pair("east", "west", WHOLE), shared(after));
+  }
+
+  @Test
+  void anElementARuleRefusesClaimsNothingAfterItsClaimsWereJudged() {
+    var lowered = besidePier("minecraft:dirt", Map.of(), carriesTheDeck());
+    lowered.put("post", World.PLAIN.lower(Map.of("post", bridge(10))).get("post"));
+
+    var planned = World.PLAIN.plan(lowered, refusingRule(), Reports.NONE, Set.of());
+
+    assertEquals(List.of(Code.SETTING), codes(planned));
+  }
+
+  @Test
+  void judgingAgainAfterARefusalLeavesOneFindingAtEachElementOfAPair() {
+    // The rule refuses the pier, which carries nothing.
+    var lowered = besidePier("minecraft:dirt", Map.of());
+    World.PLAIN.lower(Map.of("east", bridge(10), "west", bridge(11))).forEach(lowered::put);
+
+    var planned = World.PLAIN.plan(lowered, refusingRule(), Reports.NONE, Set.of());
+
+    assertEquals(
+        List.of(Code.SETTING, Code.PHYSICAL_SHARED_STRETCH, Code.PHYSICAL_SHARED_STRETCH),
+        codes(planned));
   }
 
   @Test

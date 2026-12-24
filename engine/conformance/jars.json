@@ -32553,6 +32553,12 @@
       "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205"
     },
     {
+      "path": "plan/span-shared/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
+      "case": "plan/span-shared",
+      "archive": "plan/span-carried/fixture.spans/088bbb4548cd",
+      "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205"
+    },
+    {
       "path": "plan/span-uncarried/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
       "case": "plan/span-uncarried",
       "archive": "plan/span-carried/fixture.spans/088bbb4548cd",

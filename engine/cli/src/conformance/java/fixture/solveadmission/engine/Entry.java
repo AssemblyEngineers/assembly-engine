@@ -60,6 +60,12 @@ public final class Entry implements Component, Lowerer {
     var span = new Form.Span(new Box(at, at), "the deck");
     if (mode == 8) return List.of(new Form.Solid(new Box(at, at), stone()), span);
     if (mode == 9) return List.of(span);
+    if (mode == 10) {
+      var beside = new Position(5, 0, 4);
+      return List.of(
+          new Form.Solid(new Box(beside, beside), stone()),
+          new Form.Carrier(new Name("deck"), new Box(at, at)));
+    }
     return List.of();
   }
 

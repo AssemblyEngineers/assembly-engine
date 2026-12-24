@@ -77,8 +77,9 @@ The generated design declares elements in name order, one per line of the same f
 | `wrong-name` | Valid envelope; legacy reason names another element. |
 | `refused` | Ordinary lowering refusal. |
 | `absent-read` | Lowerer attempts to read an absent optional input. |
-| `hangs` | Lowerer sets one cell and states a span over it, which nothing carries. |
+| `hangs` | Lowerer sets one cell and states a span over it, which only a `bridge` carries. |
 | `hangs-nowhere` | Lowerer states a span over no cell of the element. |
+| `bridge` | Lowerer sets one cell beside that span and carries the element `deck` over it. Two of them give each other `AE4175`, a warning. |
 
 The CLI conformance run uses these cases with an actual registered lowerer, captured binding and
 solver. A successful admission starts the worker; a refusal does not create a job directory and

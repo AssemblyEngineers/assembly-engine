@@ -2828,6 +2828,12 @@
       "reason": "Carried span component source and exact descriptor"
     },
     {
+      "path": "engine/conformance/fixtures/plan/span-shared/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
+      "classification": "generated",
+      "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205",
+      "reason": "Carried span component source and exact descriptor"
+    },
+    {
       "path": "engine/conformance/fixtures/plan/span-uncarried/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
       "classification": "generated",
       "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205",
