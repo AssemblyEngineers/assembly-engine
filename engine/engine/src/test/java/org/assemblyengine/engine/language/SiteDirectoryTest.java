@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -53,6 +54,13 @@ class SiteDirectoryTest {
 
     assertEquals(
         List.of("._e.ae", "a/data/y.ae", "a/z.ae", "b.ae", "site.ae"), SiteDirectory.list(site));
+  }
+
+  @Test
+  void noOtherFolderIsSkippedForANameThatOnlyBeginsLikeData() {
+    assertEquals(
+        List.of("dat/a.ae", "database/a.ae", "kept/data/a.ae"),
+        Language.files(List.of("database/a.ae", "data/a.ae", "kept/data/a.ae", "dat/a.ae")));
   }
 
   @Test
@@ -446,6 +454,34 @@ class SiteDirectoryTest {
     assertTrue(
         SiteDirectory.editorDocumentPath(site, List.of(), site.resolve("gone/../../out.ae"))
             .isEmpty());
+  }
+
+  /// A kit's path is judged by the walk alone, and the volume follows a link in the middle of it. A
+  /// `..` that leaves the walk in the wrong folder would hand the editor a file outside the site.
+  @Test
+  void aLinkOutOfTheSiteIsSeenBesideAFolderThatIsLeftAgain() throws IOException {
+    Path outside = Files.createTempDirectory(site.getParent(), "outside-");
+    Files.writeString(outside.resolve("k2.aekit"), "x", StandardCharsets.UTF_8);
+    file("data/sub/kept.txt");
+    Files.createSymbolicLink(site.resolve("data/link"), outside);
+
+    // The folder left is there in the first, and is not in the second.
+    for (String path : List.of("data/sub/../link/k2.aekit", "data/gone/../link/k2.aekit")) {
+      assertEquals(
+          Optional.empty(), SiteDirectory.editorKitPath(site, List.of(), site.resolve(path)), path);
+    }
+  }
+
+  @Test
+  void twoDotsDoNotLeaveTheDirectoryOfALibrary() throws IOException {
+    String library = ".ae/libraries/locked";
+    file(library + "/a.ae");
+    file("kept.ae");
+
+    assertEquals(
+        Optional.empty(),
+        SiteDirectory.editorDocumentPath(
+            site, List.of(library), site.resolve(library + "/../../../kept.ae")));
   }
 
   @Test
