@@ -65,10 +65,13 @@ final class SharedStretches {
     this.claims = claims;
   }
 
-  /// Whether the element's forms set a cell to a block other than air, or hold columns of one,
-  /// under a role its `owns` block keeps, without which its carriers claim nothing.
+  /// Whether the element's forms set a cell to a block other than air, or hold columns or a guarded
+  /// solid of one, under a role its `owns` block keeps, without which its carriers claim nothing.
+  /// What columns and a guarded solid set depends on the stored blocks, so they claim by being
+  /// there, and the answer does not change once their blocks stand.
   static boolean claims(Lowered.Composed element) {
     return element.carrying().columns()
+        || element.carrying().guarded()
         || element.cells().values().stream().anyMatch(cell -> !cell.block().equals(AIR));
   }
 

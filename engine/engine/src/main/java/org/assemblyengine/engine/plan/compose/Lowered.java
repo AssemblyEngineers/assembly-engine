@@ -123,14 +123,17 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   ///
   /// @param columns whether the element returned columns of a block other than air under a role it
   ///   owns, which let it carry whatever cells they set
+  /// @param guarded whether the element returned a guarded solid of a block other than air under a
+  ///   role it owns, which lets it claim a shared stretch whatever stands in the solid's cells
   record Carrying(
       List<Form.Span> spans,
       List<Form.Carrier> carriers,
       boolean columns,
+      boolean guarded,
       SortedSet<String> empty) {
-    /// No span, no carrier and no columns.
+    /// No span, no carrier, no columns and no guarded solid.
     public static final Carrying NONE =
-        new Carrying(List.of(), List.of(), false, Collections.emptySortedSet());
+        new Carrying(List.of(), List.of(), false, false, Collections.emptySortedSet());
 
     /// Copies the lists and the labels.
     public Carrying {
@@ -140,25 +143,31 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
     }
 
     /// The spans and carriers of the forms, in their order, with whether there are columns that let
-    /// the element carry and the labels of the empty spans.
+    /// the element carry, whether there is a guarded solid and the labels of the empty spans.
     ///
     /// @param owned whether the element owns a role
     public static Carrying of(List<Form> forms, Predicate<Role> owned, SortedSet<String> empty) {
       var spans = new ArrayList<Form.Span>();
       var carriers = new ArrayList<Form.Carrier>();
       boolean columns = false;
+      boolean guarded = false;
       for (Form form : forms) {
         if (form instanceof Form.Span span) {
           spans.add(span);
         } else if (form instanceof Form.Carrier carrier) {
           carriers.add(carrier);
         } else if (form instanceof Form.Columns filled) {
-          Part part = filled.part();
-          columns |= owned.test(part.role()) && !part.content().block().equals("minecraft:air");
+          columns |= builds(filled.part(), owned);
+        } else if (form instanceof Form.GuardedSolid solid) {
+          guarded |= builds(solid.part(), owned);
         }
       }
 
-      return new Carrying(spans, carriers, columns, empty);
+      return new Carrying(spans, carriers, columns, guarded, empty);
+    }
+
+    private static boolean builds(Part part, Predicate<Role> owned) {
+      return owned.test(part.role()) && !part.content().block().equals("minecraft:air");
     }
   }
 

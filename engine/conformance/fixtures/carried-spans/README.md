@@ -113,10 +113,13 @@ meets the wall that goes on from it, do not. Three elements that claim one stret
 and each has two findings.
 
 `R-CARRY-13`. For `R-CARRY-12` an element claims cells when its forms set a cell to a block other than
-air, or hold a `Form.Columns` of one, under a role its `owns` block keeps. It does not matter whether
-the element has such a cell in the plan: of two copies in one file the later takes every cell, and
-two copies in different files are both held out of the plan by `AE3004`. The spans of a failed
-element or of one held out of the plan are not judged, and a failed element claims nothing.
+air, or hold a `Form.Columns` or a `Form.GuardedSolid` of one, under a role its `owns` block keeps.
+Such a solid and such columns claim whatever stands in their cells, so the finding is the same before
+and after a plan is applied. Where the stored blocks a guarded solid asks about are unknown, its
+element has `AE5001` `unknown_content`, is failed and claims nothing. It does not matter whether the
+element has such a cell in the plan: of two copies in one file the later takes every cell, and two
+copies in different files are both held out of the plan by `AE3004`. The spans of a failed element or
+of one held out of the plan are not judged, and a failed element claims nothing.
 
 `R-CARRY-14`. `AE4175` is a warning, so it neither blocks a plan nor refuses a solve, and no
 `downgrade` block can name it. It is placed at the name of the element that claims, with
@@ -168,8 +171,9 @@ element, in the order of `elements.txt`, as `name|sets|findings`. The `sets` are
 element's forms set once the roles its `owns` block does not list are dropped, and 0 for an element
 with a finding of `AE3003`. The `findings` are `-`, or the codes and causes of the element's
 findings of `AE3003`, `AE5001`, `AE4173` and `AE4174` separated by semicolons, in the order the
-plan prints them. A case states no finding of another code, and `blocking` counts these alone. No two elements
-of a case set one cell.
+plan prints them. Beside those of `AE4175` in `shared.txt`, a case states no finding of another code,
+and `blocking` counts the findings of `expected.txt` alone, since `AE4175` is a warning. No two
+elements of a case set one cell.
 
 From `engine/`, run `./gradlew :engine:conformance --tests '*CarriedSpansConformanceTest'`.
 
@@ -206,5 +210,5 @@ a record and through a list, one failed by each code of `R-CARRY-8`, an element 
 `span-uncarried` and `downgrade-span` show the rules through `R-CARRY-11` on a site with the component `fixture.spans`,
 where the floor the deck stands on is solid stone and still does not count (`R-CARRY-10`,
 `R-CARRY-11`), and `span-shared` shows there that `AE4175` leaves the plan unblocked (`R-CARRY-14`).
-Engine tests also show claims that the layout cannot state, such as those of copies, of columns and
-of failed elements (`R-CARRY-13`).
+Engine tests also show claims that the layout cannot state, such as those of copies, of columns, of
+guarded solids and of failed elements (`R-CARRY-13`).
