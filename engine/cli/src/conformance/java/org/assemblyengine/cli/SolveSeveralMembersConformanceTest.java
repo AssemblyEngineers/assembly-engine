@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
@@ -304,7 +305,8 @@ class SolveSeveralMembersConformanceTest {
   }
 
   /// A served job that cannot stage a file fails as a standalone one does, leaves nothing to take
-  /// and leaves the server running, whether it staged one solved file or several.
+  /// and leaves the server running, whether it staged one solved file or several. Unlike a
+  /// standalone one it discards its directory, with what the solver put in the way.
   @ParameterizedTest
   @CsvSource({"staging-failed, solution.formation", "staging-failed-alone, solution"})
   void aServedJobThatCannotStageAFileOffersNone(String name, String staged) throws Exception {
@@ -318,6 +320,11 @@ class SolveSeveralMembersConformanceTest {
           result.path("report").path("summary").stringValue());
       assertTrue(result.path("edit").isNull(), result::toString);
       assertEquals(0, result.path("files").size(), result::toString);
+      Path directory = site.resolve(".ae/jobs").resolve(result.path("job").stringValue());
+      for (String line : Files.readAllLines(c.directory().resolve("block.txt"))) {
+        String entry = line.substring(line.indexOf(' ') + 1);
+        assertTrue(Files.notExists(directory.resolve(entry), LinkOption.NOFOLLOW_LINKS), line);
+      }
       session.request("ae/job/list");
       session.shutdown();
     }
