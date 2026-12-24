@@ -121,6 +121,27 @@ class SolveStaleConformanceTest {
     assertTrue(Files.notExists(site.resolve(".ae/jobs/serve-1")));
   }
 
+  /// The steps of an ambiguous refusal are followed as written, each running one solver on the
+  /// element while it is stale. `ServePendingConformanceTest` holds the steps of `ae/job/pending`
+  /// to those of the run.
+  @Test
+  void runsTheCommandOfEachStepOfAnAmbiguousRefusal() throws Exception {
+    var c = StaleCase.read(StaleCase.ROOT.resolve("ambiguous"));
+    Path site = prepare(c, temp.resolve("steps"));
+    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
+    JsonNode terminal = JSON.readTree(run.out().lines().toList().getLast());
+    JsonNode steps = terminal.path("findings").path(0).path("steps");
+    assertEquals(2, steps.size(), run.out());
+
+    for (JsonNode step : steps) {
+      var words = new ArrayList<>(List.of(step.path("example").stringValue().split(" ", -1)));
+      assertEquals("ae", words.removeFirst());
+      var solved = CaseFiles.run(words, site);
+      assertEquals(ExitCode.FINISHED.status(), solved.status(), solved.printed());
+      assertTrue(solved.out().contains("\"outcome\":\"done\""), solved.printed());
+    }
+  }
+
   /// A lowerer's reason can hold half of a surrogate pair, which the checkpoint of a compile cannot
   /// hold. The text of either command still refuses with the finding.
   @Test

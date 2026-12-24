@@ -70,7 +70,7 @@ class EventOutputTest {
     var second = new Finding.Named(Code.SOLVE, Cause.UNKNOWN_SOLVER, Place.NONE, "road");
     List<Finding> findings = List.of(first, second);
     var standalone = new Event.SolveRefused(findings, Optional.of(result));
-    var stale = new Event.StaleSolveRefused(findings, Optional.of(result));
+    var stale = new Event.StaleSolveRefused(findings, Optional.of(result), List.of());
 
     String json =
         "{\"event\":\"refused\",\"findings\":["

@@ -29,5 +29,5 @@
     ]},
     "stagedExit":1,"unstagedExit":1,"published":false,"text":"Planning is waiting for a solve."
   },
-  "solveAdmitted":false
+  "solveAdmitted":true
 }

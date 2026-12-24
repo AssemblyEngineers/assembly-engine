@@ -128,10 +128,16 @@ final class StaleSolve {
     if (listing.isEmpty())
       return refuse(
           events, List.of(StaleSchedule.solve(Cause.INCOMPLETE_CAPTURE, order.getFirst())));
-    var elements = captured.result().bound().orElseThrow().elements();
-    var selection = StaleSchedule.select(site, elements, order, listing.orElseThrow());
+    var bound = captured.result().bound().orElseThrow();
+    var elements = bound.elements();
+    var selection =
+        StaleSchedule.select(
+            site, elements, order, listing.orElseThrow(), bound.authoring().orElseThrow());
     if (selection.refused().isPresent()) {
-      return refuse(events, List.of(selection.refused().orElseThrow()));
+      events.emit(
+          new Event.StaleSolveRefused(
+              List.of(selection.refused().orElseThrow()), Optional.empty(), selection.alone()));
+      return ExitCode.REFUSED;
     }
 
     noteInterruption();
@@ -318,7 +324,9 @@ final class StaleSolve {
     run.events()
         .emit(
             new Event.StaleSolveRefused(
-                List.of(StaleSchedule.solve(cause, step.element())), Optional.of(result)));
+                List.of(StaleSchedule.solve(cause, step.element())),
+                Optional.of(result),
+                List.of()));
     return Optional.of(ExitCode.REFUSED);
   }
 
@@ -512,7 +520,7 @@ final class StaleSolve {
   }
 
   private ExitCode refuse(EventSink events, List<Finding> findings) {
-    events.emit(new Event.StaleSolveRefused(findings, Optional.empty()));
+    events.emit(new Event.StaleSolveRefused(findings, Optional.empty(), List.of()));
     return ExitCode.REFUSED;
   }
 }

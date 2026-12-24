@@ -23,6 +23,7 @@ import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.command.Verification;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
@@ -106,7 +107,7 @@ final class EventJson {
       case Event.StaleSolveFinished finished -> staleSolveFinished(finished);
       case Event.StaleSolveRefused refused ->
           solveRefused(
-              findings(refused.findings()),
+              staleFindings(refused.findings(), refused.alone()),
               refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
       case Event.ViewFailed failed -> findingEvent("finished", List.of(failed.finding()));
       case Event.Refused refused -> findingEvent("refused", refused.findings());
@@ -647,6 +648,25 @@ final class EventJson {
 
   private static JsonValue findings(List<Finding> findings) {
     return new JsonArray(findings.stream().map(EventJson::finding).toList());
+  }
+
+  /// The findings a run of every pending solve refuses with, the commands of a choice it cannot
+  /// make as the steps of the finding that says so. `ae/job/pending` gives the same.
+  static JsonValue staleFindings(List<Finding> findings, List<StaleSchedule.Alone> alone) {
+    var written = new ArrayList<JsonValue>();
+    for (Finding finding : findings) {
+      var members = members(finding);
+      if (finding.cause() == Cause.AMBIGUOUS_SOLVER && !alone.isEmpty()) {
+        var steps =
+            alone.stream()
+                .<JsonValue>map(step ->
+                    object(Map.of("example", text(step.command()), "text", text(step.text()))))
+                .toList();
+        members.put("steps", new JsonArray(steps));
+      }
+      written.add(object(members));
+    }
+    return new JsonArray(written);
   }
 
   private static JsonValue findingEvent(String kind, List<Finding> findings) {

@@ -1,0 +1,3 @@
+AE8029 ambiguous_solver: The pending solves cannot run: ambiguous_solver for trunk.
+step: ae solve trunk --component test.chain --solver lay --snapshot 88a9d19001661df262bead80de3a34a93204d05d5de4bc4d1d4f10f60d696615 --registry 505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977
+step: ae solve trunk --component test.other --solver grade --snapshot 88a9d19001661df262bead80de3a34a93204d05d5de4bc4d1d4f10f60d696615 --registry 505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977
