@@ -45,7 +45,8 @@ final class SurveyOffer {
   ///
   /// @param file the design file for a new element that names none
   /// @param open the text of each document that was open when the survey started
-  /// @throws IllegalArgumentException when the proposal is refused, with why
+  /// @throws IllegalArgumentException when the proposal is refused or a file cannot be staged, with
+  ///   why, which fails the job and not its worker as it does for a solve
   static JsonObject stage(
       Path site,
       String job,
@@ -65,6 +66,7 @@ final class SurveyOffer {
             .toList();
 
     var staged = new ArrayList<JsonValue>();
+    String staging = job;
     try (var directory = CompanionDirectory.openJob(site.toRealPath(), Path.of(job))) {
       for (int index = 0; index < files.size(); index++) {
         String path = files.get(index).path();
@@ -72,6 +74,7 @@ final class SurveyOffer {
         var bytes = new byte[data.remaining()];
         data.get(bytes);
         String name = index + "-" + path.substring(path.lastIndexOf('/') + 1);
+        staging = name;
         WorkerResult.writeStaged(directory, Path.of(name), ByteBuffer.wrap(bytes));
         staged.add(
             new JsonObject(
@@ -83,6 +86,8 @@ final class SurveyOffer {
                     FINGERPRINT,
                     new JsonString(Fingerprint.of(bytes).text()))));
       }
+    } catch (IOException failed) {
+      throw new IllegalArgumentException("cannot stage " + staging, failed);
     }
 
     var accepted = new LinkedHashMap<String, JsonValue>();

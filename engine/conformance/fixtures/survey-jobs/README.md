@@ -69,7 +69,9 @@ summary, and stops that say what the survey was unsure of. It has at least one f
   element and says why. With several reasons it gives the first: the paths of data files in code
   point order, then the findings of kits by path, then the elements that cannot be printed in the
   order of the proposal, then the findings of the bound site in the order a solve's check gives
-  them. A path that is not valid Unicode is not quoted. [R-SURVEY-13]
+  them. A path that is not valid Unicode is not quoted. A job whose data file cannot be staged in its
+  directory ends `failed` too, with the file's staged name in the summary, and the worker goes on.
+  [R-SURVEY-13]
 
 ## Requests
 
@@ -147,6 +149,7 @@ entry it does not know, and `after/` holds the files that accepting leaves.
 | `requests` | `R-SURVEY-15`, `R-SURVEY-16`, `R-SURVEY-17`, `R-SURVEY-18` |
 | `session` | `R-SURVEY-1`, `R-SURVEY-17`, `R-SURVEY-20` |
 | `unbound` | `R-SURVEY-19` |
+| `unstaged` | `R-SURVEY-13` |
 
 No case stops a compile, so the `Compile stopped` of `R-SURVEY-17` has none.
 

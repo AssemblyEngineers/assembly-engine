@@ -1,0 +1,13 @@
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: cannot stage 0-cell.txt
+use again.txt
+start
+started 1
+result
+outcome done
+summary ran same
+file 0-cell.txt
+change dataFile data/notes/cell.txt

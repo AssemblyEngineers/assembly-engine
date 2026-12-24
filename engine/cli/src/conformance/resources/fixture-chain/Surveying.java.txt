@@ -44,6 +44,9 @@ import org.assemblyengine.extension.api.space.Position;
 /// - `default BLOCK` adds the block of the default state of a block, or `none`.
 /// - `settings` adds each setting of the survey `copy`, read as a field of a record.
 /// - `progress DONE TOTAL` reports a progress.
+/// - `worker` adds `first` the first time a survey of the site asks, and afterwards `same` when the
+///   process is the one that asked first and `other` when it is not.
+/// - `leave NAME` leaves a file under that name in the directory of each job.
 /// - `stop REASON` leaves a stop at the first box, and `stop REASON ELEMENT MEMBER` one with a
 ///   subject.
 /// - `file PATH FROM` proposes a data file with the bytes of `.ae/chain-control/proposed/FROM`, in
@@ -149,6 +152,8 @@ final class Surveying {
               new DesignEdit.NewElement(
                   words[1], new Name(words[2]), new Name(words[3]), values(words), file(words)));
       case "progress" -> job.progress(Long.parseLong(words[1]), Long.parseLong(words[2]));
+      case "worker" -> summary.append(' ').append(worker());
+      case "leave" -> leave(words[1]);
       default -> site(words);
     }
   }
@@ -262,6 +267,31 @@ final class Surveying {
     String[] parts = text.split(",", -1);
     return new Position(
         Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
+  }
+
+  /// Whether this process is the one that first asked on this site.
+  private static String worker() {
+    Path asked = CONTROL.resolve("worker");
+    String process = Long.toString(ProcessHandle.current().pid());
+    try {
+      if (Files.notExists(asked)) {
+        Files.writeString(asked, process);
+        return "first";
+      }
+      return Files.readString(asked).equals(process) ? "same" : "other";
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
+  }
+
+  private static void leave(String name) {
+    try (var jobs = Files.list(Path.of(".ae/jobs"))) {
+      for (Path directory : jobs.filter(Files::isDirectory).toList()) {
+        Files.writeString(directory.resolve(name), "theirs");
+      }
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
   }
 
   private static void hold() {
