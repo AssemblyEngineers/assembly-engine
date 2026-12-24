@@ -280,6 +280,21 @@ class CommandsTest {
   }
 
   @Test
+  void theVersionIsPrintedWhereTheCommandWordIsDueAndNowhereElse() {
+    Printed printed = run(List.of("--version"));
+
+    assertEquals(0, printed.status());
+    assertTrue(printed.out().matches("ae \\d+\\.\\d+\\.\\d+\n"), printed.out());
+    assertEquals("", printed.err());
+    assertEquals(printed, run(List.of("--version", "--frob")));
+    assertEquals(printed, run(List.of("--version", "--help")));
+
+    assertRefused(List.of("--json", "--version"), UsageCause.UNKNOWN_OPTION);
+    assertRefused(List.of("fmt", "--version"), UsageCause.UNKNOWN_OPTION);
+    assertRefused(List.of("fetch", "--version"), UsageCause.UNKNOWN_OPTION);
+  }
+
+  @Test
   void styledHelpIsThePlainHelpWithColorEscapesAdded() {
     // Color only adds escapes, so the plain form the fixtures pin is the same text.
     var escape = Pattern.compile("\u001b\\[[0-9;]*m");

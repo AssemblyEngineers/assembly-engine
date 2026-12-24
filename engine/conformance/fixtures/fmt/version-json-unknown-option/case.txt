@@ -1,0 +1,3 @@
+With `--json`, no line asks for the version, so `--version` where the command word is due is an
+option `ae` does not take: a usage error, `AE1003 unknown_option`, with nothing on standard output
+and exit status 2 (R-VERSION-2).

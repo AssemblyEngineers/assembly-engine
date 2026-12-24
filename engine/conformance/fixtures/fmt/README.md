@@ -84,3 +84,14 @@ The `help-` cases pin help, which every command shares (`R-HELP-1` to
 reached on standard output, in the plain form that a run whose standard output is no terminal
 prints, and exits 0 with no event. With `--json`, and for `-h` and `help`, the line is a usage error
 as before.
+
+## Version
+
+`R-VERSION-1`. A line without `--json` whose `--version` stands where the command word of `ae` is
+due prints `ae`, a space and the version of the tool on one line of standard output, and exits 0
+with no event. Whatever follows it is not read. The version is three whole numbers joined by dots.
+No case pins the number, since it changes with each release.
+
+`R-VERSION-2`. With `--json`, or after the word of a command that does not take it, `--version` is
+the usage error `AE1003 unknown_option`. `ae component add` takes an option of the same name.
+`version-json-unknown-option` pins the first.

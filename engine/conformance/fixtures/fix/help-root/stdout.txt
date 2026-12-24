@@ -1,9 +1,10 @@
-Usage: ae [--json] [--help] COMMAND
+Usage: ae [--json] [--version] [--help] COMMAND
 Compiles .ae design files into exact world edits, applies them through the sync
 mod and rolls them back. Works on the site in the current directory.
-      --json   Write the events as canonical JSON lines on standard output.
-                 Given before the command word.
-      --help   Print this help, and run nothing. Not with --json.
+      --json      Write the events as canonical JSON lines on standard output.
+                    Given before the command word.
+      --version   Print the version of ae, and run nothing. Not with --json.
+      --help      Print this help, and run nothing. Not with --json.
 Commands:
   fmt        Writes every file of the site in canonical form.
   fix        Applies the mechanical fixes of the site's findings, then writes

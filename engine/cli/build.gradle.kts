@@ -2,6 +2,10 @@ plugins {
     id("assembly.java")
 }
 
+version = providers.gradleProperty("releaseVersion").get()
+// The launchers name the jars of the modules, so no jar has a version in its name.
+tasks.jar { archiveVersion.set("") }
+
 dependencies {
     implementation(project(":authoring"))
     implementation(project(":canonical-json"))
@@ -68,10 +72,19 @@ tasks.named<Test>("conformance") {
         .withPropertyName("offerContracts")
 }
 
+val writeVersion = tasks.register("writeVersion") {
+    val release = version.toString()
+    val file = layout.buildDirectory.file("version/version.txt")
+    inputs.property("release", release)
+    outputs.file(file).withPropertyName("file")
+    doLast { file.get().asFile.writeText(release + "\n") }
+}
+
 // The finding catalog goes into the jar as the contract has it, in the package of the class that
-// reads it, so `ae explain` answers from the catalog the tool was built with.
+// reads it, so `ae explain` answers from the catalog the tool was built with. So does the version
+// `ae --version` prints.
 tasks.processResources {
-    from(rootDir.resolve("../contracts/findings.json")) {
+    from(listOf(rootDir.resolve("../contracts/findings.json"), writeVersion)) {
         into("org/assemblyengine/cli")
     }
 }
@@ -101,3 +114,95 @@ tasks.register<JavaExec>("commandReference") {
     outputs.file(commands).withPropertyName("commands")
     argumentProviders.add(CommandLineArgumentProvider { listOf(commands.get().asFile.absolutePath) })
 }
+
+// The package of ae a person downloads: one folder with the launcher, the jars, the vanilla block
+// pack and a Java runtime, so it runs where no Java is installed. A runtime holds the native code
+// of one system, and jlink here makes it from the JDK of this build, so each build packages the
+// system it runs on.
+val packagedSystem = listOf(
+    when (val name = System.getProperty("os.name")) {
+        "Mac OS X" -> "macos"
+        else -> name.lowercase()
+    },
+    when (val name = System.getProperty("os.arch")) {
+        "aarch64" -> "arm64"
+        "amd64", "x86_64" -> "x64"
+        else -> name
+    }
+).joinToString("-")
+val packageName = "ae-$version-$packagedSystem"
+
+// The engine needs few modules, but a component's tools and solvers may use the whole platform, so
+// the runtime has the standard library and the modules a program finds missing only as it runs:
+// character sets, locale data, elliptic curve keys, host names and zip file systems. It leaves out
+// the compiler and the other development tools.
+val runtimeModules = listOf(
+    "java.se", "jdk.accessibility", "jdk.charsets", "jdk.crypto.cryptoki", "jdk.crypto.ec",
+    "jdk.httpserver", "jdk.localedata", "jdk.management", "jdk.naming.dns", "jdk.net",
+    "jdk.security.auth", "jdk.unsupported", "jdk.xml.dom", "jdk.zipfs"
+)
+
+val runtimeImage = tasks.register<Exec>("runtimeImage") {
+    val jdk = javaToolchains.launcherFor(java.toolchain).get().metadata
+    val image = layout.buildDirectory.dir("runtime-image").get().asFile
+    inputs.property("jdk", "${jdk.vendor} ${jdk.jvmVersion}")
+    outputs.dir(image).withPropertyName("image")
+    commandLine(
+        jdk.installationPath.file("bin/jlink"), "--add-modules", runtimeModules.joinToString(","),
+        "--strip-java-debug-attributes", "--no-header-files", "--no-man-pages",
+        "--compress", "zip-6", "--output", image
+    )
+    // jlink refuses a folder that exists, and Gradle makes the folder of an output.
+    doFirst { image.deleteRecursively() }
+}
+
+val packageFolder = tasks.register<Sync>("packageFolder") {
+    from("src/package/ae", rootProject.file("../LICENSE"))
+    into("libexec") { from(rootProject.file("../bin/ae-java")) }
+    into("lib") { from(tasks.jar, configurations.runtimeClasspath) }
+    into("jdk") { from(runtimeImage) }
+    into("packs/vanilla-1.20.1") {
+        from(rootProject.file("packs/vanilla-1.20.1/vanilla-1.20.1.jar"))
+    }
+    // jlink makes some files read-only, which the next run of this task could not replace.
+    eachFile {
+        val writable = permissions.toUnixNumeric() or "200".toInt(radix = 8)
+        permissions { unix(writable) }
+    }
+    into(layout.buildDirectory.dir("package"))
+}
+
+val packageAe = tasks.register<Tar>("packageAe") {
+    group = "distribution"
+    description = "Packages ae with its Java runtime for this system, in build/release."
+    from(packageFolder) { into(packageName) }
+    archiveFileName = "$packageName.tar.gz"
+    destinationDirectory = layout.buildDirectory.dir("release")
+    compression = Compression.GZIP
+    // The launchers and the runtime's own programs are executable.
+    useFileSystemPermissions()
+}
+
+val installer = tasks.register<Copy>("installer") {
+    group = "distribution"
+    description = "Writes the script that installs this version of ae, in build/release."
+    val release = version.toString()
+    inputs.property("release", release)
+    from("src/package/install.sh")
+    filter { line -> line.replace("@version@", release) }
+    into(layout.buildDirectory.dir("release"))
+}
+
+// Installs the package with the script a person runs and works on a site with it.
+val packageCheck = tasks.register<Exec>("packageCheck") {
+    val site = file("$rootDir/conformance/fixtures/plan-directory/one-box")
+    val report = layout.buildDirectory.file("package-check/output.txt").get().asFile
+    inputs.files(packageAe, installer, "src/package/check.sh").withPropertyName("package")
+    inputs.dir(site).withPropertyName("site")
+    outputs.file(report).withPropertyName("report")
+    commandLine(
+        "sh", file("src/package/check.sh"), packageAe.get().archiveFile.get().asFile,
+        installer.get().destinationDir.resolve("install.sh"), site, version, report
+    )
+}
+tasks.check { dependsOn(packageCheck) }

@@ -56,6 +56,9 @@ final class ArgumentOrder {
   // What picocli's preprocessor sets to have the help of the command printed.
   private static final String USAGE_HELP_REQUESTED = "usageHelpRequested";
 
+  // What picocli's preprocessor sets to have the version of the tool printed.
+  private static final String VERSION_REQUESTED = "versionHelpRequested";
+
   // The options of `ae component add`.
   private static final String DISTRIBUTION = "--distribution";
   private static final String VERSION = "--version";
@@ -80,7 +83,8 @@ final class ArgumentOrder {
   interface DashWordIsAnOption {}
 
   /// Checks the arguments of `ae` or of a command that groups others: the group's own flags, each
-  /// once, then the word of a command it groups, or `--help` in its place.
+  /// once, then the word of a command it groups, or `--help` in its place, or `--version` in the
+  /// place of the first word after `ae`.
   static final class CommandWord implements IParameterPreprocessor {
     @Override
     public boolean preprocess(
@@ -101,12 +105,22 @@ final class ArgumentOrder {
         info.put(USAGE_HELP_REQUESTED, true);
         return true;
       }
+      if (!json && next < ordered.size() && asksForVersion(ordered.get(next), command)) {
+        info.put(VERSION_REQUESTED, true);
+        return true;
+      }
 
       Optional<UsageCause> refusal = commandWord(ordered.subList(next, ordered.size()), command);
       refusal.ifPresent(cause -> {
         throw new UsageError(command, cause);
       });
       return false;
+    }
+
+    /// Whether a word is the option of this command that asks for the version. Only `ae` has one.
+    private static boolean asksForVersion(String word, CommandSpec command) {
+      return command.options().stream()
+          .anyMatch(option -> option.versionHelp() && option.longestName().equals(word));
     }
   }
 
@@ -304,11 +318,12 @@ final class ArgumentOrder {
   }
 
   /// The options a command takes. `--help` is an option of every command for picocli, so that its
-  /// help lists it, but the table reads it as an option no command takes.
+  /// help lists it, and `--version` is one of `ae`, but the table reads them as options no command
+  /// takes.
   private static Map<String, OptionSpec> taken(CommandSpec command) {
     var options = new LinkedHashMap<String, OptionSpec>();
     for (OptionSpec option : command.options()) {
-      if (!option.usageHelp()) {
+      if (!option.usageHelp() && !option.versionHelp()) {
         options.put(option.longestName(), option);
       }
     }

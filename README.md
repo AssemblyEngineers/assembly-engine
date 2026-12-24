@@ -36,14 +36,35 @@ Format and verify the build from `engine/`.
 ./gradlew check
 ```
 
+## Releases
+
+A release holds `ae` for macOS and Linux, on arm64 and x64, the sync mod for Minecraft 1.20.1,
+the script that installs `ae`, and their checksums. Each package of `ae` has its own Java
+runtime and the vanilla block pack. `releaseVersion` in `engine/gradle.properties` is the
+version of all of them.
+
+To package `ae` for the system you are on, run this from `engine/`. The archive is written to
+`engine/cli/build/release`. `packageCheck` also installs it in a temporary folder and plans a
+site with it, and is part of `check`.
+
+```sh
+./gradlew :cli:packageAe
+./gradlew :cli:packageCheck
+```
+
+To release, set `releaseVersion`, then start the Release workflow by hand on `main`. It packages
+every system and drafts a release tagged `ae-<version>`, which a maintainer reads and publishes.
+
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.25` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.6` for tools and solvers. Both are
 available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
-Set `api` in `component.json` to the extension API level the component requires. Engine
-0.5.25 accepts components declaring 0.5.25 and earlier 0.5 patches.
+Set `api` in `component.json` to the extension API level the component requires. An engine
+that carries extension API 0.5.25 accepts components declaring 0.5.25 and earlier 0.5
+patches. The version of `ae` shares the first two numbers of that level and counts its own
+patches.
 
 To present a ground outline, attach `MemberPresentation.builder().footprint().build()`
 to a `POSITIONS` member on an element or part kind and declare that the component

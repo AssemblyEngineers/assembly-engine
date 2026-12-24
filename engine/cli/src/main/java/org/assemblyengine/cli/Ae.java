@@ -57,6 +57,9 @@ final class Ae {
   /// The option that asks for the help of a command, without `--json`.
   static final String HELP = "--help";
 
+  /// The option that asks for the version of the tool, without `--json`.
+  static final String VERSION = "--version";
+
   private static final String END_OF_OPTIONS = "\u0000";
 
   // The columns help wraps at, picocli's default, which the help fixtures were written at.
@@ -121,6 +124,10 @@ final class Ae {
         output.out().print(help.text(output.help()));
         yield ExitCode.FINISHED.status();
       }
+      case Invocation.Version _ -> {
+        output.out().print("ae " + ToolVersion.current() + "\n");
+        yield ExitCode.FINISHED.status();
+      }
       case Invocation.Run run -> {
         Optional<UsageCause> refused = run.command().siteUsage(site);
         if (refused.isPresent()) {
@@ -170,6 +177,14 @@ final class Ae {
     // run. Invocation.Help keeps the system property `picocli.usage.width` out too.
     line.setUsageHelpWidth(HELP_WIDTH);
     line.setUsageHelpAutoWidth(false);
+    // Declared so that the help lists it, as `--help` is. [ArgumentOrder] reads it.
+    line.getCommandSpec()
+        .addOption(
+            OptionSpec.builder(VERSION)
+                .versionHelp(true)
+                .order(HELP_ORDER - 1)
+                .description("Print the version of ae, and run nothing. Not with --json.")
+                .build());
     withHelp(line);
     return line;
   }

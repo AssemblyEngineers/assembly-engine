@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "assembly_sync",
-  "version": "0.1.0",
+  "version": "${version}",
   "name": "Assembly sync",
   "description": "Serves the Assembly Engine sync protocol on a loopback address.",
   "environment": "server",

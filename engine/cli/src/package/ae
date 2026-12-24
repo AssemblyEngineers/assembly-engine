@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+# The `ae` on the PATH is a symbolic link to this file, and the package is where the link leads.
+self=$0
+while [ -L "$self" ]; do
+  target=$(readlink "$self")
+  case $target in
+    /*) self=$target ;;
+    *) self=$(dirname -- "$self")/$target ;;
+  esac
+done
+root=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P)
+
+# These change any Java that starts, and are set for another one.
+unset JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS CLASSPATH
+
+exec "$root/libexec/ae-java" "$root/jdk/bin/java" "$root/lib" "$@"
