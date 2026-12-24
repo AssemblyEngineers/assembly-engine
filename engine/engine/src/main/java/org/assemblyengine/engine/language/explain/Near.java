@@ -20,8 +20,7 @@ final class Near {
   /// The known names within a small edit distance of the written one, closest first, then in code
   /// point order.
   static List<String> to(String written, Collection<String> known) {
-    return new Names(known)
-        .closest(written, Set.of(), Integer.MAX_VALUE).stream().map(Scored::name).toList();
+    return new Names(known).closest(written, Set.of(), Integer.MAX_VALUE);
   }
 
   /// The one closest known name, when no other is as close.
@@ -49,8 +48,8 @@ final class Near {
   /// compared with them.
   static final class Names {
     // How many of the closest names are kept for a written name, so that asking for it again costs
-    // nothing unless nearly all of those are left out.
-    private static final int KEPT = 8;
+    // nothing unless too many of those are left out.
+    private static final int KEPT = 32;
 
     // In code point order, each once, with its code points and letters at the same index.
     private final String[] names;
@@ -86,21 +85,32 @@ final class Near {
 
     /// The one closest to the written name of the known names that are not left out.
     Optional<String> single(String written, Set<String> without) {
-      List<Scored> kept = asked.computeIfAbsent(written, name -> closest(name, Set.of(), KEPT));
-      List<Scored> open =
-          kept.stream().filter(near -> !without.contains(near.name())).limit(2).toList();
-      // There may be more close names than were kept, and too many of those are left out to say.
-      if (open.size() < 2 && kept.size() == KEPT) open = closest(written, without, 2);
+      List<Scored> open = open(written, without, 2);
       if (open.isEmpty() || (open.size() > 1 && open.get(0).distance() == open.get(1).distance())) {
         return Optional.empty();
       }
       return Optional.of(open.getFirst().name());
     }
 
+    /// The first `count` names close to the written one that are not left out, closest first and
+    /// then in code point order.
+    List<String> closest(String written, Set<String> without, int count) {
+      return open(written, without, count).stream().map(Scored::name).toList();
+    }
+
+    /// The same names with their distances, from those kept for the written name when they suffice.
+    private List<Scored> open(String written, Set<String> without, int count) {
+      List<Scored> kept = asked.computeIfAbsent(written, name -> compared(name, Set.of(), KEPT));
+      List<Scored> open =
+          kept.stream().filter(near -> !without.contains(near.name())).limit(count).toList();
+      // There may be more close names than were kept, and too many of those are left out to say.
+      return open.size() < count && kept.size() == KEPT ? compared(written, without, count) : open;
+    }
+
     /// The first `count` names within the limit of the written one, other than it and those left
     /// out, closest first and then in code point order. Once that many are held only a closer name
     /// can join them, so the limit narrows and more names are passed over.
-    private List<Scored> closest(String written, Set<String> without, int count) {
+    private List<Scored> compared(String written, Set<String> without, int count) {
       int[] x = written.codePoints().toArray();
       long has = Near.letters(x);
       int within = limit(x);

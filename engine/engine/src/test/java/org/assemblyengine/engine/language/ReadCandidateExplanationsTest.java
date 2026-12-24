@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -49,7 +51,7 @@ class ReadCandidateExplanationsTest {
         List.of(new Explanation.Edit(new EditorQuery.Range(PATH, start, start + 5), "quarry")),
         fix.edits());
     assertTrue(
-        explanation.facts().contains(new Explanation.Fact("candidates", "anchor, quarry, zulu")));
+        explanation.facts().contains(new Explanation.Fact("candidates", "quarry, anchor, zulu")));
     assertEquals(
         new Explanation.Step(
             "Name an element that can be read instead, such as `quarry` (`pier quarry` in"
@@ -67,13 +69,87 @@ class ReadCandidateExplanationsTest {
     Explanation explanation = explain("query");
     assertEquals(List.of(), explanation.fixes());
     assertTrue(
-        explanation.facts().contains(new Explanation.Fact("candidates", "anchor, quarry, query")));
+        explanation.facts().contains(new Explanation.Fact("candidates", "quarry, query, anchor")));
     assertEquals(
         new Explanation.Step(
             "Name an element that can be read instead, such as `anchor` (`pier anchor` in"
                 + " `design.ae`); `quarry`, `query` also pass this check.",
             Optional.of("deck reader { after = anchor }")),
         explanation.steps().getFirst());
+  }
+
+  @Test
+  void twentyCandidatesAreAllNamedWithTheCloseOneFirst() {
+    Explanation explanation = explainAmongPiers(19);
+
+    assertEquals(Optional.of("quarry, " + piers(1, 19)), fact(explanation, "candidates"));
+    assertEquals(Optional.empty(), fact(explanation, "candidatesOmitted"));
+  }
+
+  /// The close name is the last of them in code point order, so only its closeness keeps it.
+  @Test
+  void candidatesPastTwentyAreCountedAndAreStillTheStepsChoice() {
+    Explanation explanation = explainAmongPiers(20);
+
+    assertEquals(Optional.of("quarry, " + piers(1, 19)), fact(explanation, "candidates"));
+    assertEquals(Optional.of("1"), fact(explanation, "candidatesOmitted"));
+    assertEquals("Change `quary` to `quarry`", explanation.fixes().getFirst().title());
+    assertEquals(
+        Optional.of("deck reader { after = quarry }"), explanation.steps().getFirst().example());
+    assertEquals(Optional.of("21"), fact(explainAmongPiers(40), "candidatesOmitted"));
+  }
+
+  @Test
+  void closeNamesComeNearestFirstAndNoMoreThanTwentyOfThemAreNamed() {
+    String close =
+        IntStream.range(0, 25)
+            .mapToObj(i -> "pier quary" + (char) ('a' + i) + " {}\n")
+            .collect(Collectors.joining());
+    Explanation crowded =
+        explain("deck reader { after = quary }\npier anchor {}\n" + close, "ELEMENT");
+    Explanation ranked =
+        explain(
+            """
+            deck reader { after = abcdefgh }
+            pier abcdefxy {}
+            pier anchor {}
+            pier zbcdefgh {}
+            """,
+            "ELEMENT");
+
+    assertEquals(
+        Optional.of(
+            IntStream.range(0, 20)
+                .mapToObj(i -> "quary" + (char) ('a' + i))
+                .collect(Collectors.joining(", "))),
+        fact(crowded, "candidates"));
+    assertEquals(Optional.of("6"), fact(crowded, "candidatesOmitted"));
+    // Two edits are close to a name this long, and one edit is closer.
+    assertEquals(Optional.of("zbcdefgh, abcdefxy, anchor"), fact(ranked, "candidates"));
+  }
+
+  private static Explanation explainAmongPiers(int others) {
+    var design = new StringBuilder(READER).append('\n');
+    for (int i = 1; i <= others; i++) design.append("pier ").append(pier(i)).append(" {}\n");
+    design.append("pier quarry {}\n");
+    return explain(design.toString(), "ELEMENT");
+  }
+
+  private static String pier(int number) {
+    return (number < 10 ? "p0" : "p") + number;
+  }
+
+  private static String piers(int first, int last) {
+    return IntStream.rangeClosed(first, last)
+        .mapToObj(ReadCandidateExplanationsTest::pier)
+        .collect(Collectors.joining(", "));
+  }
+
+  private static Optional<String> fact(Explanation explanation, String name) {
+    return explanation.facts().stream()
+        .filter(fact -> fact.name().equals(name))
+        .map(Explanation.Fact::value)
+        .findFirst();
   }
 
   @Test

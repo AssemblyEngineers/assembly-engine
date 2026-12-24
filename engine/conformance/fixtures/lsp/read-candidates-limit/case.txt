@@ -1,0 +1,5 @@
+With no stored file selected, `idol` reads the feature `level` of `zetaa`, which no design file declares. Twenty-one elements publish it: `alpha` to `glow`, and `zeta`, the last of them in code point order. The diagnostic lists `zeta` first, as the one close to the written name, then `alpha` to `gap`, and says that one is left out. Its fix and its first step name `zeta`.
+
+`R-LSP-192`. The `candidates` fact of an `unknown_read` diagnostic, the elements that can be named instead, lists at most 20 names: first those close to the written name, closest first and then in code point order, then the others in code point order. A name is close to a written name of `n` characters when at most `n / 3` edits, rounded down and then held to at least 1 and at most 3, make one of the other, an edit being an insertion, a removal, a replacement or a swap of two neighbors. When any are left out, the fact `candidatesOmitted` follows and gives their number. The steps and the fix still choose from all of them.
+
+This case verifies `R-LSP-192`.

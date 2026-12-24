@@ -72,11 +72,18 @@ class NearTest {
         for (String name : known) if (random.nextDouble() < share) without.add(name);
         for (String asked : written) {
           List<String> near = nearest(asked, known);
+          List<String> open = near.stream().filter(name -> !without.contains(name)).toList();
           assertEquals(near, Near.to(asked, known), asked + " among " + known);
           assertEquals(
-              only(asked, near.stream().filter(name -> !without.contains(name)).toList()),
+              only(asked, open),
               names.single(asked, without),
               asked + " among " + known + " without " + without);
+          for (int count : new int[] {1, 5, 20}) {
+            assertEquals(
+                open.stream().limit(count).toList(),
+                names.closest(asked, without, count),
+                count + " for " + asked + " among " + known + " without " + without);
+          }
         }
       }
     }
@@ -129,6 +136,18 @@ class NearTest {
     assertEquals(Optional.of("aaaaab"), Near.single("aaaaaa", known));
   }
 
+  /// More names are close than are kept for a written name, and most of the kept ones are left out.
+  @Test
+  void theCloseNamesLeftAfterManyAreLeftOutAreAllFound() {
+    List<String> known =
+        IntStream.range(0, 100).mapToObj(i -> "lintel" + (char) ('\u0100' + i)).toList();
+    var names = new Near.Names(known);
+
+    assertEquals(
+        known.subList(30, 50),
+        names.closest("lintel", new LinkedHashSet<>(known.subList(0, 30)), 20));
+  }
+
   /// Comparing two of these long names takes a table of millions of cells, so comparing again for
   /// each ask takes minutes.
   @Test
@@ -147,17 +166,17 @@ class NearTest {
   }
 
   /// A thousand names against a thousand, none of which has a letter of the other. Their tables
-  /// take minutes.
+  /// take minutes, and passing over them takes less than a second.
   @Test
   void namesOfOtherLettersArePassedOverWithoutTheirTables() {
     var names =
-        new Near.Names(IntStream.range(0, 1_000).mapToObj(i -> "abcd".repeat(500) + i).toList());
+        new Near.Names(IntStream.range(0, 1_000).mapToObj(i -> "abcd".repeat(2_000) + i).toList());
 
     assertTimeoutPreemptively(
-        Duration.ofSeconds(30),
+        Duration.ofSeconds(15),
         () -> {
           for (int ask = 0; ask < 1_000; ask++) {
-            assertEquals(Optional.empty(), names.single("efgh".repeat(500) + ask));
+            assertEquals(Optional.empty(), names.single("efgh".repeat(2_000) + ask));
           }
         });
   }

@@ -1,0 +1,25 @@
+statue idol {
+  on = zetaa
+}
+
+plinth alpha { at = { min = [1, 0, 0] max = [1, 1, 0] } level = 2 }
+plinth arrow { at = { min = [2, 0, 0] max = [2, 1, 0] } level = 2 }
+plinth bank { at = { min = [3, 0, 0] max = [3, 1, 0] } level = 2 }
+plinth beam { at = { min = [4, 0, 0] max = [4, 1, 0] } level = 2 }
+plinth bed { at = { min = [5, 0, 0] max = [5, 1, 0] } level = 2 }
+plinth beta { at = { min = [6, 0, 0] max = [6, 1, 0] } level = 2 }
+plinth bog { at = { min = [7, 0, 0] max = [7, 1, 0] } level = 2 }
+plinth bomb { at = { min = [8, 0, 0] max = [8, 1, 0] } level = 2 }
+plinth clean { at = { min = [9, 0, 0] max = [9, 1, 0] } level = 2 }
+plinth crate { at = { min = [10, 0, 0] max = [10, 1, 0] } level = 2 }
+plinth cut { at = { min = [11, 0, 0] max = [11, 1, 0] } level = 2 }
+plinth delta { at = { min = [12, 0, 0] max = [12, 1, 0] } level = 2 }
+plinth dot { at = { min = [13, 0, 0] max = [13, 1, 0] } level = 2 }
+plinth duct { at = { min = [14, 0, 0] max = [14, 1, 0] } level = 2 }
+plinth dune { at = { min = [15, 0, 0] max = [15, 1, 0] } level = 2 }
+plinth entity { at = { min = [16, 0, 0] max = [16, 1, 0] } level = 2 }
+plinth everything { at = { min = [17, 0, 0] max = [17, 1, 0] } level = 2 }
+plinth gamma { at = { min = [18, 0, 0] max = [18, 1, 0] } level = 2 }
+plinth gap { at = { min = [19, 0, 0] max = [19, 1, 0] } level = 2 }
+plinth glow { at = { min = [20, 0, 0] max = [20, 1, 0] } level = 2 }
+plinth zeta { at = { min = [21, 0, 0] max = [21, 1, 0] } level = 2 }
