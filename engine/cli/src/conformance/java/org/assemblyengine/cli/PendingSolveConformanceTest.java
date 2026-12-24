@@ -14,6 +14,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -73,9 +74,40 @@ class PendingSolveConformanceTest {
     plan(site, expected.path("plan"));
     Optional<List<String>> offered = solved(site);
     assertEquals(expected.path("solveAdmitted").asBoolean(), offered.isPresent());
-    // The server asks nothing about findings, so it offers on a site the command refuses too.
+    // The findings of these cases leave the route's problem whole, so the server offers on a site
+    // the command refuses too.
     List<String> served = served(site, name);
     offered.ifPresent(changes -> assertEquals(changes, served));
+  }
+
+  /// A finding of form of another element, here a box that reaches outside the bounds, leaves no
+  /// element's problem whole, so the server has nothing to start a solve from.
+  @Test
+  void servesNoSolveOverAFindingOfFormElsewhere() throws Exception {
+    var routes =
+        List.of(new PendingSolveSite.Route("route", "mode = 1", PendingSolveSite.Solved.NONE));
+    var site = PendingSolveSite.install(temp.resolve("form"), routes);
+    Files.writeString(
+        site.root().resolve(PendingSolveSite.DESIGN),
+        """
+
+        cells far {
+          box = {
+            min = [16, 64, 0]
+            max = [16, 64, 0]
+          }
+          block = "minecraft:stone"
+        }
+        """,
+        StandardOpenOption.APPEND);
+    try (var session = PendingSolveSession.start(site, temp.resolve("form-stderr"))) {
+      session.published();
+      JsonNode reply = session.reply("ae/job/start", startOfRoute());
+      assertEquals(
+          "Content modified", reply.path("error").path("message").asString(), reply::toString);
+      assertEquals(-32801, reply.path("error").path("code").asInt(), reply::toString);
+      session.shutdown();
+    }
   }
 
   /// The server solves from the checkpoint of the last compile that bound, so a design that has
@@ -332,8 +364,8 @@ class PendingSolveConformanceTest {
     }
   }
 
-  /// The result of a job of the session that solves the route.
-  private static JsonNode solvedBy(PendingSolveSession session) throws Exception {
+  /// The parameters that start a solve of the route, the first element of the design.
+  private static ObjectNode startOfRoute() {
     var start =
         JSON.createObjectNode().put("component", PendingSolveSite.COMPONENT).put("solver", "route");
     start
@@ -342,7 +374,12 @@ class PendingSolveConformanceTest {
         .putObject("start")
         .put("line", 0)
         .put("character", 0);
-    String directory = session.request("ae/job/start", start).path("directory").asString();
+    return start;
+  }
+
+  /// The result of a job of the session that solves the route.
+  private static JsonNode solvedBy(PendingSolveSession session) throws Exception {
+    String directory = session.request("ae/job/start", startOfRoute()).path("directory").asString();
     var job =
         JSON.createObjectNode()
             .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));

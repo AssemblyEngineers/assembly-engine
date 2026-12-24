@@ -20,12 +20,15 @@ unchanged.
 
 `expected.json` holds the compile findings and counts, diagnostic fields governed here, element
 geometry, the pending refusal if any and standalone admission. Every case also starts the solve
-through `ae serve`, which asks nothing about findings (`R-SOLVEADMIT-5`): where `ae solve` admits
-it the server has to offer the same files, and where `ae solve` refuses it the server still offers.
-The `mixed` site is also solved after its design file stops reading: the job ends `done` and its
-edit is refused with `syntax`. Geometry projects the element and
-cell replies onto `name`, `lowered`, `box` (when present) and `runs`. The diagnostic projection
-includes `message` only for pending roots: other diagnostics keep their existing explanations.
+through `ae serve`, which does not ask which findings `ae solve` can start over
+(`R-SOLVEADMIT-5`). The findings of these cases leave the target's problem whole: where `ae solve`
+admits it the server has to offer the same files, and where `ae solve` refuses it the server still
+offers. Over a finding of form of another element, such as the `AE3001` of a `cells` block that
+reaches outside the bounds, the server starts nothing. The `mixed` site is also solved after its
+design file stops reading: the job ends `done` and its edit is refused with `syntax`. Geometry
+projects the element and cell replies onto `name`, `lowered`, `box` (when present) and `runs`. The
+diagnostic projection includes `message` only for pending roots: other diagnostics keep their
+existing explanations.
 `findings.txt` holds the same ordered code, cause and source place triples. The shared `status.json`
 provides the unchanged fields for schema validation of compile counts in `ae/status`.
 

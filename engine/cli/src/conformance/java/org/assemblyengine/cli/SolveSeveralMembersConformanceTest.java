@@ -306,7 +306,7 @@ class SolveSeveralMembersConformanceTest {
 
   /// A served job that cannot stage a file fails as a standalone one does, leaves nothing to take
   /// and leaves the server running, whether it staged one solved file or several. Unlike a
-  /// standalone one it discards its directory, with what the solver put in the way.
+  /// standalone one it empties its directory, of what the solver put in the way too.
   @ParameterizedTest
   @CsvSource({"staging-failed, solution.formation", "staging-failed-alone, solution"})
   void aServedJobThatCannotStageAFileOffersNone(String name, String staged) throws Exception {
