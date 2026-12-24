@@ -60,7 +60,7 @@ with the text `Solve <element> with <solver> of <component>.`, of which one is r
 `--json` a run prints each command after the finding, on a line of its own that begins with
 `step: `. `ae/job/pending` gives the same steps. An ambiguous element of a locked library has no
 steps at all, since `ae solve` refuses it. The `ambiguous` and `ambiguous-after-pending` cases pin
-the steps in `events.jsonl` and `stdout.txt`.
+the steps in `events.jsonl` and `stdout.txt`, and `ambiguous-locked` that there are none.
 
 ## Listing a run before it starts
 
@@ -134,6 +134,7 @@ The command line has no option for this. A run prints each element as its job st
 | `accept-refused` | `R-SOLVE-33` |
 | `ambiguous` | `R-SOLVE-27`, `R-SOLVE-37` |
 | `ambiguous-after-pending` | `R-SOLVE-27`, `R-SOLVE-37` |
+| `ambiguous-locked` | `R-SOLVE-27`, `R-SOLVE-37` |
 | `cancelled` | `R-SOLVE-31`, `R-SOLVE-34` |
 | `chain` | `R-SOLVE-23`, `R-SOLVE-26`, `R-SOLVE-28`, `R-SOLVE-29`, `R-SOLVE-30`, `R-SOLVE-32`, `R-SOLVE-33`, `R-SOLVE-34`, `R-SOLVE-35`, `R-SOLVE-36` |
 | `command-line` | `R-SOLVE-20`, `R-SOLVE-21`, `R-SOLVE-22` |

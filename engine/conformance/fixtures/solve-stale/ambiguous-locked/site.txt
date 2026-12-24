@@ -1,0 +1,3 @@
+solver test.chain lay lamp road
+solver test.other grade road
+locked trunk

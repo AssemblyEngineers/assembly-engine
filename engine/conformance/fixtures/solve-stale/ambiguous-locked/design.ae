@@ -1,0 +1,7 @@
+lamp aside {
+  width = 1
+}
+
+road trunk {
+  width = 5
+}
