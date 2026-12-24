@@ -8,10 +8,10 @@ starts at column 7. Findings are already ordered, and two findings may share tha
 
 `failed` lists the actual failed prerequisite finding IDs for a dependency, not the
 element's reads. `otherFailure` records an independent reason for that finding.
-`eligible` states whether the root is eligible for the selected standalone solve, without
-supplying a reference graph. `reason` is the exact thrown or caught lowerer outcome;
-the upstream code and cause already reflect the winning refusal. `absentSolved` records
-whether the bound element has an absent declared solved member.
+`eligible` states whether the root waits for a solve, which is what standalone admission asks of
+each root (`R-SOLVEADMIT-3`), without supplying a reference graph. `reason` is the exact thrown or
+caught lowerer outcome; the upstream code and cause already reflect the winning refusal.
+`absentSolved` records whether the bound element has an absent declared solved member.
 
 `currentX` is the X coordinate of a stated one-cell write at Y 64, Z 0.
 `previousX` states the earlier cell; it is not a current write. A generated mutation
@@ -19,7 +19,8 @@ replaces each premise field independently while leaving the case description and
 unchanged.
 
 `expected.json` holds the compile findings and counts, diagnostic fields governed here, element
-geometry, the pending refusal if any and standalone admission. Geometry projects the element and
+geometry, the pending refusal if any and standalone admission. A case that admits the solve also
+starts it through `ae serve`, which has to offer the same files. Geometry projects the element and
 cell replies onto `name`, `lowered`, `box` (when present) and `runs`. The diagnostic projection
 includes `message` only for pending roots: other diagnostics keep their existing explanations.
 `findings.txt` holds the same ordered code, cause and source place triples. The shared `status.json`
@@ -43,5 +44,5 @@ The gate tests change the stated output for each named situation without changin
 |---|---|---|---|
 | Waits solely on a pending first solve | `absence` | Pending; the dependent adds no root | Admitted: the sole root is the eligible missing solve |
 | Waits on a pending root and an error | `mixed` | Error for `tie`; only `damaged`'s separate dependency finding is pending | Refused: invalid solved data does not qualify |
-| Waits on previously solved roots | `stale` | Pending for two stale roots, including a present payload rejected by its lowerer | Refused: one of the stale roots is not eligible for this target |
-| Has no propagated dependency | `legacy`, `ready` | No dependency for `legacy`; the caught read in `ready` is an independent error | The exact legacy refusal is admitted; unrelated ordinary and read refusals are not |
+| Waits on previously solved roots | `stale` | Pending for two stale roots, including a present payload rejected by its lowerer | Admitted: both roots wait for a solve, though only one is the target |
+| Has no propagated dependency | `legacy`, `ready` | No dependency for `legacy`; the caught read in `ready` is an independent error | The exact legacy refusal is admitted; ordinary and read refusals are not |

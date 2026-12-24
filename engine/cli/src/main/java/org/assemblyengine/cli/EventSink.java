@@ -161,7 +161,7 @@ final class EventSink {
       case Event.SolveFinished finished -> result(finished.result());
       case Event.SolveRefused refused -> solveRefused(refused);
       case Event.StaleSolveFinished finished -> reviewed(finished);
-      case Event.StaleSolveRefused refused -> findings(refused.findings());
+      case Event.StaleSolveRefused refused -> staleSolveRefused(refused);
       case Event.Refused refused -> findings(refused.findings());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> err.print(Lines.fault(failed.fault()) + "\n");
@@ -207,6 +207,12 @@ final class EventSink {
   private void solveRefused(Event.SolveRefused refused) {
     refused.result().ifPresent(this::result);
     findings(refused.findings());
+  }
+
+  /// A choice of solver the run cannot make is followed by the commands that make each.
+  private void staleSolveRefused(Event.StaleSolveRefused refused) {
+    findings(refused.findings());
+    refused.alone().forEach(step -> out.print("step: " + step.command() + "\n"));
   }
 
   private void waitingForSolve(Event.WaitingForSolve waiting) {

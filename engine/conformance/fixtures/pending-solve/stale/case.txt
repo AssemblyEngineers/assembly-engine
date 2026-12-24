@@ -1,7 +1,7 @@
 Stale preflight and lowerer findings both wait. Their dependent does not increase the solve count. The warning counts; previous geometry is not carried forward. Verifies `R-PENDSOLVE-1`, `R-PENDSOLVE-4`, `R-PENDSOLVE-5`, `R-PENDSOLVE-6`, `R-PENDSOLVE-7`, `R-PENDSOLVE-8`, `R-PENDSOLVE-9`, `R-PENDSOLVE-10`.
-Upstream: `R-JOB-10`, `R-SOLVEADMIT-1` and `R-SOLVEADMIT-3`, `R-LOWER-89`, `R-PLAN-33`, and `R-LSP-121`. Only the route is eligible for this solve.
+Upstream: `R-JOB-10`, `R-SOLVEADMIT-1` and `R-SOLVEADMIT-3`, `R-LOWER-89`, `R-PLAN-33`, and `R-LSP-121`. The route is the solve target. The span waits for a solve of its own, which does not stop the route's.
 Finding: {"id":"route","rule":"R-JOB-10","name":"route","line":1,"code":"AE3005","cause":"stale","message":"The solved data for route is stale.","standing":"error","eligible":true}
-Finding: {"id":"span","rule":"R-SOLVEADMIT-1","name":"span","line":4,"code":"AE3005","cause":"stale","message":"The solved data for span is stale.","standing":"error","eligible":false}
+Finding: {"id":"span","rule":"R-SOLVEADMIT-1","name":"span","line":4,"code":"AE3005","cause":"stale","message":"The solved data for span is stale.","standing":"error","eligible":true}
 Finding: {"id":"tie","rule":"R-LOWER-89","name":"tie","line":7,"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","standing":"error","failed":["route","span"]}
 Finding: {"id":"cap","rule":"R-PLAN-33","name":"cap","line":10,"code":"AE5007","cause":"nothing_written","message":"cap wrote nothing: nothing_written.","standing":"warning"}
 Geometry: {"name":"route","lowered":false,"previousX":12}

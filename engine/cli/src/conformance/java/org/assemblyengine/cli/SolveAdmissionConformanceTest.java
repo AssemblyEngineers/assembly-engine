@@ -67,14 +67,10 @@ class SolveAdmissionConformanceTest {
   }
 
   @Test
-  void unrelatedStaleRootBlocksEvenWhenTheTargetIsStale() throws Exception {
+  void aStaleTargetIsSolvedBesideAnUnrelatedStaleElement() throws Exception {
     check(
         new String[] {
-          "related-and-unrelated-stale",
-          "",
-          "road",
-          "road:stale:-;grade:stale:-",
-          "AE3005:stale:grade,AE3005:stale:road"
+          "related-and-unrelated-stale", "", "road", "road:stale:-;grade:stale:-", "start"
         },
         Map.of());
   }

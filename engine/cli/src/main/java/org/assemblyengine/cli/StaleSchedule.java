@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -127,8 +128,14 @@ final class StaleSchedule {
   /// @param refused empty when the compile does not stop the run
   record Order(List<String> elements, List<Finding> refused) {}
 
+  /// A command that solves one element with one of the solvers that list its kind, and what it
+  /// does. It is a step of the finding that refuses a run because it cannot choose.
+  record Alone(String text, String command) {}
+
   /// The steps of a run, or the first refusal that keeps it from its first job.
-  record Selection(List<Step> steps, Optional<Finding> refused) {}
+  ///
+  /// @param alone the commands of an `ambiguous_solver` refusal, empty for every other
+  record Selection(List<Step> steps, Optional<Finding> refused, List<Alone> alone) {}
 
   /// Orders the pending elements of a bound design.
   ///
@@ -150,8 +157,14 @@ final class StaleSchedule {
 
   /// Picks the solver of each element in order, stopping at the first refusal the table of the
   /// contract gives. It reads the solver stores and changes nothing.
+  ///
+  /// @param authoring the capture of the compile, which holds the stored files a command selects
   static Selection select(
-      Path site, List<EditorResult.Element> elements, List<String> order, Listing listing)
+      Path site,
+      List<EditorResult.Element> elements,
+      List<String> order,
+      Listing listing,
+      EditorResult.AuthoringCapture authoring)
       throws IOException {
     var kinds = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     elements.forEach(element -> kinds.put(element.name(), element.kind()));
@@ -161,7 +174,13 @@ final class StaleSchedule {
     for (String element : order) {
       var matching = listing.matching(Objects.requireNonNull(kinds.get(element)));
       if (matching.isEmpty()) return refused(named(Cause.NO_SOLVER, element));
-      if (matching.size() > 1) return refused(named(Cause.AMBIGUOUS_SOLVER, element));
+      if (matching.size() > 1) {
+        var alone =
+            listing.locked().contains(element)
+                ? List.<Alone>of()
+                : alone(element, matching, authoring);
+        return new Selection(List.of(), Optional.of(named(Cause.AMBIGUOUS_SOLVER, element)), alone);
+      }
       if (listing.locked().contains(element)) return refused(solve(Cause.LOCKED_LIBRARY, element));
 
       var component = matching.getFirst().component();
@@ -172,7 +191,40 @@ final class StaleSchedule {
       if (!store.isEmpty()) return refused(store.getFirst());
       steps.add(new Step(element, matching.getFirst()));
     }
-    return new Selection(steps, Optional.empty());
+    return new Selection(steps, Optional.empty(), List.of());
+  }
+
+  /// The command that solves the element with each of the solvers, by component and then name. A
+  /// run reaches a choice of solver only after its compile lowered the site, so both stored files
+  /// were selected, and a command that did not select them would lower nothing.
+  private static List<Alone> alone(
+      String element, List<Offered> matching, EditorResult.AuthoringCapture authoring) {
+    var constraints = authoring.constraints().orElseThrow();
+    var world = (EditorResult.WorldSelection.Selected) constraints.world().orElseThrow();
+    var registry = (EditorResult.RegistrySelection.Selected) constraints.registry().orElseThrow();
+    String stored =
+        " --snapshot " + digest(world.path()) + " --registry " + digest(registry.path());
+
+    return matching.stream()
+        .sorted(
+            Comparator.comparing(Offered::component, CodePointOrder.INSTANCE)
+                .thenComparing(Offered::name, CodePointOrder.INSTANCE))
+        .map(solver ->
+            new Alone(
+                "Solve " + element + " with " + solver.name() + " of " + solver.component() + ".",
+                "ae solve "
+                    + element
+                    + " --component "
+                    + solver.component()
+                    + " --solver "
+                    + solver.name()
+                    + stored))
+        .toList();
+  }
+
+  /// The digest a stored file is named by.
+  private static String digest(String path) {
+    return path.substring(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
   }
 
   /// A refusal of one element's job.
@@ -181,7 +233,7 @@ final class StaleSchedule {
   }
 
   private static Selection refused(Finding finding) {
-    return new Selection(List.of(), Optional.of(finding));
+    return new Selection(List.of(), Optional.of(finding), List.of());
   }
 
   /// The elements the compile reports as pending whose kind declares a solved member, in code point

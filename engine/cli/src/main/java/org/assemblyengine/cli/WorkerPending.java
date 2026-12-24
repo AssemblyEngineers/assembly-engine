@@ -106,7 +106,7 @@ final class WorkerPending {
       // with.
       return found.lowered() && order.refused().isEmpty()
           ? Optional.empty()
-          : Optional.of(result(checkpoint, JsonNull.NULL, order.refused()));
+          : Optional.of(result(checkpoint, JsonNull.NULL, order.refused(), List.of()));
     }
     return ordered(site, checkpoint, capture.orElseThrow(), found, order);
   }
@@ -130,7 +130,7 @@ final class WorkerPending {
     if (ordered.stream().anyMatch(element -> WorkerSolve.problem(capture, element).isEmpty())) {
       return order.refused().isEmpty()
           ? Optional.empty()
-          : Optional.of(result(checkpoint, JsonNull.NULL, order.refused()));
+          : Optional.of(result(checkpoint, JsonNull.NULL, order.refused(), List.of()));
     }
 
     // The parts are registered only when there is a solver to pick, as a run asks for its listing.
@@ -139,17 +139,19 @@ final class WorkerPending {
             ? new StaleSchedule.Listing(List.of(), Set.of())
             : StaleSchedule.Listing.of(WorkerSolve.loadCatalog(capture));
     var refused = order.refused();
+    List<StaleSchedule.Alone> alone = List.of();
     if (refused.isEmpty()) {
-      refused =
-          StaleSchedule.select(site, elements, order.elements(), listing).refused().stream()
-              .toList();
+      var authoring = capture.binding().facts().authoring().orElseThrow();
+      var selection = StaleSchedule.select(site, elements, order.elements(), listing, authoring);
+      refused = selection.refused().stream().toList();
+      alone = selection.alone();
     }
 
     var pending =
         ordered.stream()
             .<JsonValue>map(element -> entry(element, listing, found.findings()))
             .toList();
-    return Optional.of(result(checkpoint, new JsonArray(pending), refused));
+    return Optional.of(result(checkpoint, new JsonArray(pending), refused, alone));
   }
 
   /// One pending element, its solver when exactly one lists its kind, and the first finding of the
@@ -179,7 +181,10 @@ final class WorkerPending {
 
   /// The members of an answer about the checkpoint's snapshot.
   private static JsonObject result(
-      WorkerCheckpoint checkpoint, JsonValue pending, List<Finding> refused) {
+      WorkerCheckpoint checkpoint,
+      JsonValue pending,
+      List<Finding> refused,
+      List<StaleSchedule.Alone> alone) {
     return new JsonObject(
         Map.of(
             SNAPSHOT,
@@ -187,6 +192,6 @@ final class WorkerPending {
             "pending",
             pending,
             "refused",
-            new JsonArray(refused.stream().map(EventJson::finding).toList())));
+            EventJson.staleFindings(refused, alone)));
   }
 }

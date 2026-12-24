@@ -69,7 +69,9 @@ class PendingSolveConformanceTest {
 
     assertEquals(expected.path("compile").path("findings"), compile(site, input));
     plan(site, expected.path("plan"));
-    assertEquals(expected.path("solveAdmitted").asBoolean(), admitted(site));
+    Optional<List<String>> offered = solved(site);
+    assertEquals(expected.path("solveAdmitted").asBoolean(), offered.isPresent());
+    if (offered.isPresent()) assertEquals(offered.orElseThrow(), served(site, name));
   }
 
   /// Compiles in the packaged server, after an earlier solve when the case has one, and compares
@@ -260,10 +262,10 @@ class PendingSolveConformanceTest {
     assertEquals(expected.path("published").asBoolean(), Files.exists(plans), plans.toString());
   }
 
-  /// Whether standalone `ae solve` of the route started its worker and finished. The language
-  /// server the case ran first may have left entries in the job directory, so a refusal must leave
-  /// it as it was and an admission must add to it.
-  private static boolean admitted(PendingSolveSite site) throws Exception {
+  /// The changes standalone `ae solve` of the route offered, or none when it refused without
+  /// starting its worker. The language server the case ran first may have left entries in the job
+  /// directory, so a refusal must leave it as it was and an admission must add to it.
+  private static Optional<List<String>> solved(PendingSolveSite site) throws Exception {
     var starts = new AtomicInteger();
     var command =
         new SolveCommand((root, selected) -> {
@@ -291,7 +293,46 @@ class PendingSolveConformanceTest {
     assertEquals(finished ? 1 : 0, starts.get(), output);
     assertEquals(finished, !jobs(site).equals(before), output);
     assertTrue(finished || exit == ExitCode.REFUSED, output);
-    return finished;
+    if (!finished) return Optional.empty();
+    return Optional.of(
+        changes(site, JSON.readTree(output.lines().toList().getLast()).path("result")));
+  }
+
+  /// The changes `ae serve` offers when it solves the route of the same site.
+  private List<String> served(PendingSolveSite site, String name) throws Exception {
+    try (var session = PendingSolveSession.start(site, temp.resolve(name + "-job-stderr"))) {
+      session.published();
+      var start =
+          JSON.createObjectNode()
+              .put("component", PendingSolveSite.COMPONENT)
+              .put("solver", "route");
+      start
+          .putObject("target")
+          .put("path", PendingSolveSite.DESIGN)
+          .putObject("start")
+          .put("line", 0)
+          .put("character", 0);
+      String directory = session.request("ae/job/start", start).path("directory").asString();
+      var job =
+          JSON.createObjectNode()
+              .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));
+      List<String> changes = changes(site, session.request("ae/job/result", job));
+      session.shutdown();
+      return changes;
+    }
+  }
+
+  /// A result's changes with the site's root and the job's id left out, which the two solves differ
+  /// in. The server names its site as the directory it runs in, so its URIs hold a `.` part.
+  private static List<String> changes(PendingSolveSite site, JsonNode result) {
+    String root = WorkerResult.fileUri(site.root()).value();
+    var changes = new ArrayList<String>();
+    for (JsonNode change : result.path("edit").path("documentChanges")) {
+      String text = change.toString().replace("/./", "/").replace(root, "file:///site");
+      changes.add(text.replaceAll("jobs/[0-9a-f]{64}", "jobs/J"));
+    }
+    assertFalse(changes.isEmpty(), result.toString());
+    return changes;
   }
 
   /// The entries of the site's job directory, sorted, and none when it is absent.

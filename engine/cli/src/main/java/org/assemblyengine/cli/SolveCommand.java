@@ -143,7 +143,7 @@ final class SolveCommand implements SiteCommand {
       throws IOException, ExecutionException, InterruptedException {
     events.emit(new Event.SolveStarted(element, component, solver));
     var captured = StandaloneCapture.compile(site, inputs);
-    if (!SolveAdmission.admits(element, captured.result())) {
+    if (!SolveAdmission.admits(captured.result())) {
       var findings =
           captured.result().findings().stream()
               .filter(diagnostic -> diagnostic.standing() != Finding.Standing.WARNING)

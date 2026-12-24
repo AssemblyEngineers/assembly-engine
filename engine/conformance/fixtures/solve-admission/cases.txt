@@ -7,8 +7,8 @@ upstream-envelope|R-SOLVEADMIT-3|road|road:fresh:-;grade:stale:road|start
 transitive-input|R-SOLVEADMIT-3|road|road:fresh:-;shelf:fresh:road;grade:declared:+shelf|start
 propagated|R-SOLVEADMIT-3|road|road:stale:-;grade:fresh:+road;wall:fresh:+grade|start
 propagated-legacy|R-SOLVEADMIT-2,R-SOLVEADMIT-3|road|road:fresh:-;grade:legacy:+road;wall:fresh:+grade|start
-unrelated|R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:fresh:-;grade:stale:-|AE3005:stale:grade
-wrong-direction|R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:fresh:+grade;grade:stale:-|AE3005:stale:grade,AE3003:dependency:road
+unrelated|R-SOLVEADMIT-3|road|road:fresh:-;grade:stale:-|start
+wrong-direction|R-SOLVEADMIT-3|road|road:fresh:+grade;grade:stale:-|start
 invalid|R-SOLVEADMIT-3,R-SOLVEADMIT-4|grade|grade:invalid:-|AE3005:invalid:grade
 declared-nosolution|R-SOLVEADMIT-1,R-SOLVEADMIT-4|grade|grade:declared-nosolution:-|AE3003:refused:grade
 declared-prefix|R-SOLVEADMIT-1,R-SOLVEADMIT-4|grade|grade:declared-prefix:-|AE3003:refused:grade
@@ -18,5 +18,5 @@ legacy-other-name|R-SOLVEADMIT-2,R-SOLVEADMIT-4|grade|grade:wrong-name:-|AE3003:
 mixed|R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:stale:-;gate:refused:-;grade:fresh:+road|AE3003:refused:gate,AE3003:dependency:grade,AE3005:stale:road
 mixed-unknown|R-SOLVEADMIT-2,R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|grade:legacy:+road;road:fresh:-;wall:fresh:+missing|AE3003:refused:grade,AE3003:unknown_read:wall
 absent-read|R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:stale:-;grade:absent-read:road|AE3003:dependency:grade,AE3005:stale:road
-local-name-reader|R-NAMES-11,R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:stale:-;grade:stale:~road|AE3005:stale:grade,AE3005:stale:road
+local-name-reader|R-NAMES-11,R-SOLVEADMIT-3|road|road:stale:-;grade:stale:~road|start
 local-name-target|R-NAMES-11,R-SOLVEADMIT-3|road|road:stale:~grade;grade:fresh:-|start

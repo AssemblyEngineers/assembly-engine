@@ -313,10 +313,15 @@ sealed interface Event {
 
   /// A run that solves every pending element was refused, optionally after retaining the result of
   /// the job that ended it.
-  record StaleSolveRefused(List<Finding> findings, Optional<JsonObject> result) implements Event {
-    /// Copies the findings.
+  ///
+  /// @param alone the commands of an `ambiguous_solver` finding, empty for every other refusal
+  record StaleSolveRefused(
+      List<Finding> findings, Optional<JsonObject> result, List<StaleSchedule.Alone> alone)
+      implements Event {
+    /// Copies the lists.
     public StaleSolveRefused {
       findings = List.copyOf(findings);
+      alone = List.copyOf(alone);
     }
   }
 
