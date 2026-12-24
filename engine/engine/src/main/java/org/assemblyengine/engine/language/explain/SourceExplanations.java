@@ -68,14 +68,16 @@ final class SourceExplanations {
     if (at.document().isEmpty()) return;
 
     Document document = at.document().orElseThrow();
-    List<Token> before = significantBefore(document, at.offset());
+    // The tokens before the finding are read only for the two causes that end a file's reading. A
+    // file has a finding for each integer out of range.
     if (cause == Cause.UNEXPECTED_END) {
+      List<Token> before = significantBefore(document, at.offset());
       unexpectedEnd(explainer, draft, at, document, before);
       if (!expectation.isEmpty()) {
         draft.summary(expectation);
       }
     } else if (cause == Cause.UNEXPECTED_CHARACTER) {
-      unexpectedCharacter(explainer, draft, at, before);
+      unexpectedCharacter(explainer, draft, at, significantBefore(document, at.offset()));
     } else if (cause == Cause.INTEGER_OUT_OF_RANGE) {
       String spelling = at.token().map(Token::spelling).orElse("the integer");
       draft
