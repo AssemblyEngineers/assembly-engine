@@ -69,6 +69,20 @@ class LspFixturesTest {
   }
 
   @Test
+  void aMachineFailureEndsTheServerWithStatusThreeAndNothingAfterIt() throws IOException {
+    Path root = FixtureRoots.resolve(REPOSITORY, "engine/conformance/fixtures/lsp-lifetime");
+    Set<String> ids = LspFixtures.requirementIds(REPOSITORY);
+    String failure = Files.readString(root.resolve("machine-failure.json"));
+
+    Files.writeString(temp.resolve("case.json"), failure.replace("\"status\":3", "\"status\":4"));
+    assertReported(LspLifetimeFixtures.check(temp, ids, new HashSet<>()), "with status 3");
+    Files.writeString(
+        temp.resolve("case.json"),
+        failure.replace("]}]}", "]},{\"op\":\"unrelated-watch\",\"required\":[]}]}"));
+    assertReported(LspLifetimeFixtures.check(temp, ids, new HashSet<>()), "after the server ended");
+  }
+
+  @Test
   void emptyLifetimeFixturesFail() throws IOException {
     assertReported(LspLifetimeFixtures.check(temp, Set.of(), new HashSet<>()), "has no fixtures");
   }

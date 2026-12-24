@@ -56,6 +56,14 @@ Checking coverage takes the whole family. The `lspFixtures` task reads the citat
 `lsp/*/case.txt` and the `requirements` arrays in `lsp-lifetime/*.json` and checks that they
 cover every ID in the inventory.
 
+`R-LSP-191`. When the Java virtual machine fails on a thread the language server needs, as it does
+when memory or the stack runs out, the server does not go on. It writes one line that names the
+error to standard error and exits with status 3, without waiting for the compiles and requests that
+are under way. Nothing more is answered or published, so the connection closing is how the client is
+told. The same holds for any other Java error that ends a compile or its publication, such as a
+failed assertion, which no request may be waiting to hear of.
+[`machine-failure`](lsp-lifetime/machine-failure.json) traces it.
+
 ## Run the families locally
 
 To find another family's runner, search for its directory name under the modules'

@@ -15,6 +15,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.workspace.KeptErrors;
 import org.jspecify.annotations.Nullable;
 
 /// The worker of `ae serve`: it lists the tools and solvers supplied for a registered load and
@@ -155,6 +156,7 @@ public final class Worker {
         Thread.currentThread().interrupt();
         throw new IOException("worker interrupted", interrupted);
       } catch (ExecutionException failure) {
+        KeptErrors.raiseMachineError(failure);
         throw new IOException("authoring call failed", failure.getCause());
       }
     } else {

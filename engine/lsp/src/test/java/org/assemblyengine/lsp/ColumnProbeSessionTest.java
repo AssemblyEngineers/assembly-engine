@@ -139,6 +139,74 @@ class ColumnProbeSessionTest {
     }
   }
 
+  @Test
+  void anErrorOfTheMachineInACancelledProbeIsRaised() throws Exception {
+    var error = new OutOfMemoryError("in a probe");
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    ColumnProbeRequests.Read failing =
+        _ -> {
+          entered.countDown();
+          while (release.getCount() != 0) {
+            try {
+              release.await();
+            } catch (InterruptedException ignored) {
+              // The probe ignores cancellation, so it fails after its request was answered.
+            }
+          }
+          throw error;
+        };
+    try (var raised = new Raised();
+        var session = new Child(new ProbeOperations(failing), site)) {
+      session.send(request(1, METHOD, HELD));
+      assertTrue(entered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+      session.cancel(1);
+      assertEquals(cancelled(1), session.reply());
+
+      release.countDown();
+
+      assertEquals(error, raised.next());
+      session.finish();
+    } finally {
+      release.countDown();
+    }
+  }
+
+  @Test
+  void anErrorOfTheMachineThatEndsARequestIsRaised() throws Exception {
+    var error = new StackOverflowError("in a request");
+    var operations =
+        new ProbeOperations(
+            _ -> new LspSession.Success(JsonNull.NULL),
+            Optional.of(CompletableFuture.failedFuture(error)));
+    try (var raised = new Raised();
+        var session = new Child(operations, site)) {
+      session.send(request(1, "ae/scene/failing", JsonNull.NULL));
+
+      assertEquals(error, raised.next());
+    }
+  }
+
+  /// Stands in for the handler that ends a session's process, keeping what is raised to it.
+  private static final class Raised implements AutoCloseable {
+    private final Thread.UncaughtExceptionHandler before =
+        Thread.getDefaultUncaughtExceptionHandler();
+    private final BlockingQueue<Throwable> errors = new LinkedBlockingQueue<>();
+
+    private Raised() {
+      Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> errors.add(thrown));
+    }
+
+    private Throwable next() throws InterruptedException {
+      return errors.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void close() {
+      Thread.setDefaultUncaughtExceptionHandler(before);
+    }
+  }
+
   private static JsonObject queueFull(int id) {
     return JsonRpc.error(new JsonInteger(id), -32803, "Column probe queue is full");
   }
@@ -270,7 +338,13 @@ class ColumnProbeSessionTest {
   }
 
   /// Supplies a controlled saved read in place of storage while keeping dispatch in the child.
-  private record ProbeOperations(ColumnProbeRequests.Read read) implements LspSession.Operations {
+  private record ProbeOperations(
+      ColumnProbeRequests.Read read, Optional<CompletableFuture<LspSession.Reply>> answer)
+      implements LspSession.Operations {
+    ProbeOperations(ColumnProbeRequests.Read read) {
+      this(read, Optional.empty());
+    }
+
     @Override
     public Optional<ColumnProbeRequests.Read> columnProbe() {
       return Optional.of(read);
@@ -287,7 +361,7 @@ class ColumnProbeSessionTest {
 
     @Override
     public Optional<CompletableFuture<LspSession.Reply>> request(LspSession.Call call) {
-      return Optional.empty();
+      return answer;
     }
 
     @Override

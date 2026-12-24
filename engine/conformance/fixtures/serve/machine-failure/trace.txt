@@ -1,0 +1,22 @@
+# A process that the virtual machine fails ends by itself. The front answers what it holds for it, as
+# for any such end, and starts another for the next request that needs one. A front that the machine
+# fails ends with status 3, with its requests unanswered.
+client request 1 ae/elements 100
+compile takes
+compile exits
+= client #1 error -32803 Compile stopped exited | ae/compile/stopped exited 120
+= started compile 1
+client request 2 textDocument/hover 100
+= started compile 2
+compile takes
+compile answers 2
+client request 3 ae/tool/list 100
+worker takes
+worker exits
+= started worker 1
+client request 4 ae/tool/list 100
+= started worker 2
+= worker #4 ae/tool/list
+client request 5 ae/elements 100
+front fails
+= exit 3

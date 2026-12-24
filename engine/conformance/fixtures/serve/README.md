@@ -158,6 +158,22 @@ another dimension or an error stops the compile. See the
 [result schema](../../../../contracts/schemas/serve-pending-solves.schema.json) and the
 [rules for listing a run](../solve-stale/README.md#listing-a-run-before-it-starts).
 
+### Failures of the virtual machine
+
+`R-SERVE-168`. When the Java virtual machine fails on a thread that the compile process or the
+worker needs, as it does when memory or the stack runs out, that process does not go on. It writes
+one line that names the error to standard error and exits with status 3. `ae serve` takes this as it
+takes any end of the process by itself: each request it holds for the process is answered with
+`-32803`, `Compile stopped` or `Worker stopped` with the reason `exited`, and the rule for starting
+another is unchanged. The compile process ends the same way for any other Java error that ends a
+compile or its publication, such as a failed assertion. An error that a part of the authoring module
+throws is reported as the [authoring cases](../authoring/README.md) have it and does not end the
+worker.
+
+`R-SERVE-169`. When the virtual machine fails in this way in `ae serve` itself, it writes one line
+that names the error to standard error and exits with status 3. It answers nothing more, so the
+connection closing is how the client is told.
+
 ### Traces
 
 A line of `trace.txt` is an event, a state the model must be in after the events before it, a
@@ -186,6 +202,7 @@ setting, a comment starting with `#`, or blank:
 | `worker writes <job> <file>` | A running job writes a file into its directory |
 | `worker ends <job> <done\|failed\|stopped>` | A running job ends |
 | `worker exits`, `worker unresponsive`, `worker cancel-overdue` | The worker's process ends by itself, spends 30 seconds in the call of a tool request it took, or holds a job cancel for 10 seconds |
+| `front fails` | The Java virtual machine fails in `ae serve` itself |
 | `= <part> <value>` | The state of one part, below |
 
 | Part | Value |
@@ -371,6 +388,7 @@ and a solver.
 | `change-during-stuck` | `R-SERVE-26`, `R-SERVE-27`, `R-SERVE-94` | A change during a stuck compile is carried and compiled when it ends |
 | `compile-exited` | `R-SERVE-23`, `R-SERVE-24`, `R-SERVE-25`, `R-SERVE-26`, `R-SERVE-85`, `R-SERVE-94` | The compile process ends by itself, restarts on demand with accepted state and queued changes, and compiles at once |
 | `restart-state` | `R-SERVE-32`, `R-SERVE-83`, `R-SERVE-84`, `R-SERVE-85` | The published paths and the bound result across a restart, and a late publication dropped |
+| `machine-failure` | `R-SERVE-168`, `R-SERVE-169` | The virtual machine fails in the compile process and in the worker, whose requests are answered, and then in `ae serve`, which ends with status 3 |
 | `cancel` | `R-SERVE-19`, `R-SERVE-20`, `R-SERVE-91` | Cancels of a queued, a taken and an unknown request, and of a queued start, after which a tool request is served |
 | `exit-without-shutdown` | `R-SERVE-22` | `exit` with no `shutdown` ends with status 1 |
 | `sessions` | `R-SERVE-62`, `R-SERVE-63`, `R-SERVE-64`, `R-SERVE-86` | Sessions counted from 1, one at a time, ended by commit and cancel, and unknown after |

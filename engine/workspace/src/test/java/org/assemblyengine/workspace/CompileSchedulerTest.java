@@ -8,12 +8,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 
@@ -181,6 +186,134 @@ class CompileSchedulerTest {
       workers.shutdownNow();
       assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
       assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  void raisesAnErrorOfACompileThatNothingWaitsOn() throws Exception {
+    var error = new StackOverflowError("in a compile");
+
+    assertEquals(
+        List.of(error),
+        raisedWhileScheduling(
+            _ -> {},
+            () -> {
+              throw error;
+            }));
+  }
+
+  @Test
+  void raisesAnErrorOfPublication() throws Exception {
+    var error = new OutOfMemoryError("in publication");
+    Consumer<CompileScheduler.CompileResult> publish =
+        _ -> {
+          throw error;
+        };
+
+    assertEquals(List.of(error), raisedWhileScheduling(publish, () -> result("source")));
+  }
+
+  @Test
+  void raisesAnErrorOfASupersededCompile() throws Exception {
+    var error = new OutOfMemoryError("in an old compile");
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers = Executors.newFixedThreadPool(2);
+    var started = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var raised = new Raised();
+        var scheduler = new CompileScheduler(timer, workers, 0, _ -> {}, () -> {})) {
+      var old =
+          scheduler.schedule(() -> {
+            started.countDown();
+            while (release.getCount() != 0) {
+              try {
+                release.await();
+              } catch (InterruptedException ignored) {
+                // The worker ignores cancellation, so it fails after it was superseded.
+              }
+            }
+            throw error;
+          });
+      assertTrue(started.await(5, TimeUnit.SECONDS));
+
+      scheduler.schedule(() -> result("new")).get(5, TimeUnit.SECONDS);
+      release.countDown();
+
+      assertEquals(error, raised.next());
+      assertTrue(old.isCancelled());
+    } finally {
+      release.countDown();
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  void raisesAnErrorInStartingACompile() throws Exception {
+    var error = new OutOfMemoryError("unable to create native thread");
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers =
+        new ThreadPoolExecutor(
+            1,
+            1,
+            0,
+            TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(),
+            _ -> {
+              throw error;
+            });
+    try (var raised = new Raised();
+        var scheduler = new CompileScheduler(timer, workers, 0, _ -> {}, () -> {})) {
+      var never = scheduler.schedule(() -> result("never"));
+
+      assertEquals(error, raised.next());
+      assertFalse(never.isDone());
+    } finally {
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  /// What reaches the uncaught exception handler while one compile runs and is published.
+  private static List<Throwable> raisedWhileScheduling(
+      Consumer<CompileScheduler.CompileResult> publish,
+      Callable<CompileScheduler.CompileResult> compile)
+      throws Exception {
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers = Executors.newSingleThreadExecutor();
+    try (var raised = new Raised();
+        var scheduler = new CompileScheduler(timer, workers, 0, publish, () -> {})) {
+      var completion = scheduler.schedule(compile);
+      assertThrows(ExecutionException.class, () -> completion.get(5, TimeUnit.SECONDS));
+      return List.copyOf(raised.errors);
+    } finally {
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  /// Stands in for the handler that ends a session's process, keeping what is raised to it.
+  private static final class Raised implements AutoCloseable {
+    private final Thread.UncaughtExceptionHandler before =
+        Thread.getDefaultUncaughtExceptionHandler();
+    private final BlockingQueue<Throwable> errors = new LinkedBlockingQueue<>();
+
+    private Raised() {
+      Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> errors.add(thrown));
+    }
+
+    private Throwable next() throws InterruptedException {
+      return errors.poll(5, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void close() {
+      Thread.setDefaultUncaughtExceptionHandler(before);
     }
   }
 

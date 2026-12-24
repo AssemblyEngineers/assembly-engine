@@ -10,6 +10,7 @@ import java.util.function.BiConsumer;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.lsp.LspSession.Failure;
 import org.assemblyengine.lsp.LspSession.Reply;
+import org.assemblyengine.workspace.KeptErrors;
 
 /// Runs saved probes apart from shared compiles, with one running and one waiting per child.
 final class ColumnProbeRequests {
@@ -69,8 +70,17 @@ final class ColumnProbeRequests {
   private static final class Task extends FutureTask<Reply> {
     private final BiConsumer<Reply, Throwable> complete;
 
+    /// One probe, which hands its reply or its failure to `complete`.
     Task(JsonValue params, Read read, BiConsumer<Reply, Throwable> complete) {
-      super(() -> answer(params, read));
+      // A cancelled task drops what it throws, so a failure of the machine is raised here.
+      super(() -> {
+        try {
+          return answer(params, read);
+        } catch (Error error) {
+          KeptErrors.raiseMachineError(error);
+          throw error;
+        }
+      });
       this.complete = complete;
     }
 

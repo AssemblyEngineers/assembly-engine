@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -232,6 +233,25 @@ class WorkspaceTest {
               ExecutionException.class, () -> workspace.current().get(10, TimeUnit.SECONDS));
       assertInstanceOf(IllegalStateException.class, failure.getCause());
       assertEquals("the client went away", failure.getCause().getMessage());
+    }
+  }
+
+  @Test
+  void anErrorOfThePublisherIsRaised() throws Exception {
+    var error = new OutOfMemoryError("in a projection");
+    var raised = new LinkedBlockingQueue<Throwable>();
+    var before = Thread.getDefaultUncaughtExceptionHandler();
+    Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> raised.add(thrown));
+    Workspace.Publisher failing =
+        _ -> {
+          throw error;
+        };
+    try (var workspace = new Workspace(site, NOTHING_STORED, threads(), failing)) {
+      workspace.start();
+
+      assertEquals(error, raised.poll(10, TimeUnit.SECONDS));
+    } finally {
+      Thread.setDefaultUncaughtExceptionHandler(before);
     }
   }
 

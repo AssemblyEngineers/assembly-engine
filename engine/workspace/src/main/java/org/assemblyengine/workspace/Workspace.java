@@ -482,6 +482,7 @@ public final class Workspace implements AutoCloseable {
           Ready ready = CompletableFuture.completedFuture(next).thenApply(this::handOn).join();
           next.answered().complete(commit(next, ready));
         } catch (CompletionException failure) {
+          KeptErrors.raise(failure);
           next.answered().completeExceptionally(failure.getCause());
         } finally {
           // Counted only once its requests are answered, whether it was handed on or not, so a

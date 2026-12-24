@@ -1,0 +1,1 @@
+The virtual machine fails in the compile process, then in the worker, each of which ends: the requests `ae serve` holds for it are answered with the reason `exited`, and the next request that needs the process starts another. It then fails in `ae serve` itself, which exits with status 3 and answers nothing more. Verifies `R-SERVE-168`, `R-SERVE-169`.

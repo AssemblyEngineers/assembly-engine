@@ -35,10 +35,8 @@ public final class ServeChild {
     var authoringOutput = new PrintStream(log, true, StandardCharsets.UTF_8);
     System.setOut(authoringOutput);
     System.setErr(authoringOutput);
-    Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> {
-      err.print(Lines.fault(Faults.of(thrown)) + "\n");
-      System.exit(ExitCode.ENGINE_FAULT.status());
-    });
+    Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
+    UncaughtFaults.serveASession();
 
     if (List.of(arguments).equals(List.of("standalone"))) {
       try {

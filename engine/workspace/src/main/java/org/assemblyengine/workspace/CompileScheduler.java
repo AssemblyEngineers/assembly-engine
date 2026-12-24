@@ -54,11 +54,24 @@ public final class CompileScheduler implements AutoCloseable {
     generation++;
     cancelPending();
     var completion = new CompletableFuture<CompileResult>();
-    var task = new CompileTask(generation, compile, completion);
+    var task = new CompileTask(generation, raising(compile), completion);
     ScheduledFuture<?> pending =
-        timer.schedule(() -> start(task), delayMillis, TimeUnit.MILLISECONDS);
+        timer.schedule(() -> startRaising(task), delayMillis, TimeUnit.MILLISECONDS);
     state = new Active(pending, task);
     return completion;
+  }
+
+  /// The compile, raising what it throws on its own thread. A task that was cancelled drops what it
+  /// throws, and one that was not keeps it until something asks for the result.
+  private static <T> Callable<T> raising(Callable<T> compile) {
+    return () -> {
+      try {
+        return compile.call();
+      } catch (Error error) {
+        KeptErrors.raise(error);
+        throw error;
+      }
+    };
   }
 
   /// Invalidates current work without scheduling a replacement.
@@ -73,6 +86,16 @@ public final class CompileScheduler implements AutoCloseable {
     closed = true;
     generation++;
     cancelPending();
+  }
+
+  /// Starts a task on the timer's thread, which would keep an error from it.
+  private void startRaising(CompileTask task) {
+    try {
+      start(task);
+    } catch (Error error) {
+      KeptErrors.raise(error);
+      throw error;
+    }
   }
 
   /// Starts a task only while its generation remains current.
@@ -151,6 +174,8 @@ public final class CompileScheduler implements AutoCloseable {
       } catch (CancellationException _) {
         completion.cancel(false);
       } catch (CompletionException failure) {
+        // Publication threw, and no request may be waiting to hear of it.
+        KeptErrors.raise(failure);
         completion.completeExceptionally(failure);
       } catch (ExecutionException failure) {
         completion.completeExceptionally(failure.getCause());

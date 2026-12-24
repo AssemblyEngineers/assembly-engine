@@ -19,13 +19,7 @@ public final class Main {
   public static void main(String[] arguments) {
     var out = new PrintStream(System.out, false, StandardCharsets.UTF_8);
     var err = new PrintStream(System.err, false, StandardCharsets.UTF_8);
-    // A throwable no command caught is an engine fault too. Without this the JVM would exit with
-    // status 1, which a script reads as a refusal.
-    Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> {
-      err.print(Lines.fault(Faults.of(thrown)) + "\n");
-      err.flush();
-      System.exit(ExitCode.ENGINE_FAULT.status());
-    });
+    Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
     Path site = Path.of(System.getProperty("user.dir"));
     // `ae serve` writes its client from a thread of its own, which a client that reads nothing
     // leaves blocked inside a write. It writes to this stream, which nothing else locks, so the
