@@ -1,0 +1,2 @@
+{"command":"solve","event":"started","stale":true}
+{"event":"refused","findings":[{"cause":"ambiguous_solver","code":"AE8029","message":"The pending solves cannot run: ambiguous_solver for trunk.","name":"trunk"}],"result":null}

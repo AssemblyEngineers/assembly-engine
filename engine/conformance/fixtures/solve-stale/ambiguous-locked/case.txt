@@ -1,0 +1,1 @@
+An unsolved lamp `aside` and an unsolved road `trunk` in a locked library, for whose kind two components the site uses register a solver. `aside` comes first in solve order. The run refuses with `AE8029` `ambiguous_solver` naming `trunk`, and the finding has no steps at all, neither for `aside` nor for `trunk`, which no solve writes to. Verifies `R-SOLVE-27` and `R-SOLVE-37`.

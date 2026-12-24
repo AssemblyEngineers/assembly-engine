@@ -1,0 +1,6 @@
+kind lamp
+member width INTEGER required
+solved solved
+kind road
+member width INTEGER required
+solved solved
