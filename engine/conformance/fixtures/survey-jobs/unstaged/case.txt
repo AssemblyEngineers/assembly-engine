@@ -1,0 +1,1 @@
+A surveyor leaves a file under the name the Engine stages its data file under, so the job ends failed with nothing offered. The next survey of the session, which leaves no file, runs in the same worker. Verifies `R-SURVEY-13`.
