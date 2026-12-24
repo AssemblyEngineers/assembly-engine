@@ -1,0 +1,1 @@
+A bridge `span` has the file of `formation` and none of `solved`. The run starts one job for it, which gives both, and a second run finds nothing to solve. Verifies `R-SEVERAL-12`.

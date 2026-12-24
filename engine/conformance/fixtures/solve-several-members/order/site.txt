@@ -1,0 +1,2 @@
+solver test.chain lay bridge road
+accepted trunk.solved

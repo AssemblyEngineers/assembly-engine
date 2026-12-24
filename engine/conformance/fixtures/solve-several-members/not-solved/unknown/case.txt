@@ -1,0 +1,1 @@
+The solver of a bridge `span` gives `solved` and also `nothing`, which is no member of the kind. The job ends `failed` and offers nothing. Verifies `R-SEVERAL-1`.

@@ -264,8 +264,9 @@ class AuthoringApiTest {
     var solution = new Solution(new Name("answer"), ByteBuffer.allocate(0), "", List.of());
     assertEquals(List.of(), solution.storeFiles());
     assertEquals(List.of(), solution.edits());
+    assertEquals(List.of(), solution.others());
     assertEquals(
-        List.of("member", "data", "summary", "stops", "storeFiles", "edits"),
+        List.of("member", "data", "summary", "stops", "storeFiles", "edits", "others"),
         Arrays.stream(Solution.class.getRecordComponents())
             .map(component -> component.getName())
             .toList());

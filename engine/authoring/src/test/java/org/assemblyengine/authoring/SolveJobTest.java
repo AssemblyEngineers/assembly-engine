@@ -13,6 +13,7 @@ import java.util.TreeMap;
 import org.assemblyengine.authoring.api.DataFile;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.Stop;
@@ -97,6 +98,20 @@ class SolveJobTest {
         new JobEnd.Failed(
             "java.lang.IllegalArgumentException: solved is not a data file member of route3"),
         run((problem, job) -> outcome, List.of(PREVIEW)));
+    assertInstanceOf(JobEnd.Done.class, run((problem, job) -> outcome, List.of(PREVIEW, SOLVED)));
+  }
+
+  @Test
+  void anOtherMemberThatIsNoDataFileMemberFailsTheJobAsTheFirstDoes() {
+    var other = new SolvedMember(PREVIEW, ByteBuffer.allocate(0));
+    Outcome outcome =
+        new Solution(
+            SOLVED, ByteBuffer.allocate(0), "", List.of(), List.of(), List.of(), List.of(other));
+
+    assertEquals(
+        new JobEnd.Failed(
+            "java.lang.IllegalArgumentException: preview is not a data file member of route3"),
+        run((problem, job) -> outcome, List.of(SOLVED)));
     assertInstanceOf(JobEnd.Done.class, run((problem, job) -> outcome, List.of(PREVIEW, SOLVED)));
   }
 

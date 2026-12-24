@@ -1,0 +1,1 @@
+The solver of a bridge `span` asks for the peer areas, gives both members and then adds a road with an area. Both files record the areas read, so the second would be stale in the edited design, as the first would be, and the job ends `failed` and offers neither. Verifies `R-SEVERAL-4` and `R-SEVERAL-11`.

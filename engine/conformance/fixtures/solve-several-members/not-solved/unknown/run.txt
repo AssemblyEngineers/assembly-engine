@@ -1,0 +1,4 @@
+job span test.chain lay
+capture trunk.solved accepted
+outcome span failed java.lang.IllegalArgumentException: nothing is not a data file member of span
+exit 1

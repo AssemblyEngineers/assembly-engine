@@ -1,0 +1,1 @@
+A bridge `span` has the file of `formation` and none of `solved`, and its solver gives `solved` alone. The offer holds one solved file and `formation` keeps its own. The job of the earthwork `cut`, which reads the digest of the bridge, captures the proposed file and the accepted one, and a second run finds nothing to solve. Verifies `R-SEVERAL-2` and `R-SEVERAL-12`.

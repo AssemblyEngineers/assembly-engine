@@ -1,0 +1,4 @@
+job span test.chain lay
+capture trunk.solved accepted
+outcome span failed java.lang.IllegalArgumentException: cannot stage solution.formation
+exit 1

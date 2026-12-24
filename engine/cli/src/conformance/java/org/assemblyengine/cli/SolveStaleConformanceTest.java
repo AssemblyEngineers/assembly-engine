@@ -408,7 +408,7 @@ class SolveStaleConformanceTest {
   /// The compile's pending and error findings of lowering, as `plan.txt` writes them. A finding of
   /// binding is placed at the whole site file and one of a box's form names nothing, and the run's
   /// own findings check both.
-  private static List<String> plan(Path site, EditorInputs inputs) throws Exception {
+  static List<String> plan(Path site, EditorInputs inputs) throws Exception {
     var lines = new ArrayList<String>();
     for (var diagnostic : StandaloneCapture.compile(site, inputs).result().findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;

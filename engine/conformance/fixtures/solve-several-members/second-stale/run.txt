@@ -1,0 +1,4 @@
+job span test.chain lay
+capture trunk.solved accepted
+outcome span failed java.lang.IllegalArgumentException: refused design edit, new road spur: the solved file would be stale in the edited design, which no longer gives what the solver read
+exit 1

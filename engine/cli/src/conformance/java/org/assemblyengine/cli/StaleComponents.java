@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -84,8 +85,8 @@ final class StaleComponents {
   /// that stands for it when the design does not.
   private record Member(String name, String type, boolean required, Optional<String> standing) {}
 
-  /// One kind: its members, the members it reads the digest of, and its solved member if any.
-  private record Kind(String name, List<Member> members, List<String> reads, String solved) {}
+  /// One kind: its members, the members it reads the digest of, and its solved members.
+  private record Kind(String name, List<Member> members, List<String> reads, List<String> solved) {}
 
   /// The jar of the component.
   static byte[] jar(String id, String kinds, List<String> solvers) throws IOException {
@@ -105,6 +106,7 @@ final class StaleComponents {
                     refusal,
                     asked(asked, SETTINGS, id))));
     boolean designs = asked.contains(DESIGNS);
+    boolean several = several(parsed);
     var surveys = asked(asked, SURVEY, id);
     var tools = asked(asked, TOOL, id);
     var offers = new ArrayList<String>();
@@ -122,6 +124,7 @@ final class StaleComponents {
     if (!surveys.isEmpty()) part(sources, authoringName, "Surveying");
     if (!tools.isEmpty()) part(sources, authoringName, "Idling");
     if (designs) part(sources, authoringName, "Designing");
+    if (several) part(sources, authoringName, "Several");
     Path authoring = compile(sources);
     try {
       var nested = new ArrayList<FixtureZip.Entry>(classes(authoring));
@@ -143,8 +146,9 @@ final class StaleComponents {
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
-              // Surveys need the newer API, and so does what `Designing` calls.
-              + (designs || !surveys.isEmpty() ? "0.2.5" : "0.2.1")
+              // Surveys need the newer API, and so does what `Designing` calls, and `Several`
+              // needs the newest.
+              + (several ? "0.2.6" : designs || !surveys.isEmpty() ? "0.2.5" : "0.2.1")
               + "\",\"entry\":\""
               + authoringName
               + ".Entry\",\"exports\":[]}}";
@@ -156,6 +160,11 @@ final class StaleComponents {
       CaseFiles.delete(engine);
       CaseFiles.delete(authoring);
     }
+  }
+
+  /// Whether some kind has several solved members, which `Several.java.txt` answers for.
+  private static boolean several(List<Kind> kinds) {
+    return kinds.stream().anyMatch(kind -> kind.solved().size() > 1);
   }
 
   /// The words after the component's id of each line that asks `what` of it.
@@ -178,7 +187,7 @@ final class StaleComponents {
     String name = null;
     var members = new ArrayList<Member>();
     var reads = new ArrayList<String>();
-    String solved = null;
+    var solved = new ArrayList<String>();
     for (String line : text.lines().toList()) {
       String[] words = line.split(" ", -1);
       switch (words[0]) {
@@ -187,7 +196,7 @@ final class StaleComponents {
           name = words[1];
           members = new ArrayList<>();
           reads = new ArrayList<>();
-          solved = null;
+          solved = new ArrayList<>();
         }
         case "member" -> {
           // A fifth word marks a box as a peer area, or a name as one that the element defines or
@@ -208,7 +217,7 @@ final class StaleComponents {
           members.add(new Member(words[1], type, words[3].equals("required"), standing));
         }
         case "read" -> reads.add(words[1]);
-        case "solved" -> solved = words[1];
+        case "solved" -> solved.add(words[1]);
         case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
@@ -233,8 +242,8 @@ final class StaleComponents {
     for (Kind kind : kinds) {
       var members = new ArrayList<String>();
       for (Member member : kind.members()) members.add(declaration(member));
-      if (kind.solved() != null) {
-        members.add("Member.solvedDataFile(new Name(\"" + kind.solved() + "\"))");
+      for (String solved : kind.solved()) {
+        members.add("Member.solvedDataFile(new Name(\"" + solved + "\"))");
       }
       var reads = new ArrayList<String>();
       for (String read : kind.reads()) reads.add("new Read.OfDigest(new Name(\"" + read + "\"))");
@@ -325,7 +334,7 @@ final class StaleComponents {
       }
     }
     body.append("      ArrayList<ByteBuffer> expected = new ArrayList<>();\n");
-    if (kind.solved() != null) body.append("      expected.add(element.digest());\n");
+    if (!kind.solved().isEmpty()) body.append("      expected.add(element.digest());\n");
     for (String read : new TreeSet<>(kind.reads())) {
       Member member =
           kind.members().stream().filter(m -> m.name().equals(read)).findFirst().orElseThrow();
@@ -343,8 +352,10 @@ final class StaleComponents {
               ? "      " + reading
               : "      if (element.has(" + name + ")) {\n        " + reading + "      }\n");
     }
-    if (kind.solved() == null) {
+    if (kind.solved().isEmpty()) {
       body.append("      return List.of();\n");
+    } else if (kind.solved().size() > 1) {
+      body.append(severalFiles(kind.solved()));
     } else {
       body.append(
           """
@@ -366,7 +377,7 @@ final class StaleComponents {
                 if (used != file.remaining()) throw new LoweringRefusal("stale_solution");
                 return List.of();
           """
-              .formatted(kind.solved()));
+              .formatted(kind.solved().getFirst()));
     }
     return "\n  static final class L"
         + index
@@ -376,6 +387,50 @@ final class StaleComponents {
         + "    }\n  }\n";
   }
 
+  /// Holds each file of a kind with several solved members to the digests followed by its member's
+  /// name, so that a file under the wrong member is stale too.
+  private static String severalFiles(List<String> members) {
+    // A component's classes can use few of the platform's, so the names are written out in bytes.
+    var names = new StringJoiner(",");
+    var bytes = new StringJoiner(",");
+    for (String member : members) {
+      names.add("\"" + member + "\"");
+      var name = new StringJoiner(",", "{", "}");
+      for (byte value : member.getBytes(StandardCharsets.UTF_8)) name.add(Byte.toString(value));
+      bytes.add(name.toString());
+    }
+    return """
+          String[] members = {%s};
+          byte[][] names = {%s};
+          for (int one = 0; one < members.length; one++) {
+            ByteBuffer file;
+            try {
+              file = element.dataFile(new Name(members[one]));
+            } catch (IllegalStateException absent) {
+              throw new LoweringRefusal("missing_solution");
+            }
+            int used = 0;
+            for (ByteBuffer part : expected) {
+              for (int at = 0; at < part.remaining(); at++) {
+                if (used >= file.remaining() || file.get(used) != part.get(at)) {
+                  throw new LoweringRefusal("stale_solution");
+                }
+                used++;
+              }
+            }
+            for (byte letter : names[one]) {
+              if (used >= file.remaining() || file.get(used) != letter) {
+                throw new LoweringRefusal("stale_solution");
+              }
+              used++;
+            }
+            if (used != file.remaining()) throw new LoweringRefusal("stale_solution");
+          }
+          return List.of();
+    """
+        .formatted(names, bytes);
+  }
+
   private static String authoring(
       String pack,
       List<Kind> kinds,
@@ -383,13 +438,6 @@ final class StaleComponents {
       boolean announce,
       boolean designs,
       List<String> offers) {
-    String solving = designs ? "new Designing(solving)" : "solving";
-    String solve =
-        announce
-            ? "(problem, job) -> { announce(\"solving\"); return "
-                + solving
-                + ".solve(problem, job); }"
-            : solving + "::solve";
     var elements = new TreeSet<String>();
     var reads = new TreeSet<String>();
     var solved = new ArrayList<String>();
@@ -398,8 +446,20 @@ final class StaleComponents {
         if (member.type().startsWith("ELEMENT")) elements.add(member.name());
       }
       reads.addAll(kind.reads());
-      if (kind.solved() != null && !solved.contains(kind.solved())) solved.add(kind.solved());
+      for (String member : kind.solved()) {
+        if (!solved.contains(member)) solved.add(member);
+      }
     }
+    String solving = designs ? "new Designing(solving)" : "solving";
+    if (several(kinds)) {
+      solving = "new Several(" + solving + "::solve, " + list(elements) + ", " + list(solved) + ")";
+    }
+    String solve =
+        announce
+            ? "(problem, job) -> { announce(\"solving\"); return "
+                + solving
+                + ".solve(problem, job); }"
+            : solving + "::solve";
 
     var registrations = new StringBuilder();
     for (String line : solvers) {

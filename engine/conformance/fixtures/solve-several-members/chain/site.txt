@@ -1,0 +1,5 @@
+solver test.chain lay bridge earthwork road
+accepted cut.solved
+accepted span.formation
+accepted span.solved
+accepted trunk.solved

@@ -1,0 +1,9 @@
+job span test.chain lay
+capture trunk.solved accepted
+outcome span done
+change span solvedFile data/solved/span.solved from solution
+change span solvedFile data/solved/span.formation from solution.formation
+change span solverStore data/stores/test.chain
+change span designFile design.ae
+accept span
+exit 0

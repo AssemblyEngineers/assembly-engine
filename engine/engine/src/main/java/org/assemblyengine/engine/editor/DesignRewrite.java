@@ -49,14 +49,17 @@ public sealed interface DesignRewrite {
 
   /// What proposes the changes, with the data that comes with them.
   sealed interface Origin {
-    /// The solve of an element. Its solved file stands in the edited site, which has to call it
-    /// current.
+    /// The solve of an element. Its solved files stand in the edited site together, which has to
+    /// call each of them current.
     ///
     /// @param element the solved element
-    /// @param path the solved file's path in the site
-    /// @param envelope the solved file the job proposes
-    record Solved(EditorResult.Element element, String path, EditorResult.Source envelope)
-        implements Origin {}
+    /// @param files the solved files the job proposes, one for each member it answers for
+    record Solved(EditorResult.Element element, List<SolvedFile> files) implements Origin {
+      /// Copies the files.
+      public Solved {
+        files = List.copyOf(files);
+      }
+    }
 
     /// A survey, which adds elements beside new data files and changes nothing that the site has.
     ///
@@ -69,6 +72,13 @@ public sealed interface DesignRewrite {
       }
     }
   }
+
+  /// The solved file of one member that a solve proposes.
+  ///
+  /// @param member the solved member
+  /// @param path the file's path in the site
+  /// @param envelope the proposed file
+  record SolvedFile(String member, String path, EditorResult.Source envelope) {}
 
   /// A data file that a survey proposes.
   ///

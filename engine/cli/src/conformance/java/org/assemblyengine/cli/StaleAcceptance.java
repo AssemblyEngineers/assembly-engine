@@ -65,23 +65,88 @@ final class StaleAcceptance {
     return Optional.empty();
   }
 
+  /// The entries of one offer by their kind, the solved files in the order of the offer.
+  private record Entries(List<JsonNode> solved, List<JsonNode> stores, List<JsonNode> designs) {
+    /// Sorts the entries, and refuses a kind that the client does not know and entries that are not
+    /// in the order of an offer: the solved files, at most one store, the design files.
+    static Optional<Entries> of(JsonNode changes) {
+      var entries = new Entries(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+      for (JsonNode change : changes) {
+        switch (text(change, "kind")) {
+          case "solvedFile" -> entries.solved().add(change);
+          case "solverStore" -> entries.stores().add(change);
+          case "designFile" -> entries.designs().add(change);
+          default -> {
+            return Optional.empty();
+          }
+        }
+      }
+      return Optional.of(entries);
+    }
+
+    boolean inOrder(JsonNode changes) {
+      var expected = new ArrayList<>(solved);
+      expected.addAll(stores);
+      expected.addAll(designs);
+      var given = new ArrayList<JsonNode>();
+      changes.forEach(given::add);
+      return !solved.isEmpty() && stores.size() <= 1 && given.equals(expected) && membersInOrder();
+    }
+
+    /// The first member's file is staged as `solution`, which tells it apart. The others follow in
+    /// code point order of their members, each staged under its member's name.
+    private boolean membersInOrder() {
+      String previous = "";
+      for (int index = 0; index < solved.size(); index++) {
+        String destination = text(solved.get(index), "newUri");
+        String member = destination.substring(destination.lastIndexOf('.') + 1);
+        String source = text(solved.get(index), "oldUri");
+        if (!source.endsWith(index == 0 ? "/solution" : "/solution." + member)) return false;
+        if (index > 0 && member.compareTo(previous) <= 0) return false;
+        previous = index == 0 ? "" : member;
+      }
+      return true;
+    }
+  }
+
   /// The checks of one offer, which also add what it moves and edits to what later offers see.
   private static Optional<String> check(Path site, JsonNode changes, Left left) throws IOException {
     if (changes.isMissingNode()) return Optional.of("no_offer");
-    JsonNode solved = changes.get(0);
-    JsonNode store = null;
-    var files = new ArrayList<JsonNode>();
-    for (int index = 1; index < changes.size(); index++) {
-      JsonNode change = changes.get(index);
-      switch (text(change, "kind")) {
-        case "solverStore" -> store = change;
-        case "designFile" -> files.add(change);
-        default -> {
-          return Optional.of("unknown_change");
-        }
+    var sorted = Entries.of(changes);
+    if (sorted.isEmpty()) return Optional.of("unknown_change");
+    var entries = sorted.orElseThrow();
+    if (!entries.inOrder(changes)) return Optional.of("wrong_order");
+
+    JsonNode first = entries.solved().getFirst();
+    for (JsonNode solved : entries.solved()) {
+      var refusal = checkSolved(solved, first, left);
+      if (refusal.isPresent()) return refusal;
+    }
+    for (JsonNode store : entries.stores()) {
+      var refusal = checkGuard(site, store, first, left);
+      if (refusal.isPresent()) return refusal;
+    }
+    for (JsonNode solved : entries.solved()) {
+      if (!Fingerprint.of(Files.readAllBytes(path(text(solved, "oldUri"))))
+          .text()
+          .equals(text(solved, "solutionFingerprint"))) {
+        return Optional.of("staged_modified");
       }
     }
+    for (JsonNode store : entries.stores()) {
+      var refusal = checkStore(store, left);
+      if (refusal.isPresent()) return refusal;
+    }
+    return checkDesigns(entries.designs(), left);
+  }
 
+  /// The guards of one solved file: the design text, which is that of the whole offer, and what is
+  /// at its destination.
+  private static Optional<String> checkSolved(JsonNode solved, JsonNode first, Left left)
+      throws IOException {
+    for (String guard : List.of("designUri", "version", "designFingerprint")) {
+      if (!solved.path(guard).equals(first.path(guard))) return Optional.of("guard_mismatch");
+    }
     Path design = path(solved.path("designUri").stringValue());
     if (!Fingerprint.of(left.design(design).orElseThrow())
         .text()
@@ -98,30 +163,23 @@ final class StaleAcceptance {
                 && Fingerprint.of(Files.readAllBytes(destination))
                     .text()
                     .equals(previous.stringValue());
-    if (!unchanged) return Optional.of("destination_modified");
+    return unchanged ? Optional.empty() : Optional.of("destination_modified");
+  }
 
-    if (store != null) {
-      String component = text(store, "directory").substring("data/stores/".length());
-      String actual =
-          SolverStore.fingerprint(site, component, left.stores().getOrDefault(component, Map.of()));
-      if (!actual.equals(text(store, "fingerprint"))) return Optional.of("store_modified");
-      if (!text(store, "designFingerprint").equals(text(solved, "designFingerprint"))
-          || !text(store, "solutionFingerprint").equals(text(solved, "solutionFingerprint"))) {
-        return Optional.of("guard_mismatch");
-      }
-    }
-
-    if (!Fingerprint.of(Files.readAllBytes(path(text(solved, "oldUri"))))
-        .text()
-        .equals(text(solved, "solutionFingerprint"))) {
-      return Optional.of("staged_modified");
-    }
-    var refusal = checkStore(store, left);
-    return refusal.isPresent() ? refusal : checkDesigns(files, left);
+  /// The store's own guard, and its tie to the design and to the first solved file.
+  private static Optional<String> checkGuard(Path site, JsonNode store, JsonNode first, Left left)
+      throws IOException {
+    String component = text(store, "directory").substring("data/stores/".length());
+    String actual =
+        SolverStore.fingerprint(site, component, left.stores().getOrDefault(component, Map.of()));
+    if (!actual.equals(text(store, "fingerprint"))) return Optional.of("store_modified");
+    return text(store, "designFingerprint").equals(text(first, "designFingerprint"))
+            && text(store, "solutionFingerprint").equals(text(first, "solutionFingerprint"))
+        ? Optional.empty()
+        : Optional.of("guard_mismatch");
   }
 
   private static Optional<String> checkStore(JsonNode store, Left left) throws IOException {
-    if (store == null) return Optional.empty();
     var moved =
         left.stores()
             .computeIfAbsent(
@@ -185,22 +243,16 @@ final class StaleAcceptance {
     var writes = new LinkedHashMap<Path, byte[]>();
     var left = new Left();
     for (Offer offer : set) {
-      JsonNode changes = offer.result().path("edit").path("documentChanges");
-      writes.put(
-          path(text(changes.get(0), "newUri")),
-          Files.readAllBytes(path(text(changes.get(0), "oldUri"))));
-      var files = new ArrayList<JsonNode>();
-      for (int index = 1; index < changes.size(); index++) {
-        JsonNode change = changes.get(index);
-        if (text(change, "kind").equals("designFile")) {
-          files.add(change);
-          continue;
-        }
-        for (JsonNode move : change.path("files")) {
+      var entries = Entries.of(offer.result().path("edit").path("documentChanges")).orElseThrow();
+      for (JsonNode solved : entries.solved()) {
+        writes.put(path(text(solved, "newUri")), Files.readAllBytes(path(text(solved, "oldUri"))));
+      }
+      for (JsonNode store : entries.stores()) {
+        for (JsonNode move : store.path("files")) {
           writes.put(path(text(move, "newUri")), Files.readAllBytes(path(text(move, "oldUri"))));
         }
       }
-      if (checkDesigns(files, left).isPresent()) {
+      if (checkDesigns(entries.designs(), left).isPresent()) {
         throw new AssertionError("a set is committed only once its checks pass");
       }
     }

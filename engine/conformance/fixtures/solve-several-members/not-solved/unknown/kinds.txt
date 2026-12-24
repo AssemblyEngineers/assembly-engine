@@ -1,0 +1,8 @@
+kind bridge
+member road ELEMENT required
+read road digest
+solved solved
+solved formation
+kind road
+member width INTEGER required
+solved solved
