@@ -36,6 +36,8 @@ public final class Explainer {
   private final Map<String, String> texts = new LinkedHashMap<>();
   // The refusals by a setting, made on the first ask.
   private @Nullable Map<String, Finding> settingRefusals;
+  // The element declarations by name, made on the first ask.
+  private @Nullable Map<String, List<EditorQueries.Declaration>> declarations;
 
   /// An explainer for one compile.
   public Explainer(EditorResult result) {
@@ -361,14 +363,22 @@ public final class Explainer {
     return slice(path, block.kind().start(), start) + replacement + slice(path, end, block.end());
   }
 
-  /// Each top-level element declaration in the captured files, by name.
+  /// Each top-level element declaration in the captured files, by name. The map is made on the
+  /// first ask and kept, since each finding about a name asks and every design file is read to make
+  /// it.
   Map<String, List<EditorQueries.Declaration>> declarations() {
+    Map<String, List<EditorQueries.Declaration>> found = declarations;
+    if (found != null) {
+      return found;
+    }
+
     var byName = new LinkedHashMap<String, List<EditorQueries.Declaration>>();
     for (EditorQueries.Declaration declaration : queries.elementHeaders()) {
       byName
           .computeIfAbsent(declaration.block().name().spelling(), _ -> new ArrayList<>())
           .add(declaration);
     }
+    declarations = byName;
     return byName;
   }
 

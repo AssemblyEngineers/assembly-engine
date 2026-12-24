@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -100,6 +101,27 @@ class ManyFindingsTest {
 
     explainsInTime(
         result("cells c {\n" + "m = 1\n".repeat(MANY) + "}\n", Collections.nCopies(MANY, late)));
+  }
+
+  /// Every pair of blocks here shares a name, and each block has a finding that says where the
+  /// other one is. Reading every declaration again for each takes minutes.
+  @Test
+  void manyRepeatedNamesAreExplainedWithoutReadingTheDeclarationsForEach() {
+    var design = new StringBuilder();
+    var findings = new ArrayList<Finding>();
+    for (int i = 0; i < MANY / 8; i++) {
+      for (int copy = 0; copy < 2; copy++) {
+        design.append("cells e").append(i).append(" { }\n");
+        findings.add(
+            new Finding.Named(
+                Code.DUPLICATE_ELEMENT,
+                Cause.DUPLICATE_NAME,
+                new Place.Position("a.ae", 2 * i + copy + 1, 7),
+                "e" + i));
+      }
+    }
+
+    explainsInTime(result(design.toString(), findings));
   }
 
   private static void explainsInTime(EditorResult result) {
