@@ -28,6 +28,21 @@ class NearTest {
     assertEquals(3, Near.distance("", "abcdefgh", 2));
     // Longer than the band is wide, so each row starts further along than the one above it.
     assertEquals(3, Near.distance("abcdefghijklmnop", "xabcdefhgijklmno", 3));
+    // The cell before the last row's band holds a low count that an earlier row left there.
+    assertEquals(2, Near.distance("aaaaaf", "aaaf", 2));
+  }
+
+  /// A character outside the basic plane is two chars of a string and one of a name.
+  @Test
+  void countsACharacterOfTwoCharsAsOne() {
+    String face = "\uD83D\uDE00";
+
+    assertEquals(1, Near.distance(face + "ab", "xab", 1));
+    assertEquals(1, Near.distance("a" + face, face + "a", 1));
+    assertEquals(2, Near.distance(face + face, "ab", 2));
+    // Three characters allow one edit as three letters do, though they are six chars.
+    assertEquals(List.of(), Near.to(face.repeat(3), List.of(face + "ab")));
+    assertEquals(List.of(face + face), Near.to(face.repeat(3), List.of(face + face)));
   }
 
   /// The whole distance table of two such names takes forty gigabytes.
