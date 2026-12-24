@@ -33,7 +33,8 @@ import org.jspecify.annotations.Nullable;
 public final class Explainer {
   private final EditorResult result;
   private final EditorQueries queries;
-  private final Map<String, String> texts = new LinkedHashMap<>();
+  // The code points of each captured file a handler has quoted, decoded on its first quote.
+  private final Map<String, int[]> texts = new LinkedHashMap<>();
   // The refusals by a setting, made on the first ask.
   private @Nullable Map<String, Finding> settingRefusals;
   // The element declarations by name, made on the first ask.
@@ -43,10 +44,6 @@ public final class Explainer {
   public Explainer(EditorResult result) {
     this.result = result;
     this.queries = new EditorQueries(result);
-    result
-        .sources()
-        .forEach(
-            (path, source) -> texts.put(path, new String(source.bytes(), StandardCharsets.UTF_8)));
   }
 
   /// One explanation for each diagnostic of the compile, in the order of
@@ -333,13 +330,19 @@ public final class Explainer {
     return queries;
   }
 
-  /// The text between two code point offsets of a captured file.
+  /// The text between two code point offsets of a captured file. The file is held as code points,
+  /// since finding an offset in a string that has a character outside Latin-1 reads all of it.
   String slice(String path, int start, int end) {
-    String text = texts.getOrDefault(path, "");
-    int length = text.codePointCount(0, text.length());
-    int from = text.offsetByCodePoints(0, Math.max(0, Math.min(start, length)));
-    int to = text.offsetByCodePoints(0, Math.max(0, Math.min(end, length)));
-    return text.substring(from, to);
+    int[] text = texts.computeIfAbsent(path, this::codePoints);
+    int from = Math.max(0, Math.min(start, text.length));
+    int to = Math.max(0, Math.min(end, text.length));
+    return new String(text, from, to - from);
+  }
+
+  private int[] codePoints(String path) {
+    EditorResult.Source source = result.sources().get(path);
+    if (source == null) return new int[0];
+    return new String(source.bytes(), StandardCharsets.UTF_8).codePoints().toArray();
   }
 
   /// The one-based line of a code point offset in a captured file.
