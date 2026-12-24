@@ -1,0 +1,5 @@
+blocking: false
+a_bridge|2|-
+b_bridge|2|-
+deck|10|-
+frame|1|-

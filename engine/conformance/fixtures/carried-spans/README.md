@@ -103,14 +103,15 @@ span, and `AE4173` refuses no solve (`R-SOLVEADMIT-6` of the
 [solve admission cases](../solve-admission/README.md)).
 
 `R-CARRY-12`. Two elements that carry one stretch are most often one too many, such as a copy of a
-bridge that stayed in the design. For each element with spans, take the span cells it has by
-`R-CARRY-5`, those of all its labels together. Each other element claims the ones that lie in the
-boxes of its carriers that name the element. When two elements claim more than half of the cells that
-either of them claims in common, each of the two has one finding of `AE4175` `shared_stretch`. So a
-stretch that two elements claim whole gives it, and so does one that lies within the stretch of a
-longer carrier, while two carriers that overlap by half of the shorter one or less, as where a bridge
-meets the wall that goes on from it, do not. Three elements that claim one stretch make three pairs,
-and each has two findings.
+bridge that stayed in the design. For each element with spans, take the cells it has by `R-CARRY-5`,
+whether or not they lie in a span. Each other element claims the ones that lie in the boxes of its
+carriers that name the element. Two elements share a stretch when the cells that both claim are more
+than half of the smaller of their two claims, and at least one of those cells lies in a span. Each of
+the two then has one finding of `AE4175` `shared_stretch`. The cells on standing ground count, so a
+wall that goes on from a bridge shares one column of its whole length and not one of the few that
+hang. A stretch that two elements claim whole gives the finding, and so does one that lies within the
+stretch of a longer carrier, while two carriers that overlap by half of the shorter one or less do
+not. Three elements that claim one stretch make three pairs, and each has two findings.
 
 `R-CARRY-13`. For `R-CARRY-12` an element claims cells when its forms set a cell to a block other than
 air, or hold a `Form.Columns` or a `Form.GuardedSolid` of one, under a role its `owns` block keeps.
@@ -200,6 +201,11 @@ From `engine/`, run `./gradlew :engine:conformance --tests '*CarriedSpansConform
 | `shared-three` | `R-CARRY-12` | Three bridges over one stretch have two findings each |
 | `shared-decks` | `R-CARRY-12` | One bridge that claims two decks shares only the one that a second bridge claims too |
 | `shared-clears` | `R-CARRY-13` | An element that only clears cells claims nothing beside a bridge |
+| `shared-wall` | `R-CARRY-12` | A bridge and a wall that goes on from it over standing ground share one column and have no finding |
+| `shared-ground` | `R-CARRY-12` | Two carriers that share cells on standing ground alone have no finding |
+| `shared-parallel` | `R-CARRY-12`, `R-CARRY-14` | Two bridges that both carry two decks have a finding for each deck |
+| `shared-chain` | `R-CARRY-12`, `R-CARRY-13` | Two bridges that hang and are carried themselves claim the deck they carry |
+| `shared-climb` | `R-CARRY-12`, `R-CARRY-14` | Two bridges under a deck on two heights list the shared cells from the bottom up |
 
 `R-CARRY-1`'s refusals are in `ApiValuesTest` of `extension-api`. Engine tests show what the layout
 cannot state: forms other than solids and clears (`R-CARRY-4`), cells that elements share and that a

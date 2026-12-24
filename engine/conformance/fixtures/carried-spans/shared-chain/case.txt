@@ -1,0 +1,1 @@
+Two bridges that each hang over a span of their own, both carried by one frame, carry the same stretch of the deck above them. An element with a span claims like any other, so each bridge has one finding on the deck. The frame alone claims cells of each bridge, so there is no finding on them. Verifies R-CARRY-12 and R-CARRY-13.

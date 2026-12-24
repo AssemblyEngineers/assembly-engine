@@ -94,7 +94,11 @@ final class SpanFindings {
             new Finding.Named(
                 Code.PHYSICAL_EMPTY_SPAN, Cause.NO_CELLS, place, name, FindingCells.NONE, label));
       }
-      List<Position> has = cellsOf(element, held);
+      // A claim holds cells outside the spans too, so those a guard leaves there are wanted as
+      // well.
+      var judged = new ArrayList<Box>(shared.claimed(name));
+      element.carrying().spans().forEach(span -> judged.add(span.box()));
+      List<Position> has = cellsOf(element, judged, held);
       if (!named.contains(name)) {
         SortedMap<String, List<Box>> on = carriers.getOrDefault(name, Collections.emptySortedMap());
         uncarried(element.carrying().spans(), uncarriedCells(has, on), findings, place, name);
@@ -144,16 +148,15 @@ final class SpanFindings {
     }
   }
 
-  /// The cells the element has, from the bottom up: those it owns, and those inside its spans that
-  /// its guarded solids leave.
-  private List<Position> cellsOf(Lowered.Composed element, Set<String> held) {
+  /// The cells the element has, from the bottom up: those it owns, and those inside one of the
+  /// boxes that its guarded solids leave.
+  private List<Position> cellsOf(Lowered.Composed element, List<Box> judged, Set<String> held) {
     var has = new TreeSet<Position>(Coordinates.BOTTOM_UP);
     element.cells().keySet().stream()
         .filter(at -> setting.owns(element, at, held))
         .forEach(has::add);
-    List<Box> spans = element.carrying().spans().stream().map(Form.Span::box).toList();
     for (Lowered.Guard guard : element.guardedFill().guards()) {
-      Boxes.cells(guard.box(), spans)
+      Boxes.cells(guard.box(), judged)
           .filter(at -> setting.leaves(element, at, guard))
           .forEach(has::add);
     }

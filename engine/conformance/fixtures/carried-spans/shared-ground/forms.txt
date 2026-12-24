@@ -1,0 +1,6 @@
+a_bridge|solid|9,3,0|9,3,0
+a_bridge|carrier|deck|0,4,0|11,4,0
+b_bridge|solid|2,3,0|2,3,0
+b_bridge|carrier|deck|0,4,0|5,4,0
+deck|solid|0,4,0|15,4,0
+deck|span|8,4,0|11,4,0|cells 8 to 11

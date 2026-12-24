@@ -1,0 +1,1 @@
+A bridge carries the span from x 4 to 7, and a wall goes on from it over standing ground to the end of the deck at x 12. They share the column at x 7. The bridge claims 8 cells and the wall 12, its cells on ground among them, so the shared 2 are not more than half of the smaller claim and there is no finding. Verifies R-CARRY-12.

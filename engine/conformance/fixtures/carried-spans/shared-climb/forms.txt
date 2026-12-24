@@ -1,0 +1,7 @@
+a_bridge|solid|1,3,0|1,3,0
+a_bridge|carrier|deck|0,4,0|7,5,1
+b_bridge|solid|6,3,0|6,3,0
+b_bridge|carrier|deck|0,4,0|7,5,1
+deck|solid|0,4,0|3,4,1
+deck|solid|4,5,0|7,5,1
+deck|span|2,4,0|5,5,1|cells 2 to 5

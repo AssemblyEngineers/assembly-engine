@@ -1,0 +1,1 @@
+Two bridges each carry both of two decks side by side. Each pair of claims is judged for each deck, so each bridge has two findings, one for each deck, in the order of their messages. Verifies R-CARRY-12 and R-CARRY-14.

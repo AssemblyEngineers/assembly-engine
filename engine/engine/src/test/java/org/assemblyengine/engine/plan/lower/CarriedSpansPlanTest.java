@@ -937,6 +937,11 @@ class CarriedSpansPlanTest {
 
   // A rule of the kind `pier` that reads a setting the site does not write.
   private static Rules refusingRule() {
+    return refusingRule("pier");
+  }
+
+  // A rule that refuses every element of the kind, for a setting that the site does not give.
+  private static Rules refusingRule(String kind) {
     Rule reads =
         (element, view) -> {
           element.setting(RADIUS).integer();
@@ -946,7 +951,7 @@ class CarriedSpansPlanTest {
     return new Rules(
         List.of(
             new Rules.Registered(
-                COMPONENT, "pier", "reads", 1, reads, List.of(), List.of(), List.of())),
+                COMPONENT, kind, "reads", 1, reads, List.of(), List.of(), List.of())),
         ElementData.raw(Map.of()),
         UNSET_RADIUS);
   }
@@ -1568,6 +1573,120 @@ class CarriedSpansPlanTest {
     assertEquals(
         List.of(Code.SETTING, Code.PHYSICAL_SHARED_STRETCH, Code.PHYSICAL_SHARED_STRETCH),
         codes(planned));
+  }
+
+  @Test
+  void aDeckThatARuleRefusesHasNoStretchJudged() {
+    var elements =
+        List.of(element("deck", "deck"), element("east", "bridge"), element("west", "bridge"));
+    var lowered =
+        World.PLAIN.lower(
+            elements,
+            Map.of(),
+            kind("deck", e -> List.of(DECK_CELLS, DECK_SPAN)),
+            kind("bridge", e -> bridge(e.name().text().equals("east") ? 9 : 10)));
+
+    var planned = World.PLAIN.plan(lowered, refusingRule("deck"), Reports.NONE, Set.of());
+
+    assertEquals(List.of(Code.SETTING), codes(planned));
+  }
+
+  @Test
+  void judgingAgainAfterARefusalStillJudgesNoDeckHeldForAConflict() {
+    var forms = new TreeMap<>(twoBridges(bridge(9), bridge(10)));
+    forms.put("wall", List.of(new Form.Solid(box(5, 1, 0, 5, 1, 0), STONE)));
+    var lowered = World.PLAIN.lower(forms);
+    var pier = List.<Form>of(new Form.Solid(box(11, 1, 0, 11, 1, 0), STONE));
+    lowered.putAll(
+        World.PLAIN.lower(List.of(element("pier", "pier")), Map.of(), kind("pier", e -> pier)));
+
+    var planned = World.PLAIN.plan(lowered, refusingRule(), Reports.NONE, Set.of());
+
+    assertTrue(codes(planned).containsAll(List.of(Code.CONFLICT, Code.SETTING)));
+    assertEquals(List.of(), shared(planned));
+    assertEquals(List.of(), open(planned));
+  }
+
+  @Test
+  void anElementWithAMalformedReportClaimsNothingOnceJudgedAgain() {
+    var lowered = besidePier("minecraft:dirt", Map.of(), carriesTheDeck());
+    lowered.put("post", World.PLAIN.lower(Map.of("post", bridge(10))).get("post"));
+    ReportContributor broken = (element, planned) -> new Report.Str("\ud800");
+    var reports =
+        new Reports(
+            List.of(
+                new Reports.Registered(
+                    COMPONENT, "pier", "look", broken, List.of(), List.of(), List.of())),
+            ElementData.raw(Map.of()),
+            UNSET_RADIUS);
+
+    var planned = World.PLAIN.plan(lowered, Rules.NONE, reports, Set.of());
+
+    assertEquals(List.of(Code.LOWERING), codes(planned));
+  }
+
+  @Test
+  void aCellThatTwoBoxesOfACarrierHoldCountsOnce() {
+    var twice = List.of(new Form.Solid(pierCell(0), STONE), CARRIES, CARRIES);
+
+    assertEquals(pair("east", "west", WHOLE), shared(copiesInOneFile(World.PLAIN, twice)));
+  }
+
+  @Test
+  void aGuardedSolidOrColumnsOfAirAfterAnotherPartLeaveTheClaim() {
+    // Neither sets a cell once the stone and the air they ask about stand.
+    Form kept = new Form.GuardedSolid(pierCell(0), STONE, List.of("minecraft:air"));
+    Form cleared =
+        new Form.GuardedSolid(pierCell(2), part(BODY, "air"), List.of("minecraft:stone"));
+    assertEquals(
+        pair("east", "west", WHOLE),
+        shared(twoBridges(bridge(10), List.of(kept, cleared, CARRIES))));
+
+    Form filled = new Form.Columns(box(11, 1, 0, 11, 3, 0), STONE, List.of());
+    Form air = new Form.Columns(box(12, 1, 0, 12, 1, 0), part(BODY, "air"), List.of());
+    var forms = twoBridges(bridge(10), List.of(filled, air, CARRIES));
+    CellPlanner.Planned after = World.PLAIN.after(World.PLAIN.plan(forms)).plan(forms);
+
+    assertEquals(pair("east", "west", WHOLE), shared(after));
+    // The columns that built also still let their element carry.
+    var alone =
+        Map.of("deck", List.of(DECK_CELLS, DECK_SPAN), "west", List.of(filled, air, CARRIES));
+    assertEquals(List.of(), beforeAndAfter(alone));
+  }
+
+  @Test
+  void anElementHeldForAConflictClaimsByItsGuardedSolidAlone() {
+    // The guard skips the stone of the floor, and the air beside it conflicts with the wall.
+    Form guard = new Form.GuardedSolid(pierCell(0), STONE, List.of("minecraft:air"));
+    Form air = new Form.Solid(pierCell(2), part(BODY, "air"));
+    var forms = new TreeMap<>(twoBridges(bridge(10), List.of(guard, air, CARRIES)));
+    forms.put("wall", List.of(new Form.Solid(pierCell(2), STONE)));
+
+    var planned = World.PLAIN.plan(forms);
+
+    assertTrue(codes(planned).contains(Code.CONFLICT));
+    assertEquals(pair("east", "west", WHOLE), shared(planned));
+  }
+
+  @Test
+  void aClaimHoldsTheCellsAGuardLeavesOutsideTheSpans() {
+    // The deck's guard goes on from its span to x 9, where only the second bridge is clear of it.
+    Form guard = new Form.GuardedSolid(box(2, 1, 0, 9, 1, 0), DIRT, List.of("minecraft:air"));
+    var span = new Form.Span(box(2, 1, 0, 3, 1, 0), "the west end");
+    var near = new Form.Carrier(new Name("deck"), box(2, 1, 0, 3, 1, 0));
+    var far = new Form.Carrier(new Name("deck"), box(3, 1, 0, 9, 1, 0));
+    Map<String, List<Form>> forms =
+        Map.of(
+            "deck", List.of(guard, span),
+            "east", List.of(new Form.Solid(pierCell(3), STONE), near),
+            "west", List.of(new Form.Solid(pierCell(2), STONE), far));
+
+    CellPlanner.Planned before = World.PLAIN.plan(forms);
+    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+
+    // One cell of the two that the first bridge claims, which is half and no more.
+    assertEquals(List.of(), shared(before));
+    assertEquals(List.of(), shared(after));
   }
 
   @Test

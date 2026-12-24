@@ -1,0 +1,4 @@
+blocking: false
+bridge|1|-
+deck|22|-
+wall|1|-

@@ -1,0 +1,4 @@
+a_bridge|deck|-|a_bridge.ae:1:8
+b_bridge|deck|-|b_bridge.ae:1:8
+deck|-|-|deck.ae:1:6
+frame|a_bridge,b_bridge|-|frame.ae:1:7
