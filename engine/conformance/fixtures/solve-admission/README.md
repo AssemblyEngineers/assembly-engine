@@ -34,9 +34,10 @@ edit with `syntax`. The plan of an accepted result is judged as any plan is. The
 `R-SOLVEADMIT-6`. `AE4173` `uncarried` refuses no solve, of `ae solve <element>` or of
 `ae solve --stale`. It says that a deck must not be built before something carries it, and the plan
 blocks on it (`R-CARRY-11`). The deck keeps its cells and every solver's problem is whole, and the
-carrier that is missing may itself need solving first. A run that another finding refuses still
-gives this one among the blocking findings. `AE4174` says that a component states a span wrongly,
-and it refuses a solve by `R-SOLVEADMIT-4`.
+carrier that is missing may itself need solving first. A run that another finding of the compile refuses
+still gives this one among the blocking findings. A finding of the run's own, such as `AE8029`, is
+given alone. `AE4174` says that a component states a span wrongly, and it refuses a solve of either
+command by `R-SOLVEADMIT-4`.
 
 ## Cases
 

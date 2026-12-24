@@ -1,0 +1,1 @@
+A deck `hanging` whose lowerer states a span over a cell that the deck does not set, beside a stale road `trunk`. The run refuses with both findings of the compile and starts no job. Verifies `R-SOLVE-25` and `R-SOLVEADMIT-6`.

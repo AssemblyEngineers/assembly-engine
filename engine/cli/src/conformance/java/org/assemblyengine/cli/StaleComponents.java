@@ -74,11 +74,13 @@ final class StaleComponents {
         }
       """;
 
-  /// One cell on the floor of the site that is a span of its element.
+  /// One cell on the floor of the site, and a span over the box named in place of `@SPAN@`.
   private static final String HANGING =
       """
             var at = new org.assemblyengine.extension.api.space.Position(1, 64, 1);
             var cell = new org.assemblyengine.extension.api.space.Box(at, at);
+            var aside = new org.assemblyengine.extension.api.space.Position(2, 64, 1);
+            var nowhere = new org.assemblyengine.extension.api.space.Box(aside, aside);
             var role =
                 new org.assemblyengine.extension.api.Role(
                     new org.assemblyengine.extension.api.RoleName("chain:deck"),
@@ -88,7 +90,7 @@ final class StaleComponents {
                 new org.assemblyengine.extension.api.space.BlockState(
                     "minecraft:stone", java.util.Map.of());
             var part = org.assemblyengine.extension.api.lowering.Part.of(role, "deck", stone);
-            return List.of(new Form.Solid(cell, part), new Form.Span(cell, "the deck"));
+            return List.of(new Form.Solid(cell, part), new Form.Span(@SPAN@, "the deck"));
       """;
 
   private StaleComponents() {}
@@ -102,10 +104,18 @@ final class StaleComponents {
   /// that stands for it when the design does not.
   private record Member(String name, String type, boolean required, Optional<String> standing) {}
 
-  /// One kind: its members, the members it reads the digest of, its solved members, and whether an
-  /// element of it is one cell that is a span.
+  /// One kind: its members, the members it reads the digest of, its solved members, and the box of
+  /// [#HANGING] that is a span when an element of it is one cell with a span.
   private record Kind(
-      String name, List<Member> members, List<String> reads, List<String> solved, boolean hangs) {}
+      String name,
+      List<Member> members,
+      List<String> reads,
+      List<String> solved,
+      Optional<String> span) {
+    boolean hangs() {
+      return span.isPresent();
+    }
+  }
 
   /// The jar of the component.
   static byte[] jar(String id, String kinds, List<String> solvers) throws IOException {
@@ -209,14 +219,14 @@ final class StaleComponents {
     var members = new ArrayList<Member>();
     var reads = new ArrayList<String>();
     var solved = new ArrayList<String>();
-    boolean hangs = false;
+    Optional<String> span = Optional.empty();
     for (String line : text.lines().toList()) {
       String[] words = line.split(" ", -1);
       switch (words[0]) {
         case "kind" -> {
-          if (name != null) kinds.add(new Kind(name, members, reads, solved, hangs));
+          if (name != null) kinds.add(new Kind(name, members, reads, solved, span));
           name = words[1];
-          hangs = false;
+          span = Optional.empty();
           members = new ArrayList<>();
           reads = new ArrayList<>();
           solved = new ArrayList<>();
@@ -241,14 +251,14 @@ final class StaleComponents {
         }
         case "read" -> reads.add(words[1]);
         case "solved" -> solved.add(words[1]);
-        case "hangs" -> hangs = true;
+        case "hangs" -> span = Optional.of(words.length > 1 ? words[1] : "cell");
         case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }
       }
     }
-    if (name != null) kinds.add(new Kind(name, members, reads, solved, hangs));
+    if (name != null) kinds.add(new Kind(name, members, reads, solved, span));
     return kinds;
   }
 
@@ -383,7 +393,7 @@ final class StaleComponents {
               : "      if (element.has(" + name + ")) {\n        " + reading + "      }\n");
     }
     if (kind.hangs()) {
-      body.append(HANGING);
+      body.append(HANGING.replace("@SPAN@", kind.span().orElseThrow()));
     } else if (kind.solved().isEmpty()) {
       body.append("      return List.of();\n");
     } else if (kind.solved().size() > 1) {

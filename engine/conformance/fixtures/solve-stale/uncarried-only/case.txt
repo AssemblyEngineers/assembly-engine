@@ -1,0 +1,1 @@
+A deck `hanging` that nothing carries, on a site where nothing waits for a solve. The compile has `AE4173` for the deck and the plan stays blocked, but the run has nothing to solve and ends with status 0, and the listing has no pending element and no refusal. Verifies `R-SOLVEADMIT-6` and `R-PENDING-4`.
