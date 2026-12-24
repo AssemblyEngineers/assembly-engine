@@ -155,16 +155,20 @@ class SolveAdmissionConformanceTest {
   }
 
   /// What planning did: a refusal's reason, after checking it exited 1, published nothing and gave
-  /// every finding `pending` standing, or the published plan's blocking state and cell file count.
+  /// `pending` standing to each finding that waits for a solve, or the published plan's blocking
+  /// state and cell file count.
   private static String disposition(Path site, int status, JsonNode terminal) throws IOException {
     Path plans = site.resolve(".ae/plans");
     if (terminal.path("event").asString().equals("refused")) {
       assertEquals(ExitCode.REFUSED.status(), status);
       assertFalse(Files.exists(plans), "a refused plan was published");
-      // The dependent waits on the stale root alone, so both wait for the solve.
+      // A stale root and what waits on it wait for the solve. A deck that nothing carries does not.
       terminal
           .path("findings")
-          .forEach(finding -> assertEquals("pending", finding.path("standing").asString()));
+          .forEach(finding ->
+              assertEquals(
+                  finding.path("code").asString().equals("AE4173") ? "" : "pending",
+                  finding.path("standing").asString()));
       return terminal.path("reason").asString();
     }
 
