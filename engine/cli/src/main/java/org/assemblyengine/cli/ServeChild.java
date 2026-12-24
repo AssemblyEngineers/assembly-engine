@@ -36,7 +36,6 @@ public final class ServeChild {
     System.setOut(authoringOutput);
     System.setErr(authoringOutput);
     Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
-    UncaughtFaults.serveASession();
 
     if (List.of(arguments).equals(List.of("standalone"))) {
       try {
@@ -46,6 +45,8 @@ public final class ServeChild {
         System.exit(ExitCode.IO.status());
       }
     }
+    // Only now: the child of one solve runs once and exits in order, as such a command does.
+    UncaughtFaults.serveASession();
     var channel = new ChildChannel(new BufferedInputStream(System.in), pipe);
     try {
       System.exit(run(List.of(arguments), channel, log));

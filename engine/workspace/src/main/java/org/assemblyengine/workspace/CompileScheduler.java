@@ -44,6 +44,7 @@ public final class CompileScheduler implements AutoCloseable {
     this.delayMillis = delayMillis;
     this.publish = publish;
     this.deliver = deliver;
+    KeptErrors.load();
   }
 
   /// Replaces pending work and returns a completion that is cancelled when superseded.
@@ -61,13 +62,14 @@ public final class CompileScheduler implements AutoCloseable {
     return completion;
   }
 
-  /// The compile, raising what it throws on its own thread. A task that was cancelled drops what it
-  /// throws, and one that was not keeps it until something asks for the result.
+  /// The compile, raising a failure of the virtual machine on its own thread, superseded or not: a
+  /// task that was cancelled drops what it throws. Any other error is raised only if the compile is
+  /// still current, which [CompileTask#done] decides under the monitor.
   private static <T> Callable<T> raising(Callable<T> compile) {
     return () -> {
       try {
         return compile.call();
-      } catch (Error error) {
+      } catch (VirtualMachineError error) {
         KeptErrors.raise(error);
         throw error;
       }
@@ -178,6 +180,8 @@ public final class CompileScheduler implements AutoCloseable {
         KeptErrors.raise(failure);
         completion.completeExceptionally(failure);
       } catch (ExecutionException failure) {
+        // The compile is current. A failure of the machine was raised as it was thrown.
+        if (!(failure.getCause() instanceof VirtualMachineError)) KeptErrors.raise(failure);
         completion.completeExceptionally(failure.getCause());
       } catch (InterruptedException failure) {
         Thread.currentThread().interrupt();

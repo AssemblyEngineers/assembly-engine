@@ -10,6 +10,13 @@ import java.util.concurrent.ExecutionException;
 public final class KeptErrors {
   private KeptErrors() {}
 
+  /// Loads this class and the classes it looks for. A session does so as it starts, while there is
+  /// memory for it: the first use of a class runs the class loader, which a process that has run
+  /// out cannot.
+  public static void load() {
+    raiseMachineError(new CompletionException(new ExecutionException(new Exception())));
+  }
+
   /// Raises what was thrown when it is an error, or wraps one as a future does. Anything else is
   /// left to the caller.
   public static void raise(Throwable thrown) {

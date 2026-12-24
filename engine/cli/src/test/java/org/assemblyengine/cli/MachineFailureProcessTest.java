@@ -20,6 +20,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -41,9 +42,10 @@ class MachineFailureProcessTest {
   // Far longer than a process takes to start, compile and end.
   private static final long ENDS_WITHIN_SECONDS = 60;
   private static final String COMPONENT = "fixture.faults";
-  // The kinds `recurse`, `huge` and `broken` each end their lowerer in an error, and `spin` never
-  // returns from it. No component may name an error of the virtual machine, so each is made by
-  // doing what brings it about: an array of that length is past what any heap holds.
+  // The kinds `recurse`, `huge`, `broken` and `wordy` each end their lowerer in an error, the last
+  // with a message of 256 KiB, and `spin` never returns from it. No component may name an error of
+  // the virtual machine, so each is made by doing what brings it about: an array of that length is
+  // past what any heap holds.
   private static final String SOURCE =
       """
       package fixture.faults;
@@ -70,6 +72,8 @@ class MachineFailureProcessTest {
               new ElementKind(new Name("broken"), at, List.of(), List.of(), new Broken()));
           registry.elementKind(
               new ElementKind(new Name("spin"), at, List.of(), List.of(), new Spin()));
+          registry.elementKind(
+              new ElementKind(new Name("wordy"), at, List.of(), List.of(), new Wordy()));
         }
 
         static final class Recurse implements Lowerer {
@@ -104,6 +108,17 @@ class MachineFailureProcessTest {
           @Override
           public List<Form> lower(Element element) {
             while (true) {}
+          }
+        }
+
+        static final class Wordy implements Lowerer {
+          @Override
+          public List<Form> lower(Element element) {
+            String text = "x";
+            for (int doubled = 0; doubled < 18; doubled++) {
+              text = text + text;
+            }
+            throw new AssertionError(text);
           }
         }
       }
@@ -210,14 +225,76 @@ class MachineFailureProcessTest {
     assertTrue(answer.contains("\"reason\":\"exited\""), answer);
     assertTrue(server.ended(), "ae serve is still running after exit");
     assertEquals(0, server.process.exitValue());
+    // A request that arrives after the first compile process has ended starts another, which fails
+    // in the same way, so each of the two lines may be there more than once.
     List<String> lines = Files.readAllLines(server.errors);
-    assertEquals(2, lines.size(), lines.toString());
-    assertTrue(lines.getFirst().startsWith("engine fault " + error), lines.toString());
-    assertTrue(lines.getLast().matches(".*compile process \\d+ ended with status 3"), lines.get(1));
+    Predicate<String> named = line -> line.startsWith("engine fault " + error);
+    Predicate<String> ended = line -> line.matches(".*compile process \\d+ ended with status 3");
+    assertTrue(lines.stream().anyMatch(named), lines.toString());
+    assertTrue(lines.stream().anyMatch(ended), lines.toString());
+    assertTrue(lines.stream().allMatch(named.or(ended)), lines.toString());
   }
 
-  /// Starts `ae lsp` or `ae serve` on a site with one element of the kind.
+  @Test
+  void aLongMessageOnAStandardErrorNobodyReadsIsCutAndTheServerEnds() throws Exception {
+    Server server = server(ProcessBuilder.Redirect.PIPE, "wordy", "lsp");
+
+    server.initialize();
+
+    assertTrue(server.ended(), "the server is still running");
+    assertEquals(3, server.process.exitValue());
+    // The pipe still holds what the server wrote into it.
+    String written =
+        new String(server.process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertTrue(written.startsWith("engine fault AssertionError: xxxx"), written);
+    assertEquals(1001, written.length());
+  }
+
+  @Test
+  void aStandardErrorThatTakesNothingDoesNotHoldUpTheHalt() throws Exception {
+    Process process = failingChild("full-error", ProcessBuilder.Redirect.PIPE);
+
+    assertTrue(
+        process.waitFor(ENDS_WITHIN_SECONDS, TimeUnit.SECONDS), "the process is still running");
+    assertEquals(3, process.exitValue());
+  }
+
+  @Test
+  void theChildOfOneSolveRunsItsShutdownHooksWhenItFails() throws Exception {
+    Process process = failingChild("standalone", ProcessBuilder.Redirect.DISCARD);
+
+    assertTrue(
+        process.waitFor(ENDS_WITHIN_SECONDS, TimeUnit.SECONDS), "the process is still running");
+    assertEquals(3, process.exitValue());
+    assertTrue(Files.exists(site.resolve(FailingChild.HOOK_RAN)), "the shutdown hook did not run");
+  }
+
+  /// Starts [FailingChild] in the test's directory, with its standard input left open.
+  private Process failingChild(String state, ProcessBuilder.Redirect error) throws IOException {
+    Process process =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                FailingChild.class.getName(),
+                state)
+            .directory(site.toFile())
+            .redirectError(error)
+            .start();
+    started.add(process);
+    return process;
+  }
+
+  /// Starts `ae lsp` or `ae serve` on a site with one element of the kind, with its standard error
+  /// to a file.
   private Server server(String kind, String command, String... javaOptions) throws IOException {
+    return server(
+        ProcessBuilder.Redirect.to(site.resolve("err").toFile()), kind, command, javaOptions);
+  }
+
+  private Server server(
+      ProcessBuilder.Redirect error, String kind, String command, String... javaOptions)
+      throws IOException {
     Path design = Files.createDirectory(site.resolve("site"));
     writeSite(design, kind);
     var line = new ArrayList<String>();
@@ -225,12 +302,9 @@ class MachineFailureProcessTest {
     line.addAll(List.of(javaOptions));
     line.addAll(List.of("-cp", System.getProperty("java.class.path"), Main.class.getName()));
     line.addAll(List.of(command, "--snapshot", "bda5", "--registry", "505d"));
-    Path errors = site.resolve("err");
+    Path errors = Files.writeString(site.resolve("err"), "");
     Process process =
-        new ProcessBuilder(line)
-            .directory(design.toFile())
-            .redirectError(ProcessBuilder.Redirect.to(errors.toFile()))
-            .start();
+        new ProcessBuilder(line).directory(design.toFile()).redirectError(error).start();
     started.add(process);
     return new Server(process, new BufferedInputStream(process.getInputStream()), design, errors);
   }

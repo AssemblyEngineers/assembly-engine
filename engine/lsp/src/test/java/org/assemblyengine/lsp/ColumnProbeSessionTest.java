@@ -187,6 +187,25 @@ class ColumnProbeSessionTest {
     }
   }
 
+  @Test
+  void anErrorOfTheMachineAfterItsRequestWasCancelledIsRaised() throws Exception {
+    var error = new StackOverflowError("in a request");
+    var answer = new CompletableFuture<LspSession.Reply>();
+    var operations =
+        new ProbeOperations(_ -> new LspSession.Success(JsonNull.NULL), Optional.of(answer));
+    try (var raised = new Raised();
+        var session = new Child(operations, site)) {
+      session.send(request(1, "ae/scene/failing", JsonNull.NULL));
+      session.cancel(1);
+      assertEquals(cancelled(1), session.reply());
+
+      answer.completeExceptionally(error);
+
+      assertEquals(error, raised.next());
+      session.finish();
+    }
+  }
+
   /// Stands in for the handler that ends a session's process, keeping what is raised to it.
   private static final class Raised implements AutoCloseable {
     private final Thread.UncaughtExceptionHandler before =

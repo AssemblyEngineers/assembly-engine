@@ -58,11 +58,13 @@ cover every ID in the inventory.
 
 `R-LSP-191`. When the Java virtual machine fails on a thread the language server needs, as it does
 when memory or the stack runs out, the server does not go on. It writes one line that names the
-error to standard error and exits with status 3, without waiting for the compiles and requests that
-are under way. Nothing more is answered or published, so the connection closing is how the client is
-told. The same holds for any other Java error that ends a compile or its publication, such as a
-failed assertion, which no request may be waiting to hear of.
-[`machine-failure`](lsp-lifetime/machine-failure.json) traces it.
+error to standard error, cut to 1,000 characters, and exits with status 3, without waiting for the
+compiles and requests that are under way, or for more than a second for the line to be written. A
+process that has no memory left at all may end without the line. Nothing more is answered or
+published, so the connection closing is how the client is told. The same holds for any other Java
+error that ends the publication of a compile, or a compile that no later change has replaced, such
+as a failed assertion, which no request may be waiting to hear of. Such an error of a replaced
+compile is dropped with it. [`machine-failure`](lsp-lifetime/machine-failure.json) traces it.
 
 ## Run the families locally
 

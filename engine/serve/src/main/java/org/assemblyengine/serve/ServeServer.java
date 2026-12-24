@@ -89,6 +89,7 @@ public final class ServeServer {
       @Nullable JobLedger ledger,
       Timers timers)
       throws IOException {
+    KeptErrors.load();
     var queue = new ClientQueue();
     var router = new Router(protocol, launcher, timers, queue, streams.error(), bound, ledger);
     try {

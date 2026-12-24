@@ -115,6 +115,7 @@ public final class Worker {
       @Nullable Jobs jobs,
       @Nullable ExecutorService authoring)
       throws IOException {
+    KeptErrors.load();
     var retained = new Delivery.Retained(Optional.empty(), false, Optional.empty());
     for (Optional<Delivery> next = channel.take(); next.isPresent(); next = channel.take()) {
       switch (next.orElseThrow()) {

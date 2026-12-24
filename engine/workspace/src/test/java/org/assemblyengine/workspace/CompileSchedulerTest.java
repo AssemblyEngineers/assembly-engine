@@ -203,6 +203,57 @@ class CompileSchedulerTest {
   }
 
   @Test
+  void raisesAnyOtherErrorOfTheCurrentCompile() throws Exception {
+    var error = new AssertionError("in a compile");
+
+    assertEquals(
+        List.of(error),
+        raisedWhileScheduling(
+            _ -> {},
+            () -> {
+              throw error;
+            }));
+  }
+
+  @Test
+  void dropsAnyOtherErrorOfASupersededCompile() throws Exception {
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    // One worker, so the second compile runs only once the first has thrown and been dealt with.
+    var workers = Executors.newSingleThreadExecutor();
+    var started = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var raised = new Raised();
+        var scheduler = new CompileScheduler(timer, workers, 0, _ -> {}, () -> {})) {
+      var old =
+          scheduler.schedule(() -> {
+            started.countDown();
+            while (release.getCount() != 0) {
+              try {
+                release.await();
+              } catch (InterruptedException ignored) {
+                // The worker ignores cancellation, so it fails after it was superseded.
+              }
+            }
+            throw new AssertionError("in an old compile");
+          });
+      assertTrue(started.await(5, TimeUnit.SECONDS));
+
+      var current = scheduler.schedule(() -> result("new"));
+      release.countDown();
+      current.get(5, TimeUnit.SECONDS);
+
+      assertTrue(old.isCancelled());
+      assertEquals(List.of(), List.copyOf(raised.errors));
+    } finally {
+      release.countDown();
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
   void raisesAnErrorOfPublication() throws Exception {
     var error = new OutOfMemoryError("in publication");
     Consumer<CompileScheduler.CompileResult> publish =
