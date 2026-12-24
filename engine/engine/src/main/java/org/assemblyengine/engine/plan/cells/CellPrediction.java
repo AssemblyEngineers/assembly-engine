@@ -318,7 +318,7 @@ final class CellPrediction {
       }
 
       PostSides arms = heldArms(standing(up, set));
-      // Arms that cover no side of the line raise the post below, whichever post this wall has.
+      // Arms that cover no whole line of it raise the post below, whichever post this wall has.
       if (arms.hasArm() && !arms.coversLineOf(below)) {
         break;
       }

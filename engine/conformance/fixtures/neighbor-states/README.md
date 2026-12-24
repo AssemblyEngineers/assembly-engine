@@ -134,11 +134,14 @@ block that is above it once the plan is written. So while neither changes, it ke
 snapshot holds, which is taken to match them as arms are. When one changes, the wall under it is
 `AE5270` `unknown_neighbor` when that post turns on a block above that the snapshot gives no content,
 and `unsettled_neighbor` when neither a pack nor the registry dump gives the shape of the block
-above (`R-PLAN-308`), or when the post is then another than the snapshot holds. The wall under it
-gets neither when its sides can form no line (`R-NEAR-24`), nor when the wall above has an arm and
-has no two arms over both ends of a line that the wall under it can form, since that raises the post
-under it whichever post the wall above has. Walls in place one above another are each judged in this
-way for the wall under them.
+above (`R-PLAN-308`), or when the post is then another than the snapshot holds. By this rule the wall
+under it gets neither when its sides can form no line (`R-NEAR-24`), nor when the wall above has an
+arm and has no two arms over both ends of a line that the wall under it can form, since that raises
+the post under it whichever post the wall above has. In the second case `R-NEAR-21` still holds and
+decides the finding: it judges the wall above in full, by the cells at its sides and by what is above
+it, so where one of those is a block that a write can change, the wall under it is
+`unsettled_neighbor` all the same. Walls in place one above another are each judged in this way for
+the wall under them.
 
 ### Corners
 
