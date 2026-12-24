@@ -124,6 +124,17 @@ class ManyFindingsTest {
     explainsInTime(result(design.toString(), findings));
   }
 
+  /// A file has a finding for each of its integers out of range, so reading the tokens before each
+  /// takes minutes.
+  @Test
+  void manyIntegersOutOfRangeAreExplainedWithoutReadingWhatIsBeforeEach() {
+    Finding late =
+        new Finding.Plain(
+            Code.SYNTAX, Cause.INTEGER_OUT_OF_RANGE, new Place.Position("a.ae", MANY, 1));
+
+    explainsInTime(result("a b { }\n".repeat(MANY), Collections.nCopies(MANY, late)));
+  }
+
   private static void explainsInTime(EditorResult result) {
     List<Explanation> explained =
         Objects.requireNonNull(
