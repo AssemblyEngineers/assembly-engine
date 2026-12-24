@@ -27,6 +27,12 @@ final class EditorSyntax {
   /// Tokens, blocks and the members of a block are each in source order and none ends past the next
   /// one's start, so a test of where an item ends is such a test.
   static <T> Optional<T> firstPassing(List<T> items, Predicate<T> test) {
+    int index = firstIndex(items, test);
+    return index == items.size() ? Optional.empty() : Optional.of(items.get(index));
+  }
+
+  /// The index [#firstPassing] finds its item at, or the size of the list when none passes.
+  static <T> int firstIndex(List<T> items, Predicate<T> test) {
     int low = 0;
     int high = items.size();
     while (low < high) {
@@ -34,7 +40,7 @@ final class EditorSyntax {
       if (test.test(items.get(middle))) high = middle;
       else low = middle + 1;
     }
-    return low < items.size() ? Optional.of(items.get(low)) : Optional.empty();
+    return low;
   }
 
   /// Scans the decoded source prefix and recovers complete headers and available members.

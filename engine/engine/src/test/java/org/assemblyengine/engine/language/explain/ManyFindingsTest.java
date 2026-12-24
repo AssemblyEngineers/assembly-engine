@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language.explain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,6 +10,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -320,6 +322,81 @@ class ManyFindingsTest {
     explainsInTime(result(design.toString(), findings, metadata));
   }
 
+  /// Every record of one long list has a field its member does not declare. Reading the list up to
+  /// each takes minutes.
+  @Test
+  void findingsLateAmongManyRecordsAreExplainedWithoutAWalk() {
+    var design = new StringBuilder("board b {\nitems = [\n");
+    var findings = new ArrayList<Finding>();
+    for (int i = 0; i < MANY / 2; i++) {
+      design.append("{ y = 1 },\n");
+      findings.add(finding(Code.MEMBER, Cause.UNKNOWN, i + 3, 3));
+    }
+    design.append("]\n}\n");
+
+    List<Explanation> explained =
+        explainsInTime(result(design.toString(), findings, recordsOfOneField()));
+
+    assertTrue(
+        explained.getLast().summary().contains("has no field `m`"), explained.getLast().summary());
+  }
+
+  /// Nested records and lists, brackets that close nothing and a list still open, on each of which
+  /// the answer is that of a walk from the start of the member.
+  @Test
+  void theRecordOfAFindingIsTheOneAWalkToItFinds() {
+    String design =
+        "board b {\nitems = [ { x = 1 } { x = { y = [1] } } ] } ] x [ { [ { z = 1\nother = [";
+    var explainer = new Explainer(result(design, List.of(), recordsOfOneField()));
+    Document document = explainer.queries().documents().get("a.ae");
+    var found = new LinkedHashSet<String>();
+    for (int offset = 0; offset <= document.source().length(); offset++) {
+      SourceText.LineColumn place = document.source().lineColumn(offset);
+      Explainer.Located at =
+          explainer.locate(finding(Code.MEMBER, Cause.UNKNOWN, place.line(), place.column()));
+      var open = new ArrayList<String>();
+      for (Token token : at.member().map(Member::value).orElse(List.of())) {
+        if (token.start() >= at.offset()) break;
+        String text = token.spelling();
+        if (text.equals("{") || text.equals("[")) open.add(text);
+        if ((text.equals("}") || text.equals("]")) && !open.isEmpty()) open.removeLast();
+      }
+      boolean records =
+          at.member().map(m -> m.name().spelling()).equals(Optional.of("items"))
+              && at.offset() >= at.member().orElseThrow().name().end();
+
+      assertEquals(
+          records && open.equals(List.of("[")),
+          explainer.recordAtBrace(at).isPresent(),
+          "offset " + offset);
+      assertEquals(
+          records && open.equals(List.of("[", "{")),
+          explainer.recordAtField(at).isPresent(),
+          "offset " + offset);
+      found.add(String.join("", open));
+    }
+    // The text reaches both kinds of place and some that are neither.
+    assertTrue(found.containsAll(List.of("", "[", "[{", "[{{")), found.toString());
+  }
+
+  /// What is kept for a member of records is kept for that member alone: each here has a place at
+  /// the same offset as another, where only one is in a record.
+  @Test
+  void eachMemberOfRecordsKeepsItsOwnBrackets() {
+    String inRecord = "board b {\nitems = [ { y = 1 } ]\n}\n";
+    String inList = "board c {\nitems = [ [ y = 1 } ]\n}\n";
+    var explainer =
+        new Explainer(
+            result(
+                Map.of("site.ae", SITE, "a.ae", inRecord + inList, "b.ae", inList),
+                List.of(),
+                recordsOfOneField()));
+
+    assertTrue(recordAt(explainer, "a.ae", 2, 13));
+    assertFalse(recordAt(explainer, "a.ae", 5, 13));
+    assertFalse(recordAt(explainer, "b.ae", 2, 13));
+  }
+
   /// Each list leaves out its own names, though another at the same offsets of another file, or
   /// another of the same file, holds different ones.
   @Test
@@ -356,6 +433,29 @@ class ManyFindingsTest {
         List.of(
             "Change `walla` to `walls`", "Change `walla` to `wallz`", "Change `walla` to `walls`"),
         offered);
+  }
+
+  private static boolean recordAt(Explainer explainer, String path, int line, int column) {
+    Finding found =
+        new Finding.Named(Code.MEMBER, Cause.UNKNOWN, new Place.Position(path, line, column), "y");
+    return explainer.recordAtField(explainer.locate(found)).isPresent();
+  }
+
+  /// A `board` kind whose `items` are records of one field.
+  private static EditorResult.Metadata recordsOfOneField() {
+    var field = new EditorResult.Field("x", "INTEGER", false, List.of(), Optional.empty());
+    var board =
+        new EditorResult.Kind(
+            "example.seams",
+            "board",
+            Map.of("items", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of("items", List.of(field)));
+    return new EditorResult.Metadata(List.of(board), Map.of(), List.of());
   }
 
   private static EditorResult.Kind kind(
