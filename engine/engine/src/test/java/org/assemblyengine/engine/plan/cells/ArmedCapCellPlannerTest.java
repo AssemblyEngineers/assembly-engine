@@ -816,6 +816,140 @@ class ArmedCapCellPlannerTest {
         untold(planned(holding(held), under, upper, cut)));
   }
 
+  @Test
+  void aWallTwoUpIsJudgedByTheLineOfTheWallBetween() {
+    var held = linedUnder("nswe");
+    held.put(new Position(5, 2, 4), STONE);
+    held.put(new Position(5, 2, 6), STONE);
+    held.put(new Position(5, 3, 4), STONE);
+    held.put(new Position(5, 3, 6), STONE);
+    held.put(new Position(5, 3, 5), capping(false, "ns"));
+    var middle = lowered("middle", ABOVE);
+    var top = lowered("top", new Position(5, 3, 5));
+    var lamp = element("lamp", "minecraft:lantern", new Position(5, 4, 5), new Position(5, 4, 5));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), middle, top)));
+    // The top wall covers none of the lowest wall's line and one of the two that the wall between
+    // has, which is the line its post decides.
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), middle, top, lamp)));
+  }
+
+  @Test
+  void aWallAboveThatCanLoseAnArmStillLowersTheLineItKeeps() {
+    var edge = new Position(15, 1, 5);
+    var under = element("wall", WALL, edge, edge);
+    var cut = element("cut", "minecraft:air", new Position(14, 2, 5), new Position(14, 2, 5));
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(new Position(14, 1, 5), STONE);
+    held.put(new Position(15, 1, 4), STONE);
+    held.put(new Position(15, 1, 6), STONE);
+    held.put(new Position(14, 2, 5), STONE);
+    held.put(new Position(15, 2, 5), capping(true, "nsw"));
+
+    assertEquals(List.of(), untold(planned(holding(held), under)));
+    // Both lines are open to the wall under it, and the one from north to south is enough.
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), under, cut)));
+  }
+
+  @Test
+  void anUnreadSideCountsAtEveryEdgeOfTheReadChunk() {
+    var unsettled = List.of("AE5270 unsettled_neighbor wall");
+
+    assertEquals(
+        unsettled,
+        atAnEdge(new Position(0, 1, 5), new Position(1, 1, 5), new Position(0, 2, 4), "nwe"),
+        "west");
+    assertEquals(
+        unsettled,
+        atAnEdge(new Position(5, 1, 0), new Position(5, 1, 1), new Position(4, 2, 0), "nsw"),
+        "north");
+    assertEquals(
+        unsettled,
+        atAnEdge(new Position(5, 1, 15), new Position(5, 1, 14), new Position(4, 2, 15), "nsw"),
+        "south");
+  }
+
+  @Test
+  void anArmThatAStairCanGiveTheWallAboveCountsThoughTheStairIsNotWritten() {
+    var edge = new Position(15, 1, 5);
+    var under = element("wall", WALL, edge, edge);
+    var behind = new Position(14, 2, 6);
+    var turning =
+        new Site.Element(
+            "behind",
+            new Place.Position("behind.ae", 1, 7),
+            new Box(behind, behind),
+            STAIR,
+            false,
+            new TreeMap<>(Map.of("facing", "east")));
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(new Position(14, 1, 5), STONE);
+    held.put(new Position(14, 2, 5), stair("north", "straight"));
+    held.put(new Position(15, 2, 5), capping(true, "e"));
+
+    assertEquals(List.of(), untold(planned(holding(held), under)));
+    // The stair behind turns the one beside the wall above, which can then give that wall the arm
+    // that makes its line.
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), under, turning)));
+  }
+
+  @Test
+  void aWallInPlaceThatEndsIsNotAskedWhatStandsOverIt() {
+    var held = lined();
+    held.put(new Position(4, 2, 5), STONE);
+    held.put(ABOVE, capping(true, "w"));
+    held.put(new Position(4, 3, 5), STONE);
+    held.put(new Position(6, 3, 5), STONE);
+    held.put(new Position(5, 3, 4), STONE);
+    held.put(new Position(5, 3, 5), capping(true, "nwe"));
+    var upper = element("upper", WALL, ABOVE, ABOVE);
+    var cut = element("cut", "minecraft:air", new Position(5, 3, 4), new Position(5, 3, 4));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper, cut)));
+
+    // With a line, the same wall in place is asked, and the write reaches the wall over it.
+    held.put(new Position(6, 2, 5), STONE);
+    held.put(ABOVE, capping(true, "we"));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), upper, cut)));
+  }
+
+  @Test
+  void aWriteThatReachesOverAWallInPlaceUnsettlesTheWallUnderItThoughItsArmsCoverNoLine() {
+    var held = lined();
+    held.put(new Position(5, 2, 4), STONE);
+    held.put(new Position(5, 2, 6), STONE);
+    held.put(ABOVE, capping(true, "ns"));
+    held.put(new Position(4, 3, 5), STONE);
+    held.put(new Position(5, 3, 4), STONE);
+    held.put(new Position(5, 3, 6), STONE);
+    held.put(new Position(5, 3, 5), capping(true, "nsw"));
+    var upper = element("upper", WALL, ABOVE, ABOVE);
+    var cut = element("cut", "minecraft:air", new Position(4, 3, 5), new Position(4, 3, 5));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), upper, cut)));
+  }
+
+  // The findings for a wall at an edge of the read chunk, connected at the side away from the edge,
+  // under a raised wall with the arms given that a write beside it reaches.
+  private static List<String> atAnEdge(Position edge, Position away, Position beside, String arms) {
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(away, STONE);
+    held.put(new Position(edge.x(), edge.y() + 1, edge.z()), capping(true, arms));
+    var under = element("wall", WALL, edge, edge);
+    var write = element("beside", "minecraft:stone", beside, beside);
+
+    return untold(planned(holding(held), under, write));
+  }
+
   // A wall lined from west to east, under a wall with the arms given whose post is lowered, with
   // stone at the ends of its own line.
   private static Map<Position, Content> linedUnder(String arms) {
