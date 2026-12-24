@@ -565,6 +565,99 @@ class ReadExplanationsTest {
     assertEquals(List.of(), explanation.fixes());
   }
 
+  /// Which elements a read could name depends on what it reads, so one compile answers each read
+  /// with its own.
+  @Test
+  void readsOfDifferentFeaturesAreOfferedDifferentElements() {
+    var kinds =
+        List.of(
+            publisher("deck", "level"),
+            publisher("mast", "height"),
+            new EditorResult.Kind(
+                "example.seams",
+                "ramp",
+                Map.of("on", "ELEMENT"),
+                List.of(),
+                List.of(new EditorResult.KindRead("on", EditorResult.ReadKind.FEATURE, "level")),
+                Optional.empty(),
+                Set.of(),
+                Map.of(),
+                Map.of()),
+            new EditorResult.Kind(
+                "example.seams",
+                "stay",
+                Map.of("to", "ELEMENT"),
+                List.of(),
+                List.of(new EditorResult.KindRead("to", EditorResult.ReadKind.FEATURE, "height")),
+                Optional.empty(),
+                Set.of(),
+                Map.of(),
+                Map.of()),
+            new EditorResult.Kind(
+                "example.seams",
+                "wrap",
+                Map.of("around", "ELEMENT"),
+                List.of(),
+                List.of(
+                    new EditorResult.KindRead(
+                        "around", EditorResult.ReadKind.FACET, "shapes:body")),
+                Optional.empty(),
+                Set.of(),
+                Map.of(),
+                Map.of()));
+    String design =
+        """
+        ramp alpha { on = ghost }
+        stay beta { to = ghost }
+        wrap gamma { around = ghost }
+        deck zed { }
+        mast top { }
+        """;
+    var explainer =
+        new Explainer(
+            new EditorResult(
+                List.of(),
+                Map.of(
+                    "site.ae", new EditorResult.Source(SITE.getBytes(StandardCharsets.UTF_8)),
+                    "a.ae", new EditorResult.Source(design.getBytes(StandardCharsets.UTF_8))),
+                List.of(),
+                Optional.empty(),
+                Optional.of(new EditorResult.Metadata(kinds, Map.of(), List.of())),
+                Optional.empty(),
+                NOTHING_RAN));
+
+    assertEquals("zed", candidatesOf(explainer, "alpha", 1));
+    assertEquals("top", candidatesOf(explainer, "beta", 2));
+    // A facet is read from any extension element, whatever it publishes.
+    assertEquals("alpha, beta, top, zed", candidatesOf(explainer, "gamma", 3));
+  }
+
+  private static EditorResult.Kind publisher(String name, String feature) {
+    return new EditorResult.Kind(
+        "example.seams",
+        name,
+        Map.of(),
+        List.of(new EditorResult.Feature(feature, "integer")),
+        List.of(),
+        Optional.empty(),
+        Set.of(),
+        Map.of(),
+        Map.of());
+  }
+
+  private static String candidatesOf(Explainer explainer, String element, int line) {
+    return explainer
+        .explain(
+            new Finding.Named(
+                Code.LOWERING, Cause.UNKNOWN_READ, new Place.Position("a.ae", line, 1), element))
+        .facts()
+        .stream()
+        .filter(fact -> fact.name().equals("candidates"))
+        .findFirst()
+        .orElseThrow()
+        .value();
+  }
+
   @Test
   void aCauseADesignEditFixesIsNotADefectOfTheComponent() {
     assertEquals(

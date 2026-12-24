@@ -379,6 +379,23 @@ class ManyFindingsTest {
     assertTrue(found.containsAll(List.of("", "[", "[{", "[{{")), found.toString());
   }
 
+  /// A value can close a brace that nothing in it opened, which leaves nothing open.
+  @Test
+  void aBraceThatClosesNothingIsPassedOver() {
+    String design = "board b { items = x { items = }";
+    var explainer = new Explainer(result(design, List.of(), recordsOfOneField()));
+    Document document = explainer.queries().documents().get("a.ae");
+
+    for (int offset = 0; offset <= document.source().length(); offset++) {
+      SourceText.LineColumn place = document.source().lineColumn(offset);
+      Explainer.Located at =
+          explainer.locate(finding(Code.MEMBER, Cause.UNKNOWN, place.line(), place.column()));
+
+      assertFalse(explainer.recordAtBrace(at).isPresent(), "offset " + offset);
+      assertFalse(explainer.recordAtField(at).isPresent(), "offset " + offset);
+    }
+  }
+
   /// What is kept for a member of records is kept for that member alone: each here has a place at
   /// the same offset as another, where only one is in a record.
   @Test

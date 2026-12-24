@@ -88,19 +88,26 @@ final class ReadExplanations {
   /// A name an element member holds, with where it is written, which a default is not.
   private record Target(String name, Optional<Token> written) {}
 
-  /// Why one read cannot be made, the elements it could be made of instead, and the one of them
-  /// whose name alone is close to the written one.
+  /// Why one read cannot be made, the elements it could be made of instead, the one of them whose
+  /// name alone is close to the written one, and the closest of those whose names are close.
   private record Broken(
       EditorResult.KindRead read,
       Optional<Token> value,
       String target,
       String reason,
       List<EditorQueries.Declaration> candidates,
-      Optional<String> near) {
+      Optional<String> near,
+      List<String> close) {
     private Broken {
       candidates = List.copyOf(candidates);
+      close = List.copyOf(close);
     }
   }
+
+  /// The most elements a finding's candidates name. Every finding of a site can have the same
+  /// candidates, so naming them all would make the text of a site grow with the square of their
+  /// number.
+  private static final int LISTED = 20;
 
   /// The elements a read could name by their kind alone, in name order.
   private record Published(List<EditorQueries.Declaration> declarations, Near.Names names) {}
@@ -212,11 +219,8 @@ final class ReadExplanations {
                         + "` out, so it names its default."))
         .fact("member", first.read().member())
         .fact("target", first.target())
-        .fact("requires", what.replace("`", ""))
-        .fact(
-            "candidates",
-            String.join(
-                ", ", first.candidates().stream().map(c -> c.block().name().spelling()).toList()));
+        .fact("requires", what.replace("`", ""));
+    candidateFacts(draft, first);
     first
         .value()
         .ifPresent(token ->
@@ -234,6 +238,19 @@ final class ReadExplanations {
                     + Explainer.label(target.block())
                     + "."));
     steps(explainer, draft, element, first);
+  }
+
+  /// The candidates as a finding lists them, those whose names are close to the written one before
+  /// the others, which are in name order, and how many it does not list.
+  private static void candidateFacts(Draft draft, Broken broken) {
+    var listed = new LinkedHashSet<>(broken.close());
+    for (EditorQueries.Declaration candidate : broken.candidates()) {
+      if (listed.size() == LISTED) break;
+      listed.add(candidate.block().name().spelling());
+    }
+    draft.fact("candidates", String.join(", ", listed));
+    int omitted = broken.candidates().size() - listed.size();
+    if (omitted > 0) draft.fact("candidatesOmitted", Integer.toString(omitted));
   }
 
   /// The steps for a broken read: a verified candidate with an example, or how to provide one.
@@ -448,7 +465,8 @@ final class ReadExplanations {
         named.name(),
         reason,
         candidates,
-        published.names().single(named.name(), loops));
+        published.names().single(named.name(), loops),
+        published.names().closest(named.name(), loops, LISTED));
   }
 
   private static boolean publishes(EditorResult.Kind kind, String feature) {
