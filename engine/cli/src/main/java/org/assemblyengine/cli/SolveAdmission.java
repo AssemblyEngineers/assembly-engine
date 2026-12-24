@@ -19,6 +19,7 @@ final class SolveAdmission {
     boolean waits = false;
     for (var diagnostic : compile.findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;
+      if (stopsOnlyThePlan(diagnostic.finding())) continue;
       blocked = true;
       if (!(diagnostic.finding() instanceof Finding.Named named)) return false;
       if (waitsForSolve(named, compile)) {
@@ -33,6 +34,13 @@ final class SolveAdmission {
     // A propagated dependency ends at another blocking finding, and this loop has judged each. One
     // that reaches no finding a solve clears has nothing to be admitted over.
     return !blocked || waits;
+  }
+
+  /// Whether a blocking finding keeps the plan from being applied and says nothing about what a
+  /// solver reads. A deck that nothing carries keeps its cells, and its carrier may be the element
+  /// that the solve is for or one that a later solve is for.
+  static boolean stopsOnlyThePlan(Finding finding) {
+    return finding.code() == Code.PHYSICAL_UNCARRIED_SPAN;
   }
 
   /// Matches a stale or absent solve the element waits for, or the exact legacy lowerer reason of

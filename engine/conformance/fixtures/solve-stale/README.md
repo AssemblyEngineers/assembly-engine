@@ -19,7 +19,7 @@ test installs the fixture component in the temporary site.
 |---|---|
 | `case.txt` | What the case shows and the requirements it verifies |
 | `design.ae` | The site's design in tuned syntax, which is its own canonical form, the one design file of the site, at its root under that name beside the site file `site.ae`. A finding of a lowering is placed in it, at the element's name, as a single solve places it. A finding of binding is placed at the whole site file `site.ae`, with no line or column |
-| `kinds.txt` | The kinds: `kind <name>`, then its `member <name> <type> required\|optional` lines, a `read <member> digest` line for each digest read, and `solved <member>` for its `SOLVED` member. The types are `INTEGER`, `ELEMENT` and `ELEMENTS` |
+| `kinds.txt` | The kinds: `kind <name>`, then its `member <name> <type> required\|optional` lines, a `read <member> digest` line for each digest read, `solved <member>` for its `SOLVED` member, and `hangs` for a kind whose lowerer sets one cell and states a span over it. The types are `INTEGER`, `ELEMENT` and `ELEMENTS` |
 | `site.txt` | `solver <component> <solver> <kind>...` for each solver of a component the site uses, `accepted <element>` for each solved file present, `locked <element>` for an element in a locked library, `incomplete` for a capture that lacks material, `outcome <element> stopped\|failed\|cancelled` for a job that does not end `done`, `interrupt <element>` for an interruption delivered while no job runs, before the job of the element would start, `interrupt after <element>` for an interruption delivered after the job of the last element in solve order ends, so no job would start after it, `dimension <id>` for a site of another dimension than its stored snapshot, `modified <element>` for a solved file changed before acceptance, `spelling <path>` for a `data/stores` at the site root spelled `<path>` when the compile runs, which binding refuses with `AE2343` naming the first misspelled directory from the site root, `<data> must be spelled data` for a misspelled `data` and `data/<stores> must be spelled data/stores` otherwise, `misplaced <component>` for an entry at `.ae/stores/<component>`, `owner <component> <name>` for each owner directory of the component's store, and `stages <element> <path>` for each store file the job of the element stages |
 | `plan.txt` | The compile's findings of lowering: code, cause, element and standing (`pending` or `error`). Empty when binding refuses the site or the compile otherwise stops before it lowers, since nothing is then lowered. A finding placed at a whole file is not listed, and neither is one that names nothing, as one of a `cells` block's box does |
 | `run.txt` | The run, one line for each thing it does, in order, below |
@@ -87,7 +87,7 @@ the compile's order, that makes it pending. It gives `component` and `solver` wh
 solver of the used components lists the kind, and neither otherwise.
 
 `R-PENDING-4`. `refused` holds the findings a run would refuse with before its first job, the same
-ones in the same order, and is empty when the run would start. `cancelled` is never among them, and
+ones in the same order but without their `cells`, and is empty when the run would start. `cancelled` is never among them, and
 neither is `incomplete_capture`, since the guards of the request answer such a capture.
 `pending` keeps its entries when the run would refuse, so that a client can show what is waiting
 beside the reason nothing can run. It is empty when the digest reads of the site have a loop, since
@@ -163,3 +163,5 @@ The command line has no option for this. A run prints each element as its job st
 | `tie` | `R-SOLVE-26`, `R-SOLVE-30`, `R-SOLVE-36` |
 | `transitive` | `R-SOLVE-26`, `R-SOLVE-29`, `R-SOLVE-30` |
 | `two-components` | `R-SOLVE-30`, `R-SOLVE-33` |
+| `uncarried` | `R-SOLVEADMIT-6` |
+| `uncarried-error` | `R-SOLVE-25`, `R-SOLVEADMIT-6` |

@@ -1,0 +1,10 @@
+carried bridge {
+  on = trunk
+}
+
+deck hanging {
+}
+
+road trunk {
+  width = 5
+}

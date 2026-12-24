@@ -74,6 +74,23 @@ final class StaleComponents {
         }
       """;
 
+  /// One cell on the floor of the site that is a span of its element.
+  private static final String HANGING =
+      """
+            var at = new org.assemblyengine.extension.api.space.Position(1, 64, 1);
+            var cell = new org.assemblyengine.extension.api.space.Box(at, at);
+            var role =
+                new org.assemblyengine.extension.api.Role(
+                    new org.assemblyengine.extension.api.RoleName("chain:deck"),
+                    org.assemblyengine.extension.api.SpatialClass.BODY,
+                    org.assemblyengine.extension.api.Scope.UNSCOPED);
+            var stone =
+                new org.assemblyengine.extension.api.space.BlockState(
+                    "minecraft:stone", java.util.Map.of());
+            var part = org.assemblyengine.extension.api.lowering.Part.of(role, "deck", stone);
+            return List.of(new Form.Solid(cell, part), new Form.Span(cell, "the deck"));
+      """;
+
   private StaleComponents() {}
 
   /// The package of a component's classes, which no other component's classes share.
@@ -85,8 +102,10 @@ final class StaleComponents {
   /// that stands for it when the design does not.
   private record Member(String name, String type, boolean required, Optional<String> standing) {}
 
-  /// One kind: its members, the members it reads the digest of, and its solved members.
-  private record Kind(String name, List<Member> members, List<String> reads, List<String> solved) {}
+  /// One kind: its members, the members it reads the digest of, its solved members, and whether an
+  /// element of it is one cell that is a span.
+  private record Kind(
+      String name, List<Member> members, List<String> reads, List<String> solved, boolean hangs) {}
 
   /// The jar of the component.
   static byte[] jar(String id, String kinds, List<String> solvers) throws IOException {
@@ -141,7 +160,9 @@ final class StaleComponents {
       String descriptor =
           "{\"id\":\""
               + id
-              + "\",\"api\":\"0.5.15\",\"requires\":["
+              + "\",\"api\":\""
+              + (parsed.stream().anyMatch(Kind::hangs) ? "0.5.24" : "0.5.15")
+              + "\",\"requires\":["
               + required
               + "],\"exports\":[],\"entry\":\""
               + engineName
@@ -188,12 +209,14 @@ final class StaleComponents {
     var members = new ArrayList<Member>();
     var reads = new ArrayList<String>();
     var solved = new ArrayList<String>();
+    boolean hangs = false;
     for (String line : text.lines().toList()) {
       String[] words = line.split(" ", -1);
       switch (words[0]) {
         case "kind" -> {
-          if (name != null) kinds.add(new Kind(name, members, reads, solved));
+          if (name != null) kinds.add(new Kind(name, members, reads, solved, hangs));
           name = words[1];
+          hangs = false;
           members = new ArrayList<>();
           reads = new ArrayList<>();
           solved = new ArrayList<>();
@@ -218,13 +241,14 @@ final class StaleComponents {
         }
         case "read" -> reads.add(words[1]);
         case "solved" -> solved.add(words[1]);
+        case "hangs" -> hangs = true;
         case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }
       }
     }
-    if (name != null) kinds.add(new Kind(name, members, reads, solved));
+    if (name != null) kinds.add(new Kind(name, members, reads, solved, hangs));
     return kinds;
   }
 
@@ -237,6 +261,12 @@ final class StaleComponents {
           .append("    registry.settings(new org.assemblyengine.extension.api.SettingsDeclaration(")
           .append("new Name(\"" + words[0] + "\"), List.of(Member.optional(new Member(")
           .append("new Name(\"" + words[1] + "\"), Member.Type.INTEGER)))));\n");
+    }
+    if (kinds.stream().anyMatch(Kind::hangs)) {
+      registrations
+          .append("    registry.role(new org.assemblyengine.extension.api.RoleDeclaration(")
+          .append("new Name(\"deck\"), org.assemblyengine.extension.api.SpatialClass.BODY, ")
+          .append("org.assemblyengine.extension.api.Scope.UNSCOPED));\n");
     }
     int index = 0;
     for (Kind kind : kinds) {
@@ -352,7 +382,9 @@ final class StaleComponents {
               ? "      " + reading
               : "      if (element.has(" + name + ")) {\n        " + reading + "      }\n");
     }
-    if (kind.solved().isEmpty()) {
+    if (kind.hangs()) {
+      body.append(HANGING);
+    } else if (kind.solved().isEmpty()) {
       body.append("      return List.of();\n");
     } else if (kind.solved().size() > 1) {
       body.append(severalFiles(kind.solved()));

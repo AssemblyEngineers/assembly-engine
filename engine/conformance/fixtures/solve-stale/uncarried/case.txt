@@ -1,0 +1,1 @@
+A deck `hanging` that nothing carries beside a stale road `trunk` and a carried element `bridge` waiting on it. The compile has `AE4173` for the deck, and the run solves both elements all the same. A second run has nothing to solve and ends the same way while the deck still hangs. Verifies `R-SOLVEADMIT-6`.

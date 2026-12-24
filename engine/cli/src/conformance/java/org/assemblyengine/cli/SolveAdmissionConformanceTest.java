@@ -285,7 +285,13 @@ class SolveAdmissionConformanceTest {
             case INVALID -> new byte[] {0};
             case STALE -> envelope(8);
             case DECLARED, DECLARED_PREFIX, LEGACY, PREFIX, WRONG_NAME -> envelope(9);
-            case FRESH, DECLARED_NOSOLUTION, LEGACY_NOSOLUTION, REFUSED, ABSENT_READ ->
+            case FRESH,
+                DECLARED_NOSOLUTION,
+                LEGACY_NOSOLUTION,
+                REFUSED,
+                ABSENT_READ,
+                HANGS,
+                HANGS_NOWHERE ->
                 throw new AssertionError("state has no saved envelope: " + state);
           };
       Files.write(data.resolve(file), bytes);
@@ -388,7 +394,9 @@ class SolveAdmissionConformanceTest {
     WRONG_NAME(4, true),
     REFUSED(5, false),
     ABSENT_READ(6, false),
-    DECLARED_PREFIX(7, true);
+    DECLARED_PREFIX(7, true),
+    HANGS(8, false),
+    HANGS_NOWHERE(9, false);
 
     private final int mode;
     private final boolean envelope;
