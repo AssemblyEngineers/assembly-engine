@@ -1,5 +1,29 @@
 # Solve admission fixtures
 
+## When `ae solve` admits a solve
+
+`ae solve <element>` compiles the site before it starts the solver, and these rules say which
+blocking findings of that compile it can start over. A warning never stops a solve.
+
+`R-SOLVEADMIT-1`. A lowerer that refuses with exactly `stale_solution` while its element has a
+solved file, or with exactly `missing_solution` while it lacks one, gives `AE3005` `stale` or
+`absent`. That finding waits for a solve, as one of `AE3005` `stale` or `absent` that the Engine
+raises itself does.
+
+`R-SOLVEADMIT-2`. A lowerer that refuses with exactly `re-solve <name>`, naming its own element,
+while that element has a solved file, waits for a solve too, though its finding is `AE3003`
+`refused`.
+
+`R-SOLVEADMIT-3`. A solve is admitted when every blocking finding of the compile is about solved
+data that waits for a solve, or is a dependency that ends at such a finding. Which elements the
+findings belong to does not matter: the solve's target does not have to be one of them or to name
+one of them.
+
+`R-SOLVEADMIT-4`. Any other blocking finding refuses the solve, and the refusal gives every
+blocking finding of the compile. No job starts and no job directory is made.
+
+## Cases
+
 Each line of `cases.txt` starts with five pipe-separated fields: case name, requirement ids,
 solve target, captured extensions, and expected result. In the last field `start` means
 admission; otherwise the field lists the original blocking findings in output order as
@@ -36,7 +60,6 @@ The generated design declares elements in name order, one per line of the same f
 | `refused` | Ordinary lowering refusal. |
 | `absent-read` | Lowerer attempts to read an absent optional input. |
 
-The gate models named-input reachability, lowering failure propagation and admission without
-loading the command or its worker. The CLI conformance run uses these cases with an actual
-registered lowerer, captured binding and solver. A successful admission starts the worker;
-a refusal does not create a job directory and retains the original blocking findings.
+The CLI conformance run uses these cases with an actual registered lowerer, captured binding and
+solver. A successful admission starts the worker; a refusal does not create a job directory and
+retains the original blocking findings.
