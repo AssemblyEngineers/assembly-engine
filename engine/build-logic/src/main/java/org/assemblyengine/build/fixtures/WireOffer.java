@@ -7,7 +7,9 @@ import java.util.Optional;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
-/// The transport-independent job and edit, decoded before retirement or filesystem binding.
+/// The transport-independent job and edit, decoded before retirement or filesystem binding. It
+/// models an offer of one solved member, which is what the solver store fixtures make, and refuses
+/// an offer of several although the result schema takes it.
 final class WireOffer {
   private WireOffer() {}
 

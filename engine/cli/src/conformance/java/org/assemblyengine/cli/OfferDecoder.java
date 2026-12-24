@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import tools.jackson.databind.JsonNode;
 
 /// Converts a wire result at the host boundary; transport-only result fields never enter identity.
+/// It reads an offer of one solved member, as `WireOffer` does.
 final class OfferDecoder {
   private OfferDecoder() {}
 
@@ -32,6 +33,12 @@ final class OfferDecoder {
     var edit = result.path("edit");
     if (edit.isNull()) throw unsupported();
     var changes = edit.path("documentChanges");
+    // The schema takes several solved files, so reading the first two entries would take an offer
+    // of several members for an offer of one and drop the rest.
+    if (changes.size() > 2
+        || (changes.size() == 2 && !"solverStore".equals(text(changes.get(1), "kind")))) {
+      throw unsupported();
+    }
 
     var paths = new Paths(root);
     try {
