@@ -8,6 +8,17 @@ assembly {
     versionModule = true
 }
 
+version = providers.gradleProperty("releaseVersion").get()
+
+// The name a server owner sees in the mods folder.
+base { archivesName = "assembly-sync-mc1.20.1" }
+
+tasks.processResources {
+    val release = mapOf("version" to project.version.toString())
+    inputs.properties(release)
+    filesMatching("fabric.mod.json") { expand(release) }
+}
+
 loom {
     mixin {
         useLegacyMixinAp.set(true)

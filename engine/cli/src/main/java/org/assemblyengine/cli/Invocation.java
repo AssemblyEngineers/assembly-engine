@@ -10,9 +10,9 @@ import picocli.CommandLine.Help.Ansi;
 import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.TypeConversionException;
 
-/// What a command line asks for: a command to run in a rendering, a command's help, or a usage
-/// error. The commands, their options and their help are the picocli commands under [Ae]; `--json`
-/// is global and so written before the command word.
+/// What a command line asks for: a command to run in a rendering, a command's help, the version of
+/// the tool, or a usage error. The commands, their options and their help are the picocli commands
+/// under [Ae]; `--json` is global and so written before the command word.
 sealed interface Invocation {
   /// A command line that parses: the command to run, with its arguments bound, and the rendering
   /// its events are written in.
@@ -44,6 +44,9 @@ sealed interface Invocation {
     }
   }
 
+  /// A command line that asks for the version of the tool.
+  record Version() implements Invocation {}
+
   /// The system property picocli reads for the width of help.
   String USAGE_WIDTH = "picocli.usage.width";
 
@@ -59,6 +62,9 @@ sealed interface Invocation {
       // A line that asks for help stops at the command whose help it asks for.
       if (parsed.getLast().isUsageHelpRequested()) {
         return new Help(parsed.getLast());
+      }
+      if (line.isVersionHelpRequested()) {
+        return new Version();
       }
 
       if (!(parsed.getLast().getCommand() instanceof SiteCommand command)) {
