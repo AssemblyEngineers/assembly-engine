@@ -269,15 +269,14 @@ public final class Explainer {
     }
 
     int offset = EditorQueries.offset(document, position);
+    // A block without a closer ends where the next starts. The offset they share is the earlier's.
     Optional<Block> block =
-        document.blocks().stream()
-            .filter(b -> b.kind().start() <= offset && offset <= b.end())
-            .findFirst();
+        EditorSyntax.firstPassing(document.blocks(), b -> offset <= b.end())
+            .filter(b -> b.kind().start() <= offset);
     Optional<Member> member =
         block.flatMap(b ->
-            b.members().stream()
-                .filter(m -> m.name().start() <= offset && offset <= memberEnd(m))
-                .findFirst());
+            EditorSyntax.firstPassing(b.members(), m -> offset <= memberEnd(m))
+                .filter(m -> m.name().start() <= offset));
     return new Located(
         position.path(),
         Optional.of(document),

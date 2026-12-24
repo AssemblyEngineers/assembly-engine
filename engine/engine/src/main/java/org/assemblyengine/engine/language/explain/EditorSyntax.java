@@ -2,6 +2,8 @@ package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
@@ -19,6 +21,21 @@ final class EditorSyntax {
   record Document(SourceText source, List<Token> tokens, List<Block> blocks) {}
 
   private EditorSyntax() {}
+
+  /// The first item that passes a test which, once an item passes it, every later item passes. It
+  /// is found by halving, since a file is asked where something is once for each of its findings.
+  /// Tokens, blocks and the members of a block are each in source order and none ends past the next
+  /// one's start, so a test of where an item ends is such a test.
+  static <T> Optional<T> firstPassing(List<T> items, Predicate<T> test) {
+    int low = 0;
+    int high = items.size();
+    while (low < high) {
+      int middle = (low + high) >>> 1;
+      if (test.test(items.get(middle))) high = middle;
+      else low = middle + 1;
+    }
+    return low < items.size() ? Optional.of(items.get(low)) : Optional.empty();
+  }
 
   /// Scans the decoded source prefix and recovers complete headers and available members.
   static Document read(String path, byte[] bytes) {
