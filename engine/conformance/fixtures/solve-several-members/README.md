@@ -28,8 +28,8 @@ files it gives are always the answer of the same solve. A person accepts or refu
 - The job stages the first member as `solution` in its directory, and each other one as
   `solution.<member>`. All are in the `files` of the result. [R-SEVERAL-5]
 - When a file cannot be staged the job ends `failed` and offers nothing, whether the solution
-  gives one solved file or several. What the job wrote is removed again, and nothing else.
-  [R-SEVERAL-6]
+  gives one solved file or several. `ae solve` removes what the job wrote and nothing else. A
+  served job discards its whole directory, so what the solver left there goes too. [R-SEVERAL-6]
 
 ## The offer
 
