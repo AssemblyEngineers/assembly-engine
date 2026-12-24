@@ -1,8 +1,8 @@
 # A solve that answers for several solved members
 
 An element kind can declare more than one solved member, as a bridge does whose layout is one file
-and the ground it needs another. One solver can give all of them in one `Solution`, so that they are
-always the answer of the same solve. A person accepts or refuses them together.
+and the ground it needs another. One solver can give several of them in one `Solution`, so that the
+files it gives are always the answer of the same solve. A person accepts or refuses them together.
 
 ## What a solver can give
 
@@ -14,7 +14,8 @@ always the answer of the same solve. A person accepts or refuses them together.
   the kind ends the job as it does for the first member, and nothing is offered. [R-SEVERAL-1]
 - A solved member that the solution leaves out keeps the file it has, or stays without one. A solver
   cannot take a file away, so a kind whose member can become empty needs a payload that says so.
-  [R-SEVERAL-2]
+  When that file is absent or stale, the element still needs a solve once the offer is accepted, and
+  a run of `ae solve --stale` lists it in `pending`. [R-SEVERAL-2]
 - A solution without others is staged, reported and offered with the same bytes as before there
   were any. [R-SEVERAL-3]
 
@@ -25,7 +26,8 @@ always the answer of the same solve. A person accepts or refuses them together.
   the envelope records. [R-SEVERAL-4]
 - The job stages the first member as `solution` in its directory, and each other one as
   `solution.<member>`. All are in the `files` of the result. [R-SEVERAL-5]
-- When a file cannot be staged the job ends `failed` and offers none of them. [R-SEVERAL-6]
+- When a file cannot be staged the job ends `failed` and offers none of them. What the job wrote is
+  removed again, and nothing else. [R-SEVERAL-6]
 
 ## The offer
 
@@ -39,7 +41,8 @@ always the answer of the same solve. A person accepts or refuses them together.
 - A client checks the guard of every entry before it writes anything, and applies all entries or
   none, as `R-SOLVEEDIT-14` says. [R-SEVERAL-10]
 - When the solution edits the design, the Engine judges the edited site with every file of the
-  solution staged. The context of each has to hold there. [R-SEVERAL-11]
+  solution staged. The context of each has to hold there. A file that the solution leaves out is not
+  judged. When the edit makes it stale, its element is in `pending`. [R-SEVERAL-11]
 
 ## Runs of several solves
 
