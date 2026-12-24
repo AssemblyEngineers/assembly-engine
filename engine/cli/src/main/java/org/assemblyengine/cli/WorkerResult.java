@@ -184,8 +184,8 @@ final class WorkerResult {
   /// @param component the solver's component
   /// @param open the text of each document that was open when the solve started, which the design
   ///   edits are judged with
-  /// @throws IllegalArgumentException when the solution is refused, with why, or when it answers
-  ///   for several members and not all of its files can be staged
+  /// @throws IllegalArgumentException when the solution is refused, with why, or when not all of
+  ///   its files can be staged
   static Done done(
       Path site,
       String job,
@@ -299,8 +299,8 @@ final class WorkerResult {
   }
 
   /// Writes staged artifacts through directory handles so a changed path cannot redirect bytes. A
-  /// solution of several members is offered whole or not at all, so when one of its files cannot be
-  /// written, what this job wrote is removed and the solution is refused.
+  /// solution is offered whole or not at all, so when one of its files cannot be written, what this
+  /// job wrote is removed and the solution is refused, which fails the job and not its worker.
   static List<Companion> stage(
       Path site, String job, List<DesignRewrite.SolvedFile> proposed, List<StoreFile> files)
       throws IOException {
@@ -319,11 +319,10 @@ final class WorkerResult {
         }
         return companions;
       } catch (IOException failed) {
-        if (proposed.size() > 1) staged.remove(failed);
+        staged.remove(failed);
         throw failed;
       }
     } catch (IOException failed) {
-      if (proposed.size() == 1) throw failed;
       throw new IllegalArgumentException("cannot stage " + staging, failed);
     }
   }

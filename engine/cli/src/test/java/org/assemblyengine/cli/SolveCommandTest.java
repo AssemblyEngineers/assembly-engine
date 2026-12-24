@@ -632,11 +632,14 @@ class SolveCommandTest {
             new PrintStream(out),
             new PrintStream(err));
 
-    assertEquals(4, status, err.toString(StandardCharsets.UTF_8));
+    assertEquals(1, status, err.toString(StandardCharsets.UTF_8));
+    assertTrue(
+        out.toString(StandardCharsets.UTF_8).contains("cannot stage solution"), out::toString);
     assertEquals(original, Files.readString(site.resolve("track.ae")));
-    try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
-      assertEquals(0, jobs.count());
-    }
+    // The failed job is retained, and what the solver put in its way is not the job's to remove.
+    Path jobs = site.resolve(".ae/jobs");
+    String id = Files.readString(jobs.resolve("serve-1")).trim();
+    assertTrue(Files.isSymbolicLink(jobs.resolve(id).resolve("solution")));
   }
 
   @Test

@@ -22,7 +22,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -40,7 +39,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -1574,16 +1572,15 @@ class SolverStoreConformanceTest {
           Path stagedStore = solution.getParent().resolve("store");
           Files.createSymbolicLink(stagedStore, outside);
           Files.createFile(site.controls().resolve("release"));
-          var failure = assertThrows(ExecutionException.class, worker::awaitIdle);
-          var io = assertInstanceOf(UncheckedIOException.class, failure.getCause());
-          var collision = assertInstanceOf(FileAlreadyExistsException.class, io.getCause());
-          assertEquals("store", collision.getFile());
-          assertEquals(List.of(), List.of(io.getSuppressed()));
-          assertEquals(List.of(), List.of(collision.getSuppressed()));
+          worker.awaitEnd();
+          worker.request(PrivateStoreWorker.RESULT, "result");
+          var result = worker.response(PrivateStoreWorker.RESULT);
+          assertEquals("failed", text(result, "outcome"));
+          assertEquals(
+              "java.lang.IllegalArgumentException: cannot stage store",
+              text(object(result, "report"), "summary"));
 
           assertTrue(Files.exists(site.controls().resolve("verified")));
-          var ended = worker.completedJobs().members().get(worker.job());
-          if (ended instanceof JsonObject record) assertNotEquals("done", text(record, "outcome"));
           assertEquals(Map.of("ground.bin", "untouched"), site.readFiles(outside));
           assertUnapplied(site, scenario.before(), PrivateStoreSite.DESIGN);
         });

@@ -50,9 +50,9 @@ final class Several {
 
       var declared = declared(element);
       if (declared.size() < 2) return solution;
-      block(name);
       String gives = read("gives." + name);
       List<String> members = gives.isEmpty() ? declared : List.of(gives.split(" ", -1));
+      block(name);
       var others = new ArrayList<SolvedMember>();
       for (String member : members.subList(1, members.size())) {
         others.add(new SolvedMember(new Name(member), payload(solution.data(), member)));

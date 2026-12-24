@@ -34,6 +34,8 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -301,20 +303,22 @@ class SolveSeveralMembersConformanceTest {
     assertEquals(c.run(), actual);
   }
 
-  /// A served job that cannot stage one of its files fails as a standalone one does, and leaves
-  /// nothing to take.
-  @Test
-  void aServedJobThatCannotStageAFileOffersNone() throws Exception {
-    var c = StaleCase.read(ROOT.resolve("staging-failed"));
+  /// A served job that cannot stage a file fails as a standalone one does, leaves nothing to take
+  /// and leaves the server running, whether it staged one solved file or several.
+  @ParameterizedTest
+  @CsvSource({"staging-failed, solution.formation", "staging-failed-alone, solution"})
+  void aServedJobThatCannotStageAFileOffersNone(String name, String staged) throws Exception {
+    var c = StaleCase.read(ROOT.resolve(name));
     Path site = prepare(c);
     try (var session = serve(site)) {
       JsonNode result = session.request("ae/job/result", start(session, site));
       assertEquals("failed", result.path("outcome").stringValue(), result::toString);
       assertEquals(
-          "java.lang.IllegalArgumentException: cannot stage solution.formation",
+          "java.lang.IllegalArgumentException: cannot stage " + staged,
           result.path("report").path("summary").stringValue());
       assertTrue(result.path("edit").isNull(), result::toString);
       assertEquals(0, result.path("files").size(), result::toString);
+      session.request("ae/job/list");
       session.shutdown();
     }
   }
