@@ -135,13 +135,34 @@ class ManyFindingsTest {
     explainsInTime(result("a b { }\n".repeat(MANY), Collections.nCopies(MANY, late)));
   }
 
-  private static void explainsInTime(EditorResult result) {
+  /// The example for a missing member quotes its block. One character outside Latin-1 anywhere in
+  /// the file makes counting to the block read the whole file, once for each block.
+  @Test
+  void manyBlocksAreQuotedWithoutReadingTheFileForEach() {
+    var findings = new ArrayList<Finding>();
+    for (int line = 0; line < MANY; line++) {
+      findings.add(
+          new Finding.Named(
+              Code.MEMBER, Cause.MISSING, new Place.Position("a.ae", line + 2, 9), "block"));
+    }
+
+    List<Explanation> explained =
+        explainsInTime(result("# \uD83D\uDE00\n" + "cells a { }\n".repeat(MANY), findings));
+
+    // The quoted block is counted in code points, past a character of two chars.
+    assertEquals(
+        Optional.of("cells a {\n  block = \"<namespace>:<block>\"\n}"),
+        explained.getLast().steps().getFirst().example());
+  }
+
+  private static List<Explanation> explainsInTime(EditorResult result) {
     List<Explanation> explained =
         Objects.requireNonNull(
             assertTimeoutPreemptively(
                 Duration.ofSeconds(30), () -> new Explainer(result).explainAll()));
 
     assertEquals(result.diagnostics().size(), explained.size());
+    return explained;
   }
 
   private static Finding finding(Code code, Cause cause, int line, int column) {
