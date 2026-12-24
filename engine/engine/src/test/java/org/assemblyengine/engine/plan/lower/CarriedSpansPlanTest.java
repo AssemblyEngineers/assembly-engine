@@ -62,6 +62,7 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.ChunkStatus;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
@@ -1353,8 +1354,9 @@ class CarriedSpansPlanTest {
     return Map.of("deck", List.of(DECK_CELLS, DECK_SPAN), "east", east, "west", west);
   }
 
-  @Test
-  void aCopyInOneFileThatTakesEveryCellGetsTheFindingToo() {
+  // The plan of the deck and two bridges of one design file, `east` and `west`, each with the forms
+  // given, of which the later takes every cell that both set.
+  private static CellPlanner.Planned copiesInOneFile(World world, List<Form> bridge) {
     var elements = new ArrayList<Site.Extension>();
     elements.add(element("deck", "deck"));
     for (String name : List.of("east", "west")) {
@@ -1363,17 +1365,55 @@ class CarriedSpansPlanTest {
       elements.add(new Site.Extension(name, place, COMPONENT, "bridge", Map.of(), Map.of()));
     }
     var lowered =
-        World.PLAIN.lower(
+        world.lower(
             elements,
             Map.of(),
             kind("deck", e -> List.of(DECK_CELLS, DECK_SPAN)),
-            kind("bridge", e -> bridge(9)));
+            kind("bridge", e -> bridge));
 
-    var planned = World.PLAIN.plan(lowered, Rules.NONE, Reports.NONE, Set.of());
+    return world.plan(lowered, Rules.NONE, Reports.NONE, Set.of());
+  }
+
+  @Test
+  void aCopyInOneFileThatTakesEveryCellGetsTheFindingToo() {
+    var planned = copiesInOneFile(World.PLAIN, bridge(9));
 
     assertEquals(
         List.of(Code.PHYSICAL_SHARED_STRETCH, Code.PHYSICAL_SHARED_STRETCH), codes(planned));
     assertEquals(pair("east", "west", WHOLE), shared(planned));
+  }
+
+  @Test
+  void twoGuardedCopiesGetTheFindingBeforeAndAfterTheirBlocksStand() {
+    Form guard = new Form.GuardedSolid(pierCell(2), STONE, List.of("minecraft:air"));
+    var bridge = List.of(guard, CARRIES);
+
+    CellPlanner.Planned before = copiesInOneFile(World.PLAIN, bridge);
+    CellPlanner.Planned after = copiesInOneFile(World.PLAIN.after(before), bridge);
+
+    assertEquals(pair("east", "west", WHOLE), shared(before));
+    assertEquals(pair("east", "west", WHOLE), shared(after));
+    // Once the block stands, both guards skip it and neither copy sets a cell.
+    assertEquals(2, codes(after).stream().filter(code -> code == Code.PLAN_FILL_SKIPPED).count());
+  }
+
+  @Test
+  void aGuardedBridgeOverUnknownBlocksIsFailedAndClaimsNothing() {
+    // The guards are in a second chunk that the snapshot does not hold.
+    var chunks =
+        List.of(
+            SNAPSHOT.chunks().getFirst(),
+            new SnapshotChunk.Missing(new ChunkPos(1, 0), ChunkStatus.UNGENERATED));
+    var stored =
+        new StoredSnapshot("minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 2, 1), chunks);
+    var world =
+        new World(box(0, 0, 0, 31, 15, 15), List.of(), Map.of(), PlanData.registry(), stored);
+    Form guard = new Form.GuardedSolid(box(20, 2, 0, 20, 2, 0), STONE, List.of("minecraft:air"));
+
+    CellPlanner.Planned planned = copiesInOneFile(world, List.of(guard, CARRIES));
+
+    assertEquals(List.of(Cause.UNKNOWN_CONTENT, Cause.UNKNOWN_CONTENT), causesOfCells(planned));
+    assertEquals(List.of(), shared(planned));
   }
 
   @Test
@@ -1420,8 +1460,10 @@ class CarriedSpansPlanTest {
     var world = new World(BOUNDS, List.of(), owns, PlanData.registry());
     var clear = new Form.Clear(box(11, 1, 0, 11, 1, 0));
 
+    var guard = new Form.GuardedSolid(pierCell(2), STONE, List.of("minecraft:air"));
     for (Form dropped :
-        List.of(new Form.Solid(pierCell(2), STONE), floorColumns(STONE), pierColumns(STONE))) {
+        List.of(
+            new Form.Solid(pierCell(2), STONE), guard, floorColumns(STONE), pierColumns(STONE))) {
       var forms = twoBridges(bridge(10), List.of(dropped, clear, CARRIES));
       assertEquals(List.of(), shared(world.plan(forms)));
     }
@@ -1434,7 +1476,8 @@ class CarriedSpansPlanTest {
     for (Form air :
         List.of(
             new Form.Solid(pierCell(1), part(BODY, "air")),
-            new Form.Columns(pierCell(1), part(BODY, "air"), List.of()))) {
+            new Form.Columns(pierCell(1), part(BODY, "air"), List.of()),
+            new Form.GuardedSolid(pierCell(0), part(BODY, "air"), List.of("minecraft:stone")))) {
       assertEquals(List.of(), shared(twoBridges(bridge(10), List.of(air, CARRIES))));
     }
   }
