@@ -76,7 +76,7 @@
         "steps": {"$ref": "#/$defs/steps"}}
     },
     "steps": {
-      "description": "The commands an ambiguous_solver finding names, one for each solver.",
+      "description": "The commands an ambiguous_solver finding names: one for each element the run had picked a solver for before the ambiguous one, then one for each solver of that element.",
       "type": "array", "minItems": 2,
       "items": {"type": "object", "additionalProperties": false, "required": ["text", "example"],
         "properties": {"text": {"type": "string", "minLength": 1}, "example": {"type": "string", "minLength": 1}}}
