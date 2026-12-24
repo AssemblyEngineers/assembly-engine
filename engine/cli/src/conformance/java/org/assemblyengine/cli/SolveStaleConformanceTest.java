@@ -136,6 +136,8 @@ class SolveStaleConformanceTest {
     for (JsonNode step : steps) {
       var words = new ArrayList<>(List.of(step.path("example").stringValue().split(" ", -1)));
       assertEquals("ae", words.removeFirst());
+      // A command that selects no stored file can solve here too, so the run does not show this.
+      assertTrue(words.containsAll(List.of("--snapshot", "--registry")), words::toString);
       var solved = CaseFiles.run(words, site);
       assertEquals(ExitCode.FINISHED.status(), solved.status(), solved.printed());
       assertTrue(solved.out().contains("\"outcome\":\"done\""), solved.printed());
