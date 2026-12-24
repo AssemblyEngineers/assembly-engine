@@ -378,16 +378,18 @@ record OfferTableCases(Path temporary, List<DynamicTest> tests) {
           r -> ((ArrayNode) f.value(r)).set(1, JSON.readTree(wire)));
     add(example, "store first", false, false, r -> ((ArrayNode) f.value(r)).remove(0));
     add(example, "solved only", true, true, r -> ((ArrayNode) f.value(r)).remove(1));
+    // The schema takes both, since an offer of several members holds several solved files and no
+    // schema states their order. The client has to refuse them.
     add(
         example,
         "third operation",
-        false,
+        true,
         false,
         r -> ((ArrayNode) f.value(r)).add(f.value(r).get(0).deepCopy()));
     add(
         example,
         "second solved",
-        false,
+        true,
         false,
         r -> ((ArrayNode) f.value(r)).set(1, f.value(r).get(0).deepCopy()));
   }

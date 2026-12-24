@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/// Projects the fixture capture, not the live filesystem, into a model offer.
+/// Projects the fixture capture, not the live filesystem, into a model offer of one solved member.
 public record ModeledOffer(
     String job,
     String design,

@@ -31,7 +31,8 @@ always the answer of the same solve. A person accepts or refuses them together.
 
 - `edit.documentChanges` starts with one `solvedFile` for each member: the first member, then the
   others in code point order of their names. The `solverStore` follows, if there is one, and then
-  the design files as `R-SOLVEEDIT-12` says. [R-SEVERAL-7]
+  the design files as `R-SOLVEEDIT-12` says. The schema does not fix this order. A client refuses
+  an offer in another one. [R-SEVERAL-7]
 - The entries differ in `oldUri`, `newUri`, `previousFingerprint` and `solutionFingerprint`. The
   guard on the design text is the same in each. [R-SEVERAL-8]
 - The `solutionFingerprint` of the `solverStore` is the one of the first entry. [R-SEVERAL-9]
