@@ -46,6 +46,17 @@ The lines of `run.txt`:
 | `commits data/stores/<component>/<path> <element>` | Accepting the set writes that store file once, with the bytes the last job in solve order that staged it, the job of the element, staged; one line for each such file, in code point order |
 | `exit <status>` | The run's status |
 
+## An ambiguous solver
+
+`R-SOLVE-37`. An `ambiguous_solver` finding has `steps`, one for each solver that lists the
+element's kind, in code point order of component id and then of solver name. A step has a `text`
+and, as its `example`, the command that runs that solver alone:
+`ae solve <element> --component <id> --solver <name> --snapshot <digest> --registry <digest>`, with
+the digests of the stored files the compile read, in full. Without `--json` a run prints each
+command after the finding, on a line of its own that begins with `step: `. `ae/job/pending` gives
+the same steps. An element of a locked library has none, since `ae solve` refuses it. The
+`ambiguous` case pins the steps in `events.jsonl` and `stdout.txt`.
+
 ## Listing a run before it starts
 
 `ae/job/pending` is a request of `ae serve`. It answers what `ae solve --stale` would do at the
@@ -116,7 +127,7 @@ The command line has no option for this. A run prints each element as its job st
 |---|---|
 | `absent` | `R-SOLVE-26`, `R-SOLVE-29`, `R-SOLVE-30` |
 | `accept-refused` | `R-SOLVE-33` |
-| `ambiguous` | `R-SOLVE-27` |
+| `ambiguous` | `R-SOLVE-27`, `R-SOLVE-37` |
 | `cancelled` | `R-SOLVE-31`, `R-SOLVE-34` |
 | `chain` | `R-SOLVE-23`, `R-SOLVE-26`, `R-SOLVE-28`, `R-SOLVE-29`, `R-SOLVE-30`, `R-SOLVE-32`, `R-SOLVE-33`, `R-SOLVE-34`, `R-SOLVE-35`, `R-SOLVE-36` |
 | `command-line` | `R-SOLVE-20`, `R-SOLVE-21`, `R-SOLVE-22` |

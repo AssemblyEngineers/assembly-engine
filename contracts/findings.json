@@ -1232,8 +1232,8 @@
     "downgradable": false,
     "causes": ["ambiguous_solver", "cycle", "no_solver"],
     "message": "The pending solves cannot run: {cause} for {name}.",
-    "remedy": "For cycle, change the elements named so that no element reads the digest of an element that reads its own, directly or through others. For no_solver, use a component that registers a solver for the element's kind, or remove the element. For ambiguous_solver, use only one component whose solver lists the element's kind, or solve the element alone with ae solve and its --component and --solver.",
-    "explanation": "ae solve --stale solves every element the compile reports as pending, each after the elements whose digests it reads, and starts no job when it cannot order or select them. cycle names, in code point order, every element of a loop of digest reads, one finding for each loop. no_solver means no component the site uses registers a solver for the element's kind, and ambiguous_solver that more than one does. The finding has no place.",
+    "remedy": "For cycle, change the elements named so that no element reads the digest of an element that reads its own, directly or through others. For no_solver, use a component that registers a solver for the element's kind, or remove the element. For ambiguous_solver, use only one component whose solver lists the element's kind, or solve the element alone with the command one of the finding's steps gives.",
+    "explanation": "ae solve --stale solves every element the compile reports as pending, each after the elements whose digests it reads, and starts no job when it cannot order or select them. cycle names, in code point order, every element of a loop of digest reads, one finding for each loop. no_solver means no component the site uses registers a solver for the element's kind, and ambiguous_solver that more than one does. An ambiguous_solver finding has a step for each of those solvers, whose example is the command that runs it on the element alone, unless the element is in a locked library, which no solve writes to. The finding has no place.",
     "example": "ae solve --stale\n"
   }
 }
