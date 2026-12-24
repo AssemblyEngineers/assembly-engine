@@ -465,8 +465,13 @@ class SiteDirectoryTest {
     file("data/sub/kept.txt");
     Files.createSymbolicLink(site.resolve("data/link"), outside);
 
-    // The folder left is there in the first, and is not in the second.
-    for (String path : List.of("data/sub/../link/k2.aekit", "data/gone/../link/k2.aekit")) {
+    // The folder left is there in the first, is not in the second, and the third leaves one of
+    // each, so the walk has to know how deep it is after leaving the first.
+    for (String path :
+        List.of(
+            "data/sub/../link/k2.aekit",
+            "data/gone/../link/k2.aekit",
+            "data/sub/../gone/../link/k2.aekit")) {
       assertEquals(
           Optional.empty(), SiteDirectory.editorKitPath(site, List.of(), site.resolve(path)), path);
     }
