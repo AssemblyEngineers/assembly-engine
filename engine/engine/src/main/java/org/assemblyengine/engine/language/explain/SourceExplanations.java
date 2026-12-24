@@ -923,8 +923,8 @@ final class SourceExplanations {
         .fact("element", name);
 
     // A name written as a string is in the list too, and proposing it would repeat it.
-    Set<String> unlisted = explainer.unlisted(at.path(), at.member().orElseThrow());
-    Optional<String> near = Near.single(name, unlisted);
+    Set<String> listed = explainer.listed(at.path(), at.member().orElseThrow());
+    Optional<String> near = explainer.elementNames().single(name, listed);
     near.ifPresent(other -> renamedAllowance(draft, at.path(), token, other));
     removedAllowance(draft, at.path(), list, token);
     if (near.isEmpty()) {
@@ -988,8 +988,7 @@ final class SourceExplanations {
   static void namedElement(Explainer explainer, Draft draft, Located at) {
     if (draft.finding().cause() != Cause.UNKNOWN_ELEMENT) return;
     String name = ((Finding.Named) draft.finding()).name();
-    Set<String> elements = explainer.declarations().keySet();
-    Optional<String> near = Near.single(name, elements);
+    Optional<String> near = explainer.elementNames().single(name);
     String block = at.block().map(Explainer::label).orElse("This block");
     draft
         .summary(

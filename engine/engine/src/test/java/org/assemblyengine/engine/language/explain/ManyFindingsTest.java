@@ -13,6 +13,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -224,6 +227,108 @@ class ManyFindingsTest {
     explainsInTime(result("a b { }\n", Collections.nCopies(MANY, found), metadata));
   }
 
+  /// Each protection lets the same missing name through. A set of the other declared names kept for
+  /// each list would be hundreds of millions of entries, far more than a test is given to hold.
+  @Test
+  void unknownNamesOfManyListsTakeNoMemoryForEachListAndElement() {
+    int each = MANY / 10;
+    var design = new StringBuilder();
+    for (int i = 0; i < each; i++) design.append("cells e").append(i).append(" { }\n");
+    var findings = new ArrayList<Finding>();
+    for (int i = 0; i < each; i++) {
+      design.append("protection p").append(i).append(" {\nallows = [\ngone, e0\n]\n}\n");
+      findings.add(
+          new Finding.Named(
+              Code.PROTECTION,
+              Cause.UNKNOWN_ELEMENT,
+              new Place.Position("a.ae", each + 5 * i + 3, 1),
+              "p" + i));
+    }
+
+    List<Explanation> explained = explainsInTime(result(design.toString(), findings));
+
+    assertEquals("Remove `gone` from `allows`", explained.getLast().fixes().getLast().title());
+  }
+
+  /// Each name is another one that no element has. Copying and sorting the declared names, or
+  /// taking them apart, for each takes minutes.
+  @Test
+  void manyUnknownNamesAreComparedWithElementNamesPreparedOnce() {
+    int each = MANY / 10;
+    String long_ = "e".repeat(64);
+    var design = new StringBuilder();
+    var findings = new ArrayList<Finding>();
+    for (int i = 0; i < each; i++) {
+      design.append("cells ").append(long_).append(i).append(" { }\n");
+      findings.add(
+          new Finding.Named(
+              Code.OWNS, Cause.UNKNOWN_ELEMENT, new Place.Position("a.ae", 1, 1), "wxyz" + i));
+    }
+
+    explainsInTime(result(design.toString(), findings));
+  }
+
+  /// Each block is another one that the registry does not list.
+  @Test
+  void manyUnlistedBlocksAreComparedWithARegistryPreparedOnce() {
+    int each = MANY / 10;
+    String long_ = "minecraft:" + "e".repeat(64);
+    var design = new StringBuilder();
+    var findings = new ArrayList<Finding>();
+    for (int i = 0; i < each; i++) {
+      design.append("cells c").append(i).append(" {\nblock = \"wxyz:").append(i).append("\"\n}\n");
+      findings.add(
+          new Finding.Named(
+              Code.PLAN_CELLS,
+              Cause.UNLISTED_BLOCK,
+              new Place.Position("a.ae", 3 * i + 1, 1),
+              "c" + i));
+    }
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(), Map.of(), IntStream.range(0, each).mapToObj(i -> long_ + i).toList());
+
+    explainsInTime(result(design.toString(), findings, metadata));
+  }
+
+  /// Each list leaves out its own names, though another at the same offsets of another file, or
+  /// another of the same file, holds different ones.
+  @Test
+  void eachListOfAllowedElementsLeavesOutItsOwnNames() {
+    String holdsZ = "protection p {\nallows = [\nwalla, wallz\n]\n}\n";
+    String holdsS = "protection q {\nallows = [\nwalla, walls\n]\n}\n";
+    Map<String, String> files =
+        Map.of(
+            "site.ae",
+            SITE,
+            "a.ae",
+            holdsZ,
+            "b.ae",
+            holdsS + holdsZ,
+            "c.ae",
+            "cells walls { }\ncells wallz { }\n");
+    var findings =
+        Stream.of(new Place.Position("a.ae", 3, 1), new Place.Position("b.ae", 3, 1))
+            .<Finding>map(
+                place -> new Finding.Named(Code.PROTECTION, Cause.UNKNOWN_ELEMENT, place, "p"))
+            .collect(Collectors.toCollection(ArrayList::new));
+    findings.add(
+        new Finding.Named(
+            Code.PROTECTION, Cause.UNKNOWN_ELEMENT, new Place.Position("b.ae", 8, 1), "p"));
+
+    List<String> offered =
+        explainsInTime(
+                result(files, findings, new EditorResult.Metadata(List.of(), Map.of(), List.of())))
+            .stream()
+            .map(explanation -> explanation.fixes().getFirst().title())
+            .toList();
+
+    assertEquals(
+        List.of(
+            "Change `walla` to `walls`", "Change `walla` to `wallz`", "Change `walla` to `walls`"),
+        offered);
+  }
+
   private static EditorResult.Kind kind(
       String name, Map<String, String> members, List<EditorResult.KindRead> reads) {
     return new EditorResult.Kind(
@@ -258,8 +363,13 @@ class ManyFindingsTest {
 
   private static EditorResult result(
       String design, List<Finding> findings, EditorResult.Metadata metadata) {
+    return result(Map.of("site.ae", SITE, "a.ae", design), findings, metadata);
+  }
+
+  private static EditorResult result(
+      Map<String, String> files, List<Finding> findings, EditorResult.Metadata metadata) {
     var sources = new LinkedHashMap<String, EditorResult.Source>();
-    Map.of("site.ae", SITE, "a.ae", design).entrySet().stream()
+    files.entrySet().stream()
         .sorted(Map.Entry.comparingByKey())
         .forEach(file ->
             sources.put(

@@ -1,9 +1,18 @@
 package org.assemblyengine.engine.language.explain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+import java.util.stream.IntStream;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.junit.jupiter.api.Test;
 
 /// Which known names are offered for a misspelled one, and how much it costs to ask.
@@ -43,6 +52,114 @@ class NearTest {
     // Three characters allow one edit as three letters do, though they are six chars.
     assertEquals(List.of(), Near.to(face.repeat(3), List.of(face + "ab")));
     assertEquals(List.of(face + face), Near.to(face.repeat(3), List.of(face + face)));
+  }
+
+  /// The names kept between asks, the narrowing limit and the letters that rule a name out are all
+  /// shortcuts, so they are held to the answer of comparing with every known name in full. A small
+  /// alphabet puts many names near each other.
+  @Test
+  void answersAsComparingWithEveryKnownNameDoes() {
+    var random = new Random(299);
+    for (int round = 0; round < 2_000; round++) {
+      List<String> known = new ArrayList<>();
+      for (int i = random.nextInt(60); i > 0; i--) known.add(name(random));
+      var names = new Near.Names(known);
+      var written = List.of(name(random), name(random), known.isEmpty() ? "ab" : known.getFirst());
+
+      // The same name is asked again with other names left out.
+      for (double share : new double[] {0, 0.3, 0.7, 0.97}) {
+        var without = new LinkedHashSet<String>();
+        for (String name : known) if (random.nextDouble() < share) without.add(name);
+        for (String asked : written) {
+          List<String> near = nearest(asked, known);
+          assertEquals(near, Near.to(asked, known), asked + " among " + known);
+          assertEquals(
+              only(asked, near.stream().filter(name -> !without.contains(name)).toList()),
+              names.single(asked, without),
+              asked + " among " + known + " without " + without);
+        }
+      }
+    }
+  }
+
+  private static String name(Random random) {
+    String[] letters = {"a", "b", "c", "\u00E9", "\uD83D\uDE00"};
+    var name = new StringBuilder();
+    int alphabet = 2 + random.nextInt(letters.length - 1);
+    for (int i = 1 + random.nextInt(random.nextBoolean() ? 4 : 11); i > 0; i--) {
+      name.append(letters[random.nextInt(alphabet)]);
+    }
+    return name.toString();
+  }
+
+  private static int far(String written, String name) {
+    int limit = Math.max(1, Math.min(3, written.codePointCount(0, written.length()) / 3));
+    return Near.distance(written, name, limit) > limit ? -1 : Near.distance(written, name, limit);
+  }
+
+  /// Every known name within the limit, closest first and then in code point order.
+  private static List<String> nearest(String written, List<String> known) {
+    return known.stream()
+        .distinct()
+        .sorted(CodePointOrder.INSTANCE)
+        .filter(name -> !name.equals(written) && far(written, name) >= 0)
+        .sorted(Comparator.comparingInt(name -> far(written, name)))
+        .toList();
+  }
+
+  private static Optional<String> only(String written, List<String> near) {
+    if (near.isEmpty()
+        || (near.size() > 1 && far(written, near.get(0)) == far(written, near.get(1)))) {
+      return Optional.empty();
+    }
+    return Optional.of(near.getFirst());
+  }
+
+  /// Once enough names are held the limit narrows, and a closer name that comes after them in code
+  /// point order still has to be found.
+  @Test
+  void aCloserNameIsFoundAfterManyFartherOnes() {
+    var known =
+        new ArrayList<>(
+            List.of(
+                "AAaaaa", "AaAaaa", "AaaAaa", "AaaaAa", "AaaaaA", "aAAaaa", "aAaAaa", "aAaaAa",
+                "aAaaaA"));
+    known.add("aaaaab");
+
+    assertEquals(Optional.of("aaaaab"), Near.single("aaaaaa", known));
+  }
+
+  /// Comparing two of these long names takes a table of millions of cells, so comparing again for
+  /// each ask takes minutes.
+  @Test
+  void aNameAskedForAgainIsComparedOnce() {
+    String long_ = "n".repeat(2_000);
+    var names = new Near.Names(IntStream.range(0, 200).mapToObj(i -> long_ + i).toList());
+
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(30),
+        () -> {
+          for (int ask = 0; ask < 50_000; ask++) {
+            assertEquals(
+                Optional.empty(), names.single(long_ + "zz", Set.of(long_ + 7, long_ + 17)));
+          }
+        });
+  }
+
+  /// A thousand names against a thousand, none of which has a letter of the other. Their tables
+  /// take minutes.
+  @Test
+  void namesOfOtherLettersArePassedOverWithoutTheirTables() {
+    var names =
+        new Near.Names(IntStream.range(0, 1_000).mapToObj(i -> "abcd".repeat(500) + i).toList());
+
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(30),
+        () -> {
+          for (int ask = 0; ask < 1_000; ask++) {
+            assertEquals(Optional.empty(), names.single("efgh".repeat(500) + ask));
+          }
+        });
   }
 
   /// The whole distance table of two such names takes forty gigabytes.

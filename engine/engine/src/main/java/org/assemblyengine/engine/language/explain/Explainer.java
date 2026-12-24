@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCatalog;
@@ -42,8 +43,12 @@ public final class Explainer {
   private @Nullable Map<String, Finding> loweringFindings;
   // The element declarations by name, made on the first ask.
   private @Nullable Map<String, List<EditorQueries.Declaration>> declarations;
-  // The element names each list of allowed elements leaves out, by where its member is.
-  private final Map<EditorQuery.Range, Set<String>> unlisted = new LinkedHashMap<>();
+  // The declared element names and the block ids the registry lists, prepared on the first ask for
+  // a name close to a written one.
+  private Near.@Nullable Names elementNames;
+  private Near.@Nullable Names blockNames;
+  // The names each list of allowed elements holds, by where its member is.
+  private final Map<EditorQuery.Range, Set<String>> listed = new LinkedHashMap<>();
 
   /// An explainer for one compile.
   public Explainer(EditorResult result) {
@@ -408,17 +413,37 @@ public final class Explainer {
     return byName;
   }
 
-  /// The declared element names that the list of a member does not hold, as a word or a string, in
-  /// declaration order. They are kept for the member, since each unknown name in its list asks and
-  /// making them reads the list.
-  Set<String> unlisted(String path, Member member) {
-    return unlisted.computeIfAbsent(
+  /// The declared element names, to compare with a written one.
+  Near.Names elementNames() {
+    Near.Names found = elementNames;
+    if (found == null) {
+      found = new Near.Names(declarations().keySet());
+      elementNames = found;
+    }
+    return found;
+  }
+
+  /// The block ids the captured registry lists, or none, to compare with a written one.
+  Near.Names blockNames() {
+    Near.Names found = blockNames;
+    if (found == null) {
+      found =
+          new Near.Names(result.metadata().map(EditorResult.Metadata::blockIds).orElse(List.of()));
+      blockNames = found;
+    }
+    return found;
+  }
+
+  /// The names the list of a member holds, as words or strings. They are kept for the member, since
+  /// each unknown name in its list asks. The names a list leaves out are not kept, as that would
+  /// take memory for each member and element together.
+  Set<String> listed(String path, Member member) {
+    return listed.computeIfAbsent(
         range(path, member.name().start(), member.name().end()),
-        _ -> {
-          var names = new LinkedHashSet<>(declarations().keySet());
-          member.value().forEach(item -> names.remove(item.spelling().replace("\"", "")));
-          return names;
-        });
+        _ ->
+            member.value().stream()
+                .map(item -> item.spelling().replace("\"", ""))
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
   }
 
   /// The registered kind a block of a file is, when it is an unambiguous extension kind.
