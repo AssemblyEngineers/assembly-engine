@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.core;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +13,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.GroupSettings;
 import org.assemblyengine.extension.api.Member;
@@ -77,6 +79,32 @@ public record Reports(List<Registered> registered, ElementData data, GroupSettin
     public String path() {
       return DIRECTORY + component.substring(component.lastIndexOf('.') + 1) + "." + name + ".json";
     }
+  }
+
+  /// Whether UTF-8 can write every key and string of a report. It walks a list of its own, since
+  /// only [#json] bounds how deep a report nests.
+  public static boolean isWhole(Report report) {
+    var pending = new ArrayDeque<Report>();
+    pending.add(report);
+    while (!pending.isEmpty()) {
+      switch (pending.remove()) {
+        case Report.Obj(Map<String, Report> members) -> {
+          if (!members.keySet().stream().allMatch(ScalarText::isWhole)) {
+            return false;
+          }
+          pending.addAll(members.values());
+        }
+        case Report.Arr(List<Report> elements) -> pending.addAll(elements);
+        case Report.Str(String text) -> {
+          if (!ScalarText.isWhole(text)) {
+            return false;
+          }
+        }
+        case Report.Int _, Report.Bool _ -> {}
+      }
+    }
+
+    return true;
   }
 
   /// A report as the JSON value it is written as. The file nests the report in an object, so a

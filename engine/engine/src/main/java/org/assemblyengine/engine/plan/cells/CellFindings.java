@@ -22,6 +22,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.cells.CellPlanner.Round;
 import org.assemblyengine.engine.plan.cells.CellPlanner.Writer;
@@ -545,9 +546,10 @@ final class CellFindings {
       List<PositionedRule.Problem> problems =
           Objects.requireNonNull(
               positioned.problems(given, seen), () -> rule.name() + " gave null for " + name);
-      problems.forEach(problem -> Objects.requireNonNull(problem, rule.name() + " gave a null"));
-
-      return problems;
+      return problems.stream()
+          .map(problem -> Objects.requireNonNull(problem, rule.name() + " gave a null"))
+          .map(problem -> readable(problem.text(), problem.positions()))
+          .toList();
     }
 
     List<String> texts =
@@ -556,11 +558,16 @@ final class CellFindings {
     var plain = new ArrayList<PositionedRule.Problem>();
     for (String text : texts) {
       plain.add(
-          new PositionedRule.Problem(
+          readable(
               Objects.requireNonNull(text, () -> rule.name() + " gave a null text"), List.of()));
     }
 
     return plain;
+  }
+
+  /// A problem with its text as a finding can write it.
+  private static PositionedRule.Problem readable(String text, List<Position> positions) {
+    return new PositionedRule.Problem(ScalarText.replaced(text), positions);
   }
 
   /// Checks that a rule's text is at most 200 code points with no line break.

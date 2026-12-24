@@ -329,9 +329,21 @@ public final class CellPlanner {
       }
 
       // Both rules and contributors can refuse a required setting read. The first refusal wins.
-      SortedMap<String, byte[]> files = reports(this, reports, refusals);
+      var broken = new TreeSet<String>(CodePointOrder.INSTANCE);
+      SortedMap<String, byte[]> files = reports(this, reports, refusals, broken);
       refuseSettingElements(findings, places, refusals);
-      judgeSpansAgain(findings, refusals);
+      for (String name : broken) {
+        findings.add(
+            new Finding.Named(
+                Code.LOWERING,
+                Cause.MALFORMED_REPORT,
+                Objects.requireNonNull(places.get(name), () -> "the place of " + name),
+                name));
+      }
+      var refused = new TreeSet<String>(CodePointOrder.INSTANCE);
+      refused.addAll(refusals.all().keySet());
+      refused.addAll(broken);
+      judgeSpansAgain(findings, refused);
       return new Planned(
           preliminary.cells(),
           preliminary.confirms(),
@@ -342,17 +354,17 @@ public final class CellPlanner {
 
     /// An element a rule or a report refused has failed too, after its spans and carriers were
     /// judged, so the spans are judged again with it among the failed elements.
-    private void judgeSpansAgain(List<Finding> findings, SettingRefusals refusals) {
-      if (refusals.all().isEmpty()) {
+    private void judgeSpansAgain(List<Finding> findings, Set<String> refused) {
+      if (refused.isEmpty()) {
         return;
       }
 
-      var refused = new TreeSet<>(failed);
-      refused.addAll(refusals.all().keySet());
+      var all = new TreeSet<>(failed);
+      all.addAll(refused);
       findings.removeIf(finding ->
           finding.code() == Code.PHYSICAL_UNCARRIED_SPAN
               || finding.code() == Code.PHYSICAL_EMPTY_SPAN);
-      findings.addAll(spanFindings.findings(input.lowered(), refused, held, places));
+      findings.addAll(spanFindings.findings(input.lowered(), all, held, places));
     }
   }
 
@@ -975,16 +987,16 @@ public final class CellPlanner {
   /// Calls contributors for eligible elements with at least one owned or co-owned write. Calls are
   /// ordered by element name, then contributor name, in code point order. Each contributor that
   /// runs gets a file, even if every call ends with a missing-setting exception. A successful call
-  /// adds a member keyed by the element's name.
+  /// adds a member keyed by the element's name, unless UTF-8 cannot write the report.
   ///
+  /// @param broken takes the name of each element with a report that UTF-8 cannot write
   /// @return the bytes of each file, by its path in the plan
   /// @throws RuntimeException a contributor's exception, propagated unchanged unless it is the
   ///   missing-setting exception recorded for that call
   /// @throws NullPointerException when a contributor returns null
-  /// @throws IllegalArgumentException when a report holds a value canonical JSON forbids or nests
-  ///   too deep, or a file is too large
+  /// @throws IllegalArgumentException when a report nests too deep, or a file is too large
   private SortedMap<String, byte[]> reports(
-      Placement placement, Reports reports, SettingRefusals refusals) {
+      Placement placement, Reports reports, SettingRefusals refusals, Set<String> broken) {
     var files = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     if (reports.registered().isEmpty()) {
       return files;
@@ -1034,7 +1046,13 @@ public final class CellPlanner {
             written.computeIfAbsent(
                 contributor.path(), _ -> new TreeMap<>(CodePointOrder.INSTANCE));
         contribution(contributor, given, cells, name, refusals)
-            .ifPresent(report -> members.put(name, Reports.json(report)));
+            .ifPresent(report -> {
+              if (Reports.isWhole(report)) {
+                members.put(name, Reports.json(report));
+              } else {
+                broken.add(name);
+              }
+            });
       }
     }
 

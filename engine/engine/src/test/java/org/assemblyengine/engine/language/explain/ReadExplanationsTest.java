@@ -386,6 +386,16 @@ class ReadExplanationsTest {
     }
   }
 
+  @Test
+  void aBrokenReportIsNotSaidToCostTheElementItsCells() {
+    Explanation explanation = explain(Cause.MALFORMED_REPORT);
+
+    assertEquals(Explanation.Category.COMPONENT, explanation.category());
+    assertTrue(explanation.summary().contains("while reporting on `bad`"), explanation.summary());
+    String step = explanation.steps().getFirst().text();
+    assertTrue(step.endsWith("the plan is blocked and has no report for this element."), step);
+  }
+
   /// The result for a design of two `route` blocks, whose kind has the reads given, through an
   /// element member named `after`.
   private static EditorResult routes(String design, List<EditorResult.KindRead> reads) {

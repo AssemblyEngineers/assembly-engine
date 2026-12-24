@@ -116,7 +116,12 @@ final class LibraryExplanations {
                   + " it."),
           new Remedy(
               Code.LOWERING,
-              Set.of(Cause.INVALID_PAYLOAD, Cause.MALFORMED_RESOURCE_ID, Cause.MALFORMED_PROPERTY),
+              Set.of(
+                  Cause.INVALID_PAYLOAD,
+                  Cause.MALFORMED_RESOURCE_ID,
+                  Cause.MALFORMED_PROPERTY,
+                  Cause.MALFORMED_TAG,
+                  Cause.MALFORMED_REPORT),
               COMPONENT),
           new Remedy(
               Code.PHYSICAL_COMPONENT,

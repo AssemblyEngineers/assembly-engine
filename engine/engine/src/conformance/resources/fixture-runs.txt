@@ -5,6 +5,7 @@ bands engine
 biome-colors cli
 block-entity-fields engine
 block-packs engine
+broken-text cli
 built-elements engine
 canonical-json canonical-json
 distribution cli

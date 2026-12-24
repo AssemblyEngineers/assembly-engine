@@ -8,6 +8,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.syntax.BlockEdit;
@@ -51,6 +52,8 @@ public final class MemberPrinter {
     for (var edit : edits.entrySet()) {
       MemberEdit.Declaration declaration = members.get(edit.getKey());
       if (declaration == null) return new MemberEdit.UnknownMember();
+      // The bytes read below would hold `?` for half of a surrogate pair, a value nobody proposed.
+      if (!ScalarText.isWhole(edit.getValue())) return new MemberEdit.InvalidValue();
       String text = "block name { member = " + edit.getValue() + " }";
       var value = SourceReader.read(path, text.getBytes(StandardCharsets.UTF_8));
       if (!(value instanceof Outcome.Done<Parsed> accepted)) return new MemberEdit.InvalidValue();

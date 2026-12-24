@@ -1,0 +1,2 @@
+AE8008 malformed_block floor
+AE8008 malformed_block wall

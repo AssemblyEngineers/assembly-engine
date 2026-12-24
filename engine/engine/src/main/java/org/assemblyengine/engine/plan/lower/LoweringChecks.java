@@ -11,9 +11,11 @@ import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.plan.compose.PartPayloads;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
@@ -21,14 +23,14 @@ import org.assemblyengine.extension.api.read.Value;
 
 /// Checks what a kind's lowerer gave before [Lowering] resolves it: that every part has a role the
 /// kind's component registered, that no two marks and no two slots share a name, that no part gives
-/// a block or a payload text the plan cannot hold, and that the forms publish the kind's declared
-/// features.
+/// a block or a payload text the plan cannot hold, that no tag or listed block id holds half of a
+/// surrogate pair, and that the forms publish the kind's declared features.
 ///
 /// A lowerer that breaks one of these rules is an extension fault, not a problem in a design, so
 /// the element gets a finding of `AE3003` and the plan goes on. Its cause is the rule the earliest
 /// form breaks, and a declared feature that no form gives only when no form breaks a rule. A form
 /// that breaks several gives a role no component registered first, then a slot named twice, then a
-/// block id, a property of a block and a payload text.
+/// block id, a property of a block, a payload text and a tag.
 ///
 /// Blocks are checked for their form only. Whether the registry lists one is judged on the cells a
 /// plan sets, but the composition cannot hold a block that fails here at all.
@@ -52,25 +54,30 @@ final class LoweringChecks {
       Optional<Cause> breach =
           switch (form) {
             case Form.Solid solid -> breach(List.of(solid.part()), roles, payloads);
-            case Form.GuardedSolid solid -> breach(List.of(solid.part()), roles, payloads);
-            case Form.Clear _, Form.Removal _, Form.Terminal _, Form.Span _, Form.Carrier _ ->
-                Optional.empty();
+            case Form.GuardedSolid solid ->
+                breach(List.of(solid.part()), solid.over(), roles, payloads);
+            case Form.Clear _, Form.Terminal _, Form.Span _, Form.Carrier _ -> Optional.empty();
+            case Form.Removal removal -> breach(List.of(), removal.blocks(), roles, payloads);
             case Form.Cells cells -> breach(cells.parts().values(), roles, payloads);
             case Form.Mark mark ->
                 marks.add(mark.name().text())
-                    ? Optional.empty()
+                    ? breach(List.of(), passed(mark.at()), roles, payloads)
                     : Optional.of(Cause.DUPLICATE_MARK);
-            case Form.Stamp stamp -> breach(stamp.parts().values(), roles, payloads);
+            case Form.Stamp stamp ->
+                breach(stamp.parts().values(), passed(stamp.origin()), roles, payloads);
             case Form.Sweep sweep -> {
               List<Part> profile = parts(sweep);
+              List<String> passes =
+                  sweep.path().stream().flatMap(anchor -> passed(anchor).stream()).toList();
               yield foreign(profile, roles)
                   .or(() ->
                       sweep.slots().stream().allMatch(slot -> slots.add(slot.name().text()))
                           ? Optional.empty()
                           : Optional.of(Cause.DUPLICATE_SLOT))
-                  .or(() -> unheld(profile, payloads));
+                  .or(() -> unheld(profile, passes, payloads));
             }
-            case Form.Columns columns -> breach(List.of(columns.part()), roles, payloads);
+            case Form.Columns columns ->
+                breach(List.of(columns.part()), columns.passes(), roles, payloads);
             case Form.Feature feature -> breach(feature, declared, published);
           };
 
@@ -103,7 +110,23 @@ final class LoweringChecks {
   /// then content the plan cannot hold. None when they break none.
   static Optional<Cause> breach(
       Collection<Part> parts, SortedMap<String, Role> roles, PartPayloads payloads) {
-    return foreign(parts, roles).or(() -> unheld(parts, payloads));
+    return breach(parts, List.of(), roles, payloads);
+  }
+
+  /// As [#breach(Collection, SortedMap, PartPayloads)], for a form that also lists block ids.
+  private static Optional<Cause> breach(
+      Collection<Part> parts,
+      List<String> listed,
+      SortedMap<String, Role> roles,
+      PartPayloads payloads) {
+    return foreign(parts, roles).or(() -> unheld(parts, listed, payloads));
+  }
+
+  /// The block ids the ground reads of an anchor pass.
+  private static List<String> passed(Anchor anchor) {
+    return anchor instanceof Anchor.GroundBelow(Anchor from, List<String> passes)
+        ? Stream.concat(passes.stream(), passed(from).stream()).toList()
+        : List.of();
   }
 
   /// `foreign_role` when a part has a role the kind's component did not register.
@@ -113,10 +136,14 @@ final class LoweringChecks {
     return registered ? Optional.empty() : Optional.of(Cause.FOREIGN_ROLE);
   }
 
-  /// The cause of what the parts give that the plan cannot hold: a block id that is no resource
-  /// location, then a property name or value that is no word, then a payload text it cannot use.
-  private static Optional<Cause> unheld(Collection<Part> parts, PartPayloads payloads) {
-    if (!parts.stream().allMatch(part -> ResourceLocation.isValid(part.content().block()))) {
+  /// The cause of what the parts and the listed block ids give that the plan cannot hold: a block
+  /// id of a part that is no resource location or a listed one that UTF-8 cannot write, then a
+  /// property name or value that is no word, then a payload text it cannot use, then a tag UTF-8
+  /// cannot write.
+  private static Optional<Cause> unheld(
+      Collection<Part> parts, List<String> listed, PartPayloads payloads) {
+    if (!listed.stream().allMatch(ScalarText::isWhole)
+        || !parts.stream().allMatch(part -> ResourceLocation.isValid(part.content().block()))) {
       return Optional.of(Cause.MALFORMED_RESOURCE_ID);
     }
 
@@ -128,9 +155,13 @@ final class LoweringChecks {
       return Optional.of(Cause.MALFORMED_PROPERTY);
     }
 
-    return parts.stream().anyMatch(payloads::invalid)
-        ? Optional.of(Cause.INVALID_PAYLOAD)
-        : Optional.empty();
+    if (parts.stream().anyMatch(payloads::invalid)) {
+      return Optional.of(Cause.INVALID_PAYLOAD);
+    }
+
+    return parts.stream().allMatch(part -> ScalarText.isWhole(part.tag()))
+        ? Optional.empty()
+        : Optional.of(Cause.MALFORMED_TAG);
   }
 
   private static boolean word(String text) {
@@ -151,9 +182,13 @@ final class LoweringChecks {
       return Optional.of(Cause.DUPLICATE_FEATURE);
     }
 
-    return type(feature.value()) == member.get().type()
-        ? Optional.empty()
-        : Optional.of(Cause.FEATURE_TYPE);
+    if (type(feature.value()) != member.get().type()) {
+      return Optional.of(Cause.FEATURE_TYPE);
+    }
+
+    return feature.value() instanceof Value.OfResourceId(String id) && !ScalarText.isWhole(id)
+        ? Optional.of(Cause.MALFORMED_RESOURCE_ID)
+        : Optional.empty();
   }
 
   /// The member type of a feature's value.

@@ -61,6 +61,12 @@ final class PendingSolveSession implements AutoCloseable {
 
   /// Starts the packaged server on a site with the options that select its stored files, if any.
   static PendingSolveSession start(Path root, List<String> stored, Path error) throws Exception {
+    return start("serve", root, stored, error);
+  }
+
+  /// Starts one of the packaged servers, `serve` or `lsp`, on a site.
+  static PendingSolveSession start(String server, Path root, List<String> stored, Path error)
+      throws Exception {
     String modules =
         Stream.concat(
                 MODULES.stream().map(name -> ENGINE.resolve(name + "/build/libs/" + name + ".jar")),
@@ -73,7 +79,7 @@ final class PendingSolveSession implements AutoCloseable {
                 ENGINE.resolve("../bin/ae-java").toString(),
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 modules,
-                "serve"));
+                server));
     command.addAll(stored);
     Process process =
         new ProcessBuilder(command).directory(root.toFile()).redirectError(error.toFile()).start();

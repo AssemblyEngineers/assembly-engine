@@ -13,7 +13,8 @@ file here is exact bytes, so `.gitattributes` turns off line-ending conversion f
 `R-CARRY-1`. A lowerer returns `Form.Span(box, label)` for a box in which its element's cells stand
 on nothing of their own. The label says which stretch it is, in the component's words. It has at
 least 1 and at most 200 code points and no line break, and a `Form.Span` with any other label is
-refused where it is made, with an `IllegalArgumentException`.
+refused where it is made, with an `IllegalArgumentException`. An unpaired surrogate in a label is
+replaced by U+FFFD (`R-TEXT-1` of the [broken text fixtures](../broken-text/README.md)).
 
 `R-CARRY-2`. A lowerer returns `Form.Carrier(element, box)` to say that its element carries the named
 element inside the box. The name can be that of any element. One that no element of the site has

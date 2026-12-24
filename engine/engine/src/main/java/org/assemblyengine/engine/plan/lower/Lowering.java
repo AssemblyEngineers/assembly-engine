@@ -17,6 +17,7 @@ import java.util.concurrent.FutureTask;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
@@ -548,7 +549,8 @@ public final class Lowering {
     }
 
     static <T> Attempt<T> refused(LoweringRefusal refusal) {
-      return new Attempt<>(Optional.empty(), Objects.toString(refusal.getMessage(), ""));
+      return new Attempt<>(
+          Optional.empty(), ScalarText.replaced(Objects.toString(refusal.getMessage(), "")));
     }
 
     /// The first refused read is already recorded. Settlement uses it to assign `missing_setting`
@@ -571,7 +573,19 @@ public final class Lowering {
 
   /// The forms the kind's lowerer gives the element, or the message it refused the element with.
   private static Attempt<List<Form>> forms(Registration registration, ElementBlock element) {
-    return attempt(element, () -> registration.lower(element));
+    Attempt<List<Form>> attempt = attempt(element, () -> registration.lower(element));
+    return new Attempt<>(attempt.given().map(Lowering::readable), attempt.refusal());
+  }
+
+  /// The forms with each span's label as a finding can write it, taken over here so that labels are
+  /// grouped and ordered as the person reads them.
+  private static List<Form> readable(List<Form> forms) {
+    return forms.stream()
+        .map(form ->
+            form instanceof Form.Span span
+                ? new Form.Span(span.box(), ScalarText.replaced(span.label()))
+                : form)
+        .toList();
   }
 
   /// The parts the part kind's part lowerer gives the element, or the message it refused the

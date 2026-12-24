@@ -685,24 +685,24 @@ class ExtensionReportsTest {
   }
 
   @Test
-  void aStringWithALoneSurrogateEndsThePlan() {
-    ReportContributor contributor = (element, planned) -> new Report.Str("\ud800");
+  void aStringWithALoneSurrogateLeavesItsElementOutOfTheReport() {
+    List<ReportContributor> broken =
+        List.of(
+            (element, planned) -> new Report.Str("\ud800"),
+            (element, planned) -> new Report.Obj(Map.of("\udc00", Report.Bool.TRUE)));
 
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            plan(
-                registered("shelf", "look", contributor),
-                element("a", "shelf", new Position(1, 1, 5))));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            plan(
-                registered(
-                    "shelf",
-                    "look",
-                    (element, planned) -> new Report.Obj(Map.of("\udc00", Report.Bool.TRUE))),
-                element("a", "shelf", new Position(1, 1, 5))));
+    for (ReportContributor contributor : broken) {
+      CellPlanner.Planned planned =
+          plan(
+              registered("shelf", "look", contributor),
+              element("a", "shelf", new Position(1, 1, 5)));
+
+      assertEquals(
+          List.of(Cause.MALFORMED_REPORT),
+          planned.findings().stream().map(Finding::cause).toList());
+      assertFalse(planned.cells().isEmpty());
+      assertEquals("{}", text(planned, "reports/reports.look.json"));
+    }
   }
 
   @Test

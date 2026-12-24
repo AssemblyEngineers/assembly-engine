@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.util.Objects;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.ScalarText;
 
 /// Turns what a command threw into the fault its failure reports. An engine fault is an unchecked
 /// exception naming the broken invariant, and an I/O failure reaches the command boundary with its
@@ -11,9 +12,10 @@ final class Faults {
   private Faults() {}
 
   /// The fault for an exception. An exception that is not the engine's own fault type is still an
-  /// engine fault, named by its class, because it means a bug rather than a problem in a design.
+  /// engine fault, named by its class, because it means a bug rather than a problem in a design. A
+  /// component's exception gives its own message, which a fault has to be able to write.
   static Event.Fault of(Throwable thrown) {
-    String message = Objects.requireNonNullElse(thrown.getMessage(), "");
+    String message = ScalarText.replaced(Objects.requireNonNullElse(thrown.getMessage(), ""));
     return switch (thrown) {
       case EngineIoException io -> new Event.Fault.Io(io.path(), message);
       case EngineFault fault -> new Event.Fault.Engine(fault.invariant(), message);
