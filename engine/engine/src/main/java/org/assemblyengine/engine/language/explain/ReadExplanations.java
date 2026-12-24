@@ -1,11 +1,14 @@
 package org.assemblyengine.engine.language.explain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -15,6 +18,7 @@ import org.assemblyengine.engine.editor.Explanation.Category;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.Explainer.Located;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
+import org.jspecify.annotations.Nullable;
 
 /// Explains `AE3003`: an extension element that cannot be lowered, above all because a read it
 /// declares names an element that cannot be read.
@@ -82,27 +86,105 @@ final class ReadExplanations {
   /// A name an element member holds, with where it is written, which a default is not.
   private record Target(String name, Optional<Token> written) {}
 
-  /// Why one read cannot be made, and the elements it could be made of instead.
+  /// Why one read cannot be made, the elements it could be made of instead, and the one of them
+  /// whose name alone is close to the written one.
   private record Broken(
       EditorResult.KindRead read,
       Optional<Token> value,
       String target,
       String reason,
-      List<EditorQueries.Declaration> candidates) {
+      List<EditorQueries.Declaration> candidates,
+      Optional<String> near) {
     private Broken {
       candidates = List.copyOf(candidates);
     }
   }
 
+  /// The elements a read could name by their kind alone, in name order.
+  private record Published(List<EditorQueries.Declaration> declarations, Near.Names names) {}
+
+  /// The elements of one compile as its reads can name them, worked out once for all its findings.
+  /// Walking every declaration for each finding takes the square of their number.
+  static final class Nameable {
+    private final Explainer explainer;
+    // By the feature read, and by the empty string for a read any extension element can answer.
+    private final Map<String, Published> published = new LinkedHashMap<>();
+    // The elements whose element members name each name, made on the first ask.
+    private @Nullable Map<String, List<String>> readers;
+
+    Nameable(Explainer explainer) {
+      this.explainer = explainer;
+    }
+
+    /// The elements whose kind passes a read's check.
+    private Published published(EditorResult.KindRead read) {
+      String feature = read.read() == EditorResult.ReadKind.FEATURE ? read.target() : "";
+      return published.computeIfAbsent(feature, this::passing);
+    }
+
+    /// The extension elements of one declaration each, whose kind publishes the feature when one is
+    /// given.
+    private Published passing(String feature) {
+      List<Subject> passing =
+          explainer.declarations().keySet().stream()
+              .sorted(CodePointOrder.INSTANCE)
+              .flatMap(name -> subject(explainer, name).stream())
+              .filter(found -> feature.isEmpty() || publishes(found.kind(), feature))
+              .toList();
+      return new Published(
+          passing.stream().map(Subject::declaration).toList(),
+          new Near.Names(passing.stream().map(Subject::name).toList()));
+    }
+
+    /// An element and every element that reads it, directly or through others. Naming one of them
+    /// in the element would close a loop.
+    private Set<String> withReaders(String name) {
+      Map<String, List<String>> by = readers();
+      var found = new LinkedHashSet<String>();
+      var next = new ArrayDeque<String>();
+      found.add(name);
+      next.add(name);
+      while (!next.isEmpty()) {
+        for (String reader : by.getOrDefault(next.remove(), List.of())) {
+          if (found.add(reader)) next.add(reader);
+        }
+      }
+      return found;
+    }
+
+    /// The read edges of the elements, turned around.
+    private Map<String, List<String>> readers() {
+      Map<String, List<String>> found = readers;
+      if (found != null) {
+        return found;
+      }
+
+      var made = new LinkedHashMap<String, List<String>>();
+      explainer
+          .declarations()
+          .keySet()
+          .forEach(name ->
+              subject(explainer, name)
+                  .ifPresent(reader ->
+                      publishers(reader)
+                          .forEach(read ->
+                              made.computeIfAbsent(read, _ -> new ArrayList<>()).add(name))));
+      readers = made;
+      return made;
+    }
+  }
+
   /// `unknown_read`: a read whose element member names nothing that can be read.
   private static void unknownRead(Explainer explainer, Draft draft, Subject element) {
-    List<Broken> broken = new ArrayList<>();
-    for (EditorResult.KindRead read : element.kind().reads()) {
-      check(explainer, element, read).ifPresent(broken::add);
-    }
+    // Only the first broken read is explained, and its candidates can be every other element, so
+    // no later read is looked at.
+    Optional<Broken> broken =
+        element.kind().reads().stream()
+            .flatMap(read -> check(explainer, element, read).stream())
+            .findFirst();
     if (broken.isEmpty()) return;
 
-    Broken first = broken.getFirst();
+    Broken first = broken.orElseThrow();
     String what = readText(first.read());
     draft
         .summary(
@@ -168,7 +250,7 @@ final class ReadExplanations {
       return;
     }
 
-    replacementStep(explainer, draft, element, broken, preferredCandidate(broken));
+    replacementStep(explainer, draft, element, broken, preferredCandidate(explainer, broken));
     intendedTargetStep(explainer, draft, broken);
   }
 
@@ -181,12 +263,11 @@ final class ReadExplanations {
 
   /// A unique near match can repair a typo. Otherwise the first candidate in name order is only an
   /// example, since choosing another publisher can change the element's cells.
-  private static Candidate preferredCandidate(Broken broken) {
-    List<EditorQueries.Declaration> candidates = broken.candidates();
-    List<String> names = candidates.stream().map(c -> c.block().name().spelling()).toList();
-    return Near.single(broken.target(), names)
-        .map(name -> new Candidate(candidates.get(names.indexOf(name)), true))
-        .orElseGet(() -> new Candidate(candidates.getFirst(), false));
+  private static Candidate preferredCandidate(Explainer explainer, Broken broken) {
+    return broken
+        .near()
+        .map(name -> new Candidate(declaration(explainer, name).orElseThrow(), true))
+        .orElseGet(() -> new Candidate(broken.candidates().getFirst(), false));
   }
 
   /// Replaces only the token that named the unreadable element, including inside a list. An element
@@ -307,85 +388,65 @@ final class ReadExplanations {
   /// Checks the read through one name an element member holds.
   private static Optional<Broken> check(
       Explainer explainer, Subject element, EditorResult.KindRead read, Target named) {
-    Optional<Token> value = named.written();
-    String target = named.name();
-    List<EditorQueries.Declaration> candidates = candidates(explainer, element, read);
-    Optional<EditorQueries.Declaration> declared = declaration(explainer, target);
+    return unreadable(explainer, read, named.name())
+        .map(reason -> broken(explainer, element, read, named, reason));
+  }
 
+  /// Why a name cannot be read, or nothing when it can.
+  private static Optional<String> unreadable(
+      Explainer explainer, EditorResult.KindRead read, String target) {
+    Optional<EditorQueries.Declaration> declared = declaration(explainer, target);
     if (declared.isEmpty()) {
-      return Optional.of(
-          new Broken(read, value, target, "no design file declares `" + target + "`", candidates));
+      return Optional.of("no design file declares `" + target + "`");
     }
     Optional<EditorResult.Kind> kind =
         explainer.kind(declared.orElseThrow().path(), declared.orElseThrow().block());
     if (kind.isEmpty()) {
       String type = declared.orElseThrow().block().kind().spelling();
       return Optional.of(
-          new Broken(
-              read,
-              value,
-              target,
-              "`"
-                  + target
-                  + "` is a `"
-                  + type
-                  + "` block, which is not an extension element and publishes no facets or features",
-              candidates));
+          "`"
+              + target
+              + "` is a `"
+              + type
+              + "` block, which is not an extension element and publishes no facets or features");
     }
     if (read.read() == EditorResult.ReadKind.FEATURE
         && !publishes(kind.orElseThrow(), read.target())) {
       return Optional.of(
-          new Broken(
-              read,
-              value,
-              target,
-              "`"
-                  + target
-                  + "` is a `"
-                  + kind.orElseThrow().name()
-                  + "`, which does not publish the feature `"
-                  + read.target()
-                  + "`",
-              candidates));
+          "`"
+              + target
+              + "` is a `"
+              + kind.orElseThrow().name()
+              + "`, which does not publish the feature `"
+              + read.target()
+              + "`");
     }
     return Optional.empty();
   }
 
-  /// The elements a read could name and pass the lowering's check: extension elements other than
-  /// the reader, whose kind publishes the feature when the read is of a feature.
-  private static List<EditorQueries.Declaration> candidates(
-      Explainer explainer, Subject element, EditorResult.KindRead read) {
-    var candidates = new ArrayList<EditorQueries.Declaration>();
-    explainer
-        .declarations()
-        .forEach((name, declarations) -> {
-          if (name.equals(element.name()) || declarations.size() != 1) return;
-          EditorQueries.Declaration declaration = declarations.getFirst();
-          Optional<EditorResult.Kind> kind =
-              explainer.kind(declaration.path(), declaration.block());
-          if (kind.isPresent()
-              && (read.read() != EditorResult.ReadKind.FEATURE
-                  || publishes(kind.orElseThrow(), read.target()))
-              && !reads(explainer, name, element.name(), new LinkedHashSet<>())) {
-            candidates.add(declaration);
-          }
-        });
-    candidates.sort((a, b) ->
-        org.assemblyengine.canonical.json.CodePointOrder.INSTANCE.compare(
-            a.block().name().spelling(), b.block().name().spelling()));
-    return candidates;
-  }
-
-  /// Whether an element reads another, directly or through the elements it reads. A candidate that
-  /// reads the reader would close a loop, so it is no candidate.
-  private static boolean reads(Explainer explainer, String from, String target, Set<String> seen) {
-    if (!seen.add(from)) return false;
-    Optional<Subject> subject = subject(explainer, from);
-    if (subject.isEmpty()) return false;
-    for (String next : publishers(subject.orElseThrow())) {
-      if (next.equals(target) || reads(explainer, next, target, seen)) return true;
-    }
-    return false;
+  /// A broken read with its candidates: the elements that pass the lowering's check, which are the
+  /// extension elements other than the reader whose kind publishes the feature when the read is of
+  /// one, and that do not read the reader.
+  private static Broken broken(
+      Explainer explainer,
+      Subject element,
+      EditorResult.KindRead read,
+      Target named,
+      String reason) {
+    Nameable nameable = explainer.nameable();
+    Published published = nameable.published(read);
+    Set<String> loops = nameable.withReaders(element.name());
+    List<EditorQueries.Declaration> candidates =
+        published.declarations().stream()
+            .filter(candidate -> !loops.contains(candidate.block().name().spelling()))
+            .toList();
+    return new Broken(
+        read,
+        named.written(),
+        named.name(),
+        reason,
+        candidates,
+        published.names().single(named.name(), loops));
   }
 
   private static boolean publishes(EditorResult.Kind kind, String feature) {

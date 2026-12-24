@@ -49,6 +49,8 @@ public final class Explainer {
   private Near.@Nullable Names blockNames;
   // The names each list of allowed elements holds, by where its member is.
   private final Map<EditorQuery.Range, Set<String>> listed = new LinkedHashMap<>();
+  // What reads could name, made on the first ask.
+  private ReadExplanations.@Nullable Nameable nameable;
 
   /// An explainer for one compile.
   public Explainer(EditorResult result) {
@@ -444,6 +446,16 @@ public final class Explainer {
             member.value().stream()
                 .map(item -> item.spelling().replace("\"", ""))
                 .collect(Collectors.toCollection(LinkedHashSet::new)));
+  }
+
+  /// What the reads of this compile could name.
+  ReadExplanations.Nameable nameable() {
+    ReadExplanations.Nameable found = nameable;
+    if (found == null) {
+      found = new ReadExplanations.Nameable(this);
+      nameable = found;
+    }
+    return found;
   }
 
   /// The registered kind a block of a file is, when it is an unambiguous extension kind.
