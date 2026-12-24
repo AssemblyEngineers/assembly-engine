@@ -1,7 +1,6 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -435,11 +434,7 @@ final class ReadExplanations {
 
   /// `dependency`: the element reads one that cannot be lowered itself.
   private static void dependency(Explainer explainer, Draft draft, Subject element) {
-    Map<String, Finding> failed = new LinkedHashMap<>();
-    explainer.result().findings().stream()
-        .map(EditorResult.Diagnostic::finding)
-        .filter(f -> f.code() == Code.LOWERING && f instanceof Finding.Named)
-        .forEach(f -> failed.putIfAbsent(((Finding.Named) f).name(), f));
+    Map<String, Finding> failed = explainer.loweringFindings();
     for (String publisher : publishers(element)) {
       // An element a lowerer's read refused has a finding of `AE3510` that names the setting.
       Finding root = failed.getOrDefault(publisher, explainer.settingRefusals().get(publisher));

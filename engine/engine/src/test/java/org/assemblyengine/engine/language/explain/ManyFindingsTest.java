@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -27,7 +28,7 @@ import org.junit.jupiter.api.Test;
 
 /// A design can have as many findings as it has lines, and each is looked up in its file.
 class ManyFindingsTest {
-  private static final String SITE = "site test { uses = [] }";
+  private static final String SITE = "site test { uses = [\"example.seams\"] }";
   private static final int MANY = 200_000;
   private static final EditorResult.Status NOTHING_RAN =
       new EditorResult.Status(
@@ -175,6 +176,55 @@ class ManyFindingsTest {
     assertEquals(1, explained.getLast().fixes().size());
   }
 
+  /// Every element here reads one that was refused. Looking through every finding for the one it
+  /// reads takes minutes.
+  @Test
+  void manyElementsThatReadARefusedOneAreExplainedWithoutReadingEveryFindingForEach() {
+    var findings = new ArrayList<Finding>();
+    findings.add(
+        new Finding.Named(Code.LOWERING, Cause.REFUSED, new Place.Position("a.ae", 1, 1), "r"));
+    var design = new StringBuilder("deck r { }\n");
+    for (int i = 0; i < MANY / 2; i++) {
+      design.append("ramp d").append(i).append(" { on = r }\n");
+      findings.add(
+          new Finding.Named(
+              Code.LOWERING, Cause.DEPENDENCY, new Place.Position("a.ae", i + 2, 1), "d" + i));
+    }
+
+    List<Explanation> explained =
+        explainsInTime(
+            result(
+                design.toString(),
+                findings,
+                new EditorResult.Metadata(
+                    List.of(
+                        kind("deck", Map.of(), List.of()),
+                        kind(
+                            "ramp",
+                            Map.of("on", "ELEMENT"),
+                            List.of(
+                                new EditorResult.KindRead(
+                                    "on", EditorResult.ReadKind.DIGEST, "digest")))),
+                    Map.of(),
+                    List.of())));
+
+    assertEquals(Optional.of(findings.getFirst()), explained.getLast().root());
+  }
+
+  private static EditorResult.Kind kind(
+      String name, Map<String, String> members, List<EditorResult.KindRead> reads) {
+    return new EditorResult.Kind(
+        "example.seams",
+        name,
+        members,
+        List.of(),
+        reads,
+        Optional.empty(),
+        Set.of(),
+        Map.of(),
+        Map.of());
+  }
+
   private static List<Explanation> explainsInTime(EditorResult result) {
     List<Explanation> explained =
         Objects.requireNonNull(
@@ -190,6 +240,11 @@ class ManyFindingsTest {
   }
 
   private static EditorResult result(String design, List<Finding> findings) {
+    return result(design, findings, new EditorResult.Metadata(List.of(), Map.of(), List.of()));
+  }
+
+  private static EditorResult result(
+      String design, List<Finding> findings, EditorResult.Metadata metadata) {
     var sources = new LinkedHashMap<String, EditorResult.Source>();
     Map.of("site.ae", SITE, "a.ae", design).entrySet().stream()
         .sorted(Map.Entry.comparingByKey())
@@ -204,7 +259,7 @@ class ManyFindingsTest {
         sources,
         List.of(),
         Optional.empty(),
-        Optional.of(new EditorResult.Metadata(List.of(), Map.of(), List.of())),
+        Optional.of(metadata),
         Optional.empty(),
         NOTHING_RAN);
   }
