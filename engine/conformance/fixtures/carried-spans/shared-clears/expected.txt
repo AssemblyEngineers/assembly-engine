@@ -1,0 +1,4 @@
+blocking: false
+bridge|4|-
+deck|10|-
+wrecker|4|-

@@ -102,6 +102,28 @@ whole element, so it also covers a stretch whose carrier is deleted later. `ae c
 span, and `AE4173` refuses no solve (`R-SOLVEADMIT-6` of the
 [solve admission cases](../solve-admission/README.md)).
 
+`R-CARRY-12`. Two elements that carry one stretch are most often one too many, such as a copy of a
+bridge that stayed in the design. For each element with spans, take the span cells it has by
+`R-CARRY-5`, those of all its labels together. Each other element claims the ones that lie in the
+boxes of its carriers that name the element. When two elements claim more than half of the cells that
+either of them claims in common, each of the two has one finding of `AE4175` `shared_stretch`. So a
+stretch that two elements claim whole gives it, and so does one that lies within the stretch of a
+longer carrier, while two carriers that overlap by half of the shorter one or less, as where a bridge
+meets the wall that goes on from it, do not. Three elements that claim one stretch make three pairs,
+and each has two findings.
+
+`R-CARRY-13`. For `R-CARRY-12` an element claims cells when its forms set a cell to a block other than
+air, or hold a `Form.Columns` of one, under a role its `owns` block keeps. It does not matter whether
+the element has such a cell in the plan: of two copies in one file the later takes every cell, and
+two copies in different files are both held out of the plan by `AE3004`. The spans of a failed
+element or of one held out of the plan are not judged, and a failed element claims nothing.
+
+`R-CARRY-14`. `AE4175` is a warning, so it neither blocks a plan nor refuses a solve, and no
+`downgrade` block can name it. It is placed at the name of the element that claims, with
+`<other element> on <carried element>` after the message in place of its final full stop, and its
+cells are the ones both claim, cut as the cells of every finding are. An `AE4173` of the carried
+element stands beside it: the one asks which cells are carried, and the other who says so.
+
 ## Layout
 
 `components/` holds the source of the component `fixture.spans`, which the plan fixtures named under
@@ -119,6 +141,7 @@ directory holding:
 | `findings.txt` | The findings of `AE4173` and `AE4174`, one to a line as `code cause file line:column`, in the order the plan prints them; absent when there are none |
 | `uncarried.txt` | The findings of `AE4173` again, in the order of `findings.txt`, each as `element\|label\|cells`, with every cell that is not carried as positions separated by semicolons in ascending order of y, then z, then x; absent when there are none |
 | `empty.txt` | The findings of `AE4174` again, in the order of `findings.txt`, each as `element\|label`; absent when there are none |
+| `shared.txt` | The findings of `AE4175`, in the order the plan prints them, each as `element\|file line:column\|other\|carried\|cells` with every cell as in `uncarried.txt`; absent when there are none |
 
 The fields of an element, in this order:
 
@@ -167,6 +190,12 @@ From `engine/`, run `./gradlew :engine:conformance --tests '*CarriedSpansConform
 | `failed-carrier` | `R-CARRY-8`, `R-CARRY-9` | A refused bridge that names a deck and a bridge held out of the plan that names another silence both decks, while a refused element that names neither silences nothing |
 | `carrier-clears` | `R-CARRY-6` | A carrier whose element only clears cells does not count, and one whose element builds and clears does |
 | `span-past-site` | `R-CARRY-4` | An element that sets a cell outside the bounds has no `AE4174`, while one inside them does |
+| `shared-whole` | `R-CARRY-12`, `R-CARRY-14` | Two bridges whose piers stand between each other's and that claim one stretch each have `AE4175`, and the plan does not block |
+| `shared-shifted` | `R-CARRY-12` | Two bridges that overlap by one cell more than half of the shorter one have it, with the shared cells alone |
+| `shared-half` | `R-CARRY-12` | The same two bridges that overlap by exactly half of the shorter one have no finding |
+| `shared-three` | `R-CARRY-12` | Three bridges over one stretch have two findings each |
+| `shared-decks` | `R-CARRY-12` | One bridge that claims two decks shares only the one that a second bridge claims too |
+| `shared-clears` | `R-CARRY-13` | An element that only clears cells claims nothing beside a bridge |
 
 `R-CARRY-1`'s refusals are in `ApiValuesTest` of `extension-api`. Engine tests show what the layout
 cannot state: forms other than solids and clears (`R-CARRY-4`), cells that elements share and that a
@@ -174,6 +203,6 @@ guarded solid leaves as they stand (`R-CARRY-5`), carriers that another element 
 cells a guard leaves or that return columns (`R-CARRY-6`), a failed element that names the deck through
 a record and through a list, one failed by each code of `R-CARRY-8`, an element held for a conflict
 (`R-CARRY-4`, `R-CARRY-5`) and the entry of `downgrades.json` (`R-CARRY-11`). The plan fixtures `span-carried`,
-`span-uncarried` and `downgrade-span` show the rules on a site with the component `fixture.spans`,
+`span-uncarried` and `downgrade-span` show the rules through `R-CARRY-11` on a site with the component `fixture.spans`,
 where the floor the deck stands on is solid stone and still does not count (`R-CARRY-10`,
 `R-CARRY-11`).

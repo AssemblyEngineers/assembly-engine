@@ -1,0 +1,1 @@
+Three bridges carry the span from x 2 to 5: the first two claim all of its 8 cells and the third, which lies within their stretch, the 6 from x 3 to 5. Every pair shares more than half of the shorter claim, so each bridge has two findings, one for each of the others, in the order of their messages, with the cells that the pair shares. Verifies R-CARRY-12 and R-CARRY-14.
