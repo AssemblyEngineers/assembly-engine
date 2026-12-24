@@ -211,6 +211,19 @@ class ManyFindingsTest {
     assertEquals(Optional.of(findings.getFirst()), explained.getLast().root());
   }
 
+  /// A finding in a locked library's file of a code with no advice about another side. Looking
+  /// through every finding for one takes minutes.
+  @Test
+  void manyFindingsOfALibrarysFileAreExplainedWithoutReadingEveryFindingForEach() {
+    String path = ".ae/libraries/locked/a.ae";
+    Finding found =
+        new Finding.Named(Code.BLOCK_TYPE, Cause.NOT_ACCEPTED, new Place.Position(path, 1, 1), "a");
+    var metadata =
+        new EditorResult.Metadata(List.of(), Map.of(".ae/libraries/locked", List.of()), List.of());
+
+    explainsInTime(result("a b { }\n", Collections.nCopies(MANY, found), metadata));
+  }
+
   private static EditorResult.Kind kind(
       String name, Map<String, String> members, List<EditorResult.KindRead> reads) {
     return new EditorResult.Kind(
