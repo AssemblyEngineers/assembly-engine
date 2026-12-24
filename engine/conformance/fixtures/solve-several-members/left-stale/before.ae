@@ -1,0 +1,11 @@
+road trunk {
+  width = 4
+}
+
+bridge span {
+  road = trunk
+}
+
+earthwork cut {
+  under = span
+}

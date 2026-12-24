@@ -4,13 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.authoring.api.StoreFile;
+import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.editor.DesignRewrite;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.ToolBinding;
 import org.junit.jupiter.api.Test;
@@ -45,6 +51,28 @@ class WorkerResultTest {
         projected.members().get("refused"));
     assertThrows(
         IllegalStateException.class, () -> WorkerResult.response(site, record(), retained));
+  }
+
+  /// The site has no directory for the job, so nothing of either solve can be staged.
+  @Test
+  void aJobDirectoryThatCannotBeOpenedNamesWhatWasToBeStagedFirst() throws IOException {
+    Files.createDirectories(site.resolve(".ae/jobs"));
+    var proposed = List.of(solvedFile("solved"), solvedFile("formation"));
+    var store = new StoreFile(StoreName.parse("layout"), ByteBuffer.allocate(1));
+
+    for (var expected :
+        Map.of("solution", List.<StoreFile>of(), "store", List.of(store)).entrySet()) {
+      var refused =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> WorkerResult.stage(site, "job", proposed, expected.getValue()));
+      assertEquals("cannot stage " + expected.getKey(), refused.getMessage());
+    }
+  }
+
+  private static DesignRewrite.SolvedFile solvedFile(String member) {
+    return new DesignRewrite.SolvedFile(
+        member, "data/solved/grade." + member, new EditorResult.Source(new byte[] {1}));
   }
 
   /// A completed solve's record whose acceptance names an element the binding does not hold.

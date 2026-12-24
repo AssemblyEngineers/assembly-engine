@@ -115,6 +115,20 @@ class SolveJobTest {
     assertInstanceOf(JobEnd.Done.class, run((problem, job) -> outcome, List.of(PREVIEW, SOLVED)));
   }
 
+  /// The solver's own order decides which of several unknown members the failure names.
+  @Test
+  void theFirstOfSeveralUnknownMembersIsTheOneNamed() {
+    var other = new SolvedMember(new Name("unknown"), ByteBuffer.allocate(0));
+    Outcome outcome =
+        new Solution(
+            PREVIEW, ByteBuffer.allocate(0), "", List.of(), List.of(), List.of(), List.of(other));
+
+    assertEquals(
+        new JobEnd.Failed(
+            "java.lang.IllegalArgumentException: preview is not a data file member of route3"),
+        run((problem, job) -> outcome, List.of(SOLVED)));
+  }
+
   @Test
   void aThrowIsSummarizedByItsBinaryClassNameAndItsMessageWhenItHasOne() {
     assertEquals(

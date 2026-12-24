@@ -298,8 +298,8 @@ sealed interface Event {
   /// A run that solves every pending element ended with its review set, empty when nothing was
   /// pending.
   ///
-  /// @param pending the elements that the set's design edits leave to solve once it is accepted, in
-  ///   code point order
+  /// @param pending the elements that still need a solve once the set is accepted, in code point
+  ///   order
   record StaleSolveFinished(List<Reviewed> review, List<String> pending) implements Event {
     /// Copies the lists.
     public StaleSolveFinished {

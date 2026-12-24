@@ -1,0 +1,1 @@
+span new test.chain road spur width=1 lane={~min~=~[0,~70,~0]~max~=~[1,~70,~1]~}
