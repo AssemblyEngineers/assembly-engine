@@ -1,4 +1,4 @@
-package org.assemblyengine.cli;
+package org.assemblyengine.engine.solve;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,7 +15,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 /// The digest graph of a bound design: an edge from each extension element to each extension
 /// element that a member it reads a digest through names. It orders the solves of a run that solves
 /// every pending element and finds the loops that make an order impossible.
-final class StaleOrder {
+public final class StaleOrder {
   private final Map<String, Set<String>> edges;
 
   private StaleOrder(Map<String, Set<String>> edges) {
@@ -24,7 +24,7 @@ final class StaleOrder {
 
   /// The graph of the extension elements of a bound design. A name that is no extension element
   /// adds no edge, and neither does a member the block leaves out that has no default.
-  static StaleOrder of(List<EditorResult.Element> bound, EditorResult.Metadata metadata) {
+  public static StaleOrder of(List<EditorResult.Element> bound, EditorResult.Metadata metadata) {
     var elements = new TreeMap<String, EditorResult.Element>(CodePointOrder.INSTANCE);
     for (var element : bound) {
       if (!element.component().equals("kernel")) elements.put(element.name(), element);
@@ -57,7 +57,7 @@ final class StaleOrder {
 
   /// Each set of elements that reach one another, or one element that reaches itself, with its
   /// names in code point order, the sets in order of their first names.
-  List<List<String>> loops() {
+  public List<List<String>> loops() {
     var loops = new ArrayList<List<String>>();
     var seen = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (String element : edges.keySet()) {
@@ -77,7 +77,7 @@ final class StaleOrder {
 
   /// The elements to solve, each after every element to solve that it reaches, the least name first
   /// among those whose predecessors are placed. The graph must have no loop.
-  List<String> order(Set<String> toSolve) {
+  public List<String> order(Set<String> toSolve) {
     var remaining = new TreeSet<String>(CodePointOrder.INSTANCE);
     remaining.addAll(toSolve);
 
@@ -92,6 +92,12 @@ final class StaleOrder {
       remaining.remove(next);
     }
     return order;
+  }
+
+  /// Whether the references of one element lead to another, directly or through others, so that a
+  /// run solves the first after the second.
+  public boolean reaches(String from, String to) {
+    return reach(from).contains(to);
   }
 
   /// Every element that one or more edges lead to from an element.

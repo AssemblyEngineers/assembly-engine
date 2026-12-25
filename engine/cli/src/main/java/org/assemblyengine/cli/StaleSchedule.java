@@ -22,6 +22,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.StaleOrder;
 import org.jspecify.annotations.Nullable;
 
 /// What a run of every pending solve settles before its first job: which elements it solves, in
