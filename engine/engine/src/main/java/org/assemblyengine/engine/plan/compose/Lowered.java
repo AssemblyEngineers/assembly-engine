@@ -184,6 +184,8 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   /// @param guardedFill what the retained guarded fills found
   /// @param dataOnly whether the element's kind is declared data-only, so it sets no cell and gets
   ///   no finding for writing nothing
+  /// @param solved whether the element's kind has a member of solved data, so the element is solved
+  ///   again from the world a build leaves
   /// @param carrying the spans and carriers of the element's forms
   record Composed(
       Site.Extension element,
@@ -193,6 +195,7 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
       boolean seamOutside,
       GuardedFill guardedFill,
       boolean dataOnly,
+      boolean solved,
       Carrying carrying)
       implements Lowered {
     /// Whether the element is of the kind the component declared.

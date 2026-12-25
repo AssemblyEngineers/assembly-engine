@@ -1,0 +1,6 @@
+lamps|solved|-|main.ae:1:7
+posts|plain|-|main.ae:5:7
+rails|plain|-|main.ae:9:7
+lamps|solid|stone|2,2,2|5,2,2
+posts|solid|dirt|2,2,2|2,2,2
+rails|solid|air|5,2,2|5,2,2

@@ -1,0 +1,4 @@
+lamps|solved|-|a.ae:1:7
+bollards|solved|-|b.ae:1:7
+lamps|solid|stone|2,2,2|3,2,2
+bollards|solid|dirt|2,2,2|3,2,2

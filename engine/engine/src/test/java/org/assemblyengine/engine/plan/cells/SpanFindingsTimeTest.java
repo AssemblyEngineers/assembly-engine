@@ -189,6 +189,7 @@ class SpanFindingsTimeTest {
         false,
         Lowered.GuardedFill.NONE,
         false,
+        false,
         Lowered.Carrying.of(List.of(carrier), _ -> true, Collections.emptySortedSet()));
   }
 

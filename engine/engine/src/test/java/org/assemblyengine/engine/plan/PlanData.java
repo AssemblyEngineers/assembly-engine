@@ -243,6 +243,7 @@ public final class PlanData {
         false,
         Lowered.GuardedFill.NONE,
         false,
+        false,
         Lowered.Carrying.NONE);
   }
 
@@ -256,6 +257,7 @@ public final class PlanData {
         false,
         Lowered.GuardedFill.NONE,
         true,
+        false,
         Lowered.Carrying.NONE);
   }
 

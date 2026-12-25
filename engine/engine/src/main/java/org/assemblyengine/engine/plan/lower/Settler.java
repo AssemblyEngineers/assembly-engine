@@ -335,6 +335,7 @@ final class Settler {
                 resolution.seamOutside(),
                 resolution.guardedFill(),
                 elements.bound(name).registration().isDataOnly(),
+                elements.bound(name).registration().isSolved(),
                 resolution.carrying()));
   }
 
@@ -645,6 +646,7 @@ final class Settler {
                 resolution.seamOutside(),
                 resolution.guardedFill(),
                 elements.bound(name).registration().isDataOnly(),
+                elements.bound(name).registration().isSolved(),
                 resolution.carrying())));
     return Composition.of(
         context.registry(),

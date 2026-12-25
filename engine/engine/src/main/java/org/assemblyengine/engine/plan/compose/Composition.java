@@ -476,7 +476,7 @@ public final class Composition {
   }
 
   /// The cell for contenders that would conflict when all of them are written in one design file:
-  /// the one written last takes it alone and the others lose it without a finding. Empty when a
+  /// the one written last takes it alone and the others lose it without a conflict. Empty when a
   /// contender has no known place or the places are in more than one file, which conflict.
   ///
   /// Each contender that loses the cell is recorded as taken by the winner. The result, when

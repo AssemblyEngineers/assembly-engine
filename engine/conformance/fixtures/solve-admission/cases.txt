@@ -24,5 +24,6 @@ uncarried|R-SOLVEADMIT-6|road|deck:hangs:-;road:fresh:-|start
 uncarried-target|R-CARRY-11,R-SOLVEADMIT-6|deck|deck:hangs:-|start|blocked:1|AE4173:uncarried:deck
 uncarried-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-6|road|deck:hangs:-;grade:fresh:+road;road:stale:-|start|needs_solve|AE4173:uncarried:deck,AE3003:dependency:grade,AE3005:stale:road
 shared-beside-stale|R-SOLVEADMIT-3,R-CARRY-14|road|deck:hangs:-;east:bridge:-;road:stale:-;west:bridge:-|start
+taken-beside-stale|R-SOLVEADMIT-3,R-TAKEN-3|road|east:bridge:-;road:stale:-;west:cut:-|start
 uncarried-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-6|road|deck:hangs:-;gate:refused:-;road:stale:-|AE4173:uncarried:deck,AE3003:refused:gate,AE3005:stale:road
 span-nowhere|R-SOLVEADMIT-4,R-SOLVEADMIT-6|road|deck:hangs-nowhere:-;road:fresh:-|AE4174:no_cells:deck

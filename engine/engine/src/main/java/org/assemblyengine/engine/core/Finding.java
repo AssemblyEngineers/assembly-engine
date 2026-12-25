@@ -12,8 +12,9 @@ import java.util.Set;
 ///
 /// A finding may also be about cells of the world, which it keeps beside its message because a
 /// message holds no coordinate. A refused element may show the reason its lowerer gave, a refused
-/// class scan shows examples of the rules the jar breaks, a finding of a span shows its label and a
-/// finding of a shared stretch the two elements it is between.
+/// class scan shows examples of the rules the jar breaks, a finding of a span shows its label, a
+/// finding of a shared stretch the two elements it is between and a finding of cells taken from a
+/// solved element the other element of the pair.
 public sealed interface Finding {
   /// The finding's code.
   Code code();
@@ -125,8 +126,9 @@ public sealed interface Finding {
   /// A finding whose message names a member, a block type or an element.
   ///
   /// @param cells the cells the finding is about, none unless the code is one that has cells
-  /// @param reason the detail of a refused lowerer or class scan, the label of a span, or the other
-  ///   element and the carried one of a shared stretch, empty for other findings
+  /// @param reason the detail of a refused lowerer or class scan, the label of a span, the other
+  ///   element and the carried one of a shared stretch, or the other element of a pair of which one
+  ///   takes cells from a solved one, empty for other findings
   /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
   ///   every other finding
   record Named(
@@ -147,8 +149,9 @@ public sealed interface Finding {
             Cause.RUN_DEPENDENT);
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
-    /// that only a refused element, a class scan, a span or a shared stretch has a reason, and that
-    /// only a lowering dependency was propagated.
+    /// that only a refused element, a class scan, a span, a shared stretch or a pair with cells
+    /// taken from a solved element has a reason, and that only a lowering dependency was
+    /// propagated.
     public Named {
       if (!code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -180,7 +183,8 @@ public sealed interface Finding {
           || (code == Code.LOCK_COMPONENT && CLASS_SCAN_CAUSES.contains(cause))
           || code == Code.PHYSICAL_UNCARRIED_SPAN
           || code == Code.PHYSICAL_EMPTY_SPAN
-          || code == Code.PHYSICAL_SHARED_STRETCH;
+          || code == Code.PHYSICAL_SHARED_STRETCH
+          || code == Code.TAKEN_FROM_SOLVED;
     }
 
     /// A named finding with no lowering dependency provenance.

@@ -58,19 +58,25 @@ public final class Entry implements Component, Lowerer {
     // On the floor of the site, where a block does not float.
     var at = new Position(4, 0, 4);
     var span = new Form.Span(new Box(at, at), "the deck");
-    if (mode == 8) return List.of(new Form.Solid(new Box(at, at), stone()), span);
+    if (mode == 8) {
+      return List.of(new Form.Solid(new Box(at, at), deck("minecraft:stone")), span);
+    }
     if (mode == 9) return List.of(span);
     if (mode == 10) {
       var beside = new Position(5, 0, 4);
       return List.of(
-          new Form.Solid(new Box(beside, beside), stone()),
+          new Form.Solid(new Box(beside, beside), deck("minecraft:stone")),
           new Form.Carrier(new Name("deck"), new Box(at, at)));
+    }
+    if (mode == 11) {
+      var beside = new Position(5, 0, 4);
+      return List.of(new Form.Solid(new Box(beside, beside), deck("minecraft:air")));
     }
     return List.of();
   }
 
-  private static Part stone() {
+  private static Part deck(String block) {
     var role = new Role(new RoleName("solveadmission:deck"), SpatialClass.BODY, Scope.UNSCOPED);
-    return Part.of(role, "deck", new BlockState("minecraft:stone", Map.of()));
+    return Part.of(role, "deck", new BlockState(block, Map.of()));
   }
 }

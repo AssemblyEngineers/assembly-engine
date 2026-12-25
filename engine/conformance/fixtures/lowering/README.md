@@ -303,8 +303,10 @@ takes each property is judged afterwards, of blocks that keep this rule (`AE5001
 
 Elements of one design file that set a cell in common do not conflict: the one written later,
 by the line and then the column of its name, takes the cell alone and the others lose it without a
-finding (`R-PLAN-395`). Elements of more than one file still conflict (`R-LOWER-433`). So in each
-case below that shows an `AE3004` conflict, the contenders of a pair sit in two files: the
+conflict (`R-PLAN-395`). Where that takes a block from a solved element, which then cannot be
+solved again, both get the warning `AE3006` (the
+[taken cells fixtures](../taken-cells/README.md)). Elements of more than one file still conflict
+(`R-LOWER-433`). So in each case below that shows an `AE3004` conflict, the contenders of a pair sit in two files: the
 later element of each pair is in `rivals.ae`, written unchanged, and the others stay in the file
 the case names.
 

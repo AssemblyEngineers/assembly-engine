@@ -576,6 +576,7 @@ class BuiltElementsConformanceTest {
             false,
             Lowered.GuardedFill.NONE,
             false,
+            false,
             Lowered.Carrying.NONE));
 
     if (unit.element().finding().equals("AE5001") && !unit.cells().isEmpty()) {
@@ -607,6 +608,7 @@ class BuiltElementsConformanceTest {
               new TreeSet<>(Coordinates.BOTTOM_UP),
               false,
               Lowered.GuardedFill.NONE,
+              false,
               false,
               Lowered.Carrying.NONE));
     }

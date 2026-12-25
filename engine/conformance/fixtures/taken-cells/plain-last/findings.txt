@@ -1,0 +1,2 @@
+AE3006 taken_from_solved main.ae 1:7|lamps|bollards|4,2,2;5,2,2
+AE3006 taken_from_solved main.ae 5:7|bollards|lamps|4,2,2;5,2,2

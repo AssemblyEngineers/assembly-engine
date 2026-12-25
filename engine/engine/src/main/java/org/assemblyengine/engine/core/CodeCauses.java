@@ -214,6 +214,7 @@ final class CodeCauses {
         Cause.UNSETTLED_FACET);
     define(definitions, Code.CONFLICT, Cause.EARTH, Cause.ENVELOPE, Cause.STRUCTURE);
     define(definitions, Code.SOLVED_DATA, Cause.ABSENT, Cause.INVALID, Cause.STALE);
+    define(definitions, Code.TAKEN_FROM_SOLVED, Cause.TAKEN_FROM_SOLVED);
     define(definitions, Code.SETTING, Cause.MISSING_SETTING);
   }
 

@@ -137,6 +137,7 @@ class ExtensionConditionsTest {
         false,
         Lowered.GuardedFill.NONE,
         false,
+        false,
         Lowered.Carrying.NONE);
   }
 
@@ -293,6 +294,7 @@ class ExtensionConditionsTest {
             seams(),
             true,
             Lowered.GuardedFill.NONE,
+            false,
             false,
             Lowered.Carrying.NONE);
     var unread =

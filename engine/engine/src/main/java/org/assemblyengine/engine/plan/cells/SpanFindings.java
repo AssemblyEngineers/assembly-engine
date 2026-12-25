@@ -136,7 +136,7 @@ final class SpanFindings {
   }
 
   /// Adds the elements that the members hold, those inside records included.
-  private static void namedBy(Map<String, Site.MemberValue> members, Set<String> names) {
+  static void namedBy(Map<String, Site.MemberValue> members, Set<String> names) {
     for (Site.MemberValue value : members.values()) {
       if (value instanceof Site.MemberValue.ElementValue(String name)) {
         names.add(name);

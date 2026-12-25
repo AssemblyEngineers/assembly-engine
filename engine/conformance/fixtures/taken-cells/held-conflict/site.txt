@@ -1,0 +1,7 @@
+lamps|solved|-|main.ae:1:7
+bollards|solved|-|main.ae:5:7
+rival|plain|-|other.ae:1:7
+lamps|solid|stone|2,2,2|3,2,2
+lamps|solid|stone|9,2,9|9,2,9
+bollards|solid|dirt|2,2,2|3,2,2
+rival|solid|dirt|9,2,9|9,2,9

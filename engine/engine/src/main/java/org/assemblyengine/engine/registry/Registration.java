@@ -137,4 +137,9 @@ public record Registration(
   public boolean isDataOnly() {
     return lowers instanceof Lowers.DataOnly;
   }
+
+  /// Whether the kind has a member of solved data, which a solver writes from the stored world.
+  public boolean isSolved() {
+    return members.stream().anyMatch(member -> member.dataFileKind() == Member.DataFileKind.SOLVED);
+  }
 }

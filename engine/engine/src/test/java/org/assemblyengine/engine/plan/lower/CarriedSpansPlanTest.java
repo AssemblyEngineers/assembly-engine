@@ -877,6 +877,7 @@ class CarriedSpansPlanTest {
             false,
             Lowered.GuardedFill.NONE,
             false,
+            false,
             Lowered.Carrying.of(List.of(forms), _ -> true, empty)));
 
     return lowered;

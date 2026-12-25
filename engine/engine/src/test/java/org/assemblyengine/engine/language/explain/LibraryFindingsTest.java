@@ -63,6 +63,7 @@ class LibraryFindingsTest {
           Code.LOWERING,
           Code.CONFLICT,
           Code.SOLVED_DATA,
+          Code.TAKEN_FROM_SOLVED,
           Code.SETTING,
           Code.PHYSICAL_COMPONENT,
           Code.PHYSICAL_FLOATING_BUILD,

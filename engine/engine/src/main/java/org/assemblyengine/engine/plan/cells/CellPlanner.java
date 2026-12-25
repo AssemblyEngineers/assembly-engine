@@ -452,6 +452,7 @@ public final class CellPlanner {
     findings.addAll(cellFindings.physical(round, places));
     findings.addAll(cellFindings.conditions(elements, lowered, round, held, places));
     findings.addAll(conflictFindings(places));
+    findings.addAll(new TakenCells(composition).findings(lowered, held, places));
     Set<String> failed = failed(lowered, causes);
     findings.addAll(spanFindings.findings(lowered, failed, held, places));
     findings.addAll(undescribedFindings(places));

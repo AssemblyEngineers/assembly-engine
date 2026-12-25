@@ -57,6 +57,9 @@ public enum Code {
   CONFLICT(
       "AE3004", "The element {name} and another element set one cell, and they conflict: {cause}."),
   SOLVED_DATA("AE3005", "The solved data for {name} is {cause}."),
+  TAKEN_FROM_SOLVED(
+      "AE3006",
+      "{name} shares cells with another element, and the solved one written first loses them."),
   SETTING("AE3510", "An element cannot be lowered: {cause}: {member} is required."),
 
   // What the planned cells do to the world's physics, and rules that extensions add (AE4xxx).
@@ -191,6 +194,7 @@ public enum Code {
         || this == PLAN_FILL_SKIPPED
         || this == PHYSICAL_FLOATING_BUILD
         || this == PHYSICAL_SHARED_STRETCH
+        || this == TAKEN_FROM_SOLVED
         || this == APPLY_SETTING
         || this == APPLY_LIVE;
   }

@@ -80,6 +80,7 @@ The generated design declares elements in name order, one per line of the same f
 | `hangs` | Lowerer sets one cell and states a span over it, which only a `bridge` carries. |
 | `hangs-nowhere` | Lowerer states a span over no cell of the element. |
 | `bridge` | Lowerer sets one cell beside that span and carries the element `deck` over it. Two of them give each other `AE4175`, a warning. |
+| `cut` | Lowerer sets the cell of a `bridge` beside the span to air. Written after a `bridge`, it takes that cell from it, and both get `AE3006`, a warning (`R-TAKEN-1` of the [taken cells fixtures](../taken-cells/README.md)). |
 
 The CLI conformance run uses these cases with an actual registered lowerer, captured binding and
 solver. A successful admission starts the worker; a refusal does not create a job directory and
