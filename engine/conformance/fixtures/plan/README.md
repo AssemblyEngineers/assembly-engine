@@ -29,7 +29,7 @@ A case is a directory holding:
 | `protections.json` | The bytes the run leaves at `.ae/protections.json`; absent when the run leaves the base site's file as it was |
 | `reports/` | The files of the written plan's `reports/` directory, byte for byte; absent when the plan has none, and then the plan has no such directory |
 | `downgrades.json` | The written plan's `downgrades.json`, byte for byte; absent when the plan has none (`R-PLAN-383`) |
-| `blocking.txt` | `true` or `false`, the written plan's `blocking`; absent when the plan blocks exactly when the run prints a finding, which a case with a downgraded finding, an `AE4175`, an `AE5470` or an `AE5007` is not |
+| `blocking.txt` | `true` or `false`, the written plan's `blocking`; absent when the plan blocks exactly when the run prints a finding, which a case with a downgraded finding, an `AE4091`, an `AE4175`, an `AE5470` or an `AE5007` is not |
 
 A conformance test in `cli` runs every case in a copy of its site, and expects every file outside
 `.ae/plans/` but `.ae/protections.json` to be unchanged, the receipts and the index among them, `.ae/protections.json` to be the case's
@@ -45,7 +45,8 @@ which uses their `chest-payload` site, `planned-released-extension`, `planned-da
 `blocking-lone-half` and `blocking-lone-half-shifted`, which use their
 `tall-grass-stacked` site, `blocking-cells-invalid-state`, `blocking-lone-half-properties` and `door-half-cut`, which
 use their `tall-grass-to-door` site, `blocking-lone-half-removed`, which uses their `door-removed` site, and
-`blocking-floating-cut`, the three `blocking-support-` cases and `planned-staged-units`, which use
+`blocking-floating-cut`, `downgrade-floating-cut`, `blocking-floating-mixed`, the three
+`blocking-support-` cases and `planned-staged-units`, which use
 their `door-and-floor-removed` site, `refused-stage-unit-cells`, which uses their `door-removed`
 site, and `sand-over-pit`, `sand-over-water`, `sand-over-grass`,
 `sand-over-pre-trait-liquids`, `log-over-water` and `leaf-far-from-log`, which use their
@@ -127,7 +128,7 @@ Cases with blocking findings include:
   file for them. An
   element with a finding of `AE5004`, `AE4090`, `AE4160`, `AE4161`, `AE4170`, `AE4171`, `AE4173` or
   `AE4174` keeps its cells, and its finding is in the output only too, but a downgraded finding,
-  which `downgrades.json` records with its reason (`R-PLAN-385`).
+  which `downgrades.json` records with its reason (`R-PLAN-385`). `AE4091` is a warning.
 - A finding of the language stage stops the compile before any element exists, and a file with a
   syntax finding has no canonical form for the model hash, so no plan is made and the run is
   refused. This is `refused-syntax`.
@@ -137,6 +138,28 @@ Cases with blocking findings include:
   the plan is written without cells and blocks. This is
   `blocking-other-dimension`; its finding is the only record of the plan's blocking, like those
   of `AE5001`.
+
+## Floating components
+
+A game lets most blocks stand with nothing under them, so a plan may build in the air. What the
+rule guards is a block that the plan cuts away from its support and that is not the design's to
+move.
+
+A component is a set of known blocks that are not air, joined face to face (`R-PLAN-120`). It
+floats newly when it floats once the plan is written and was not whole inside a floating component
+of the snapshot (`R-PLAN-121`).
+
+`R-PLAN-126`. The design owns a cell when one of its elements owns it once the plan is written: a
+cell the plan writes for an element, a cell an element adopts, and a cell in place already that the
+ownership index records under an element the site still has. A record of an element the plan
+releases owns nothing.
+
+`R-PLAN-124`. A component that floats newly and holds at least one block that the design does not
+own and that was supported in the snapshot is `AE4090` `newly_floating`, which a `downgrade` block
+of its element can make a warning. Every other component that floats newly is `AE4091`
+`built_in_air`, a warning. Both are raised once for each component, at the element `R-PLAN-122`
+names, and leave the element its cells (`R-PLAN-123`). A component that floated whole before the
+plan raises neither.
 
 ## Cases
 
@@ -162,8 +185,12 @@ Cases with blocking findings include:
 | `blocking-protected` | An element whose box shares a cell with a `protection` is `AE5001` `protected` (`R-PLAN-47`); the plan is written without cells and blocks, and `.ae/protections.json` lists the protection (`R-PLAN-43`) |
 | `blocking-lone-half` | Tall grass, a block two cells tall, in a box three cells tall leaves its top cell a lone half, so the element is `AE5001` `lone_half` (`R-PLAN-63`); the plan is written without cells and blocks |
 | `blocking-support-removed` | An element that sets air in the stone under the lower half of an oak door, and not in the door, removes the support of a block the plan does not write, so it is `AE5004` `unwritten_dependent` (`R-PLAN-72`) and keeps its cell (`R-PLAN-73`); the door, cut from the ground, also floats, so the same element is `AE4090` `newly_floating` (`R-PLAN-121`, `R-PLAN-122`); the plan is written with that cell and blocks. `door-and-floor-removed` in the plan directory fixtures removes the door too and gets no finding |
-| `blocking-floating-built` | An element that sets two stones at y 5 over air builds a component of blocks in the air, so it is `AE4090` `newly_floating` (`R-PLAN-120` to `R-PLAN-122`) and keeps its cells (`R-PLAN-123`); the floor of the site stands on stone and gets none; the plan is written and blocks |
-| `blocking-floating-cut` | An element that sets air in the stone under the grass block that carries tall grass writes no cell of that component, and cuts it from the ground, so it is `AE4090` `newly_floating` as the element that owns the cell touching it (`R-PLAN-121`, `R-PLAN-122`), and no block depends on the cell by its `support`, so it is not `AE5004`; the plan is written and blocks |
+| `planned-floating-build` | An element that sets two stones at y 5 over air builds a component of blocks in the air, which holds no block of anybody else, so it is `AE4091` `built_in_air` (`R-PLAN-120` to `R-PLAN-122`, `R-PLAN-124`) and keeps its cells (`R-PLAN-123`); the floor of the site stands on stone and gets none; the plan is written and does not block |
+| `blocking-floating-cut` | An element that sets air in the stone under the grass block that carries tall grass writes no cell of that component, and cuts it from the ground, so it is `AE4090` `newly_floating` as the element that owns the cell touching it (`R-PLAN-121`, `R-PLAN-122`, `R-PLAN-124`), and no block depends on the cell by its `support`, so it is not `AE5004`; the plan is written and blocks |
+| `downgrade-floating-cut` | The plan of `blocking-floating-cut` with a `downgrade` block for the element that names `AE4090`: the finding is printed as before but downgraded, so the plan is written and does not block, and `downgrades.json` holds its reason (`R-PLAN-124`, `R-PLAN-380`, `R-PLAN-385`) |
+| `blocking-floating-mixed` | The cut of `blocking-floating-cut` with a second element that sets a stone in the air against the tall grass: the one component holds that new stone and the grass block that the cut left, which the design does not own, so it is `AE4090` once, at the element that owns the stone, and not `AE4091` (`R-PLAN-122`, `R-PLAN-124`, `R-PLAN-126`) |
+| `planned-own-build-cut-loose` | The one-box floor, applied and recorded in the index, is left standing while the element `floor` now sets air in the whole layer under it. The floor's cells are not written and the index records them under `floor`, so the design owns them: `AE4091`, and the plan does not block (`R-PLAN-124`, `R-PLAN-126`) |
+| `blocking-renamed-build-cut-loose` | The same world with the element renamed: the plan releases `floor`, whose records own nothing, so the floor left standing is not the design's and it is `AE4090` (`R-PLAN-124`, `R-PLAN-126`) |
 | `sand-over-pit` | Sand, of the vanilla pack's `falls` family, set over a cell another element sets to air is `AE4160` `falling` (`R-PLAN-160`, `R-PLAN-161`) and keeps its cell (`R-PLAN-166`); the sand stands beside stone on the floor, so it does not float; the plan is written and blocks |
 | `sand-over-water` | Sand set over a cell another element sets to water is `AE4160` `falling` (`R-PLAN-160`, `R-PLAN-161`, `R-PLAN-221`) and keeps its cell (`R-PLAN-166`), since the game lets a falling block fall into water; sand set on the stone floor gets none; the water stands on the lowest layer, so nothing floats; the plan is written and blocks |
 | `sand-over-grass` | Sand set over a cell another element sets to short grass, which the dump marks replaceable, is `AE4160` `falling` (`R-PLAN-160`, `R-PLAN-161`, `R-PLAN-221`) and keeps its cell (`R-PLAN-166`); sand set on the stone floor gets none; the grass stands on the lowest layer, so nothing floats; the plan is written and blocks |
@@ -219,7 +246,7 @@ Cases with blocking findings include:
 | `report-replaced-water` | A `pier` of stone over the edge of a pool, whose contributor reads the replaced cells, counts five cells that hold water in `reports/piers.water.json`, four of water and a waterlogged fence, and not the dry fence beside it: the water, the fences and the air it writes are replaced, and its cells that hold stone already are not (`R-REPORT-9`, `R-REPORT-10`, `R-REPORT-11`, `R-REPORT-13`) |
 | `report-replaced-none` | A `pier` on the bank beside the same water replaces none, and its report counts no cell (`R-REPORT-10`, `R-REPORT-11`, `R-REPORT-12`) |
 | `blocking-support-replaced` | The site of `blocking-support-removed` with an element that sets dirt in the stone instead of air: replacing the support of a block the plan does not write is `AE5004` `unwritten_dependent` as removing it is (`R-PLAN-72`); the plan is written and blocks |
-| `blocking-support-removed-adopted` | The site of `blocking-support-removed` with an element that adopts the door in place: a `confirm` cell is not written, so the element under it is still `AE5004` `unwritten_dependent` (`R-PLAN-72`); the door floats, and the element that adopts it owns it, so that element is `AE4090` `newly_floating` (`R-PLAN-122`); the plan is written and blocks |
+| `blocking-support-removed-adopted` | The site of `blocking-support-removed` with an element that adopts the door in place: a `confirm` cell is not written, so the element under it is still `AE5004` `unwritten_dependent` (`R-PLAN-72`); the door floats, and the element that adopts it owns it, so no block of anybody else is cut loose and that element is `AE4091` `built_in_air` (`R-PLAN-122`, `R-PLAN-124`, `R-PLAN-126`); the plan is written and blocks for `AE5004` alone |
 | `blocking-lone-half-removed` | Air in the upper cell of the snapshot's oak door and not in its lower cell would leave the lower half beside air, so the element is `AE5001` `lone_half` (`R-PLAN-70`, `R-PLAN-71`); the plan is written without cells and blocks |
 | `blocking-cells-invalid-state` | A cells element whose `properties` member names a property its block lacks, `colour` on an oak door, is `AE5001` `invalid_state` (`R-PLAN-394`); the plan is written without cells and blocks |
 | `blocking-lone-half-properties` | An oak door given `properties` in a box three cells tall is still `AE5001` `lone_half` (`R-PLAN-63`, `R-PLAN-394`); the plan is written without cells and blocks |

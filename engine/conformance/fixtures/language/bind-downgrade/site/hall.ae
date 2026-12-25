@@ -36,13 +36,13 @@ downgrade nobody {
 }
 
 downgrade door {
-  code = "AE4090"
+  code = "AE4160"
   reason = "A protection is no element."
 }
 
 downgrade floor {
-  code = "AE4090"
-  reason = "Floats on purpose."
+  code = "AE4160"
+  reason = "Falls on purpose."
 }
 
 downgrade column {
@@ -82,7 +82,7 @@ downgrade ghost {
 
 downgrade column {
   code = "AE4170"
-  code = "AE4090"
+  code = "AE4160"
   reason = "Twice in one block."
 }
 

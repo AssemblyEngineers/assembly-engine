@@ -1,0 +1,1 @@
+The case planned-own-build-cut-loose with the element renamed to slab: the plan releases floor, whose records own nothing, so the floor left standing is not the design's and cutting it loose is AE4090 newly_floating, and the plan is written and blocks. Verifies R-PLAN-121, R-PLAN-122, R-PLAN-124 and R-PLAN-126.

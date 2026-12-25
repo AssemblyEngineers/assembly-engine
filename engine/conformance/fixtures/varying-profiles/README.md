@@ -70,8 +70,9 @@ The lines of `cells.txt` come in this order, a facing being `east`, `south`, `we
 ## Joined braces
 
 The cells of a brace's line can meet at an edge or at a corner alone. Cells hold each other up only
-where they share a face, so the middle of such a line gets `AE4090` `newly_floating` (`R-PLAN-121`)
-unless something else holds it. A brace that gives joints asks for the cells that close the line.
+where they share a face, so the middle of such a line floats unless something else holds it
+(`R-PLAN-121`), and a brace built in the air gets the warning `AE4091` `built_in_air`
+(`R-PLAN-124`). A brace that gives joints asks for the cells that close the line.
 
 `R-LOWER-434`. A brace can give joints, which are a second part for each slope band. A brace that
 gives none lays its line alone. The joints have no effect on the cells of the line, on their parts

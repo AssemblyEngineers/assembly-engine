@@ -86,6 +86,7 @@ chunk `[0, 0]` the layer at y -64 is bedrock and every cell above the layers nam
 | `d4ed` | The world of `6bdb` with the chest at `[1, 0, 0]` holding a valid payload whose `Items` list has one item, where the plan writes the empty list |
 | `e81b` | The world of `3490` with the layer at y -1 air, as if dug out after the plan was made: stone from y -63 to -2, air at y -1, and the floor's stone at y 0 |
 | `e3ec` | The world of `e81b`, read at tick 1728002, before the apply finished |
+| `64f3` | The world of `bda5` with the layer at y -1 air, at tick 1728000: the world a plan was made from when it builds the floor in the air |
 | `b138` | The world after the apply of the `turned-stairs` plan, at tick 1728100, of chunk `[0, 0]` alone: the plan's three `write` cells hold their `to`, but the stair at `[6, 0, 2]` is `straight`, where the plan writes `outer_right`. The stair at `[2, 0, 2]` and the stone below y 0 are as in the snapshot the plan was made from |
 | `fd3b` | The world of the `door-and-floor-removed` site after both receipts of `doorway-twice-claimed`, at tick 1728100, of chunk `[0, 0]` alone: air at the floor cell `[3, -1, 1]`, where receipt 1 wrote air, and stone at both door cells `[3, 0, 1]` and `[3, 1, 1]`, where receipt 1 wrote air and receipt 2 also wrote air, so the stone is neither receipt's content, and stone at `[4, 0, 1]` so the door cells stand on the floor beside them. The rest is stone from y -63 to -1 and air above |
 | `85cd` | The world of the `staged-door-and-floor` site after its first stage alone, at tick 1728100, of chunk `[0, 0]` alone: stone from y -63 to -1, so the floor cell `[3, -1, 1]` still holds stone, and air above, so both door cells hold the air the first stage wrote |
@@ -136,7 +137,16 @@ that block (`R-NEAR-17`). Set aside a written cell only when
 the accepted index has a live record of the receipt and one of a later receipt's scoped
 roles (`R-CHECK-90`, `R-CHECK-91`). For a build that would land, check for newly
 floating components using the snapshot and each write's `from` content
-(`R-PLAN-120`, `R-PLAN-121`, `R-CHECK-400`).
+(`R-PLAN-120`, `R-PLAN-121`, `R-CHECK-400`), and leave out those the plan itself
+showed (`R-CHECK-404`).
+
+`R-CHECK-404`. A plan may leave blocks floating, so a newly floating component is judged against
+the plan. When the check finds one, read the snapshot the plan was made from, the manifest's
+`info.snapshot`, and take the cells of the components that float newly when each write cell of the
+whole plan is laid over it. A component the check found is no difference unless it holds a cell
+outside those that is a written cell of the receipt, or that was supported with each write cell of
+the receipt at its `from`. The check reads that snapshot only when it found a component, and one
+that cannot be read leaves the receipt not checked, with the findings of the store.
 
 The [plan directory cases](../plan-directory/README.md) use `cells` elements. Run
 `./gradlew :engine:test --tests '*VerifierTest' --tests '*ModelHashTest' --tests '*DesignsChangedTest'`
@@ -157,6 +167,7 @@ a file the plan leaves unlisted.
 | `differs-floating` | `R-CHECK-400`, `R-CHECK-40` | The snapshot `e81b`: every cell of the floor holds stone, but the layer under it is air. The floor is one component that floats and it did not float before the plan, since its cells were air there, so the build differs by one physical finding |
 | `differs-floating-json` | `R-CHECK-400`, `R-CHECK-401`, `R-CHECK-17`, `R-CHECK-23` | The same check as a JSON event stream: `physical_findings` is 1 and there is no `cells_differing` |
 | `landed-floating-floor` | `R-CHECK-400`, `R-CHECK-14` | The `floating-floor` site and the receipt case `applied-floating-floor`, whose plan sets stone over a floor of dirt that stood over air, with the snapshot `e81b`: each `write` cell holds its `to`, and the stone floor floats as the dirt floor did, since the layer under it is air. The world before holds each `write` cell at its `from`, dirt, so the floor was whole in a component that floated before and no component newly floats: the build landed |
+| `landed-floating-build` | `R-CHECK-400`, `R-CHECK-404`, `R-CHECK-14` | The receipt case `applied` with a plan whose `info.snapshot` names a stored snapshot of the planning world with air at y -1, and the snapshot `e81b` after the apply: the floor floats and was not there before, and the plan laid over the snapshot it was made from floats the same cells, so it is no difference and the build landed. `info` is no part of the plan's identity, so the plan keeps its id |
 | `differs-before-apply` | `R-CHECK-31`, `R-CHECK-32`, `R-CHECK-40` | The snapshot the plan was made from: all 256 cells differ, and the difference is the verdict although that snapshot was read before the apply finished |
 | `differs-one-cell` | `R-CHECK-31`, `R-CHECK-32`, `R-CHECK-39` | Air at `[5, 0, 5]`: that is the one cell of the applied plan that differs |
 | `differs-properties` | `R-CHECK-32`, `R-CHECK-40` | The snapshot `8a19`: every cell holds stone, but not the `properties` the plan writes, so all 256 cells differ |

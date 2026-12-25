@@ -278,8 +278,8 @@ verify an expectation independently.
   Check the `composed_chain` and `composed_unsettled` causes
   (`R-READ-37`, `R-READ-38`) and compose again without a refused element.
 
-Derive `AE4090` findings (`R-PLAN-121`, `R-PLAN-122`) from the written cells and
-the case's snapshot. A case that sets blocks in the air over the
+Derive `AE4090` and `AE4091` findings (`R-PLAN-121`, `R-PLAN-122`, `R-PLAN-124`) from the
+written cells and the case's snapshot. A case that sets blocks in the air over the
 snapshot's air, which `stamped`, `swept`, `read`, `unseen`, `unsettled`, `kit-slopes` and
 `kit-braces` do to show what their forms lower to, has those findings in its `findings.txt` beside
 the findings the case is about, and keeps every cell (`R-PLAN-123`).

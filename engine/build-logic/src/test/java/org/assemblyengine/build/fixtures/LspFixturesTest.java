@@ -521,7 +521,7 @@ class LspFixturesTest {
         JSON.readTree(
             """
             {"findings":[
-              {"cause":"newly_floating","cells":[[2,0,2],[2,1,2],[2,2,2]],"code":"AE4090","column":6,"line":1,"message":"The cells of alpha leave a component of blocks with no support.","name":"alpha","path":"column.ae"}],
+              {"cause":"built_in_air","cells":[[2,0,2],[2,1,2],[2,2,2]],"code":"AE4091","column":6,"line":1,"message":"The cells of alpha leave a component of blocks in the air.","name":"alpha","path":"column.ae"}],
              "lowered":{"_bound":true,
                "alpha":{"lowered":true,"cells":[
                  {"at":[2,0,2],"role":"write","block":"minecraft:dirt"},
