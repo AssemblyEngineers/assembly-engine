@@ -35,6 +35,7 @@ record StaleCase(
     Optional<String> modified,
     Optional<String> spelling,
     Optional<String> dimension,
+    Optional<String> registry,
     List<String> misplaced,
     List<List<String>> owners,
     Map<String, List<String>> stages,
@@ -67,6 +68,7 @@ record StaleCase(
     String modified = null;
     String spelling = null;
     String dimension = null;
+    String registry = null;
 
     for (String line : lines(directory, "site.txt")) {
       String[] words = line.split(" ", -1);
@@ -84,6 +86,7 @@ record StaleCase(
         case "modified" -> modified = words[1];
         case "spelling" -> spelling = words[1];
         case "dimension" -> dimension = words[1];
+        case "registry" -> registry = words[1];
         case "misplaced" -> misplaced.add(words[1]);
         case "owner" -> owners.add(List.of(words[1], words[2]));
         case "stages" -> stages.computeIfAbsent(words[1], _ -> new ArrayList<>()).add(words[2]);
@@ -104,6 +107,7 @@ record StaleCase(
         Optional.ofNullable(modified),
         Optional.ofNullable(spelling),
         Optional.ofNullable(dimension),
+        Optional.ofNullable(registry),
         misplaced,
         owners,
         stages,
@@ -161,6 +165,7 @@ record StaleCase(
     unlisted.forEach(id -> installed.putIfAbsent(id, List.of()));
     install(root, kinds, design, installed, true, locked, solved);
     if (world.isPresent()) replaceStored(root, world.orElseThrow());
+    if (registry.isPresent()) replaceDump(root, ROOT.resolveSibling(registry.orElseThrow()));
 
     // A component that another requires is loaded though the `site` block does not list it.
     for (String id : unlisted) {
@@ -183,6 +188,15 @@ record StaleCase(
     }
     byte[] bytes = world.getBytes(StandardCharsets.UTF_8);
     Files.write(snapshots.resolve(Fingerprint.of(bytes).digits() + ".json"), bytes);
+  }
+
+  /// Puts the case's registry dump in place of the common one, which a run would else select.
+  private static void replaceDump(Path root, Path dump) throws IOException {
+    Path registries = root.resolve(".ae/registry");
+    try (var listed = Files.list(registries)) {
+      for (Path common : listed.toList()) Files.delete(common);
+    }
+    Files.copy(dump, registries.resolve(dump.getFileName()));
   }
 
   /// Puts the site in the state of its solver stores, solvers and interruptions the case gives. An

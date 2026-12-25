@@ -607,11 +607,12 @@ class ServePendingConformanceTest {
 
   /// The options that select the stored snapshot and registry dump of a case's site.
   private static List<String> stored(Path site) throws IOException {
-    try (var listed = Files.list(site.resolve(".ae/snapshots"))) {
-      String file = listed.findFirst().orElseThrow().getFileName().toString();
-      String snapshot = file.substring(0, file.indexOf('.'));
-      return new PendingSolveSite(site, snapshot).stored();
-    }
+    var inputs = StaleRun.inputs(site);
+    return List.of(
+        "--snapshot",
+        inputs.snapshot().orElseThrow().digits(),
+        "--registry",
+        inputs.registry().orElseThrow().digits());
   }
 
   private static JsonNode none() {

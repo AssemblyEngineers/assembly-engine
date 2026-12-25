@@ -1,0 +1,10 @@
+kind bridge
+solved solved
+sets 5 66 5 air
+sets 8 66 5 stone
+kind lamp
+member on ELEMENT required
+read on digest
+solved solved
+sets 5 65 5 air
+sets 8 65 5 lantern hanging=true

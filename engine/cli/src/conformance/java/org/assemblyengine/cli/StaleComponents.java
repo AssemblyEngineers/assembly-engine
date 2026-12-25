@@ -107,7 +107,7 @@ final class StaleComponents {
                   org.assemblyengine.extension.api.Scope.UNSCOPED),
               "deck",
               new org.assemblyengine.extension.api.space.BlockState(
-                  "minecraft:@BLOCK@", java.util.Map.of())))\
+                  "minecraft:@BLOCK@", java.util.Map.of(@PROPERTY@))))\
       """;
 
   private StaleComponents() {}
@@ -455,13 +455,17 @@ final class StaleComponents {
         + "    }\n  }\n";
   }
 
-  /// The forms of the cells that `sets <x> <y> <z> <block>` lines name, as arguments of a list.
+  /// The forms of the cells that `sets <x> <y> <z> <block>` lines name, each with the
+  /// `<property>=<value>` that may follow, as arguments of a list.
   private static String solids(List<String> cells) {
     var solids = new ArrayList<String>();
     for (String line : cells) {
       String[] words = line.split(" ", -1);
       String at = words[1] + ", " + words[2] + ", " + words[3];
-      solids.add(SOLID.replace("@AT@", at).replace("@BLOCK@", words[4]));
+      String property =
+          words.length > 5 ? "\"" + String.join("\", \"", words[5].split("=", -1)) + "\"" : "";
+      solids.add(
+          SOLID.replace("@AT@", at).replace("@BLOCK@", words[4]).replace("@PROPERTY@", property));
     }
     return String.join(", ", solids);
   }

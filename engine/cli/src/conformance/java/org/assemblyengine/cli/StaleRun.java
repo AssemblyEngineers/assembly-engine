@@ -46,8 +46,20 @@ final class StaleRun {
       return new EditorInputs(
           Optional.of(new DigestPrefix(digits)),
           Files.isDirectory(site.resolve(".ae/registry"))
-              ? Optional.of(new DigestPrefix(PendingSolveSite.REGISTRY))
+              ? Optional.of(new DigestPrefix(storedDump(site.resolve(".ae/registry"))))
               : Optional.empty());
+    }
+  }
+
+  /// The digest of the dump the site stores, or of the common one when it stores none.
+  private static String storedDump(Path registries) throws IOException {
+    try (var listed = Files.list(registries)) {
+      return listed
+          .map(path -> path.getFileName().toString())
+          .filter(name -> name.endsWith(".json"))
+          .map(name -> name.substring(0, name.length() - ".json".length()))
+          .findFirst()
+          .orElse(PendingSolveSite.REGISTRY);
     }
   }
 

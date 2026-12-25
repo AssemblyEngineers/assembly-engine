@@ -1,0 +1,4 @@
+solver test.chain lay bridge lamp
+accepted arch
+accepted lamps
+registry plan-directory/lever-on-wall/.ae/registry/0d022cf563a79c18b16efc2c83c9f74f9316f2cde6b172220542a5050c9ccd75.json

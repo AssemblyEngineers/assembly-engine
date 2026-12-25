@@ -521,9 +521,12 @@ class SolveStaleConformanceTest {
   /// file proposed for a different design. The sites that propose them are made under `temporary`.
   static Path prepare(Path temporary, StaleCase c, Path site) throws Exception {
     var pending = new TreeSet<String>();
-    // A finding of the planned world (AE4xxx) says nothing against its element's solved file.
+    // A finding of the planned world (AE4xxx or AE5xxx) says nothing against its element's solved
+    // file.
     for (String line : c.plan()) {
-      if (!line.startsWith("AE4")) pending.add(line.split(" ", -1)[2]);
+      if (!line.startsWith("AE4") && !line.startsWith("AE5")) {
+        pending.add(line.split(" ", -1)[2]);
+      }
     }
     var current = c.accepted().stream().filter(element -> !pending.contains(element)).toList();
     var genuine =
