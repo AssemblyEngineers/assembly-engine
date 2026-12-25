@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -136,7 +135,8 @@ class DesignRecipeCodecTest {
             stored(StoreReader.readSnapshot(name, file)));
 
     assertSame(shared.get(0), shared.get(1));
-    assertNotSame(apart.get(0), apart.get(1));
+    assertSame(shared.get(0), apart.get(0));
+    assertSame(apart.get(0), apart.get(1));
     assertEquals(source, shared.get(0));
   }
 

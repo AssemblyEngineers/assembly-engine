@@ -227,7 +227,7 @@ final class Parser {
     }
 
     try {
-      return new JsonInteger(Long.parseLong(text, start, at, 10));
+      return JsonInteger.of(Long.parseLong(text, start, at, 10));
     } catch (NumberFormatException e) {
       String lexeme = text.substring(start, at);
       throw new Refusal("the integer " + lexeme + " is outside the signed 64-bit range", e);

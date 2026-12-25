@@ -172,7 +172,7 @@ public final class CanonicalStream {
   public JsonValue value() throws NotCanonical {
     return switch (current) {
       case STRING -> new JsonString(string());
-      case INTEGER -> new JsonInteger(number);
+      case INTEGER -> JsonInteger.of(number);
       case TRUE -> JsonBoolean.TRUE;
       case FALSE -> JsonBoolean.FALSE;
       case NULL -> JsonNull.NULL;

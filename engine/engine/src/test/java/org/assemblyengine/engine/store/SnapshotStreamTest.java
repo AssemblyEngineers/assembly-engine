@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -139,7 +138,7 @@ class SnapshotStreamTest {
   }
 
   @Test
-  void decodesTheSameBytesOnceWhileSnapshotsAreShared() {
+  void decodesTheSameBytesOnceForEveryOperation() {
     byte[] file = bytes(VALID);
     String name = StoredKind.SNAPSHOT.fileName(StoreReader.digest(file));
 
@@ -150,8 +149,9 @@ class SnapshotStreamTest {
         List.of(snapshot(StoreReader.readSnapshot(name, file)), tile(name, file));
 
     assertSame(shared.get(0), shared.get(1));
-    assertNotSame(apart.get(0), apart.get(1));
-    assertEquals(apart.get(0), shared.get(0));
+    assertSame(shared.get(0), apart.get(0));
+    assertSame(apart.get(0), apart.get(1));
+    assertEquals(tree(file).orElseThrow(), shared.get(0));
   }
 
   @Test
@@ -169,8 +169,8 @@ class SnapshotStreamTest {
                 snapshot(StoreReader.readSnapshot(secondName, second)),
                 tile(firstName, first)));
 
-    StoredSnapshot firstApart = snapshot(StoreReader.readSnapshot(firstName, first));
-    StoredSnapshot secondApart = snapshot(StoreReader.readSnapshot(secondName, second));
+    StoredSnapshot firstApart = tree(first).orElseThrow();
+    StoredSnapshot secondApart = tree(second).orElseThrow();
     assertEquals(List.of(firstApart, secondApart, secondApart, firstApart), shared);
     assertNotEquals(firstApart, secondApart);
   }

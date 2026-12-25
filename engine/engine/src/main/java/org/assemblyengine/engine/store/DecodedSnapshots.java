@@ -31,10 +31,11 @@ public final class DecodedSnapshots {
     return ScopedValue.where(KEPT, new ConcurrentHashMap<String, StoredSnapshot>()).call(operation);
   }
 
-  /// The snapshot decoded earlier from the bytes with this digest, by the running operation or,
-  /// outside one, by this process.
+  /// The snapshot decoded earlier from the bytes with this digest, by the running operation or by
+  /// this process.
   static Optional<StoredSnapshot> kept(String digest) {
-    if (KEPT.isBound()) return Optional.ofNullable(KEPT.get().get(digest));
+    var held = KEPT.isBound() ? KEPT.get().get(digest) : null;
+    if (held != null) return Optional.of(held);
     var recent = RECENT.get(digest);
     return recent == null ? Optional.empty() : Optional.ofNullable(recent.get());
   }
@@ -42,11 +43,16 @@ public final class DecodedSnapshots {
   /// The snapshot held for the bytes with this digest: the one kept earlier, or else this one,
   /// which is kept for the reads that come later.
   static StoredSnapshot share(String digest, StoredSnapshot decoded) {
-    if (KEPT.isBound()) return KEPT.get().computeIfAbsent(digest, _ -> decoded);
-    var recent = kept(digest);
-    if (recent.isPresent()) return recent.orElseThrow();
-    RECENT.values().removeIf(held -> held.get() == null);
-    RECENT.put(digest, new SoftReference<>(decoded));
-    return decoded;
+    // The process holds one copy for every operation, and an operation keeps the one it used.
+    var held =
+        RECENT
+            .compute(
+                digest,
+                (_, recent) ->
+                    recent != null && recent.get() != null ? recent : new SoftReference<>(decoded))
+            .get();
+    var shared = held == null ? decoded : held;
+    RECENT.values().removeIf(recent -> recent.get() == null);
+    return KEPT.isBound() ? KEPT.get().computeIfAbsent(digest, _ -> shared) : shared;
   }
 }
