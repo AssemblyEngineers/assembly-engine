@@ -26,6 +26,10 @@ import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.ownership.OwnershipHistory;
+import org.assemblyengine.engine.ownership.ReceiptPlan;
+import org.assemblyengine.engine.ownership.RecordedContent;
+import org.assemblyengine.engine.ownership.ScopedClaims;
 import org.assemblyengine.engine.plan.ModelHash;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
@@ -238,7 +242,7 @@ public final class Verifier {
   private Set<Position> claimed(Usable applied, PlanReading.Request request)
       throws EngineIoException {
     // A pending merge or unmerge makes ownership evidence unreliable even for earlier receipts.
-    if (applied.store().stream().anyMatch(DriftJudge::unmerged)
+    if (applied.store().stream().anyMatch(RecordedContent::unmerged)
         || !(IndexReader.whole(site, applied.store())
             instanceof Reading.Accepted<IndexView> accepted)) {
       return Set.of();

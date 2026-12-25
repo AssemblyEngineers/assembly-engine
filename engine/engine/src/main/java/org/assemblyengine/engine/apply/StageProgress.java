@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;

@@ -34,6 +34,9 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexSites;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.ownership.OwnershipHistory;
+import org.assemblyengine.engine.ownership.ReceiptPlan;
+import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
@@ -240,8 +243,8 @@ class DriftHistoryTest {
     var tiles = (Outcome.Done<SnapshotLoad>) new SnapshotStore(site).loadSnapshot(snapshot);
     assertEquals(
         Set.of(changed),
-        new DriftJudge(site)
-            .asLeft(receipts.value(), view, tiles.value().snapshot(), List.of(record)));
+        RecordedContent.asLeft(
+            site, receipts.value(), view, tiles.value().snapshot(), List.of(record)));
   }
 
   @Test

@@ -14,9 +14,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
-import org.assemblyengine.engine.apply.OwnershipHistory.Confirmed;
-import org.assemblyengine.engine.apply.OwnershipHistory.Expected;
-import org.assemblyengine.engine.apply.OwnershipHistory.Written;
+import org.assemblyengine.engine.ownership.OwnershipHistory.Confirmed;
+import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
+import org.assemblyengine.engine.ownership.OwnershipHistory.Written;
+import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.BuiltCases;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -69,7 +70,7 @@ class BuiltDriftConformanceTest {
       }
     }
 
-    DriftJudge.Walk walk =
+    RecordedContent.Walk walk =
         (receipt, cells) -> {
           BuiltCases.Receipt model = modelled.get(receipt.id());
           model.cells().forEach(at -> cells.accept(new Cell(at, AIR, AIR)));
@@ -78,12 +79,12 @@ class BuiltDriftConformanceTest {
           return new ReceiptStore.Walked(OVERWORLD, masks);
         };
     Map<Long, Map<Position, Equality>> adopted =
-        DriftJudge.confirmationMasks(walk, receipts, confirmations, OVERWORLD);
+        RecordedContent.confirmationMasks(walk, receipts, confirmations, OVERWORLD);
 
     int drifted = 0;
     for (var entry : evidence.entrySet()) {
       BuiltCases.Live live = entry.getKey();
-      if (DriftJudge.drifted(entry.getValue(), live.found(), live.at(), adopted)) {
+      if (RecordedContent.drifted(entry.getValue(), live.found(), live.at(), adopted)) {
         drifted++;
       }
     }

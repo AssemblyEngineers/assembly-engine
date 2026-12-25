@@ -17,7 +17,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.engine.apply.DriftJudge;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.Cause;
@@ -42,6 +41,7 @@ import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
+import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
@@ -1254,10 +1254,9 @@ public final class Planner {
                       .collect(Collectors.toCollection(LinkedHashSet::new));
               var held = index.value().heldRecords(names, asked);
               var built =
-                  new DriftJudge(site)
-                      .asLeft(read.value(), index.value(), snapshot, held).stream()
-                          .map(Coordinates::fromSync)
-                          .collect(Collectors.toCollection(LinkedHashSet::new));
+                  RecordedContent.asLeft(site, read.value(), index.value(), snapshot, held).stream()
+                      .map(Coordinates::fromSync)
+                      .collect(Collectors.toCollection(LinkedHashSet::new));
               yield new Outcome.Done<>(
                   new Cells(new Releases(List.copyOf(releases), through), claimed, built));
             }

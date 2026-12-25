@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.apply;
+package org.assemblyengine.engine.ownership;
 
 import java.nio.file.Path;
 import java.util.Collections;
@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
 /// Traces an ownership record through releases that advanced its receipt without replacing its
 /// share. Each step must match the applied stage's co-ownership change to the immediately preceding
 /// record of the same cell and role.
-final class OwnershipHistory {
+public final class OwnershipHistory {
   private final Path site;
   private final ReceiptStore store;
   private final IndexView index;
@@ -48,7 +48,7 @@ final class OwnershipHistory {
   private final Map<Long, Outcome<AppliedPlan>> plans = new LinkedHashMap<>();
 
   /// Uses one checked view and receipt store for a batch of records in the same dimension.
-  OwnershipHistory(
+  public OwnershipHistory(
       Path site,
       ReceiptStore store,
       IndexView index,
@@ -65,7 +65,7 @@ final class OwnershipHistory {
   sealed interface MergeEvidence permits Expected, Carried {}
 
   /// The content established for a share at its write or adoption.
-  sealed interface Expected extends MergeEvidence permits Written, Confirmed {
+  public sealed interface Expected extends MergeEvidence permits Written, Confirmed {
     /// The receipt that established the content. It may precede the live record's since.
     StoredReceipt source();
 
@@ -74,16 +74,18 @@ final class OwnershipHistory {
   }
 
   /// A write and its equality come from the same fingerprinted request.
-  record Written(StoredReceipt source, Content content, Equality equality) implements Expected {}
+  public record Written(StoredReceipt source, Content content, Equality equality)
+      implements Expected {}
 
   /// Adoption establishes content without writing it. The mask lookup stops at this receipt.
-  record Confirmed(StoredReceipt source, Content content) implements Expected {}
+  public record Confirmed(StoredReceipt source, Content content) implements Expected {}
 
   /// A release carried forward its predecessor's share without replacing its content.
   private record Carried(IndexRecord prior) implements MergeEvidence {}
 
   /// Keep the live receipts' refusal order even when their evidence comes from earlier receipts.
-  Outcome<Map<IndexRecord, Expected>> expected(List<IndexRecord> covered) throws EngineIoException {
+  public Outcome<Map<IndexRecord, Expected>> expected(List<IndexRecord> covered)
+      throws EngineIoException {
     covered.forEach(record -> traceCandidates(record, 0));
     var expected = new LinkedHashMap<IndexRecord, Expected>();
     for (IndexRecord record :
@@ -100,7 +102,8 @@ final class OwnershipHistory {
 
   /// The content established for each record whose receipts and plan account for it. A record they
   /// refuse has no entry, so one that cannot be judged does not stop the others.
-  Map<IndexRecord, Expected> established(List<IndexRecord> covered) throws EngineIoException {
+  public Map<IndexRecord, Expected> established(List<IndexRecord> covered)
+      throws EngineIoException {
     covered.forEach(record -> traceCandidates(record, 0));
     var established = new LinkedHashMap<IndexRecord, Expected>();
     for (IndexRecord record : covered) {
@@ -113,7 +116,8 @@ final class OwnershipHistory {
 
   /// Finds cells whose live shares still belong to the build being checked. A direct record needs
   /// no history. Refused evidence leaves a candidate available for ordinary comparison.
-  Set<Position> retainedFrom(List<IndexRecord> covered, long receipt) throws EngineIoException {
+  public Set<Position> retainedFrom(List<IndexRecord> covered, long receipt)
+      throws EngineIoException {
     List<IndexRecord> candidates =
         covered.stream()
             .filter(record -> traceCandidates(record, receipt).since() == receipt)
@@ -369,7 +373,7 @@ final class OwnershipHistory {
   }
 
   /// The index reader checked that every ownership span names a stored apply receipt.
-  static StoredReceipt receipt(Map<Long, StoredReceipt> byNumber, long number) {
+  public static StoredReceipt receipt(Map<Long, StoredReceipt> byNumber, long number) {
     StoredReceipt receipt = byNumber.get(number);
     if (receipt == null) {
       throw new EngineFault(

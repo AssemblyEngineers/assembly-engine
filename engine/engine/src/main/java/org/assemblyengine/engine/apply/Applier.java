@@ -31,6 +31,7 @@ import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.ProtectionsFile;
 import org.assemblyengine.engine.plan.RollbackOrder;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
