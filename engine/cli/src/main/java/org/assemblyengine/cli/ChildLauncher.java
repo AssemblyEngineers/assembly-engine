@@ -1,13 +1,11 @@
 package org.assemblyengine.cli;
 
 import java.io.IOException;
-import java.io.PrintStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.serve.Launcher;
@@ -26,35 +24,16 @@ final class ChildLauncher implements Launcher {
 
   @Override
   public Process start(Role role) throws IOException {
-    return builder(role).redirectError(Redirect.INHERIT).start();
-  }
-
-  /// Starts a child for a session that shares this process with others, so the child takes the
-  /// session's environment and its standard error goes to the session's.
-  Process start(Role role, Map<String, String> environment, PrintStream error) throws IOException {
-    var builder = builder(role);
-    builder.environment().clear();
-    builder.environment().putAll(environment);
-    var process = builder.start();
-    Thread.ofVirtual()
-        .start(() -> {
-          try (var from = process.getErrorStream()) {
-            from.transferTo(error);
-          } catch (IOException ended) {
-            // The child or the session has ended, and nobody reads the rest.
-          }
-        });
-    return process;
-  }
-
-  private ProcessBuilder builder(Role role) {
     var command = new ArrayList<>(java(role));
     command.add(role.name().toLowerCase(Locale.ROOT));
     if (role == Role.COMPILE) {
       startup.snapshot().ifPresent(selector -> option(command, "--snapshot", selector));
       startup.registry().ifPresent(selector -> option(command, "--registry", selector));
     }
-    return new ProcessBuilder(command).directory(site.toFile());
+    return new ProcessBuilder(command)
+        .directory(site.toFile())
+        .redirectError(Redirect.INHERIT)
+        .start();
   }
 
   /// Starts the worker that runs one standalone solve from a captured checkpoint.

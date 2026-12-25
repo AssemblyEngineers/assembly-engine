@@ -40,7 +40,10 @@ final class HostedChild extends Process {
 
   private HostedChild(String name, PrintStream error, PrintStream prints, Body body) {
     main =
-        Thread.ofPlatform().daemon().name("ae-host-" + name).unstarted(() -> run(body, error, prints));
+        Thread.ofPlatform()
+            .daemon()
+            .name("ae-host-" + name)
+            .unstarted(() -> run(body, error, prints));
     main.start();
   }
 
