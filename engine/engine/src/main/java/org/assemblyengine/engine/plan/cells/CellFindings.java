@@ -50,7 +50,7 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 
 /// Finds what is wrong with the cells the elements are planned to write, once every element is
 /// planned. Every finding here leaves its element's cells in the plan, and every finding blocks the
-/// plan.
+/// plan unless its code is a warning or a downgrade block makes it one.
 ///
 /// An element with a write cell that holds the support of a block the plan does not write gets a
 /// finding of `AE5004`: the game would pop that block, and no cell of the plan or its receipt would
@@ -58,10 +58,11 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 /// that the game can change as the plan writes cells near the unset cells the rule reads, gets a
 /// finding of `AE5270`. An element that owns the lowest cell of a component of blocks that floats
 /// once the plan is written and did not float whole before it, or is blamed for a component it cut
-/// loose, gets a finding of `AE4090`. An element a falling block with nothing under it is
-/// attributed to gets `AE4160`, and one a leaf too far from a log is attributed to gets `AE4161`,
-/// by the roles the block pack families give. The conditions and the rules the components declared
-/// give findings of `AE4170`, `AE4171` and `AE4360`.
+/// loose, gets a finding of `AE4090` when the component holds a block that was held up before and
+/// is not the design's, and the warning `AE4091` otherwise. An element a falling block with nothing
+/// under it is attributed to gets `AE4160`, and one a leaf too far from a log is attributed to gets
+/// `AE4161`, by the roles the block pack families give. The conditions and the rules the components
+/// declared give findings of `AE4170`, `AE4171` and `AE4360`.
 ///
 /// The world each rule reads is the one the plan writes: the stored snapshot with every write cell
 /// laid over it.
@@ -215,44 +216,113 @@ final class CellFindings {
     return written;
   }
 
-  /// The findings of the physical rules. A finding of `AE4090` for each component of blocks that
-  /// floats once the plan is written and did not float, whole, in the snapshot, placed at the
-  /// element the component is attributed to. A finding of `AE4160` for each element an unsupported
-  /// falling cell is attributed to, and one of `AE4161` for each element a decaying leaf is
-  /// attributed to. The write cells are those of every element planned.
+  /// What the write cells change, and whose they are.
+  ///
+  /// @param after the content the plan writes, by cell
+  /// @param owners the element that owns each cell the plan writes or confirms that has an owner
+  /// @param setters the element that sets each cell the plan writes, whether or not it has an owner
+  private record Change(
+      SortedMap<Position, Content> after,
+      SortedMap<Position, String> owners,
+      SortedMap<Position, String> setters) {
+    /// The changes of the round's writes and confirmations.
+    static Change of(Round round) {
+      var after = new TreeMap<Position, Content>(BOTTOM_UP);
+      var owners = new TreeMap<Position, String>(BOTTOM_UP);
+      var setters = new TreeMap<Position, String>(BOTTOM_UP);
+      for (int i = 0; i < round.cells().size(); i++) {
+        WriteCell cell = round.cells().get(i);
+        after.put(cell.at(), cell.to());
+        setters.put(cell.at(), round.writers().get(i).name());
+        cell.owner().ifPresent(owner -> owners.put(cell.at(), owner.element()));
+      }
+
+      // An element that adopts a cell owns it, though the plan does not write it.
+      for (ConfirmCell cell : round.confirms()) {
+        owners.put(cell.at(), cell.owner().element());
+      }
+
+      return new Change(after, owners, setters);
+    }
+  }
+
+  /// A component of blocks that floats once the plan is written and did not float whole before it.
+  ///
+  /// @param element the element its finding is placed at
+  /// @param cells the component's cells
+  /// @param others the cells of it that the plan neither writes for an element nor confirms and
+  ///   that were held up before the plan: somebody else's, unless the ownership index says the
+  ///   design's
+  record Afloat(String element, NavigableSet<Position> cells, NavigableSet<Position> others) {}
+
+  /// The components the plan leaves newly floating. The write cells are those of every element
+  /// planned.
+  List<Afloat> afloat(Round round) {
+    if (round.cells().isEmpty()) {
+      return List.of();
+    }
+
+    Change change = Change.of(round);
+    Set<Position> written = change.after().keySet();
+    FloatingComponents.World world = FloatingComponents.overlay(view, change.after());
+    List<NavigableSet<Position>> components =
+        FloatingComponents.newlyFloating(view::read, world, view.floorY(), written);
+
+    var unowned = new TreeSet<Position>(BOTTOM_UP);
+    components.forEach(unowned::addAll);
+    unowned.removeAll(change.owners().keySet());
+    NavigableSet<Position> heldUp =
+        FloatingComponents.heldUp(view::read, view.floorY(), written, unowned);
+
+    var found = new ArrayList<Afloat>();
+    for (NavigableSet<Position> component : components) {
+      String name =
+          WorldFaults.engine(
+              () -> FloatingComponents.attributedTo(component, change.owners(), change.setters()));
+      var others = new TreeSet<Position>(BOTTOM_UP);
+      component.stream().filter(heldUp::contains).forEach(others::add);
+      found.add(new Afloat(name, component, others));
+    }
+
+    return found;
+  }
+
+  /// A finding for each floating component: `AE4090` when it holds a block that was held up and is
+  /// not the design's, and `AE4091` when it holds none.
+  ///
+  /// @param components the components the plan leaves newly floating
+  /// @param built the cells the ownership index says are the design's and the plan does not write
+  /// @param places the place of each element, by name
+  static List<Finding> floating(
+      List<Afloat> components, Set<Position> built, Map<String, Place.Position> places) {
+    var findings = new ArrayList<Finding>();
+    for (Afloat component : components) {
+      boolean own = built.containsAll(component.others());
+      findings.add(
+          physical(
+              own ? Code.PHYSICAL_FLOATING_BUILD : Code.PHYSICAL_COMPONENT,
+              own ? Cause.BUILT_IN_AIR : Cause.NEWLY_FLOATING,
+              places,
+              component.element(),
+              cellsOf(component.cells())));
+    }
+
+    return findings;
+  }
+
+  /// The findings of the physical rules that judge single blocks. A finding of `AE4160` for each
+  /// element an unsupported falling cell is attributed to, and one of `AE4161` for each element a
+  /// decaying leaf is attributed to. The write cells are those of every element planned.
   List<Finding> physical(Round round, Map<String, Place.Position> places) {
     if (round.cells().isEmpty()) {
       return List.of();
     }
 
-    var after = new TreeMap<Position, Content>(BOTTOM_UP);
-    var owners = new TreeMap<Position, String>(BOTTOM_UP);
-    var setters = new TreeMap<Position, String>(BOTTOM_UP);
-    for (int i = 0; i < round.cells().size(); i++) {
-      WriteCell cell = round.cells().get(i);
-      after.put(cell.at(), cell.to());
-      setters.put(cell.at(), round.writers().get(i).name());
-      cell.owner().ifPresent(owner -> owners.put(cell.at(), owner.element()));
-    }
-
-    // An element that adopts a cell owns it, though the plan does not write it.
-    for (ConfirmCell cell : round.confirms()) {
-      owners.put(cell.at(), cell.owner().element());
-    }
-
+    Change change = Change.of(round);
     var findings = new ArrayList<Finding>();
-    FloatingComponents.World world = FloatingComponents.overlay(view, after);
+    FloatingComponents.World world = FloatingComponents.overlay(view, change.after());
 
-    for (NavigableSet<Position> component :
-        FloatingComponents.newlyFloating(view::read, world, view.floorY(), after.keySet())) {
-      String name =
-          WorldFaults.engine(() -> FloatingComponents.attributedTo(component, owners, setters));
-      findings.add(
-          physical(
-              Code.PHYSICAL_COMPONENT, Cause.NEWLY_FLOATING, places, name, cellsOf(component)));
-    }
-
-    var evaluation = new PhysicsRules.Evaluation(physics, owners, setters);
+    var evaluation = new PhysicsRules.Evaluation(physics, change.owners(), change.setters());
     WorldFaults.engine(() -> PhysicsRules.falling(world, registry, evaluation))
         .forEach((name, at) ->
             findings.add(

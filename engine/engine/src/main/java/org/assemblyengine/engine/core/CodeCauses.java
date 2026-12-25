@@ -220,6 +220,7 @@ final class CodeCauses {
   /// Physical and extension rules judge the planned change.
   private static void physicalRules(Map<Code, List<Cause>> definitions) {
     define(definitions, Code.PHYSICAL_COMPONENT, Cause.NEWLY_FLOATING);
+    define(definitions, Code.PHYSICAL_FLOATING_BUILD, Cause.BUILT_IN_AIR);
     define(definitions, Code.PHYSICAL_FALLING, Cause.FALLING);
     define(definitions, Code.PHYSICAL_LEAF, Cause.DECAYING);
     define(definitions, Code.ORIGINAL_GRAVITY_ORDER, Cause.FALLING_REMAINS, Cause.ORDER_CYCLE);

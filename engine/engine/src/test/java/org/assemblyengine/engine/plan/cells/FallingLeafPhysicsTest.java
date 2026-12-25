@@ -425,14 +425,27 @@ class FallingLeafPhysicsTest {
   @Test
   void aBlockWithNoPhysicsNeitherFallsNorDecays() {
     // Sand in the air and a leaf with no log, of blocks with no family: the rules find no role.
-    // Both float in the chunk of air, which only `AE4090` finds.
+    // Both float in the chunk of air, which only the floating rule finds.
     var cover = element("cover", "minecraft:sand", new Position(2, 2, 2), new Position(2, 2, 2));
     var canopy =
         element("canopy", "minecraft:oak_leaves", new Position(8, 2, 2), new Position(8, 2, 2));
 
     assertEquals(
-        List.of("AE4090 newly_floating canopy", "AE4090 newly_floating cover"),
+        List.of("AE4091 built_in_air canopy", "AE4091 built_in_air cover"),
         described(
             plan(PlanData.site(cover, canopy), AIR_ONLY, withPhysics(), Map.of(), List.of())));
+  }
+
+  @Test
+  void sandBuiltInTheAirStillFallsThoughTheFloatingItMakesOnlyWarns() {
+    var cover = element("cover", "minecraft:sand", new Position(2, 2, 2), new Position(2, 2, 2));
+
+    CellPlanner.Planned planned =
+        plan(PlanData.site(cover), AIR_ONLY, withPhysics(), physicsFamilies(), List.of());
+
+    assertEquals(List.of("AE4091 built_in_air cover", "AE4160 falling cover"), described(planned));
+    assertEquals(
+        List.of(true, false),
+        planned.findings().stream().map(finding -> finding.code().warning()).toList());
   }
 }

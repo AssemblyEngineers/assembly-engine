@@ -244,14 +244,14 @@ final class CellPlannerFixtures {
         .toList();
   }
 
-  // The cells of a plan that has no finding but the physical rule's. The tests that use this set
-  // blocks in a chunk of air to pin their cells, and a block set in the air floats, so the rule
-  // raises its finding for them; `FloatingComponentsTest` pins that behavior.
+  // The cells of a plan that has no finding but the floating rule's warning. The tests that use
+  // this set blocks in a chunk of air to pin their cells, and a block set in the air floats, so the
+  // rule warns of them; `FloatingComponentsTest` pins that behavior.
   static List<WriteCell> cells(CellPlanner.Planned planned) {
     assertEquals(
         List.of(),
         planned.findings().stream()
-            .filter(finding -> finding.code() != Code.PHYSICAL_COMPONENT)
+            .filter(finding -> finding.code() != Code.PHYSICAL_FLOATING_BUILD)
             .toList());
 
     return planned.cells();

@@ -32,7 +32,7 @@ class PhysicalComponentTest {
     CellPlanner.Planned planned = plan(AIR_ONLY, ledge);
 
     // One finding for the one component, at the element's place.
-    assertEquals(List.of("AE4090 newly_floating ledge"), described(planned));
+    assertEquals(List.of("AE4091 built_in_air ledge"), described(planned));
     assertEquals(ledge.place(), planned.findings().getFirst().place());
     assertEquals(2, planned.cells().size());
   }
@@ -119,10 +119,7 @@ class PhysicalComponentTest {
 
     // Ordered by place, which sorts the files by name.
     assertEquals(
-        List.of(
-            "AE4090 newly_floating high",
-            "AE4090 newly_floating low",
-            "AE4090 newly_floating twin"),
+        List.of("AE4091 built_in_air high", "AE4091 built_in_air low", "AE4091 built_in_air twin"),
         described(plan(AIR_ONLY, high, low, twin)));
   }
 

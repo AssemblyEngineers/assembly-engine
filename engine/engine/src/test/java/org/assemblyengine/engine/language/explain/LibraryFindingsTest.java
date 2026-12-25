@@ -65,6 +65,7 @@ class LibraryFindingsTest {
           Code.SOLVED_DATA,
           Code.SETTING,
           Code.PHYSICAL_COMPONENT,
+          Code.PHYSICAL_FLOATING_BUILD,
           Code.PHYSICAL_FALLING,
           Code.PHYSICAL_LEAF,
           Code.ORIGINAL_GRAVITY_ORDER,
@@ -429,6 +430,7 @@ class LibraryFindingsTest {
         steps,
         "Add elements of your own that support what is unsupported, or join it to ground.",
         "AE4090 newly_floating");
+    add(steps, "Nothing needs fixing when the element is meant to float.", "AE4091 built_in_air");
     add(
         steps,
         "Add an element of your own that sets a block that does not fall under the falling block.",

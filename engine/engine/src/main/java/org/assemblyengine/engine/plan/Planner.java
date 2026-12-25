@@ -1026,7 +1026,7 @@ public final class Planner {
         CellPlanner.place(
             new CellPlanner.SiteInput(compiled, lowered), world, families, declared.conditions());
 
-    return switch (owned(compiled, first.preliminary())) {
+    return switch (owned(compiled, first)) {
       case Outcome.Refused<Cells> refused ->
           new Placement(
               refused.refusedAs(),
@@ -1036,7 +1036,10 @@ public final class Planner {
       case Outcome.Done<Cells> done -> {
         Cells ownership = done.value();
         CellPlanner.Designed finalPass =
-            first.withClaims(ownership.claimed()).evaluate(declared.rules(), declared.reports());
+            first
+                .withClaims(ownership.claimed())
+                .withBuilt(ownership.built())
+                .evaluate(declared.rules(), declared.reports());
 
         Outcome<Placed> ordered = ordered(stored, families, finalPass, ownership, ruleMargin);
         yield new Placement(
@@ -1174,20 +1177,26 @@ public final class Planner {
     return new Outcome.Done<>(CompiledPlan.of(source, planning, engineBuild));
   }
 
-  /// The releases and scoped claims held by the ownership index.
-  private record Cells(Releases releases, Set<Position> claimed) {
+  /// The releases and scoped claims held by the ownership index, and the cells it says are the
+  /// design's among those the floating rule asks about.
+  private record Cells(Releases releases, Set<Position> claimed, Set<Position> built) {
     private Cells {
       claimed = Collections.unmodifiableSet(new LinkedHashSet<>(claimed));
+      built = Collections.unmodifiableSet(new LinkedHashSet<>(built));
     }
   }
 
-  /// Reads the planned chunks and the dimension-wide records needed to find absent elements' live
-  /// ownership, and finds the releases and scoped claims that a second claim would meet. Dimensions
-  /// that cannot be index directories leave their chunks unread. Takes no lock.
-  private Outcome<Cells> owned(Site compiled, CellPlanner.Planned planned)
+  /// Reads the planned chunks, those of the floating cells whose owner the plan does not name, and
+  /// the dimension-wide records needed to find absent elements' live ownership. Finds the releases,
+  /// the scoped claims that a second claim would meet, and which of those floating cells an element
+  /// of the site holds. Dimensions that cannot be index directories leave their chunks unread.
+  /// Takes no lock.
+  private Outcome<Cells> owned(Site compiled, CellPlanner.Placement placement)
       throws EngineIoException {
+    CellPlanner.Planned planned = placement.preliminary();
+    Set<Position> floating = placement.floatingUnplanned();
     var chunks = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
-    var cells = new LinkedHashSet<Position>();
+    var cells = new LinkedHashSet<Position>(floating);
     planned.cells().forEach(cell -> cells.add(cell.at()));
     planned.confirms().forEach(cell -> cells.add(cell.at()));
 
@@ -1237,10 +1246,25 @@ public final class Planner {
                       .map(receipt -> Long.parseLong(receipt.substring("r-".length())))
                       .orElse(0L);
               yield new Outcome.Done<>(
-                  new Cells(new Releases(List.copyOf(releases), through), claimed));
+                  new Cells(
+                      new Releases(List.copyOf(releases), through),
+                      claimed,
+                      built(index.value(), names, floating)));
             }
           };
     };
+  }
+
+  /// The cells, of those given, with live ownership or co-ownership by one of the site's names.
+  private static Set<Position> built(IndexView index, Set<String> names, Set<Position> cells) {
+    var asked =
+        cells.stream()
+            .map(Coordinates::toSync)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+
+    return index.heldCells(names, asked).stream()
+        .map(Coordinates::fromSync)
+        .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
   /// The absent names with live ownership or co-ownership in the captured dimension-wide read.

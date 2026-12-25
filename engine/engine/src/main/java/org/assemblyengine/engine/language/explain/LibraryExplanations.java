@@ -127,6 +127,9 @@ final class LibraryExplanations {
               Code.PHYSICAL_COMPONENT,
               "Add elements of your own that support what is unsupported, or join it to ground."),
           new Remedy(
+              Code.PHYSICAL_FLOATING_BUILD,
+              "Nothing needs fixing when the element is meant to float."),
+          new Remedy(
               Code.PHYSICAL_FALLING,
               "Add an element of your own that sets a block that does not fall under the falling"
                   + " block."),

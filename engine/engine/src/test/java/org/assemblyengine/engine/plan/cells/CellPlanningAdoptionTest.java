@@ -418,7 +418,7 @@ class CellPlanningAdoptionTest {
     assertEquals(
         List.of(
             "AE5001 unknown_content beyond",
-            "AE4090 newly_floating fine",
+            "AE4091 built_in_air fine",
             "AE5001 unknown_content unsafe"),
         described(plan(snapshot, beyond, unsafe, fine)));
   }

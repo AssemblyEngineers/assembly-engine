@@ -585,8 +585,7 @@ class LibraryFindingsCompileTest {
 
     var expected = nothingForTheSite("AE5470 not_raised");
     expected.put(
-        "AE4090 newly_floating",
-        Set.of("Add elements of your own that support what is unsupported, or join it to ground."));
+        "AE4091 built_in_air", Set.of("Nothing needs fixing when the element is meant to float."));
     expected.put(
         "AE5001 unlisted_block",
         Set.of(

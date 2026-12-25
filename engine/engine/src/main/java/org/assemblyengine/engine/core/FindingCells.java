@@ -19,6 +19,7 @@ public record FindingCells(List<Cell> listed, long omitted) implements Comparabl
   private static final Set<Code> HAVE_CELLS =
       Set.of(
           Code.PHYSICAL_COMPONENT,
+          Code.PHYSICAL_FLOATING_BUILD,
           Code.PLAN_SUPPORT,
           Code.PHYSICAL_FALLING,
           Code.PHYSICAL_LEAF,

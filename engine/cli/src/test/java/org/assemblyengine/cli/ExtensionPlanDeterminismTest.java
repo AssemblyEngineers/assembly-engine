@@ -41,12 +41,12 @@ class ExtensionPlanDeterminismTest {
       List.of("decks.ae", "ends.ae", "pool.ae", "settings.ae", "site.ae");
 
   // The findings of the plan, in order. The markers that the crossing sets at the top of its higher
-  // arm stand at y 7 over nothing, which is both a component with no support and a falling block,
+  // arm stand at y 7 over nothing, which is both a component built in the air and a falling block,
   // with their cells. Then the finding the positioned rule gives the steep deck, with its cells,
   // the refusal of the element that reads a list its block left out, and the finding of the sand
   // over the water, with its cell.
   private static final List<String> CODES =
-      List.of("AE4090", "AE4160", "AE4360", "AE3003", "AE4160");
+      List.of("AE4091", "AE4160", "AE4360", "AE3003", "AE4160");
   private static final String MARKER_CELLS = "\"cells\":[[6,7,4],[6,7,5]]";
   private static final String STEEP_CELLS = "\"cells\":[[3,3,7],[8,3,9]]";
   private static final String FALLING_CELLS = "\"cells\":[[13,1,13]]";

@@ -75,6 +75,75 @@ class SolveAdmissionConformanceTest {
         Map.of());
   }
 
+  /// A component that the design builds in the air refuses no solve. One cut from under a block
+  /// that is not the design's does, until a downgrade block says the block is meant to float.
+  @Test
+  void aFloatingBuildStartsASolveAndACutBlockRefusesItUntilDowngraded() throws Exception {
+    String built =
+        "cells float { box = { min = [1, 5, 1] max = [2, 5, 2] } block = \"minecraft:stone\" }\n";
+    String cut =
+        "cells cut { box = { min = [5, 1, 5] max = [5, 1, 5] } block = \"minecraft:air\" }\n";
+    String downgraded =
+        cut + "downgrade cut { code = \"AE4090\" reason = \"The block is meant to hang.\" }\n";
+
+    Solved floating = solveBeside("floating", built);
+    assertEquals(ExitCode.FINISHED, floating.exit(), floating.output());
+    assertEquals(1, floating.starts());
+
+    Solved refused = solveBeside("cut", cut);
+    assertEquals(ExitCode.REFUSED, refused.exit(), refused.output());
+    assertEquals(0, refused.starts());
+    assertTrue(refused.output().contains("\"code\":\"AE4090\""), refused.output());
+
+    Solved allowed = solveBeside("downgraded", downgraded);
+    assertEquals(ExitCode.FINISHED, allowed.exit(), allowed.output());
+    assertEquals(1, allowed.starts());
+  }
+
+  /// How a solve ended: its exit, the workers it started and the events it printed.
+  private record Solved(ExitCode exit, int starts, String output) {}
+
+  /// Solves a current element of a site that also holds the design, over a world with two dirt
+  /// blocks stacked on the sand of its lowest layer.
+  private Solved solveBeside(String name, String design) throws Exception {
+    Path site = Files.createDirectory(temp.resolve(name));
+    install(site, "road:fresh:-");
+    Files.writeString(site.resolve("air.ae"), design);
+    // Sand fills the lowest layer of chunk [0, 0]; dirt stands on it at [5, 1, 5] and [5, 2, 5].
+    String world =
+        "{\"box\":{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0},\"chunks\":[{\"chunk\":[0,0],"
+            + "\"palette\":[{\"block\":\"minecraft:sand\",\"properties\":{}},"
+            + "{\"block\":\"minecraft:air\",\"properties\":{}},"
+            + "{\"block\":\"minecraft:dirt\",\"properties\":{}}],"
+            + "\"runs\":[0,256,1,85,2,1,1,255,2,1,1,3498],\"status\":\"ok\"}],"
+            + "\"dimension\":\"minecraft:overworld\",\"height\":16,\"min_y\":0,\"tick\":1200}";
+    String digest = Fingerprint.of(world.getBytes(StandardCharsets.UTF_8)).digits();
+    Files.writeString(site.resolve(".ae/snapshots/" + digest + ".json"), world);
+
+    var started = new AtomicInteger();
+    var command =
+        new SolveCommand((root, selected) -> {
+          started.incrementAndGet();
+          return new ChildLauncher(root, selected).startStandalone();
+        });
+    command.element = "road";
+    command.component = COMPONENT;
+    command.solver = "route";
+    command.snapshot = new DigestPrefix(digest);
+    command.registry = new DigestPrefix(REGISTRY);
+
+    var out = new ByteArrayOutputStream();
+    var events =
+        new EventSink(
+            Rendering.JSON,
+            InputStream.nullInputStream(),
+            new PrintStream(out),
+            new PrintStream(new ByteArrayOutputStream()));
+    ExitCode result = command.run(site, events);
+
+    return new Solved(result, started.get(), out.toString(StandardCharsets.UTF_8));
+  }
+
   /// Captures the original findings, then checks admission, worker start and output.
   private void check(String[] row, Map<String, String[]> refusals) throws Exception {
     Path site = Files.createDirectory(temp.resolve(row[0]));

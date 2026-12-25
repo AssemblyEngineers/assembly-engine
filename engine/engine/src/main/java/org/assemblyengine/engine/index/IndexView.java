@@ -133,6 +133,22 @@ public record IndexView(
     return Collections.unmodifiableSet(ids);
   }
 
+  /// The cells, of those given, with a live record in the chunk files read that one of the elements
+  /// holds, as its `element` or as a co-owner.
+  public Set<Position> heldCells(Collection<String> names, Set<Position> cells) {
+    Set<Integer> ids = elementIds(names);
+    var held = new LinkedHashSet<Position>();
+    for (List<IndexRecord> records : chunks.values()) {
+      for (IndexRecord record : records) {
+        if (record.isLive() && record.heldBy(ids) && cells.contains(record.position())) {
+          held.add(record.position());
+        }
+      }
+    }
+
+    return Collections.unmodifiableSet(held);
+  }
+
   /// The chunks of the files read that hold a live record held by one of the released elements, as
   /// its `element` or as a co-owner: the chunks the receipt keeps as `release_chunks`, in ascending
   /// order of `cx` and then `cz`.
