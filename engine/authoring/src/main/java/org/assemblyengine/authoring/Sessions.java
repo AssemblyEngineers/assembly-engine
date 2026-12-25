@@ -47,7 +47,14 @@ public final class Sessions {
     record Refused() implements Answer {}
 
     /// An input callback refused without ending the session.
-    record InputRefused() implements Answer {}
+    ///
+    /// @param text the reason the part gave, if it gave one
+    record InputRefused(Optional<String> text) implements Answer {
+      /// Checks the text.
+      public InputRefused {
+        Objects.requireNonNull(text, "a refusal's text is optional, not null");
+      }
+    }
 
     /// The session is open and in this state.
     ///
@@ -139,10 +146,17 @@ public final class Sessions {
     return stated(session -> session.remove(handle, index));
   }
 
-  /// Supplies an immutable ordered selection to the open session.
+  /// Supplies an immutable ordered selection to the open session by name, for a selection with an
+  /// element that cannot be handed over.
   public Answer pick(Name pick, List<Name> elements) {
     List<Name> selection = List.copyOf(elements);
     return input(session -> session.pick(pick, selection));
+  }
+
+  /// Supplies an immutable ordered selection to the open session with its elements.
+  public Answer pickElements(Name pick, List<Element> elements) {
+    List<Element> selection = List.copyOf(elements);
+    return input(session -> session.pickElements(pick, selection));
   }
 
   /// Supplies reduced exact endpoints to the open session.
@@ -159,9 +173,9 @@ public final class Sessions {
   private Answer input(Change change) {
     Open current = open;
     Answer answer = stated(change);
-    if (answer instanceof Answer.Threw(ToolInputRefused _)) {
+    if (answer instanceof Answer.Threw(ToolInputRefused refusal)) {
       open = current;
-      return new Answer.InputRefused();
+      return new Answer.InputRefused(refusal.text());
     }
     return answer;
   }

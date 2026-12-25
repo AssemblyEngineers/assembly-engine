@@ -71,7 +71,11 @@ final class GestureHandles {
 
     var trace =
         new HandleTrace(
-            site, shape.source(), kind, session, new ToolInputs(declaration, List.of()));
+            site,
+            shape.source(),
+            kind,
+            session,
+            new ToolInputs(declaration, List.of(), _ -> Optional.empty()));
     ObjectNode result = JSON.createObjectNode();
     var events = result.putArray("events");
     events.add(state(assertInstanceOf(Sessions.Answer.Stated.class, opened).state()));

@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.assemblyengine.authoring.api.BoxGesture;
 import org.assemblyengine.authoring.api.BoxInput;
 import org.assemblyengine.authoring.api.Pick;
@@ -23,6 +24,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.NumericValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 
@@ -32,14 +34,17 @@ final class ToolInputs {
   private final Map<String, EditorResult.Element> captured = new LinkedHashMap<>();
   private final Map<String, List<Name>> selections = new LinkedHashMap<>();
   private final Map<String, Interval> intervals = new LinkedHashMap<>();
+  private final Function<EditorResult.Element, Optional<Element>> reader;
 
   /// The accepted exact endpoints retain their language spellings for the response.
   record Interval(NumericValue from, NumericValue to) {}
 
   /// Validation either admits one immutable callback input or supplies an ordinary refusal.
   sealed interface Checked {
-    /// An ordered selection ready for its callback.
-    record Selection(String name, List<Name> elements) implements Checked {}
+    /// An ordered selection ready for its callback, with its elements when the captured site can
+    /// give every one of them.
+    record Selection(String name, List<Name> names, Optional<List<Element>> elements)
+        implements Checked {}
 
     /// An exact interval ready for its callback.
     record Range(String name, Interval value) implements Checked {}
@@ -51,8 +56,14 @@ final class ToolInputs {
     record Refused(String message, Map<String, JsonValue> data) implements Checked {}
   }
 
-  ToolInputs(ToolDeclaration declaration, List<EditorResult.Element> elements) {
+  /// The inputs of a session over the captured elements. `reader` gives an element of the captured
+  /// site as an authoring part reads it, or nothing when the site does not hold what one needs.
+  ToolInputs(
+      ToolDeclaration declaration,
+      List<EditorResult.Element> elements,
+      Function<EditorResult.Element, Optional<Element>> reader) {
     this.declaration = declaration;
+    this.reader = reader;
     elements.forEach(element -> captured.put(element.name(), element));
   }
 
@@ -90,7 +101,17 @@ final class ToolInputs {
       }
     }
     return new Checked.Selection(
-        request.pick(), request.elements().stream().map(Name::new).toList());
+        request.pick(),
+        request.elements().stream().map(Name::new).toList(),
+        handed(request.elements()));
+  }
+
+  /// The captured elements of a checked selection, in its order, or nothing when one of them cannot
+  /// be handed over: a part gets all of a selection or only its names.
+  private Optional<List<Element>> handed(List<String> names) {
+    List<Element> elements =
+        names.stream().map(captured::get).map(reader).flatMap(Optional::stream).toList();
+    return elements.size() == names.size() ? Optional.of(elements) : Optional.empty();
   }
 
   /// Resolves the declared name before validating either endpoint and comparing exactly.
@@ -144,7 +165,7 @@ final class ToolInputs {
   /// Publishes only an accepted input after its state and proposal have been validated.
   void accept(Checked input) {
     switch (input) {
-      case Checked.Selection selection -> selections.put(selection.name(), selection.elements());
+      case Checked.Selection selection -> selections.put(selection.name(), selection.names());
       case Checked.Range range -> intervals.put(range.name(), range.value());
       case Checked.Placement _, Checked.Refused _ ->
           throw new IllegalArgumentException("input has no selection or range to publish");

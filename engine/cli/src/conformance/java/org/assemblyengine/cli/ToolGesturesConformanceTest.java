@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Pick;
 import org.assemblyengine.authoring.api.Proposal;
@@ -118,7 +119,7 @@ class ToolGesturesConformanceTest {
                   new Tools.Editing("coded"),
                   picks,
                   ranges);
-      var values = new ToolInputs(declaration, List.of());
+      var values = new ToolInputs(declaration, List.of(), _ -> Optional.empty());
       ObjectNode result = JSON.createObjectNode();
       result.set("picks", node(values.picks()));
       result.set("ranges", node(values.ranges()));

@@ -1,6 +1,7 @@
 package org.assemblyengine.authoring.api;
 
 import java.util.List;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 
@@ -53,8 +54,16 @@ public interface Session {
   /// @return the updated state, with contiguous indexes on the handle
   State remove(Name handle, int index);
 
-  /// Replaces the entire selection for a declared pick. The engine validates the count, unique
-  /// names and accepted kinds against the captured site. The default always refuses.
+  /// Replaces the entire selection for a declared pick by the names of the elements. The engine
+  /// validates the count, unique names and accepted kinds against the captured site. The default
+  /// always refuses.
+  ///
+  /// The engine calls [#pickElements], whose default calls this method. It calls this method itself
+  /// instead when it cannot hand over one of the picked elements: when the captured site holds no
+  /// authoring data, as after a finding that keeps the whole site from lowering such as a box
+  /// outside the bounds, and when an element is of a kind of the kernel, such as `cells`. A session
+  /// that needs the elements overrides [#pickElements], and may override this method too to refuse
+  /// such a selection with a text of its own.
   ///
   /// @param pick the declared selection to replace
   /// @param elements the unmodifiable list of element names in selection order, empty to clear a
@@ -63,6 +72,29 @@ public interface Session {
   /// @throws ToolInputRefused to refuse the input before changing session state
   default State pick(Name pick, List<Name> elements) {
     throw new ToolInputRefused();
+  }
+
+  /// Replaces the entire selection for a declared pick by the elements themselves, after the same
+  /// checks as [#pick]. Each element is what [Tool#begin] gives for an edited element: its members,
+  /// its defaults and its data files, from the site as captured when the session began. An element
+  /// that one of them names is only a name, and reads of its features and facets throw
+  /// [IllegalStateException]. The default calls [#pick] with the names.
+  ///
+  /// The engine does not call this method when it cannot hand over one of the picked elements: when
+  /// the captured site holds no authoring data, as after a finding that keeps the whole site from
+  /// lowering such as a box outside the bounds, and when an element is of a kind of the kernel,
+  /// such as `cells`. It calls [#pick] with the names then, so a session that overrides only this
+  /// method refuses that selection through the default [#pick] and keeps its state. It may override
+  /// [#pick] to refuse with a text of its own.
+  ///
+  /// @param pick the declared selection to replace
+  /// @param elements the unmodifiable list of elements in selection order, empty to clear a pick
+  ///   that allows zero elements
+  /// @return the updated state if the input is accepted
+  /// @throws ToolInputRefused to refuse the input before changing session state
+  /// @since 0.2.7
+  default State pickElements(Name pick, List<Element> elements) {
+    return pick(pick, elements.stream().map(Element::name).toList());
   }
 
   /// Replaces the interval for a declared numeric input. The engine supplies reduced exact

@@ -72,9 +72,9 @@ The kinds of rows are these:
   opening one first: `called`, the methods of the tool that ran and what they were given, and then
   either `error`, or `picks` and `lines` when the reply has them. `picks` is each selection that is
   not empty, by the name of its pick, and a long one is its `count`, `first` and `last`. A request
-  that fails the worker has `failed` and how many messages were written. With `canonical` set, a
-  refusal is given as the text of the whole reply. Every `Input refused` reply also passes
-  `refusedInput`.
+  whose step has `fails` set fails the worker, and its answer has `failed` and how many messages
+  were written. With `canonical` set, a refusal is given as the text of the whole reply. Every
+  `Input refused` reply also passes `refusedInput`.
 
 The tools are these. `names` overrides only `pick`. `elements` overrides only `pickElements`, gives
 the path of the first picked road as the line of its range, and refuses a road named `own` with a
@@ -85,8 +85,8 @@ The site variants are these. `whole` compiles without findings. `outside` also h
 that leaves the bounds, and `broken_kit` also has a road whose kit file cannot be read.
 
 An element is written as its name and members between braces. `width` is read with the kind's
-default, `lanes` with the component's setting, `edge` with the default data file, and `surface` and
-`next` only when written. `feature` says that a read of the named element's feature was refused, and
+default, `lanes` with the component's setting, `edge` with the default data file, which is a file of
+the locked library `fixture.halls`, and `surface` and `next` only when written. `feature` says that a read of the named element's feature was refused, and
 `as-begun` that the picked element has the digest of the one `begin` was given.
 
 | Case | What it verifies |

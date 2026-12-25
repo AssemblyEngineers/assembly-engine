@@ -109,6 +109,7 @@ tasks.named<Test>("conformance") {
         rootProject.file("../contracts/schemas/serve-pending-solves.schema.json"),
         rootProject.file("../contracts/schemas/serve-jobs.schema.json"),
         rootProject.file("../contracts/schemas/serve-survey-params.schema.json"),
+        rootProject.file("../contracts/schemas/serve-tool-session.schema.json"),
         rootProject.file("../contracts/schemas/solve-events.schema.json"))
         .withPropertyName("offerContracts")
 }

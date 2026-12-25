@@ -51,9 +51,60 @@ final class WorkerGestureFixture implements AutoCloseable {
           fixture.lines.Tools.class,
           "route a { height = 7 }\nroute b { height = 8 }\nroute c { height = 9 }\n");
 
-  /// The two module entry trees and the design exercised by a fixture component.
+  // Roads that leave out and write every member, a sign of the second component and a cells
+  // element, with the data files they name.
+  static final Extension PICKED =
+      new Extension(
+          "fixture.picked",
+          "0.2.7",
+          fixture.picked.engine.Entry.class,
+          fixture.picked.Tools.class,
+          "road drawn { path = [[0, 1, 0], [2, 1, 0]] width = 3 surface = \"gravel.txt\" next = b }\n",
+          "0.5.25",
+          Map.of(
+              "roads.ae",
+              """
+              road a { path = [[0, 1, 2], [3, 1, 2], [3, 1, 4]] width = 5 lanes = 4 surface = "gravel.txt" next = b }
+              road b { path = [[0, 1, 6], [2, 1, 6]] }
+              road own { path = [[0, 1, 8], [1, 1, 8]] }
+              road closed { path = [[0, 1, 9], [1, 1, 9]] width = 999 }
+              sign post {}
+              cells paving { box = { min = [0, 0, 12] max = [2, 0, 12] } block = "minecraft:stone" }
+              settings picked_settings { lanes = 3 }
+              settings sign_settings { scale = 6 }
+              """,
+              "data/gravel.txt",
+              "loose gravel"),
+          Optional.of(new Neighbor("fixture.signs", fixture.picked.signs.Entry.class)));
+  // The library that the road's default data file is in.
+  static final Map<String, String> PICKED_LIBRARY = Map.of("data/edge.txt", "plain kerb");
+
+  /// The two module entry trees and the design exercised by a fixture component, the extension API
+  /// level it declares, the files its site has besides `route.ae`, and a second component of the
+  /// site that has no authoring part.
   record Extension(
-      String component, String api, Class<?> engine, Class<?> authoring, String route) {}
+      String component,
+      String api,
+      Class<?> engine,
+      Class<?> authoring,
+      String route,
+      String level,
+      Map<String, String> files,
+      Optional<Neighbor> neighbor) {
+    Extension(String component, String api, Class<?> engine, Class<?> authoring, String route) {
+      this(component, api, engine, authoring, route, "0.5.0", Map.of(), Optional.empty());
+    }
+
+    /// The ids of the components the site uses, in code point order.
+    List<String> uses() {
+      return neighbor
+          .map(other -> List.of(component, other.component()))
+          .orElseGet(() -> List.of(component));
+    }
+  }
+
+  /// A component that only registers kinds. Its id follows the fixture component's.
+  record Neighbor(String component, Class<?> engine) {}
 
   private final Extension extension;
   private final Path site;
@@ -88,8 +139,7 @@ final class WorkerGestureFixture implements AutoCloseable {
             .map(Delivery.Kind::of)
             .toList();
     var load =
-        new Delivery.Load(
-            mapping, List.of(extension.component()), kinds, Optional.of(checkpoint), 0, current);
+        new Delivery.Load(mapping, extension.uses(), kinds, Optional.of(checkpoint), 0, current);
     retained = new Delivery.Retained(Optional.of("snapshot"), false, Optional.of(load));
     lists = new WorkerLists(site);
     tools = new WorkerTools(site, lists);
@@ -171,52 +221,88 @@ final class WorkerGestureFixture implements AutoCloseable {
     if (!failed) request("cancel", "{\"session\":\"1\"}");
   }
 
+  /// Replaces or adds a file of the site.
+  void write(String path, String text) throws IOException {
+    Path file = site.resolve(path);
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, text);
+  }
+
   /// Installs isolated test classes and the matching design in a temporary site.
   static Map<String, String> install(Path site, Extension extension) throws IOException {
     Files.writeString(
         site.resolve("site.ae"),
         "site hall { language = 1 uses = [\""
-            + extension.component()
+            + String.join("\", \"", extension.uses())
             + "\"] dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [15, 15, 15] } }\n");
     Files.writeString(site.resolve("route.ae"), extension.route());
+    for (var file : extension.files().entrySet()) {
+      Path target = site.resolve(file.getKey());
+      Files.createDirectories(target.getParent());
+      Files.writeString(target, file.getValue());
+    }
 
     var part = new ByteArrayOutputStream();
     try (var zip = new ZipOutputStream(part)) {
       addClasses(zip, extension.authoring());
     }
+    var installed = new TreeMap<String, String>();
+    installed.put(
+        extension.component(),
+        lay(
+            site,
+            extension.engine(),
+            """
+            {"id":"%s","api":"%s","requires":[],"exports":[],"entry":"%s","authoring":{"api":"%s","entry":"%s","exports":[]}}
+            """
+                .formatted(
+                    extension.component(),
+                    extension.level(),
+                    extension.engine().getName(),
+                    extension.api(),
+                    extension.authoring().getName()),
+            Map.of("META-INF/assembly/authoring.jar", part.toByteArray())));
+    if (extension.neighbor().isPresent()) {
+      Neighbor other = extension.neighbor().orElseThrow();
+      installed.put(
+          other.component(),
+          lay(
+              site,
+              other.engine(),
+              """
+              {"id":"%s","api":"0.5.0","requires":[],"exports":[],"entry":"%s"}
+              """
+                  .formatted(other.component(), other.engine().getName()),
+              Map.of()));
+    }
+    var locked = new ArrayList<String>();
+    installed.forEach((id, fingerprint) -> locked.add("\"" + id + "\":\"" + fingerprint + "\""));
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{" + String.join(",", locked) + "},\"libraries\":{}}");
+    return installed;
+  }
+
+  /// Writes one component jar where its fingerprint says, and gives the fingerprint.
+  private static String lay(Path site, Class<?> engine, String metadata, Map<String, byte[]> parts)
+      throws IOException {
     var component = new ByteArrayOutputStream();
     try (var zip = new ZipOutputStream(component)) {
-      addClasses(zip, extension.engine());
-      entry(zip, "META-INF/assembly/authoring.jar", part.toByteArray());
-      entry(
-          zip,
-          "component.json",
-          """
-          {"id":"%s","api":"0.5.0","requires":[],"exports":[],"entry":"%s","authoring":{"api":"%s","entry":"%s","exports":[]}}
-          """
-              .formatted(
-                  extension.component(),
-                  extension.engine().getName(),
-                  extension.api(),
-                  extension.authoring().getName())
-              .getBytes(StandardCharsets.UTF_8));
+      addClasses(zip, engine);
+      for (var part : parts.entrySet()) {
+        entry(zip, part.getKey(), part.getValue());
+      }
+      entry(zip, "component.json", metadata.getBytes(StandardCharsets.UTF_8));
     }
     byte[] bytes = component.toByteArray();
     Fingerprint fingerprint = Fingerprint.of(bytes);
     Path jars = Files.createDirectories(site.resolve(".ae/components"));
     Files.write(jars.resolve(fingerprint.digits() + ".jar"), bytes);
-    Files.writeString(
-        site.resolve("ae.lock"),
-        "{\"components\":{\""
-            + extension.component()
-            + "\":\""
-            + fingerprint.text()
-            + "\"},\"libraries\":{}}");
-    return Map.of(extension.component(), fingerprint.text());
+    return fingerprint.text();
   }
 
   /// Lays the library where its fingerprint says and names it in the installed lock.
-  private static void lockHalls(Path site, Map<String, String> shipped) throws IOException {
+  static void lockHalls(Path site, Map<String, String> shipped) throws IOException {
     var files = new TreeMap<String, String>(shipped);
     files.put("library.json", "{\"uses\":[]}\n");
     var manifest = new ArrayList<JsonValue>();

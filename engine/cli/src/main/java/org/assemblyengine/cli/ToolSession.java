@@ -112,8 +112,7 @@ final class ToolSession {
   Sessions.Answer input(ToolInputs.Checked input) {
     return remember(
         switch (input) {
-          case ToolInputs.Checked.Selection selection ->
-              sessions.pick(new Name(selection.name()), selection.elements());
+          case ToolInputs.Checked.Selection selection -> pick(selection);
           case ToolInputs.Checked.Range range ->
               sessions.range(
                   new Name(range.name()),
@@ -124,6 +123,16 @@ final class ToolSession {
           case ToolInputs.Checked.Refused _ ->
               throw new IllegalArgumentException("a refused input has no callback");
         });
+  }
+
+  /// Gives the elements to the session, or their names alone when not all of them can be given, so
+  /// that a session which reads no element takes every selection.
+  private Sessions.Answer pick(ToolInputs.Checked.Selection selection) {
+    Name name = new Name(selection.name());
+    return selection
+        .elements()
+        .map(elements -> sessions.pickElements(name, elements))
+        .orElseGet(() -> sessions.pick(name, selection.names()));
   }
 
   /// Retains a valid state and forgets it when the callback ends the session.
