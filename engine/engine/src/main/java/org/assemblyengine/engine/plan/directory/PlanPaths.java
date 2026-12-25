@@ -8,8 +8,10 @@ public final class PlanPaths {
   public static final String ORDER = "order.json";
   public static final String VIEWS = "views.json";
   public static final String DOWNGRADES = "downgrades.json";
+  public static final String FLOATING = "floating.json";
   public static final String VIEW_ENTRIES = "views";
   public static final String DOWNGRADE_ENTRIES = "downgrades";
+  public static final String FLOATING_ENTRIES = "components";
 
   private PlanPaths() {}
 

@@ -84,18 +84,22 @@ public final class CellPlanner {
   /// @param findings diagnostics in [SiteCheck#orderedByMessage(List)] order
   /// @param reports report file bytes by plan path in code point order, empty when no contributor
   ///   ran
+  /// @param floating the cells of each component the plan leaves newly floating, whatever its
+  ///   finding, each from the bottom up and the components in the order of their lowest cells
   public record Planned(
       List<WriteCell> cells,
       List<ConfirmCell> confirms,
       List<ConflictCell> conflicts,
       List<Finding> findings,
-      SortedMap<String, byte[]> reports) {
-    /// Copies the cells, the findings and the report files.
+      SortedMap<String, byte[]> reports,
+      List<List<Position>> floating) {
+    /// Copies the cells, the findings, the report files and the floating components.
     public Planned {
       cells = List.copyOf(cells);
       confirms = List.copyOf(confirms);
       conflicts = List.copyOf(conflicts);
       findings = List.copyOf(findings);
+      floating = floating.stream().map(List::copyOf).toList();
 
       var copy = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
       copy.putAll(reports);
@@ -259,6 +263,8 @@ public final class CellPlanner {
     private final Map<String, Place.Position> places;
     private final List<CellFindings.Afloat> afloat;
     private final Planned preliminary;
+    // The cells [#withBuilt] was given, kept so that placing again judges by them too.
+    private final Set<Position> built;
 
     /// Takes ownership of the completed round and its attribution for read-only evaluation.
     private Placement(
@@ -267,13 +273,15 @@ public final class CellPlanner {
         Set<String> failed,
         Map<String, Place.Position> places,
         List<CellFindings.Afloat> afloat,
-        Planned preliminary) {
+        Planned preliminary,
+        Set<Position> built) {
       this.round = round;
       this.held = held;
       this.failed = failed;
       this.places = places;
       this.afloat = afloat;
       this.preliminary = preliminary;
+      this.built = built;
     }
 
     /// The ordered cells and findings available before evaluating rules and reports. Until
@@ -294,12 +302,12 @@ public final class CellPlanner {
     /// Judges the floating components again, taking the cells given as the design's. A cell the
     /// plan writes for no element stays nobody's, since the write ends what the index recorded.
     public Placement withBuilt(Set<Position> built) {
+      if (built.isEmpty()) {
+        return this;
+      }
       var kept = new TreeSet<Position>(BOTTOM_UP);
       kept.addAll(built);
       round.cells().forEach(cell -> kept.remove(cell.at()));
-      if (kept.isEmpty()) {
-        return this;
-      }
 
       var findings = new ArrayList<>(preliminary.findings());
       findings.removeIf(finding ->
@@ -312,17 +320,23 @@ public final class CellPlanner {
               preliminary.confirms(),
               preliminary.conflicts(),
               SiteCheck.orderedByMessage(findings),
-              preliminary.reports());
+              preliminary.reports(),
+              preliminary.floating());
 
-      return new Placement(round, held, failed, places, afloat, judged);
+      return new Placement(round, held, failed, places, afloat, judged, Set.copyOf(built));
     }
 
-    /// Places the cells again only if the index changes the claims this placement used.
+    /// Places the cells again only if the index changes the claims this placement used, keeping the
+    /// cells that are the design's.
     public Placement withClaims(Set<Position> claimed) {
       return input.claimed().equals(claimed)
           ? this
           : place(
-              new SiteInput(input.site(), input.lowered(), claimed), stored, families, conditions);
+                  new SiteInput(input.site(), input.lowered(), claimed),
+                  stored,
+                  families,
+                  conditions)
+              .withBuilt(built);
     }
 
     /// Captures the design without expanding its cells, including which elements are held.
@@ -388,7 +402,8 @@ public final class CellPlanner {
           preliminary.confirms(),
           preliminary.conflicts(),
           SiteCheck.orderedByMessage(findings),
-          files);
+          files,
+          preliminary.floating());
     }
 
     /// An element a rule or a report refused has failed too, after its spans and carriers were
@@ -448,9 +463,10 @@ public final class CellPlanner {
             round.confirms().stream().sorted(PlanCell.BOTTOM_UP).toList(),
             conflictCells(),
             SiteCheck.orderedByMessage(findings),
-            Collections.emptySortedMap());
+            Collections.emptySortedMap(),
+            afloat.stream().map(component -> List.copyOf(component.cells())).toList());
 
-    return new Placement(round, held, failed, places, afloat, planned);
+    return new Placement(round, held, failed, places, afloat, planned, Set.of());
   }
 
   /// The elements with a finding of `AE3003`, `AE3005`, `AE3510` or `AE5001`: those that lowered to

@@ -106,7 +106,9 @@ class IndexPredicateTest {
             new TreeMap<>(Map.of(Chunk.of(OVERWORLD, A).path(), records)),
             List.of());
 
-    assertEquals(Set.of(A, B), view.heldCells(List.of("gate"), Set.of(A, B, C, d)));
+    assertEquals(
+        List.of(records.get(0), records.get(1)),
+        view.heldRecords(List.of("gate"), Set.of(A, B, C, d)));
   }
 
   @Test

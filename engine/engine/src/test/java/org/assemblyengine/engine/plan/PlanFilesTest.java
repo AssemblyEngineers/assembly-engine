@@ -113,7 +113,7 @@ class PlanFilesTest {
   private static CellPlanner.Planned withoutConflicts(
       List<WriteCell> cells, List<ConfirmCell> confirms, List<Finding> findings) {
     return new CellPlanner.Planned(
-        cells, confirms, List.of(), findings, Collections.emptySortedMap());
+        cells, confirms, List.of(), findings, Collections.emptySortedMap(), List.of());
   }
 
   // A plan made without `--stage`, its units in the order the planner gives.
@@ -571,6 +571,35 @@ class PlanFilesTest {
   }
 
   @Test
+  void floatingJsonHoldsTheFloatingComponentsAndOnlyThenIsThereOne() {
+    var standing = withoutConflicts(CELLS, List.of(), List.of());
+    var floating =
+        new CellPlanner.Planned(
+            CELLS,
+            List.of(),
+            List.of(),
+            List.of(),
+            Collections.emptySortedMap(),
+            List.of(
+                List.of(
+                    new org.assemblyengine.extension.api.space.Position(-1, 0, 0),
+                    new org.assemblyengine.extension.api.space.Position(0, 1, 0)),
+                List.of(new org.assemblyengine.extension.api.space.Position(20, 1, -17))));
+    var source = new PlanFiles.Source(SITE, List.of(), SNAPSHOT, REGISTRY);
+    PlanFiles.Built none =
+        files(source, planning(standing, Releases.NONE, OptionalInt.empty()), BUILD);
+    PlanFiles.Built some =
+        files(source, planning(floating, Releases.NONE, OptionalInt.empty()), BUILD);
+
+    assertFalse(none.files().containsKey("floating.json"));
+    assertEquals(
+        "{\"components\":[[[-1,0,0],[0,1,0]],[[20,1,-17]]]}",
+        text(some.files().get("floating.json")));
+    assertTrue(manifest(some).contains("\"floating.json\":\"sha256:"), manifest(some));
+    assertNotEquals(none.planId(), some.planId());
+  }
+
+  @Test
   void theManifestHasReleasesExactlyWhenThePlanReleasesAndTheIdNamesThem() {
     var planned = withoutConflicts(CELLS, List.of(), List.of());
     var source = new PlanFiles.Source(SITE, List.of(), SNAPSHOT, REGISTRY);
@@ -665,7 +694,8 @@ class PlanFilesTest {
                 List.of(),
                 List.of(conflict),
                 List.of(),
-                Collections.emptySortedMap()),
+                Collections.emptySortedMap(),
+                List.of()),
             BUILD);
 
     // `co_owners` sorts before `from`, and a conflict cell has

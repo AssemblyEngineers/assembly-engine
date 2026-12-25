@@ -62,6 +62,7 @@ public final class IndexSites {
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
+        Set.of(),
         new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
@@ -146,6 +147,7 @@ public final class IndexSites {
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
+        Set.of(),
         new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
@@ -167,6 +169,7 @@ public final class IndexSites {
         plan.supports(),
         plan.staging(),
         new PlanReading.Releases(releases, through),
+        plan.floating(),
         plan.metadata());
   }
 
@@ -193,6 +196,7 @@ public final class IndexSites {
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
+        Set.of(),
         new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 

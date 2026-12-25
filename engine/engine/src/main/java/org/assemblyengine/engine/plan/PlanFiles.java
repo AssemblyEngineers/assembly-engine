@@ -32,6 +32,7 @@ import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.PositionJson;
+import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 
 /// Builds the files of a plan directory and its plan id from the site, the cells and the stored
@@ -170,6 +171,12 @@ final class PlanFiles {
     // Listed like any other file, so the plan id covers each view.
     Views.of(site).ifPresent(file -> contents.put(PlanPaths.VIEWS, CanonicalJson.write(file)));
 
+    // What the plan showed floating, which `ae check` holds the world against. Listed like any
+    // other file, so two plans that float differently never share an id.
+    if (!planned.floating().isEmpty()) {
+      contents.put(PlanPaths.FLOATING, CanonicalJson.write(floating(planned.floating())));
+    }
+
     for (Map.Entry<String, List<PlanCell>> chunk : byChunk(cells).entrySet()) {
       JsonValue file = new JsonArray(chunk.getValue().stream().map(PlanFiles::cell).toList());
       contents.put(chunk.getKey(), CanonicalJson.write(file));
@@ -232,6 +239,16 @@ final class PlanFiles {
 
     names.sort(CodePointOrder.INSTANCE);
     return new JsonArray(names.stream().map(name -> (JsonValue) new JsonString(name)).toList());
+  }
+
+  /// The content of `floating.json`: each floating component as the positions of its cells.
+  private static JsonValue floating(List<List<Position>> components) {
+    var listed =
+        components.stream()
+            .<JsonValue>map(
+                component -> new JsonArray(component.stream().map(PositionJson::write).toList()))
+            .toList();
+    return new JsonObject(Map.of(PlanPaths.FLOATING_ENTRIES, new JsonArray(listed)));
   }
 
   /// Each role a cell's owner names, with the spatial class and scoped flag it declares.

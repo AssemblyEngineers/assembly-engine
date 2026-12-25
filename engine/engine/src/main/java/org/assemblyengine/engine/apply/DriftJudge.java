@@ -102,6 +102,69 @@ public final class DriftJudge {
       long read,
       long unread) {}
 
+  /// The cells of the records that hold, in the snapshot, what the record's receipt left, judged as
+  /// [#diff] judges them. A record that cannot be judged gives no cell: every record while a
+  /// receipt is not merged into the index, one a later scoped claim retains, and one whose receipts
+  /// or plan do not account for it. It takes no lock and writes nothing.
+  ///
+  /// @param receipts the receipts of the store
+  /// @param view the index the records were read from, with their chunks
+  /// @param records live records of cells in the snapshot's dimension
+  /// @throws EngineIoException when a request or a plan of a receipt cannot be read
+  public Set<Position> asLeft(
+      List<StoredReceipt> receipts,
+      IndexView view,
+      SnapshotTiles snapshot,
+      List<IndexRecord> records)
+      throws EngineIoException {
+    if (records.isEmpty() || receipts.stream().anyMatch(DriftJudge::unmerged)) {
+      return Set.of();
+    }
+
+    var byNumber = new TreeMap<Long, StoredReceipt>();
+    receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
+    var store = new ReceiptStore(site);
+    var history = new OwnershipHistory(site, store, view, byNumber, snapshot.dimension());
+    Map<IndexRecord, Expected> expected =
+        history.established(unretained(view, records, snapshot.dimension()));
+    var adoptionMasks =
+        confirmationMasks(
+            store::walk, byNumber, confirmationPositions(expected), snapshot.dimension());
+
+    var cells = WorldFaults.view(snapshot);
+    var held = new LinkedHashSet<Position>();
+    expected.forEach((record, want) -> {
+      Position at = record.position();
+      Optional<Content> found = cells.contentAt(Coordinates.fromSync(at));
+      if (found.filter(content -> !drifted(want, content, at, adoptionMasks)).isPresent()) {
+        held.add(at);
+      }
+    });
+    return held;
+  }
+
+  /// The records that no later scoped claim retains, which are those that say what a cell holds.
+  private static List<IndexRecord> unretained(
+      IndexView view, List<IndexRecord> records, String dimension) {
+    Set<Integer> scoped = view.scopedRoles();
+    var claims = new LinkedHashMap<Chunk, ScopedClaims>();
+    return records.stream()
+        .filter(record ->
+            !claims
+                .computeIfAbsent(
+                    Chunk.of(dimension, record.position()),
+                    chunk -> ScopedClaims.in(view.records(chunk), scoped))
+                .retains(record))
+        .toList();
+  }
+
+  /// Whether the index does not show yet what the receipt did to the world.
+  static boolean unmerged(StoredReceipt receipt) {
+    return receipt.indexAfter().isEmpty()
+        && (receipt.status() instanceof StoredReceipt.Status.Prepared
+            || receipt.status() instanceof StoredReceipt.Status.Done);
+  }
+
   /// Answers whether the index has drift against the stored snapshot the prefix names. It takes no
   /// lock and writes nothing, so a pending change stops it.
   ///
@@ -252,12 +315,7 @@ public final class DriftJudge {
       throws EngineIoException {
     // The receipts are in the order of their ids, so the first is the lowest.
     Optional<StoredReceipt> unreconciled =
-        receipts.stream()
-            .filter(receipt ->
-                receipt.indexAfter().isEmpty()
-                    && (receipt.status() instanceof StoredReceipt.Status.Prepared
-                        || receipt.status() instanceof StoredReceipt.Status.Done))
-            .findFirst();
+        receipts.stream().filter(DriftJudge::unmerged).findFirst();
     if (unreconciled.isPresent()) {
       return drift(Cause.UNRECONCILED, unreconciled.get().id());
     }

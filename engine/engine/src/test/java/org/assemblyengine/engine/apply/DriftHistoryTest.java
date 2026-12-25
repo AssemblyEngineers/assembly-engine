@@ -39,6 +39,8 @@ import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.SnapshotLoad;
+import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
@@ -233,6 +235,13 @@ class DriftHistoryTest {
         new Outcome.Done<>(Map.of(record, new OwnershipHistory.Confirmed(adopted, STONE))),
         expected(view, record));
     assertEquals(new DiffOutcome.Agrees(4), new DriftJudge(site).diff(snapshot));
+    // A planner asking what the record left compares the cell under the same masks.
+    var receipts = (Outcome.Done<List<StoredReceipt>>) store.checked();
+    var tiles = (Outcome.Done<SnapshotLoad>) new SnapshotStore(site).loadSnapshot(snapshot);
+    assertEquals(
+        Set.of(changed),
+        new DriftJudge(site)
+            .asLeft(receipts.value(), view, tiles.value().snapshot(), List.of(record)));
   }
 
   @Test
@@ -336,6 +345,7 @@ class DriftHistoryTest {
             base.supports(),
             base.staging(),
             base.releases(),
+            base.floating(),
             base.metadata());
     return IndexSites.merge(site, done, coOwned);
   }

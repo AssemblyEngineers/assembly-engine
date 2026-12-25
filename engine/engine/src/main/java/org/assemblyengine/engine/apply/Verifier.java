@@ -12,7 +12,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Verification;
@@ -218,13 +217,10 @@ public final class Verifier {
       return notChecked(applied.receiptId(), causes);
     }
 
-    return switch (unshownFloating(whole, request, snapshot)) {
-      case Outcome.Refused<Long> refused -> new Verification.NotChecked(refused.findings());
-      case Outcome.Done<Long> floating ->
-          floating.value() > 0
-              ? new Verification.Floating(applied.planId(), floating.value())
-              : landed(applied, comparison);
-    };
+    long floating = unshownFloating(whole, request, snapshot);
+    return floating > 0
+        ? new Verification.Floating(applied.planId(), floating)
+        : landed(applied, comparison);
   }
 
   /// A landed verdict, with the claimed cells when there are any.
@@ -241,7 +237,8 @@ public final class Verifier {
   /// unavailable, compare the write normally.
   private Set<Position> claimed(Usable applied, PlanReading.Request request)
       throws EngineIoException {
-    if (indexBehind(applied.store())
+    // A pending merge or unmerge makes ownership evidence unreliable even for earlier receipts.
+    if (applied.store().stream().anyMatch(DriftJudge::unmerged)
         || !(IndexReader.whole(site, applied.store())
             instanceof Reading.Accepted<IndexView> accepted)) {
       return Set.of();
@@ -258,15 +255,6 @@ public final class Verifier {
     var history =
         new OwnershipHistory(site, new ReceiptStore(site), view, receipts, request.dimension());
     return history.retainedFrom(candidates, number);
-  }
-
-  /// A pending merge or unmerge makes ownership evidence unreliable even for earlier receipts.
-  private static boolean indexBehind(List<StoredReceipt> receipts) {
-    return receipts.stream()
-        .anyMatch(receipt ->
-            receipt.indexAfter().isEmpty()
-                && (receipt.status() instanceof StoredReceipt.Status.Prepared
-                    || receipt.status() instanceof StoredReceipt.Status.Done));
   }
 
   /// Only shares at writes in the build's dimension can affect this comparison.
@@ -306,56 +294,33 @@ public final class Verifier {
   /// Counts the newly floating components that the plan did not show. A component floats newly by
   /// comparison of the snapshot with an overlay of the selected writes' expected contents, which
   /// holds surrounding cells fixed and keeps claimed writes in the check. A plan may leave blocks
-  /// floating, so a component found is held against the plan laid over the snapshot it was made
-  /// from: it is a fault when it holds a cell that does not float there and that is one of the
-  /// writes or was held up before them. The plan's snapshot is read only when a component is found.
-  private Outcome<Long> unshownFloating(
-      PlanReading.Accepted whole, PlanReading.Request request, SnapshotTiles snapshot)
-      throws EngineIoException {
+  /// floating, so a component is a fault only when it holds a cell that the plan did not record as
+  /// floating and that is one of the writes or was held up before them.
+  private static long unshownFloating(
+      PlanReading.Accepted whole, PlanReading.Request request, SnapshotTiles snapshot) {
     var view = WorldFaults.view(snapshot);
     Map<org.assemblyengine.extension.api.space.Position, Content> expected =
         contents(request.cells().units(), Cell::expect);
     FloatingComponents.World before = FloatingComponents.overlay(view, expected);
     List<NavigableSet<org.assemblyengine.extension.api.space.Position>> found =
         FloatingComponents.newlyFloating(before, view::read, view.floorY(), expected.keySet());
-    if (found.isEmpty()) {
-      return new Outcome.Done<>(0L);
-    }
 
-    var planned = new DigestPrefix(new Fingerprint(whole.origin().snapshot()).digits());
-    return switch (new SnapshotStore(site).loadSnapshot(planned)) {
-      case Outcome.Refused<SnapshotLoad> unusable -> new Outcome.Refused<>(unusable.findings());
-      case Outcome.Done<SnapshotLoad> loaded -> {
-        var shown = shown(whole, loaded.value().snapshot());
-        var unshown =
-            found.stream()
-                .flatMap(Set::stream)
-                .filter(at -> !shown.contains(at))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        var faults = new LinkedHashSet<>(expected.keySet());
-        faults.addAll(FloatingComponents.heldUp(before, view.floorY(), expected.keySet(), unshown));
-        faults.retainAll(unshown);
-        yield new Outcome.Done<>(
-            found.stream()
-                .filter(component -> component.stream().anyMatch(faults::contains))
-                .count());
-      }
-    };
-  }
+    var shown =
+        whole.floating().stream()
+            .map(Coordinates::fromSync)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    var unshown =
+        found.stream()
+            .flatMap(Set::stream)
+            .filter(at -> !shown.contains(at))
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    var faults = new LinkedHashSet<>(expected.keySet());
+    faults.addAll(FloatingComponents.heldUp(before, view.floorY(), expected.keySet(), unshown));
+    faults.retainAll(unshown);
 
-  /// The cells of the components that float newly once every write of the plan, whichever stage
-  /// holds it, is laid over the snapshot the plan was made from.
-  private static Set<org.assemblyengine.extension.api.space.Position> shown(
-      PlanReading.Accepted whole, SnapshotTiles planned) {
-    var view = WorldFaults.view(planned);
-    Map<org.assemblyengine.extension.api.space.Position, Content> written =
-        contents(whole.cells().units(), Cell::write);
-
-    return FloatingComponents.newlyFloating(
-            view::read, FloatingComponents.overlay(view, written), view.floorY(), written.keySet())
-        .stream()
-        .flatMap(Set::stream)
-        .collect(Collectors.toCollection(LinkedHashSet::new));
+    return found.stream()
+        .filter(component -> component.stream().anyMatch(faults::contains))
+        .count();
   }
 
   /// One side of each cell of the units, from the bottom up.

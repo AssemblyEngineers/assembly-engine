@@ -62,6 +62,7 @@ class AcceptedStageViewTest {
             List.of(), List.of(List.of(new Position(0, -1, 0)), List.of(new Position(2, -1, 0)))),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
+        Set.of(),
         new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
@@ -77,6 +78,7 @@ class AcceptedStageViewTest {
         base.supports(),
         Optional.of(staging),
         base.releases(),
+        base.floating(),
         base.metadata());
   }
 
@@ -113,6 +115,7 @@ class AcceptedStageViewTest {
             plan.supports(),
             plan.staging(),
             new PlanReading.Releases(List.of("gate", "wall"), 0),
+            plan.floating(),
             plan.metadata());
 
     // Only the first stage's merge retires the released records.
@@ -180,6 +183,7 @@ class AcceptedStageViewTest {
             new PlanReading.Supports(List.of(), List.of()),
             Optional.of(new Staging(100, List.of())),
             new PlanReading.Releases(List.of("old"), 42),
+            base.floating(),
             base.metadata());
 
     var request = whole.request(OptionalInt.empty()).orElseThrow();
@@ -230,6 +234,7 @@ class AcceptedStageViewTest {
             base.supports(),
             base.staging(),
             base.releases(),
+            base.floating(),
             base.metadata());
 
     assertEquals(
@@ -259,6 +264,7 @@ class AcceptedStageViewTest {
             base.supports(),
             base.staging(),
             new PlanReading.Releases(List.of("old"), 42),
+            base.floating(),
             new PlanReading.PlanMetadata(families, List.of("data/a"), List.of(view)));
 
     var first = plan.stage(0);
@@ -342,6 +348,7 @@ class AcceptedStageViewTest {
             new PlanReading.Supports(supports, stageSupports),
             base.staging(),
             new PlanReading.Releases(releases, base.releases().through()),
+            base.floating(),
             new PlanReading.PlanMetadata(families, dataFiles, views));
 
     unit.clear();
@@ -420,6 +427,7 @@ class AcceptedStageViewTest {
             base.supports(),
             base.staging(),
             base.releases(),
+            base.floating(),
             base.metadata());
 
     assertEquals(Map.of(A, "scoped"), plan.cells().scopedWrites());

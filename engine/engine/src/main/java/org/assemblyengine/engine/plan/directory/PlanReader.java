@@ -42,6 +42,8 @@ import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.store.NameMatch;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.world.Coordinates;
 
 /// Reads a plan directory by the plan's id and refuses it exactly when it breaks a rule of the plan
 /// directory format, so a plan whose bytes changed after it was written is never trusted. It needs
@@ -66,7 +68,7 @@ public final class PlanReader {
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
   private static final Pattern FILE_NAME =
       Pattern.compile(
-          "registry\\.json|order\\.json|stages\\.json|downgrades\\.json|views\\.json|"
+          "registry\\.json|order\\.json|stages\\.json|downgrades\\.json|floating\\.json|views\\.json|"
               + PlanCellLayout.CHUNK_NAME.pattern()
               + "|"
               + REPORT_FILE.pattern());
@@ -286,6 +288,10 @@ public final class PlanReader {
     if (files.containsKey(PlanPaths.DOWNGRADES)) {
       downgrades(present(files, PlanPaths.DOWNGRADES));
     }
+    Set<Position> floating =
+        files.containsKey(PlanPaths.FLOATING)
+            ? floating(present(files, PlanPaths.FLOATING))
+            : Set.of();
     List<PlanReading.View> views =
         files.containsKey(PlanPaths.VIEWS) ? views(present(files, PlanPaths.VIEWS)) : List.of();
 
@@ -303,7 +309,41 @@ public final class PlanReader {
         layout.supports(registry.value()),
         layout.staging(),
         manifest.releases(),
+        floating,
         new PlanReading.PlanMetadata(families, manifest.dataFiles(), views));
+  }
+
+  /// Reads `floating.json` against its schema and the order of its cells: each component from the
+  /// bottom up, the components in the order of their lowest cells and no cell twice. Whether the
+  /// cells float is not checked, since the plan holds no world.
+  private static Set<Position> floating(PlanFile file) {
+    Tree root =
+        Tree.of(file.value(), PlanReading.Stage.SCHEMA.cause(), PlanPaths.FLOATING)
+            .object(List.of(PlanPaths.FLOATING_ENTRIES), List.of());
+    var cells = new LinkedHashSet<Position>();
+    Position lowest = null;
+    for (Tree component : root.member(PlanPaths.FLOATING_ENTRIES).array(1)) {
+      Position previous = null;
+      for (Tree entry : component.array(1)) {
+        Position at = entry.position();
+        Position before = previous == null ? lowest : previous;
+        if ((before != null && !above(at, before)) || !cells.add(at)) {
+          throw refusal(PlanReading.Stage.CELLS, PlanPaths.FLOATING + " is out of order");
+        }
+        if (previous == null) {
+          lowest = at;
+        }
+        previous = at;
+      }
+    }
+
+    return Collections.unmodifiableSet(cells);
+  }
+
+  /// Whether the first cell comes after the second from the bottom up.
+  private static boolean above(Position first, Position second) {
+    return Coordinates.BOTTOM_UP.compare(Coordinates.fromSync(first), Coordinates.fromSync(second))
+        > 0;
   }
 
   /// Reads `views.json` against its schema and the order of its entries. Whether each entry is a

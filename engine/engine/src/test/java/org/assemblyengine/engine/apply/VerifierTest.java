@@ -4,6 +4,7 @@ import static org.assemblyengine.sync.protocol.RegistryFixtures.family;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -1269,6 +1270,63 @@ class VerifierTest {
     return planned.findings().stream().map(finding -> finding.code().text()).toList();
   }
 
+  // Each finding of a floating component as its code and the cells it lists, as `x y z`.
+  private static List<String> floating(Planned planned) {
+    return planned.findings().stream()
+        .filter(finding ->
+            finding.code() == Code.PHYSICAL_COMPONENT
+                || finding.code() == Code.PHYSICAL_FLOATING_BUILD)
+        .map(finding ->
+            finding.code().text()
+                + " "
+                + finding.cells().listed().stream()
+                    .map(at -> at.x() + " " + at.y() + " " + at.z())
+                    .toList())
+        .toList();
+  }
+
+  // Plans the site against a stored copy of the world.
+  private Planned planOf(Snapshot world) throws IOException {
+    String stored = storeCopy(world);
+    String registry = fetchRegistry();
+    var outcome =
+        new Planner(site, BUILD).plan(new DigestPrefix(stored), new DigestPrefix(registry));
+    return ((Outcome.Done<Planned>) outcome).value();
+  }
+
+  // A `cells` element of one box of a block of `minecraft`.
+  private static String cellsElement(String name, String min, String max, String block) {
+    return """
+    cells %s {
+      box = {
+        min = [%s]
+        max = [%s]
+      }
+      block = "minecraft:%s"
+    }
+    """
+        .formatted(name, min, max, block);
+  }
+
+  // Applies a stem of two blocks with a cap on it, and then has the design take the stem away, so
+  // that a plan made now cuts the cap loose without writing it.
+  private Landing landStemAndCap() throws IOException {
+    write("stem.ae", cellsElement("stem", "8, 0, 8", "8, 1, 8", "stone"));
+    write("cap.ae", cellsElement("cap", "8, 2, 8", "8, 2, 8", "stone"));
+    Landing landing = land();
+    write("stem.ae", cellsElement("stem", "8, 0, 8", "8, 1, 8", "air"));
+    return landing;
+  }
+
+  // The air world with a column of somebody's dirt four blocks high.
+  private Snapshot somebodysColumn() {
+    var world = new WorldImage(filled("minecraft:overworld", 0, AIR, 1728000));
+    for (int y = 0; y < 4; y++) {
+      world.set(new Position(8, y, 8), DIRT);
+    }
+    return world.snapshot(1728000);
+  }
+
   // Serves a world in which somebody has stacked two blocks of dirt, on the beam's cell and the
   // shelf's.
   private void somebodysStack() {
@@ -1465,6 +1523,13 @@ class VerifierTest {
 
     // The ledge floats as the plan showed it; the shelf does not.
     assertEquals(new Verification.Floating(landing.planId(), 1), verify(landing.receiptId(), dug));
+
+    // A block put beside the shelf afterwards joins what floats and takes the fault from nothing.
+    landing.world().set(new Position(9, 1, 8), DIRT);
+    String joined = storeCopy(landing.world().snapshot(1728300));
+
+    assertEquals(
+        new Verification.Floating(landing.planId(), 1), verify(landing.receiptId(), joined));
   }
 
   @Test
@@ -1479,15 +1544,214 @@ class VerifierTest {
   }
 
   @Test
-  void aFloatingBuildWhosePlanningSnapshotIsGoneIsNotChecked() throws IOException {
+  void aBlockPutAgainstAFloatingBuildByTheEdgeOfTheSnapshotIsNoFaultOfTheBuild()
+      throws IOException {
+    write("ledge.ae", LEDGE_ELEMENT.replace("[4, 5, 4]", "[13, 5, 4]").replace("5, 5,", "14, 5,"));
+    Landing landing = land();
+    // The dirt touches the chunk the snapshot does not hold, within the margin of the build.
+    landing.world().set(new Position(15, 5, 4), DIRT);
+    String joined = storeCopy(landing.world().snapshot(1728200));
+
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()), verify(landing.receiptId(), joined));
+  }
+
+  @Test
+  void aFloatingBuildIsCheckedWithoutTheSnapshotItWasPlannedFrom() throws IOException {
     write("ledge.ae", LEDGE_ELEMENT);
     Landing landing = land();
     String planned = new Fingerprint(read(landing.planId()).origin().snapshot()).digits();
     Files.delete(site.resolve(StoredKind.SNAPSHOT.path(planned)));
 
-    Verification verdict = verify(landing.receiptId(), landing.snapshot());
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()),
+        verify(landing.receiptId(), landing.snapshot()));
+  }
 
-    assertEquals(List.of("AE8003 unknown"), reasons(verdict));
+  @Test
+  void aBuildPlannedToFloatAfterAPlanThatStoodIsCheckedByItsOwnPlan() throws IOException {
+    write("shelf.ae", SHELF_ELEMENT);
+    Planned stands = planOf(withBeam());
+    Planned floats = plan();
+
+    assertNotEquals(stands.planId(), floats.planId());
+
+    Landing landing = land(floats, "r-000000000001", new WorldImage(before));
+
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()),
+        verify(landing.receiptId(), landing.snapshot()));
+  }
+
+  @Test
+  void aBuildPlannedToStandAfterAPlanThatFloatedIsStillHeldToStanding() throws IOException {
+    write("shelf.ae", SHELF_ELEMENT);
+    plan();
+    before = withBeam();
+    Landing landing = land(planOf(before), "r-000000000001", new WorldImage(before));
+    landing.world().set(BEAM, AIR);
+    String dug = storeCopy(landing.world().snapshot(1728200));
+
+    assertEquals(new Verification.Floating(landing.planId(), 1), verify(landing.receiptId(), dug));
+  }
+
+  @Test
+  void aBuildAWiderSnapshotShowsFloatingIsCheckedByThePlanMadeFromIt() throws IOException {
+    write("site.ae", SITE.replace("[15, 15, 15]", "[31, 15, 15]"));
+    write("shelf.ae", SHELF_ELEMENT);
+    // Somebody's dirt runs from the shelf up and away to the edge of the first chunk.
+    var world = new WorldImage(before);
+    for (int y = 2; y < 15; y++) {
+      world.set(new Position(8, y, 8), DIRT);
+    }
+    for (int x = 9; x < 16; x++) {
+      world.set(new Position(x, 14, 8), DIRT);
+    }
+    Snapshot narrow = world.snapshot(1728000);
+    var run = new SnapshotChunk.Run(0, 256 * 16);
+    var far = new SnapshotChunk.Ok(new ChunkPos(1, 0), List.of(AIR), List.of(run));
+    before =
+        new Snapshot(
+            "minecraft:overworld",
+            1728000,
+            0,
+            16,
+            new Snapshot.Area(0, 0, 2, 1),
+            List.of(narrow.chunks().getFirst(), far));
+
+    Planned stands = planOf(narrow);
+    Planned floats = planOf(before);
+
+    assertEquals(List.of(), floating(stands));
+    assertEquals(1, floating(floats).size());
+    assertNotEquals(stands.planId(), floats.planId());
+
+    Landing landing = land(floats, "r-000000000001", new WorldImage(before));
+
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()),
+        verify(landing.receiptId(), landing.snapshot()));
+  }
+
+  @Test
+  void aBlockSomebodyPutWhereTheDesignBuiltIsNotItsOwn() throws IOException {
+    Landing first = landStemAndCap();
+    first.world().set(new Position(8, 2, 8), DIRT);
+    write("cap.ae", cellsElement("cap", "2, 0, 9", "2, 0, 9", "stone"));
+
+    Planned planned = planOf(first.world().snapshot(1728200));
+
+    assertEquals(List.of("AE4090 [8 2 8]"), floating(planned));
+    assertTrue(read(planned.planId()).blocking());
+  }
+
+  @Test
+  void aFloatingBuildOfTheDesignsOwnThatCarriesSomebodysBlockListsThatBlockAlone()
+      throws IOException {
+    Landing first = landStemAndCap();
+    Planned own = planOf(first.world().snapshot(1728200));
+    first.world().set(new Position(8, 3, 8), DIRT);
+
+    Planned joined = planOf(first.world().snapshot(1728300));
+
+    assertEquals(List.of("AE4091 [8 2 8]"), floating(own));
+    assertEquals(List.of("AE4090 [8 3 8]"), floating(joined));
+  }
+
+  @Test
+  void aCellTheDesignOnceClearedIsNotItsOwnOnceSomebodyBuildsThere() throws IOException {
+    before = somebodysColumn();
+    sandbox.on("GET /v1/snapshot", answer(before.toBytes()));
+    write("clearing.ae", cellsElement("clearing", "8, 2, 8", "8, 3, 8", "air"));
+    Landing first = land();
+    first.world().set(new Position(8, 2, 8), DIRT);
+    first.world().set(new Position(8, 3, 8), DIRT);
+    write("clearing.ae", cellsElement("clearing", "8, 1, 8", "8, 1, 8", "air"));
+
+    Planned planned = planOf(first.world().snapshot(1728200));
+
+    assertEquals(List.of("AE4090 [8 2 8, 8 3 8]"), floating(planned));
+  }
+
+  @Test
+  void aBuildAppliedInTheSandboxDoesNotMakeTheLiveWorldsBlocksTheDesigns() throws IOException {
+    write("clearing.ae", cellsElement("clearing", "8, 2, 8", "8, 3, 8", "stone"));
+    land();
+    write("clearing.ae", cellsElement("clearing", "8, 1, 8", "8, 1, 8", "air"));
+
+    // The live world never got the apply, and somebody's blocks stand on those cells.
+    Planned planned = planOf(somebodysColumn());
+
+    assertEquals(List.of("AE4090 [8 2 8, 8 3 8]"), floating(planned));
+  }
+
+  @Test
+  void noRecordedCellIsTheDesignsWhileAReceiptIsNotMergedIntoTheIndex() throws IOException {
+    Landing first = landStemAndCap();
+    // A later apply wrote a cell elsewhere and a stop came before its merge.
+    IndexSites.done(site, first.planId(), gravelOver(first, FLOOR));
+
+    Planned planned = planOf(first.world().snapshot(1728200));
+
+    assertEquals(List.of("AE4090 [8 2 8]"), floating(planned));
+  }
+
+  @Test
+  void aBlockARollbackPutBackIsNotTheDesignsBeforeTheIndexShowsTheRollback() throws IOException {
+    before = somebodysColumn();
+    sandbox.on("GET /v1/snapshot", answer(before.toBytes()));
+    write("plug.ae", cellsElement("plug", "8, 2, 8", "8, 2, 8", "stone"));
+    land();
+    var receipts = (Outcome.Done<List<StoredReceipt>>) new ReceiptStore(site).checked();
+    rolledBackNotUnmerged(receipts.value().getFirst());
+    write("plug.ae", cellsElement("plug", "8, 1, 8", "8, 1, 8", "air"));
+
+    Planned planned = planOf(before);
+
+    assertEquals(List.of("AE4090 [8 2 8, 8 3 8]"), floating(planned));
+  }
+
+  @Test
+  void aCellALaterScopedClaimRetainsIsNotTheDesignsByTheReceiptItRetains() throws IOException {
+    Landing first = landStemAndCap();
+    wroteOver(first, true, new Position(8, 2, 8));
+
+    Planned planned = planOf(first.world().snapshot(1728200));
+
+    assertEquals(List.of("AE4090 [8 2 8]"), floating(planned));
+  }
+
+  @Test
+  void anAdoptedBlockIsTheDesignsOnlyWhileTheAppliedPlanSaysWhatItWas() throws IOException {
+    somebodysStack();
+    write("kept.ae", keptElement("  adopt = in_place\n"));
+    Landing first = land();
+    // Nothing adopts the block now, so only the record of the apply can say it is the design's.
+    write("kept.ae", keptElement(""));
+    write("trench.ae", TRENCH_ELEMENT);
+    Snapshot world = first.world().snapshot(1728200);
+
+    assertEquals(List.of("AE4091 [8 1 8]"), floating(planOf(world)));
+
+    deleteTree(site.resolve(".ae/plans/" + first.planId()));
+
+    assertEquals(List.of("AE4090 [8 1 8]"), floating(planOf(world)));
+  }
+
+  @Test
+  void everyBuildOfItsOwnThatAPlanCutsLooseWarnsOnceBesideWhatItBuildsInTheAir()
+      throws IOException {
+    write("mast.ae", cellsElement("mast", "3, 0, 3", "3, 1, 3", "stone"));
+    write("sign.ae", cellsElement("sign", "3, 2, 3", "3, 2, 3", "stone"));
+    Landing first = landStemAndCap();
+    write("mast.ae", cellsElement("mast", "3, 0, 3", "3, 1, 3", "air"));
+    write("ledge.ae", LEDGE_ELEMENT);
+
+    Planned planned = planOf(first.world().snapshot(1728200));
+
+    assertEquals(
+        List.of("AE4091 [4 5 4, 5 5 4]", "AE4091 [3 2 3]", "AE4091 [8 2 8]"), floating(planned));
+    assertFalse(read(planned.planId()).blocking());
   }
 
   @Test

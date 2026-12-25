@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.apply.DriftJudge;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.Cause;
@@ -1001,7 +1002,8 @@ public final class Planner {
               List.of(),
               List.of(),
               SiteCheck.orderedByMessage(findings),
-              Collections.emptySortedMap());
+              Collections.emptySortedMap(),
+              List.of());
       return new Placement(
           new Outcome.Done<>(new Placed(planned, List.of(), Releases.NONE, ruleMargin)),
           planned.findings(),
@@ -1026,7 +1028,7 @@ public final class Planner {
         CellPlanner.place(
             new CellPlanner.SiteInput(compiled, lowered), world, families, declared.conditions());
 
-    return switch (owned(compiled, first)) {
+    return switch (owned(compiled, stored.snapshot(), first)) {
       case Outcome.Refused<Cells> refused ->
           new Placement(
               refused.refusedAs(),
@@ -1189,9 +1191,10 @@ public final class Planner {
   /// Reads the planned chunks, those of the floating cells whose owner the plan does not name, and
   /// the dimension-wide records needed to find absent elements' live ownership. Finds the releases,
   /// the scoped claims that a second claim would meet, and which of those floating cells an element
-  /// of the site holds. Dimensions that cannot be index directories leave their chunks unread.
-  /// Takes no lock.
-  private Outcome<Cells> owned(Site compiled, CellPlanner.Placement placement)
+  /// of the site holds and the snapshot still shows as its receipt left them. Dimensions that
+  /// cannot be index directories leave their chunks unread. Takes no lock.
+  private Outcome<Cells> owned(
+      Site compiled, SnapshotTiles snapshot, CellPlanner.Placement placement)
       throws EngineIoException {
     CellPlanner.Planned planned = placement.preliminary();
     Set<Position> floating = placement.floatingUnplanned();
@@ -1245,26 +1248,21 @@ public final class Planner {
                       .writtenBy()
                       .map(receipt -> Long.parseLong(receipt.substring("r-".length())))
                       .orElse(0L);
+              var asked =
+                  floating.stream()
+                      .map(Coordinates::toSync)
+                      .collect(Collectors.toCollection(LinkedHashSet::new));
+              var held = index.value().heldRecords(names, asked);
+              var built =
+                  new DriftJudge(site)
+                      .asLeft(read.value(), index.value(), snapshot, held).stream()
+                          .map(Coordinates::fromSync)
+                          .collect(Collectors.toCollection(LinkedHashSet::new));
               yield new Outcome.Done<>(
-                  new Cells(
-                      new Releases(List.copyOf(releases), through),
-                      claimed,
-                      built(index.value(), names, floating)));
+                  new Cells(new Releases(List.copyOf(releases), through), claimed, built));
             }
           };
     };
-  }
-
-  /// The cells, of those given, with live ownership or co-ownership by one of the site's names.
-  private static Set<Position> built(IndexView index, Set<String> names, Set<Position> cells) {
-    var asked =
-        cells.stream()
-            .map(Coordinates::toSync)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
-
-    return index.heldCells(names, asked).stream()
-        .map(Coordinates::fromSync)
-        .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
   /// The absent names with live ownership or co-ownership in the captured dimension-wide read.

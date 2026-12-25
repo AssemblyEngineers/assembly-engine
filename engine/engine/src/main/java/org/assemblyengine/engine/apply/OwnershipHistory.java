@@ -98,6 +98,19 @@ final class OwnershipHistory {
     return new Outcome.Done<>(expected);
   }
 
+  /// The content established for each record whose receipts and plan account for it. A record they
+  /// refuse has no entry, so one that cannot be judged does not stop the others.
+  Map<IndexRecord, Expected> established(List<IndexRecord> covered) throws EngineIoException {
+    covered.forEach(record -> traceCandidates(record, 0));
+    var established = new LinkedHashMap<IndexRecord, Expected>();
+    for (IndexRecord record : covered) {
+      if (resolve(record) instanceof Outcome.Done<Expected>(var content)) {
+        established.put(record, content);
+      }
+    }
+    return established;
+  }
+
   /// Finds cells whose live shares still belong to the build being checked. A direct record needs
   /// no history. Refused evidence leaves a candidate available for ordinary comparison.
   Set<Position> retainedFrom(List<IndexRecord> covered, long receipt) throws EngineIoException {
