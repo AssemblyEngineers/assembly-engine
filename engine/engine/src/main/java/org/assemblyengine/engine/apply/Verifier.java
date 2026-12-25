@@ -4,11 +4,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Verification;
@@ -48,8 +52,8 @@ import org.assemblyengine.world.snapshot.SnapshotTiles;
 /// skips confirmations and writes whose proven live share a later scoped claim covers.
 ///
 /// A landed verdict requires a matching model hash, sufficient snapshot coverage and no newly
-/// floating components around the selected writes. The check uses local files and loads no
-/// extension code.
+/// floating components around the selected writes but those the plan itself showed. The check uses
+/// local files and loads no extension code.
 public final class Verifier {
   private final Path site;
 
@@ -170,7 +174,7 @@ public final class Verifier {
         if (own.isEmpty()) {
           yield notChecked(applied.receiptId(), List.of(Cause.WRONG_PLAN));
         }
-        yield judge(applied, own.get(), snapshot);
+        yield judge(applied, own.get(), whole, snapshot);
       }
     };
   }
@@ -185,7 +189,8 @@ public final class Verifier {
 
   /// An observed difference takes precedence over incomplete evidence. Physics runs only once the
   /// model, coverage, dimension and any finish tick have been checked.
-  private Verification judge(Usable applied, ReceiptPlan matched, SnapshotTiles snapshot)
+  private Verification judge(
+      Usable applied, ReceiptPlan matched, PlanReading.Accepted whole, SnapshotTiles snapshot)
       throws EngineIoException {
     PlanReading.Request request = matched.request();
     Comparison comparison =
@@ -213,11 +218,17 @@ public final class Verifier {
       return notChecked(applied.receiptId(), causes);
     }
 
-    long floating = floating(request, snapshot);
-    if (floating > 0) {
-      return new Verification.Floating(applied.planId(), floating);
-    }
+    return switch (unshownFloating(whole, request, snapshot)) {
+      case Outcome.Refused<Long> refused -> new Verification.NotChecked(refused.findings());
+      case Outcome.Done<Long> floating ->
+          floating.value() > 0
+              ? new Verification.Floating(applied.planId(), floating.value())
+              : landed(applied, comparison);
+    };
+  }
 
+  /// A landed verdict, with the claimed cells when there are any.
+  private static Verification landed(Usable applied, Comparison comparison) {
     Optional<Verification.Claims> claims =
         comparison.claimed() == 0
             ? Optional.empty()
@@ -292,26 +303,72 @@ public final class Verifier {
     return candidates;
   }
 
-  /// Compares the snapshot with an overlay of the selected writes' expected contents. This holds
-  /// surrounding cells fixed and keeps claimed writes in the physics check.
-  private static long floating(PlanReading.Request request, SnapshotTiles snapshot) {
+  /// Counts the newly floating components that the plan did not show. A component floats newly by
+  /// comparison of the snapshot with an overlay of the selected writes' expected contents, which
+  /// holds surrounding cells fixed and keeps claimed writes in the check. A plan may leave blocks
+  /// floating, so a component found is held against the plan laid over the snapshot it was made
+  /// from: it is a fault when it holds a cell that does not float there and that is one of the
+  /// writes or was held up before them. The plan's snapshot is read only when a component is found.
+  private Outcome<Long> unshownFloating(
+      PlanReading.Accepted whole, PlanReading.Request request, SnapshotTiles snapshot)
+      throws EngineIoException {
     var view = WorldFaults.view(snapshot);
-    var expected =
-        request.cells().units().stream()
-            .flatMap(List::stream)
-            .collect(
-                Collectors.toMap(
-                    cell -> Coordinates.fromSync(cell.at()),
-                    Cell::expect,
-                    (first, second) -> second,
-                    () -> new TreeMap<>(Coordinates.BOTTOM_UP)));
+    Map<org.assemblyengine.extension.api.space.Position, Content> expected =
+        contents(request.cells().units(), Cell::expect);
+    FloatingComponents.World before = FloatingComponents.overlay(view, expected);
+    List<NavigableSet<org.assemblyengine.extension.api.space.Position>> found =
+        FloatingComponents.newlyFloating(before, view::read, view.floorY(), expected.keySet());
+    if (found.isEmpty()) {
+      return new Outcome.Done<>(0L);
+    }
+
+    var planned = new DigestPrefix(new Fingerprint(whole.origin().snapshot()).digits());
+    return switch (new SnapshotStore(site).loadSnapshot(planned)) {
+      case Outcome.Refused<SnapshotLoad> unusable -> new Outcome.Refused<>(unusable.findings());
+      case Outcome.Done<SnapshotLoad> loaded -> {
+        var shown = shown(whole, loaded.value().snapshot());
+        var unshown =
+            found.stream()
+                .flatMap(Set::stream)
+                .filter(at -> !shown.contains(at))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        var faults = new LinkedHashSet<>(expected.keySet());
+        faults.addAll(FloatingComponents.heldUp(before, view.floorY(), expected.keySet(), unshown));
+        faults.retainAll(unshown);
+        yield new Outcome.Done<>(
+            found.stream()
+                .filter(component -> component.stream().anyMatch(faults::contains))
+                .count());
+      }
+    };
+  }
+
+  /// The cells of the components that float newly once every write of the plan, whichever stage
+  /// holds it, is laid over the snapshot the plan was made from.
+  private static Set<org.assemblyengine.extension.api.space.Position> shown(
+      PlanReading.Accepted whole, SnapshotTiles planned) {
+    var view = WorldFaults.view(planned);
+    Map<org.assemblyengine.extension.api.space.Position, Content> written =
+        contents(whole.cells().units(), Cell::write);
 
     return FloatingComponents.newlyFloating(
-            FloatingComponents.overlay(view, expected),
-            view::read,
-            view.floorY(),
-            expected.keySet())
-        .size();
+            view::read, FloatingComponents.overlay(view, written), view.floorY(), written.keySet())
+        .stream()
+        .flatMap(Set::stream)
+        .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
+
+  /// One side of each cell of the units, from the bottom up.
+  private static Map<org.assemblyengine.extension.api.space.Position, Content> contents(
+      List<List<Cell>> units, Function<Cell, Content> side) {
+    return units.stream()
+        .flatMap(List::stream)
+        .collect(
+            Collectors.toMap(
+                cell -> Coordinates.fromSync(cell.at()),
+                side,
+                (first, second) -> second,
+                () -> new TreeMap<>(Coordinates.BOTTOM_UP)));
   }
 
   /// Compares each cell the plan writes with the snapshot, except the claimed ones, which are
