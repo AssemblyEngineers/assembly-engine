@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.lsp.LspServer;
 import org.assemblyengine.serve.ChildChannel;
@@ -28,6 +29,7 @@ final class HostedChild extends Process {
   private final HostPipe toChild = new HostPipe();
   private final HostPipe toFront = new HostPipe();
   private final CountDownLatch exited = new CountDownLatch(1);
+  private final AtomicBoolean said = new AtomicBoolean();
   private final Thread main;
   private volatile boolean destroyed;
   private volatile int status;
@@ -86,7 +88,7 @@ final class HostedChild extends Process {
               new BufferedInputStream(toChild.input()), new BufferedOutputStream(toFront.output()));
       result = body.run(channel);
     } catch (IOException | RuntimeException failure) {
-      if (!destroyed) error.print(Lines.fault(Faults.of(failure)) + "\n");
+      say(failure, error);
     } catch (Error failure) {
       fault(failure, error);
     } finally {
@@ -96,8 +98,15 @@ final class HostedChild extends Process {
 
   /// Ends this child as a process that halts for an error does, and leaves the host running.
   void fault(Throwable failure, PrintStream error) {
-    if (!destroyed) error.print(Lines.fault(Faults.of(failure)) + "\n");
+    say(failure, error);
     exit(ExitCode.ENGINE_FAULT.status());
+  }
+
+  /// Names the failure, once: the first one closes the pipes, and what fails for that is no news.
+  private void say(Throwable failure, PrintStream error) {
+    if (!destroyed && !said.getAndSet(true)) {
+      error.print(Lines.fault(Faults.of(failure)) + "\n");
+    }
   }
 
   private synchronized void exit(int with) {

@@ -38,6 +38,9 @@ public final class EngineHost {
   // The child a thread works for, which an error in that thread ends.
   private static final InheritableThreadLocal<HostedChild> CHILD = new InheritableThreadLocal<>();
 
+  // The session whose front a thread belongs to, which an error in that thread ends.
+  private static final InheritableThreadLocal<Session> SESSION = new InheritableThreadLocal<>();
+
   private EngineHost() {}
 
   /// Makes the calling thread, and those it starts, work for a child that prints there.
@@ -59,39 +62,47 @@ public final class EngineHost {
       server.bind(UnixDomainSocketAddress.of(socket), 128);
       while (true) {
         var client = server.accept();
-        Thread.ofPlatform().daemon().name("ae-host-session").start(() -> session(client, own));
+        Thread.ofPlatform().daemon().name("ae-host-session").start(() -> session(client));
       }
     }
   }
 
+  /// Ends what the thread worked for: a child, or else the session whose front it belongs to.
   private static void uncaught(Throwable thrown, PrintStream own) {
     var child = CHILD.get();
-    if (child == null) {
-      thrown.printStackTrace(own);
-    } else {
+    var session = SESSION.get();
+    if (child != null) {
       child.fault(thrown, PRINTS.get());
+    } else if (session != null) {
+      session.fault(thrown);
+    } else {
+      thrown.printStackTrace(own);
     }
   }
 
-  private static void session(SocketChannel client, PrintStream own) {
+  private static void session(SocketChannel client) {
     try (client) {
       var input = new DataInputStream(new BufferedInputStream(Channels.newInputStream(client)));
       var output = new Chunks(new DataOutputStream(Channels.newOutputStream(client)));
       var site = Path.of(text(input));
       var error = new PrintStream(output.stream(ERR), true, StandardCharsets.UTF_8);
+      var session = new Session(Thread.currentThread(), output, error);
       PRINTS.set(error);
+      SESSION.set(session);
       var stdin = new HostPipe();
       Thread.ofPlatform().daemon().name("ae-host-input").start(() -> feed(input, stdin, client));
-      int status = serve(site, stdin.input(), output.stream(OUT), error);
-      output.write(EXIT, new byte[] {(byte) status}, 0, 1);
+      try {
+        serve(site, stdin.input(), session);
+      } catch (RuntimeException | Error failure) {
+        session.fault(failure);
+      }
     } catch (IOException gone) {
       // The client ended first. Its session has been told through its closed streams.
-    } catch (RuntimeException | Error failure) {
-      failure.printStackTrace(own);
     }
   }
 
-  private static int serve(Path site, InputStream input, OutputStream output, PrintStream error) {
+  private static void serve(Path site, InputStream input, Session session) throws IOException {
+    var error = session.error();
     Launcher launcher =
         role ->
             switch (role) {
@@ -99,12 +110,56 @@ public final class EngineHost {
               case WORKER -> HostedChild.worker(site, error);
             };
     try {
-      var streams = new ServeServer.Streams(input, output, error);
+      var streams = new ServeServer.Streams(input, session.output().stream(OUT), error);
       int status = ServeServer.run(streams, new RelayedProtocol(), launcher, site);
-      return (status == 0 ? ExitCode.FINISHED : ExitCode.REFUSED).status();
+      session.end(status == 0 ? ExitCode.FINISHED : ExitCode.REFUSED);
     } catch (IOException failure) {
-      error.print(Lines.fault(Faults.of(failure)) + "\n");
-      return ExitCode.IO.status();
+      session.end(ExitCode.IO, failure);
+    }
+  }
+
+  /// What the client of one session is told of its end. Only the first end counts: a thread that
+  /// faults ends the session under the others, whose own failures then say nothing new.
+  private static final class Session {
+    private final Thread main;
+    private final Chunks output;
+    private final PrintStream error;
+    private boolean ended;
+
+    Session(Thread main, Chunks output, PrintStream error) {
+      this.main = main;
+      this.output = output;
+      this.error = error;
+    }
+
+    Chunks output() {
+      return output;
+    }
+
+    PrintStream error() {
+      return error;
+    }
+
+    synchronized void end(ExitCode status) throws IOException {
+      if (ended) return;
+      ended = true;
+      output.write(EXIT, new byte[] {(byte) status.status()}, 0, 1);
+    }
+
+    synchronized void end(ExitCode status, Throwable failure) throws IOException {
+      if (!ended) error.print(Lines.fault(Faults.of(failure)) + "\n");
+      end(status);
+    }
+
+    /// Ends the session as a process that halts for an error does, and has its main thread end the
+    /// children.
+    void fault(Throwable failure) {
+      try {
+        end(ExitCode.ENGINE_FAULT, failure);
+      } catch (IOException gone) {
+        // The client ended first.
+      }
+      main.interrupt();
     }
   }
 

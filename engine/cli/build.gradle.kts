@@ -43,7 +43,7 @@ val hostClient = tasks.register<Exec>("hostClient") {
     val program = layout.buildDirectory.file("host-client/ae-host-client").get().asFile
     inputs.file(source).withPropertyName("source")
     outputs.file(program).withPropertyName("program")
-    commandLine("cc", "-std=c11", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-O2", "-Wall",
+    commandLine("cc", "-std=c11", "-pthread", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-O2", "-Wall",
         "-Wextra", "-Werror", "-o", program, source)
 }
 
