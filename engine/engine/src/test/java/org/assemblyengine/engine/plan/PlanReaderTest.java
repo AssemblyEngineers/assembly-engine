@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -717,6 +718,49 @@ class PlanReaderTest {
       String id = reseal("downgrades.json", downgrades);
 
       assertEquals(PlanReading.Stage.SCHEMA, refusal(id).stage(), downgrades);
+    }
+  }
+
+  @Test
+  void givesTheCellsOfTheFloatingComponentsAndNoneWithoutFloatingJson() throws IOException {
+    var none = assertInstanceOf(PlanReading.Accepted.class, read(planId));
+    // The first component reaches past the lowest cell of the second.
+    String id = reseal("floating.json", "{\"components\":[[[1,0,0],[1,3,0]],[[0,2,0]]]}");
+    var floating = assertInstanceOf(PlanReading.Accepted.class, read(id));
+
+    assertEquals(Set.of(), none.floating());
+    assertEquals(
+        Set.of(new Position(1, 0, 0), new Position(1, 3, 0), new Position(0, 2, 0)),
+        floating.floating());
+  }
+
+  @Test
+  void refusesFloatingThatBreaksItsSchemaAtTheSchemaStage() throws IOException {
+    for (String floating :
+        List.of(
+            "{}",
+            "{\"components\":[]}",
+            "{\"components\":[[]]}",
+            "{\"components\":[[[0,0]]]}",
+            "{\"components\":[[[0,0,0]]],\"extra\":1}")) {
+      String id = reseal("floating.json", floating);
+
+      assertEquals(PlanReading.Stage.SCHEMA, refusal(id).stage(), floating);
+    }
+  }
+
+  @Test
+  void refusesFloatingCellsOutOfOrderOrNamedTwiceAtTheCellsStage() throws IOException {
+    for (String floating :
+        List.of(
+            // Within a component, between the lowest cells of two, and one cell twice.
+            "{\"components\":[[[0,1,0],[0,0,0]]]}",
+            "{\"components\":[[[0,0,0],[0,0,0]]]}",
+            "{\"components\":[[[0,1,0]],[[0,0,0]]]}",
+            "{\"components\":[[[0,0,0],[0,1,0]],[[0,1,0]]]}")) {
+      String id = reseal("floating.json", floating);
+
+      assertEquals(PlanReading.Stage.CELLS, refusal(id).stage(), floating);
     }
   }
 

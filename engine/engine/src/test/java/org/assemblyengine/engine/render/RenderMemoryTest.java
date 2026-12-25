@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.command.RenderCamera;
 import org.assemblyengine.engine.core.EngineFault;
@@ -69,6 +70,7 @@ class RenderMemoryTest {
             new PlanReading.Supports(List.of(), List.of()),
             Optional.empty(),
             new PlanReading.Releases(List.of(), 0),
+            Set.of(),
             new PlanReading.PlanMetadata(Collections.emptySortedMap(), List.of(), List.of()));
     return new RenderInputs(plan, snapshot, DIGEST, new CellDrawings(Map.of()));
   }

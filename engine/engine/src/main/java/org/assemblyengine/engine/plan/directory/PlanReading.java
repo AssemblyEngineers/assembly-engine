@@ -2,11 +2,13 @@ package org.assemblyengine.engine.plan.directory;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -35,6 +37,8 @@ public final class PlanReading {
   /// @param staging the validated partition of the write units, absent without `stages.json`. A
   ///   present partition can have zero stages when there are no write units
   /// @param releases the elements to retire from the index and the receipt cutoff for their records
+  /// @param floating the cells of the components the plan leaves newly floating, those of
+  ///   `floating.json`, and none for a plan without the file
   /// @param metadata the immutable registry, input paths and views shared by all stages
   public record Accepted(
       String planId,
@@ -46,10 +50,12 @@ public final class PlanReading {
       Supports supports,
       Optional<Staging> staging,
       Releases releases,
+      Set<Position> floating,
       PlanMetadata metadata) {
     private static final Releases NO_RELEASES = new Releases(List.of(), 0);
 
     public Accepted {
+      floating = Collections.unmodifiableSet(new LinkedHashSet<>(floating));
       Objects.requireNonNull(metadata);
     }
 

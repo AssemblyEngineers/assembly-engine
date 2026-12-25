@@ -288,7 +288,8 @@ final class CellFindings {
   }
 
   /// A finding for each floating component: `AE4090` when it holds a block that was held up and is
-  /// not the design's, and `AE4091` when it holds none.
+  /// not the design's, which lists those blocks, and `AE4091` when it holds none, which lists the
+  /// component.
   ///
   /// @param components the components the plan leaves newly floating
   /// @param built the cells the ownership index says are the design's and the plan does not write
@@ -297,14 +298,16 @@ final class CellFindings {
       List<Afloat> components, Set<Position> built, Map<String, Place.Position> places) {
     var findings = new ArrayList<Finding>();
     for (Afloat component : components) {
-      boolean own = built.containsAll(component.others());
+      List<Position> foreign =
+          component.others().stream().filter(at -> !built.contains(at)).toList();
+      boolean own = foreign.isEmpty();
       findings.add(
           physical(
               own ? Code.PHYSICAL_FLOATING_BUILD : Code.PHYSICAL_COMPONENT,
               own ? Cause.BUILT_IN_AIR : Cause.NEWLY_FLOATING,
               places,
               component.element(),
-              cellsOf(component.cells())));
+              cellsOf(own ? component.cells() : foreign)));
     }
 
     return findings;

@@ -34,7 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 class ExtensionPlanDeterminismTest {
   private static final Path SITE =
       Path.of(System.getProperty("assembly.fixtureRoot"), "plan-determinism", "site");
-  private static final String PLAN_ID = "p-f610e514505b2b50";
+  private static final String PLAN_ID = "p-a2f760769a41e146";
   private static final List<String> PLAN =
       List.of("plan", "--snapshot", "bda5", "--registry", "4b69");
   private static final List<String> DESIGN_FILES =

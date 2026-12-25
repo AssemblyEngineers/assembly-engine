@@ -151,6 +151,35 @@ class PhysicalComponentTest {
   }
 
   @Test
+  void placingAgainForClaimsKeepsTheCellsThatAreTheDesigns() {
+    var top = new Position(2, 1, 2);
+    var snapshot = holding(Map.of(new Position(2, 0, 2), STONE, top, STONE));
+    Lowered.Composed pit = composed("pit", Map.of(new Position(2, 0, 2), UNOWNED_AIR));
+    var site =
+        new Site(
+            "minecraft:overworld",
+            PlanData.BOUNDS,
+            List.of(),
+            List.of(pit.element()),
+            List.of(),
+            List.of());
+
+    CellPlanner.Placement placement =
+        CellPlanner.place(
+            new CellPlanner.SiteInput(site, List.of(pit), Set.of()),
+            new CellPlanner.Stored(snapshot, PlanData.supported()),
+            FamilyDeclarations.NONE,
+            Conditions.NONE);
+    CellPlanner.Designed judged =
+        placement
+            .withBuilt(Set.of(top))
+            .withClaims(Set.of(new Position(9, 9, 9)))
+            .evaluate(Rules.NONE, Reports.NONE);
+
+    assertEquals(List.of("AE4091 built_in_air pit"), described(judged.planned()));
+  }
+
+  @Test
   void aCellThePlanWritesForNoElementIsNotTheDesignsThoughTheIndexRecordedIt() {
     var top = new Position(2, 1, 2);
     var snapshot = holding(Map.of(new Position(2, 0, 2), STONE, top, STONE));

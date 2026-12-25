@@ -646,7 +646,8 @@ class BuiltElementsConformanceTest {
     }
 
     cells.sort(PlanCell.BOTTOM_UP);
-    return new CellPlanner.Planned(cells, confirms, conflicts, findings, reports);
+    // The cases check built cells, and no floating rule reads what these plans showed.
+    return new CellPlanner.Planned(cells, confirms, conflicts, findings, reports, List.of());
   }
 
   // The `AE5007` lines of the case's elements, each an element whose every unit got the finding.
