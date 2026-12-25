@@ -1,10 +1,12 @@
 package org.assemblyengine.engine.plan;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -15,6 +17,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.RegistrySelection;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
+import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.plan.lower.KitView;
@@ -53,12 +56,21 @@ public final class CapturedPhysics {
   /// Registry reads remain available when no snapshot could provide cells.
   private static CapturedWorld emptyWorld(RegistryReads registry, @Nullable PhysicalCheck check) {
     return new World(
-        _ -> Optional.empty(), _ -> Optional.empty(), Optional.ofNullable(check), registry);
+        _ -> Optional.empty(),
+        _ -> Optional.empty(),
+        Optional.ofNullable(check),
+        registry,
+        Optional.empty());
   }
 
   /// Adapts a stored snapshot view without composing planned changes.
   public static CapturedWorld world(SnapshotView view) {
-    return new World(view::read, view::biomeAt, Optional.empty(), RegistryReads.NONE);
+    return new World(
+        view::read,
+        view::biomeAt,
+        Optional.empty(),
+        RegistryReads.NONE,
+        Optional.of(view.dimension()));
   }
 
   /// Source inspection can replay registry and snapshot reads independently.
@@ -130,10 +142,15 @@ public final class CapturedPhysics {
       this.snapshot = snapshot;
     }
 
-    /// Registry reads do not need the lazy snapshot index.
+    /// Registry reads do not need the lazy snapshot index. Planning only replays a solve, which
+    /// reads no store, so this world answers for no built cells.
     private World world(RegistryReads registry, @Nullable PhysicalCheck check) {
       return new World(
-          at -> view().read(at), at -> view().biomeAt(at), Optional.ofNullable(check), registry);
+          at -> view().read(at),
+          at -> view().biomeAt(at),
+          Optional.ofNullable(check),
+          registry,
+          Optional.empty());
     }
 
     /// Builds the shared index at the first captured cell or biome lookup.
@@ -162,8 +179,14 @@ public final class CapturedPhysics {
       FloatingComponents.World cells,
       Function<Position, Optional<String>> biomes,
       Optional<PhysicalCheck> physicalCheck,
-      RegistryReads registry)
+      RegistryReads registry,
+      Optional<String> dimension)
       implements CapturedWorld {
+    @Override
+    public Optional<BuiltCells> builtCells(Path site, Set<String> elements) {
+      return dimension.map(name -> new ElementWrites(site, name, cells::at, elements)::writers);
+    }
+
     @Override
     public Optional<BlockDefaults> blockDefaults() {
       return registry.defaults();
@@ -227,7 +250,9 @@ public final class CapturedPhysics {
     if (snapshot.isEmpty()) return Optional.empty();
     var view = new SnapshotView(snapshot.orElseThrow().snapshot());
     var check = physicalCheck(() -> view, registry, physics(generation.loaded()));
-    var world = new World(view::read, view::biomeAt, Optional.of(check), reads);
+    var world =
+        new World(
+            view::read, view::biomeAt, Optional.of(check), reads, Optional.of(view.dimension()));
     return Optional.of(
         new CapturedSolverInputs(
             generation.parts(), world, removed -> check.stranded(removed, Map.of())));

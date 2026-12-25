@@ -1,9 +1,13 @@
 package org.assemblyengine.engine.solve;
 
+import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
+import org.assemblyengine.extension.api.space.Position;
 
 /// The read-only world and registry of one retained planning selection.
 public interface CapturedWorld {
@@ -54,6 +58,24 @@ public interface CapturedWorld {
   /// The physical check when this world has the captured inputs needed for replay.
   default Optional<PhysicalCheck> physicalCheck() {
     return Optional.empty();
+  }
+
+  /// The blocks of the snapshot that elements of the design wrote, as the receipts and the
+  /// ownership index of the site say, or empty without a snapshot. The store is read at the first
+  /// question asked of the result, which keeps what it reads.
+  ///
+  /// @param site the directory of the site
+  /// @param elements the names of the elements to answer for
+  default Optional<BuiltCells> builtCells(Path site, Set<String> elements) {
+    return Optional.empty();
+  }
+
+  /// Which element wrote the block that each of some cells still holds.
+  @FunctionalInterface
+  interface BuiltCells {
+    /// The element that wrote the block at each position. A position that none of the elements
+    /// answers for has no entry, and none has one when the store cannot be judged.
+    Map<Position, String> writers(Collection<Position> positions);
   }
 
   /// Describes an unknown cell identically for all authoring reads.

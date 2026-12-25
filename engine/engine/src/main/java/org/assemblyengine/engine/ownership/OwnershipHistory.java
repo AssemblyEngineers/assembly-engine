@@ -100,6 +100,13 @@ public final class OwnershipHistory {
     return new Outcome.Done<>(expected);
   }
 
+  /// Names records this history will be asked about, before its first judgment. A request is read
+  /// once and keeps the cells named by then, so a caller that judges a few records at a time names
+  /// them all first.
+  public void covering(List<IndexRecord> records) {
+    records.forEach(record -> traceCandidates(record, 0));
+  }
+
   /// The content established for each record whose receipts and plan account for it. A record they
   /// refuse has no entry, so one that cannot be judged does not stop the others.
   public Map<IndexRecord, Expected> established(List<IndexRecord> covered)

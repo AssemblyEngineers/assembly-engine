@@ -117,6 +117,11 @@ public final class SnapshotView {
     return (cz << Integer.SIZE) | (cx - Integer.MIN_VALUE);
   }
 
+  /// The id of the dimension the snapshot's cells are in.
+  public String dimension() {
+    return snapshot.dimension();
+  }
+
   /// The y of the snapshot's lowest layer of cells.
   public long floorY() {
     return snapshot.minY();

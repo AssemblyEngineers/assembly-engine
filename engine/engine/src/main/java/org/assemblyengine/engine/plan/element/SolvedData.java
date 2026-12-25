@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CanonicalStream;
@@ -25,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
+import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
@@ -94,6 +96,11 @@ public final class SolvedData {
       return context.intersections().map(queries -> queries.matches(binding, target)).orElse(true);
     }
 
+    /// Compares each element the solve was told built a cell with the current design.
+    public boolean buildersMatch(EditorResult.SolvedBinding binding, String target) {
+      return context.bound().builders().map(answers -> answers.test(binding, target)).orElse(true);
+    }
+
     /// Compares fallback evidence after the base context has matched.
     public boolean settingDefaultsMatch(EditorResult.Metadata metadata, Set<String> ownComponents) {
       return context.settingDefaults().matches(metadata, ownComponents);
@@ -127,12 +134,13 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// The binding constraints share wire order with the optional lowering and member lookup
+  /// The binding constraints share wire order with the optional builder, lowering and member lookup
   /// evidence.
   ///
   /// @param tail the token after the last of them, since the last can be left out
   private record BoundConstraints(
       JsonObject constraints,
+      Optional<BiPredicate<EditorResult.SolvedBinding, String>> builders,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
       Token tail) {}
@@ -281,6 +289,12 @@ public final class SolvedData {
     JsonValue bounds = input.value();
     box(bounds);
     require(input, Token.KEY);
+    Optional<BiPredicate<EditorResult.SolvedBinding, String>> builders = Optional.empty();
+    if (input.string().equals("builders")) {
+      require(input, Token.START_ARRAY);
+      builders = Optional.of(BuilderQueries.read(input));
+      require(input, Token.KEY);
+    }
     field(input, "groups", Token.START_ARRAY);
     JsonValue declarations = input.value();
     groups(declarations, candidates);
@@ -312,7 +326,8 @@ public final class SolvedData {
       tail = input.next();
     }
 
-    return new BoundConstraints(new JsonObject(constraints), loweredBlocks, memberDefaults, tail);
+    return new BoundConstraints(
+        new JsonObject(constraints), builders, loweredBlocks, memberDefaults, tail);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

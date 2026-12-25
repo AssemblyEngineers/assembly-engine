@@ -78,7 +78,8 @@ public final class SolvedContext {
         && stored.memberDefaultsMatch(binding.metadata(), scope)
         && stored.settingDefaultsMatch(binding.metadata(), own)
         && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true)
-        && stored.areaIntersectionsMatch(binding, element);
+        && stored.areaIntersectionsMatch(binding, element)
+        && stored.buildersMatch(binding, element);
   }
 
   /// Constructs the constraints shared by all context shapes. The protections are not among them,
