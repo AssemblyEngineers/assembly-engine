@@ -12,6 +12,7 @@ import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.read.Read;
 
 /// Registers a road with every way a member gets a value: written, the kind's default, a setting of
 /// the component, a data file and a default data file.
@@ -38,7 +39,7 @@ public final class Entry implements Component {
             new Name("road"),
             List.of(PATH, WIDTH, LANES, SURFACE, EDGE, NEXT, STYLE),
             List.of(),
-            List.of(),
+            List.of(new Read.OfDigest(NEXT.name())),
             new Closing(),
             new MemberPresentation.Kind(
                 List.of(

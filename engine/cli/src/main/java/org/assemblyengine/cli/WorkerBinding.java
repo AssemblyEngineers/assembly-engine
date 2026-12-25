@@ -67,13 +67,39 @@ final class WorkerBinding {
     return reader(binding).apply(element);
   }
 
-  /// Reads the elements of one binding as [#element] does, so that one session reads a kit once for
-  /// all of them.
+  /// Reads the elements of one binding as [#element] does. Each data file is copied from the
+  /// capture, and each kit with no finding parsed, once and then kept by path for as long as the
+  /// function is, so the elements that name one file share its bytes however often a session picks
+  /// them.
   static Function<EditorResult.Element, Optional<Element>> reader(ToolBinding binding) {
-    // A tool saves no solved file, so the blocks its kits turn are recorded nowhere.
-    Optional<CapturedKits> kits = binding.facts().authoring().map(Engine::capturedKits);
+    return binding
+        .facts()
+        .authoring()
+        .map(capture ->
+            reader(binding, path -> captured(binding, path), Engine.capturedKits(capture)))
+        .orElseGet(() -> _ -> Optional.empty());
+  }
+
+  /// [#reader(ToolBinding)] over the given reading of files and kits. It asks for a path's bytes
+  /// once, and for its kit once unless the kit has a finding, which a captured site never has.
+  ///
+  /// @param files gives the bytes of a captured data file in an array that nothing else writes
+  static Function<EditorResult.Element, Optional<Element>> reader(
+      ToolBinding binding, Function<String, byte[]> files, CapturedKits kits) {
+    var read = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    var parsed = new TreeMap<String, Kit>(CodePointOrder.INSTANCE);
+    Function<String, byte[]> once = path -> read.computeIfAbsent(path, files);
+    // A tool saves no solved file, so the blocks its kits turn are recorded nowhere, and one view
+    // of a kit serves every element.
+    CapturedKits shared =
+        (path, bytes, turning) -> {
+          if (!parsed.containsKey(path)) {
+            kits.kit(path, bytes, turning).ifPresent(kit -> parsed.put(path, kit));
+          }
+          return Optional.ofNullable(parsed.get(path));
+        };
     return element ->
-        kits.flatMap(read -> values(binding, element, read, _ -> {}))
+        values(binding, element, once, shared, _ -> {})
             .map(values ->
                 values.element(
                     settings(
@@ -90,6 +116,23 @@ final class WorkerBinding {
   static Optional<ElementValues> values(
       ToolBinding binding,
       EditorResult.Element element,
+      CapturedKits kits,
+      Consumer<String> turning) {
+    return values(binding, element, path -> captured(binding, path), kits, turning);
+  }
+
+  /// The bytes of a captured data file, in an array that no one else holds.
+  private static byte[] captured(ToolBinding binding, String path) {
+    var capture = binding.facts().authoring().orElseThrow();
+    return Objects.requireNonNull(capture.data().get(path)).bytes();
+  }
+
+  /// [#values] with `data` giving the bytes of each data file, which the values hold without
+  /// copying them.
+  private static Optional<ElementValues> values(
+      ToolBinding binding,
+      EditorResult.Element element,
+      Function<String, byte[]> data,
       CapturedKits kits,
       Consumer<String> turning) {
     var facts = binding.facts();
@@ -115,11 +158,12 @@ final class WorkerBinding {
     for (var file : Objects.requireNonNull(capture.files().get(element.name())).entrySet()) {
       String member = file.getKey();
       String path = file.getValue();
-      EditorResult.Source source = Objects.requireNonNull(capture.data().get(path));
-      files.put(member, bytes(source));
+      byte[] content = data.apply(path);
+      // Read-only, so that the values hold these bytes and no copy of them.
+      files.put(member, ByteBuffer.wrap(content).asReadOnlyBuffer());
       if (kind.solved().orElse(Set.of()).contains(member)) values.put(member, new JsonString(path));
       if (!kind.kits().contains(member)) continue;
-      Optional<Kit> kit = kits.kit(path, source.bytes(), turning);
+      Optional<Kit> kit = kits.kit(path, content, turning);
       if (kit.isEmpty()) return Optional.empty();
       held.put(member, kit.orElseThrow());
     }

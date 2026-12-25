@@ -158,6 +158,8 @@ class ToolPickedElementsConformanceTest {
             "kit.ae", "road kitted { path = [[0, 1, 10], [1, 1, 10]] style = \"broken.aekit\" }\n");
         files.put("data/broken.aekit", "nonsense\n");
       }
+      case "unread" ->
+          files.put("unread.ae", "road unread { path = [[0, 1, 11], [1, 1, 11]] next = paving }\n");
       case "many" -> {
         var roads = new StringBuilder();
         for (int index = 0; index < 64; index++) {
@@ -201,6 +203,10 @@ class ToolPickedElementsConformanceTest {
       for (JsonNode step : input.path("steps")) {
         if (step.has("write")) {
           worker.write(step.path("write").asString(), step.path("text").asString());
+          continue;
+        }
+        if (step.path("compile").asBoolean()) {
+          worker.compile();
           continue;
         }
         System.clearProperty(CALLBACK);

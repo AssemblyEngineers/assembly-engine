@@ -250,8 +250,10 @@ final class WorkerTools implements Worker.Tools {
     ToolProjection projection = projected.orElseThrow();
     Optional<EditorResult.Element> selected =
         WorkerBinding.target(binding, projection, request.target());
-    // Built once, since building it reads the element's kits.
-    Optional<Element> built = selected.flatMap(found -> WorkerBinding.element(binding, found));
+    // Built once, since building it reads the element's kits. The session reads its picks through
+    // the same reader, so a file that this element names is held once.
+    var reader = WorkerBinding.reader(binding);
+    Optional<Element> built = selected.flatMap(reader);
     if (selected.isPresent() && built.isEmpty()) {
       error(channel, message, -32801, "Content modified", Map.of());
       return;
@@ -291,6 +293,7 @@ final class WorkerTools implements Worker.Tools {
         element.start().path(),
         new ToolPrint.Target.Existing(element.start()),
         kind,
+        new ToolInputs(tool.declaration(), binding.facts().elements(), reader),
         answer);
   }
 
@@ -354,6 +357,8 @@ final class WorkerTools implements Worker.Tools {
         request.path(),
         new ToolPrint.Target.Scratch(request.kind(), request.name()),
         kind,
+        new ToolInputs(
+            tool.declaration(), binding.facts().elements(), WorkerBinding.reader(binding)),
         answer);
   }
 
@@ -369,6 +374,7 @@ final class WorkerTools implements Worker.Tools {
       String path,
       ToolPrint.Target target,
       EditorResult.Kind kind,
+      ToolInputs inputs,
       Sessions.Answer answer)
       throws IOException {
     if (answer instanceof Sessions.Answer.Refused) {
@@ -379,18 +385,7 @@ final class WorkerTools implements Worker.Tools {
     ToolText.Current text = ToolText.read(site, path, load.current()).orElseThrow();
     String id = Long.toString(Math.addExact(load.sessions(), 1));
     Open next =
-        new Open(
-            id,
-            session,
-            tool,
-            binding,
-            projection,
-            path,
-            target,
-            kind,
-            text.source(),
-            new ToolInputs(
-                tool.declaration(), binding.facts().elements(), WorkerBinding.reader(binding)));
+        new Open(id, session, tool, binding, projection, path, target, kind, text.source(), inputs);
     edit(next, state.proposal(), text);
     slot = new Slot.Active(next);
     channel.toolOpened(id);
