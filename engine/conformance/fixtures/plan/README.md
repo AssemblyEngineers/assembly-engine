@@ -157,7 +157,9 @@ the apply of that record's receipt left. The two are compared under the masks th
 compares them under. A recorded cell that cannot be compared is not the design's: one whose receipt
 or plan cannot be read or does not account for it, one whose record a later scoped claim retains,
 and every recorded cell while a receipt is not merged into the index yet. Air is never a block of
-the design. A record of an element the plan releases owns nothing.
+the design. A record of an element the plan releases owns nothing. A snapshot does not say which
+server it is from, so a block that the design wrote or adopted on one server counts as the design's
+in a plan against another server that holds the same content in that cell.
 
 `R-PLAN-124`. A component that floats newly and holds at least one block that the design does not
 own and that was supported in the snapshot is `AE4090` `newly_floating`, which a `downgrade` block

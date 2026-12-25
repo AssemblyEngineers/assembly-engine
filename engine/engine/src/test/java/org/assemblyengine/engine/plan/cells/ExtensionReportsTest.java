@@ -661,6 +661,20 @@ class ExtensionReportsTest {
   }
 
   @Test
+  void aPlanWithReportFilesStillSaysWhatItLeavesFloating() {
+    // Above the floor, with nothing under it.
+    var at = new Position(1, 5, 5);
+
+    CellPlanner.Planned planned =
+        plan(
+            registered("shelf", "look", (element, facet) -> new Report.Str("a report")),
+            element("a", "shelf", at));
+
+    assertFalse(planned.reports().isEmpty());
+    assertEquals(List.of(List.of(at)), planned.floating());
+  }
+
+  @Test
   void whatAContributorThrowsEndsThePlanUnchanged() {
     ReportContributor throwing =
         (element, planned) -> {

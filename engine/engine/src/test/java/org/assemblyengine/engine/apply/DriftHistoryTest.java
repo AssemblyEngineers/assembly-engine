@@ -239,12 +239,59 @@ class DriftHistoryTest {
         expected(view, record));
     assertEquals(new DiffOutcome.Agrees(4), new DriftJudge(site).diff(snapshot));
     // A planner asking what the record left compares the cell under the same masks.
-    var receipts = (Outcome.Done<List<StoredReceipt>>) store.checked();
-    var tiles = (Outcome.Done<SnapshotLoad>) new SnapshotStore(site).loadSnapshot(snapshot);
-    assertEquals(
-        Set.of(changed),
-        RecordedContent.asLeft(
-            site, receipts.value(), view, tiles.value().snapshot(), List.of(record)));
+    assertEquals(Set.of(changed), asLeft(snapshot, view, record));
+  }
+
+  @Test
+  void aWrittenCellWhoseMaskedPropertyTheGameChangedIsStillAsItsReceiptLeftIt() throws IOException {
+    Position at = new Position(32, 0, 0);
+    var oak = new Content.Plain("minecraft:oak_log", Map.of("axis", "x"));
+    var masks = Map.of(oak.block(), new Mask(List.of("axis"), List.of(), List.of()));
+    writeShared(LOG_PLAN, new Cell(at, AIR, oak), List.of(), masks);
+    IndexView view = IndexSites.view(site);
+
+    // The snapshot has the log turned along z, which the mask of its request allows.
+    assertEquals(Set.of(at), asLeft(storeSnapshot(LOG_SNAPSHOT), view, liveAt(view, at)));
+  }
+
+  @Test
+  void noCellIsAsItsReceiptLeftItWhileAnotherReceiptIsOnlyPrepared() throws IOException {
+    Position at = new Position(32, 0, 0);
+    var turned = new Content.Plain("minecraft:oak_log", Map.of("axis", "z"));
+    writeShared(LOG_PLAN, new Cell(at, AIR, turned), List.of(), Map.of());
+    IndexView view = IndexSites.view(site);
+    DigestPrefix snapshot = storeSnapshot(LOG_SNAPSHOT);
+    assertEquals(Set.of(at), asLeft(snapshot, view, liveAt(view, at)));
+
+    var cells = List.of(List.of(new Cell(new Position(33, 0, 0), AIR, STONE)));
+    new ReceiptStore(site)
+        .prepare(
+            new ReceiptStore.ApplyInputs(
+                STONE_PLAN, "live", List.of(), List.of(), List.of(), Optional.empty()),
+            id -> new TransactionRequest(STONE_PLAN + ":" + id, DIMENSION, 100, Map.of(), cells));
+
+    assertEquals(Set.of(), asLeft(snapshot, view, liveAt(view, at)));
+  }
+
+  @Test
+  void aRecordThatCannotBeJudgedDoesNotStopTheOthers() throws IOException {
+    Position carried = new Position(32, 0, 0);
+    Position direct = new Position(33, 0, 0);
+    writeShared(DIRT_PLAN, new Cell(carried, AIR, DIRT), CO_OWNERS, Map.of());
+    StoredReceipt released = releaseAgain(1, carried);
+    StoredReceipt written =
+        writeShared(STONE_PLAN, new Cell(direct, AIR, STONE), List.of(), Map.of());
+    // Only the release's plan says that it carried the share rather than replacing it.
+    Files.move(planPath(released.planId()), site.resolve("removed-release-plan"));
+    IndexView view = IndexSites.view(site);
+    IndexRecord refused = liveAt(view, carried);
+    IndexRecord judged = liveAt(view, direct);
+
+    Map<IndexRecord, OwnershipHistory.Expected> established =
+        history(view).established(List.of(refused, judged));
+
+    assertEquals(Set.of(judged), established.keySet());
+    assertEquals(written, established.get(judged).source());
   }
 
   @Test
@@ -446,6 +493,15 @@ class DriftHistoryTest {
     var written = assertInstanceOf(OwnershipHistory.Written.class, resolved.value().get(record));
     assertEquals(source, written.source());
     assertEquals(content, written.content());
+  }
+
+  /// The cells that a planner takes to hold what the record's receipt left in the snapshot.
+  private Set<Position> asLeft(DigestPrefix snapshot, IndexView view, IndexRecord record)
+      throws IOException {
+    var receipts = (Outcome.Done<List<StoredReceipt>>) new ReceiptStore(site).checked();
+    var tiles = (Outcome.Done<SnapshotLoad>) new SnapshotStore(site).loadSnapshot(snapshot);
+    return RecordedContent.asLeft(
+        site, receipts.value(), view, tiles.value().snapshot(), List.of(record));
   }
 
   private OwnershipHistory history(IndexView view) throws IOException {
