@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.management.ThreadMXBean;
@@ -17,12 +18,14 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.serve.ToolBinding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Pins that validating a captured solve decodes its snapshot once for the recipe, the world check
-/// and the solver's world together.
+/// Pins that validating a captured solve shares one decoded snapshot between the recipe, the world
+/// check and the solver's world.
 class WorkerSolveSharingTest {
   private static final String REGISTRY =
       "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
@@ -32,27 +35,34 @@ class WorkerSolveSharingTest {
   @TempDir Path site;
 
   @Test
-  void validatingACaptureCostsLessThanReadingItsBindingAlone() throws Exception {
+  void validatingACaptureDecodesItsSnapshotNoMoreThanReadingItsBindingDoes() throws Exception {
     JsonObject checkpoint = checkpoint();
     var memory = (ThreadMXBean) ManagementFactory.getThreadMXBean();
     assertTrue(memory.isThreadAllocatedMemoryEnabled());
     ToolBinding.read(checkpoint);
     WorkerSolve.validate(checkpoint);
 
-    // Reading the binding alone decodes the snapshot twice, for the recipe and the world check.
-    // Validation also prepares the solver's world from the same files; sharing one decode makes
-    // the whole of it cost less than those two decodes.
+    // The same terrain at another tick is a snapshot this process has not decoded.
+    byte[] unread = singleRuns(8).getBytes(StandardCharsets.UTF_8);
+    String name = Fingerprint.of(unread).digits() + ".json";
     long before = memory.getCurrentThreadAllocatedBytes();
+    assertInstanceOf(Reading.Accepted.class, StoreReader.readSnapshot(name, unread));
+    long decoding = memory.getCurrentThreadAllocatedBytes() - before;
+    before = memory.getCurrentThreadAllocatedBytes();
     ToolBinding.read(checkpoint);
     long reading = memory.getCurrentThreadAllocatedBytes() - before;
     before = memory.getCurrentThreadAllocatedBytes();
     var capture = WorkerSolve.validate(checkpoint);
     long validating = memory.getCurrentThreadAllocatedBytes() - before;
 
+    // Validation reads the binding and prepares the solver's world from the same files. The process
+    // still holds the snapshot, so neither decodes it, and the world adds less than one decode.
     assertTrue(capture.isPresent());
     assertTrue(
-        validating < reading,
-        () -> validating + " bytes to validate, " + reading + " to read the binding");
+        validating < reading + decoding && reading < 2 * decoding,
+        () ->
+            "%d bytes to validate, %d to read the binding, %d to decode the snapshot"
+                .formatted(validating, reading, decoding));
   }
 
   /// A site whose design binds to a large stored snapshot, captured as the editor captures it.
@@ -77,7 +87,7 @@ class WorkerSolveSharingTest {
     Files.writeString(site.resolve("track.ae"), "transport rail { width = 7 }\n");
     Files.createDirectories(site.resolve("data"));
 
-    byte[] snapshot = singleRuns().getBytes(StandardCharsets.UTF_8);
+    byte[] snapshot = singleRuns(7).getBytes(StandardCharsets.UTF_8);
     String digest = Fingerprint.of(snapshot).digits();
     Files.write(
         Files.createDirectories(site.resolve(".ae/snapshots")).resolve(digest + ".json"), snapshot);
@@ -97,7 +107,7 @@ class WorkerSolveSharingTest {
   }
 
   /// A row of `ok` chunks whose every cell is a run of its own, alternating two blocks.
-  private static String singleRuns() {
+  private static String singleRuns(int tick) {
     var file = new StringBuilder("{\"box\":{\"count_x\":");
     file.append(CHUNKS).append(",\"count_z\":1,\"cx\":0,\"cz\":0},\"chunks\":[");
     for (int x = 0; x < CHUNKS; x++) {
@@ -110,7 +120,9 @@ class WorkerSolveSharingTest {
       file.append("],\"status\":\"ok\"}");
     }
     return file.append(
-            "],\"dimension\":\"minecraft:overworld\",\"height\":16,\"min_y\":0,\"tick\":7}")
+            "],\"dimension\":\"minecraft:overworld\",\"height\":16,\"min_y\":0,\"tick\":")
+        .append(tick)
+        .append('}')
         .toString();
   }
 }
