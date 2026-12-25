@@ -96,7 +96,7 @@ class SolverBuildersConformanceTest {
     }
     byte[] context = problem.context(new Name("answer"));
     checkRecorded(row, asked, object(parse(new String(context, StandardCharsets.UTF_8))));
-    if (row.containsKey("after")) checkReplay(row, context, target);
+    if (row.containsKey("after")) checkReplay(row, context, target, site);
   }
 
   /// The answers of one call are those of the case at its positions, in the order y, z, x.
@@ -164,9 +164,10 @@ class SolverBuildersConformanceTest {
   }
 
   /// Compares the saved context with the world and the design that a later plan has.
-  private static void checkReplay(Map<String, JsonValue> row, byte[] context, String target)
-      throws IOException {
+  private static void checkReplay(
+      Map<String, JsonValue> row, byte[] context, String target, Path site) throws IOException {
     var after = object(row.get("after"));
+    spoil(after, site);
     var later = new LinkedHashMap<>(row);
     later.putAll(after);
     var envelope =
@@ -203,6 +204,11 @@ class SolverBuildersConformanceTest {
     if (row.containsKey("history")) applyHistory(row.get("history"), site);
     if (row.containsKey("store")) copyStore(object(row.get("store")), site);
     if (row.containsKey("builds")) build(row.get("builds"), site);
+    spoil(row, site);
+  }
+
+  /// Damages or removes the index of the site, when the row's `index` says to.
+  private static void spoil(Map<String, JsonValue> row, Path site) throws IOException {
     if (!row.containsKey("index")) return;
     Path index = site.resolve("index");
     switch (text(row.get("index"))) {

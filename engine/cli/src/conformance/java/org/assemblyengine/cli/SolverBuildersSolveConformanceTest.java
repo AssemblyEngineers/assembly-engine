@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.IOException;
 import java.net.URI;
@@ -75,6 +76,12 @@ class SolverBuildersSolveConformanceTest {
     assertEquals(
         ANSWERS, answers(site), "the unchanged lamps are still the ones their elements wrote");
 
+    // Replaying the saved solve reads no index, so losing it leaves the solve current.
+    Path index = site.root().resolve("index");
+    Path aside = directory.resolve("index");
+    Files.move(index, aside);
+    assertFalse(stale(site, last).contains("bridge"));
+    Files.move(aside, index);
     design(site, "[5, 64, 1]", "");
     assertEquals(List.of("bridge"), stale(site, last), "the arch no longer refers to the bridge");
   }
