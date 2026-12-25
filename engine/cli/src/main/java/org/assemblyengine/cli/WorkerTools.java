@@ -389,7 +389,8 @@ final class WorkerTools implements Worker.Tools {
             target,
             kind,
             text.source(),
-            new ToolInputs(tool.declaration(), binding.facts().elements()));
+            new ToolInputs(
+                tool.declaration(), binding.facts().elements(), WorkerBinding.reader(binding)));
     edit(next, state.proposal(), text);
     slot = new Slot.Active(next);
     channel.toolOpened(id);
@@ -503,18 +504,8 @@ final class WorkerTools implements Worker.Tools {
     }
 
     Sessions.Answer answer = current.session().input(input);
-    if (answer instanceof Sessions.Answer.InputRefused) {
-      Map<String, JsonValue> data =
-          switch (input) {
-            case ToolInputs.Checked.Selection selection ->
-                Map.of("pick", new JsonString(selection.name()));
-            case ToolInputs.Checked.Range range -> Map.of("range", new JsonString(range.name()));
-            case ToolInputs.Checked.Placement placement ->
-                Map.of("gesture", new JsonString(placement.request().type()));
-            case ToolInputs.Checked.Refused _ ->
-                throw new IllegalStateException("validated input was refused");
-          };
-      error(channel, message, -32602, "Input refused", data);
+    if (answer instanceof Sessions.Answer.InputRefused refused) {
+      error(channel, message, -32602, "Input refused", refusal(input, refused));
       return;
     }
 
@@ -538,6 +529,23 @@ final class WorkerTools implements Worker.Tools {
                 "picks", current.inputs().picks(),
                 "ranges", current.inputs().ranges())));
     current.session().gave(state);
+  }
+
+  /// What an input's refusal names, with the part's reason when it gave one.
+  private static Map<String, JsonValue> refusal(
+      ToolInputs.Checked input, Sessions.Answer.InputRefused refused) {
+    var data = new LinkedHashMap<String, JsonValue>();
+    switch (input) {
+      case ToolInputs.Checked.Selection selection ->
+          data.put("pick", new JsonString(selection.name()));
+      case ToolInputs.Checked.Range range -> data.put("range", new JsonString(range.name()));
+      case ToolInputs.Checked.Placement placement ->
+          data.put("gesture", new JsonString(placement.request().type()));
+      case ToolInputs.Checked.Refused _ ->
+          throw new IllegalStateException("validated input was refused");
+    }
+    refused.text().ifPresent(text -> data.put("text", new JsonString(text)));
+    return data;
   }
 
   /// Commits a valid session and returns its canonical edit.

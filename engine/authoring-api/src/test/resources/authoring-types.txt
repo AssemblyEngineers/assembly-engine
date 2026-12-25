@@ -36,11 +36,11 @@
 | `OverlayLine` | record | implements `OverlayMark`: `List<Position> points`, `OverlayStyle style` |
 | `OverlayOutline` | record | implements `OverlayMark`: `List<Position> points`, `boolean closed`, `OverlayStyle style` |
 | `OverlayColumn` | record | implements `OverlayMark`: `long x`, `long z`, `long fromY`, `long toY`, `OverlayStyle style` |
-| `ToolInputRefused` | final class | `ToolInputRefused()` |
+| `ToolInputRefused` | final class | `ToolInputRefused()`, `ToolInputRefused(String text)` |
 
 ### Tool gestures
 | `ToolDeclaration` | record | `Name name`, `List<Name> kinds`, `List<Handle> handles`, `Tool tool`, `List<Pick> picks`, `List<ToolRange> ranges`, `Optional<ToolGesture> gesture` |
-| `Session` | interface | `State state()`, `State move(Name handle, int index, Point to)`, `State insert(Name handle, int index, Point at)`, `State remove(Name handle, int index)`, `State pick(Name pick, List<Name> elements)`, `State range(Name range, Rational from, Rational to)`, `State gesture(GestureInput input)`, `Proposal commit()`, `void cancel()` |
+| `Session` | interface | `State state()`, `State move(Name handle, int index, Point to)`, `State insert(Name handle, int index, Point at)`, `State remove(Name handle, int index)`, `State pick(Name pick, List<Name> elements)`, `State pickElements(Name pick, List<Element> elements)`, `State range(Name range, Rational from, Rational to)`, `State gesture(GestureInput input)`, `Proposal commit()`, `void cancel()` |
 | `ToolGesture` | sealed interface | permits `BoxGesture`, `SequenceGesture` |
 | `BoxGesture` | record | implements `ToolGesture` |
 | `SequenceGesture` | record | implements `ToolGesture`: `int min`, `int max`, `boolean closed` |

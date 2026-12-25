@@ -805,6 +805,35 @@ class ServeCommandTest {
   }
 
   @Test
+  void aToolReadsAPickedRoadAndItsRefusalTextReachesTheClient() throws Exception {
+    WorkerGestureFixture.install(site, WorkerGestureFixture.PICKED);
+    WorkerGestureFixture.lockHalls(site, WorkerGestureFixture.PICKED_LIBRARY);
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.picked\",\"tool\":\"elements\",\"path\":\"route.ae\",\"kind\":\"road\",\"name\":\"drawing\"}}");
+      String opened = session.until("\"id\":3").getLast();
+      assertTrue(opened.contains("\"session\":\"1\""), opened);
+
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/pick\",\"params\":{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"b\"]}}");
+      String picked = session.until("\"id\":4").getLast();
+      assertTrue(picked.contains("\"lines\":[{\"cells\":[[0,1,6],[1,1,6],[2,1,6]]"), picked);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/tool/pick\",\"params\":{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"own\"]}}");
+      String refused = session.until("\"id\":5").getLast();
+      assertTrue(
+          refused.contains(
+              "\"data\":{\"pick\":\"targets\",\"text\":\"This bridge has a path of its own. Remove the path to put it on a road.\"}"),
+          refused);
+    }
+  }
+
+  @Test
   void realWorkerExitsOnAsynchronousJobDirectoryFailure() throws Exception {
     installRouteSolverSite();
     Path error = site.resolve("worker-stderr");

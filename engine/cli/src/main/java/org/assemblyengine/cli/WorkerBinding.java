@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.assemblyengine.authoring.ElementValues;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -63,17 +64,22 @@ final class WorkerBinding {
 
   /// Gives an element when the checkpoint retained all data needed by an authoring call.
   static Optional<Element> element(ToolBinding binding, EditorResult.Element element) {
+    return reader(binding).apply(element);
+  }
+
+  /// Reads the elements of one binding as [#element] does, so that one session reads a kit once for
+  /// all of them.
+  static Function<EditorResult.Element, Optional<Element>> reader(ToolBinding binding) {
     // A tool saves no solved file, so the blocks its kits turn are recorded nowhere.
-    return binding
-        .facts()
-        .authoring()
-        .flatMap(capture -> values(binding, element, Engine.capturedKits(capture), _ -> {}))
-        .map(values ->
-            values.element(
-                settings(
-                    binding.metadata().orElseThrow(),
-                    binding.facts().load().orElseThrow(),
-                    binding.facts().settings())));
+    Optional<CapturedKits> kits = binding.facts().authoring().map(Engine::capturedKits);
+    return element ->
+        kits.flatMap(read -> values(binding, element, read, _ -> {}))
+            .map(values ->
+                values.element(
+                    settings(
+                        binding.metadata().orElseThrow(),
+                        binding.facts().load().orElseThrow(),
+                        binding.facts().settings())));
   }
 
   /// Gives the captured values so one solve can share its settings across all its elements. They

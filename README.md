@@ -59,7 +59,7 @@ every system and drafts a release tagged `ae-<version>`, which a maintainer read
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.25` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.6` for tools and solvers. Both are
+and `org.assemblyengine:authoring-api:0.2.7` for tools and solvers. Both are
 available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
