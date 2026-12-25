@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.store;
 
+import java.lang.ref.SoftReference;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,9 +12,15 @@ import org.assemblyengine.world.snapshot.StoredSnapshot;
 /// snapshot, so a kept snapshot is exactly what reading the bytes again would give.
 ///
 /// The operation's thread and any fork it makes in a structured task scope share them, so the map
-/// is a concurrent one; a thread started any other way decodes for itself.
+/// is a concurrent one. Reads outside such an operation share the snapshots this process still has
+/// memory for: an editor session checks the same captured terrain on every compile and answers
+/// every request for scene tiles from it.
 public final class DecodedSnapshots {
   private static final ScopedValue<Map<String, StoredSnapshot>> KEPT = ScopedValue.newInstance();
+
+  // Held softly, so that decoded terrain is the first thing given up when memory runs short.
+  private static final Map<String, SoftReference<StoredSnapshot>> RECENT =
+      new ConcurrentHashMap<>();
 
   private DecodedSnapshots() {}
 
@@ -24,14 +31,22 @@ public final class DecodedSnapshots {
     return ScopedValue.where(KEPT, new ConcurrentHashMap<String, StoredSnapshot>()).call(operation);
   }
 
-  /// The snapshot the running operation decoded earlier from the bytes with this digest.
+  /// The snapshot decoded earlier from the bytes with this digest, by the running operation or,
+  /// outside one, by this process.
   static Optional<StoredSnapshot> kept(String digest) {
-    return KEPT.isBound() ? Optional.ofNullable(KEPT.get().get(digest)) : Optional.empty();
+    if (KEPT.isBound()) return Optional.ofNullable(KEPT.get().get(digest));
+    var recent = RECENT.get(digest);
+    return recent == null ? Optional.empty() : Optional.ofNullable(recent.get());
   }
 
-  /// The snapshot the running operation holds for the bytes with this digest: the one it kept
-  /// earlier, or else this one, which it keeps for the reads that come later.
+  /// The snapshot held for the bytes with this digest: the one kept earlier, or else this one,
+  /// which is kept for the reads that come later.
   static StoredSnapshot share(String digest, StoredSnapshot decoded) {
-    return KEPT.isBound() ? KEPT.get().computeIfAbsent(digest, _ -> decoded) : decoded;
+    if (KEPT.isBound()) return KEPT.get().computeIfAbsent(digest, _ -> decoded);
+    var recent = kept(digest);
+    if (recent.isPresent()) return recent.orElseThrow();
+    RECENT.values().removeIf(held -> held.get() == null);
+    RECENT.put(digest, new SoftReference<>(decoded));
+    return decoded;
   }
 }
