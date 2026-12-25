@@ -40,3 +40,15 @@ decaying-beside-fresh|R-SOLVEADMIT-7|road|canopy:decays:-;road:fresh:-|start|blo
 decaying-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|canopy:decays:-;grade:stale:-;road:fresh:-|start|needs_solve|AE4161:decaying:canopy,AE3005:stale:grade
 decaying-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|canopy:decays:-;gate:refused:-;road:stale:-|AE4161:decaying:canopy,AE3003:refused:gate,AE3005:stale:road
 undermined-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|gate:refused:-;pit:undermines:-;road:stale:-|AE4162:falling_remains:pit
+stranded-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|curb:strands:-;road:stale:-|start|needs_solve|AE5004:unwritten_dependent:curb,AE3005:stale:road
+stranded-beside-fresh|R-SOLVEADMIT-7|road|curb:strands:-;road:fresh:-|start|blocked:1|AE5004:unwritten_dependent:curb
+stranded-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|curb:strands:-;grade:stale:-;road:fresh:-|start|needs_solve|AE5004:unwritten_dependent:curb,AE3005:stale:grade
+stranded-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|curb:strands:-;gate:refused:-;road:stale:-|AE5004:unwritten_dependent:curb,AE3003:refused:gate,AE3005:stale:road
+gaping-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|bore:gapes:-;road:stale:-|start|needs_solve|AE4170:open_seam:bore,AE3005:stale:road
+gaping-beside-fresh|R-SOLVEADMIT-7|road|bore:gapes:-;road:fresh:-|start|blocked:1|AE4170:open_seam:bore
+gaping-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|bore:gapes:-;grade:stale:-;road:fresh:-|start|needs_solve|AE4170:open_seam:bore,AE3005:stale:grade
+gaping-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|bore:gapes:-;gate:refused:-;road:stale:-|AE4170:open_seam:bore,AE3003:refused:gate,AE3005:stale:road
+overhanging-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|eave:overhangs:-;road:stale:-|start|needs_solve|AE4171:unmet_support:eave,AE3005:stale:road
+overhanging-beside-fresh|R-SOLVEADMIT-7|road|eave:overhangs:-;road:fresh:-|start|blocked:1|AE4171:unmet_support:eave
+overhanging-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|eave:overhangs:-;grade:stale:-;road:fresh:-|start|needs_solve|AE4171:unmet_support:eave,AE3005:stale:grade
+overhanging-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|eave:overhangs:-;gate:refused:-;road:stale:-|AE4171:unmet_support:eave,AE3003:refused:gate,AE3005:stale:road

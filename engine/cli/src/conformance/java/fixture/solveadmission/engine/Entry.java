@@ -12,7 +12,9 @@ import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SeamCondition;
 import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.SupportCondition;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
@@ -21,6 +23,7 @@ import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
 
 /// Registers a solved member and distinct named-input and failure-propagation edges.
 public final class Entry implements Component, Lowerer {
@@ -32,17 +35,43 @@ public final class Entry implements Component, Lowerer {
     registry.elementKind(
         new ElementKind(
             new Name("route"),
-            List.of(
-                new Member(new Name("mode"), Member.Type.INTEGER),
-                Member.solvedDataFile(new Name("answer")),
-                Member.optional(Member.elements(new Name("inputs"))),
-                Member.optional(new Name("input"), Member.Type.ELEMENT),
-                Member.optional(Member.elements(digest)),
-                Member.optional(omitted, Member.Type.ELEMENT),
-                Member.optional(Member.openName(new Name("label"), new Name("tag")))),
+            members(digest, omitted),
             List.of(),
             List.of(new Read.OfDigest(digest), new Read.OfDigest(omitted)),
             this));
+    conditioned(registry, digest, omitted);
+  }
+
+  private static List<Member> members(Name digest, Name omitted) {
+    return List.of(
+        new Member(new Name("mode"), Member.Type.INTEGER),
+        Member.solvedDataFile(new Name("answer")),
+        Member.optional(Member.elements(new Name("inputs"))),
+        Member.optional(new Name("input"), Member.Type.ELEMENT),
+        Member.optional(Member.elements(digest)),
+        Member.optional(omitted, Member.Type.ELEMENT),
+        Member.optional(Member.openName(new Name("label"), new Name("tag"))));
+  }
+
+  /// The kinds whose elements a condition judges: a seam that wants stone and cells that want sand
+  /// below them.
+  private void conditioned(Registry registry, Name digest, Name omitted) {
+    var reads = List.<Read>of(new Read.OfDigest(digest), new Read.OfDigest(omitted));
+    for (String kind : List.of("portal", "ledge")) {
+      registry.elementKind(
+          new ElementKind(new Name(kind), members(digest, omitted), List.of(), reads, this));
+    }
+
+    var deck = new Role(new RoleName("solveadmission:deck"), SpatialClass.BODY, Scope.UNSCOPED);
+    registry.seamCondition(
+        new SeamCondition(new Name("portal"), List.of(), List.of("minecraft:stone")));
+    registry.supportCondition(
+        new SupportCondition(
+            new Name("ledge"),
+            deck,
+            Side.DOWN,
+            List.of("minecraft:sand"),
+            SupportCondition.SturdyFace.DOES_NOT_MEET));
   }
 
   @Override
@@ -82,8 +111,18 @@ public final class Entry implements Component, Lowerer {
       case 13 -> cell(2, 2, 1, "minecraft:sand");
       case 14 -> cell(7, 1, 7, "minecraft:oak_leaves");
       case 15 -> cell(2, 1, 7, "minecraft:air");
+      case 16 -> cell(8, 0, 2, "minecraft:oak_log");
+      case 17 -> gap();
+      case 18 -> cell(7, 1, 3, "minecraft:stone");
       default -> List.of();
     };
+  }
+
+  /// A cell with a seam that faces an empty cell.
+  private static List<Form> gap() {
+    var at = new Position(3, 1, 3);
+    return List.of(
+        new Form.Solid(new Box(at, at), deck("minecraft:stone")), new Form.Terminal(at, Side.EAST));
   }
 
   private static List<Form> cell(int x, int y, int z, String block) {

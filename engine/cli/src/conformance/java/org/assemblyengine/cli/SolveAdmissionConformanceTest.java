@@ -43,18 +43,19 @@ class SolveAdmissionConformanceTest {
   private static final String REGISTRY =
       "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
   private static final String COMPONENT = "fixture.solveadmission";
-  private static final Path VANILLA =
-      Path.of("..", "packs", "vanilla-1.20.1", "vanilla-1.20.1.jar");
+  private static final Path VANILLA = Path.of("..", "packs", "vanilla-1.20.1");
 
   /// The site of the physical states: a stone floor, a stone on a stone at [5, 1, 5], a column of
-  /// two at [1, 1, 1], and sand on a stone at [2, 1, 7].
+  /// two at [1, 1, 1], sand on a stone at [2, 1, 7], and a lantern on the floor at [8, 1, 2].
   private static final String PHYSICAL_WORLD =
       "{\"box\":{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0},\"chunks\":[{\"chunk\":[0,0],"
           + "\"palette\":[{\"block\":\"minecraft:stone\",\"properties\":{}},"
           + "{\"block\":\"minecraft:air\",\"properties\":{}},"
+          + "{\"block\":\"minecraft:lantern\","
+          + "\"properties\":{\"hanging\":\"false\",\"waterlogged\":\"false\"}},"
           + "{\"block\":\"minecraft:sand\",\"properties\":{}}],"
-          + "\"runs\":[0,256,1,17,0,1,1,67,0,1,1,28,0,1,1,158,0,1,1,67,0,1,1,28,2,1,1,3469],"
-          + "\"status\":\"ok\"}],"
+          + "\"runs\":[0,256,1,17,0,1,1,22,2,1,1,44,0,1,1,28,0,1,1,158,0,1,1,67,0,1,1,28,3,1,"
+          + "1,3469],\"status\":\"ok\"}],"
           + "\"dimension\":\"minecraft:overworld\",\"height\":16,\"min_y\":0,\"tick\":1200}";
 
   private static final int KEEP_EMPTY = -1;
@@ -160,10 +161,10 @@ class SolveAdmissionConformanceTest {
   /// Captures the original findings, then checks admission, worker start and output.
   private void check(String[] row, Map<String, String[]> refusals) throws Exception {
     Path site = Files.createDirectory(temp.resolve(row[0]));
-    String stored = install(site, row[3]);
+    Stored stored = install(site, row[3]);
     if (row.length > 5) assertPlan(site, stored, row[5], row[6]);
-    DigestPrefix snapshot = new DigestPrefix(stored);
-    DigestPrefix registry = new DigestPrefix(REGISTRY);
+    DigestPrefix snapshot = new DigestPrefix(stored.snapshot());
+    DigestPrefix registry = new DigestPrefix(stored.registry());
     var inputs = new EditorInputs(Optional.of(snapshot), Optional.of(registry));
     var compiled = StandaloneCapture.compile(site, inputs).result().findings();
     // Some cases are about a warning, which the findings kept below leave out.
@@ -230,11 +231,13 @@ class SolveAdmissionConformanceTest {
   /// Plans the case to distinguish a successful re-solve from a plan safe to apply, and compares
   /// what planning did with the case's disposition: the reason of a refusal that publishes no plan,
   /// or `blocked` or `clear` with the number of cell files of a published plan.
-  private static void assertPlan(Path site, String snapshot, String disposition, String findings)
+  private static void assertPlan(Path site, Stored stored, String disposition, String findings)
       throws Exception {
     var run =
         CaseFiles.run(
-            List.of("--json", "plan", "--snapshot", snapshot, "--registry", REGISTRY), site);
+            List.of(
+                "--json", "plan", "--snapshot", stored.snapshot(), "--registry", stored.registry()),
+            site);
     assertEquals("", run.err());
     var terminal = JSON.readTree(run.out().lines().toList().getLast());
     var keys =
@@ -272,7 +275,7 @@ class SolveAdmissionConformanceTest {
       judged(terminal)
           .forEach(finding ->
               assertEquals(
-                  finding.path("code").asString().startsWith("AE4") ? "" : "pending",
+                  finding.path("code").asString().startsWith("AE3") ? "pending" : "",
                   finding.path("standing").asString()));
       return terminal.path("reason").asString();
     }
@@ -357,9 +360,11 @@ class SolveAdmissionConformanceTest {
         + ((Finding.Named) finding).name();
   }
 
-  /// Installs the component, its stored inputs and one saved design for a case, and gives the
-  /// digest of the stored snapshot.
-  private static String install(Path site, String elements) throws IOException {
+  /// The digests of the stored snapshot and registry dump of a case's site.
+  private record Stored(String snapshot, String registry) {}
+
+  /// Installs the component, its stored inputs and one saved design for a case.
+  private static Stored install(Path site, String elements) throws IOException {
     boolean physical =
         Stream.of(elements.split(";", KEEP_EMPTY))
             .anyMatch(text -> State.of(text.split(":", KEEP_EMPTY)[1]).physical());
@@ -374,11 +379,14 @@ class SolveAdmissionConformanceTest {
           FIXTURES.resolve("tiled-snapshots/pool/snapshots/" + SNAPSHOT + ".json"),
           stored.resolve(SNAPSHOT + ".json"));
     }
+    Path dump =
+        physical
+            ? VANILLA.resolve("registry-1.20.1.json")
+            : FIXTURES.resolve(
+                "snapshot-store/registry-vanilla-physics/.ae/registry/" + REGISTRY + ".json");
+    String registry = Fingerprint.of(Files.readAllBytes(dump)).digits();
     Path registries = Files.createDirectories(site.resolve(".ae/registry"));
-    Files.copy(
-        FIXTURES.resolve(
-            "snapshot-store/registry-vanilla-physics/.ae/registry/" + REGISTRY + ".json"),
-        registries.resolve(REGISTRY + ".json"));
+    Files.copy(dump, registries.resolve(registry + ".json"));
     Files.writeString(
         site.resolve("site.ae"),
         "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.solveadmission\"] }\n");
@@ -390,13 +398,14 @@ class SolveAdmissionConformanceTest {
       source.append(design(data, element[0], State.of(element[1]), element[2]));
     }
     Files.writeString(site.resolve("routes.ae"), source);
-    return snapshot;
+    return new Stored(snapshot, registry);
   }
 
   /// Makes one saved extension block and any frozen data it names.
   private static String design(Path data, String name, State state, String inputs)
       throws IOException {
-    var source = new StringBuilder("route ").append(name).append(" { mode = ").append(state.mode);
+    var source = new StringBuilder(state.kind).append(' ').append(name);
+    source.append(" { mode = ").append(state.mode);
     if (state.envelope) {
       String file = name + ".answer";
       byte[] bytes =
@@ -416,7 +425,10 @@ class SolveAdmissionConformanceTest {
                 CUTS_LOOSE,
                 DROPS,
                 DECAYS,
-                UNDERMINES ->
+                UNDERMINES,
+                STRANDS,
+                GAPES,
+                OVERHANGS ->
                 throw new AssertionError("state has no saved envelope: " + state);
           };
       Files.write(data.resolve(file), bytes);
@@ -494,7 +506,7 @@ class SolveAdmissionConformanceTest {
     Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
     String pack = "";
     if (vanilla) {
-      byte[] blocks = Files.readAllBytes(VANILLA);
+      byte[] blocks = Files.readAllBytes(VANILLA.resolve("vanilla-1.20.1.jar"));
       Fingerprint locked = Fingerprint.of(blocks);
       Files.write(components.resolve(locked.digits() + ".jar"), blocks);
       pack = ",\"vanilla_1_20_1\":\"" + locked.text() + "\"";
@@ -537,14 +549,27 @@ class SolveAdmissionConformanceTest {
     CUTS_LOOSE(12, false),
     DROPS(13, false),
     DECAYS(14, false),
-    UNDERMINES(15, false);
+    UNDERMINES(15, false),
+    STRANDS(16, false),
+    GAPES(17, "portal"),
+    OVERHANGS(18, "ledge");
 
     private final int mode;
     private final boolean envelope;
+    private final String kind;
 
     State(int mode, boolean envelope) {
+      this(mode, envelope, "route");
+    }
+
+    State(int mode, String kind) {
+      this(mode, false, kind);
+    }
+
+    State(int mode, boolean envelope, String kind) {
       this.mode = mode;
       this.envelope = envelope;
+      this.kind = kind;
     }
 
     /// The state the fixtures spell this way.
