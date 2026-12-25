@@ -29,6 +29,7 @@ A case is a directory holding:
 | `protections.json` | The bytes the run leaves at `.ae/protections.json`; absent when the run leaves the base site's file as it was |
 | `reports/` | The files of the written plan's `reports/` directory, byte for byte; absent when the plan has none, and then the plan has no such directory |
 | `downgrades.json` | The written plan's `downgrades.json`, byte for byte; absent when the plan has none (`R-PLAN-383`) |
+| `floating.json` | The written plan's `floating.json`, byte for byte; absent when the plan has none (`R-PLAN-127`) |
 | `blocking.txt` | `true` or `false`, the written plan's `blocking`; absent when the plan blocks exactly when the run prints a finding, which a case with a downgraded finding, an `AE4091`, an `AE4175`, an `AE5470` or an `AE5007` is not |
 
 A conformance test in `cli` runs every case in a copy of its site, and expects every file outside
@@ -150,16 +151,27 @@ floats newly when it floats once the plan is written and was not whole inside a 
 of the snapshot (`R-PLAN-121`).
 
 `R-PLAN-126`. The design owns a cell when one of its elements owns it once the plan is written: a
-cell the plan writes for an element, a cell an element adopts, and a cell in place already that the
-ownership index records under an element the site still has. A record of an element the plan
-releases owns nothing.
+cell the plan writes for an element, a cell an element adopts, and a cell the plan does not write
+that the ownership index records under an element the site still has, where the snapshot holds what
+the apply of that record's receipt left. The two are compared under the masks that `ae index diff`
+compares them under. A recorded cell that cannot be compared is not the design's: one whose receipt
+or plan cannot be read or does not account for it, one whose record a later scoped claim retains,
+and every recorded cell while a receipt is not merged into the index yet. Air is never a block of
+the design. A record of an element the plan releases owns nothing.
 
 `R-PLAN-124`. A component that floats newly and holds at least one block that the design does not
 own and that was supported in the snapshot is `AE4090` `newly_floating`, which a `downgrade` block
-of its element can make a warning. Every other component that floats newly is `AE4091`
-`built_in_air`, a warning. Both are raised once for each component, at the element `R-PLAN-122`
-names, and leave the element its cells (`R-PLAN-123`). A component that floated whole before the
-plan raises neither.
+of its element can make a warning. Its finding lists those blocks and no other. Every other
+component that floats newly is `AE4091` `built_in_air`, a warning, whose finding lists the
+component's cells. Both are raised once for each component, at the element `R-PLAN-122` names, and
+leave the element its cells (`R-PLAN-123`). A component that floated whole before the plan raises
+neither.
+
+`R-PLAN-127`. A plan that leaves a component newly floating, under either code and whether or not
+the finding is downgraded, has one more file, `floating.json`, valid against
+`schemas/plan-floating.schema.json`: the cells of each such component, from the bottom up (y, then
+z, then x), and the components in the order of their lowest cells, with no cell in two of them. A
+plan with none has no `floating.json`. `ae check` reads from it what the plan showed floating.
 
 ## Cases
 
@@ -189,8 +201,9 @@ plan raises neither.
 | `blocking-floating-cut` | An element that sets air in the stone under the grass block that carries tall grass writes no cell of that component, and cuts it from the ground, so it is `AE4090` `newly_floating` as the element that owns the cell touching it (`R-PLAN-121`, `R-PLAN-122`, `R-PLAN-124`), and no block depends on the cell by its `support`, so it is not `AE5004`; the plan is written and blocks |
 | `downgrade-floating-cut` | The plan of `blocking-floating-cut` with a `downgrade` block for the element that names `AE4090`: the finding is printed as before but downgraded, so the plan is written and does not block, and `downgrades.json` holds its reason (`R-PLAN-124`, `R-PLAN-380`, `R-PLAN-385`) |
 | `blocking-floating-mixed` | The cut of `blocking-floating-cut` with a second element that sets a stone in the air against the tall grass: the one component holds that new stone and the grass block that the cut left, which the design does not own, so it is `AE4090` once, at the element that owns the stone, and not `AE4091` (`R-PLAN-122`, `R-PLAN-124`, `R-PLAN-126`) |
-| `planned-own-build-cut-loose` | The one-box floor, applied and recorded in the index, is left standing while the element `floor` now sets air in the whole layer under it. The floor's cells are not written and the index records them under `floor`, so the design owns them: `AE4091`, and the plan does not block (`R-PLAN-124`, `R-PLAN-126`) |
+| `planned-own-build-cut-loose` | The one-box floor, applied and recorded in the index, is left standing while the element `floor` now sets air in the whole layer under it. The floor's cells are not written, the index records them under `floor` and the snapshot holds there what the apply left, so the design owns them: `AE4091`, and the plan does not block (`R-PLAN-124`, `R-PLAN-126`) |
 | `blocking-renamed-build-cut-loose` | The same world with the element renamed: the plan releases `floor`, whose records own nothing, so the floor left standing is not the design's and it is `AE4090` (`R-PLAN-124`, `R-PLAN-126`) |
+| `blocking-replaced-build-cut-loose` | The world of `planned-own-build-cut-loose` with dirt where the design had built stone at `[5, 0, 5]`: the record there names stone, so the dirt is somebody else's, and the floor is `AE4090`, listing that cell alone (`R-PLAN-124`, `R-PLAN-126`, `R-PLAN-127`) |
 | `sand-over-pit` | Sand, of the vanilla pack's `falls` family, set over a cell another element sets to air is `AE4160` `falling` (`R-PLAN-160`, `R-PLAN-161`) and keeps its cell (`R-PLAN-166`); the sand stands beside stone on the floor, so it does not float; the plan is written and blocks |
 | `sand-over-water` | Sand set over a cell another element sets to water is `AE4160` `falling` (`R-PLAN-160`, `R-PLAN-161`, `R-PLAN-221`) and keeps its cell (`R-PLAN-166`), since the game lets a falling block fall into water; sand set on the stone floor gets none; the water stands on the lowest layer, so nothing floats; the plan is written and blocks |
 | `sand-over-grass` | Sand set over a cell another element sets to short grass, which the dump marks replaceable, is `AE4160` `falling` (`R-PLAN-160`, `R-PLAN-161`, `R-PLAN-221`) and keeps its cell (`R-PLAN-166`); sand set on the stone floor gets none; the grass stands on the lowest layer, so nothing floats; the plan is written and blocks |

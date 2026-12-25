@@ -1,0 +1,2 @@
+{"command":"plan","event":"started","registry":"0fd2","snapshot":"e3dd"}
+{"event":"finished","findings":[{"cause":"newly_floating","cells":[[5,0,5]],"code":"AE4090","column":7,"line":1,"message":"The cells of floor leave a component of blocks with no support.","name":"floor","path":"floor.ae"}],"path":".ae/plans/p-05b0a345cf7b33f6","plan_id":"p-05b0a345cf7b33f6"}

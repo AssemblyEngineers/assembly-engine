@@ -1,1 +1,1 @@
-The plan of the applied receipt was made from a snapshot whose layer at y -1 was air, so the floor it showed floats, and the snapshot after the apply holds that floor over air. The floating component is what the plan showed, so it is no difference and the build landed.
+The door-in-air plan builds an oak door over air and records its two cells in floating.json, and the snapshot after the apply holds the door there. The floating component is what the plan showed, so it is no difference and the build landed.
