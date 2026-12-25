@@ -57,6 +57,7 @@
       ]
     },
     "picks": {
+      "description": "The selection of each pick that the tool declares, by element name. A tool reads a selected element from the last compile that bound when the session began, which can be older than the text of the element's file. Only the session's own file is compared with that compile, so no later request and no commit checks the files of the selected elements.",
       "type": "array",
       "items": {
         "type": "object", "additionalProperties": false, "required": ["name", "kinds", "min", "max", "elements"],
