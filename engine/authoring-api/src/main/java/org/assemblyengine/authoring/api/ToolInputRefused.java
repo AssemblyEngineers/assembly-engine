@@ -12,7 +12,8 @@ public final class ToolInputRefused extends RuntimeException {
   /// The most code points a text may hold, the limit of a lowering refusal's message.
   private static final int MAX_TEXT = 200;
 
-  // Empty for no text, which the constructor that takes one refuses.
+  /// The reason, or empty when there is none. The constructor that takes a text refuses an empty
+  /// one.
   private final String text;
 
   /// Creates a refusal with the standard input message.
