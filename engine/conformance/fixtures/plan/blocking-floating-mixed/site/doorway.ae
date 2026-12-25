@@ -1,0 +1,15 @@
+cells hollow {
+  box = {
+    min = [5, -1, 1]
+    max = [5, -1, 1]
+  }
+  block = "minecraft:air"
+}
+
+cells ledge {
+  box = {
+    min = [6, 1, 1]
+    max = [6, 1, 1]
+  }
+  block = "minecraft:stone"
+}

@@ -1,0 +1,1 @@
+The plan of blocking-floating-cut with a downgrade block for the element that names AE4090: the grass block and the tall grass that the plan cuts loose are still reported, the finding is downgraded, so the plan is written and does not block, and its downgrades.json holds the reason. Verifies R-PLAN-124, R-PLAN-380 and R-PLAN-385.

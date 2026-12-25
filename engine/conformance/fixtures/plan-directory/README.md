@@ -126,7 +126,7 @@ cells against snapshot coverage and protections. Check pairs for a lone half
 (`R-PLAN-70`, `AE5001`), supports for an unwritten dependent (`AE5004`), and connection
 neighbors for a post the game could change (`R-PLAN-307`, `R-PLAN-308`, `R-PLAN-311`, `AE5270`).
 Compare the cells before and after the write to identify newly floating components
-(`R-PLAN-121`, `AE4090`). To determine whether a cell is in place, compare its content
+(`R-PLAN-121`), each `AE4090` or `AE4091` by what it holds (`R-PLAN-124`). To determine whether a cell is in place, compare its content
 under the masks of the locked packs (`R-PLAN-261`). In `fence-masked`, every cell is
 already in place and the element does not adopt them, so it gives `AE5007 nothing_written`.
 

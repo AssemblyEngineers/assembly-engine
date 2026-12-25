@@ -1,11 +1,11 @@
-AE4090 newly_floating unsettled.ae 1:7 ash
-AE4090 newly_floating unsettled.ae 9:8 cinder
+AE4091 built_in_air unsettled.ae 1:7 ash
+AE4091 built_in_air unsettled.ae 9:8 cinder
 AE3003 unseen_ground unsettled.ae 16:6 pyre
-AE4090 newly_floating unsettled.ae 24:8 slab
+AE4091 built_in_air unsettled.ae 24:8 slab
 AE3003 dependency unsettled.ae 31:8 smoke
 AE3003 unsettled_facet unsettled.ae 44:8 veil
 AE3003 unsettled_facet unsettled.ae 49:8 wisp
 AE3003 dependency unsettled.ae 54:8 mist
-AE4090 newly_floating unsettled.ae 59:7 ember
+AE4091 built_in_air unsettled.ae 59:7 ember
 AE3003 unseen_ground unsettled.ae 67:6 scout
 AE3003 dependency unsettled.ae 75:8 rook
