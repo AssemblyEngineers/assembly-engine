@@ -13,12 +13,16 @@ line-ending conversion for the directory.
 hold:
 
 1. the two are in one design file, and the element written later, by the line and then the column
-   of its name, takes the cell from the earlier one (`R-PLAN-395`);
+   of its name, takes the cell from the earlier one (`R-PLAN-395`). A cell that elements own
+   together, as a surface and another element's overlay on it do, or overlays that merge, is not
+   taken from any of them;
 2. the earlier element is of a kind with a member that holds solved data, whether or not it names a
-   file through it;
+   file through it, and is not of a locked library, whose elements the site can neither solve
+   (`AE8026` `locked_library`) nor edit. In the library's own source they are the site's own;
 3. the earlier element sets the cell to a structure part (a body, surface, overlay, edge or
    fixture) that is not air, and the composed content of the later one there is another one: air,
-   another block, another state or another payload;
+   another block, another state or another payload. Both are compared as the elements set them,
+   before the plan works out sides, posts and corners;
 4. neither element names the other in a member that names an element: an element member, a list of
    elements or a field of a record, written or by default.
 
@@ -38,9 +42,12 @@ judged.
 `R-TAKEN-5`. Elements of different design files that set one cell differently conflict (`AE3004`)
 and get no `AE3006`.
 
-`R-TAKEN-6`. A plan made again after the plan is applied has the same findings. A cell that either
-element gets from a `Form.Columns` or a `Form.GuardedSolid` is the exception, since those set a
-cell by the block that stands in it.
+`R-TAKEN-6`. A plan made again after the plan is applied has the same findings, except for cells
+that depend on what stands in the world: a cell that either element gets from a `Form.Columns`,
+from a `Form.GuardedSolid`, from a form placed by an `Anchor.GroundBelow` (its own anchor or that
+of a mark it names), or from a form its lowerer makes from a facet of such cells. Applying the plan
+can change which cells those are, and with them the finding. A `Form.Removal` reads the world too,
+but the air it sets takes no structure part's cell.
 
 ## Cases
 
@@ -51,11 +58,15 @@ cell by the block that stands in it.
 | `held-loser` | The earlier element also sets a block the registry does not list, so it has `AE5001` and the pair gets no `AE3006` | `R-TAKEN-4` |
 | `held-winner` | The later element has `AE5001`, so the pair gets none | `R-TAKEN-4` |
 | `held-conflict` | The earlier element conflicts with an element of another file in another cell, so it is held and in no pair | `R-TAKEN-4`, `R-TAKEN-5` |
+| `held-beside-pair` | An element held for `AE5001` in cells of its own, beside a pair that still gets the finding | `R-TAKEN-4` |
 | `loser-air` | The earlier element sets air where the later one sets stone | `R-TAKEN-1` |
 | `loser-names-winner` | The solved element names the one that takes its cell | `R-TAKEN-1` |
+| `locked-library` | Two solved elements in a design file of a locked library share a cell with different blocks and get no finding, while a pair in the site's own file gets it | `R-TAKEN-1` |
 | `many-cells` | Twenty cells are taken, of which each finding lists the lowest 16 and counts 4 | `R-TAKEN-2` |
 | `other-files` | The two elements are in two files: `AE3004` and no `AE3006` | `R-TAKEN-5` |
+| `other-payload` | Two signs with different text share one cell, which is listed, and two with the same text another, which is not | `R-TAKEN-1` |
 | `other-state` | The two set one block in two states, and a third cell in one state written two ways, which is not listed | `R-TAKEN-1` |
+| `overlay-on-surface` | An overlay written after a solved surface lies on it, and both own the cell, so there is no finding | `R-TAKEN-1` |
 | `plain-first` | An element with no solved data loses cells to a solved one written after it | `R-TAKEN-1` |
 | `plain-last` | The same two elements, the solved one written first: it loses the cells and both get the finding | `R-TAKEN-1`, `R-TAKEN-2`, `R-TAKEN-3` |
 | `same-block` | Two solved elements set the same block in the cells they share | `R-TAKEN-1` |
@@ -72,5 +83,5 @@ findings (`R-TAKEN-6`).
 
 | File | Holds |
 |---|---|
-| `site.txt` | A line `name\|kind\|names\|path:line:column` for each element, and after those a line `element\|form\|block\|min\|max` for each form, in the order the element's lowerer returns them. The kind is `solved` or `plain`, two kinds of extension element of which the first has a member of solved data, or `cells`. The names are the elements a member of the element lists, joined by commas, or `-`. The form is `solid`, or `box` for the one box of a `cells` element. A block is written without its `minecraft:` namespace and with any properties in brackets. A sixth field gives the spatial class of a solid's part, `body` when it is absent, `envelope` or `earth`, an earth part being firm |
+| `site.txt` | A line `name\|kind\|names\|path:line:column` for each element, and after those a line `element\|form\|block\|min\|max` for each form, in the order the element's lowerer returns them. The kind is `solved` or `plain`, two kinds of extension element of which the first has a member of solved data and the second a member that names a kit, or `cells`. The names are the elements a member of the element lists, joined by commas, or `-`. The form is `solid`, or `box` for the one box of a `cells` element. A block is written without its `minecraft:` namespace and with any properties in brackets. A sixth field gives the spatial class of a solid's part, `body` when it is absent, `surface`, `overlay`, `envelope` or `earth`, an earth part being firm, and a seventh the part's payload text. The registry lists air, dirt, stone, a log and an oak sign, which has a block entity whose family lets a design set `text` |
 | `findings.txt` | A line for each finding of `AE3004`, `AE3006` and `AE5001`, in output order: code, cause, path and line:column. An `AE3006` line goes on with `\|name\|other\|cells`, giving every cell, joined by semicolons. Absent when there is no such finding |

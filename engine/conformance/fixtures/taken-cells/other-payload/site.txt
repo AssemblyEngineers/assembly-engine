@@ -1,0 +1,5 @@
+lamps|solved|-|main.ae:1:7
+bollards|solved|-|main.ae:5:7
+lamps|solid|oak_sign|2,2,2|4,2,2|body|{"text":"a"}
+bollards|solid|oak_sign|3,2,2|3,2,2|body|{"text":"b"}
+bollards|solid|oak_sign|4,2,2|4,2,2|body|{"text":"a"}

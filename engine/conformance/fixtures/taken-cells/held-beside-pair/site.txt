@@ -1,0 +1,6 @@
+lamps|solved|-|main.ae:1:7
+bollards|solved|-|main.ae:5:7
+post|solved|-|main.ae:9:7
+lamps|solid|stone|2,2,2|4,2,2
+bollards|solid|dirt|4,2,2|6,2,2
+post|solid|glass|9,2,9|9,2,9

@@ -1,0 +1,8 @@
+east|solved|-|.ae/libraries/0000000000000000000000000000000000000000000000000000000000000000/routes.ae:1:7
+west|solved|-|.ae/libraries/0000000000000000000000000000000000000000000000000000000000000000/routes.ae:2:7
+lamps|solved|-|main.ae:1:7
+bollards|solved|-|main.ae:5:7
+east|solid|stone|2,2,2|4,2,2
+west|solid|dirt|4,2,2|6,2,2
+lamps|solid|stone|2,2,5|4,2,5
+bollards|solid|dirt|4,2,5|6,2,5

@@ -48,6 +48,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Nbt;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.RegistryFixtures;
 import org.assemblyengine.sync.protocol.Snapshot;
@@ -72,6 +73,22 @@ class TakenCellsConformanceTest {
   private static final Set<Code> STATED =
       Set.of(Code.CONFLICT, Code.TAKEN_FROM_SOLVED, Code.PLAN_CELLS);
   private static final Content AIR = WriteCell.AIR;
+  private static final String SIGN = "minecraft:oak_sign";
+  // The default payload of a sign, whose one tag is an empty string.
+  private static final Map<String, String> PAYLOADS =
+      Map.of(
+          SIGN,
+          Nbt.encode(new Nbt.Compound(new TreeMap<>(Map.of("text", new Nbt.Raw(8, "\0\0"))))));
+  private static final FamilyDeclarations FAMILIES =
+      new FamilyDeclarations(
+          PAYLOADS,
+          Map.of(),
+          Map.of(),
+          Map.of(),
+          Set.of(),
+          Map.of(),
+          Map.of(),
+          Map.of(SIGN, List.of(List.of("text"))));
 
   /// One case: what a site holds and the lines of its `findings.txt`.
   private record Case(
@@ -120,12 +137,12 @@ class TakenCellsConformanceTest {
     List<Lowered> lowered =
         Lowering.lower(
             List.of(registration(each, "solved", true), registration(each, "plain", false)),
-            new Lowering.Inputs(site, snapshot, registry, Map.of(), Map.of(), Map.of()));
+            new Lowering.Inputs(site, snapshot, registry, Map.of(), PAYLOADS, Map.of()));
 
     return CellPlanner.plan(
         new CellPlanner.SiteInput(site, lowered),
         new CellPlanner.Stored(snapshot, registry),
-        FamilyDeclarations.NONE,
+        FAMILIES,
         new CellPlanner.Declared(Conditions.NONE, Rules.NONE, Reports.NONE));
   }
 
@@ -189,29 +206,27 @@ class TakenCellsConformanceTest {
 
   private static Registration registration(Case each, String kind, boolean solved) {
     var roles = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
-    for (String spatialClass : List.of("body", "envelope", "earth")) {
+    for (String spatialClass : List.of("body", "surface", "overlay", "envelope", "earth")) {
       Role role = role(spatialClass);
       roles.put(role.name().text(), role);
     }
-    List<Member> members =
-        solved
-            ? List.of(
-                new Member(
-                    new Name("answer"),
-                    Member.Type.DATA_FILE,
-                    Member.Presence.OPTIONAL,
-                    List.of(),
-                    List.of(),
-                    Member.DataFileKind.SOLVED,
-                    false))
-            : List.of();
+    // The kind with no solved data still names a data file, which alone does not make it solved.
+    Member data =
+        new Member(
+            new Name(solved ? "answer" : "kit"),
+            Member.Type.DATA_FILE,
+            Member.Presence.OPTIONAL,
+            List.of(),
+            List.of(),
+            solved ? Member.DataFileKind.SOLVED : Member.DataFileKind.KIT,
+            false);
     Lowerer lowerer = element -> each.forms().getOrDefault(element.name().text(), List.of());
 
     return new Registration(
-        kind, COMPONENT, members, List.of(), List.of(), new Lowers.Forms(lowerer), roles);
+        kind, COMPONENT, List.of(data), List.of(), List.of(), new Lowers.Forms(lowerer), roles);
   }
 
-  // The role of the parts of the class that a case writes as `body`, `envelope` or `earth`.
+  // The role of the parts of the class that a case writes.
   private static Role role(String spatialClass) {
     return new Role(
         new RoleName("taken:" + spatialClass),
@@ -229,6 +244,7 @@ class TakenCellsConformanceTest {
         "minecraft:log",
         RegistryFixtures.family(
             new Registry.States(Map.of("axis", List.of("x", "y", "z")), Map.of("axis", "y"))));
+    blocks.put(SIGN, RegistryFixtures.family(none, RegistryFixtures.blockEntity()));
 
     return new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
   }
@@ -290,7 +306,7 @@ class TakenCellsConformanceTest {
         case "solid" ->
             forms
                 .computeIfAbsent(f[0], _ -> new ArrayList<>())
-                .add(new Form.Solid(box(f[3], f[4]), part(f[2], f.length > 5 ? f[5] : "body")));
+                .add(new Form.Solid(box(f[3], f[4]), part(f)));
         default -> throw new IllegalArgumentException("a form is not " + f[1]);
       }
     }
@@ -314,8 +330,11 @@ class TakenCellsConformanceTest {
         Files.exists(findings) ? Files.readAllLines(findings, StandardCharsets.UTF_8) : List.of());
   }
 
-  // A part of the block written as `log[axis=x]`, under the role of the class.
-  private static Part part(String written, String spatialClass) {
+  // The part of a `solid` line: its block, written as `log[axis=x]`, under the role of its class,
+  // `body` when the line names none, with the payload text that follows the class.
+  private static Part part(String[] line) {
+    String written = line[2];
+    String spatialClass = line.length > 5 ? line[5] : "body";
     int bracket = written.indexOf('[');
     String block = "minecraft:" + (bracket < 0 ? written : written.substring(0, bracket));
     var properties = new TreeMap<String, String>(CodePointOrder.INSTANCE);
@@ -327,6 +346,9 @@ class TakenCellsConformanceTest {
       }
     }
     var state = new BlockState(block, properties);
+    if (line.length > 6) {
+      return Part.withPayload(role(spatialClass), "a", state, line[6]);
+    }
 
     return spatialClass.equals("earth")
         ? Part.earth(role(spatialClass), "a", state, Firmness.FIRM)

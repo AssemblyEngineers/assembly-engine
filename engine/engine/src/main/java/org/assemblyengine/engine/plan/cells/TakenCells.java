@@ -13,6 +13,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.explain.EditorQueries;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.extension.api.space.Position;
@@ -20,8 +21,8 @@ import org.jspecify.annotations.Nullable;
 
 /// Finds the pairs of elements of which the one written later in their design file takes a block
 /// from a solved one. The plan builds the later element's block, so the next solve of the solved
-/// element finds a block there that is not its own. Nothing the world holds is read, so a cell
-/// gives the finding whether or not it is built.
+/// element finds a block there that is not its own. Only what the elements set is compared, so a
+/// cell that no world read decides gives the finding whether or not it is built.
 final class TakenCells {
   private static final String AIR = "minecraft:air";
 
@@ -48,6 +49,11 @@ final class TakenCells {
         .forEach((loser, cells) -> {
           Lowered.Composed element = composed.get(loser);
           if (element == null || !element.solved() || held.contains(loser)) {
+            return;
+          }
+          // The site can neither solve nor edit an element of a locked library, so it loses no
+          // work with the cell. Both of a pair are of one file, so the winner is the library's too.
+          if (EditorQueries.isLibraryFile(element.element().place().path())) {
             return;
           }
 

@@ -1,0 +1,4 @@
+road|solved|-|main.ae:1:7
+paint|solved|-|main.ae:5:7
+road|solid|stone|2,2,2|4,2,2|surface
+paint|solid|dirt|3,2,2|3,2,2|overlay
