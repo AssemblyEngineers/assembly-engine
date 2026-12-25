@@ -52,3 +52,6 @@ overhanging-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|eave:overhangs:-;roa
 overhanging-beside-fresh|R-SOLVEADMIT-7|road|eave:overhangs:-;road:fresh:-|start|blocked:1|AE4171:unmet_support:eave
 overhanging-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|eave:overhangs:-;grade:stale:-;road:fresh:-|start|needs_solve|AE4171:unmet_support:eave,AE3005:stale:grade
 overhanging-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|eave:overhangs:-;gate:refused:-;road:stale:-|AE4171:unmet_support:eave,AE3003:refused:gate,AE3005:stale:road
+unlisted-beside-stale|R-SOLVEADMIT-4|road|odd:unlisted:-;road:stale:-|AE5001:unlisted_block:odd,AE3005:stale:road
+edged-beside-stale|R-SOLVEADMIT-4|road|kerb:edged:-;road:stale:-|AE5270:unknown_neighbor:kerb,AE3005:stale:road
+ruled-beside-stale|R-SOLVEADMIT-4|road|mast:ruled:-;road:stale:-|AE4360:failed:fixture.solveadmission/sound: the mast is unsound,AE3005:stale:road

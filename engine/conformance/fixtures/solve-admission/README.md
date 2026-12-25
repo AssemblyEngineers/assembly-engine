@@ -65,6 +65,9 @@ name, number of worker starts, job directory state and the complete canonical JS
 terminal event. The gate verifies the ordered findings, messages, places and null result.
 The CLI run also verifies the worker start count and job directory state.
 
+Each line of `stale.txt` is a case whose site `ae solve --stale` admits too, then a pipe and the
+elements it starts a job for, in order, separated by commas (`R-SOLVEADMIT-7`).
+
 The extensions field is a semicolon-separated list of `name:state:inputs` entries. An input
 prefixed with `+` is declared as a lowering digest read; an input without `+` is named by
 an element member but has no lowering read. Inputs are separated by commas; `-` means none.
@@ -98,8 +101,11 @@ The generated design declares elements in name order, one per line of the same f
 | `strands` | Lowerer sets oak log in the floor under a lantern that it does not write, which is `AE5004`. |
 | `gapes` | An element of a kind with a seam condition that lists stone, with a seam cell that holds air, which is `AE4170`. |
 | `overhangs` | An element of a kind with a support condition that lists sand, set on the stone floor, which is `AE4171`. |
+| `unlisted` | Lowerer sets a block that the registry dump does not list, which is `AE5001`. |
+| `edged` | Lowerer sets a wall on the edge of the stored snapshot, so that its post cannot be told, which is `AE5270`. |
+| `ruled` | An element of a kind with a rule that faults it, which is `AE4360`. Its finding is named by the rule's text. |
 
-A case with one of the last seven states runs on a site of its own kind: it locks the vanilla block
+A case with one of the last ten states runs on a site of its own kind: it locks the vanilla block
 pack, which says what falls and what decays, it stores the vanilla registry dump, which says what
 leans on what, and its snapshot holds a stone floor with the blocks those states need.
 

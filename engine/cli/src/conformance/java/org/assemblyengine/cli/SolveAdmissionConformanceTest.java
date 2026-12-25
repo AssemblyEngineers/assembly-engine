@@ -13,6 +13,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -78,6 +79,42 @@ class SolveAdmissionConformanceTest {
           String[] row = line.split("\\|", KEEP_EMPTY);
           return dynamicTest(row[0], () -> check(row, refusals));
         });
+  }
+
+  /// Runs `ae solve --stale` on the sites of the cases that both commands admit.
+  @TestFactory
+  Stream<DynamicTest> staleRuns() throws IOException {
+    var cases = new LinkedHashMap<String, String[]>();
+    for (String line : Files.readAllLines(FIXTURES.resolve("solve-admission/cases.txt"))) {
+      String[] row = line.split("\\|", KEEP_EMPTY);
+      cases.put(row[0], row);
+    }
+    List<String> runs = Files.readAllLines(FIXTURES.resolve("solve-admission/stale.txt"));
+    assertFalse(runs.isEmpty(), "no case runs the stale command");
+
+    return runs.stream()
+        .map(line -> {
+          String[] run = line.split("\\|", KEEP_EMPTY);
+          return dynamicTest(run[0], () -> checkStale(cases.get(run[0]), run[1]));
+        });
+  }
+
+  private void checkStale(String[] row, String jobs) throws Exception {
+    Path site = Files.createDirectory(temp.resolve("stale-" + row[0]));
+    install(site, row[3]);
+
+    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
+
+    assertEquals("", run.err());
+    assertEquals(ExitCode.FINISHED, run.exit(), run.out());
+    var started = new ArrayList<String>();
+    for (String line : run.out().lines().toList()) {
+      JsonNode event = JSON.readTree(line);
+      if (event.path("event").asString().equals("job")) {
+        started.add(event.path("element").asString());
+      }
+    }
+    assertEquals(List.of(jobs.split(",", KEEP_EMPTY)), started, run.out());
   }
 
   @Test
@@ -428,7 +465,10 @@ class SolveAdmissionConformanceTest {
                 UNDERMINES,
                 STRANDS,
                 GAPES,
-                OVERHANGS ->
+                OVERHANGS,
+                UNLISTED,
+                EDGED,
+                RULED ->
                 throw new AssertionError("state has no saved envelope: " + state);
           };
       Files.write(data.resolve(file), bytes);
@@ -552,7 +592,10 @@ class SolveAdmissionConformanceTest {
     UNDERMINES(15, false),
     STRANDS(16, false),
     GAPES(17, "portal"),
-    OVERHANGS(18, "ledge");
+    OVERHANGS(18, "ledge"),
+    UNLISTED(19, false),
+    EDGED(20, false),
+    RULED(21, "judged");
 
     private final int mode;
     private final boolean envelope;

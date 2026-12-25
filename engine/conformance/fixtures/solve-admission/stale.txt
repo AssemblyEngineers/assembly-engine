@@ -1,0 +1,4 @@
+falling-beside-stale|road
+decaying-beside-stale|road
+gaping-beside-stale|road
+overhanging-beside-stale|road

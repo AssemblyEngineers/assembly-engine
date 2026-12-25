@@ -17,8 +17,8 @@ lowerer and the solver call one method for it. The solver gives the forms to `Pr
 writes the cells it is told, one to a line, as the position, the block and each property as
 `name=value`, from the bottom up, by y, then z, then x. A `probe` has the members of a `wall` and
 stands one block, and its solver builds what a `wall` would, so that it runs where the kit would
-refuse the wall before any solver starts. A solve refuses blocks that nothing holds up, so `cells`
-elements stand stone legs under the walls that climb.
+refuse the wall before any solver starts. A plan warns of blocks that the design builds in the air
+(`AE4091`), so `cells` elements stand stone legs under the walls that climb.
 
 Two solvers lower nothing, so a solve with one records only what its kits turned. `turns` builds a
 `probe`'s walls and saves `turned`, or the message of the kit's refusal. `beside`, the solver of a

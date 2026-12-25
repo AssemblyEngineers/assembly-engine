@@ -11,6 +11,7 @@ import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.RuleDeclaration;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SeamCondition;
 import org.assemblyengine.extension.api.SpatialClass;
@@ -20,13 +21,15 @@ import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.read.Read;
+import org.assemblyengine.extension.api.rule.Rule;
+import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 
 /// Registers a solved member and distinct named-input and failure-propagation edges.
-public final class Entry implements Component, Lowerer {
+public final class Entry implements Component, Lowerer, Rule {
   @Override
   public void register(Registry registry) {
     Name digest = new Name("digest");
@@ -40,6 +43,20 @@ public final class Entry implements Component, Lowerer {
             List.of(new Read.OfDigest(digest), new Read.OfDigest(omitted)),
             this));
     conditioned(registry, digest, omitted);
+    judged(registry, digest, omitted);
+  }
+
+  /// The kind whose elements a rule faults.
+  private void judged(Registry registry, Name digest, Name omitted) {
+    var reads = List.<Read>of(new Read.OfDigest(digest), new Read.OfDigest(omitted));
+    Name kind = new Name("judged");
+    registry.elementKind(new ElementKind(kind, members(digest, omitted), List.of(), reads, this));
+    registry.rule(new RuleDeclaration(kind, new Name("sound"), 1, this));
+  }
+
+  @Override
+  public List<String> check(Element element, WorldView view) {
+    return List.of("the " + element.name().text() + " is unsound");
   }
 
   private static List<Member> members(Name digest, Name omitted) {
@@ -114,6 +131,9 @@ public final class Entry implements Component, Lowerer {
       case 16 -> cell(8, 0, 2, "minecraft:oak_log");
       case 17 -> gap();
       case 18 -> cell(7, 1, 3, "minecraft:stone");
+      case 19 -> cell(6, 1, 1, "minecraft:nonsuch");
+      case 20 -> cell(0, 1, 5, "minecraft:cobblestone_wall");
+      case 21 -> cell(4, 1, 7, "minecraft:stone");
       default -> List.of();
     };
   }
