@@ -81,6 +81,35 @@ class IndexPredicateTest {
   }
 
   @Test
+  void anElementHoldsTheCellsWhoseLiveRecordsNameItAsElementOrCoOwner() {
+    var manifest =
+        new IndexManifest(
+            new TreeMap<>(Map.of("gate", 1, "wall", 2)),
+            new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
+            3,
+            2,
+            new TreeMap<>(),
+            "r-000000000002");
+    var d = new Position(3, 0, 0);
+    // gate's live record of A, wall's of B with gate beside it, gate's ended record of C, and
+    // wall's alone of D.
+    var records =
+        List.of(
+            IndexRecord.live(A, 1, 1, 1),
+            new IndexRecord(1, 0, 0, 1, 2, 1, 0, List.of(1)),
+            IndexRecord.live(C, 1, 1, 1).withUntil(2),
+            IndexRecord.live(d, 1, 2, 1));
+    var view =
+        new IndexView(
+            true,
+            manifest,
+            new TreeMap<>(Map.of(Chunk.of(OVERWORLD, A).path(), records)),
+            List.of());
+
+    assertEquals(Set.of(A, B), view.heldCells(List.of("gate"), Set.of(A, B, C, d)));
+  }
+
+  @Test
   void aConfirmCellHeldForAnUnreleasedElementIsForeign() {
     var manifest =
         new IndexManifest(
