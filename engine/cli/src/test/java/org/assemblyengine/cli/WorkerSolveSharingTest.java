@@ -11,11 +11,15 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.reader.Reading;
@@ -49,14 +53,30 @@ class WorkerSolveSharingTest {
     assertInstanceOf(Reading.Accepted.class, StoreReader.readSnapshot(name, unread));
     long decoding = memory.getCurrentThreadAllocatedBytes() - before;
     before = memory.getCurrentThreadAllocatedBytes();
-    ToolBinding.read(checkpoint);
+    Engine.sharingDecodedSnapshots(() -> ToolBinding.read(checkpoint));
     long reading = memory.getCurrentThreadAllocatedBytes() - before;
+
+    // Validation itself has to keep the snapshot from one read to the next. Without collections,
+    // the process could still find what a read left behind.
+    var collecting = new AtomicBoolean(true);
+    Thread collector =
+        Thread.ofPlatform()
+            .daemon()
+            .start(() -> {
+              while (collecting.get()) {
+                System.gc();
+                // Leaves the validation time to run between two collections.
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+              }
+            });
     before = memory.getCurrentThreadAllocatedBytes();
     var capture = WorkerSolve.validate(checkpoint);
     long validating = memory.getCurrentThreadAllocatedBytes() - before;
+    collecting.set(false);
+    collector.join();
 
-    // Validation reads the binding and prepares the solver's world from the same files. The process
-    // still holds the snapshot, so neither decodes it, and the world adds less than one decode.
+    // Validation reads the binding and prepares the solver's world from the same files, and the
+    // world adds less than one decode.
     assertTrue(capture.isPresent());
     assertTrue(
         validating < reading + decoding && reading < 2 * decoding,

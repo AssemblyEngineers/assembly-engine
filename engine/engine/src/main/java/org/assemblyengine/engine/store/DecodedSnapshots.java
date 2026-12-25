@@ -1,6 +1,6 @@
 package org.assemblyengine.engine.store;
 
-import java.lang.ref.SoftReference;
+import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,14 +12,14 @@ import org.assemblyengine.world.snapshot.StoredSnapshot;
 /// snapshot, so a kept snapshot is exactly what reading the bytes again would give.
 ///
 /// The operation's thread and any fork it makes in a structured task scope share them, so the map
-/// is a concurrent one. Reads outside such an operation share the snapshots this process still has
-/// memory for: an editor session checks the same captured terrain on every compile and answers
-/// every request for scene tiles from it.
+/// is a concurrent one. Any other read gives the snapshot that something in this process still
+/// holds, such as the load an editor session keeps. This class holds none itself outside an
+/// operation, so a session that moves on to other terrain does not pay for what it left.
 public final class DecodedSnapshots {
   private static final ScopedValue<Map<String, StoredSnapshot>> KEPT = ScopedValue.newInstance();
 
-  // Held softly, so that decoded terrain is the first thing given up when memory runs short.
-  private static final Map<String, SoftReference<StoredSnapshot>> RECENT =
+  // The decoded snapshots in use anywhere in this process.
+  private static final Map<String, WeakReference<StoredSnapshot>> IN_USE =
       new ConcurrentHashMap<>();
 
   private DecodedSnapshots() {}
@@ -31,28 +31,29 @@ public final class DecodedSnapshots {
     return ScopedValue.where(KEPT, new ConcurrentHashMap<String, StoredSnapshot>()).call(operation);
   }
 
-  /// The snapshot decoded earlier from the bytes with this digest, by the running operation or by
-  /// this process.
+  /// The snapshot decoded earlier from the bytes with this digest, when the running operation or
+  /// anything else in this process still holds it.
   static Optional<StoredSnapshot> kept(String digest) {
     var held = KEPT.isBound() ? KEPT.get().get(digest) : null;
     if (held != null) return Optional.of(held);
-    var recent = RECENT.get(digest);
-    return recent == null ? Optional.empty() : Optional.ofNullable(recent.get());
+    var used = IN_USE.get(digest);
+    return used == null ? Optional.empty() : Optional.ofNullable(used.get());
   }
 
-  /// The snapshot held for the bytes with this digest: the one kept earlier, or else this one,
-  /// which is kept for the reads that come later.
+  /// The snapshot in use for the bytes with this digest: the one decoded earlier, or else this one,
+  /// which the reads that come later share. The running operation keeps it to its end.
   static StoredSnapshot share(String digest, StoredSnapshot decoded) {
-    // The process holds one copy for every operation, and an operation keeps the one it used.
-    var held =
-        RECENT
+    var used =
+        IN_USE
             .compute(
                 digest,
-                (_, recent) ->
-                    recent != null && recent.get() != null ? recent : new SoftReference<>(decoded))
+                (_, earlier) ->
+                    earlier == null || earlier.refersTo(null)
+                        ? new WeakReference<>(decoded)
+                        : earlier)
             .get();
-    var shared = held == null ? decoded : held;
-    RECENT.values().removeIf(recent -> recent.get() == null);
+    var shared = used == null ? decoded : used;
+    IN_USE.values().removeIf(earlier -> earlier.refersTo(null));
     return KEPT.isBound() ? KEPT.get().computeIfAbsent(digest, _ -> shared) : shared;
   }
 }
