@@ -39,7 +39,10 @@ public record ElementValues(
     Map<String, List<ByteBuffer>> digests,
     EditorResult.Presentation presentation,
     Map<String, Kit> kits) {
-  /// Copies the parts, each buffer as a read-only copy of its remaining bytes.
+  /// Copies the parts, each buffer as a read-only one of its remaining bytes. A buffer that is
+  /// already read-only is not copied, so that the elements of one session share a file's bytes:
+  /// only the worker makes these values, and it writes no bytes that it has given a read-only
+  /// buffer of.
   ///
   /// @throws IllegalArgumentException when a value names a member the kind does not declare
   public ElementValues {
@@ -104,8 +107,10 @@ public record ElementValues(
     return copied;
   }
 
-  /// A read-only copy of a buffer's remaining bytes, leaving the buffer given as it was.
+  /// A read-only buffer of a buffer's remaining bytes, with a position of its own, that leaves the
+  /// buffer given as it was. It holds a copy unless the buffer given is read-only.
   static ByteBuffer copied(ByteBuffer bytes) {
+    if (bytes.isReadOnly()) return bytes.slice();
     var copy = ByteBuffer.allocate(bytes.remaining());
     copy.put(bytes.duplicate());
     return copy.flip().asReadOnlyBuffer();

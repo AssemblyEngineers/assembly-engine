@@ -110,7 +110,7 @@ final class WorkerGestureFixture implements AutoCloseable {
   private final Path site;
   private final WorkerLists lists;
   private final WorkerTools tools;
-  private final Delivery.Retained retained;
+  private Delivery.Retained retained;
   private int requestId;
   private boolean failed;
 
@@ -130,6 +130,20 @@ final class WorkerGestureFixture implements AutoCloseable {
     this.extension = extension;
     Map<String, String> mapping = install(site, extension);
     if (!halls.isEmpty()) lockHalls(site, halls);
+    retained = compiled("snapshot", mapping);
+    lists = new WorkerLists(site);
+    tools = new WorkerTools(site, lists);
+  }
+
+  /// Compiles the site as it is now and keeps that compile for later requests, as a server does
+  /// after a change.
+  void compile() throws Exception {
+    retained = compiled("recompiled", retained.load().orElseThrow().fingerprints());
+  }
+
+  /// The delivery of one compile of the site, under the given snapshot identity.
+  private Delivery.Retained compiled(String snapshot, Map<String, String> mapping)
+      throws Exception {
     var checkpoint = WorkerListFixtures.checkpoint(site);
     var current =
         new Delivery.Current(
@@ -140,9 +154,7 @@ final class WorkerGestureFixture implements AutoCloseable {
             .toList();
     var load =
         new Delivery.Load(mapping, extension.uses(), kinds, Optional.of(checkpoint), 0, current);
-    retained = new Delivery.Retained(Optional.of("snapshot"), false, Optional.of(load));
-    lists = new WorkerLists(site);
-    tools = new WorkerTools(site, lists);
+    return new Delivery.Retained(Optional.of(snapshot), false, Optional.of(load));
   }
 
   List<Delivery.Kind> kinds() {

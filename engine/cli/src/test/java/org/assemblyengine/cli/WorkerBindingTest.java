@@ -7,16 +7,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.CapturedKits;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.lsp.ToolProjection;
@@ -307,6 +313,109 @@ class WorkerBindingTest {
     assertEquals(new Name("plain"), value.kit(new Name("kit")).name());
     // The member is still a data file, whose bytes are the kit file's.
     assertEquals('k', value.dataFile(new Name("kit")).get());
+  }
+
+  @Test
+  void elementsThatNameOneFileReadItOnceAndShareItsBytes() {
+    var binding = bindingOfSharedFiles();
+    var elements = binding.facts().elements();
+    var capture = binding.facts().authoring().orElseThrow();
+    var read = new ArrayList<String>();
+    var parsed = new ArrayList<String>();
+    var held = new TreeMap<String, byte[]>();
+    CapturedKits kits = Engine.capturedKits(capture);
+    var reader =
+        WorkerBinding.reader(
+            binding,
+            path -> {
+              read.add(path);
+              byte[] bytes = Objects.requireNonNull(capture.data().get(path)).bytes();
+              held.put(path, bytes);
+              return bytes;
+            },
+            (path, bytes, turning) -> {
+              parsed.add(path);
+              return kits.kit(path, bytes, turning);
+            });
+
+    var picked = elements.stream().map(element -> reader.apply(element).orElseThrow()).toList();
+    var again = reader.apply(elements.getFirst()).orElseThrow();
+
+    assertEquals(List.of("data/notes.txt", "data/plain.aekit"), read.stream().sorted().toList());
+    assertEquals(List.of("data/plain.aekit"), parsed);
+    var notes = new Name("notes");
+    ByteBuffer first = picked.getFirst().dataFile(notes);
+    assertTrue(first.isReadOnly());
+    first.get();
+    assertEquals(3, picked.getFirst().dataFile(notes).remaining());
+    assertEquals(3, picked.getLast().dataFile(notes).remaining());
+    // A change to the one array read shows in every element, so none of them holds a copy.
+    held.get("data/notes.txt")[0] = 'x';
+    for (var element : Stream.concat(picked.stream(), Stream.of(again)).toList()) {
+      assertEquals('x', element.dataFile(notes).get(0));
+    }
+  }
+
+  /// A binding of three elements that all name one kit and one other data file.
+  private static ToolBinding bindingOfSharedFiles() {
+    var at = new Place.Position("road.ae", 1, 1);
+    var files = Map.of("kit", "data/plain.aekit", "notes", "data/notes.txt");
+    var elements =
+        Stream.of("r", "s", "t")
+            .map(name ->
+                new EditorResult.Element(
+                    name,
+                    "road",
+                    "fixture.road",
+                    at,
+                    at,
+                    at,
+                    at,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Map.of(
+                        "kit", new EditorResult.Value(new JsonString("plain.aekit"), at, at),
+                        "notes", new EditorResult.Value(new JsonString("notes.txt"), at, at))))
+            .toList();
+    var kind =
+        new EditorResult.Kind(
+            "fixture.road",
+            "road",
+            Map.of("kit", "DATA_FILE", "notes", "DATA_FILE"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of("kit"));
+    var digests = Map.of("r", digest((byte) 1), "s", digest((byte) 2), "t", digest((byte) 3));
+    var capture =
+        new EditorResult.AuthoringCapture(
+            Map.of(
+                "data/plain.aekit",
+                new EditorResult.Source(
+                    "kit plain {\n  version = 1\n  roles = {}\n  legend = {}\n}\n"
+                        .getBytes(StandardCharsets.UTF_8)),
+                "data/notes.txt",
+                new EditorResult.Source(new byte[] {'o', 'n', 'e'})),
+            Map.of("r", files, "s", files, "t", files),
+            digests,
+            digests);
+    var facts =
+        new ToolBinding.Facts(
+            elements,
+            List.of(),
+            Optional.of(List.of()),
+            Optional.of(registeredRoad()),
+            Optional.of(capture));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of());
+    return new ToolBinding(
+        "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
   }
 
   @Test
