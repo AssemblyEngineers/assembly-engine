@@ -39,8 +39,8 @@ import org.junit.jupiter.api.Test;
 /// that a test of every cell against every box would exceed several times over, and one with 40,000
 /// bridges in time that comparing what each claims with what every other claims would exceed. The
 /// sizes are four and ten times those of a long road, since at its size such a product takes only
-/// seconds and no time limit tells the two apart on a loaded machine. A third element of 45,000
-/// cells has 100 elements that all claim every one, so that work for each pair and cell would show.
+/// seconds and no time limit tells the two apart on a loaded machine. [SharedStretchesTest] counts
+/// the work for elements that all claim the same cells.
 class SpanFindingsTimeTest {
   private static final String COMPONENT = "fixture.spans";
   private static final Role BODY =
@@ -59,9 +59,6 @@ class SpanFindingsTimeTest {
 
   // Seconds, where the lowering and the judging take a few and the product over a minute.
   private static final Duration LIMIT = Duration.ofSeconds(30);
-  // Seconds, where the judging by groups takes one or two and pair by pair and cell by cell some
-  // 30.
-  private static final Duration GROUPED_LIMIT = Duration.ofSeconds(10);
 
   private static Box box(long x0, long y0, long z0, long x1, long y1, long z1) {
     return new Box(new Position(x0, y0, z0), new Position(x1, y1, z1));
@@ -115,7 +112,7 @@ class SpanFindingsTimeTest {
     }
     bridges.add(bridge("copy", 0, 2));
 
-    List<Finding> findings = judgeBesideInTime(LIMIT, deck, bridges);
+    List<Finding> findings = judgeBesideInTime(deck, bridges);
 
     assertEquals(
         List.of("bridge_0", "copy"),
@@ -123,8 +120,7 @@ class SpanFindingsTimeTest {
   }
 
   @Test
-  void manyElementsThatEachCarryTheWholeDeckAreNotComparedCellByCellForEveryPair() {
-    // At a tenth of this many cells, work for each pair and cell takes only a few seconds.
+  void ofManyElementsThatEachCarryTheWholeDeckEachIsNamedWithEveryOther() {
     Box whole = box(0, 1, 0, 149, 1, 299);
     var deck = new ArrayList<Form>();
     deck.add(new Form.Solid(whole, STONE));
@@ -134,7 +130,7 @@ class SpanFindingsTimeTest {
       posts.add(carrying("post_" + i, new Position(i, 3, 0), whole));
     }
 
-    List<Finding> findings = judgeBesideInTime(GROUPED_LIMIT, deck, posts);
+    List<Finding> findings = judgeBeside(deck, posts);
 
     assertEquals(POSTS * (POSTS - 1), findings.size());
     assertEquals(
@@ -145,15 +141,15 @@ class SpanFindingsTimeTest {
             .toList());
   }
 
-  private static List<Finding> judgeBesideInTime(
-      Duration limit, List<Form> deck, List<Lowered> bridges) {
-    return assertTimeoutPreemptively(
-        limit,
-        () -> {
-          var lowered = new ArrayList<>(lower(List.of(kind("deck", deck))));
-          lowered.addAll(bridges);
-          return judge(lowered);
-        });
+  private static List<Finding> judgeBesideInTime(List<Form> deck, List<Lowered> others) {
+    return assertTimeoutPreemptively(LIMIT, () -> judgeBeside(deck, others));
+  }
+
+  private static List<Finding> judgeBeside(List<Form> deck, List<Lowered> others) {
+    var lowered = new ArrayList<>(lower(List.of(kind("deck", deck))));
+    lowered.addAll(others);
+
+    return judge(lowered);
   }
 
   // What a bridge lowers to: one stone cell at the height given, which it owns, and a carrier of
