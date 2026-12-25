@@ -39,6 +39,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.serve.ToolBinding;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -73,6 +74,31 @@ class SolverBuildersConformanceTest {
     }
     assertFalse(tests.isEmpty());
     return tests;
+  }
+
+  /// A solver may ask cell by cell, so the index is read at the first question and not again, and
+  /// the one request that wrote both lamps serves the second question, though only the first lamp
+  /// had been asked about when it was read.
+  @Test
+  void readsTheStoreOnceForAllQuestions() throws IOException {
+    var row =
+        object(
+            parse(
+                """
+                {"design":{"arch":[],"post":[],"bridge":[]},\
+                "history":[{"plan":"p-0000000000000001","shares":[\
+                ["arch",null,[[0,64,0,"minecraft:stone"]]],\
+                ["post",null,[[1,64,0,"minecraft:stone"]]]]}],\
+                "world":[[0,64,0,"minecraft:stone"],[1,64,0,"minecraft:stone"]]}\
+                """));
+    materialize(row, directory);
+    var problem = problem(directory, binding(row, row), "bridge", world(row));
+    var first = new Position(0, 64, 0);
+    var second = new Position(1, 64, 0);
+
+    assertEquals(Set.of(first), problem.builders(List.of(first)).keySet());
+    delete(directory.resolve("index"));
+    assertEquals(Set.of(first, second), problem.builders(List.of(first, second)).keySet());
   }
 
   private void check(String id, Map<String, JsonValue> row) throws IOException {

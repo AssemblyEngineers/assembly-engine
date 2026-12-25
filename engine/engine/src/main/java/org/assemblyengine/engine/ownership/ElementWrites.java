@@ -12,7 +12,6 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
@@ -81,8 +80,7 @@ public final class ElementWrites {
   /// or when a store is refused.
   private @Nullable Store open() throws EngineIoException {
     var receiptStore = new ReceiptStore(site);
-    if (!Chunk.directories(dimension)
-        || !(receiptStore.checked() instanceof Outcome.Done<List<StoredReceipt>>(var receipts))
+    if (!(receiptStore.checked() instanceof Outcome.Done<List<StoredReceipt>>(var receipts))
         || receipts.stream().anyMatch(RecordedContent::unmerged)) {
       return null;
     }
