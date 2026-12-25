@@ -43,7 +43,7 @@ final class SharedStretches {
   private final Map<String, SortedMap<String, List<Box>>> claims;
 
   /// Two claimants of one element, by their index in the order of names, the lower one first.
-  private record Pair(int first, int second) {}
+  record Pair(int first, int second) {}
 
   /// The cells that exactly one list of claimants claims: their count, the lowest of them, and
   /// whether one lies in a span.
@@ -62,12 +62,12 @@ final class SharedStretches {
   }
 
   /// The cells both claimants of a pair claim, as the groups that hold them.
-  private static final class Tally {
+  static final class Tally {
     private final List<Group> groups = new ArrayList<>();
     private long count;
     private boolean spanned;
 
-    void add(Group group) {
+    private void add(Group group) {
       groups.add(group);
       count += group.count;
       spanned |= group.spanned;
@@ -172,7 +172,10 @@ final class SharedStretches {
   }
 
   /// What each pair of claimants that meet claims in common.
-  private static SortedMap<Pair, Tally> shared(
+  ///
+  /// @param claimed the claimants of each claimed cell, by their index and the lowest first
+  /// @param inSpans the cells that lie in a span
+  static SortedMap<Pair, Tally> shared(
       SortedMap<Position, List<Integer>> claimed, SortedSet<Position> inSpans) {
     // In the order of the lowest cell of each, since the cells are read from the bottom up.
     var groups = new LinkedHashMap<List<Integer>, Group>();
