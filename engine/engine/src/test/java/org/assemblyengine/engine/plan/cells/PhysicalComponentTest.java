@@ -15,8 +15,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.plan.core.Reports;
+import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.snapshot.StoredSnapshot;
 import org.junit.jupiter.api.Test;
@@ -141,5 +148,39 @@ class PhysicalComponentTest {
 
     // The cleared cell has no owner, so the element that sets it takes the blame.
     assertEquals(List.of("AE4090 newly_floating pit"), described(planned));
+  }
+
+  @Test
+  void aCellThePlanWritesForNoElementIsNotTheDesignsThoughTheIndexRecordedIt() {
+    var top = new Position(2, 1, 2);
+    var snapshot = holding(Map.of(new Position(2, 0, 2), STONE, top, STONE));
+    var unowned =
+        new Lowered.SetCell(
+            "minecraft:dirt",
+            Map.of(),
+            Optional.empty(),
+            Lowered.Standing.STRUCTURE,
+            Optional.empty());
+    Lowered.Composed pit =
+        composed("pit", Map.of(new Position(2, 0, 2), UNOWNED_AIR, top, unowned));
+    var site =
+        new Site(
+            "minecraft:overworld",
+            PlanData.BOUNDS,
+            List.of(),
+            List.of(pit.element()),
+            List.of(),
+            List.of());
+
+    CellPlanner.Placement placement =
+        CellPlanner.place(
+            new CellPlanner.SiteInput(site, List.of(pit), Set.of()),
+            new CellPlanner.Stored(snapshot, PlanData.supported()),
+            FamilyDeclarations.NONE,
+            Conditions.NONE);
+    CellPlanner.Designed judged =
+        placement.withBuilt(Set.of(top)).evaluate(Rules.NONE, Reports.NONE);
+
+    assertEquals(List.of("AE4090 newly_floating pit"), described(judged.planned()));
   }
 }

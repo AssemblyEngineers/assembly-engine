@@ -228,6 +228,15 @@ class VerifierTest {
     return new Snapshot(dimension, tick, minY, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
   }
 
+  // The world of `filled` air, two chunks along x.
+  private static Snapshot twoChunks() {
+    var run = new SnapshotChunk.Run(0, 256 * 16);
+    var near = new SnapshotChunk.Ok(new ChunkPos(0, 0), List.of(AIR), List.of(run));
+    var far = new SnapshotChunk.Ok(new ChunkPos(1, 0), List.of(AIR), List.of(run));
+    return new Snapshot(
+        "minecraft:overworld", 1728000, 0, 16, new Snapshot.Area(0, 0, 2, 1), List.of(near, far));
+  }
+
   private static void deleteTree(Path directory) throws IOException {
     try (var paths = Files.walk(directory)) {
       for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
@@ -1406,18 +1415,32 @@ class VerifierTest {
         """
         cells stem {
           box = {
-            min = [8, 0, 8]
-            max = [8, 1, 8]
+            min = [15, 0, 8]
+            max = [15, 1, 8]
           }
           block = "minecraft:stone"
         }
         """;
     write("stem.ae", stem);
-    write("cap.ae", SHELF_ELEMENT.replace("cells shelf", "cells cap").replace("1, 8]", "2, 8]"));
+    write(
+        "cap.ae",
+        """
+        cells cap {
+          box = {
+            min = [15, 2, 8]
+            max = [16, 2, 8]
+          }
+          block = "minecraft:stone"
+        }
+        """);
+    write("site.ae", SITE.replace("[15, 15, 15]", "[31, 15, 15]"));
+    before = twoChunks();
+    sandbox.on("GET /v1/snapshot", answer(before.toBytes()));
     Landing first = land();
 
-    // The cap is not written again: the index alone says it is the design's. The floor, the post
-    // and the cap are in place already, so each sets no cell.
+    // The cap is not written again: the index alone says it is the design's, and its far cell is
+    // in a chunk the plan writes nothing in. The floor, the post and the cap are in place already,
+    // so each sets no cell.
     write("stem.ae", stem.replace("minecraft:stone", "minecraft:air"));
     Planned planned = plan();
     assertEquals(List.of("AE5007", "AE5007", "AE5007", "AE4091"), codes(planned));
