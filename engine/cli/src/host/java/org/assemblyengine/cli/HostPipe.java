@@ -77,7 +77,7 @@ final class HostPipe {
   private synchronized int take(byte[] to, int offset, int length) throws IOException {
     Objects.checkFromIndexSize(offset, length, to.length);
     if (length == 0) return 0;
-    while (count == 0 && !writerClosed && !readerClosed) await();
+    awaitChangeFrom(0);
     if (readerClosed) throw new IOException("Stream closed");
     if (count == 0) return -1;
     int taken = Math.min(length, Math.min(count, SIZE - start));
@@ -93,7 +93,7 @@ final class HostPipe {
     int next = offset;
     int left = length;
     while (left > 0) {
-      while (count == SIZE && !writerClosed && !readerClosed) await();
+      awaitChangeFrom(SIZE);
       if (writerClosed || readerClosed) throw new IOException("Broken pipe");
       int end = (start + count) % SIZE;
       int given = Math.min(left, Math.min(SIZE - count, SIZE - end));
@@ -105,9 +105,10 @@ final class HostPipe {
     }
   }
 
-  private void await() throws IOException {
+  /// Waits while the pipe holds this many bytes and both of its ends are open.
+  private synchronized void awaitChangeFrom(int held) throws IOException {
     try {
-      wait();
+      while (count == held && !writerClosed && !readerClosed) wait();
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw new IOException("interrupted", interrupted);

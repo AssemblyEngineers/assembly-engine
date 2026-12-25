@@ -3,7 +3,6 @@ package org.assemblyengine.cli;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,27 +15,22 @@ import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicInteger;
-import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.serve.Launcher;
 import org.assemblyengine.serve.ServeServer;
 
 /// Serves many `ae serve` sessions from one warm process, for tests. A session is one connection of
-/// the `ae-host-client` program, which stands in for `ae serve`: it has its own site, front, compile
-/// child and streams, and shares only the program's loaded and compiled code. Its worker, which runs
-/// solvers that must be killable, is a process of its own as in `ae serve`.
+/// the `ae-host-client` program, which stands in for `ae serve`: it has its own site, front,
+/// children and streams, and shares the program's loaded code and decoded snapshots. Its children
+/// are threads, which cannot be killed, so a test that ends a stuck compile or solve needs a real
+/// `ae serve`.
 ///
-/// The client sends its directory and environment, then its input in chunks: a length and the bytes,
-/// with length 0 for the end of the input. The host answers with chunks of a stream number, a length
-/// and the bytes, stream 0 being the exit status. A connection that closes ends the session.
+/// The client sends its directory, then its input in chunks: a length and the bytes, with length 0
+/// for the end of the input. The host answers with chunks of a stream number, a length and the
+/// bytes, stream 0 being the exit status. A connection that closes ends the session.
 public final class EngineHost {
   private static final int EXIT = 0;
   private static final int OUT = 1;
   private static final int ERR = 2;
-  private static final boolean REAL_WORKERS = Boolean.getBoolean("ae.host.real-workers");
 
   // Where code of a session prints, inherited by every thread the session starts.
   private static final InheritableThreadLocal<PrintStream> PRINTS = new InheritableThreadLocal<>();
@@ -60,16 +54,12 @@ public final class EngineHost {
     System.setOut(routed);
     System.setErr(routed);
     Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> uncaught(thrown, own));
-    var sessions = new AtomicInteger();
     try (var server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
       Files.deleteIfExists(socket);
       server.bind(UnixDomainSocketAddress.of(socket), 128);
       while (true) {
         var client = server.accept();
-        Thread.ofPlatform()
-            .daemon()
-            .name("ae-host-session-" + sessions.incrementAndGet())
-            .start(() -> session(client, own));
+        Thread.ofPlatform().daemon().name("ae-host-session").start(() -> session(client, own));
       }
     }
   }
@@ -88,13 +78,11 @@ public final class EngineHost {
       var input = new DataInputStream(new BufferedInputStream(Channels.newInputStream(client)));
       var output = new Chunks(new DataOutputStream(Channels.newOutputStream(client)));
       var site = Path.of(text(input));
-      var environment = new TreeMap<String, String>();
-      for (int left = input.readInt(); left > 0; left--) environment.put(text(input), text(input));
       var error = new PrintStream(output.stream(ERR), true, StandardCharsets.UTF_8);
       PRINTS.set(error);
       var stdin = new HostPipe();
       Thread.ofPlatform().daemon().name("ae-host-input").start(() -> feed(input, stdin, client));
-      int status = serve(site, environment, stdin.input(), output.stream(OUT), error);
+      int status = serve(site, stdin.input(), output.stream(OUT), error);
       output.write(EXIT, new byte[] {(byte) status}, 0, 1);
     } catch (IOException gone) {
       // The client ended first. Its session has been told through its closed streams.
@@ -103,21 +91,12 @@ public final class EngineHost {
     }
   }
 
-  private static int serve(
-      Path site,
-      Map<String, String> environment,
-      InputStream input,
-      OutputStream output,
-      PrintStream error) {
-    var processes = new ChildLauncher(site, EditorInputs.NONE);
+  private static int serve(Path site, InputStream input, OutputStream output, PrintStream error) {
     Launcher launcher =
         role ->
             switch (role) {
               case COMPILE -> HostedChild.compile(error);
-              case WORKER ->
-                  REAL_WORKERS
-                      ? processes.start(role, environment, error)
-                      : HostedChild.worker(site, error);
+              case WORKER -> HostedChild.worker(site, error);
             };
     try {
       var streams = new ServeServer.Streams(input, output, error);
@@ -132,16 +111,18 @@ public final class EngineHost {
   /// Hands the client's input on. A connection that ends without saying so belongs to a client that
   /// was killed, which ends the input of the session too.
   private static void feed(DataInputStream input, HostPipe stdin, SocketChannel client) {
-    try (var to = stdin.output()) {
+    try {
+      var to = stdin.output();
       for (int length = input.readInt(); length > 0; length = input.readInt()) {
         to.write(input.readNBytes(length));
       }
-      to.close();
+      stdin.closeWriter();
+      // The client sends nothing more, so this returns once it has ended.
       input.read();
-    } catch (EOFException killed) {
-      // Falls through to the close.
     } catch (IOException gone) {
-      // As above.
+      // The client was killed, or the session ended before it read all its input.
+    } finally {
+      stdin.closeWriter();
     }
     try {
       client.close();
@@ -160,7 +141,8 @@ public final class EngineHost {
     synchronized void write(int stream, byte[] bytes, int offset, int length) throws IOException {
       var chunk = new byte[length + 5];
       chunk[0] = (byte) stream;
-      for (int index = 0; index < 4; index++) chunk[index + 1] = (byte) (length >> 24 - 8 * index);
+      for (int index = 0; index < 4; index++)
+        chunk[index + 1] = (byte) (length >> (24 - 8 * index));
       System.arraycopy(bytes, offset, chunk, 5, length);
       to.write(chunk);
     }

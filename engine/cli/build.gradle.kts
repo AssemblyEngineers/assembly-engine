@@ -19,6 +19,45 @@ dependencies {
     add("conformanceImplementation", testFixtures(project(":serve")))
 }
 
+// The program that serves many `ae serve` sessions from one JVM, for the tests of a tool that starts
+// `ae` often. It is no part of the ae that is packaged. It uses what the cli package keeps to itself,
+// so whoever runs it patches its jar into the cli module.
+val host = sourceSets.create("host") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations {
+    named("hostImplementation") { extendsFrom(implementation.get()) }
+    named("hostCompileOnly") { extendsFrom(compileOnly.get()) }
+    named("hostAnnotationProcessor") { extendsFrom(named("errorprone").get()) }
+}
+
+val hostJar = tasks.register<Jar>("hostJar") {
+    archiveFileName = "host.jar"
+    destinationDirectory = layout.buildDirectory.dir("host-jar")
+    from(host.output)
+}
+
+val hostClient = tasks.register<Exec>("hostClient") {
+    val source = file("src/host/c/ae-host-client.c")
+    val program = layout.buildDirectory.file("host-client/ae-host-client").get().asFile
+    inputs.file(source).withPropertyName("source")
+    outputs.file(program).withPropertyName("program")
+    commandLine("cc", "-std=c11", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-O2", "-Wall",
+        "-Wextra", "-Werror", "-o", program, source)
+}
+
+val testHost = tasks.register<Sync>("testHost") {
+    group = "build"
+    description = "Builds the shared test host and its client, in build/test-host."
+    from(hostJar, hostClient)
+    into(layout.buildDirectory.dir("test-host"))
+}
+
+dependencies {
+    testImplementation(host.output)
+}
+
 // The distribution grants native access to org.assemblyengine.cli. Tests exercise the same
 // descriptor-relative store operations from the classpath, where the module has no name.
 tasks.withType<Test>().configureEach {
@@ -27,6 +66,8 @@ tasks.withType<Test>().configureEach {
 
 tasks.test {
     inputs.file(rootProject.file("../bin/ae-java"))
+    inputs.files(hostClient).withPropertyName("hostClient")
+    systemProperty("assembly.hostClient", hostClient.get().outputs.files.singleFile.absolutePath)
     dependsOn(tasks.jar, tasks.named("libraryJars"))
     dependsOn(
         ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
