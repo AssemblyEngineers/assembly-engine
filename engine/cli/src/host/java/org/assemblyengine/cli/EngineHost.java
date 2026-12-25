@@ -15,6 +15,7 @@ import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import org.assemblyengine.serve.Launcher;
 import org.assemblyengine.serve.ServeServer;
 
@@ -49,17 +50,21 @@ public final class EngineHost {
     CHILD.set(child);
   }
 
-  /// Listens on the socket the one argument names until the process is ended.
+  /// Listens on the socket the one argument names until the process is ended. A client may connect
+  /// as soon as the socket's file is there.
   public static void main(String[] arguments) throws IOException {
     var socket = Path.of(arguments[0]);
+    // A socket has its file before it listens, and refuses who connects in between.
+    var early = Path.of(arguments[0] + "~");
     var own = System.err;
     var routed = new PrintStream(new Routed(own), true, StandardCharsets.UTF_8);
     System.setOut(routed);
     System.setErr(routed);
     Thread.setDefaultUncaughtExceptionHandler((_, thrown) -> uncaught(thrown, own));
     try (var server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
-      Files.deleteIfExists(socket);
-      server.bind(UnixDomainSocketAddress.of(socket), 128);
+      Files.deleteIfExists(early);
+      server.bind(UnixDomainSocketAddress.of(early), 128);
+      Files.move(early, socket, StandardCopyOption.ATOMIC_MOVE);
       while (true) {
         var client = server.accept();
         Thread.ofPlatform().daemon().name("ae-host-session").start(() -> session(client));
