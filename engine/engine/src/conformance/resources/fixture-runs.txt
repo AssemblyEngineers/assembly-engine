@@ -65,6 +65,7 @@ solve-design-edits cli
 solve-several-members cli
 solve-stale cli
 solver-biome engine
+solver-builders cli
 solver-inputs engine
 solver-kits cli
 solver-peer-areas cli

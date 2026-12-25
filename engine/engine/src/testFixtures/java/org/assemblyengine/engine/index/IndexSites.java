@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -22,6 +23,7 @@ import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -193,6 +195,87 @@ public final class IndexSites {
         false,
         new PlanReading.Cells(request.units(), confirms, List.of(), owners, Map.of()),
         new PlanReading.Declared(elements, new TreeMap<>(base())),
+        new PlanReading.Supports(List.of(), List.of()),
+        Optional.empty(),
+        new PlanReading.Releases(List.of(), 0),
+        Set.of(),
+        new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
+  }
+
+  /// A block that an apply writes, named by plain values, so that a test of another module can say
+  /// it without the types of the sync protocol.
+  public record Block(int x, int y, int z, String block, Map<String, String> properties) {}
+
+  /// What one element writes in an applied plan.
+  ///
+  /// @param claim the scoped role the element holds its cells under, or empty for `core:base`
+  public record Share(String element, Optional<String> claim, List<Block> writes) {}
+
+  /// How far the ownership index got with an applied receipt.
+  public enum Merge {
+    MERGED,
+    UNMERGED,
+    /// The merge stopped with its change committed and not made, as [#leavePendingMerge] leaves it.
+    PENDING
+  }
+
+  /// Records an applied plan in the site: a `done` receipt of one request that writes the cells of
+  /// the shares over air, under the masks of `masked`, and its merge into the ownership index.
+  ///
+  /// @param masked the properties that the request's mask of each block ignores
+  public static void applied(
+      Path site,
+      String planId,
+      String dimension,
+      Map<String, List<String>> masked,
+      List<Share> shares,
+      Merge merge)
+      throws IOException {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var cells = new ArrayList<Cell>();
+    var owners = new LinkedHashMap<Position, PlanCell.Owner>();
+    var roles = new TreeMap<>(base());
+    for (Share share : shares) {
+      PlanCell.Role role = share.claim().map(IndexSites::scoped).orElse(PlanCell.Role.BASE);
+      roles.put(role.name(), role);
+      for (Block block : share.writes()) {
+        var at = new Position(block.x(), block.y(), block.z());
+        cells.add(new Cell(at, air, new Content.Plain(block.block(), block.properties())));
+        owners.put(at, new PlanCell.Owner(share.element(), role));
+      }
+    }
+
+    var masks = new LinkedHashMap<String, Mask>();
+    masked.forEach(
+        (block, properties) -> masks.put(block, new Mask(properties, List.of(), List.of())));
+    ReceiptStore.RequestBuilder request =
+        id ->
+            new TransactionRequest(
+                planId + ":" + id, dimension, 1728600, masks, List.of(List.copyOf(cells)));
+    StoredReceipt receipt = done(site, planId, request);
+    PlanReading.Accepted plan = declaring(planId, dimension, cells, owners, roles);
+    switch (merge) {
+      case MERGED -> merge(site, receipt, plan);
+      case PENDING -> leavePendingMerge(site, receipt, plan);
+      case UNMERGED -> {}
+    }
+  }
+
+  private static PlanReading.Accepted declaring(
+      String planId,
+      String dimension,
+      List<Cell> cells,
+      Map<Position, PlanCell.Owner> owners,
+      SortedMap<String, PlanCell.Role> roles) {
+    var elements = new TreeSet<String>();
+    owners.values().forEach(owner -> elements.add(owner.element()));
+    return new PlanReading.Accepted(
+        planId,
+        dimension,
+        new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
+        false,
+        new PlanReading.Cells(List.of(List.copyOf(cells)), List.of(), List.of(), owners, Map.of()),
+        new PlanReading.Declared(elements, roles),
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),

@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import java.util.Optional;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -42,12 +43,17 @@ final class WorkerSnapshot implements SnapshotWorld {
 
   @Override
   public BlockState blockState(int x, int y, int z) {
+    return observeState(x, y, z)
+        .map(value -> new BlockState(value.block(), value.properties()))
+        .orElseThrow(() -> CapturedWorld.unknown(x, y, z));
+  }
+
+  /// Records the state of a cell as a read, and gives it without refusing an unknown cell.
+  Optional<CapturedWorld.State> observeState(int x, int y, int z) {
     var state = world.state(x, y, z);
     record(
         x, y, z, Read.STATE, () -> state.<JsonValue>map(SolveInputs::state).orElse(JsonNull.NULL));
-    return state
-        .map(value -> new BlockState(value.block(), value.properties()))
-        .orElseThrow(() -> CapturedWorld.unknown(x, y, z));
+    return state;
   }
 
   @Override

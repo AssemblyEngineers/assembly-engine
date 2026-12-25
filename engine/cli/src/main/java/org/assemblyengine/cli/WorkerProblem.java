@@ -15,6 +15,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.authoring.SiteSettings;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.ElementArea;
@@ -34,6 +35,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
+import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
@@ -65,6 +67,9 @@ final class WorkerProblem implements Problem {
   private final List<Box> protections;
   private final PhysicalCheck physicalCheck;
   private final StrandedQueries strandedQueries = new StrandedQueries();
+  private final CapturedWorld retained;
+  private @Nullable Path site;
+  private @Nullable Builders builders;
   private final EditorResult.SolvedBinding binding;
   private final String target;
   private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
@@ -112,6 +117,7 @@ final class WorkerProblem implements Problem {
     this.settings = settings;
     this.memberDefaults = memberDefaults;
     this.world = new WorkerSnapshot(world);
+    this.retained = world;
     this.blockDefaults = new BlockDefaultObservations(world);
     this.lowering = lowering;
     this.bounds = bounds;
@@ -295,6 +301,8 @@ final class WorkerProblem implements Problem {
     var captured = SolverStore.capture(site, component, staged);
     captured.checkOwners(binding.elements());
     store = captured;
+    // The receipts and the index of the same site answer which element built a block.
+    this.site = site;
   }
 
   /// Validates the prospective store and returns a precondition only for jobs that used the store.
@@ -322,6 +330,9 @@ final class WorkerProblem implements Problem {
           "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
     }
     strandedQueries.observation().ifPresent(value -> observed.put("strandedQueries", value));
+    if (builders != null) {
+      builders.queries().observation().ifPresent(value -> observed.put("builders", value));
+    }
     return Engine.solvedContext(
         binding, target, member.text(), new JsonObject(observed), protectionsRead);
   }
@@ -461,6 +472,57 @@ final class WorkerProblem implements Problem {
 
   private static Cell cell(Position at) {
     return new Cell(at.x(), at.y(), at.z());
+  }
+
+  /// The queries of this solve and the cells that its candidates wrote, which read the site's
+  /// receipts and index at the first question.
+  private record Builders(BuilderQueries queries, CapturedWorld.BuiltCells cells) {}
+
+  @Override
+  public synchronized Map<Position, Builder> builders(List<Position> positions) {
+    var asked = List.copyOf(positions);
+    // A position that no snapshot can hold cannot be recorded as a read, so none is asked.
+    asked.forEach(WorkerProblem::requireCell);
+    if (asked.isEmpty()) return Map.of();
+
+    var opened = openBuilders();
+    var answers =
+        opened
+            .queries()
+            .observe(
+                asked,
+                unasked -> {
+                  // Only a position not asked before is new to the context and to the store.
+                  unasked.forEach(
+                      at -> world.observeState((int) at.x(), (int) at.y(), (int) at.z()));
+                  return opened.cells().writers(unasked);
+                });
+    var found = new LinkedHashMap<Position, Builder>();
+    answers.forEach((at, answer) ->
+        found.put(at, new Builder(new Name(answer.element()), answer.followsTarget())));
+    return Collections.unmodifiableMap(found);
+  }
+
+  private static void requireCell(Position at) {
+    if (at.x() != (int) at.x() || at.y() != (int) at.y() || at.z() != (int) at.z()) {
+      throw new IllegalArgumentException("No cell is at " + at.x() + "," + at.y() + "," + at.z());
+    }
+  }
+
+  /// Keeps one set of queries for the solve, so that a position keeps its answer across calls.
+  private Builders openBuilders() {
+    var opened = builders;
+    if (opened == null) {
+      var queries = new BuilderQueries(binding, target);
+      var cells =
+          retained
+              .builtCells(
+                  Objects.requireNonNull(site, "solver site not captured"), queries.candidates())
+              .orElse(_ -> Map.of());
+      opened = new Builders(queries, cells);
+      builders = opened;
+    }
+    return opened;
   }
 
   @Override
