@@ -72,7 +72,23 @@ public final class Entry implements Component, Lowerer {
       var beside = new Position(5, 0, 4);
       return List.of(new Form.Solid(new Box(beside, beside), deck("minecraft:air")));
     }
-    return List.of();
+    return physical(mode);
+  }
+
+  /// The cell a physical state sets, over the blocks of its own snapshot, and none for the others.
+  private static List<Form> physical(int mode) {
+    return switch (mode) {
+      case 12 -> cell(5, 1, 5, "minecraft:air");
+      case 13 -> cell(2, 2, 1, "minecraft:sand");
+      case 14 -> cell(7, 1, 7, "minecraft:oak_leaves");
+      case 15 -> cell(2, 1, 7, "minecraft:air");
+      default -> List.of();
+    };
+  }
+
+  private static List<Form> cell(int x, int y, int z, String block) {
+    var at = new Position(x, y, z);
+    return List.of(new Form.Solid(new Box(at, at), deck(block)));
   }
 
   private static Part deck(String block) {

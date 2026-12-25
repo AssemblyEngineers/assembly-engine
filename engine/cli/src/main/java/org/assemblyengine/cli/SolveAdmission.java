@@ -9,6 +9,13 @@ import org.assemblyengine.engine.editor.EditorResult;
 
 /// Admits a standalone solve without treating its stale result as a healthy plan.
 final class SolveAdmission {
+  private static final Set<Code> PLAN_ONLY =
+      Set.of(
+          Code.PHYSICAL_UNCARRIED_SPAN,
+          Code.PHYSICAL_COMPONENT,
+          Code.PHYSICAL_FALLING,
+          Code.PHYSICAL_LEAF);
+
   private SolveAdmission() {}
 
   /// Decides from the compile alone, retaining all original findings for a refusal. Which element
@@ -37,10 +44,12 @@ final class SolveAdmission {
   }
 
   /// Whether a blocking finding keeps the plan from being applied and says nothing about what a
-  /// solver reads. A deck that nothing carries keeps its cells, and its carrier may be the element
-  /// that the solve is for or one that a later solve is for.
+  /// solver reads. Each judges what would stand once the plan is applied: a deck that nothing
+  /// carries, a block with nothing left to hold it, one that would fall or a leaf that would decay.
+  /// The solve may be what removes it. `AE4162` judges that too and is not here, since a compile
+  /// that finds it reports nothing else, and what else would refuse the solve is then unknown.
   static boolean stopsOnlyThePlan(Finding finding) {
-    return finding.code() == Code.PHYSICAL_UNCARRIED_SPAN;
+    return PLAN_ONLY.contains(finding.code());
   }
 
   /// Matches a stale or absent solve the element waits for, or the exact legacy lowerer reason of

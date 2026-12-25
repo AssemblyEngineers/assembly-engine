@@ -13,7 +13,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +43,20 @@ class SolveAdmissionConformanceTest {
   private static final String REGISTRY =
       "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
   private static final String COMPONENT = "fixture.solveadmission";
+  private static final Path VANILLA =
+      Path.of("..", "packs", "vanilla-1.20.1", "vanilla-1.20.1.jar");
+
+  /// The site of the physical states: a stone floor, a stone on a stone at [5, 1, 5], a column of
+  /// two at [1, 1, 1], and sand on a stone at [2, 1, 7].
+  private static final String PHYSICAL_WORLD =
+      "{\"box\":{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0},\"chunks\":[{\"chunk\":[0,0],"
+          + "\"palette\":[{\"block\":\"minecraft:stone\",\"properties\":{}},"
+          + "{\"block\":\"minecraft:air\",\"properties\":{}},"
+          + "{\"block\":\"minecraft:sand\",\"properties\":{}}],"
+          + "\"runs\":[0,256,1,17,0,1,1,67,0,1,1,28,0,1,1,158,0,1,1,67,0,1,1,28,2,1,1,3469],"
+          + "\"status\":\"ok\"}],"
+          + "\"dimension\":\"minecraft:overworld\",\"height\":16,\"min_y\":0,\"tick\":1200}";
+
   private static final int KEEP_EMPTY = -1;
   private static final ObjectMapper JSON = new ObjectMapper();
   @TempDir Path temp;
@@ -75,10 +88,11 @@ class SolveAdmissionConformanceTest {
         Map.of());
   }
 
-  /// A component that the design builds in the air refuses no solve. One cut from under a block
-  /// that is not the design's does, until a downgrade block says the block is meant to float.
+  /// Neither a component that the design builds in the air nor a block that it cuts loose from
+  /// under somebody refuses a solve, whether or not a downgrade block says the block is meant to
+  /// float.
   @Test
-  void aFloatingBuildStartsASolveAndACutBlockRefusesItUntilDowngraded() throws Exception {
+  void aFloatingBuildAndACutBlockBothStartASolve() throws Exception {
     String built =
         "cells float { box = { min = [1, 5, 1] max = [2, 5, 2] } block = \"minecraft:stone\" }\n";
     String cut =
@@ -90,10 +104,9 @@ class SolveAdmissionConformanceTest {
     assertEquals(ExitCode.FINISHED, floating.exit(), floating.output());
     assertEquals(1, floating.starts());
 
-    Solved refused = solveBeside("cut", cut);
-    assertEquals(ExitCode.REFUSED, refused.exit(), refused.output());
-    assertEquals(0, refused.starts());
-    assertTrue(refused.output().contains("\"code\":\"AE4090\""), refused.output());
+    Solved loose = solveBeside("cut", cut);
+    assertEquals(ExitCode.FINISHED, loose.exit(), loose.output());
+    assertEquals(1, loose.starts());
 
     Solved allowed = solveBeside("downgraded", downgraded);
     assertEquals(ExitCode.FINISHED, allowed.exit(), allowed.output());
@@ -147,9 +160,9 @@ class SolveAdmissionConformanceTest {
   /// Captures the original findings, then checks admission, worker start and output.
   private void check(String[] row, Map<String, String[]> refusals) throws Exception {
     Path site = Files.createDirectory(temp.resolve(row[0]));
-    install(site, row[3]);
-    if (row.length > 5) assertPlan(site, row[5], row[6]);
-    DigestPrefix snapshot = new DigestPrefix(SNAPSHOT);
+    String stored = install(site, row[3]);
+    if (row.length > 5) assertPlan(site, stored, row[5], row[6]);
+    DigestPrefix snapshot = new DigestPrefix(stored);
     DigestPrefix registry = new DigestPrefix(REGISTRY);
     var inputs = new EditorInputs(Optional.of(snapshot), Optional.of(registry));
     var compiled = StandaloneCapture.compile(site, inputs).result().findings();
@@ -217,24 +230,33 @@ class SolveAdmissionConformanceTest {
   /// Plans the case to distinguish a successful re-solve from a plan safe to apply, and compares
   /// what planning did with the case's disposition: the reason of a refusal that publishes no plan,
   /// or `blocked` or `clear` with the number of cell files of a published plan.
-  private static void assertPlan(Path site, String disposition, String findings) throws Exception {
+  private static void assertPlan(Path site, String snapshot, String disposition, String findings)
+      throws Exception {
     var run =
         CaseFiles.run(
-            List.of("--json", "plan", "--snapshot", SNAPSHOT, "--registry", REGISTRY), site);
+            List.of("--json", "plan", "--snapshot", snapshot, "--registry", REGISTRY), site);
     assertEquals("", run.err());
     var terminal = JSON.readTree(run.out().lines().toList().getLast());
-    var keys = new ArrayList<String>();
-    terminal
-        .path("findings")
-        .forEach(finding ->
-            keys.add(
+    var keys =
+        judged(terminal)
+            .map(finding ->
                 finding.path("code").asString()
                     + ":"
                     + finding.path("cause").asString()
                     + ":"
-                    + finding.path("name").asString()));
+                    + finding.path("name").asString())
+            .toList();
     assertEquals(List.of(findings.split(",", KEEP_EMPTY)), keys);
     assertEquals(disposition, disposition(site, run.status(), terminal), run.out());
+  }
+
+  /// The findings of a plan without the warning a plan that writes anything gives of an element
+  /// that sets no cell, which no case is about.
+  private static Stream<JsonNode> judged(JsonNode terminal) {
+    return terminal
+        .path("findings")
+        .valueStream()
+        .filter(finding -> !finding.path("code").asString().equals("AE5007"));
   }
 
   /// What planning did: a refusal's reason, after checking it exited 1, published nothing and gave
@@ -245,12 +267,12 @@ class SolveAdmissionConformanceTest {
     if (terminal.path("event").asString().equals("refused")) {
       assertEquals(ExitCode.REFUSED.status(), status);
       assertFalse(Files.exists(plans), "a refused plan was published");
-      // A stale root and what waits on it wait for the solve. A deck that nothing carries does not.
-      terminal
-          .path("findings")
+      // A stale root and what waits on it wait for the solve. What judges the planned world does
+      // not.
+      judged(terminal)
           .forEach(finding ->
               assertEquals(
-                  finding.path("code").asString().equals("AE4173") ? "" : "pending",
+                  finding.path("code").asString().startsWith("AE4") ? "" : "pending",
                   finding.path("standing").asString()));
       return terminal.path("reason").asString();
     }
@@ -335,13 +357,23 @@ class SolveAdmissionConformanceTest {
         + ((Finding.Named) finding).name();
   }
 
-  /// Installs the component, its stored inputs and one saved design for a case.
-  private static void install(Path site, String elements) throws IOException {
-    installComponent(site);
+  /// Installs the component, its stored inputs and one saved design for a case, and gives the
+  /// digest of the stored snapshot.
+  private static String install(Path site, String elements) throws IOException {
+    boolean physical =
+        Stream.of(elements.split(";", KEEP_EMPTY))
+            .anyMatch(text -> State.of(text.split(":", KEEP_EMPTY)[1]).physical());
+    installComponent(site, physical);
     Path stored = Files.createDirectories(site.resolve(".ae/snapshots"));
-    Files.copy(
-        FIXTURES.resolve("tiled-snapshots/pool/snapshots/" + SNAPSHOT + ".json"),
-        stored.resolve(SNAPSHOT + ".json"));
+    String snapshot = SNAPSHOT;
+    if (physical) {
+      snapshot = Fingerprint.of(PHYSICAL_WORLD.getBytes(StandardCharsets.UTF_8)).digits();
+      Files.writeString(stored.resolve(snapshot + ".json"), PHYSICAL_WORLD);
+    } else {
+      Files.copy(
+          FIXTURES.resolve("tiled-snapshots/pool/snapshots/" + SNAPSHOT + ".json"),
+          stored.resolve(SNAPSHOT + ".json"));
+    }
     Path registries = Files.createDirectories(site.resolve(".ae/registry"));
     Files.copy(
         FIXTURES.resolve(
@@ -355,10 +387,10 @@ class SolveAdmissionConformanceTest {
     var source = new StringBuilder();
     for (String text : Stream.of(elements.split(";", KEEP_EMPTY)).sorted().toList()) {
       String[] element = text.split(":", KEEP_EMPTY);
-      var state = State.valueOf(element[1].toUpperCase(Locale.ROOT).replace('-', '_'));
-      source.append(design(data, element[0], state, element[2]));
+      source.append(design(data, element[0], State.of(element[1]), element[2]));
     }
     Files.writeString(site.resolve("routes.ae"), source);
+    return snapshot;
   }
 
   /// Makes one saved extension block and any frozen data it names.
@@ -380,7 +412,11 @@ class SolveAdmissionConformanceTest {
                 HANGS,
                 HANGS_NOWHERE,
                 BRIDGE,
-                CUT ->
+                CUT,
+                CUTS_LOOSE,
+                DROPS,
+                DECAYS,
+                UNDERMINES ->
                 throw new AssertionError("state has no saved envelope: " + state);
           };
       Files.write(data.resolve(file), bytes);
@@ -434,8 +470,9 @@ class SolveAdmissionConformanceTest {
     return Engine.solvedEnvelope(context.getBytes(StandardCharsets.UTF_8), new byte[] {42});
   }
 
-  /// Installs the isolated engine and authoring entry classes in a real locked component jar.
-  private static void installComponent(Path site) throws IOException {
+  /// Installs the isolated engine and authoring entry classes in a real locked component jar, and
+  /// locks the vanilla block pack beside it for a site whose states need it.
+  private static void installComponent(Path site, boolean vanilla) throws IOException {
     String descriptor =
         "{\"id\":\"fixture.solveadmission\",\"api\":\"0.5.24\",\"requires\":[],\"exports\":[],"
             + "\"entry\":\"fixture.solveadmission.engine.Entry\",\"authoring\":{\"api\":\"0.2.0\","
@@ -455,11 +492,20 @@ class SolveAdmissionConformanceTest {
 
     Path components = Files.createDirectories(site.resolve(".ae/components"));
     Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
+    String pack = "";
+    if (vanilla) {
+      byte[] blocks = Files.readAllBytes(VANILLA);
+      Fingerprint locked = Fingerprint.of(blocks);
+      Files.write(components.resolve(locked.digits() + ".jar"), blocks);
+      pack = ",\"vanilla_1_20_1\":\"" + locked.text() + "\"";
+    }
     Files.writeString(
         site.resolve("ae.lock"),
         "{\"components\":{\"fixture.solveadmission\":\""
             + fingerprint.text()
-            + "\"},\"libraries\":{}}");
+            + "\""
+            + pack
+            + "},\"libraries\":{}}");
   }
 
   private static FixtureZip.Entry classEntry(String name) throws IOException {
@@ -487,7 +533,11 @@ class SolveAdmissionConformanceTest {
     HANGS(8, false),
     HANGS_NOWHERE(9, false),
     BRIDGE(10, false),
-    CUT(11, false);
+    CUT(11, false),
+    CUTS_LOOSE(12, false),
+    DROPS(13, false),
+    DECAYS(14, false),
+    UNDERMINES(15, false);
 
     private final int mode;
     private final boolean envelope;
@@ -495,6 +545,16 @@ class SolveAdmissionConformanceTest {
     State(int mode, boolean envelope) {
       this.mode = mode;
       this.envelope = envelope;
+    }
+
+    /// The state the fixtures spell this way.
+    static State of(String name) {
+      return valueOf(name.toUpperCase(Locale.ROOT).replace('-', '_'));
+    }
+
+    /// Whether the state raises its finding only over the site of the physical states.
+    boolean physical() {
+      return compareTo(CUTS_LOOSE) >= 0;
     }
   }
 }

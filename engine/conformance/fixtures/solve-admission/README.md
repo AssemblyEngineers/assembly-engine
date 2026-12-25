@@ -19,8 +19,9 @@ data that waits for a solve, or is a dependency that ends at such a finding. Whi
 findings belong to does not matter: the solve's target does not have to be one of them or to name
 one of them.
 
-`R-SOLVEADMIT-4`. Any other blocking finding but that of `R-SOLVEADMIT-6` refuses the solve, and the
-refusal gives every blocking finding of the compile. No job starts and no job directory is made.
+`R-SOLVEADMIT-4`. Any other blocking finding but those of `R-SOLVEADMIT-6` and `R-SOLVEADMIT-7`
+refuses the solve, and the refusal gives every blocking finding of the compile. No job starts and no
+job directory is made.
 
 `R-SOLVEADMIT-5`. `ae/job/start` does not ask this question: rules 1 to 4 are about `ae solve`.
 After its own guards, it starts a solve of any element whose problem the checkpoint holds whole,
@@ -39,6 +40,15 @@ refuses still gives this one among the blocking findings. A finding of the run's
 `AE8029`, is given alone. `AE4174` says that a component states a span wrongly, and it refuses a
 solve of either command by `R-SOLVEADMIT-4`.
 
+`R-SOLVEADMIT-7`. `AE4090` `newly_floating`, `AE4160` `falling` and `AE4161` `decaying` refuse no
+solve, of `ae solve <element>` or of `ae solve --stale`. Each judges what would stand once the plan
+is applied, and the plan blocks on it. A solver reads the world and the design, not that result, and
+its answer may be what removes the finding: lamps that stand where
+their bridge was float until they are solved for its new place. A run that another finding of the
+compile refuses still gives these among the blocking findings. `AE4162` judges what would stand too
+and refuses a solve by `R-SOLVEADMIT-4`: a compile that finds it reports no other finding, so
+nothing says whether another one would refuse the solve.
+
 ## Cases
 
 Each line of `cases.txt` starts with five pipe-separated fields: case name, requirement ids,
@@ -48,7 +58,7 @@ admission; otherwise the field lists the original blocking findings in output or
 Some cases also have two fields for their `ae plan` run: `needs_solve` for the refusal of a plan
 that waits for a solve, which publishes no plan (`R-PENDSOLVE-9`), or `blocked` with the number of
 cell files of a published plan that must not be applied, then the ordered planning findings, in the
-same notation.
+same notation and without the `AE5007` warning of an element that sets no cells.
 
 `refusals.txt` pins the mixed cases independently as four pipe-separated fields: case
 name, number of worker starts, job directory state and the complete canonical JSON
@@ -81,6 +91,14 @@ The generated design declares elements in name order, one per line of the same f
 | `hangs-nowhere` | Lowerer states a span over no cell of the element. |
 | `bridge` | Lowerer sets one cell beside that span and carries the element `deck` over it. Two of them give each other `AE4175`, a warning. |
 | `cut` | Lowerer sets the cell of a `bridge` beside the span to air. Written after a `bridge`, it takes that cell from it, and both get `AE3006`, a warning (`R-TAKEN-1` of the [taken cells fixtures](../taken-cells/README.md)). |
+| `cuts-loose` | Lowerer sets the stone under another stone to air, so that one is `AE4090`. |
+| `drops` | Lowerer sets sand in the side of a column, over air, which is `AE4160`. |
+| `decays` | Lowerer sets oak leaves on the floor, where there is no log, which is `AE4161`. |
+| `undermines` | Lowerer sets the stone under a sand block to air, which is `AE4162`. |
+
+A case with one of the last four states runs on a site of its own kind: it locks the vanilla block
+pack, which says what falls and what decays, and its snapshot holds a stone floor with the blocks
+those states need.
 
 The CLI conformance run uses these cases with an actual registered lowerer, captured binding and
 solver. A successful admission starts the worker; a refusal does not create a job directory and

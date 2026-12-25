@@ -27,3 +27,16 @@ shared-beside-stale|R-SOLVEADMIT-3,R-CARRY-14|road|deck:hangs:-;east:bridge:-;ro
 taken-beside-stale|R-SOLVEADMIT-3,R-TAKEN-3|road|east:bridge:-;road:stale:-;west:cut:-|start
 uncarried-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-6|road|deck:hangs:-;gate:refused:-;road:stale:-|AE4173:uncarried:deck,AE3003:refused:gate,AE3005:stale:road
 span-nowhere|R-SOLVEADMIT-4,R-SOLVEADMIT-6|road|deck:hangs-nowhere:-;road:fresh:-|AE4174:no_cells:deck
+floating-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|cut:cuts-loose:-;road:stale:-|start|needs_solve|AE4090:newly_floating:cut,AE3005:stale:road
+floating-beside-fresh|R-SOLVEADMIT-7|road|cut:cuts-loose:-;road:fresh:-|start|blocked:1|AE4090:newly_floating:cut
+floating-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|cut:cuts-loose:-;grade:stale:-;road:fresh:-|start|needs_solve|AE4090:newly_floating:cut,AE3005:stale:grade
+floating-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|cut:cuts-loose:-;gate:refused:-;road:stale:-|AE4090:newly_floating:cut,AE3003:refused:gate,AE3005:stale:road
+falling-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|dune:drops:-;road:stale:-|start|needs_solve|AE4160:falling:dune,AE3005:stale:road
+falling-beside-fresh|R-SOLVEADMIT-7|road|dune:drops:-;road:fresh:-|start|blocked:1|AE4160:falling:dune
+falling-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|dune:drops:-;grade:stale:-;road:fresh:-|start|needs_solve|AE4160:falling:dune,AE3005:stale:grade
+falling-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|dune:drops:-;gate:refused:-;road:stale:-|AE4160:falling:dune,AE3003:refused:gate,AE3005:stale:road
+decaying-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|canopy:decays:-;road:stale:-|start|needs_solve|AE4161:decaying:canopy,AE3005:stale:road
+decaying-beside-fresh|R-SOLVEADMIT-7|road|canopy:decays:-;road:fresh:-|start|blocked:1|AE4161:decaying:canopy
+decaying-beside-waiting|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|canopy:decays:-;grade:stale:-;road:fresh:-|start|needs_solve|AE4161:decaying:canopy,AE3005:stale:grade
+decaying-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|canopy:decays:-;gate:refused:-;road:stale:-|AE4161:decaying:canopy,AE3003:refused:gate,AE3005:stale:road
+undermined-beside-refused|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|gate:refused:-;pit:undermines:-;road:stale:-|AE4162:falling_remains:pit
