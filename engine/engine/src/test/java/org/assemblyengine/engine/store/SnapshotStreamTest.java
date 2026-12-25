@@ -10,9 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.management.ThreadMXBean;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -152,6 +154,30 @@ class SnapshotStreamTest {
     assertSame(shared.get(0), apart.get(0));
     assertSame(apart.get(0), apart.get(1));
     assertEquals(tree(file).orElseThrow(), shared.get(0));
+  }
+
+  @Test
+  void aSessionThatReadManySnapshotsHoldsOnlyTheOneItStillUses() throws Exception {
+    var left = new ArrayList<WeakReference<StoredSnapshot>>();
+    for (int chunks = 1; chunks <= 12; chunks++) {
+      byte[] file = bytes(singleRuns(chunks));
+      left.add(new WeakReference<>(tile(name(file), file)));
+    }
+    byte[] current = bytes(VALID);
+    StoredSnapshot used = tile(name(current), current);
+
+    // A collection may leave a reference for the next one, so this asks more than once.
+    for (int asked = 0; asked < 50 && !left.stream().allMatch(at -> at.refersTo(null)); asked++) {
+      System.gc();
+      Thread.sleep(20);
+      assertSame(used, tile(name(current), current));
+    }
+
+    assertEquals(0, left.stream().filter(at -> !at.refersTo(null)).count());
+  }
+
+  private static String name(byte[] file) {
+    return StoredKind.SNAPSHOT.fileName(StoreReader.digest(file));
   }
 
   @Test
