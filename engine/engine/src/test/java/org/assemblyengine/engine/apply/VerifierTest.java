@@ -2,6 +2,7 @@ package org.assemblyengine.engine.apply;
 
 import static org.assemblyengine.sync.protocol.RegistryFixtures.family;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Cause;
@@ -277,27 +279,57 @@ class VerifierTest {
   // Fetches the sandbox, plans the site, applies the plan until the transaction is done, executes
   // the posted request on a copy of the fetched snapshot and has the sandbox serve that copy.
   private Landing land() throws IOException {
+    return land(plan(), "r-000000000001", new WorldImage(before));
+  }
+
+  // Fetches the sandbox and plans the site against what it serves.
+  private Planned plan() throws IOException {
     String fetched = fetchSnapshot();
     String registry = fetchRegistry();
     var outcome =
         new Planner(site, BUILD).plan(new DigestPrefix(fetched), new DigestPrefix(registry));
-    String planId = ((Outcome.Done<Planned>) outcome).value().planId();
-    long cells = read(planId).cells().units().stream().mapToLong(List::size).sum();
+    return ((Outcome.Done<Planned>) outcome).value();
+  }
 
-    sandbox.on("POST /v1/transactions", transaction(planId, cells, new Progress.Done(1728003)));
+  // Applies the plan as the receipt, executes the posted request on the world and has the sandbox
+  // serve the world that makes.
+  private Landing land(Planned planned, String receiptId, WorldImage world) throws IOException {
+    String planId = planned.planId();
+    sandbox.on(
+        "POST /v1/transactions",
+        transaction(planId, receiptId, cells(planId), new Progress.Done(1728003)));
 
     var applied = assertInstanceOf(ApplyOutcome.Applied.class, apply(planId));
 
-    TransactionRequest request =
-        switch (TransactionRequest.read(sandbox.posted().getFirst())) {
-          case Parsed.Accepted<TransactionRequest> accepted -> accepted.value();
-          case Parsed.Invalid<TransactionRequest> invalid ->
-              throw new AssertionError("the posted request is invalid: " + invalid);
-        };
-    var world = new WorldImage(before);
-    world.execute(request);
+    world.execute(lastPosted());
     sandbox.on("GET /v1/snapshot", answer(world.snapshot(1728100).toBytes()));
     return new Landing(planId, applied.receiptId(), world, fetchSnapshot());
+  }
+
+  // Rolls the landing's receipt back and executes the posted request on its world.
+  private void rollBack(Landing landing, String rollbackId) throws IOException {
+    sandbox.on(
+        "POST /v1/transactions",
+        transaction(
+            landing.planId(), rollbackId, cells(landing.planId()), new Progress.Done(1728300)));
+
+    assertInstanceOf(
+        RollbackOutcome.RolledBack.class,
+        new Rollbacker(site).rollBack(landing.receiptId(), "servers.json", "sandbox"));
+
+    landing.world().execute(lastPosted());
+  }
+
+  private long cells(String planId) throws IOException {
+    return read(planId).cells().units().stream().mapToLong(List::size).sum();
+  }
+
+  private TransactionRequest lastPosted() {
+    return switch (TransactionRequest.read(sandbox.posted().getLast())) {
+      case Parsed.Accepted<TransactionRequest> accepted -> accepted.value();
+      case Parsed.Invalid<TransactionRequest> invalid ->
+          throw new AssertionError("the posted request is invalid: " + invalid);
+    };
   }
 
   // Applies the plan the id names, which the applier takes as the digits after `p-`.
@@ -307,7 +339,11 @@ class VerifierTest {
 
   // The answer of the sandbox to the transaction of the plan, which writes `cells` cells.
   private static Reply transaction(String planId, long cells, Progress progress) {
-    String key = planId + ":r-000000000001";
+    return transaction(planId, "r-000000000001", cells, progress);
+  }
+
+  private static Reply transaction(String planId, String receiptId, long cells, Progress progress) {
+    String key = planId + ":" + receiptId;
     var request = new TransactionState.Request.Recorded(ScriptedMod.LAST_POSTED);
     var state = new TransactionState(key, request, cells, cells, progress);
     return new Reply(202, new String(state.toBytes(), StandardCharsets.UTF_8));
@@ -1218,6 +1254,217 @@ class VerifierTest {
     var world = new WorldImage(before);
     world.set(BEAM, DIRT);
     return world.snapshot(1728000);
+  }
+
+  private static List<String> codes(Planned planned) {
+    return planned.findings().stream().map(finding -> finding.code().text()).toList();
+  }
+
+  // Serves a world in which somebody has stacked two blocks of dirt, on the beam's cell and the
+  // shelf's.
+  private void somebodysStack() {
+    var world = new WorldImage(before);
+    world.set(BEAM, DIRT);
+    world.set(SHELF, DIRT);
+    before = world.snapshot(1728000);
+    sandbox.on("GET /v1/snapshot", answer(before.toBytes()));
+  }
+
+  // The dirt under the upper block of the stack is set to air.
+  private static final String TRENCH_ELEMENT =
+      """
+      cells trench {
+        box = {
+          min = [8, 0, 8]
+          max = [8, 0, 8]
+        }
+        block = "minecraft:air"
+      }
+      """;
+
+  private static final String LEDGE_ELEMENT =
+      """
+      cells ledge {
+        box = {
+          min = [4, 5, 4]
+          max = [5, 5, 4]
+        }
+        block = "minecraft:stone"
+      }
+      """;
+
+  @Test
+  void aFloatingBoxAndAFloatingComponentElementPlanApplyCheckAndRollBack() throws IOException {
+    readerSite("a");
+    write(
+        "reader.ae",
+        """
+        reader tablet {
+          at = {
+            min = [2, 5, 2]
+            max = [3, 5, 2]
+          }
+          data = "tablet.txt"
+        }
+        """);
+    write("ledge.ae", LEDGE_ELEMENT);
+
+    Planned planned = plan();
+    assertEquals(List.of("AE4091", "AE4091"), codes(planned));
+    assertFalse(read(planned.planId()).blocking());
+
+    Landing landing = land(planned, "r-000000000001", new WorldImage(before));
+
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()),
+        verify(landing.receiptId(), landing.snapshot()));
+
+    rollBack(landing, "r-000000000002");
+
+    assertEquals(new WorldImage(before).snapshot(0), landing.world().snapshot(0));
+  }
+
+  @Test
+  void aCutUnderSomebodysBlockBlocksUntilADowngradeSaysItIsMeantToHang() throws IOException {
+    somebodysStack();
+    write("trench.ae", TRENCH_ELEMENT);
+
+    Planned blocked = plan();
+    assertEquals(List.of("AE4090"), codes(blocked));
+    assertTrue(read(blocked.planId()).blocking());
+
+    write(
+        "trench.ae",
+        TRENCH_ELEMENT
+            + """
+
+            downgrade trench {
+              code = "AE4090"
+              reason = "The block is meant to hang over the trench."
+            }
+            """);
+
+    Planned allowed = plan();
+    assertEquals(List.of("AE4090"), codes(allowed));
+    assertFalse(read(allowed.planId()).blocking());
+
+    Landing landing = land(allowed, "r-000000000001", new WorldImage(before));
+
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()),
+        verify(landing.receiptId(), landing.snapshot()));
+
+    rollBack(landing, "r-000000000002");
+
+    assertEquals(new WorldImage(before).snapshot(0), landing.world().snapshot(0));
+  }
+
+  // A `cells` element of the dirt that somebodysStack leaves on the shelf's cell, with the member.
+  private static String keptElement(String member) {
+    return """
+    cells kept {
+      box = {
+        min = [8, 1, 8]
+        max = [8, 1, 8]
+      }
+      block = "minecraft:dirt"
+    %s}
+    """
+        .formatted(member);
+  }
+
+  @Test
+  void aBlockTheDesignAdoptsIsItsOwnToCutLooseAndOneItOnlyMatchesIsNot() throws IOException {
+    somebodysStack();
+    write("trench.ae", TRENCH_ELEMENT);
+
+    write("kept.ae", keptElement("  adopt = in_place\n"));
+    assertEquals(List.of("AE4091"), codes(plan()));
+
+    // In place but not adopted, the block is written by nothing and recorded by nothing.
+    write("kept.ae", keptElement(""));
+    assertEquals(List.of("AE5007", "AE4090"), codes(plan()));
+  }
+
+  @Test
+  void anIslandThatFloatedBeforeRaisesNothingAndBuildingOnToItCutsNobody() throws IOException {
+    var world = new WorldImage(before);
+    world.set(new Position(8, 5, 8), DIRT);
+    before = world.snapshot(1728000);
+    sandbox.on("GET /v1/snapshot", answer(before.toBytes()));
+    assertEquals(List.of(), codes(plan()));
+
+    write(
+        "ledge.ae", LEDGE_ELEMENT.replace("[4, 5, 4]", "[9, 5, 8]").replace("5, 5, 4", "9, 5, 8"));
+
+    assertEquals(List.of("AE4091"), codes(plan()));
+  }
+
+  @Test
+  void cuttingLooseAnEarlierBuildOfItsOwnIsNoFaultOfThePlanOrTheCheck() throws IOException {
+    String stem =
+        """
+        cells stem {
+          box = {
+            min = [8, 0, 8]
+            max = [8, 1, 8]
+          }
+          block = "minecraft:stone"
+        }
+        """;
+    write("stem.ae", stem);
+    write("cap.ae", SHELF_ELEMENT.replace("cells shelf", "cells cap").replace("1, 8]", "2, 8]"));
+    Landing first = land();
+
+    // The cap is not written again: the index alone says it is the design's. The floor, the post
+    // and the cap are in place already, so each sets no cell.
+    write("stem.ae", stem.replace("minecraft:stone", "minecraft:air"));
+    Planned planned = plan();
+    assertEquals(List.of("AE5007", "AE5007", "AE5007", "AE4091"), codes(planned));
+    assertFalse(read(planned.planId()).blocking());
+
+    Landing second = land(planned, "r-000000000002", first.world());
+
+    assertEquals(
+        new Verification.Landed(second.planId(), List.of()),
+        verify(second.receiptId(), second.snapshot()));
+  }
+
+  @Test
+  void aGroundedBuildDugOutBesideAFloatingOneStillDiffersByOne() throws IOException {
+    write("shelf.ae", SHELF_ELEMENT);
+    write("ledge.ae", LEDGE_ELEMENT);
+    before = withBeam();
+    sandbox.on("GET /v1/snapshot", answer(before.toBytes()));
+    Landing landing = land();
+    landing.world().set(BEAM, AIR);
+    String dug = storeCopy(landing.world().snapshot(1728200));
+
+    // The ledge floats as the plan showed it; the shelf does not.
+    assertEquals(new Verification.Floating(landing.planId(), 1), verify(landing.receiptId(), dug));
+  }
+
+  @Test
+  void aBlockPutAgainstAFloatingBuildIsNoFaultOfTheBuild() throws IOException {
+    write("ledge.ae", LEDGE_ELEMENT);
+    Landing landing = land();
+    landing.world().set(new Position(6, 5, 4), DIRT);
+    String joined = storeCopy(landing.world().snapshot(1728200));
+
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()), verify(landing.receiptId(), joined));
+  }
+
+  @Test
+  void aFloatingBuildWhosePlanningSnapshotIsGoneIsNotChecked() throws IOException {
+    write("ledge.ae", LEDGE_ELEMENT);
+    Landing landing = land();
+    String planned = new Fingerprint(read(landing.planId()).origin().snapshot()).digits();
+    Files.delete(site.resolve(StoredKind.SNAPSHOT.path(planned)));
+
+    Verification verdict = verify(landing.receiptId(), landing.snapshot());
+
+    assertEquals(List.of("AE8003 unknown"), reasons(verdict));
   }
 
   @Test

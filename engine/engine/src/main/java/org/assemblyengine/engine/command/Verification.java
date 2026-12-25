@@ -57,8 +57,9 @@ public sealed interface Verification
   record Differs(String planId, long cellsDiffering) implements Verification {}
 
   /// Every cell the applied plan writes holds its content, and the world after the apply holds
-  /// components of blocks that float and would not have before the plan. The verdict is `differs`
-  /// all the same: the world is not a build that landed well.
+  /// components of blocks that float, would not have before the plan and are not ones the plan
+  /// showed floating. The verdict is `differs` all the same: the world is not a build that landed
+  /// well.
   ///
   /// @param planId the applied plan, the receipt's `plan_id`
   /// @param physicalFindings the count of those components; at least one
