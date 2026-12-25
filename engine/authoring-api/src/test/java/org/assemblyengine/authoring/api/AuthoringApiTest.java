@@ -62,8 +62,17 @@ class AuthoringApiTest {
     addSolverLowering(rows, section(text, "### Solver lowering"));
     addPrivateStore(rows, section(text, "### Solver private store"));
     addPeerAreas(rows, section(text, "### Peer areas"));
+    addBuilders(rows, section(text, "### Builders"));
     rows.putAll(rows(section(text, "### Stop subjects")));
     return rows;
+  }
+
+  private static void addBuilders(Map<String, Row> base, String contract) {
+    var additions = rows(contract);
+    var problem = base.get("Problem");
+    String reads = problem.members() + ", " + additions.get("Problem").members();
+    base.put("Problem", new Row(problem.kind(), reads));
+    base.put("Builder", additions.get("Builder"));
   }
 
   private static void addPeerAreas(Map<String, Row> base, String contract) {
@@ -257,6 +266,29 @@ class AuthoringApiTest {
     var malformed = new HashMap<Position, BlockState>();
     malformed.put(cell, null);
     assertThrows(NullPointerException.class, () -> legacy.stranded(positions, malformed));
+  }
+
+  @Test
+  void legacyProblemsRefuseBuilderQueriesAndCheckThePositionsFirst() {
+    var legacy =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                (proxy, method, arguments) -> {
+                  assertTrue(method.isDefault());
+                  return InvocationHandler.invokeDefault(proxy, method, arguments);
+                });
+
+    assertThrows(UnsupportedOperationException.class, () -> legacy.builders(List.of()));
+    assertThrows(NullPointerException.class, () -> legacy.builders(null));
+    assertThrows(NullPointerException.class, () -> legacy.builders(Arrays.asList((Position) null)));
+  }
+
+  @Test
+  void aBuilderNamesItsElement() {
+    assertTrue(new Builder(new Name("lamps"), true).followsTarget());
+    assertThrows(NullPointerException.class, () -> new Builder(null, false));
   }
 
   @Test

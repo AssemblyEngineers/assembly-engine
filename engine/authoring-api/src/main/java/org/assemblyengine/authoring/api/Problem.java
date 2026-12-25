@@ -249,6 +249,42 @@ public interface Problem extends ProblemWorld {
   ///   absent. A present zero-byte file gives a present empty buffer.
   /// @throws NullPointerException when the name is null
   Optional<ByteBuffer> storeFile(StoreName name);
+
+  /// Tells which of the blocks at the given positions another element of the design built, so a
+  /// solver can tell a block that the design will move by itself from one that somebody placed. A
+  /// position has an entry when all of these hold:
+  ///
+  /// - The ownership index has a live record there, in the dimension of the snapshot, with the
+  ///   element as its primary owner, and no later scoped claim retains it.
+  /// - The element wrote the block, or carries that share through a release. A block that the
+  ///   element adopted because it already stood there has no entry, since somebody else placed it.
+  /// - The snapshot holds what that write left, compared with the masks of the write.
+  /// - The design as it is being solved has an extension element of that name, which is not the
+  ///   target.
+  ///
+  /// Without a snapshot, without a readable index, or while a receipt is not merged into the index,
+  /// no position has an entry. The query does not fail then and reports no finding, since planning
+  /// reports a store it cannot read.
+  ///
+  /// The engine records each asked position as a read of its block state, along with its answer. A
+  /// saved solution becomes stale when such a block changes, when a named element is gone from the
+  /// design, or when whether that element's references reach the target changes. Replaying a saved
+  /// solution reads no receipt and no index.
+  ///
+  /// An answer gives no permission to take the block. A plan that takes a block of another element
+  /// is judged by the rules for contested cells.
+  ///
+  /// @param positions the cells to ask about, in any order and with duplicates allowed
+  /// @return an unmodifiable map of the positions that have an entry, in the order y, z, x
+  /// @throws NullPointerException if the list or a position is null
+  /// @throws IllegalArgumentException if a coordinate is outside the `int` range, where no snapshot
+  ///   has a cell
+  /// @throws UnsupportedOperationException if this implementation does not support the query
+  /// @since 0.2.8
+  default Map<Position, Builder> builders(List<Position> positions) {
+    List.copyOf(positions);
+    throw new UnsupportedOperationException("Builder queries are not supported");
+  }
 }
 
 /// Keeps the rule-world descriptor available to authoring parts compiled against it.
