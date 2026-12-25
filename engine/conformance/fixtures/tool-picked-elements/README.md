@@ -114,6 +114,7 @@ the locked library `fixture.halls`, and `surface` and `next` only when written. 
 | `undeclared-kind` | A cells element and an element of another kind are refused by a pick of roads. |
 | `files-changed-after-begin` | Design and data files changed on disk after the session began are not seen. |
 | `compiled-again-during-the-session` | After a second compile the session still reads its own, a removed element included, and a new one is unknown. |
+| `compiled-again-after-begin` | So does a session that was begun on an element. |
 | `element-that-a-lowerer-refuses` | A road that its lowerer refuses is still handed over. |
 | `names-only-on-a-whole-site` | A session with only `pick` gets names. |
 | `refused-with-a-text` | A text reaches the reply, and the selection stays. |
