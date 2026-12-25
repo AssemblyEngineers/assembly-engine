@@ -98,9 +98,9 @@ class CellSupportDependencyTest {
 
     // A confirm cell is not written, so rollback could not put the grass back if it popped. The
     // grass is cut from the ground too, so it floats, and `keep`, which adopts it and so owns it,
-    // is the element it is blamed on.
+    // is the element it is named at. No block of anybody else is cut loose.
     assertEquals(
-        List.of("AE5004 unwritten_dependent floor", "AE4090 newly_floating keep"),
+        List.of("AE5004 unwritten_dependent floor", "AE4091 built_in_air keep"),
         described(planned));
     assertEquals(
         List.of(new Position(0, 1, 0)), planned.confirms().stream().map(ConfirmCell::at).toList());

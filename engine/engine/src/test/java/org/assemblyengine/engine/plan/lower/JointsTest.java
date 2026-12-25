@@ -245,7 +245,7 @@ class JointsTest {
   @Test
   void aTrussFloatsWithoutJointsAndStandsWithThem() {
     for (boolean curved : new boolean[] {false, true}) {
-      assertEquals(List.of("AE4090"), findings(truss(curved)));
+      assertEquals(List.of("AE4091"), findings(truss(curved)));
       assertEquals(List.of(), findings(joined(truss(curved), "dirt")));
     }
   }

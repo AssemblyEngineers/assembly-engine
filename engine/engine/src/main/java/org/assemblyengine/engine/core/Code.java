@@ -61,6 +61,7 @@ public enum Code {
 
   // What the planned cells do to the world's physics, and rules that extensions add (AE4xxx).
   PHYSICAL_COMPONENT("AE4090", "The cells of {name} leave a component of blocks with no support."),
+  PHYSICAL_FLOATING_BUILD("AE4091", "The cells of {name} leave a component of blocks in the air."),
   PHYSICAL_FALLING("AE4160", "The cells of {name} leave a falling block with nothing under it."),
   PHYSICAL_LEAF("AE4161", "The cells of {name} leave a leaf too far from a log."),
   ORIGINAL_GRAVITY_ORDER(
@@ -188,6 +189,7 @@ public enum Code {
         || this == PLAN_DOWNGRADE
         || this == PLAN_UNCHANGED
         || this == PLAN_FILL_SKIPPED
+        || this == PHYSICAL_FLOATING_BUILD
         || this == PHYSICAL_SHARED_STRETCH
         || this == APPLY_SETTING
         || this == APPLY_LIVE;
@@ -202,7 +204,10 @@ public enum Code {
   /// Whether the catalog marks the code `downgradable`, so a `downgrade` block can make a finding
   /// of it a warning.
   public boolean downgradable() {
-    return this == PHYSICAL_SEAM || this == PHYSICAL_SUPPORT || this == PHYSICAL_UNCARRIED_SPAN;
+    return this == PHYSICAL_COMPONENT
+        || this == PHYSICAL_SEAM
+        || this == PHYSICAL_SUPPORT
+        || this == PHYSICAL_UNCARRIED_SPAN;
   }
 
   /// Whether the message names a member, a block type or an element, which a finding of this code

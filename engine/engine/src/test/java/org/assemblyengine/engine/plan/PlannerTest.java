@@ -2338,7 +2338,7 @@ class PlannerTest {
 
       // The tuft's own cell finding comes with it, in its normal place.
       assertEquals(
-          List.of("AE3005 absent route route.ae:1:7", "AE4090 newly_floating tuft tuft.ae:1:7"),
+          List.of("AE3005 absent route route.ae:1:7", "AE4091 built_in_air tuft tuft.ae:1:7"),
           described(findings),
           stage.toString());
     }
@@ -2360,7 +2360,7 @@ class PlannerTest {
             planCompile(snapshot, registry, withUnsolvedRoute(NO_COMPONENTS), OptionalInt.empty()));
 
     assertEquals(
-        List.of("AE4090 newly_floating floor floor.ae:1:7", "AE3005 absent route route.ae:1:7"),
+        List.of("AE4091 built_in_air floor floor.ae:1:7", "AE3005 absent route route.ae:1:7"),
         described(findings));
     assertNoPlan();
   }

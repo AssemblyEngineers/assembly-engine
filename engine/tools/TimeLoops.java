@@ -41,14 +41,14 @@ import org.assemblyengine.canonical.json.ReadResult;
 /// process, so the start of the JVM counts, since someone waits for it. The edit swaps the block of
 /// one layer of the box to a block that the layer does not hold, which a snapshot fetched before
 /// the clock starts shows, so every run finds cells to write whatever an earlier run left in the
-/// world and the tool keeps no state of its own. The layer must rest on blocks below it: a layer
-/// over air is a floating component, which `ae plan` blocks (AE4090) and `ae apply` refuses, so the
-/// default `y` is the grass layer of the default flat world. The first loop (reported as `qs7`)
-/// saves the first such block, then runs `ae fetch registry`, `ae fetch snapshot`, `ae plan` and
-/// `ae apply`. The second loop (`qs8`) saves the second such block, which also differs in every
-/// cell from the snapshot the first loop stored, then runs `ae plan` against that snapshot and `ae
-/// render`. The tool reports times beside the limit of each loop and gives no verdict: the person
-/// judges them, on the machine the report names.
+/// world and the tool keeps no state of its own. The default `y` is the grass layer of the default
+/// flat world, which rests on blocks below it: an edit of a layer over air builds a floating
+/// component, which the plan reports and the loops are not meant to time. The first loop (reported
+/// as `qs7`) saves the first such block, then runs `ae fetch registry`, `ae fetch snapshot`, `ae
+/// plan` and `ae apply`. The second loop (`qs8`) saves the second such block, which also differs in
+/// every cell from the snapshot the first loop stored, then runs `ae plan` against that snapshot
+/// and `ae render`. The tool reports times beside the limit of each loop and gives no verdict: the
+/// person judges them, on the machine the report names.
 ///
 /// Which server is a sandbox is the person's to say, in their own `servers.json`, which every `ae`
 /// command here reads. The tool never writes a `servers.json` or a sandbox marker, and it stops
@@ -177,8 +177,8 @@ public final class TimeLoops {
       }
     }
     // The loops edit the grass layer of the default flat world, which rests on dirt: a layer with
-    // air below it is a component with no support, which the plan refuses (AE4090). QS-6 stands
-    // on the lowest layer instead, which is ground in every terrain.
+    // air below it is a floating component, which the plan reports. QS-6 stands on the lowest
+    // layer instead, which is ground in every terrain.
     options.putIfAbsent("y", qs6 ? "-64" : "-61");
     var timer = new TimeLoops(options);
     System.out.println(qs6 ? timer.runQs6() : timer.run());

@@ -96,6 +96,18 @@ public final class FloatingComponents {
     return new FloatingComponents(before, after, floorY, written).find();
   }
 
+  /// The cells, of those given, that hold a block the world before the plan held up: a known block
+  /// that is not air, in a supported component. From the bottom up.
+  ///
+  /// @param before the world before the plan
+  /// @param floorY the y of the snapshot's lowest layer
+  /// @param written the cells the plan writes, the footprint the margin is measured from
+  /// @param cells the cells to judge
+  public static NavigableSet<Position> heldUp(
+      World before, long floorY, Collection<Position> written, Collection<Position> cells) {
+    return new FloatingComponents(before, before, floorY, written).heldUpAmong(cells);
+  }
+
   /// The element a floating component's finding is placed at: the one that owns the component's
   /// lowest owned cell, and for a component with no owned cell the one that owns or sets the
   /// written cell touching it that comes first from the bottom up.
@@ -194,6 +206,21 @@ public final class FloatingComponents {
 
     // Every cell was solid before, so the component lay inside one component of the world before.
     return flood(before, supportedBefore, component.first()).isEmpty();
+  }
+
+  /// Judges each cell once: the flood of one component answers for every cell it holds.
+  private NavigableSet<Position> heldUpAmong(Collection<Position> cells) {
+    var floated = new LinkedHashSet<Position>();
+    var held = new TreeSet<Position>(Coordinates.BOTTOM_UP);
+    for (Position at : cells) {
+      if (floated.contains(at) || before.at(at).filter(content -> !air(content)).isEmpty()) {
+        continue;
+      }
+
+      flood(before, supportedBefore, at).ifPresentOrElse(floated::addAll, () -> held.add(at));
+    }
+
+    return Collections.unmodifiableNavigableSet(held);
   }
 
   /// Floods the component of `start` in the world, and gives its cells when none of them is

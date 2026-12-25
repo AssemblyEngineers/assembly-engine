@@ -257,6 +257,7 @@ public final class CellPlanner {
     private final Set<String> held;
     private final Set<String> failed;
     private final Map<String, Place.Position> places;
+    private final List<CellFindings.Afloat> afloat;
     private final Planned preliminary;
 
     /// Takes ownership of the completed round and its attribution for read-only evaluation.
@@ -265,17 +266,55 @@ public final class CellPlanner {
         Set<String> held,
         Set<String> failed,
         Map<String, Place.Position> places,
+        List<CellFindings.Afloat> afloat,
         Planned preliminary) {
       this.round = round;
       this.held = held;
       this.failed = failed;
       this.places = places;
+      this.afloat = afloat;
       this.preliminary = preliminary;
     }
 
-    /// The ordered cells and findings available before evaluating rules and reports.
+    /// The ordered cells and findings available before evaluating rules and reports. Until
+    /// [#withBuilt] says which cells are the design's by the ownership index, a floating component
+    /// is judged as though the index held none.
     public Planned preliminary() {
       return preliminary;
+    }
+
+    /// The cells of floating components that were held up before the plan and that no element
+    /// writes or confirms: the ones whose owner only the ownership index can name.
+    public Set<Position> floatingUnplanned() {
+      var cells = new TreeSet<Position>(BOTTOM_UP);
+      afloat.forEach(component -> cells.addAll(component.others()));
+      return Collections.unmodifiableSet(cells);
+    }
+
+    /// Judges the floating components again, taking the cells given as the design's. A cell the
+    /// plan writes for no element stays nobody's, since the write ends what the index recorded.
+    public Placement withBuilt(Set<Position> built) {
+      var kept = new TreeSet<Position>(BOTTOM_UP);
+      kept.addAll(built);
+      round.cells().forEach(cell -> kept.remove(cell.at()));
+      if (kept.isEmpty()) {
+        return this;
+      }
+
+      var findings = new ArrayList<>(preliminary.findings());
+      findings.removeIf(finding ->
+          finding.code() == Code.PHYSICAL_COMPONENT
+              || finding.code() == Code.PHYSICAL_FLOATING_BUILD);
+      findings.addAll(CellFindings.floating(afloat, kept, places));
+      var judged =
+          new Planned(
+              preliminary.cells(),
+              preliminary.confirms(),
+              preliminary.conflicts(),
+              SiteCheck.orderedByMessage(findings),
+              preliminary.reports());
+
+      return new Placement(round, held, failed, places, afloat, judged);
     }
 
     /// Places the cells again only if the index changes the claims this placement used.
@@ -393,6 +432,8 @@ public final class CellPlanner {
     }
 
     var findings = new ArrayList<>(round.findings());
+    List<CellFindings.Afloat> afloat = cellFindings.afloat(round);
+    findings.addAll(CellFindings.floating(afloat, Set.of(), places));
     findings.addAll(cellFindings.physical(round, places));
     findings.addAll(cellFindings.conditions(elements, lowered, round, held, places));
     findings.addAll(conflictFindings(places));
@@ -409,7 +450,7 @@ public final class CellPlanner {
             SiteCheck.orderedByMessage(findings),
             Collections.emptySortedMap());
 
-    return new Placement(round, held, failed, places, planned);
+    return new Placement(round, held, failed, places, afloat, planned);
   }
 
   /// The elements with a finding of `AE3003`, `AE3005`, `AE3510` or `AE5001`: those that lowered to

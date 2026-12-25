@@ -144,8 +144,8 @@ final class KernelDocs {
           "design files",
           members(
               "code",
-                  "The finding code to downgrade; only `AE4170`, `AE4171` and `AE4173` are"
-                      + " downgradable.",
+                  "The finding code to downgrade; only `AE4090`, `AE4170`, `AE4171` and `AE4173`"
+                      + " are downgradable.",
               "reason",
                   "Why the element is as the design means it to be. The plan records it,"
                       + " so it must not be blank."),
