@@ -359,8 +359,15 @@ class EngineHostTest {
     }
 
     private void write(byte[] bytes) throws IOException {
-      process.getOutputStream().write(bytes);
-      process.getOutputStream().flush();
+      try {
+        process.getOutputStream().write(bytes);
+        process.getOutputStream().flush();
+      } catch (IOException refused) {
+        // The input closes as the process ends, a moment before its status is known.
+        String status = process.onExit().thenApply(ended -> "" + ended.exitValue()).join();
+        throw new IOException(
+            "the client ended with status " + status + ": " + Files.readString(errors), refused);
+      }
     }
 
     private void read() {
