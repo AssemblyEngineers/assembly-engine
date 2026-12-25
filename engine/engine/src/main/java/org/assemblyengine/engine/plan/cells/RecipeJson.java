@@ -25,7 +25,7 @@ final class RecipeJson {
   }
 
   static JsonInteger integer(long value) {
-    return new JsonInteger(value);
+    return JsonInteger.of(value);
   }
 
   static <T> JsonArray array(Iterable<T> values, Function<T, JsonValue> write) {
