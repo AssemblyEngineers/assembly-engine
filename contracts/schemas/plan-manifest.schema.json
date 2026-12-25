@@ -76,11 +76,11 @@
       "maximum": 16
     },
     "files": {
-      "description": "The fingerprint of every file of the plan but manifest.json, by its path in the plan directory. A report file is named reports/<segment>.<name>.json. downgrades.json is there only when the plan downgraded a finding, and views.json only when the site has a view block.",
+      "description": "The fingerprint of every file of the plan but manifest.json, by its path in the plan directory. A report file is named reports/<segment>.<name>.json. downgrades.json is there only when the plan downgraded a finding, floating.json only when the plan leaves a component newly floating, and views.json only when the site has a view block.",
       "type": "object",
       "required": ["order.json", "registry.json"],
       "propertyNames": {
-        "pattern": "^(registry\\.json|order\\.json|stages\\.json|downgrades\\.json|views\\.json|cells/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.json|reports/[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.json)$"
+        "pattern": "^(registry\\.json|order\\.json|stages\\.json|downgrades\\.json|floating\\.json|views\\.json|cells/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.json|reports/[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.json)$"
       },
       "additionalProperties": {
         "$ref": "#/$defs/Fingerprint"

@@ -1,0 +1,6 @@
+--json
+plan
+--snapshot
+e3dd
+--registry
+0fd2

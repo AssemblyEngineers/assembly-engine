@@ -39,8 +39,8 @@ import org.junit.jupiter.api.io.TempDir;
 /// case is run without being listed, and it fails when the directory holds none. The bytes of the
 /// plan a case writes are the business of the plan directory conformance test, but for the report
 /// files of its `reports/` directory, which a case states in its own `reports/` directory, and its
-/// `downgrades.json`, which a case states as its own `downgrades.json`. The plan reader reads back
-/// each plan a case writes, so a plan `ae plan` writes and the reader refuses fails here.
+/// `downgrades.json` and `floating.json`, which a case states as its own. The plan reader reads
+/// back each plan a case writes, so a plan `ae plan` writes and the reader refuses fails here.
 class PlanConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Path CASES = FIXTURES.resolve("plan");
@@ -256,7 +256,8 @@ class PlanConformanceTest {
       String manifest = new String(after.get(expected + "/manifest.json"), StandardCharsets.UTF_8);
       assertTrue(manifest.contains("\"blocking\":" + blocking(directory)), "blocking");
       assertReports(directory, expected, after, manifest);
-      assertDowngrades(directory, expected, after, manifest);
+      assertOptional(directory, expected, after, manifest, "downgrades.json");
+      assertOptional(directory, expected, after, manifest, "floating.json");
     } else {
       assertEquals(List.of(), plans, "plan directories");
     }
@@ -296,25 +297,23 @@ class PlanConformanceTest {
     return Files.exists(findings) && !CaseFiles.lines(findings).isEmpty();
   }
 
-  // The plan's `downgrades.json` is the case's, byte for byte, and the plan has none when the case
-  // has none. The manifest lists it with the fingerprint of its bytes, so the plan id covers each
-  // reason.
-  private void assertDowngrades(
-      Path directory, String planned, Map<String, byte[]> after, String manifest)
+  // The plan's file of the name, `downgrades.json` or `floating.json`, is the case's, byte for
+  // byte, and the plan has none when the case has none. The manifest lists it with the fingerprint
+  // of its bytes, so the plan id covers it.
+  private void assertOptional(
+      Path directory, String planned, Map<String, byte[]> after, String manifest, String name)
       throws IOException {
-    Path expected = directory.resolve("downgrades.json");
-    byte[] actual = after.get(planned + "/downgrades.json");
+    Path expected = directory.resolve(name);
+    byte[] actual = after.get(planned + "/" + name);
     if (!Files.exists(expected)) {
-      assertNull(actual, "the plan has no downgrades.json");
-      assertFalse(
-          manifest.contains("\"downgrades.json\""), "the manifest lists no downgrades.json");
+      assertNull(actual, "the plan has no " + name);
+      assertFalse(manifest.contains("\"" + name + "\""), "the manifest lists no " + name);
       return;
     }
-    assertNotNull(actual, "the plan has its downgrades.json");
-    assertEquals(
-        CaseFiles.text(expected), new String(actual, StandardCharsets.UTF_8), "downgrades.json");
-    String listed = "\"downgrades.json\":\"" + Fingerprint.of(actual).text() + "\"";
-    assertTrue(manifest.contains(listed), "the manifest lists downgrades.json");
+    assertNotNull(actual, "the plan has its " + name);
+    assertEquals(CaseFiles.text(expected), new String(actual, StandardCharsets.UTF_8), name);
+    String listed = "\"" + name + "\":\"" + Fingerprint.of(actual).text() + "\"";
+    assertTrue(manifest.contains(listed), "the manifest lists " + name);
   }
 
   // The plan reader accepts the plan the run wrote, with the blocking the case states, so what

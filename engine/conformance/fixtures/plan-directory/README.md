@@ -62,8 +62,8 @@ from its inputs.
   matches its schema (`R-PLAN-8`, `R-PLAN-15`, `R-PLAN-18`, `R-PLAN-24`);
 - `dimension`, `model` and `info.snapshot` are computed from the site and the stored snapshot
   (`R-PLAN-11` to `R-PLAN-13`), `info.engine.build` is the fingerprint of `[]`, `registry.json` is
-  the stored registry dump (`R-PLAN-16`), and `blocking` is false because the language case
-  expects no finding (`R-PLAN-10`);
+  the stored registry dump (`R-PLAN-16`), and `blocking` is false because the case's plan has no
+  finding that blocks (`R-PLAN-10`);
 - each cell file is named for its chunk and holds only that chunk's cells, in order (`R-PLAN-17`
   to `R-PLAN-20`);
 - the written cells are exactly those the site's `cells` elements set that are not in place, each
@@ -113,6 +113,14 @@ from its inputs.
   valid against `schemas/plan-views.schema.json` with its entries in strictly ascending code point
   order of `name` (`R-PLAN-391`), and holds one entry for each `view` block, with the block's name,
   look and box (`R-PLAN-392`);
+- the plan has `floating.json` exactly when it leaves a component newly floating, one that has a
+  finding of `AE4090` or `AE4091` (`R-PLAN-127`), downgraded or not. The file is valid against
+  `schemas/plan-floating.schema.json` and holds the cells of each of those components, each from
+  the bottom up (y, then z, then x), the components in the order of their lowest cells and no cell
+  twice. A reader of plans refuses a file out of that order with `AE5006` `invalid_cells`, and
+  takes a plan without the file to have shown nothing floating. A reader that does not know
+  `floating.json` refuses the plan as holding a file a plan does not (`AE5006` `wrong_files`), so
+  it never takes such a plan to have shown nothing;
 - the plan has `stages.json` exactly when the case is in the table under `## Staged cases`
   (`R-PLAN-280`), which is valid against `schemas/plan-stages.schema.json` (`R-PLAN-281`), has the
   number that table gives for the case as its `max_cells` (`R-PLAN-282`), and has `stages` that add up
@@ -191,6 +199,7 @@ not list is planned without `--stage` and has no `stages.json` (`R-PLAN-280`).
 | `extension-then-cells` | `extension-then-cells` | `snapshot` | `registry` | `R-PLAN-261`, `R-PLAN-23`, `R-PLAN-64`, `R-PLAN-395` | One file holds, over the snapshot's stone at y -1, the `piece` `alpha` of dirt in two cells and then `over`, a `cells` element of grass in two cells, one of them `alpha`'s; then `under`, a `cells` element of grass in two cells, and the `piece` `beam` of dirt in two cells, one of them `under`'s. The element written later takes the shared cell in each pair, whatever its kind: `over` owns the shared cell of the first pair and `beam` owns that of the second. Every element writes cells, none has a finding and the plan does not block |
 | `floating-floor` | `one-box` | `snapshot-floating-floor` | `registry` | `R-PLAN-261`, `R-PLAN-23`, `R-PLAN-56`, `R-PLAN-59`, `R-PLAN-64` | The `one-box` floor of stone over a snapshot whose y 0 holds a floor of dirt over air, so each of the 256 `write` cells has dirt as its `from` and stone as its `to`. The dirt floor floated before the plan and the stone floor floats after it, and every cell of the stone floor was in the dirt floor, so no component newly floats and the plan has no `AE4090` and does not block (`R-PLAN-121`) |
 | `hanging-column` | `one-box` | `snapshot-hanging-column` | `registry` | `R-PLAN-261`, `R-PLAN-23`, `R-PLAN-56`, `R-PLAN-59`, `R-PLAN-64` | The `one-box` floor of stone over a snapshot whose y 0 is air and that holds a column of stone from `[8, 1, 8]` to the top of the snapshot, over nothing. The floor and the column are one component after the plan, and the cell above the column's top is unknown and 320 steps from the nearest `write` cell, farther than the margin, so it holds the component up: the plan has no `AE4090` and does not block, though the floor's own cells are new (`R-PLAN-120`) |
+| `door-in-air` | `bind-properties` | `snapshot` | `registry-partner` | `R-PLAN-3`, `R-PLAN-6`, `R-PLAN-9`, `R-PLAN-124`, `R-PLAN-127` | The element `door` sets an oak door from `[5, 1, 1]` to `[5, 2, 1]` over the air at y 0, so the door stands on nothing. It holds no block of anybody else, so the plan has `AE4091` `built_in_air`, does not block, and has `floating.json` with the one component's two cells, which `files` fingerprints. Every other case leaves nothing newly floating and has no `floating.json` |
 | `staged` | `one-box` | `snapshot` | `registry` | `R-PLAN-3`, `R-PLAN-6`, `R-PLAN-9`, `R-PLAN-280`, `R-PLAN-281`, `R-PLAN-282`, `R-PLAN-283`, `R-PLAN-284`, `R-PLAN-285`, `R-PLAN-286` | The `one-box` plan made with `--stage 100`. Its 256 `write` cells are a unit each, so `stages.json` is `{"max_cells":100,"stages":[100,100,56]}`: each of the first two stages takes the 100 units that fit, and the third the 56 that remain. Every other file is `one-box`'s, but the `files` member of the manifest that fingerprints `stages.json` and so the plan id |
 | `staged-door-and-floor` | `door-and-floor-removed` | `snapshot-two-cell-blocks` | `registry-partner` | `R-PLAN-3`, `R-PLAN-56`, `R-PLAN-59`, `R-PLAN-280`, `R-PLAN-281`, `R-PLAN-282`, `R-PLAN-283`, `R-PLAN-284`, `R-PLAN-285`, `R-PLAN-286` | The plan of `door-and-floor-removed` made with `--stage 2`. Its first unit is the door, two cells that fill the first stage, and its second the stone, which would make the stage 3 cells, so it goes to the second: `{"max_cells":2,"stages":[1,1]}` |
 | `staged-released` | `one-box` | `snapshot` | `registry` | `R-PLAN-9`, `R-PLAN-270`, `R-PLAN-272`, `R-PLAN-280`, `R-PLAN-281`, `R-PLAN-282`, `R-PLAN-283` | The `one-box` plan made with `--stage 200` against the index fixture `merged-planted-far` and the receipt fixture `planted-far-merged`, whose element `tuft` the site does not have: `stages.json` is `{"max_cells":200,"stages":[200,56]}` and the manifest has `releases` of `tuft` and `released_through` 2, which only the first stage's apply carries out (`R-RCPT-180`) |
