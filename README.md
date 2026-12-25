@@ -29,7 +29,8 @@ See the [contributor instructions](AGENTS.md) for repository rules and verificat
 Use the [conformance fixture guide](engine/conformance/fixtures/README.md) to look up a
 case or requirement ID, read its expected result, and run its suite locally.
 
-Format and verify the build from `engine/`.
+Format and verify the build from `engine/`. The check needs a C compiler on the path as `cc`,
+for the client of the test host.
 
 ```sh
 ./gradlew spotlessApply

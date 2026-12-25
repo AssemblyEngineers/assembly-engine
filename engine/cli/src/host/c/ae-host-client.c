@@ -2,28 +2,29 @@
 // comment describes the messages. It is native so that a session costs no start of a JVM.
 #include <arpa/inet.h>
 #include <errno.h>
-#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
 
 enum { USAGE = 2, IO_FAILED = 74, HOST_GONE = 137, PIPE_CLOSED = 141 };
+enum { CAPACITY = 1 << 16 };
 
-static void put(int fd, const void *data, size_t size) {
+// Whether all the bytes were taken before the other end closed.
+static int put(int fd, const void *data, size_t size) {
   const char *next = data;
   while (size > 0) {
     ssize_t written = write(fd, next, size);
-    if (written < 0) {
-      if (errno == EINTR) continue;
-      exit(PIPE_CLOSED);
-    }
+    if (written < 0 && errno == EINTR) continue;
+    if (written < 0) return 0;
     next += written;
     size -= written;
   }
+  return 1;
 }
 
 // Whether all the bytes came before the host ended the connection.
@@ -39,9 +40,9 @@ static int get(int fd, void *data, size_t size) {
   return 1;
 }
 
-static void put_length(int fd, uint32_t length) {
+static int put_chunk(int fd, const char *data, uint32_t length) {
   uint32_t ordered = htonl(length);
-  put(fd, &ordered, sizeof ordered);
+  return put(fd, &ordered, sizeof ordered) && put(fd, data, length);
 }
 
 static int connect_to(const char *path) {
@@ -56,55 +57,55 @@ static int connect_to(const char *path) {
   return host;
 }
 
-// Copies one chunk to the stream it names. Gives the exit status the host sent, or -1 to go on.
-static int from_host(int host, char *buffer, size_t capacity) {
-  unsigned char stream;
-  uint32_t left;
-  if (!get(host, &stream, sizeof stream) || !get(host, &left, sizeof left)) return HOST_GONE;
-  left = ntohl(left);
-  while (left > 0) {
-    size_t size = left < capacity ? left : capacity;
-    if (!get(host, buffer, size)) return HOST_GONE;
-    if (stream == 0) return (unsigned char)buffer[0];
-    put(stream, buffer, size);
-    left -= size;
+// Sends the input on, up to its end. It has a thread of its own, so that a caller who does not read
+// the output yet can go on writing. A host that takes no more has ended the session, and the thread
+// that reads from it learns the status.
+static void *send_input(void *connection) {
+  static char buffer[CAPACITY];
+  int host = *(int *)connection;
+  for (;;) {
+    ssize_t taken = read(STDIN_FILENO, buffer, sizeof buffer);
+    if (taken < 0 && errno == EINTR) continue;
+    if (!put_chunk(host, buffer, taken > 0 ? taken : 0) || taken <= 0) return NULL;
   }
-  return -1;
+}
+
+// Copies chunks to the streams they name until the host sends the exit status, and gives that.
+static int copy_output(int host) {
+  static char buffer[CAPACITY];
+  for (;;) {
+    unsigned char stream;
+    uint32_t left;
+    if (!get(host, &stream, sizeof stream) || !get(host, &left, sizeof left)) return HOST_GONE;
+    left = ntohl(left);
+    while (left > 0) {
+      size_t size = left < sizeof buffer ? left : sizeof buffer;
+      if (!get(host, buffer, size)) return HOST_GONE;
+      if (stream == 0) return (unsigned char)buffer[0];
+      if (!put(stream, buffer, size)) return PIPE_CLOSED;
+      left -= size;
+    }
+  }
 }
 
 int main(int count, char **arguments) {
-  static char buffer[1 << 16];
+  static char directory[CAPACITY];
   if (count != 2) {
     fputs("usage: ae-host-client <socket>\n", stderr);
     return USAGE;
   }
+  // A write to a stream that closed has to fail, since the host may have sent the status before.
+  signal(SIGPIPE, SIG_IGN);
   int host = connect_to(arguments[1]);
-  if (host < 0 || !getcwd(buffer, sizeof buffer)) {
+  if (host < 0 || !getcwd(directory, sizeof directory)
+      || !put_chunk(host, directory, strlen(directory))) {
     perror("ae-host-client");
     return IO_FAILED;
   }
-  put_length(host, strlen(buffer));
-  put(host, buffer, strlen(buffer));
-
-  struct pollfd waits[2] = {{STDIN_FILENO, POLLIN, 0}, {host, POLLIN, 0}};
-  for (;;) {
-    if (poll(waits, 2, -1) < 0) {
-      if (errno == EINTR) continue;
-      return IO_FAILED;
-    }
-    if (waits[1].revents) {
-      int status = from_host(host, buffer, sizeof buffer);
-      if (status >= 0) return status;
-    }
-    if (waits[0].revents) {
-      ssize_t taken = read(STDIN_FILENO, buffer, sizeof buffer);
-      if (taken < 0 && errno == EINTR) continue;
-      put_length(host, taken > 0 ? taken : 0);
-      if (taken > 0) {
-        put(host, buffer, taken);
-      } else {
-        waits[0].fd = -1;
-      }
-    }
+  pthread_t input;
+  if (pthread_create(&input, NULL, send_input, &host) != 0) {
+    fputs("ae-host-client: no thread for the input\n", stderr);
+    return IO_FAILED;
   }
+  return copy_output(host);
 }
