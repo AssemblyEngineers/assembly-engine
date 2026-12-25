@@ -93,6 +93,23 @@ final class StaleComponents {
             return List.of(new Form.Solid(cell, part), new Form.Span(@SPAN@, "the deck"));
       """;
 
+  /// A solid of the block at `@AT@`, for a cell that `kinds.txt` has a kind set.
+  private static final String SOLID =
+      """
+      new Form.Solid(
+          new org.assemblyengine.extension.api.space.Box(
+              new org.assemblyengine.extension.api.space.Position(@AT@),
+              new org.assemblyengine.extension.api.space.Position(@AT@)),
+          org.assemblyengine.extension.api.lowering.Part.of(
+              new org.assemblyengine.extension.api.Role(
+                  new org.assemblyengine.extension.api.RoleName("chain:deck"),
+                  org.assemblyengine.extension.api.SpatialClass.BODY,
+                  org.assemblyengine.extension.api.Scope.UNSCOPED),
+              "deck",
+              new org.assemblyengine.extension.api.space.BlockState(
+                  "minecraft:@BLOCK@", java.util.Map.of())))\
+      """;
+
   private StaleComponents() {}
 
   /// The package of a component's classes, which no other component's classes share.
@@ -104,16 +121,22 @@ final class StaleComponents {
   /// that stands for it when the design does not.
   private record Member(String name, String type, boolean required, Optional<String> standing) {}
 
-  /// One kind: its members, the members it reads the digest of, its solved members, and the box of
-  /// [#HANGING] that is a span when an element of it is one cell with a span.
+  /// One kind: its members, the members it reads the digest of, its solved members, the box of
+  /// [#HANGING] that is a span when an element of it is one cell with a span, and the `sets` lines
+  /// of the cells a current element of it sets.
   private record Kind(
       String name,
       List<Member> members,
       List<String> reads,
       List<String> solved,
-      Optional<String> span) {
+      Optional<String> span,
+      List<String> cells) {
     boolean hangs() {
       return span.isPresent();
+    }
+
+    boolean setsBlocks() {
+      return hangs() || !cells.isEmpty();
     }
   }
 
@@ -220,13 +243,15 @@ final class StaleComponents {
     var reads = new ArrayList<String>();
     var solved = new ArrayList<String>();
     Optional<String> span = Optional.empty();
+    var cells = new ArrayList<String>();
     for (String line : text.lines().toList()) {
       String[] words = line.split(" ", -1);
       switch (words[0]) {
         case "kind" -> {
-          if (name != null) kinds.add(new Kind(name, members, reads, solved, span));
+          if (name != null) kinds.add(new Kind(name, members, reads, solved, span, cells));
           name = words[1];
           span = Optional.empty();
+          cells = new ArrayList<>();
           members = new ArrayList<>();
           reads = new ArrayList<>();
           solved = new ArrayList<>();
@@ -252,13 +277,14 @@ final class StaleComponents {
         case "read" -> reads.add(words[1]);
         case "solved" -> solved.add(words[1]);
         case "hangs" -> span = Optional.of(words.length > 1 ? words[1] : "cell");
+        case "sets" -> cells.add(line);
         case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }
       }
     }
-    if (name != null) kinds.add(new Kind(name, members, reads, solved, span));
+    if (name != null) kinds.add(new Kind(name, members, reads, solved, span, cells));
     return kinds;
   }
 
@@ -272,7 +298,7 @@ final class StaleComponents {
           .append("new Name(\"" + words[0] + "\"), List.of(Member.optional(new Member(")
           .append("new Name(\"" + words[1] + "\"), Member.Type.INTEGER)))));\n");
     }
-    if (kinds.stream().anyMatch(Kind::hangs)) {
+    if (kinds.stream().anyMatch(Kind::setsBlocks)) {
       registrations
           .append("    registry.role(new org.assemblyengine.extension.api.RoleDeclaration(")
           .append("new Name(\"deck\"), org.assemblyengine.extension.api.SpatialClass.BODY, ")
@@ -417,9 +443,9 @@ final class StaleComponents {
                   }
                 }
                 if (used != file.remaining()) throw new LoweringRefusal("stale_solution");
-                return List.of();
+                return List.of(%s);
           """
-              .formatted(kind.solved().getFirst()));
+              .formatted(kind.solved().getFirst(), solids(kind.cells())));
     }
     return "\n  static final class L"
         + index
@@ -427,6 +453,17 @@ final class StaleComponents {
         + " throws LoweringRefusal {\n"
         + body
         + "    }\n  }\n";
+  }
+
+  /// The forms of the cells that `sets <x> <y> <z> <block>` lines name, as arguments of a list.
+  private static String solids(List<String> cells) {
+    var solids = new ArrayList<String>();
+    for (String line : cells) {
+      String[] words = line.split(" ", -1);
+      String at = words[1] + ", " + words[2] + ", " + words[3];
+      solids.add(SOLID.replace("@AT@", at).replace("@BLOCK@", words[4]));
+    }
+    return String.join(", ", solids);
   }
 
   /// Holds each file of a kind with several solved members to the digests followed by its member's

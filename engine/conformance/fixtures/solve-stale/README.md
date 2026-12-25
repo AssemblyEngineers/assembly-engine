@@ -19,12 +19,14 @@ test installs the fixture component in the temporary site.
 |---|---|
 | `case.txt` | What the case shows and the requirements it verifies |
 | `design.ae` | The site's design in tuned syntax, which is its own canonical form, the one design file of the site, at its root under that name beside the site file `site.ae`. A finding of a lowering is placed in it, at the element's name, as a single solve places it. A finding of binding is placed at the whole site file `site.ae`, with no line or column |
-| `kinds.txt` | The kinds: `kind <name>`, then its `member <name> <type> required\|optional` lines, a `read <member> digest` line for each digest read, `solved <member>` for its `SOLVED` member, and `hangs` for a kind whose lowerer sets one cell and states a span over it, or `hangs nowhere` when the span is over the cell beside it, which the element does not set. The types are `INTEGER`, `ELEMENT` and `ELEMENTS` |
+| `kinds.txt` | The kinds: `kind <name>`, then its `member <name> <type> required\|optional` lines, a `read <member> digest` line for each digest read, `solved <member>` for its `SOLVED` member, and `hangs` for a kind whose lowerer sets one cell and states a span over it, or `hangs nowhere` when the span is over the cell beside it, which the element does not set. A `sets <x> <y> <z> <block>` line of a kind with one `SOLVED` member is a cell that its lowerer sets to `air` or `stone` once the solved file is current. The types are `INTEGER`, `ELEMENT` and `ELEMENTS` |
+| `world.json` | The stored snapshot of a case whose world holds built blocks, in place of the common one, which holds one stone on the lowest layer |
 | `site.txt` | `solver <component> <solver> <kind>...` for each solver of a component the site uses, `accepted <element>` for each solved file present, `locked <element>` for an element in a locked library, `incomplete` for a capture that lacks material, `outcome <element> stopped\|failed\|cancelled` for a job that does not end `done`, `interrupt <element>` for an interruption delivered while no job runs, before the job of the element would start, `interrupt after <element>` for an interruption delivered after the job of the last element in solve order ends, so no job would start after it, `dimension <id>` for a site of another dimension than its stored snapshot, `modified <element>` for a solved file changed before acceptance, `spelling <path>` for a `data/stores` at the site root spelled `<path>` when the compile runs, which binding refuses with `AE2343` naming the first misspelled directory from the site root, `<data> must be spelled data` for a misspelled `data` and `data/<stores> must be spelled data/stores` otherwise, `misplaced <component>` for an entry at `.ae/stores/<component>`, `owner <component> <name>` for each owner directory of the component's store, and `stages <element> <path>` for each store file the job of the element stages |
 | `plan.txt` | The compile's findings of lowering: code, cause, element and standing (`pending` or `error`). Empty when binding refuses the site or the compile otherwise stops before it lowers, since nothing is then lowered. A finding placed at a whole file is not listed, and neither is one that names nothing, as one of a `cells` block's box does |
 | `run.txt` | The run, one line for each thing it does, in order, below |
 | `findings.txt` | The run's refusal findings, code, cause and name, without their places, when it refuses. The name of a finding that names nothing is `-` |
 | `again.txt` | A second run once the review set is accepted |
+| `planned.txt` | What `ae plan` writes once the review set is accepted, for some cases: `clear` or `blocked` for the plan, then each of its findings as `findings.txt` writes them |
 | `events.jsonl` | The `--json` events of the run, for some cases |
 | `stdout.txt` | Standard output without `--json`, for some cases that give `events.jsonl`, whose job ids it names |
 | `usage.txt`, `help.txt` | Command lines and the command help, in the `command-line` case |
@@ -141,6 +143,8 @@ The command line has no option for this. A run prints each element as its job st
 | `cycle` | `R-SOLVE-24`, `R-SOLVE-34`, `R-SOLVE-35`, `R-SOLVE-36` |
 | `error` | `R-SOLVE-23`, `R-SOLVE-25` |
 | `failed` | `R-SOLVE-31`, `R-SOLVE-32`, `R-SOLVE-34` |
+| `floating` | `R-SOLVEADMIT-7` |
+| `floating-block` | `R-SOLVEADMIT-7` |
 | `incomplete` | `R-SOLVE-27` |
 | `interrupted` | `R-SOLVE-31`, `R-SOLVE-34` |
 | `interrupted-compile` | `R-SOLVE-31` |

@@ -249,7 +249,32 @@ class SolveStaleConformanceTest {
     assertEquals(c.run(), actual);
 
     if (!c.again().isEmpty()) again(c, site);
+    if (!c.planned().isEmpty()) assertEquals(c.planned(), planned(site));
     compare(c, site, run.out());
+  }
+
+  /// The plan `ae plan` writes of the site as `planned.txt` writes it.
+  private static List<String> planned(Path site) throws Exception {
+    var inputs = StaleRun.inputs(site);
+    var run =
+        CaseFiles.run(
+            List.of(
+                "--json",
+                "plan",
+                "--snapshot",
+                inputs.snapshot().orElseThrow().digits(),
+                "--registry",
+                inputs.registry().orElseThrow().digits()),
+            site);
+    JsonNode terminal = JSON.readTree(run.out().lines().toList().getLast());
+    assertEquals("finished", terminal.path("event").stringValue(), run.printed());
+    Path manifest = site.resolve(terminal.path("path").stringValue()).resolve("manifest.json");
+
+    var lines = new ArrayList<String>();
+    boolean blocking = JSON.readTree(Files.readString(manifest)).path("blocking").booleanValue();
+    lines.add(blocking ? "blocked" : "clear");
+    for (JsonNode finding : terminal.path("findings")) lines.add(written(finding));
+    return lines;
   }
 
   /// A finding of an event as `findings.txt` writes it.
@@ -496,7 +521,10 @@ class SolveStaleConformanceTest {
   /// file proposed for a different design. The sites that propose them are made under `temporary`.
   static Path prepare(Path temporary, StaleCase c, Path site) throws Exception {
     var pending = new TreeSet<String>();
-    for (String line : c.plan()) pending.add(line.split(" ", -1)[2]);
+    // A finding of the planned world (AE4xxx) says nothing against its element's solved file.
+    for (String line : c.plan()) {
+      if (!line.startsWith("AE4")) pending.add(line.split(" ", -1)[2]);
+    }
     var current = c.accepted().stream().filter(element -> !pending.contains(element)).toList();
     var genuine =
         current.isEmpty() ? Map.<String, byte[]>of() : bootstrap(temporary, c, c.design());

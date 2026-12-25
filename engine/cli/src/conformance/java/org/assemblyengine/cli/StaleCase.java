@@ -43,7 +43,9 @@ record StaleCase(
     List<String> run,
     List<String> findings,
     List<String> again,
-    List<String> unlisted) {
+    List<String> unlisted,
+    Optional<String> world,
+    List<String> planned) {
   static final Path ROOT = Path.of(System.getProperty("assembly.fixtureRoot"), "solve-stale");
   static final String LIBRARY = "test.halls";
   static final String CONTROL = ".ae/chain-control";
@@ -110,7 +112,11 @@ record StaleCase(
         lines(directory, "run.txt"),
         lines(directory, "findings.txt"),
         lines(directory, "again.txt"),
-        unlisted);
+        unlisted,
+        Files.exists(directory.resolve("world.json"))
+            ? Optional.of(text(directory, "world.json"))
+            : Optional.empty(),
+        lines(directory, "planned.txt"));
   }
 
   /// The elements whose job reports progress in the case's expected events: each element of a job
@@ -154,6 +160,7 @@ record StaleCase(
     var installed = new LinkedHashMap<>(solvers);
     unlisted.forEach(id -> installed.putIfAbsent(id, List.of()));
     install(root, kinds, design, installed, true, locked, solved);
+    if (world.isPresent()) replaceStored(root, world.orElseThrow());
 
     // A component that another requires is loaded though the `site` block does not list it.
     for (String id : unlisted) {
@@ -166,6 +173,16 @@ record StaleCase(
           file, Files.readString(file).replace("minecraft:overworld", dimension.orElseThrow()));
     }
     if (spelling.isPresent()) Files.createDirectories(root.resolve(spelling.orElseThrow()));
+  }
+
+  /// Puts the case's stored snapshot in place of the common one, which a run would else select.
+  private static void replaceStored(Path root, String world) throws IOException {
+    Path snapshots = root.resolve(".ae/snapshots");
+    try (var listed = Files.list(snapshots)) {
+      for (Path common : listed.toList()) Files.delete(common);
+    }
+    byte[] bytes = world.getBytes(StandardCharsets.UTF_8);
+    Files.write(snapshots.resolve(Fingerprint.of(bytes).digits() + ".json"), bytes);
   }
 
   /// Puts the site in the state of its solver stores, solvers and interruptions the case gives. An

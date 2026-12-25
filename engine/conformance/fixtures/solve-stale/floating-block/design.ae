@@ -1,0 +1,6 @@
+bridge arch {
+}
+
+lamp lamps {
+  on = arch
+}

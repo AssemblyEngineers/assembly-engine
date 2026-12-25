@@ -1,0 +1,1 @@
+The support that `arch` sets has moved, and its accepted solved file is current. `lamps` reads its digest and is stale, so it sets nothing, and the lamp it built at the old place has nothing under it. The compile has `AE4090` beside the `AE3005` of the lamps. The run solves the lamps, which clear the old place, and the plan after it has no finding. Verifies `R-SOLVEADMIT-7`.
