@@ -223,6 +223,24 @@ class SolverBuildersLifecycleConformanceTest {
     assertEquals(List.of(), site.stale(site.netherSnapshot(lamps())));
   }
 
+  /// A design that the source checks refuse is judged without the index, by the recorded reads and
+  /// the design.
+  @Test
+  void anEditorCompileOfARefusedDesignStillSeesThatANamedElementIsGone() throws IOException {
+    var site = solved();
+    String standing = site.snapshot(lamps());
+
+    // A cell outside the site's bounds is refused by the form check, which leaves the design bound.
+    String outside =
+        "cells outside { box = { min = [20, 64, 0] max = [20, 64, 0] }"
+            + " block = \"minecraft:stone\" }";
+    site.design(ARCH, POST, BRIDGE, outside);
+    assertEquals("CURRENT", editorState(site, standing));
+
+    site.design(ARCH, BRIDGE, outside);
+    assertEquals("STALE", editorState(site, standing));
+  }
+
   /// The arch and the post built, and the bridge solved over their lamps.
   private BuilderSite solved() throws IOException {
     var site = BuilderSite.install(directory.resolve("site"));
