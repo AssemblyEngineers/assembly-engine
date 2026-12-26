@@ -155,7 +155,8 @@ final class SolvedPreflight {
     var decoded = decoded(path);
     if (decoded.isEmpty()) return SolveState.INVALID;
     var envelope = decoded.orElseThrow();
-    if (!SolvedContext.matches(binding, element.name(), member, envelope) || !confirmed(envelope)) {
+    if (!SolvedContext.matches(binding, element.name(), member, envelope)
+        || !confirmed(element.name(), envelope)) {
       return SolveState.STALE;
     }
 
@@ -167,13 +168,13 @@ final class SolvedPreflight {
     return checkedFiles.computeIfAbsent(path, this::checkFile).envelope();
   }
 
-  /// Whether the store, where this compile has it, still says what the solve was told of the cells
-  /// it asked the builders of. A solve with no answer that depends on the store does not read it.
-  private boolean confirmed(Envelope envelope) {
+  /// Whether the store, where this compile has it, still says what the solve was told of who wrote
+  /// the cells it asked about. A solve with no answer that depends on the store does not read it.
+  private boolean confirmed(String element, Envelope envelope) {
     if (store == null) return true;
     return envelope
         .builders()
-        .map(saved -> saved.storeMatches(cells -> built().writers(cells)))
+        .map(saved -> saved.storeMatches(element, cells -> built().writers(cells)))
         .orElse(true);
   }
 

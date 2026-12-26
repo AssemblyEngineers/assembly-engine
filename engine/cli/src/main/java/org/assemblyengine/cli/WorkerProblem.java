@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.DesignEdit;
@@ -69,7 +71,7 @@ final class WorkerProblem implements Problem {
   private final StrandedQueries strandedQueries = new StrandedQueries();
   private final CapturedWorld retained;
   private @Nullable Path site;
-  private @Nullable Builders builders;
+  private @Nullable Writes writes;
   private final EditorResult.SolvedBinding binding;
   private final String target;
   private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
@@ -330,8 +332,10 @@ final class WorkerProblem implements Problem {
           "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
     }
     strandedQueries.observation().ifPresent(value -> observed.put("strandedQueries", value));
-    if (builders != null) {
-      builders.queries().observation().ifPresent(value -> observed.put("builders", value));
+    var asked = writes;
+    if (asked != null) {
+      asked.queries().observation().ifPresent(value -> observed.put("builders", value));
+      asked.queries().ownObservation().ifPresent(value -> observed.put("ownBlocks", value));
     }
     return Engine.solvedContext(
         binding, target, member.text(), new JsonObject(observed), protectionsRead);
@@ -474,33 +478,41 @@ final class WorkerProblem implements Problem {
     return new Cell(at.x(), at.y(), at.z());
   }
 
-  /// The queries of this solve and the cells that its candidates wrote, which read the site's
-  /// receipts and index at the first question.
-  private record Builders(BuilderQueries queries, CapturedWorld.BuiltCells cells) {}
+  /// The queries of this solve and who wrote the cells, which reads the site's receipts and index
+  /// at the first question of either query.
+  private record Writes(
+      BuilderQueries queries,
+      Function<Collection<Position>, Optional<Map<Position, String>>> writers) {}
 
   @Override
   public synchronized Map<Position, Builder> builders(List<Position> positions) {
-    var asked = List.copyOf(positions);
-    // A position that no snapshot can hold cannot be recorded as a read, so none is asked.
-    asked.forEach(WorkerProblem::requireCell);
+    var asked = askedCells(positions);
     if (asked.isEmpty()) return Map.of();
 
-    var opened = openBuilders();
-    var answers =
-        opened
-            .queries()
-            .observe(
-                asked,
-                unasked -> {
-                  // Only a position not asked before is new to the context and to the store.
-                  unasked.forEach(
-                      at -> world.observeState((int) at.x(), (int) at.y(), (int) at.z()));
-                  return opened.cells().writers(unasked);
-                });
+    var opened = openWrites();
     var found = new LinkedHashMap<Position, Builder>();
-    answers.forEach((at, answer) ->
-        found.put(at, new Builder(new Name(answer.element()), answer.followsTarget())));
+    opened
+        .queries()
+        .observe(asked, opened.writers())
+        .forEach((at, answer) ->
+            found.put(at, new Builder(new Name(answer.element()), answer.followsTarget())));
     return Collections.unmodifiableMap(found);
+  }
+
+  @Override
+  public synchronized Set<Position> ownBlocks(List<Position> positions) {
+    var asked = askedCells(positions);
+    if (asked.isEmpty()) return Set.of();
+
+    var opened = openWrites();
+    return Collections.unmodifiableSortedSet(opened.queries().observeOwn(asked, opened.writers()));
+  }
+
+  /// A position that no snapshot can hold cannot be recorded as a read, so none is asked.
+  private static List<Position> askedCells(List<Position> positions) {
+    var asked = List.copyOf(positions);
+    asked.forEach(WorkerProblem::requireCell);
+    return asked;
   }
 
   private static void requireCell(Position at) {
@@ -510,18 +522,25 @@ final class WorkerProblem implements Problem {
   }
 
   /// Keeps one set of queries for the solve, so that a position keeps its answer across calls.
-  private Builders openBuilders() {
-    var opened = builders;
+  private Writes openWrites() {
+    var opened = writes;
     if (opened == null) {
-      var queries = new BuilderQueries(binding, target);
       // Without a snapshot no cell is anybody's, and the recorded reads already say so.
       var cells =
           retained
               .builtCells(
-                  Objects.requireNonNull(site, "solver site not captured"), queries.candidates())
+                  Objects.requireNonNull(site, "solver site not captured"),
+                  BuilderQueries.extensionElements(binding))
               .orElse(_ -> Optional.of(Map.of()));
-      opened = new Builders(queries, cells);
-      builders = opened;
+      opened =
+          new Writes(
+              new BuilderQueries(binding, target),
+              unasked -> {
+                // Only a position not asked before is new to the context and to the store.
+                unasked.forEach(at -> world.observeState((int) at.x(), (int) at.y(), (int) at.z()));
+                return cells.writers(unasked);
+              });
+      writes = opened;
     }
     return opened;
   }

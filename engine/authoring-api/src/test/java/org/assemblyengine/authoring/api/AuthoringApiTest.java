@@ -283,6 +283,10 @@ class AuthoringApiTest {
     assertThrows(UnsupportedOperationException.class, () -> legacy.builders(List.of()));
     assertThrows(NullPointerException.class, () -> legacy.builders(null));
     assertThrows(NullPointerException.class, () -> legacy.builders(Arrays.asList((Position) null)));
+    assertThrows(UnsupportedOperationException.class, () -> legacy.ownBlocks(List.of()));
+    assertThrows(NullPointerException.class, () -> legacy.ownBlocks(null));
+    assertThrows(
+        NullPointerException.class, () -> legacy.ownBlocks(Arrays.asList((Position) null)));
   }
 
   @Test

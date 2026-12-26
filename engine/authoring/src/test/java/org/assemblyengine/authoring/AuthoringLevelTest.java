@@ -48,7 +48,8 @@ class AuthoringLevelTest {
     assertTrue(AuthoringLevel.accepts("0.2.6"));
     assertTrue(AuthoringLevel.accepts("0.2.7"));
     assertTrue(AuthoringLevel.accepts("0.2.8"));
-    assertFalse(AuthoringLevel.accepts("0.2.9"), "a later patch");
+    assertTrue(AuthoringLevel.accepts("0.2.9"));
+    assertFalse(AuthoringLevel.accepts("0.2.10"), "a later patch");
     assertFalse(AuthoringLevel.accepts("0.1.6"), "the incompatible solve API");
     assertFalse(AuthoringLevel.accepts("0.3.0"), "another minor");
     assertFalse(AuthoringLevel.accepts("1.1.0"), "another major");

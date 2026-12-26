@@ -19,3 +19,13 @@
 {"id":"element-not-a-string","requirements":["R-BUILDER-4"],"context":[[[0,64,0],[1,true]]],"status":"invalid"}
 {"id":"element-not-a-name","requirements":["R-BUILDER-4"],"context":[[[0,64,0],["Lamps!",true]]],"status":"invalid"}
 {"id":"follows-not-a-boolean","requirements":["R-BUILDER-4"],"context":[[[0,64,0],["lamps",1]]],"status":"invalid"}
+{"id":"own-control","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],null],[[1,64,0],true],[[0,64,1],false]],"status":"valid"}
+{"id":"own-answer-naming-an-element","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],["lamps",true]]],"status":"invalid"}
+{"id":"own-answer-a-string","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],"written"]],"status":"invalid"}
+{"id":"own-answer-a-number","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],1]],"status":"invalid"}
+{"id":"own-out-of-order","requirements":["R-BUILDER-9"],"ownContext":[[[0,65,0],null],[[0,64,1],null]],"status":"invalid"}
+{"id":"own-position-repeated","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],null],[[0,64,0],true]],"status":"invalid"}
+{"id":"own-empty-array","requirements":["R-BUILDER-9"],"ownContext":[],"status":"invalid"}
+{"id":"own-not-an-array","requirements":["R-BUILDER-9"],"ownContext":{},"status":"invalid"}
+{"id":"own-entry-without-answer","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0]]],"status":"invalid"}
+{"id":"own-coordinate-past-the-int-range","requirements":["R-BUILDER-9"],"ownContext":[[[4294967296,64,0],true]],"status":"invalid"}

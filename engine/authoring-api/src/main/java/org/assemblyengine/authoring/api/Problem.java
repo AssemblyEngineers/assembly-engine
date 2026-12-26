@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
@@ -294,6 +295,41 @@ public interface Problem extends ProblemWorld {
   default Map<Position, Builder> builders(List<Position> positions) {
     List.copyOf(positions);
     throw new UnsupportedOperationException("Builder queries are not supported");
+  }
+
+  /// Tells which of the blocks at the given positions the target itself wrote, so a solver can tell
+  /// its own work from blocks of the same material that grew or were placed there. A position is in
+  /// the answer when [#builders] would name the target there if it were another element: the target
+  /// is the primary owner of the live record, it wrote the block or carries that share, and the
+  /// snapshot holds what that write left. A cell that the target wrote and that a later plan left
+  /// unchanged is in the answer.
+  ///
+  /// A cell that already held what the target wanted is not in the answer. A plan does not write
+  /// such a cell of an extension element and records nothing about it, so the block is still the
+  /// one that somebody placed or that grew there. A solver that must know such cells keeps its own
+  /// record of them. A renamed target has written nothing under its new name.
+  ///
+  /// The store cannot be judged in the cases that [#builders] gives, and then no position is in the
+  /// answer, as without a snapshot. The query does not fail and reports no finding.
+  ///
+  /// The engine records each asked position as a read of its block state, along with its answer. A
+  /// saved solution becomes stale when such a block changes. A compile that has the store at hand,
+  /// as planning does, also asks it again about each cell that was in the answer, and the solution
+  /// is stale when the target's block is no longer there. A cell that was not in the answer is not
+  /// asked again, since the solution's own plan writes such cells. A solution that was told nothing
+  /// because the store could not be judged is stale once the store can be.
+  ///
+  /// @param positions the cells to ask about, in any order and with duplicates allowed
+  /// @return an unmodifiable set of the positions whose block the target wrote, in the order y, z,
+  ///   x
+  /// @throws NullPointerException if the list or a position is null
+  /// @throws IllegalArgumentException if a coordinate is outside the `int` range, where no snapshot
+  ///   has a cell
+  /// @throws UnsupportedOperationException if this implementation does not support the query
+  /// @since 0.2.9
+  default Set<Position> ownBlocks(List<Position> positions) {
+    List.copyOf(positions);
+    throw new UnsupportedOperationException("Own-block queries are not supported");
   }
 }
 

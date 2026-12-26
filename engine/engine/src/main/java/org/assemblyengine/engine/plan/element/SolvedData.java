@@ -100,7 +100,7 @@ public final class SolvedData {
       return builders().map(saved -> saved.designMatches(binding, target)).orElse(true);
     }
 
-    /// What the solve was told of the cells it asked the builders of, if it asked.
+    /// What the solve was told of who wrote the cells it asked about, if it asked.
     public Optional<BuilderQueries.Saved> builders() {
       return context.bound().builders();
     }
@@ -316,6 +316,12 @@ public final class SolvedData {
     Optional<MemberDefaultObservations.Replay> memberDefaults = Optional.empty();
     if (tail == Token.KEY && input.string().equals("memberDefaults")) {
       memberDefaults = Optional.of(MemberDefaultObservations.read(input));
+      tail = input.next();
+    }
+    if (tail == Token.KEY && input.string().equals("ownBlocks")) {
+      require(input, Token.START_ARRAY);
+      var own = BuilderQueries.readOwn(input);
+      builders = Optional.of(builders.map(own::and).orElse(own));
       tail = input.next();
     }
     var constraints =

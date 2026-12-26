@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -40,14 +41,16 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.serve.ToolBinding;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Asks which element built each block through the solver's problem, on sites whose receipts and
-/// ownership index each case describes, and replays the context that the questions leave. Every
-/// expected answer, recorded context and freshness is written in the case.
+/// Asks which element built each block, and which blocks the target wrote, through the solver's
+/// problem, on sites whose receipts and ownership index each case describes, and replays the
+/// context that the questions leave. Every expected answer, recorded context and freshness is
+/// written in the case.
 class SolverBuildersConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Place.Position AT = new Place.Position("design.ae", 1, 1);
@@ -103,9 +106,39 @@ class SolverBuildersConformanceTest {
     assertEquals(Set.of(first, second), problem.builders(List.of(first, second)).keySet());
   }
 
+  /// Both queries are answered from one reading of the store, whichever asks first.
+  @Test
+  void readsTheStoreOnceForBothQueries() throws IOException {
+    var row =
+        object(
+            parse(
+                """
+                {"design":{"arch":[],"bridge":[]},\
+                "history":[{"plan":"p-0000000000000001","shares":[\
+                ["arch",null,[[0,64,0,"minecraft:stone"]]],\
+                ["bridge",null,[[1,64,0,"minecraft:stone"],[2,64,0,"minecraft:stone"]]]]}],\
+                "world":[[0,64,0,"minecraft:stone"],[1,64,0,"minecraft:stone"],\
+                [2,64,0,"minecraft:stone"]]}\
+                """));
+    materialize(row, directory);
+    var problem = problem(directory, binding(row, row), "bridge", world(row));
+    var theirs = new Position(0, 64, 0);
+    var first = new Position(1, 64, 0);
+    var second = new Position(2, 64, 0);
+
+    assertEquals(Set.of(first), problem.ownBlocks(List.of(first)));
+    delete(directory.resolve("index"));
+    assertEquals(Set.of(theirs), problem.builders(List.of(theirs, first)).keySet());
+    assertEquals(Set.of(first, second), problem.ownBlocks(List.of(theirs, first, second)));
+  }
+
   private void check(String id, Map<String, JsonValue> row) throws IOException {
     if (row.containsKey("context")) {
-      checkContext(row);
+      checkContext(row, "builders", row.get("context"));
+      return;
+    }
+    if (row.containsKey("ownContext")) {
+      checkContext(row, "ownBlocks", row.get("ownContext"));
       return;
     }
     Path site = Files.createDirectories(directory.resolve(id));
@@ -114,17 +147,38 @@ class SolverBuildersConformanceTest {
     String target = text(row.get("target"));
     var problem = problem(site, binding, target, world(row));
 
-    if (row.containsKey("refuses")) checkRefusal(problem, text(row.get("refuses")));
+    if (row.containsKey("refuses")) checkRefusal(problem::builders, text(row.get("refuses")));
+    if (row.containsKey("ownRefuses")) {
+      checkRefusal(problem::ownBlocks, text(row.get("ownRefuses")));
+    }
     var asked = new ArrayList<Position>();
-    for (JsonValue call : array(row.get("calls"))) {
-      List<Position> positions =
-          array(call).stream().map(SolverBuildersConformanceTest::position).toList();
+    for (JsonValue call : array(row.getOrDefault("calls", EMPTY))) {
+      List<Position> positions = positions(call);
       asked.addAll(positions);
       checkAnswer(row, positions, problem.builders(positions));
     }
+    var askedOwn = new ArrayList<Position>();
+    for (JsonValue call : array(row.getOrDefault("ownCalls", EMPTY))) {
+      List<Position> positions = positions(call);
+      askedOwn.addAll(positions);
+      checkOwn(row, positions, problem.ownBlocks(positions));
+    }
     byte[] context = problem.context(new Name("answer"));
-    checkRecorded(row, asked, object(parse(new String(context, StandardCharsets.UTF_8))));
+    checkRecorded(row, asked, askedOwn, object(parse(new String(context, StandardCharsets.UTF_8))));
     if (row.containsKey("after")) checkReplay(row, context, target, site);
+  }
+
+  private static List<Position> positions(JsonValue raw) {
+    return array(raw).stream().map(SolverBuildersConformanceTest::position).toList();
+  }
+
+  /// The own blocks of one call are those of the case at its positions, in the order y, z, x.
+  private static void checkOwn(
+      Map<String, JsonValue> row, List<Position> positions, Set<Position> actual) {
+    var expected =
+        positions(row.get("own")).stream().sorted(layers()).filter(positions::contains).toList();
+    assertEquals(expected, List.copyOf(actual));
+    assertThrows(UnsupportedOperationException.class, actual::clear);
   }
 
   /// The answers of one call are those of the case at its positions, in the order y, z, x.
@@ -151,27 +205,30 @@ class SolverBuildersConformanceTest {
   }
 
   /// A refused call records nothing, so the calls after it answer as they would alone.
-  private static void checkRefusal(WorkerProblem problem, String refusal) {
+  private static void checkRefusal(Consumer<List<Position>> query, String refusal) {
     var origin = new Position(0, 64, 0);
     switch (refusal) {
-      case "null list" -> assertThrows(NullPointerException.class, () -> problem.builders(null));
+      case "null list" -> assertThrows(NullPointerException.class, () -> query.accept(null));
       case "null position" -> {
         var positions = Arrays.asList(new Position[] {origin, origin});
         positions.set(1, null);
-        assertThrows(NullPointerException.class, () -> problem.builders(positions));
+        assertThrows(NullPointerException.class, () -> query.accept(positions));
       }
       case "out of range" ->
           assertThrows(
               IllegalArgumentException.class,
-              () -> problem.builders(List.of(origin, new Position(1L << 32, 64, 0))));
+              () -> query.accept(List.of(origin, new Position(1L << 32, 64, 0))));
       default -> throw new AssertionError(refusal);
     }
   }
 
-  /// Each asked position is a state read of the context, and `builders` is the case's, when it
-  /// gives it.
+  /// Each asked position is a state read of the context, and `builders` and `ownBlocks` are the
+  /// case's, when it gives them. A query that asked about no cell records nothing.
   private static void checkRecorded(
-      Map<String, JsonValue> row, List<Position> asked, Map<String, JsonValue> context) {
+      Map<String, JsonValue> row,
+      List<Position> asked,
+      List<Position> askedOwn,
+      Map<String, JsonValue> context) {
     var reads =
         context.containsKey("world")
             ? array(context.get("world")).stream()
@@ -181,14 +238,22 @@ class SolverBuildersConformanceTest {
                 .sorted(layers())
                 .toList()
             : List.<Position>of();
-    assertEquals(asked.stream().distinct().sorted(layers()).toList(), reads);
+    assertEquals(
+        Stream.concat(asked.stream(), askedOwn.stream()).distinct().sorted(layers()).toList(),
+        reads);
     assertEquals(!asked.isEmpty(), context.containsKey("builders"));
-    if (row.containsKey("recorded")) {
-      JsonValue recorded = row.get("recorded");
-      assertEquals(
-          recorded == JsonNull.NULL ? Optional.empty() : Optional.of(recorded),
-          Optional.ofNullable(context.get("builders")));
-    }
+    assertEquals(!askedOwn.isEmpty(), context.containsKey("ownBlocks"));
+    checkRows(row, "recorded", context.get("builders"));
+    checkRows(row, "ownRecorded", context.get("ownBlocks"));
+  }
+
+  private static void checkRows(
+      Map<String, JsonValue> row, String key, @Nullable JsonValue actual) {
+    if (!row.containsKey(key)) return;
+    JsonValue recorded = row.get(key);
+    assertEquals(
+        recorded == JsonNull.NULL ? Optional.empty() : Optional.of(recorded),
+        Optional.ofNullable(actual));
   }
 
   /// Compares the saved context with the world, the design and the store that a later plan has. A
@@ -197,25 +262,39 @@ class SolverBuildersConformanceTest {
       throws IOException {
     var after = object(row.get("after"));
     if (after.containsKey("history")) applyHistory(after.get("history"), site);
+    if (after.containsKey("rollback")) rollback(text(after.get("rollback")), site);
     spoil(after, site);
     var later = new LinkedHashMap<>(row);
     later.putAll(after);
     var captured = world(later);
     var binding = binding(row, later);
+    String element = text(later.getOrDefault("target", new JsonString(target)));
     var envelope = SolvedData.read(SolvedData.write(context, new byte[0]), captured).orElseThrow();
 
     var store = captured.builtCells(site, BuilderQueries.extensionElements(binding));
     boolean confirmed =
         envelope
             .builders()
-            .flatMap(saved -> store.map(cells -> saved.storeMatches(cells::writers)))
+            .flatMap(saved -> store.map(cells -> saved.storeMatches(element, cells::writers)))
             .orElse(true);
-    boolean fresh = envelope.worldMatches() && envelope.buildersMatch(binding, target) && confirmed;
+    boolean fresh =
+        envelope.worldMatches() && envelope.buildersMatch(binding, element) && confirmed;
     assertEquals(text(row.get("status")).equals("fresh"), fresh);
   }
 
-  /// A context that has nothing but the constraints and the case's `builders` reads or does not.
-  private static void checkContext(Map<String, JsonValue> row) {
+  /// Rolls back a receipt of the case's builds.
+  private static void rollback(String receipt, Path site) throws IOException {
+    var described =
+        object(
+            parse(
+                Files.readString(site.resolve("receipts").resolve(receipt).resolve("receipt.json"))
+                    .strip()));
+    new BuilderSite(site.toRealPath()).rollback(receipt, text(described.get("plan_id")));
+  }
+
+  /// A context that has nothing but the constraints and the case's rows under the key reads or does
+  /// not.
+  private static void checkContext(Map<String, JsonValue> row, String key, JsonValue rows) {
     var origin = new JsonArray(List.of(new JsonInteger(0), new JsonInteger(0), new JsonInteger(0)));
     byte[] context =
         CanonicalJson.write(
@@ -223,8 +302,8 @@ class SolverBuildersConformanceTest {
                 Map.of(
                     "bounds",
                     new JsonArray(List.of(origin, origin)),
-                    "builders",
-                    row.get("context"),
+                    key,
+                    rows,
                     "groups",
                     EMPTY,
                     "member",
