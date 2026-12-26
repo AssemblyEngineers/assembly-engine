@@ -134,7 +134,8 @@ summary, and stops that say what the survey was unsure of. It has at least one f
 shape of the `solve-design-edits` fixtures. A `survey ID NAME` line of `kinds.txt` asks for a
 fixture survey, and `survey.txt` says what it reads and proposes, with the bytes of its data files
 under `proposed/`. A `families ID JSON` line makes a component a block pack with that
-`families.json`. `data/` and `designs/` hold the other files of the site. `run.txt` lists the steps
+`families.json`, and a `kit_query` line has its component ask for the authoring API that has
+`kitTakes`. `data/` and `designs/` hold the other files of the site. `run.txt` lists the steps
 and what each gave, where `use` swaps the file that the survey follows, `second` starts a second
 server beside the first, and `begin` and `close` open and cancel a session of the fixture's tool. A
 client in the tests applies an offer, checks each guard first and refuses an offer with a kind of

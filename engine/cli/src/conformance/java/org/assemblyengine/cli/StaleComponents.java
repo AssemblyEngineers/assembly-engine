@@ -37,6 +37,10 @@ final class StaleComponents {
   /// control files.
   static final String DESIGNS = "designs";
 
+  /// Has a component's authoring part ask for the API that has `kitTakes`, for a case whose survey
+  /// asks it with a `takes` or `require` step.
+  private static final String KIT_QUERY = "kit_query";
+
   /// Has the authoring part of a component register a survey, which `Surveying.java.txt` declares:
   /// `survey ID NAME`.
   private static final String SURVEY = "survey ";
@@ -204,9 +208,11 @@ final class StaleComponents {
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
-              // Surveys need the newer API, `Several` a newer one, and what `Designing` calls
-              // the newest.
-              + (designs ? "0.2.10" : several ? "0.2.6" : surveys.isEmpty() ? "0.2.1" : "0.2.5")
+              // Surveys need the newer API, `Several` a newer one, what `Designing` calls a newer
+              // one still, and `kitTakes` the newest.
+              + (asked.contains(KIT_QUERY)
+                  ? "0.2.11"
+                  : designs ? "0.2.10" : several ? "0.2.6" : surveys.isEmpty() ? "0.2.1" : "0.2.5")
               + "\",\"entry\":\""
               + authoringName
               + ".Entry\",\"exports\":[]}}";
@@ -287,7 +293,7 @@ final class StaleComponents {
         case "solved" -> solved.add(words[1]);
         case "hangs" -> span = Optional.of(words.length > 1 ? words[1] : "cell");
         case "sets" -> cells.add(line);
-        case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings", "families" -> {}
+        case UNPAIRED, ANNOUNCE, DESIGNS, KIT_QUERY, "survey", "tool", "settings", "families" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }
