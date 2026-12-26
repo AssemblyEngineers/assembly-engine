@@ -1,0 +1,12 @@
+summary takes
+takes minecraft:glass_pane
+takes minecraft:stone
+takes minecraft:oak_fence[east=true,north=false,south=false,west=false]
+takes minecraft:nothing
+takes minecraft:oak_log[color=red]
+takes minecraft:oak_log[axis=w]
+takes minecraft:oak_fence
+takes minecraft:oak_fence[east=true]
+takes stone
+takes null
+file kits/taken.aekit taken.aekit

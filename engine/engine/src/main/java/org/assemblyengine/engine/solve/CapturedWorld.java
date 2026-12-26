@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The read-only world and registry of one retained planning selection.
@@ -53,6 +54,20 @@ public interface CapturedWorld {
   /// that a solve does not parse the dump again for its kits.
   default Optional<CapturedKits> kits() {
     return Optional.empty();
+  }
+
+  /// Which block states a kit may hold under the selected registry and the block packs, available
+  /// even without a selected snapshot.
+  default Optional<KitBlocks> kitBlocks() {
+    return Optional.empty();
+  }
+
+  /// The judgment a kit's blocks get, asked of a state in place of a kit file.
+  @FunctionalInterface
+  interface KitBlocks {
+    /// Whether a kit that writes the state, with the properties it has and no other, gets no
+    /// finding for it.
+    boolean takes(BlockState state);
   }
 
   /// The physical check when this world has the captured inputs needed for replay.

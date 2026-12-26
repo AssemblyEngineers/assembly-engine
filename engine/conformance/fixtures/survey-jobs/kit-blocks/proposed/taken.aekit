@@ -1,0 +1,9 @@
+kit style {
+  version = 1
+  roles = {
+    pane = "minecraft:glass_pane"
+    base = "minecraft:stone"
+    rail = "minecraft:oak_fence[east=true,north=false,south=false,west=false]"
+  }
+  legend = {}
+}

@@ -7,7 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.DataFile;
 import org.assemblyengine.authoring.api.DesignEdit;
@@ -42,6 +44,9 @@ import org.assemblyengine.extension.api.space.Position;
 /// - `bounds` and `protections` add the site's box and those of its protections.
 /// - `setting GROUP NAME` adds an integer setting of the site.
 /// - `default BLOCK` adds the block of the default state of a block, or `none`.
+/// - `takes STATE` adds the state and whether a kit may hold it, where a state is written as
+///   `block[name=value,...]`. `takes null` adds how the problem takes a null state.
+/// - `require STATE REASON` returns a stop at the first box unless a kit may hold the state.
 /// - `settings` adds each setting of the survey `copy`, read as a field of a record.
 /// - `progress DONE TOTAL` reports a progress.
 /// - `worker` adds `first` the first time a survey of the site asks, and afterwards `same` when the
@@ -114,6 +119,12 @@ final class Surveying {
         case "stopped" -> {
           return new Stopped(text(words[1]), List.of(surveying.stop(words)));
         }
+        case "require" -> {
+          if (!problem.kitTakes(state(words[1]))) {
+            var stop = new Stop(text(words[2]), problem.boxes().getFirst(), Optional.empty());
+            return new Stopped(text(words[2]), List.of(stop));
+          }
+        }
         default -> surveying.step(words);
       }
     }
@@ -174,6 +185,7 @@ final class Surveying {
               .append(' ')
               .append(
                   problem.defaultBlockState(words[1]).map(BlockState::block).orElse("none"));
+      case "takes" -> summary.append(' ').append(words[1]).append(' ').append(takes(words[1]));
       case "unnamed" -> {
         String answer;
         try {
@@ -185,6 +197,27 @@ final class Surveying {
       }
       default -> throw new IllegalArgumentException(words[0]);
     }
+  }
+
+  private String takes(String word) {
+    if (!word.equals("null")) return String.valueOf(problem.kitTakes(state(word)));
+    try {
+      return String.valueOf(problem.kitTakes(null));
+    } catch (NullPointerException refused) {
+      return "refused";
+    }
+  }
+
+  /// The state a word writes, split by hand so that an id that no kit can write reaches the problem.
+  private static BlockState state(String word) {
+    int bracket = word.indexOf('[');
+    if (bracket < 0) return new BlockState(word, Map.of());
+    var properties = new LinkedHashMap<String, String>();
+    for (String property : word.substring(bracket + 1, word.length() - 1).split(",", -1)) {
+      String[] parts = property.split("=", 2);
+      properties.put(parts[0], parts[1]);
+    }
+    return new BlockState(word.substring(0, bracket), properties);
   }
 
   private static String span(Box box) {

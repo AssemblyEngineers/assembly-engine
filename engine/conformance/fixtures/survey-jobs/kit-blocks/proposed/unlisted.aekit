@@ -1,0 +1,5 @@
+kit style {
+  version = 1
+  roles = { deck = "minecraft:nothing" }
+  legend = {}
+}

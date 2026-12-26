@@ -3,7 +3,7 @@
 | `AuthoringRegistry` | interface | `void tool(ToolDeclaration tool)`, `void solver(SolverDeclaration solver)`, `void survey(SurveyDeclaration survey)` |
 | `SurveyDeclaration` | record | `Name name`, `List<Member> settings`, `List<Declaration> presentation`, `Surveyor surveyor` |
 | `Surveyor` | interface | `SurveyOutcome survey(SurveyProblem problem, Job job)` |
-| `SurveyProblem` | interface | `List<Box> boxes()`, `RecordValue settings()`, `SnapshotWorld world()`, `Optional<BlockState> defaultBlockState(String block)`, `Box bounds()`, `List<Box> protections()`, `Setting setting(Name group, Name setting)`, `boolean hasElement(Name name)`, `boolean hasDataFile(String path)` |
+| `SurveyProblem` | interface | `List<Box> boxes()`, `RecordValue settings()`, `SnapshotWorld world()`, `Optional<BlockState> defaultBlockState(String block)`, `boolean kitTakes(BlockState state)`, `Box bounds()`, `List<Box> protections()`, `Setting setting(Name group, Name setting)`, `boolean hasElement(Name name)`, `boolean hasDataFile(String path)` |
 | `SurveyOutcome` | sealed interface | permits `SurveyProposal`, `Stopped` |
 | `SurveyProposal` | record | implements `SurveyOutcome`: `List<DataFile> files`, `List<NewElement> elements`, `String summary`, `List<Stop> stops` |
 | `DataFile` | record | `String path`, `ByteBuffer data` |

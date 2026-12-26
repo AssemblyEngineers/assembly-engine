@@ -30,6 +30,7 @@ import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.CapturedWorld.BlockDefaults;
+import org.assemblyengine.engine.solve.CapturedWorld.KitBlocks;
 import org.assemblyengine.engine.solve.CapturedWorld.State;
 import org.assemblyengine.engine.solve.FormLowering;
 import org.assemblyengine.engine.store.SnapshotLoad;
@@ -115,12 +116,14 @@ public final class CapturedPhysics {
   private record RegistryReads(
       Optional<BlockDefaults> defaults,
       Optional<FormLowering> lowering,
-      Optional<CapturedKits> kits) {
+      Optional<CapturedKits> kits,
+      Optional<KitBlocks> kitBlocks) {
     private static final RegistryReads NONE =
-        new RegistryReads(Optional.empty(), Optional.empty(), Optional.empty());
+        new RegistryReads(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
     /// Planning expands bare blocks from these same validated, complete defaults, and lowers
-    /// elements under these same registrations and family declarations.
+    /// elements under these same registrations and family declarations. A proposed kit's blocks are
+    /// judged under the same registry and families.
     private static RegistryReads of(@Nullable Registry registry, Loaded components) {
       if (registry == null) return NONE;
       var families = Planner.declarationsOf(components.families());
@@ -134,7 +137,8 @@ public final class CapturedPhysics {
                   components.registrations(),
                   families.payloads(),
                   families.designSets())),
-          Optional.of(CapturedPhysics.kits(() -> registry)));
+          Optional.of(CapturedPhysics.kits(() -> registry)),
+          Optional.of(state -> KitReader.takes(state, registry, families)));
     }
   }
 
@@ -209,6 +213,11 @@ public final class CapturedPhysics {
     @Override
     public Optional<CapturedKits> kits() {
       return registry.kits();
+    }
+
+    @Override
+    public Optional<KitBlocks> kitBlocks() {
+      return registry.kitBlocks();
     }
 
     @Override

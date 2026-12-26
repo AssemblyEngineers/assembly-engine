@@ -1,0 +1,3 @@
+require minecraft:glass_pane no~kit~holds~the~pane
+require minecraft:oak_fence no~kit~holds~the~fence
+new test.chain road spur width=2

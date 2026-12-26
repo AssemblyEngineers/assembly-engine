@@ -52,6 +52,10 @@ final class StaleComponents {
   /// Has a component's descriptor require another: `requires ID REQUIRED`.
   private static final String REQUIRES = "requires ";
 
+  /// Makes a component a block pack: `families ID JSON`, where the JSON, written without spaces, is
+  /// its `families.json`.
+  private static final String FAMILIES = "families ";
+
   private static final String PEER_AREA = "PEER_AREA";
 
   private static final String REFERS_NAME = "REFERS_NAME";
@@ -209,6 +213,11 @@ final class StaleComponents {
       entries.add(
           new FixtureZip.Entry(
               "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
+      for (var words : asked(asked, FAMILIES, id)) {
+        entries.add(
+            new FixtureZip.Entry(
+                "families.json", new FixtureZip.Bytes(words[0].getBytes(StandardCharsets.UTF_8))));
+      }
       return FixtureZip.write(entries);
     } finally {
       CaseFiles.delete(engine);
@@ -278,7 +287,7 @@ final class StaleComponents {
         case "solved" -> solved.add(words[1]);
         case "hangs" -> span = Optional.of(words.length > 1 ? words[1] : "cell");
         case "sets" -> cells.add(line);
-        case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings" -> {}
+        case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings", "families" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }

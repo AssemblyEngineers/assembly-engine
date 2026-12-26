@@ -16,6 +16,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
 
@@ -49,6 +50,13 @@ public final class KitReader {
       case Outcome.Refused<Parsed> refused -> refused.refusedAs();
       case Outcome.Done<Parsed> parsed -> judge(parsed.value(), registry, families);
     };
+  }
+
+  /// Whether a kit read with this registry and these families may hold a block state: whether a
+  /// block string that writes it gets no finding. A state that no block string can write needs no
+  /// check of its own, since a dump lists only ids and words of the forms a block string takes.
+  public static boolean takes(BlockState state, Registry registry, FamilyDeclarations families) {
+    return Judge.refusal(state, registry, families).isEmpty();
   }
 
   /// Judges every entry and value, and gives the kit only when nothing was found.

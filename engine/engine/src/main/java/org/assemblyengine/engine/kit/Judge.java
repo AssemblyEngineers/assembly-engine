@@ -192,24 +192,30 @@ final class Judge {
     Optional<BlockState> block = BlockStrings.parse(written);
     if (block.isEmpty()) {
       fault(offset, Code.KIT_BLOCK, Cause.MALFORMED_BLOCK, written);
-    } else if (registry != null) {
-      judge(registry, block.orElseThrow(), offset, written);
+    } else {
+      refusal(block.orElseThrow(), registry, families)
+          .ifPresent(cause -> fault(offset, Code.KIT_BLOCK, cause, written));
     }
 
     return block;
   }
 
-  /// A block the registry does not list has no states to judge its properties against, and one with
-  /// a state it does not take is not judged further.
-  private void judge(Registry registry, BlockState block, int offset, String written) {
+  /// Why the registry and the families refuse a block that a string gives, or nothing. With no
+  /// registry nothing is refused. A block the registry does not list has no states to judge its
+  /// properties against, and one with a state it does not take is not judged further.
+  static Optional<Cause> refusal(
+      BlockState block, @Nullable Registry registry, @Nullable FamilyDeclarations families) {
+    if (registry == null) return Optional.empty();
+
     Registry.Family family = registry.blocks().get(block.block());
-    if (family == null) {
-      fault(offset, Code.KIT_BLOCK, Cause.UNLISTED_BLOCK, written);
-    } else if (!Composition.valid(block.properties(), family.states())) {
-      fault(offset, Code.KIT_BLOCK, Cause.INVALID_STATE, written);
-    } else if (families != null
-        && families.leavesUndescribed(block.block(), family, block.properties().keySet())) {
-      fault(offset, Code.KIT_BLOCK, Cause.UNDESCRIBED_STATE, written);
+    if (family == null) return Optional.of(Cause.UNLISTED_BLOCK);
+    if (!Composition.valid(block.properties(), family.states())) {
+      return Optional.of(Cause.INVALID_STATE);
     }
+    boolean undescribed =
+        families != null
+            && families.leavesUndescribed(block.block(), family, block.properties().keySet());
+
+    return undescribed ? Optional.of(Cause.UNDESCRIBED_STATE) : Optional.empty();
   }
 }

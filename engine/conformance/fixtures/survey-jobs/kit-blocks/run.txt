@@ -1,0 +1,50 @@
+start
+started 1
+result
+outcome done
+summary takes minecraft:glass_pane true minecraft:stone true minecraft:oak_fence[east=true,north=false,south=false,west=false] true minecraft:nothing false minecraft:oak_log[color=red] false minecraft:oak_log[axis=w] false minecraft:oak_fence false minecraft:oak_fence[east=true] false stone false null refused
+file 0-taken.aekit
+change dataFile data/kits/taken.aekit
+use unlisted.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/style.aekit: AE2601 unlisted_block: The block minecraft:nothing cannot be used in a kit: unlisted_block.
+use property.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/style.aekit: AE2601 invalid_state: The block minecraft:oak_log[color=red] cannot be used in a kit: invalid_state.
+use value.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/style.aekit: AE2601 invalid_state: The block minecraft:oak_log[axis=w] cannot be used in a kit: invalid_state.
+use bare.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/style.aekit: AE2601 undescribed_state: The block minecraft:oak_fence cannot be used in a kit: undescribed_state.
+use partial.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/style.aekit: AE2601 undescribed_state: The block minecraft:oak_fence[east=true] cannot be used in a kit: undescribed_state.
+use malformed.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/style.aekit: AE2601 malformed_block: The block stone cannot be used in a kit: malformed_block.
+use require.txt
+start
+started 1
+result
+outcome stopped
+summary no kit holds the fence
+stop no kit holds the fence {"max":[3,64,0],"min":[3,64,0]}

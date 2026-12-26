@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
+import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Setting;
@@ -31,6 +32,7 @@ final class WorkerSurveyProblem implements SurveyProblem {
   private final RecordValue settings;
   private final SnapshotWorld world;
   private final BlockDefaultObservations blockDefaults;
+  private final CapturedWorld captured;
   private final Box bounds;
   private final List<Box> protections;
   private final SiteSettings siteSettings;
@@ -50,13 +52,13 @@ final class WorkerSurveyProblem implements SurveyProblem {
       Set<String> open) {
     var binding = capture.binding();
     var constraints = binding.facts().authoring().orElseThrow().constraints().orElseThrow();
-    var captured = capture.inputs().world();
     var byName = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
     byName.putAll(constraints.protections());
 
     this.site = site;
     this.boxes = params.boxes().stream().map(WorkerProblem::box).toList();
     this.settings = SurveySettings.record(survey, params.settings());
+    this.captured = capture.inputs().world();
     this.world = new WorkerSnapshot(captured, WorkerSnapshot.Reads.UNRECORDED);
     this.blockDefaults = new BlockDefaultObservations(captured);
     this.bounds = WorkerProblem.box(constraints.bounds());
@@ -90,6 +92,15 @@ final class WorkerSurveyProblem implements SurveyProblem {
     return blockDefaults
         .observe(block)
         .map(state -> new BlockState(state.block(), state.properties()));
+  }
+
+  @Override
+  public boolean kitTakes(BlockState state) {
+    Objects.requireNonNull(state, "a kit needs a block state");
+    return captured
+        .kitBlocks()
+        .orElseThrow(() -> new IllegalStateException("No stored block registry"))
+        .takes(state);
   }
 
   @Override

@@ -28,6 +28,14 @@ the callback.
   included. [R-SURVEY-5]
 - Nothing a survey reads is recorded. What it proposes is ordinary design once it is accepted, and
   a later change of the world makes none of it stale. [R-SURVEY-6]
+- `kitTakes(BlockState)` says whether a kit of the site may hold a block state. It is false exactly
+  when a proposed kit that writes the state gets `AE2601` for it (`R-KIT-10` and `R-KIT-12` in
+  `../kits/README.md`), judged under the registry and the block packs that the proposed kit is
+  judged under. A state is judged as the kit's text would be, which names only the properties the
+  state has. A null state throws `NullPointerException`, and a capture with no registry throws
+  `IllegalStateException`, as `defaultBlockState` does. A survey that needs a block that no kit can
+  hold stops with a reason of its own and a box, in place of a proposal that the Engine would
+  refuse. [R-SURVEY-25]
 
 ## What a survey returns
 
@@ -125,7 +133,8 @@ summary, and stops that say what the survey was unsure of. It has at least one f
 `SurveyJobsConformanceTest` of the CLI runs each case through `ae serve` as a saved site, in the
 shape of the `solve-design-edits` fixtures. A `survey ID NAME` line of `kinds.txt` asks for a
 fixture survey, and `survey.txt` says what it reads and proposes, with the bytes of its data files
-under `proposed/`. `data/` and `designs/` hold the other files of the site. `run.txt` lists the steps
+under `proposed/`. A `families ID JSON` line makes a component a block pack with that
+`families.json`. `data/` and `designs/` hold the other files of the site. `run.txt` lists the steps
 and what each gave, where `use` swaps the file that the survey follows, `second` starts a second
 server beside the first, and `begin` and `close` open and cancel a session of the fixture's tool. A
 client in the tests applies an offer, checks each guard first and refuses an offer with a kind of
@@ -140,6 +149,7 @@ entry it does not know, and `after/` holds the files that accepting leaves.
 | `accepted` | `R-SURVEY-2`, `R-SURVEY-3`, `R-SURVEY-5`, `R-SURVEY-9`, `R-SURVEY-11`, `R-SURVEY-14`, `R-SURVEY-21`, `R-SURVEY-23`, `R-SURVEY-24` |
 | `cancelled` | `R-SURVEY-20` |
 | `changed` | `R-SURVEY-19`, `R-SURVEY-22`, `R-SURVEY-23` |
+| `kit-blocks` | `R-SURVEY-12`, `R-SURVEY-13`, `R-SURVEY-25` |
 | `no-surveys` | `R-SURVEY-14`, `R-SURVEY-17` |
 | `outcomes` | `R-SURVEY-4`, `R-SURVEY-13` |
 | `reads` | `R-SURVEY-4`, `R-SURVEY-5`, `R-SURVEY-8`, `R-SURVEY-20` |
@@ -157,4 +167,6 @@ No case stops a compile, so the `Compile stopped` of `R-SURVEY-17` has none.
 bytes and elements a proposal holds (`R-SURVEY-7`, `R-SURVEY-9`), and `RegistrationTest` what the
 engine refuses of a survey's presentation. `SiteDirectoryTest` checks a path through a link, and a
 name or a path that is too long (`R-SURVEY-8`). `SolveJobTest` checks each text of an outcome that
-is not valid Unicode (`R-SURVEY-13`).
+is not valid Unicode (`R-SURVEY-13`), and `WorkerKitBlocksTest` what `kitTakes` throws for a capture
+with no registry and for a null state (`R-SURVEY-25`), which no case can reach: each case's server
+starts with a stored registry.
