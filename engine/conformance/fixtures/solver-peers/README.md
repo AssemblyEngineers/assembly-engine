@@ -31,7 +31,9 @@ its defaults and its inherited settings, except for its files and what they deci
   it.
 - `digest()` is the element's own, which covers no data file (`R-DIGEST-7`).
 
-So nothing that a peer's solver wrote can reach the solve of the target.
+So nothing that a peer's solver wrote can reach the solve of the target. A kit or another data file
+of the design that is missing or broken still refuses the run before a solver starts, a peer's as
+well as any other element's. A peer's solved file doesn't.
 
 **R-PEER-3.** An element member of a peer gives its name and no more. The solver looks the name up in
 the answer for that kind, when its component registers it. `Problem.named` still answers for names in
