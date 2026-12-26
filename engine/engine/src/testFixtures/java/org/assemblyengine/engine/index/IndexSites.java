@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
@@ -297,6 +300,44 @@ public final class IndexSites {
         new PlanReading.Releases(List.of(), 0),
         Set.of(),
         new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
+  }
+
+  /// Each live record of a dimension of the site, by y, z and x, as its cell, its element, whether
+  /// the element wrote or adopted the block, and the receipt the record dates from.
+  public static List<String> records(Path site, String dimension) throws IOException {
+    var store = new ReceiptStore(site);
+    var receipts = ((Outcome.Done<List<StoredReceipt>>) store.checked()).value();
+    var view =
+        ((Reading.Accepted<IndexView>)
+                IndexReader.partWithDimension(site, receipts, List.of(), dimension))
+            .value();
+    var byNumber = new TreeMap<Long, StoredReceipt>();
+    receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
+    var names = new LinkedHashMap<Integer, String>();
+    view.manifest().elements().forEach((name, id) -> names.put(id, name));
+    var live =
+        view.chunks().values().stream()
+            .flatMap(List::stream)
+            .filter(IndexRecord::isLive)
+            .sorted(
+                Comparator.comparingLong((IndexRecord record) -> record.position().y())
+                    .thenComparingLong(record -> record.position().z())
+                    .thenComparingLong(record -> record.position().x()))
+            .toList();
+    var evidence = new OwnershipHistory(site, store, view, byNumber, dimension).established(live);
+    return live.stream()
+        .map(record ->
+            "%d,%d,%d %s %s r-%012d"
+                .formatted(
+                    record.position().x(),
+                    record.position().y(),
+                    record.position().z(),
+                    names.get(record.element()),
+                    evidence.get(record) instanceof OwnershipHistory.Written
+                        ? "written"
+                        : "adopted",
+                    record.since()))
+        .toList();
   }
 
   /// Prepares an apply receipt of the plan with the request and completes it `done`, as a mod that

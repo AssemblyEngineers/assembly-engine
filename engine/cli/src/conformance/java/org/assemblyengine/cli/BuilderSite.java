@@ -185,6 +185,43 @@ record BuilderSite(Path root) {
     return planId;
   }
 
+  /// Plans on the snapshot in stages of one cell and applies the plan to a mod that writes the
+  /// first stage and then fails, leaving `skipped`, a list of positions, as it found them.
+  void buildUntilTheSecondStageFails(String snapshot, String skipped) throws IOException {
+    var arguments = new ArrayList<>(stored(snapshot, "--json", "plan"));
+    arguments.addAll(List.of("--stage", "1"));
+    var run = CaseFiles.run(arguments, root);
+    assertEquals(0, run.status(), run::printed);
+    String planId = JSON.readTree(run.out().lines().toList().getLast()).path("plan_id").asString();
+    try (var mod = mod()) {
+      long first = receipts() + 1;
+      mod.on(
+          "POST /v1/transactions",
+          reply(202, done(planId, first, posted(), 1)),
+          reply(202, failed(planId, first + 1, posted(), 1, skipped)));
+      var applied = against("apply", planId);
+      assertNotEquals(0, applied.status(), applied::printed);
+    }
+  }
+
+  /// Rolls back the last receipt, whose answer was lost, against a mod that says its transaction
+  /// failed.
+  void settleAsFailed(String planId, String skipped) throws IOException {
+    long open = receipts();
+    String receipt =
+        Files.readString(root.resolve("receipts/r-%012d/receipt.json".formatted(open)));
+    String request = JSON.readTree(receipt).path("request").asString();
+    String key = "%s:r-%012d".formatted(planId, open);
+    try (var mod = mod()) {
+      mod.on(
+          "GET /v1/transactions/tx-" + sha256(key),
+          reply(200, failed(planId, open, request, written(planId), skipped)));
+      var rolled = against("rollback", "r-%012d".formatted(open));
+      // A failed apply has nothing to roll back.
+      assertNotEquals(0, rolled.status(), rolled::printed);
+    }
+  }
+
   /// Runs `ae apply` of a plan, or `ae rollback` of a receipt, against a mod that says the last
   /// receipt's transaction ended done and writes any other one.
   CaseFiles.Run settle(String command, String argument, String planId) throws IOException {
@@ -264,10 +301,25 @@ record BuilderSite(Path root) {
   /// The state of a transaction that wrote the plan's cells, under the key of the receipt of that
   /// number, answering the request of that fingerprint.
   private String done(String planId, long receipt, String request) throws IOException {
+    return done(planId, receipt, request, written(planId));
+  }
+
+  /// The same, of a transaction of that many cells.
+  private static String done(String planId, long receipt, String request, long cells) {
     String key = "%s:r-%012d".formatted(planId, receipt);
-    long cells = written(planId);
     return "{\"cells\":%d,\"finished_tick\":1728003,\"id\":\"tx-%s\",\"key\":\"%s\",\"request\":\"%s\",\"state\":\"done\",\"written\":%d}"
         .formatted(cells, sha256(key), key, request, cells);
+  }
+
+  /// The state of a transaction that failed and put its cells back, but for the skipped ones.
+  private static String failed(
+      String planId, long receipt, String request, long cells, String skipped) {
+    String key = "%s:r-%012d".formatted(planId, receipt);
+    return ("{\"cells\":%d,\"failure\":{\"code\":\"expectation_failed\",\"message\":\"A cell does not"
+            + " hold the content the transaction expects.\",\"places\":[{\"cell\":[0,64,0]}],"
+            + "\"unlisted\":0},\"finished_tick\":1728003,\"id\":\"tx-%s\",\"key\":\"%s\","
+            + "\"request\":\"%s\",\"skipped\":%s,\"state\":\"failed\",\"written\":0}")
+        .formatted(cells, sha256(key), key, request, skipped);
   }
 
   /// The count of the cells that the stored plan writes, which a plan that only releases has none
