@@ -36,9 +36,10 @@ edit with `syntax`. The plan of an accepted result is judged as any plan is. The
 `ae solve --stale`. It says that a deck must not be built before something carries it, and the plan
 blocks on it (`R-CARRY-11`). The deck keeps its cells and every solver's problem is whole, and the
 carrier that is missing may itself need solving first. A run that another finding of the compile
-refuses still gives this one among the blocking findings. A finding of the run's own, such as
-`AE8029`, is given alone. `AE4174` says that a component states a span wrongly, and it refuses a
-solve of either command by `R-SOLVEADMIT-4`.
+refuses still gives this one among the blocking findings. `AE8029` `ambiguous_solver` and
+`no_solver`, which a run finds as it picks its solvers, are given alone. `AE8029` `cycle`, which
+leaves the run no order, follows the blocking findings of the compile. `AE4174` says that a
+component states a span wrongly, and it refuses a solve of either command by `R-SOLVEADMIT-4`.
 
 `R-SOLVEADMIT-7`. `AE4090` `newly_floating`, `AE4160` `falling`, `AE4161` `decaying`, `AE4170`
 `open_seam`, `AE4171` `unmet_support` and `AE5004` `unwritten_dependent` refuse no solve, of
