@@ -38,8 +38,15 @@ of one offer: a person reviews the text with the solved file, and accepts or ref
   the site does not have does nothing. A comment above a deleted block stays, since it can be about
   more than the block. A file that `ae fmt` would not change is still such a file afterwards.
   [R-SOLVEEDIT-4]
-- A new `GuardBox` lists the solved element alone in `allows`. For an existing block it sets the box,
-  and keeps the names in `allows` and the file the block is in. [R-SOLVEEDIT-5]
+- A new `GuardBox` lists the solved element in `allows`, and after it the further elements that the
+  edit names, in the order it gives them. For an existing block it sets the box, keeps the names in
+  `allows` and the file the block is in, and adds at the end of `allows` each name of the edit that
+  is not there yet. The name of the solved element among the further ones adds nothing. An edit
+  without further names lists the solved element alone. [R-SOLVEEDIT-5]
+- A `GuardBox` takes no name out of `allows`, since a person may have added it. A name of the edit
+  that a person took out is proposed again. A name given twice in one edit is refused when the edit
+  is made. A name that is no element which a protection can allow (`R-ALLOW-2`) refuses the
+  solution. [R-SOLVEEDIT-21]
 - Two edits of one name, or two `Members`, are refused when the `Solution` is made.
   [R-SOLVEEDIT-6]
 - An edit whose value is what the design holds already produces no text change. Solving the accepted
@@ -132,6 +139,8 @@ through `ae serve`, the last with the documents under its `open` directory open 
 | `context-changed` | `R-SOLVEEDIT-9`, `R-SOLVEEDIT-11` |
 | `existing-element` | `R-SOLVEEDIT-3` |
 | `foreign-guard` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-11` |
+| `guard-allows` | `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-21` |
+| `guard-unknown-name` | `R-SOLVEEDIT-11`, `R-SOLVEEDIT-21` |
 | `foreign-kind` | `R-SOLVEEDIT-2` |
 | `foreign-removal` | `R-SOLVEEDIT-4` |
 | `guard-updated` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-9` |
