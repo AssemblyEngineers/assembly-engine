@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -239,6 +240,84 @@ class SolverBuildersLifecycleConformanceTest {
 
     site.design(ARCH, BRIDGE, outside);
     assertEquals("STALE", editorState(site, standing));
+  }
+
+  /// The plan writes a cell that the solve asked about while it was air, so one more solve takes
+  /// the written block in, and a further one says the same.
+  @Test
+  void aSolveThatAsksForItsOwnBlocksSettlesAfterOneMoreSolve() throws IOException {
+    var site = BuilderSite.install(directory.resolve("own"));
+    site.design(BRIDGE);
+    String air = site.snapshot(List.of());
+    site.solveForOwnBlocks(air);
+    assertEquals("", site.answers());
+    assertEquals(List.of(), site.stale(air));
+    site.build(air);
+
+    String built = site.snapshot(List.of(rail()));
+    assertEquals(List.of("bridge"), site.stale(built), "a cell that the solve read changed");
+    site.solveForOwnBlocks(built);
+    assertEquals("0,64,2\n", site.answers());
+    assertEquals(List.of(), site.stale(built));
+    assertEquals("CURRENT", editorState(site, built));
+
+    Path saved = site.root().resolve("data/solved/bridge.answer");
+    byte[] settled = Files.readAllBytes(saved);
+    site.solveForOwnBlocks(built);
+    assertArrayEquals(settled, Files.readAllBytes(saved));
+    assertEquals(List.of(), site.stale(built));
+  }
+
+  @Test
+  void aRollbackUnderAnAdoptedBlockOfTheSameStateEndsTheOwnBlock() throws IOException {
+    var site = BuilderSite.install(directory.resolve("own"));
+    site.design(BRIDGE);
+    String planId = site.build(solvedForOwnBlocks(site, List.of()));
+    String built = solvedForOwnBlocks(site, List.of(rail()));
+    assertEquals("0,64,2\n", site.answers());
+    assertEquals(List.of(), site.stale(built));
+
+    site.rollback("r-000000000001", planId);
+    assertEquals(List.of("bridge"), site.stale(built), "the block is no longer the bridge's");
+    assertEquals("STALE", editorState(site, built), "an editor compile has the index too");
+
+    // Somebody places the same block, and another element of the design takes it in as it stands,
+    // in a plan that also writes a cell beside it.
+    String footing =
+        "cells footing { box = { min = [0, 64, 2] max = [1, 64, 2] }"
+            + " block = \"minecraft:stone\" adopt = in_place }";
+    Path saved = site.root().resolve("data/solved/bridge.answer");
+    byte[] counted = Files.readAllBytes(saved);
+    Files.delete(saved);
+    site.design(footing);
+    site.build(built);
+    var records = IndexSites.records(site.root(), "minecraft:overworld");
+    assertTrue(records.stream().anyMatch(row -> row.startsWith("0,64,2 footing adopted ")));
+    Files.write(saved, counted);
+    site.design(BRIDGE, footing);
+    assertEquals(List.of("bridge"), site.stale(built));
+    site.solveForOwnBlocks(built);
+    assertEquals("", site.answers());
+    assertEquals(List.of(), site.stale(built));
+  }
+
+  @Test
+  void anAcceptedSolveThatWasNeverAppliedOwnsNoBlock() throws IOException {
+    var site = BuilderSite.install(directory.resolve("own"));
+    site.design(BRIDGE);
+    solvedForOwnBlocks(site, List.of());
+
+    String placed = solvedForOwnBlocks(site, List.of(rail()));
+    assertEquals("", site.answers());
+    assertEquals(List.of(), site.stale(placed));
+  }
+
+  /// Solves the bridge for its own blocks on a snapshot of the blocks, and returns the snapshot.
+  private static String solvedForOwnBlocks(BuilderSite site, List<BuilderSite.Placed> blocks)
+      throws IOException {
+    String snapshot = site.snapshot(blocks);
+    site.solveForOwnBlocks(snapshot);
+    return snapshot;
   }
 
   /// The arch and the post built, and the bridge solved over their lamps.

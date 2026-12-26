@@ -13,8 +13,9 @@ import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Asks who built each cell of a bridge's deck, and saves the answers as its payload, one line for
-/// each cell that has one.
+/// Two solvers of a bridge, each of which saves what it was told as its payload, one line for each
+/// cell that has an answer. One asks who built each cell of the deck, and the other which of the
+/// deck and of the cell that the bridge's plan writes hold blocks of the bridge's own.
 public final class Entry implements Authoring {
   private static final Name BOX = new Name("box");
 
@@ -22,10 +23,37 @@ public final class Entry implements Authoring {
   public void register(AuthoringRegistry registry) {
     registry.solver(
         new SolverDeclaration(
-            new Name("bridge"), List.of(new Name("bridge")), (problem, _) -> solve(problem)));
+            new Name("bridge"), List.of(new Name("bridge")), (problem, _) -> builders(problem)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("own"), List.of(new Name("bridge")), (problem, _) -> ownBlocks(problem)));
   }
 
-  private static Outcome solve(Problem problem) {
+  private static Outcome builders(Problem problem) {
+    var payload = new StringBuilder();
+    problem
+        .builders(deck(problem))
+        .forEach((at, builder) ->
+            line(payload, at)
+                .append(' ')
+                .append(builder.element().text())
+                .append(' ')
+                .append(builder.followsTarget())
+                .append('\n'));
+    return solution(payload);
+  }
+
+  private static Outcome ownBlocks(Problem problem) {
+    var cells = deck(problem);
+    var first = problem.element().box(BOX).min();
+    cells.add(new Position(first.x(), first.y(), first.z() + 2));
+
+    var payload = new StringBuilder();
+    problem.ownBlocks(cells).forEach(at -> line(payload, at).append('\n'));
+    return solution(payload);
+  }
+
+  private static List<Position> deck(Problem problem) {
     var box = problem.element().box(BOX);
     var deck = new ArrayList<Position>();
     for (long z = box.min().z(); z <= box.max().z(); z++) {
@@ -33,22 +61,14 @@ public final class Entry implements Authoring {
         deck.add(new Position(x, box.min().y(), z));
       }
     }
+    return deck;
+  }
 
-    var payload = new StringBuilder();
-    problem
-        .builders(deck)
-        .forEach((at, builder) ->
-            payload
-                .append(at.x())
-                .append(',')
-                .append(at.y())
-                .append(',')
-                .append(at.z())
-                .append(' ')
-                .append(builder.element().text())
-                .append(' ')
-                .append(builder.followsTarget())
-                .append('\n'));
+  private static StringBuilder line(StringBuilder payload, Position at) {
+    return payload.append(at.x()).append(',').append(at.y()).append(',').append(at.z());
+  }
+
+  private static Outcome solution(StringBuilder payload) {
     var bytes = ByteBuffer.wrap(payload.toString().getBytes(StandardCharsets.UTF_8));
     return new Solution(new Name("answer"), bytes, "Asked", List.of());
   }

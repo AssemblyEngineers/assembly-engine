@@ -117,17 +117,19 @@ record BuilderSite(Path root) {
 
   /// The same, of the bridge of that name.
   void solve(String element, String snapshot) throws IOException {
+    solve(element, "bridge", snapshot);
+  }
+
+  /// Solves the bridge with the solver that asks which blocks are its own.
+  void solveForOwnBlocks(String snapshot) throws IOException {
+    solve("bridge", "own", snapshot);
+  }
+
+  private void solve(String element, String solver, String snapshot) throws IOException {
     var run =
         CaseFiles.run(
             stored(
-                snapshot,
-                "--json",
-                "solve",
-                element,
-                "--component",
-                COMPONENT,
-                "--solver",
-                "bridge"),
+                snapshot, "--json", "solve", element, "--component", COMPONENT, "--solver", solver),
             root);
     assertEquals(0, run.status(), run::printed);
     JsonNode result = JSON.readTree(run.out().lines().toList().getLast()).path("result");
@@ -139,7 +141,7 @@ record BuilderSite(Path root) {
     Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
   }
 
-  /// What the saved solve of the bridge was told, a line for each cell that names an element.
+  /// What the saved solve of the bridge was told, a line for each cell that has an answer.
   String answers() throws IOException {
     byte[] file = Files.readAllBytes(root.resolve("data/solved/bridge.answer"));
     return new String(SolvedData.read(file).orElseThrow().payload(), StandardCharsets.UTF_8);
@@ -351,7 +353,7 @@ record BuilderSite(Path root) {
   private static void installComponent(Path root) throws IOException {
     String descriptor =
         "{\"id\":\"fixture.builders\",\"api\":\"0.5.15\",\"requires\":[],\"exports\":[],"
-            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.8\","
+            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.9\","
             + "\"entry\":\"fixture.builders.authoring.Entry\",\"exports\":[]}}";
     byte[] authoring = FixtureZip.write(classes("fixture/builders/authoring/Entry"));
     var entries = new ArrayList<FixtureZip.Entry>();
