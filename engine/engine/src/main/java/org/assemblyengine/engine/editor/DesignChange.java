@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.editor;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -72,13 +73,16 @@ public sealed interface DesignChange {
     }
   }
 
-  /// Adds or updates a protection that lets the solved element through.
-  record Guard(String name, EditorResult.Box box, Optional<String> file) implements DesignChange {
-    /// Checks the parts.
+  /// Adds or updates a protection that lets the solved element through, and the further elements it
+  /// names, each once.
+  record Guard(String name, EditorResult.Box box, Optional<String> file, List<String> allows)
+      implements DesignChange {
+    /// Checks and copies the parts.
     public Guard {
       Objects.requireNonNull(name, "a guard needs its name");
       Objects.requireNonNull(box, "a guard needs its box");
       Objects.requireNonNull(file, "a guard needs its file, which can be empty");
+      allows = List.copyOf(allows);
     }
 
     /// The protection's block.

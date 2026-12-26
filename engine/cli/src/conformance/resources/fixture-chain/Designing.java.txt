@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.DesignEdit;
@@ -26,7 +27,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// - `members NAME=TEXT ...` sets members of the element.
 /// - `digest-with [NAME=TEXT ...]` records the digest the element will have with those members, or
 ///   with others that the line gives.
-/// - `guard NAME X,Y,Z X,Y,Z [file=PATH]` guards a box.
+/// - `guard NAME X,Y,Z X,Y,Z [allows=NAME,...] [file=PATH]` guards a box, with further elements.
 /// - `remove NAME` deletes a guard.
 /// - `new COMPONENT KIND NAME [NAME=TEXT ...] [file=PATH]` adds an element.
 /// - `hold` waits, before anything is proposed, until the file `release` is there.
@@ -37,6 +38,7 @@ import org.assemblyengine.extension.api.space.Position;
 final class Designing {
   private static final Path CONTROL = Path.of(".ae/chain-control");
   private static final String NEST = "nest:";
+  private static final String ALLOWS = "allows=";
   private static final int POLL_MILLIS = 10;
   private static final int WAIT_ATTEMPTS = 6000;
   private final Solving solving;
@@ -64,12 +66,7 @@ final class Designing {
           members.addAll(values(words, 1));
           edits.add(new DesignEdit.Members(members));
         }
-        case "guard" ->
-            edits.add(
-                new DesignEdit.GuardBox(
-                    new Name(words[1]),
-                    new Box(position(words[2]), position(words[3])),
-                    file(words)));
+        case "guard" -> edits.add(guard(words));
         case "remove" -> edits.add(new DesignEdit.RemoveGuard(new Name(words[1])));
         case "new" ->
             edits.add(
@@ -123,6 +120,20 @@ final class Designing {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(failure);
     }
+  }
+
+  /// A guard, made by the constructor without further names unless the line gives `allows=`.
+  private static DesignEdit guard(String[] words) {
+    var name = new Name(words[1]);
+    var box = new Box(position(words[2]), position(words[3]));
+    for (String word : words) {
+      if (word.startsWith(ALLOWS)) {
+        var further =
+            Arrays.stream(word.substring(ALLOWS.length()).split(",", -1)).map(Name::new).toList();
+        return new DesignEdit.GuardBox(name, box, file(words), further);
+      }
+    }
+    return new DesignEdit.GuardBox(name, box, file(words));
   }
 
   private static List<Edit> values(String[] words, int from) {

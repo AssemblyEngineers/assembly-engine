@@ -1,0 +1,31 @@
+post pole {
+  height = 1
+}
+
+cells floor {
+  box = { min = [0, 64, 0] max = [3, 64, 3] }
+  block = "minecraft:stone"
+}
+
+protection old {
+  box = { min = [4, 70, 4] max = [6, 72, 6] }
+  allows = [trunk, pole, spur]
+}
+
+protection full {
+  box = { min = [12, 70, 12] max = [13, 71, 13] }
+  allows = [pole, trunk]
+}
+
+road trunk {
+  width = 5
+}
+
+protection wall {
+  box = { min = [0, 70, 0] max = [3, 72, 3] }
+  allows = [trunk, spur, floor]
+}
+
+post spur {
+  height = 2
+}

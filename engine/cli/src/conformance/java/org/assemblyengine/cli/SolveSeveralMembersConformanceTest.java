@@ -189,7 +189,8 @@ class SolveSeveralMembersConformanceTest {
             new DesignRewrite.SolvedFile(
                 "formation", "data/solved/span.formation", new EditorResult.Source(formation)));
     var wall =
-        new DesignChange.Guard("wall", new EditorResult.Box(0, 70, 0, 3, 72, 3), Optional.empty());
+        new DesignChange.Guard(
+            "wall", new EditorResult.Box(0, 70, 0, 3, 72, 3), Optional.empty(), List.of());
     return Engine.rewriteDesign(
         site,
         new DesignRewrite.Request(

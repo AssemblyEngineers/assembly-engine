@@ -1,0 +1,5 @@
+trunk guard wall 0,70,0 3,72,3 allows=spur,trunk,floor
+trunk guard keep 8,70,8 9,71,9 allows=floor
+trunk guard old 4,70,4 6,72,6 allows=pole,spur
+trunk guard full 12,70,12 13,71,13 allows=pole,trunk
+trunk new test.chain post spur height=2

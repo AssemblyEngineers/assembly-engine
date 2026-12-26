@@ -88,29 +88,50 @@ public sealed interface DesignEdit {
     }
   }
 
-  /// Adds a `protection` block whose `allows` names the solved element, or brings the block of this
-  /// name up to date.
+  /// Adds a `protection` block whose `allows` names the solved element and after it the further
+  /// elements, or brings the block of this name up to date.
   ///
   /// A block that exists is changed only when its `allows` already names the solved element: the
-  /// edit sets its box, keeps the names it lists and leaves it in its file. When the name belongs
-  /// to anything else, the solution is refused. A new or changed box may leave other elements to
-  /// solve.
+  /// edit sets its box, keeps the names it lists, adds at their end each further element that they
+  /// lack and leaves the block in its file. It takes no name out, since a person may have added it.
+  /// When the name belongs to anything else, the solution is refused. So is a further name that is
+  /// no element a protection can allow. A new or changed box may leave other elements to solve.
+  ///
+  /// The further elements are a part since 0.2.10.
   ///
   /// @param name the name of the protection
   /// @param box the box to protect
   /// @param file the design file of a new block, or empty for the file that holds the solved
   ///   element
-  record GuardBox(Name name, Box box, Optional<String> file) implements DesignEdit {
-    /// Holds the guard.
+  /// @param allows the further elements that the protection lets through, each once
+  record GuardBox(Name name, Box box, Optional<String> file, List<Name> allows)
+      implements DesignEdit {
+    /// Copies the further names.
     ///
-    /// @throws NullPointerException when a part is null
+    /// @throws NullPointerException when a part is null or the list holds null
+    /// @throws IllegalArgumentException when a further name is given twice
+    /// @since 0.2.10
     public GuardBox {
       Objects.requireNonNull(name, "a guard needs its name");
       Objects.requireNonNull(box, "a guard needs its box");
       Objects.requireNonNull(file, "a guard needs its file, which can be empty");
+      allows = List.copyOf(Objects.requireNonNull(allows, "a guard needs its further elements"));
+      Checks.distinct(allows, Name::text, "a guard lets through the element ");
     }
 
-    /// Guards a box, writing a new block in the file that holds the solved element.
+    /// Guards a box, letting the solved element alone through.
+    ///
+    /// @param name the name of the protection
+    /// @param box the box to protect
+    /// @param file the design file of a new block, or empty for the file that holds the solved
+    ///   element
+    /// @throws NullPointerException when a part is null
+    public GuardBox(Name name, Box box, Optional<String> file) {
+      this(name, box, file, List.of());
+    }
+
+    /// Guards a box, letting the solved element alone through and writing a new block in the file
+    /// that holds it.
     ///
     /// @param name the name of the protection
     /// @param box the box to protect

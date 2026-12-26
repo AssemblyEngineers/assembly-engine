@@ -1,0 +1,8 @@
+protection keep {
+  box = { min = [8, 70, 8] max = [9, 71, 9] }
+  allows = [
+    trunk,
+    # Added by hand.
+    pole
+  ]
+}

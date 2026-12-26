@@ -1,0 +1,1 @@
+A guard names a further element that the site does not have, for a block that exists, or the name of a `protection`, for a new one. Neither is an element that a protection can allow, so each job fails and offers nothing. Verifies `R-SOLVEEDIT-11` and `R-SOLVEEDIT-21`.

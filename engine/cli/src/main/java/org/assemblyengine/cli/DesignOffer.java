@@ -21,6 +21,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.lsp.ToolProjection;
 import org.assemblyengine.serve.ToolBinding;
 
@@ -101,7 +102,10 @@ record DesignOffer(
       case DesignEdit.NewElement added -> added(added);
       case DesignEdit.GuardBox guard ->
           new DesignChange.Guard(
-              guard.name().text(), WorkerProblem.boundBox(guard.box()), guard.file());
+              guard.name().text(),
+              WorkerProblem.boundBox(guard.box()),
+              guard.file(),
+              guard.allows().stream().map(Name::text).toList());
       case DesignEdit.RemoveGuard removed -> new DesignChange.RemoveGuard(removed.name().text());
     };
   }

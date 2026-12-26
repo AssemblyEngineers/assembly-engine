@@ -1,0 +1,10 @@
+solve trunk
+outcome done
+change trunk solvedFile
+change trunk designFile design.ae edit
+change trunk designFile keep.ae edit
+accept
+plan
+solve trunk
+outcome done
+change trunk solvedFile

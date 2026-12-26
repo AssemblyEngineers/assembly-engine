@@ -200,9 +200,9 @@ final class StaleComponents {
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
-              // Surveys need the newer API, and so does what `Designing` calls, and `Several`
-              // needs the newest.
-              + (several ? "0.2.6" : designs || !surveys.isEmpty() ? "0.2.5" : "0.2.1")
+              // Surveys need the newer API, `Several` a newer one, and what `Designing` calls
+              // the newest.
+              + (designs ? "0.2.10" : several ? "0.2.6" : surveys.isEmpty() ? "0.2.1" : "0.2.5")
               + "\",\"entry\":\""
               + authoringName
               + ".Entry\",\"exports\":[]}}";

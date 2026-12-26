@@ -41,10 +41,35 @@ public final class BlockEdit {
     }
     var body = new RecordValue(block.body().offset(), entries);
     var rewritten = new Block(block.type(), block.name(), body, block.end());
-    String text = Canonical.of(new Syntax.FileTree(List.of(rewritten)));
     return new Result(
-        text.substring(0, text.length() - 1),
+        text(rewritten),
         inserted == null ? Optional.empty() : Optional.of(Canonical.valueText(inserted)));
+  }
+
+  /// The block with items added at the end of the list that a member holds. What the list already
+  /// holds, its comments included, stays where it is.
+  public static Block appended(Block block, String name, List<Value> items) {
+    var entries = block.body().entries().stream().map(entry -> longer(entry, name, items)).toList();
+    var body = new RecordValue(block.body().offset(), entries);
+    return new Block(block.type(), block.name(), body, block.end());
+  }
+
+  /// The canonical text of a block, without the newline that ends a file.
+  public static String text(Block block) {
+    String text = Canonical.of(new Syntax.FileTree(List.of(block)));
+    return text.substring(0, text.length() - 1);
+  }
+
+  /// The entry with the items added, when it is the member of the name and holds a list.
+  private static Entry longer(Entry entry, String name, List<Value> items) {
+    if (!(entry instanceof Member member
+        && member.name().text().equals(name)
+        && member.value() instanceof ListValue list)) {
+      return entry;
+    }
+    var all = new ArrayList<>(list.entries());
+    all.addAll(items);
+    return new Member(member.name(), new ListValue(list.offset(), all));
   }
 
   /// Collects nested comments in their original traversal order.

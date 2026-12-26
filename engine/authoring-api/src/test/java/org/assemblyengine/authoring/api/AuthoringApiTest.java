@@ -314,6 +314,41 @@ class AuthoringApiTest {
     assertThrows(NullPointerException.class, () -> legacy.namedBy(null));
   }
 
+  /// A component built against 0.2.9 calls the constructors without further names, which have to
+  /// stay and mean what they did.
+  @Test
+  void aGuardWithoutFurtherNamesKeepsItsConstructors() throws ReflectiveOperationException {
+    var name = new Name("keep");
+    var box = new Box(new Position(0, 0, 0), new Position(1, 1, 1));
+    var file = Optional.of("guards.ae");
+    Class<DesignEdit.GuardBox> guard = DesignEdit.GuardBox.class;
+
+    assertEquals(
+        new DesignEdit.GuardBox(name, box, file, List.of()),
+        guard.getConstructor(Name.class, Box.class, Optional.class).newInstance(name, box, file));
+    assertEquals(
+        new DesignEdit.GuardBox(name, box, Optional.empty(), List.of()),
+        guard.getConstructor(Name.class, Box.class).newInstance(name, box));
+  }
+
+  @Test
+  void aGuardHoldsItsFurtherNamesOnceEach() {
+    var name = new Name("keep");
+    var box = new Box(new Position(0, 0, 0), new Position(1, 1, 1));
+    var lamp = new Name("lamp");
+    var names = new ArrayList<>(List.of(lamp, new Name("bank")));
+    var guard = new DesignEdit.GuardBox(name, box, Optional.empty(), names);
+    names.clear();
+
+    assertEquals(List.of(lamp, new Name("bank")), guard.allows());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new DesignEdit.GuardBox(name, box, Optional.empty(), List.of(lamp, lamp)));
+    assertThrows(
+        NullPointerException.class,
+        () -> new DesignEdit.GuardBox(name, box, Optional.empty(), null));
+  }
+
   @Test
   void aBuilderNamesItsElement() {
     assertTrue(new Builder(new Name("lamps"), true).followsTarget());

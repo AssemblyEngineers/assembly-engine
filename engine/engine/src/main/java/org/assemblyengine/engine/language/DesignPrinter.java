@@ -36,6 +36,7 @@ import org.assemblyengine.engine.language.syntax.Utf8;
 public final class DesignPrinter {
   private static final String PROTECTION = "protection";
   private static final String BOX = "box";
+  private static final String ALLOWS = "allows";
 
   // The blocks whose names are not held apart from the others.
   private static final Set<String> UNNAMED = Set.of("site", "settings", "owns", "downgrade");
@@ -355,6 +356,9 @@ public final class DesignPrinter {
   private String guard(DesignChange.Guard guard) throws EngineIoException {
     if (!unicode(guard.file().orElse(""))) return NOT_UNICODE;
     var box = guard.box();
+    var lets = new ArrayList<String>();
+    lets.add(solved().name());
+    guard.allows().stream().filter(name -> !name.equals(solved().name())).forEach(lets::add);
     String written =
         "protection "
             + guard.name()
@@ -371,7 +375,7 @@ public final class DesignPrinter {
             + ", "
             + box.maxZ()
             + "] } allows = ["
-            + solved().name()
+            + String.join(", ", lets)
             + "] }";
     Syntax.Block block = block(guard.name(), written);
 
@@ -384,14 +388,31 @@ public final class DesignPrinter {
       return "";
     }
     if (!guards(existing)) return notGuard(guard.name());
+    return update(existing, guard, block);
+  }
+
+  /// Sets the box of a protection and adds, after the names it lists, the further ones that it
+  /// lacks. A block that holds all of it already is left as it is.
+  private String update(Found existing, DesignChange.Guard guard, Syntax.Block written) {
     var constraints = request.authoring().constraints().orElseThrow();
-    if (box.equals(constraints.protections().get(guard.name()))) return "";
+    var held = constraints.allows().getOrDefault(guard.name(), Set.of());
+    List<Syntax.Value> added =
+        guard.allows().stream()
+            .filter(name -> !held.contains(name))
+            .<Syntax.Value>map(name -> new Syntax.WordValue(0, name))
+            .toList();
+    boolean moved = !guard.box().equals(constraints.protections().get(guard.name()));
+    if (!moved && added.isEmpty()) return "";
+
+    var block =
+        added.isEmpty() ? existing.block() : BlockEdit.appended(existing.block(), ALLOWS, added);
+    if (!moved) return replace(existing, BlockEdit.text(block));
     var value =
-        Shapes.members(block.body()).stream()
+        Shapes.members(written.body()).stream()
             .filter(member -> member.name().text().equals(BOX))
             .map(Syntax.Member::value)
             .toList();
-    return replace(existing, BlockEdit.edit(existing.block(), BOX, value).block());
+    return replace(existing, BlockEdit.edit(block, BOX, value).block());
   }
 
   /// Deletes a protection that lets the solved element through. A site that has no block of the

@@ -1,0 +1,6 @@
+solve trunk
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, protection keep: AE2490 unknown_element: The protection keep cannot be used: unknown_element.
+solve branch
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, protection wall: AE2490 unknown_element: The protection wall cannot be used: unknown_element.
