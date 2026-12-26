@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
 
 /// Checks world observations in wire order without retaining a tree of the recorded rows.
 final class WorldObservations {
-  private static final int MAX_BIOME_ID_LENGTH = 256;
-  private static final Pattern BIOME_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+  static final int MAX_BIOME_ID_LENGTH = 256;
+  static final Pattern BIOME_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
   /// Whether any recorded projection differed from the selected snapshot.
   enum Comparison {

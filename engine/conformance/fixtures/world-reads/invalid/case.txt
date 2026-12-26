@@ -1,0 +1,4 @@
+Records that make a solved file invalid, one for each rule. Verifies `R-READS-1` to `R-READS-6`.
+
+A line has `id`, `requirements` and the `context` of the file. The compile that reads it has a world
+in which no cell is known, so a record that names a block and is not refused would be `stale`.

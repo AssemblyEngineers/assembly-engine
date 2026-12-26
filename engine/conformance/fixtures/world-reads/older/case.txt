@@ -1,0 +1,8 @@
+The older form of the record, one row for each question, which a stored file can still hold.
+Verifies `R-READS-7`.
+
+A line has `id`, `requirements`, the saved `context` and `status`. A line with `cells` gives the
+known cells the solve read as `[position,block,properties,payload]` and, when the world changed,
+`afterCells`. A line with `before` gives single-chunk tiles as the solver biome fixtures do. Each
+line has the id of the solver input or solver biome case that writes the same reads as a record of
+runs, and the same verdict.

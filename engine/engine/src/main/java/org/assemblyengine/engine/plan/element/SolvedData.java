@@ -187,7 +187,7 @@ public final class SolvedData {
     return checked(bytes, null);
   }
 
-  /// Validates and compares the observed world rows against one captured planning snapshot.
+  /// Validates and compares the observed world reads against one captured planning snapshot.
   public static Optional<Envelope> read(byte[] bytes, CapturedWorld world) {
     return checked(bytes, world);
   }
@@ -211,11 +211,8 @@ public final class SolvedData {
       var comparison = WorldObservations.Comparison.MATCH;
       Token tail = header.tail();
       if (header.hasWorld()) {
-        if (tail != Token.KEY) throw invalid();
-        field(input, "world", Token.START_ARRAY);
-        Token first = input.next();
-        if (header.context().areas().isEmpty() && first == Token.END_ARRAY) throw invalid();
-        comparison = new WorldObservations(input, world).read(first);
+        if (tail != Token.KEY || !input.string().equals("world")) throw invalid();
+        comparison = compareWorld(bytes, input, header.context(), world);
         tail = input.next();
       }
       if (tail != Token.END_OBJECT) throw invalid();
@@ -229,6 +226,25 @@ public final class SolvedData {
     } catch (NotCanonical | InvalidContext invalid) {
       return Optional.empty();
     }
+  }
+
+  /// Compares the world reads in whichever of their two forms the context holds them: the record of
+  /// entries and runs, or the list with one row for each question.
+  private static WorldObservations.Comparison compareWorld(
+      byte[] bytes, CanonicalStream input, Context context, @Nullable CapturedWorld world)
+      throws NotCanonical {
+    // Only a solve that asked for the areas records its world without a read in it.
+    Token form = input.next();
+    if (form == Token.START_OBJECT) {
+      var record = WorldRuns.read(bytes, input);
+      if (context.areas().isEmpty() && record.isEmpty()) throw invalid();
+      return record.compare(world);
+    }
+
+    if (form != Token.START_ARRAY) throw invalid();
+    Token first = input.next();
+    if (context.areas().isEmpty() && first == Token.END_ARRAY) throw invalid();
+    return new WorldObservations(input, world).read(first);
   }
 
   /// Contexts can use either input independently, including explicit unavailability.

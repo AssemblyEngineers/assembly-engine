@@ -1,0 +1,7 @@
+Whether a record stays current when the world changes. Verifies `R-READS-5`.
+
+A line has `id`, `requirements`, the saved `context` and `status`, which is `fresh` or `stale`
+against the changed world. A line with `cells` gives the known cells the solve read as
+`[position,block,properties,payload]` and `afterCells` those a compile reads, and every other cell
+is unknown. A line with `before` and `after` gives single-chunk tiles as the solver biome fixtures
+do. Against the unchanged world every context here is `fresh`.

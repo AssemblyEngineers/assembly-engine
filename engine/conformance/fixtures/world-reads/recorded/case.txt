@@ -1,0 +1,8 @@
+What a solve writes for the world reads it made. Verifies `R-READS-1` to `R-READS-5`.
+
+A line has `id` and `requirements`. `queries` lists the `[read,position]` calls of the solver in
+order, and `["areas"]` for a call that reads the peer areas. The solver catches the refusal of an
+unknown cell. A line with `cells` gives the known cells of the snapshot as
+`[position,block,properties,payload]`, and every other cell is unknown. A line with `before` gives
+single-chunk tiles as the solver biome fixtures do. `context` is the exact text the solve saves, and
+a compile with the same world finds it `fresh`.

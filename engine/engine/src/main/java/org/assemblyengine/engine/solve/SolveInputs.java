@@ -44,7 +44,7 @@ public final class SolveInputs {
     ENTITY("entity"),
     STATE("state");
 
-    private final String wire;
+    final String wire;
 
     Read(String wire) {
       this.wire = wire;

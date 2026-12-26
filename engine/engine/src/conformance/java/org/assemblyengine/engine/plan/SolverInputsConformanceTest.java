@@ -41,6 +41,8 @@ class SolverInputsConformanceTest {
       Path.of(System.getProperty("assembly.fixtureRoot"), "solver-inputs", "cases.jsonl");
   private static final Path BIOME_CASES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "solver-biome", "cases.jsonl");
+  private static final Path WORLD_READS =
+      Path.of(System.getProperty("assembly.fixtureRoot"), "world-reads");
   private static final String COMPONENT = "fixture.areas";
   private static final String MEMBER = "solved";
   private static final String DATA = "data/solution.bin";
@@ -57,6 +59,21 @@ class SolverInputsConformanceTest {
   @TestFactory
   List<DynamicTest> checksEveryCapturedBiomeCase() throws IOException {
     return cases(BIOME_CASES, SolverInputsConformanceTest::runBiomeCase);
+  }
+
+  @TestFactory
+  List<DynamicTest> judgesEveryWorldReadCase() throws IOException {
+    var tests = new ArrayList<DynamicTest>();
+    for (String group : List.of("recorded", "replay", "invalid", "older")) {
+      tests.addAll(
+          cases(
+              WORLD_READS.resolve(group).resolve("cases.jsonl"),
+              row -> {
+                if (row.containsKey("before")) runBiomeCase(row);
+                else run(row);
+              }));
+    }
+    return tests;
   }
 
   /// Enumerates the saved fixture cases without allowing an empty inventory.
