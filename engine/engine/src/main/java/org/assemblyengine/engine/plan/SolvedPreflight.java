@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
@@ -18,6 +20,8 @@ import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// Reuses a file's framing and world replay within one capture. Each declaration still needs its
 /// own binding check before its element can lower.
@@ -40,48 +44,73 @@ final class SolvedPreflight {
   /// An empty envelope caches invalid framing so another declaration cannot repeat the replay.
   private record CheckedFile(Optional<Envelope> envelope) {}
 
+  private final Site site;
   private final Map<String, byte[]> files;
   private final SolvedBinding binding;
   private final CapturedWorld world;
+  private final @Nullable Store store;
   private final Use use;
   private final Map<String, CheckedFile> checkedFiles = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, byte[]> payloads = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, Cause> failures = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, Map<String, SolveState>> facts = new LinkedHashMap<>();
+  private CapturedWorld.@Nullable BuiltCells built;
+
+  /// The ownership that a compile has at hand.
+  @FunctionalInterface
+  interface Store {
+    /// What elements wrote over the cells, which are all named before the first question.
+    CapturedWorld.BuiltCells over(Set<Position> cells);
+  }
 
   /// The caller owns the captured arrays, which remain stable during validation.
   private SolvedPreflight(
-      Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world, Use use) {
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      @Nullable Store store,
+      Use use) {
+    this.site = site;
     this.files = files;
     this.binding = binding;
     this.world = world;
+    this.store = store;
     this.use = use;
   }
 
   /// Stops at the first failing member of each element, since only that cause reaches lowering.
   static Prepared forPlan(
-      Site site, Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world) {
-    return check(site, files, binding, world, Use.PLAN).prepared();
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      @Nullable Store store) {
+    return new SolvedPreflight(site, files, binding, world, store, Use.PLAN).checked().prepared();
   }
 
   /// Keeps the same first failure for lowering and checks every declaration for the editor.
   static Prepared forEditor(
-      Site site, Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world) {
-    return check(site, files, binding, world, Use.EDITOR).prepared();
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      @Nullable Store store) {
+    return new SolvedPreflight(site, files, binding, world, store, Use.EDITOR).checked().prepared();
   }
 
-  /// Collects complete member facts from a binding that can only be inspected.
+  /// Collects complete member facts from a binding that can only be inspected, which has no
+  /// ownership at hand.
   static Map<String, Map<String, SolveState>> editorFacts(
       Site site, Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world) {
-    return Collections.unmodifiableMap(check(site, files, binding, world, Use.FACTS).facts);
+    var pass = new SolvedPreflight(site, files, binding, world, null, Use.FACTS);
+    return Collections.unmodifiableMap(pass.checked().facts);
   }
 
-  /// Starts a fresh cache for each binding and world selection.
-  private static SolvedPreflight check(
-      Site site, Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world, Use use) {
-    var pass = new SolvedPreflight(files, binding, world, use);
-    site.extensions().forEach(pass::checkElement);
-    return pass;
+  /// Checks every element of the site.
+  private SolvedPreflight checked() {
+    site.extensions().forEach(this::checkElement);
+    return this;
   }
 
   /// Preserves the captured raw arrays for hashing and raw reads alongside the copied payloads.
@@ -94,12 +123,11 @@ final class SolvedPreflight {
 
   /// The first failing member in code point order supplies the element's lowering refusal.
   private void checkElement(Site.Extension element) {
-    var kind = SolvedContext.kindOf(binding, element.component(), element.kind());
-    var declared = kind.solved().orElseThrow();
+    var declared = declared(element);
     if (declared.isEmpty()) return;
 
     Map<String, SolveState> members = use.needsEditorFacts() ? new LinkedHashMap<>() : Map.of();
-    for (String member : declared.stream().sorted(CodePointOrder.INSTANCE).toList()) {
+    for (String member : declared) {
       SolveState state = checkMember(element, member);
       if (use.needsEditorFacts()) members.put(member, state);
       if (use.needsLowering() && (state == SolveState.INVALID || state == SolveState.STALE)) {
@@ -111,6 +139,12 @@ final class SolvedPreflight {
     if (use.needsEditorFacts()) facts.put(element.name(), Collections.unmodifiableMap(members));
   }
 
+  /// The members of the element that hold solved data, in code point order.
+  private List<String> declared(Site.Extension element) {
+    var kind = SolvedContext.kindOf(binding, element.component(), element.kind());
+    return kind.solved().orElseThrow().stream().sorted(CodePointOrder.INSTANCE).toList();
+  }
+
   /// Absence leaves the lowering decision to the component. Only a well-formed envelope can be
   /// stale.
   private SolveState checkMember(Site.Extension element, String member) {
@@ -118,13 +152,55 @@ final class SolvedPreflight {
     if (value == null) return SolveState.ABSENT;
 
     String path = ((Site.MemberValue.DataFileValue) value).path();
-    var decoded = checkedFiles.computeIfAbsent(path, this::checkFile).envelope();
+    var decoded = decoded(path);
     if (decoded.isEmpty()) return SolveState.INVALID;
     var envelope = decoded.orElseThrow();
-    if (!SolvedContext.matches(binding, element.name(), member, envelope)) return SolveState.STALE;
+    if (!SolvedContext.matches(binding, element.name(), member, envelope) || !confirmed(envelope)) {
+      return SolveState.STALE;
+    }
 
     if (use.needsLowering()) payloads.computeIfAbsent(path, _ -> envelope.payload());
     return SolveState.CURRENT;
+  }
+
+  private Optional<Envelope> decoded(String path) {
+    return checkedFiles.computeIfAbsent(path, this::checkFile).envelope();
+  }
+
+  /// Whether the store, where this compile has it, still says what the solve was told of the cells
+  /// it asked the builders of. A solve with no answer that depends on the store does not read it.
+  private boolean confirmed(Envelope envelope) {
+    if (store == null) return true;
+    return envelope
+        .builders()
+        .map(saved -> saved.storeMatches(cells -> built().writers(cells)))
+        .orElse(true);
+  }
+
+  /// Made at the first solve that depends on the store, over every cell that any solved file of the
+  /// site depends on, so that each request is read once.
+  private CapturedWorld.BuiltCells built() {
+    var made = built;
+    if (made == null) {
+      made = Objects.requireNonNull(store).over(dependedOn());
+      built = made;
+    }
+    return made;
+  }
+
+  /// The cells whose answers depend on the store, over every solved file of the site.
+  private Set<Position> dependedOn() {
+    var cells = new TreeSet<Position>();
+    for (Site.Extension element : site.extensions()) {
+      for (String member : declared(element)) {
+        if (element.members().get(member) instanceof Site.MemberValue.DataFileValue file) {
+          decoded(file.path())
+              .flatMap(Envelope::builders)
+              .ifPresent(saved -> cells.addAll(saved.asked()));
+        }
+      }
+    }
+    return cells;
   }
 
   private CheckedFile checkFile(String path) {

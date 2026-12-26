@@ -1,4 +1,6 @@
 {"id":"control","requirements":["R-BUILDER-4"],"context":[[[0,64,0],null],[[1,64,0],["lamps",true]],[[0,64,1],["lamps",true]],[[0,65,0],["sign",false]]],"status":"valid"}
+{"id":"position-that-could-not-be-judged","requirements":["R-BUILDER-4"],"context":[[[0,64,0],false],[[1,64,0],null]],"status":"valid"}
+{"id":"answer-true","requirements":["R-BUILDER-4"],"context":[[[0,64,0],true]],"status":"invalid"}
 {"id":"x-out-of-order","requirements":["R-BUILDER-4"],"context":[[[1,64,0],null],[[0,64,0],null]],"status":"invalid"}
 {"id":"layer-out-of-order","requirements":["R-BUILDER-4"],"context":[[[0,65,0],null],[[0,64,1],null]],"status":"invalid"}
 {"id":"position-repeated","requirements":["R-BUILDER-4"],"context":[[[0,64,0],null],[[0,64,0],["lamps",true]]],"status":"invalid"}

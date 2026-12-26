@@ -358,7 +358,8 @@ class JobsConformanceTest {
                   binding.site(),
                   Map.of("data/route", data),
                   binding.binding(),
-                  CapturedPhysics.absentWorld())
+                  CapturedPhysics.absentWorld(),
+                  null)
               .failures();
       String planning = failures.isEmpty() ? "accept" : failures.get("target").text();
       assertEquals(parts[4], planning, name);
@@ -470,8 +471,8 @@ class JobsConformanceTest {
             base.binding().elements(),
             base.binding().settings());
     var world = CapturedPhysics.absentWorld();
-    var plan = SolvedPreflight.forPlan(site, files, bound, world);
-    var editor = SolvedPreflight.forEditor(site, files, bound, world);
+    var plan = SolvedPreflight.forPlan(site, files, bound, world, null);
+    var editor = SolvedPreflight.forEditor(site, files, bound, world, null);
     assertEquals(parts[2], plan.failures().get("target").text());
     assertEquals(plan.failures(), editor.failures());
     assertEquals(Map.of("target", facts), editor.facts());
@@ -996,7 +997,7 @@ class JobsConformanceTest {
     var files = Map.of("data/route", data);
     var checked =
         SolvedPreflight.forPlan(
-            binding.site(), files, binding.binding(), CapturedPhysics.absentWorld());
+            binding.site(), files, binding.binding(), CapturedPhysics.absentWorld(), null);
     var block =
         ElementBlock.ofRule(
             extension,

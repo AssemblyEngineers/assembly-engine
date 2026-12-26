@@ -204,23 +204,35 @@ public final class IndexSites {
 
   /// A block that an apply writes, named by plain values, so that a test of another module can say
   /// it without the types of the sync protocol.
-  public record Block(int x, int y, int z, String block, Map<String, String> properties) {}
+  ///
+  /// @param payload the block's payload in base64, or empty for a block that has none
+  public record Block(
+      int x, int y, int z, String block, Map<String, String> properties, Optional<String> payload) {
+    private Content content() {
+      return payload.isPresent()
+          ? new Content.WithPayload(block, properties, payload.orElseThrow())
+          : new Content.Plain(block, properties);
+    }
+  }
 
   /// What one element writes in an applied plan.
   ///
   /// @param claim the scoped role the element holds its cells under, or empty for `core:base`
   public record Share(String element, Optional<String> claim, List<Block> writes) {}
 
-  /// How far the ownership index got with an applied receipt.
+  /// How far an apply of a plan got, from its receipt to the ownership index.
   public enum Merge {
     MERGED,
     UNMERGED,
     /// The merge stopped with its change committed and not made, as [#leavePendingMerge] leaves it.
-    PENDING
+    PENDING,
+    /// The apply did not end, so its receipt is prepared and has no result.
+    NOT_ENDED
   }
 
-  /// Records an applied plan in the site: a `done` receipt of one request that writes the cells of
-  /// the shares over air, under the masks of `masked`, and its merge into the ownership index.
+  /// Records an applied plan in the site: a receipt of one request that writes the cells of the
+  /// shares over air, under the masks of `masked`, `done` and merged into the ownership index as
+  /// far as `merge` says.
   ///
   /// @param masked the properties that the request's mask of each block ignores
   public static void applied(
@@ -240,7 +252,7 @@ public final class IndexSites {
       roles.put(role.name(), role);
       for (Block block : share.writes()) {
         var at = new Position(block.x(), block.y(), block.z());
-        cells.add(new Cell(at, air, new Content.Plain(block.block(), block.properties())));
+        cells.add(new Cell(at, air, block.content()));
         owners.put(at, new PlanCell.Owner(share.element(), role));
       }
     }
@@ -252,12 +264,16 @@ public final class IndexSites {
         id ->
             new TransactionRequest(
                 planId + ":" + id, dimension, 1728600, masks, List.of(List.copyOf(cells)));
+    if (merge == Merge.NOT_ENDED) {
+      prepared(new ReceiptStore(site), planId, List.of(), List.of(), request);
+      return;
+    }
     StoredReceipt receipt = done(site, planId, request);
     PlanReading.Accepted plan = declaring(planId, dimension, cells, owners, roles);
-    switch (merge) {
-      case MERGED -> merge(site, receipt, plan);
-      case PENDING -> leavePendingMerge(site, receipt, plan);
-      case UNMERGED -> {}
+    if (merge == Merge.MERGED) {
+      merge(site, receipt, plan);
+    } else if (merge == Merge.PENDING) {
+      leavePendingMerge(site, receipt, plan);
     }
   }
 
@@ -311,11 +327,7 @@ public final class IndexSites {
       ReceiptStore.RequestBuilder request)
       throws IOException {
     var store = new ReceiptStore(site);
-    StoredReceipt prepared =
-        store.prepare(
-            new ReceiptStore.ApplyInputs(
-                planId, "sandbox", confirmChunks, releaseChunks, List.of(), Optional.empty()),
-            request);
+    StoredReceipt prepared = prepared(store, planId, confirmChunks, releaseChunks, request);
 
     var recorded = new TransactionState.Request.Recorded(prepared.requestFingerprint());
     long cells = prepared.request().cellCount();
@@ -323,6 +335,19 @@ public final class IndexSites {
         new TransactionState(
             prepared.sentRequest().key(), recorded, cells, cells, new Progress.Done(2));
     return store.complete(prepared, new StoredReceipt.Status.Done(state));
+  }
+
+  private static StoredReceipt prepared(
+      ReceiptStore store,
+      String planId,
+      List<StoredReceipt.ConfirmChunk> confirmChunks,
+      List<StoredReceipt.ConfirmChunk> releaseChunks,
+      ReceiptStore.RequestBuilder request)
+      throws IOException {
+    return store.prepare(
+        new ReceiptStore.ApplyInputs(
+            planId, "sandbox", confirmChunks, releaseChunks, List.of(), Optional.empty()),
+        request);
   }
 
   /// Selects the only request of a fixture plan built without a stage layout.

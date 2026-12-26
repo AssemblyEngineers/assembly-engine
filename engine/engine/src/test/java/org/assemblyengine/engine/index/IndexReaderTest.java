@@ -142,6 +142,24 @@ class IndexReaderTest {
     assertEquals("index/" + FAR.path(), refused.file().orElseThrow());
   }
 
+  @Test
+  void extendsAPartByTheChunkFilesItLacksAndReadsNoneAgain() throws IOException {
+    twoChunks();
+    var near = accepted(IndexReader.part(site, receipts(), List.of(NEAR)));
+
+    var both = accepted(IndexReader.extend(site, receipts(), near, List.of(NEAR, FAR)));
+
+    assertEquals(List.of(NEAR.path(), FAR.path()), List.copyOf(both.chunks().keySet()));
+    assertEquals(2, both.recordCount());
+
+    // Both files are broken now. Only the one that the part lacks is read, and refused.
+    Files.write(site.resolve("index/" + NEAR.path()), new byte[] {1});
+    Files.write(site.resolve("index/" + FAR.path()), new byte[] {1});
+    var refused = refused(IndexReader.extend(site, receipts(), near, List.of(NEAR, FAR)));
+
+    assertEquals("index/" + FAR.path(), refused.file().orElseThrow());
+  }
+
   // Lays the index out as an earlier build did: every chunk file named `.own.gz` and the manifest
   // listing it by that name.
   private void oldLayout() throws IOException {

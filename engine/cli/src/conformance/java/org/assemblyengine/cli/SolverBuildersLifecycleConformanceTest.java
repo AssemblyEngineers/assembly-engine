@@ -1,0 +1,274 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.index.IndexSites;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/// Ends the ownership of standing blocks through `ae`, or leaves it unjudgeable, and asks what a
+/// plan then says of a solve that was saved before.
+class SolverBuildersLifecycleConformanceTest {
+  private static final String ARCH = "lamps arch { box = { min = [0, 64, 0] max = [1, 64, 0] } }";
+  private static final String POST = "lamps post { box = { min = [5, 64, 0] max = [5, 64, 0] } }";
+  private static final String TUFT = "lamps tuft { box = { min = [3, 64, 0] max = [3, 64, 0] } }";
+  private static final String BRIDGE =
+      "bridge bridge { box = { min = [0, 64, 0] max = [7, 64, 0] } }";
+
+  private static final String ALL =
+      """
+      0,64,0 arch false
+      1,64,0 arch false
+      5,64,0 post false
+      """;
+
+  @TempDir Path directory;
+
+  @Test
+  void aBlockPutBackAfterAcceptedDriftIsNoLongerTheElements() throws IOException {
+    var site = solved();
+    String standing = site.snapshot(lamps());
+    var broken = lamps();
+    broken.removeFirst();
+    var accepted =
+        CaseFiles.run(
+            List.of("index", "accept-drift", "--snapshot", site.laterSnapshot(broken)),
+            site.root());
+    assertEquals(0, accepted.status(), accepted::printed);
+
+    assertEquals(List.of("bridge"), site.stale(standing));
+    assertEquals("STALE", editorState(site, standing), "an editor compile has the index too");
+    site.solve(standing);
+    assertEquals("1,64,0 arch false\n5,64,0 post false\n", site.answers());
+    assertEquals(List.of(), site.stale(standing));
+    assertEquals("CURRENT", editorState(site, standing));
+  }
+
+  @Test
+  void aRevertedReleaseDoesNotBringTheNamesBack() throws IOException {
+    var site = solved();
+    Path design = site.root().resolve("design.ae");
+    Path saved = site.root().resolve("data/solved/bridge.answer");
+    byte[] committedDesign = Files.readAllBytes(design);
+    byte[] committedSolve = Files.readAllBytes(saved);
+    String standing = site.snapshot(lamps());
+
+    site.design(POST, BRIDGE);
+    site.solve(standing);
+    site.build(standing);
+    Files.write(design, committedDesign);
+    Files.write(saved, committedSolve);
+
+    var after = lamps();
+    after.add(rail());
+    String world = site.snapshot(after);
+    assertEquals(ALL, site.answers());
+    assertEquals(List.of("bridge"), site.stale(world));
+    site.solve(world);
+    assertEquals("5,64,0 post false\n", site.answers());
+  }
+
+  @Test
+  void blocksThatACellsBlockAdoptedAreNoLongerTheElements() throws IOException {
+    var site = solved();
+    site.design(
+        "lamps arch { box = { min = [9, 64, 9] max = [9, 64, 9] } }",
+        POST,
+        "cells footing { box = { min = [0, 64, 0] max = [1, 64, 0] }"
+            + " block = \"minecraft:oak_log\" adopt = in_place }",
+        BRIDGE);
+    site.build(site.snapshot(lamps()));
+
+    var after = lamps();
+    after.add(lamp(9, 9));
+    after.add(rail());
+    String world = site.snapshot(after);
+    assertEquals(List.of("bridge"), site.stale(world));
+    site.solve(world);
+    assertEquals("5,64,0 post false\n", site.answers());
+  }
+
+  /// The block is as the element wrote it, so only the payload tells that somebody else set it.
+  @Test
+  void aChangedPayloadEndsTheAnswer() throws IOException {
+    // Two compounds that differ in the one string they hold.
+    String theirs = "CgAACAAEVGV4dAABYQA=";
+    String other = "CgAACAAEVGV4dAABYgA=";
+    var site = BuilderSite.install(directory.resolve("payload"));
+    IndexSites.applied(
+        site.root(),
+        "p-0000000000000001",
+        "minecraft:overworld",
+        Map.of(),
+        List.of(
+            new IndexSites.Share(
+                "arch",
+                Optional.empty(),
+                List.of(
+                    new IndexSites.Block(
+                        0, 64, 0, "minecraft:oak_log", Map.of("axis", "y"), Optional.of(theirs))))),
+        IndexSites.Merge.MERGED);
+    site.design(ARCH, BRIDGE);
+    String written = site.snapshot(List.of(sign(theirs)));
+    site.solve(written);
+    assertEquals("0,64,0 arch false\n", site.answers());
+    assertEquals(List.of(), site.stale(written));
+
+    assertEquals(List.of("bridge"), site.stale(site.snapshot(List.of(sign(other)))));
+  }
+
+  @Test
+  void anApplyThatDidNotEndIsSettledByApplyWhateverTheSolvesSay() throws IOException {
+    var site = solved();
+    site.design(ARCH, POST, TUFT, BRIDGE);
+    String planId = site.buildAndLoseTheAnswer(site.snapshot(lamps()));
+    assertEquals(
+        List.of("bridge"), site.stale(site.snapshot(lamps())), "nothing confirms the names");
+
+    var after = lamps();
+    after.add(lamp(3, 0));
+    after.add(rail());
+    String world = site.snapshot(after);
+    site.solve(world);
+    assertEquals("", site.answers());
+    assertEquals(List.of(), site.stale(world), "a new solve would be told no more");
+
+    var settled = site.settle("apply", planId, planId);
+    assertTrue(receipt(site, "r-000000000002").contains("\"index\""), settled::printed);
+    assertEquals(List.of("bridge"), site.stale(world), "now it can be told more");
+    site.solve(world);
+    assertEquals(
+        "0,64,0 arch false\n1,64,0 arch false\n3,64,0 tuft false\n5,64,0 post false\n",
+        site.answers());
+    assertEquals(List.of(), site.stale(world));
+  }
+
+  @Test
+  void anApplyThatDidNotEndIsSettledByRollbackWhateverTheSolvesSay() throws IOException {
+    var site = solved();
+    site.design(ARCH, POST, TUFT, BRIDGE);
+    String planId = site.buildAndLoseTheAnswer(site.snapshot(lamps()));
+    String restored = site.snapshot(lamps());
+    site.solve(restored);
+    assertEquals("", site.answers());
+
+    var settled = site.settle("rollback", "r-000000000002", planId);
+    assertEquals(0, settled.status(), settled::printed);
+    assertEquals(List.of("bridge"), site.stale(restored));
+    site.solve(restored);
+    assertEquals(ALL, site.answers());
+    assertEquals(List.of(), site.stale(restored));
+  }
+
+  @Test
+  void eachSolvedElementIsAskedAboutItsOwnCells() throws IOException {
+    var site = BuilderSite.install(directory.resolve("two"));
+    site.design(ARCH, POST);
+    site.build(site.snapshot(List.of()));
+    site.design(
+        ARCH,
+        POST,
+        "bridge bridge { box = { min = [0, 64, 0] max = [1, 64, 0] } }",
+        "bridge span { box = { min = [5, 64, 0] max = [6, 64, 0] } }");
+    String standing = site.snapshot(lamps());
+    site.solve("bridge", standing);
+    site.solve("span", standing);
+
+    assertEquals(List.of(), site.stale(standing));
+  }
+
+  @Test
+  void aSiteInTheNetherIsAskedAboutItsOwnRecords() throws IOException {
+    var site = BuilderSite.install(directory.resolve("nether"));
+    Path file = site.root().resolve("site.ae");
+    Files.writeString(
+        file, Files.readString(file).replace("minecraft:overworld", "minecraft:the_nether"));
+    IndexSites.applied(
+        site.root(),
+        "p-0000000000000001",
+        "minecraft:the_nether",
+        Map.of(),
+        List.of(
+            new IndexSites.Share(
+                "arch",
+                Optional.empty(),
+                List.of(
+                    new IndexSites.Block(
+                        0, 64, 0, "minecraft:oak_log", Map.of("axis", "y"), Optional.empty())))),
+        IndexSites.Merge.MERGED);
+    site.design(ARCH, BRIDGE);
+    String standing = site.netherSnapshot(List.of(lamp(0, 0)));
+    site.solve(standing);
+
+    assertEquals("0,64,0 arch false\n", site.answers());
+    assertEquals(List.of(), site.stale(standing));
+  }
+
+  /// The plan of another dimension's snapshot is blocked for that, and reads no index.
+  @Test
+  void aSnapshotOfAnotherDimensionAsksTheIndexNothing() throws IOException {
+    var site = solved();
+
+    assertEquals(List.of(), site.stale(site.netherSnapshot(lamps())));
+  }
+
+  /// The arch and the post built, and the bridge solved over their lamps.
+  private BuilderSite solved() throws IOException {
+    var site = BuilderSite.install(directory.resolve("site"));
+    site.design(ARCH, POST);
+    site.build(site.snapshot(List.of()));
+    site.design(ARCH, POST, BRIDGE);
+    String standing = site.snapshot(lamps());
+    site.solve(standing);
+    assertEquals(ALL, site.answers());
+    assertEquals(List.of(), site.stale(standing));
+    return site;
+  }
+
+  private static List<BuilderSite.Placed> lamps() {
+    return new ArrayList<>(List.of(lamp(0, 0), lamp(1, 0), lamp(5, 0)));
+  }
+
+  private static BuilderSite.Placed lamp(long x, long z) {
+    return new BuilderSite.Placed(x, 64, z, "minecraft:oak_log", Map.of("axis", "y"));
+  }
+
+  private static BuilderSite.Placed sign(String payload) {
+    return new BuilderSite.Placed(
+        0, 64, 0, "minecraft:oak_log", Map.of("axis", "y"), Optional.of(payload));
+  }
+
+  /// What the bridge's own plan writes.
+  private static BuilderSite.Placed rail() {
+    return new BuilderSite.Placed(0, 64, 2, "minecraft:stone", Map.of());
+  }
+
+  private static String receipt(BuilderSite site, String id) throws IOException {
+    return Files.readString(site.root().resolve("receipts/" + id + "/receipt.json"));
+  }
+
+  /// The state of the bridge's saved answer as an editor compile gives it.
+  private static String editorState(BuilderSite site, String snapshot) throws IOException {
+    var inputs =
+        new EditorInputs(
+            DigestPrefix.parse(snapshot), DigestPrefix.parse(PendingSolveSite.REGISTRY));
+    var compiled = new Engine(site.root()).compileForEditor(inputs, Map.of());
+    var bridge =
+        compiled.bound().orElseThrow().elements().stream()
+            .filter(element -> element.name().equals("bridge"))
+            .findFirst()
+            .orElseThrow();
+    return bridge.solved().get("answer").name();
+  }
+}

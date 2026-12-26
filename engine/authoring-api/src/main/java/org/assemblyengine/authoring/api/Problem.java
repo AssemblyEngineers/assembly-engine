@@ -262,14 +262,24 @@ public interface Problem extends ProblemWorld {
   /// - The design as it is being solved has an extension element of that name, which is not the
   ///   target.
   ///
-  /// Without a snapshot, without a readable index, or while a receipt is not merged into the index,
-  /// no position has an entry. The query does not fail then and reports no finding, since planning
-  /// reports a store it cannot read.
+  /// A block that was broken and put back in the same state counts as the element's while its
+  /// record stands, since nothing tells the two apart.
+  ///
+  /// The store is the receipts and the ownership index of the site. It cannot be judged while a
+  /// receipt is not merged into the index, or when a receipt or the index cannot be read. Then no
+  /// position has an entry, and neither has one without a snapshot. A share carried through a
+  /// release has no entry without the plan of that release. The query does not fail and reports no
+  /// finding.
   ///
   /// The engine records each asked position as a read of its block state, along with its answer. A
   /// saved solution becomes stale when such a block changes, when a named element is gone from the
-  /// design, or when whether that element's references reach the target changes. Replaying a saved
-  /// solution reads no receipt and no index.
+  /// design, or when the answer to whether that element follows the target changes. A compile that
+  /// has the store at hand, as planning does, also asks it again about each cell that named an
+  /// element, and the solution is stale when the answer is no longer the same. A solution that was
+  /// told nothing because the store could not be judged is stale once the store can be.
+  ///
+  /// An element follows the target when the references that it reads by digest reach the target,
+  /// directly or through the elements they reach.
   ///
   /// An answer gives no permission to take the block. A plan that takes a block of another element
   /// is judged by the rules for contested cells.

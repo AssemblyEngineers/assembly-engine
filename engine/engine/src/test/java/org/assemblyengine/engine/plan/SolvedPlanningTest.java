@@ -142,19 +142,19 @@ class SolvedPlanningTest {
     var original = new EntityWorld(false);
     var changed = new EntityWorld(true);
 
-    var accepted = SolvedPreflight.forEditor(site, files, BINDING, original);
+    var accepted = SolvedPreflight.forEditor(site, files, BINDING, original, null);
     assertEquals(
         Map.of("first", SolveState.CURRENT, "second", SolveState.STALE, "tail", SolveState.ABSENT),
         accepted.facts().get("route"));
     assertEquals(Map.of("route", Cause.STALE), accepted.failures());
     assertEquals(List.of(ORIGIN), original.reads);
 
-    var changedWorld = SolvedPreflight.forEditor(site, files, BINDING, changed);
+    var changedWorld = SolvedPreflight.forEditor(site, files, BINDING, changed, null);
     assertEquals(SolveState.STALE, changedWorld.facts().get("route").get("first"));
     assertTrue(changedWorld.data().solvedPayloads().isEmpty());
     assertEquals(List.of(ORIGIN), changed.reads);
 
-    var changedBinding = SolvedPreflight.forEditor(site, files, CHANGED_BINDING, original);
+    var changedBinding = SolvedPreflight.forEditor(site, files, CHANGED_BINDING, original, null);
     assertEquals(SolveState.STALE, changedBinding.facts().get("route").get("first"));
     assertTrue(changedBinding.data().solvedPayloads().isEmpty());
     assertEquals(List.of(ORIGIN, ORIGIN), original.reads);
@@ -165,7 +165,7 @@ class SolvedPlanningTest {
     var world = new EntityWorld(true);
     var files = Map.of(FIRST, observedFrame("first", ORIGIN, " "));
 
-    var invalid = SolvedPreflight.forEditor(site(FIRST), files, BINDING, world);
+    var invalid = SolvedPreflight.forEditor(site(FIRST), files, BINDING, world, null);
 
     assertEquals(Map.of("route", Cause.INVALID), invalid.failures());
     assertEquals(
@@ -181,7 +181,8 @@ class SolvedPlanningTest {
     var extension = site.extensions().getFirst();
     byte[] first = frame("first");
     var files = Map.of(FIRST, first, SECOND, frame("second"));
-    var checked = SolvedPreflight.forPlan(site, files, BINDING, CapturedPhysics.absentWorld());
+    var checked =
+        SolvedPreflight.forPlan(site, files, BINDING, CapturedPhysics.absentWorld(), null);
     var digests = new Digests(site.extensions(), files);
     var settings = GroupSettings.NONE.reads(extension, new SettingRefusals());
     var member = new Name("first");
@@ -228,8 +229,8 @@ class SolvedPlanningTest {
     var editorWorld = new EntityWorld(false);
     var sourceWorld = new EntityWorld(false);
 
-    var planned = SolvedPreflight.forPlan(site(), files, BINDING, planningWorld);
-    var edited = SolvedPreflight.forEditor(site(), files, BINDING, editorWorld);
+    var planned = SolvedPreflight.forPlan(site(), files, BINDING, planningWorld, null);
+    var edited = SolvedPreflight.forEditor(site(), files, BINDING, editorWorld, null);
     var sourceFacts = SolvedPreflight.editorFacts(site(), files, BINDING, sourceWorld);
 
     assertEquals(Map.of("route", Cause.STALE), planned.failures());
@@ -251,10 +252,10 @@ class SolvedPlanningTest {
         List.<Lowered>of(new Lowered.Unresolved(site.extensions().getFirst(), Cause.STALE));
     var ready =
         SolvedPreflight.forEditor(
-            site, Map.of(FIRST, frame("first"), SECOND, frame("second")), BINDING, world);
+            site, Map.of(FIRST, frame("first"), SECOND, frame("second")), BINDING, world, null);
     var blocked =
         SolvedPreflight.forEditor(
-            site, Map.of(FIRST, frame("second"), SECOND, frame("second")), BINDING, world);
+            site, Map.of(FIRST, frame("second"), SECOND, frame("second")), BINDING, world, null);
 
     assertEquals(
         Map.of("first", SolveState.STALE, "second", SolveState.STALE, "tail", SolveState.ABSENT),

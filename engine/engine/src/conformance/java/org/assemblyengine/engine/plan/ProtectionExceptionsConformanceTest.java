@@ -80,7 +80,7 @@ class ProtectionExceptionsConformanceTest {
         Map.of(DATA, SolvedData.write(context.getBytes(StandardCharsets.UTF_8), new byte[] {7}));
     var prepared =
         SolvedPreflight.forPlan(
-            site(), files, bound(row.get("after")), world(new JsonArray(List.of())));
+            site(), files, bound(row.get("after")), world(new JsonArray(List.of())), null);
     SolveState expected =
         switch (text(row.get("status"))) {
           case "fresh" -> SolveState.CURRENT;

@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.index.IndexSites;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
@@ -189,16 +191,26 @@ class SolverBuildersConformanceTest {
     }
   }
 
-  /// Compares the saved context with the world and the design that a later plan has.
-  private static void checkReplay(
-      Map<String, JsonValue> row, byte[] context, String target, Path site) throws IOException {
+  /// Compares the saved context with the world, the design and the store that a later plan has. A
+  /// plan has no store at hand without a snapshot.
+  private void checkReplay(Map<String, JsonValue> row, byte[] context, String target, Path site)
+      throws IOException {
     var after = object(row.get("after"));
+    if (after.containsKey("history")) applyHistory(after.get("history"), site);
     spoil(after, site);
     var later = new LinkedHashMap<>(row);
     later.putAll(after);
-    var envelope =
-        SolvedData.read(SolvedData.write(context, new byte[0]), world(later)).orElseThrow();
-    boolean fresh = envelope.worldMatches() && envelope.buildersMatch(binding(row, later), target);
+    var captured = world(later);
+    var binding = binding(row, later);
+    var envelope = SolvedData.read(SolvedData.write(context, new byte[0]), captured).orElseThrow();
+
+    var store = captured.builtCells(site, BuilderQueries.extensionElements(binding));
+    boolean confirmed =
+        envelope
+            .builders()
+            .flatMap(saved -> store.map(cells -> saved.storeMatches(cells::writers)))
+            .orElse(true);
+    boolean fresh = envelope.worldMatches() && envelope.buildersMatch(binding, target) && confirmed;
     assertEquals(text(row.get("status")).equals("fresh"), fresh);
   }
 
@@ -233,14 +245,30 @@ class SolverBuildersConformanceTest {
     spoil(row, site);
   }
 
-  /// Damages or removes the index of the site, when the row's `index` says to.
+  /// Damages, removes or brings back parts of the site's store, as the row says: its `index`, the
+  /// request of its first receipt under `receipts`, and the stored `plans`.
   private static void spoil(Map<String, JsonValue> row, Path site) throws IOException {
-    if (!row.containsKey("index")) return;
+    if (row.containsKey("index")) spoilIndex(text(row.get("index")), site);
+    if (row.containsKey("receipts")) {
+      assertEquals("unreadable", text(row.get("receipts")));
+      Path request = site.resolve("receipts/r-000000000001/request.json");
+      assertTrue(request.toFile().setReadable(false));
+    }
+    if (row.containsKey("plans")) {
+      assertEquals("absent", text(row.get("plans")));
+      delete(site.resolve(".ae/plans"));
+    }
+  }
+
+  private static void spoilIndex(String how, Path site) throws IOException {
     Path index = site.resolve("index");
-    switch (text(row.get("index"))) {
+    Path aside = site.resolve("index.aside");
+    switch (how) {
       case "damaged" -> Files.writeString(index.resolve("manifest.json"), "{");
       case "absent" -> delete(index);
-      default -> throw new AssertionError(row.toString());
+      case "aside" -> Files.move(index, aside);
+      case "back" -> Files.move(aside, index);
+      default -> throw new AssertionError(how);
     }
   }
 
@@ -266,7 +294,8 @@ class SolverBuildersConformanceTest {
                             (int) block.y(),
                             (int) block.z(),
                             block.block(),
-                            block.properties()))
+                            block.properties(),
+                            block.payload()))
                     .toList()));
       }
       var merge =
@@ -274,6 +303,7 @@ class SolverBuildersConformanceTest {
             case "merged" -> IndexSites.Merge.MERGED;
             case "unmerged" -> IndexSites.Merge.UNMERGED;
             case "pending" -> IndexSites.Merge.PENDING;
+            case "not ended" -> IndexSites.Merge.NOT_ENDED;
             default -> throw new AssertionError(entry.toString());
           };
       IndexSites.applied(
@@ -334,7 +364,8 @@ class SolverBuildersConformanceTest {
     return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
   }
 
-  /// The blocks written as `[x, y, z, block]`, with the properties after the block when it has any.
+  /// The blocks written as `[x, y, z, block]`, then the properties when the block has any, then its
+  /// payload when it has one.
   private static List<BuilderSite.Placed> blocks(JsonValue rows) {
     var blocks = new ArrayList<BuilderSite.Placed>();
     for (JsonValue raw : array(rows)) {
@@ -343,19 +374,23 @@ class SolverBuildersConformanceTest {
       if (fields.size() > 4) {
         object(fields.get(4)).forEach((name, value) -> properties.put(name, text(value)));
       }
+      Optional<String> payload =
+          fields.size() > 5 ? Optional.of(text(fields.get(5))) : Optional.empty();
       blocks.add(
           new BuilderSite.Placed(
               integer(fields.get(0)),
               integer(fields.get(1)),
               integer(fields.get(2)),
               text(fields.get(3)),
-              properties));
+              properties,
+              payload));
     }
     return blocks;
   }
 
   /// The snapshot that holds the case's blocks in air, or none when the case's world is null. It
-  /// covers whole sections around the blocks and the chunk at the origin.
+  /// covers whole sections around the blocks and the chunk at the origin, in the dimension that
+  /// `snapshot` names.
   private static CapturedWorld world(Map<String, JsonValue> row) {
     JsonValue raw = row.get("world");
     if (raw == JsonNull.NULL) {
@@ -364,7 +399,8 @@ class SolverBuildersConformanceTest {
     var blocks = blocks(raw);
     OptionalLong lowest = blocks.stream().mapToLong(BuilderSite.Placed::y).min();
     long floor = Math.floorDiv(Math.min(lowest.orElse(64), 64), 16) * 16;
-    byte[] bytes = BuilderSite.SnapshotBytes.of(floor, 96, blocks);
+    String dimension = text(row.getOrDefault("snapshot", new JsonString(OVERWORLD)));
+    byte[] bytes = BuilderSite.SnapshotBytes.of(dimension, floor, 96, blocks);
     String path = ".ae/snapshots/" + Fingerprint.of(bytes).digits() + ".json";
     return Engine.capturedWorld(
             new EditorResult.WorldSelection.Selected(

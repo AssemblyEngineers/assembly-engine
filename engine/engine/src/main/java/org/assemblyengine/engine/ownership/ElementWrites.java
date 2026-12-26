@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexReader;
@@ -29,43 +30,80 @@ import org.jspecify.annotations.Nullable;
 /// cell, so the receipts and the index are read at the first question and kept, and each request
 /// and plan is read once however many questions follow.
 ///
-/// It takes no lock and writes nothing. A store it cannot judge gives no answer and no finding,
-/// since planning reports such a store.
+/// It takes no lock and writes nothing. A store it cannot judge gives no answer and no finding.
 public final class ElementWrites {
   private final Path site;
+  private final Reads reads;
   private final String dimension;
   private final Function<Position, Optional<Content>> blocks;
   private final Set<String> elements;
+  private final Predicate<Position> cells;
   private boolean opened;
   private @Nullable Store store;
+
+  /// Where a judgment reads the store from, so that a compile can give what it reads anyway.
+  public interface Reads {
+    /// The receipts of the store, or empty when they are refused.
+    Optional<List<StoredReceipt>> receipts() throws EngineIoException;
+
+    /// The index with every chunk file of the dimension, or empty when it is refused.
+    Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
+        throws EngineIoException;
+
+    /// Reads the store of a site.
+    static Reads of(Path site) {
+      return new Reads() {
+        @Override
+        public Optional<List<StoredReceipt>> receipts() throws EngineIoException {
+          return new ReceiptStore(site).checked()
+                  instanceof Outcome.Done<List<StoredReceipt>>(var receipts)
+              ? Optional.of(receipts)
+              : Optional.empty();
+        }
+
+        @Override
+        public Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
+            throws EngineIoException {
+          return IndexReader.partWithDimension(site, receipts, List.of(), dimension)
+                  instanceof Reading.Accepted<IndexView>(var view)
+              ? Optional.of(view)
+              : Optional.empty();
+        }
+      };
+    }
+  }
 
   /// Answers for cells of one dimension of a site.
   ///
   /// @param blocks what the snapshot holds in a cell, or empty for an unknown cell
   /// @param elements the names of the elements to answer for
+  /// @param cells the cells that questions can be about, so that the history of no other is read
   public ElementWrites(
       Path site,
+      Reads reads,
       String dimension,
       Function<Position, Optional<Content>> blocks,
-      Set<String> elements) {
+      Set<String> elements,
+      Predicate<Position> cells) {
     this.site = site;
+    this.reads = reads;
     this.dimension = dimension;
     this.blocks = blocks;
     this.elements = Set.copyOf(elements);
+    this.cells = cells;
   }
 
-  /// The element that wrote the block at each position. A position none of the elements answers for
-  /// has no entry.
-  public Map<Position, String> writers(Collection<Position> positions) {
+  /// The element that wrote the block at each position, with no entry for a position that none of
+  /// the elements answers for, or empty when the store cannot be judged.
+  public Optional<Map<Position, String>> writers(Collection<Position> positions) {
     try {
       if (!opened) {
         opened = true;
         store = open();
       }
-      return store == null ? Map.of() : judge(store, positions);
+      return store == null ? Optional.empty() : Optional.of(judge(store, positions));
     } catch (EngineIoException unreadable) {
-      store = null;
-      return Map.of();
+      return Optional.empty();
     }
   }
 
@@ -79,13 +117,12 @@ public final class ElementWrites {
   /// Nothing when a receipt is not merged, since the index then does not say what the cells hold,
   /// or when a store is refused.
   private @Nullable Store open() throws EngineIoException {
-    var receiptStore = new ReceiptStore(site);
-    if (!(receiptStore.checked() instanceof Outcome.Done<List<StoredReceipt>>(var receipts))
-        || receipts.stream().anyMatch(RecordedContent::unmerged)) {
+    var receipts = reads.receipts().orElse(null);
+    if (receipts == null || receipts.stream().anyMatch(RecordedContent::unmerged)) {
       return null;
     }
-    if (!(IndexReader.partWithDimension(site, receipts, List.of(), dimension)
-        instanceof Reading.Accepted<IndexView>(var view))) {
+    var view = reads.index(receipts, dimension).orElse(null);
+    if (view == null) {
       return null;
     }
 
@@ -99,7 +136,10 @@ public final class ElementWrites {
     for (List<IndexRecord> chunk : view.chunks().values()) {
       ScopedClaims claims = ScopedClaims.in(chunk, view.scopedRoles());
       for (IndexRecord record : chunk) {
-        if (record.isLive() && names.containsKey(record.element()) && !claims.retains(record)) {
+        if (record.isLive()
+            && names.containsKey(record.element())
+            && !claims.retains(record)
+            && cells.test(Coordinates.fromSync(record.position()))) {
           records.put(record.position(), record);
         }
       }
@@ -107,7 +147,7 @@ public final class ElementWrites {
 
     var byNumber = new TreeMap<Long, StoredReceipt>();
     receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
-    var history = new OwnershipHistory(site, receiptStore, view, byNumber, dimension);
+    var history = new OwnershipHistory(site, new ReceiptStore(site), view, byNumber, dimension);
     history.covering(List.copyOf(records.values()));
     return new Store(records, names, history);
   }

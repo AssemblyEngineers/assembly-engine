@@ -181,6 +181,27 @@ public final class IndexReader {
     return part(site, receipts, chunks, _ -> Set.of(dimension));
   }
 
+  /// Adds to a part already read the chunk files of `chunks` that it lacks, against the manifest
+  /// that the part accepted, so that a caller reads the manifest and each chunk file once.
+  public static Reading<IndexView> extend(
+      Path site, List<StoredReceipt> receipts, IndexView read, Collection<Chunk> chunks)
+      throws EngineIoException {
+    try {
+      List<Chunk> lacking =
+          asked(read.manifest(), chunks, Set.of()).stream()
+              .filter(chunk -> !read.chunks().containsKey(chunk.path()))
+              .toList();
+      var all = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
+      all.putAll(read.chunks());
+      all.putAll(chunksAsked(site, read.manifest(), Known.of(read.manifest(), receipts), lacking));
+
+      return new Reading.Accepted<>(
+          new IndexView(read.exists(), read.manifest(), all, read.acceptances()));
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
   /// The planned chunks and the site's dimension and element names, used to find absent names
   /// without taking a second snapshot of the manifest.
   public record PlanScope(Collection<Chunk> chunks, String dimension, Set<String> elements) {

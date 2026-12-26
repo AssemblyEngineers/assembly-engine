@@ -73,9 +73,9 @@ public interface CapturedWorld {
   /// Which element wrote the block that each of some cells still holds.
   @FunctionalInterface
   interface BuiltCells {
-    /// The element that wrote the block at each position. A position that none of the elements
-    /// answers for has no entry, and none has one when the store cannot be judged.
-    Map<Position, String> writers(Collection<Position> positions);
+    /// The element that wrote the block at each position, with no entry for a position that none of
+    /// the elements answers for, or empty when the store cannot be judged.
+    Optional<Map<Position, String>> writers(Collection<Position> positions);
   }
 
   /// Describes an unknown cell identically for all authoring reads.

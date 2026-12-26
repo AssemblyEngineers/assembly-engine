@@ -514,11 +514,12 @@ final class WorkerProblem implements Problem {
     var opened = builders;
     if (opened == null) {
       var queries = new BuilderQueries(binding, target);
+      // Without a snapshot no cell is anybody's, and the recorded reads already say so.
       var cells =
           retained
               .builtCells(
                   Objects.requireNonNull(site, "solver site not captured"), queries.candidates())
-              .orElse(_ -> Map.of());
+              .orElse(_ -> Optional.of(Map.of()));
       opened = new Builders(queries, cells);
       builders = opened;
     }

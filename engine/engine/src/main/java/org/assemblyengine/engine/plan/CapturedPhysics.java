@@ -63,6 +63,12 @@ public final class CapturedPhysics {
         Optional.empty());
   }
 
+  /// The cells of a world made here as the records of a store are compared with them, payloads and
+  /// all.
+  static Function<Position, Optional<Content>> contents(CapturedWorld world) {
+    return ((World) world).cells()::at;
+  }
+
   /// Adapts a stored snapshot view without composing planned changes.
   public static CapturedWorld world(SnapshotView view) {
     return new World(
@@ -142,8 +148,8 @@ public final class CapturedPhysics {
       this.snapshot = snapshot;
     }
 
-    /// Registry reads do not need the lazy snapshot index. Planning only replays a solve, which
-    /// reads no store, so this world answers for no built cells.
+    /// Registry reads do not need the lazy snapshot index. A compile gives the preflight the
+    /// ownership it has at hand itself, so this world answers for no built cells.
     private World world(RegistryReads registry, @Nullable PhysicalCheck check) {
       return new World(
           at -> view().read(at),
@@ -184,7 +190,10 @@ public final class CapturedPhysics {
       implements CapturedWorld {
     @Override
     public Optional<BuiltCells> builtCells(Path site, Set<String> elements) {
-      return dimension.map(name -> new ElementWrites(site, name, cells::at, elements)::writers);
+      return dimension.map(name ->
+          new ElementWrites(
+                  site, ElementWrites.Reads.of(site), name, cells::at, elements, _ -> true)
+              ::writers);
     }
 
     @Override

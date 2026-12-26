@@ -173,8 +173,8 @@ class SolverInputsConformanceTest {
           case CURRENT -> Map.of();
           case ABSENT -> throw new AssertionError("the fixture always names a solved file");
         };
-    var planned = SolvedPreflight.forPlan(site, files, binding, world);
-    var edited = SolvedPreflight.forEditor(site, files, binding, world);
+    var planned = SolvedPreflight.forPlan(site, files, binding, world, null);
+    var edited = SolvedPreflight.forEditor(site, files, binding, world, null);
     assertEquals(failures, planned.failures());
     assertEquals(failures, edited.failures());
     assertEquals(Map.of(name, Map.of(member, expected)), edited.facts());

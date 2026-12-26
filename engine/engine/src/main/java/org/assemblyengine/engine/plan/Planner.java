@@ -41,6 +41,7 @@ import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
+import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.compose.Lowered;
@@ -57,13 +58,13 @@ import org.assemblyengine.engine.plan.element.GroupSettings;
 import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.reader.Reading;
-import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.registry.LockedJars;
 import org.assemblyengine.engine.registry.LockedLibraries;
+import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.SnapshotStore;
@@ -907,10 +908,12 @@ public final class Planner {
     // An element reads the group of its own component, and the site's block for it.
     var settings = new GroupSettings(components.settings(), compiled.settings());
     var solveWorld = CapturedPhysics.planningWorld(stored, components);
+    var reads = new StoreReads(site);
+    var ownership = ownership(reads, stored.snapshot(), solveWorld, compiled, binding);
     var checked =
         (compiling.mode() == CompileMode.EDITOR
-                ? SolvedPreflight.forEditor(compiled, data, binding, solveWorld)
-                : SolvedPreflight.forPlan(compiled, data, binding, solveWorld))
+                ? SolvedPreflight.forEditor(compiled, data, binding, solveWorld, ownership)
+                : SolvedPreflight.forPlan(compiled, data, binding, solveWorld, ownership))
             .withKits(views(kits, stored.registry()));
     var declared =
         new CellPlanner.Declared(
@@ -924,10 +927,31 @@ public final class Planner {
             "sha256:" + stored.snapshotDigest(),
             stored.registryFile().bytes());
 
-    Placement placement = place(compiling, compiled, declared, checked);
+    Placement placement = place(compiling, compiled, declared, checked, reads);
     var solved = checked.factsAfterLowering(placement.lowered().orElseGet(List::of));
     Outcome<CompiledPlan> outcome = planOutcome(compiling, source, placement);
     return new CellsBuilt(outcome, placement.lowered(), placement.design(), solved);
+  }
+
+  /// The ownership that this compile has at hand for asking saved solves' cells again. A snapshot
+  /// of another dimension than the site's blocks the plan, which then reads no index.
+  private SolvedPreflight.@Nullable Store ownership(
+      StoreReads reads,
+      SnapshotTiles snapshot,
+      CapturedWorld world,
+      Site compiled,
+      SolvedBinding binding) {
+    String dimension = snapshot.dimension();
+    if (!dimension.equals(compiled.dimension())) return null;
+    return cells ->
+        new ElementWrites(
+                site,
+                reads,
+                dimension,
+                CapturedPhysics.contents(world),
+                BuilderQueries.extensionElements(binding),
+                cells::contains)
+            ::writers;
   }
 
   /// Each kit as the components of this compile read it, turned with the dump it is compiled with.
@@ -979,7 +1003,8 @@ public final class Planner {
       Compiling compiling,
       Site compiled,
       CellPlanner.Declared declared,
-      SolvedPreflight.Prepared checked)
+      SolvedPreflight.Prepared checked,
+      StoreReads reads)
       throws EngineIoException {
     StoredInputs.Loaded stored = compiling.stored();
     Loaded components = compiling.components();
@@ -1028,7 +1053,7 @@ public final class Planner {
         CellPlanner.place(
             new CellPlanner.SiteInput(compiled, lowered), world, families, declared.conditions());
 
-    return switch (owned(compiled, stored.snapshot(), first)) {
+    return switch (owned(compiled, stored.snapshot(), first, reads)) {
       case Outcome.Refused<Cells> refused ->
           new Placement(
               refused.refusedAs(),
@@ -1194,7 +1219,7 @@ public final class Planner {
   /// of the site holds and the snapshot still shows as its receipt left them. Dimensions that
   /// cannot be index directories leave their chunks unread. Takes no lock.
   private Outcome<Cells> owned(
-      Site compiled, SnapshotTiles snapshot, CellPlanner.Placement placement)
+      Site compiled, SnapshotTiles snapshot, CellPlanner.Placement placement, StoreReads reads)
       throws EngineIoException {
     CellPlanner.Planned planned = placement.preliminary();
     Set<Position> floating = placement.floatingUnplanned();
@@ -1215,10 +1240,10 @@ public final class Planner {
     compiled.extensions().forEach(extension -> names.add(extension.name()));
     var scope = new IndexReader.PlanScope(chunks.values(), compiled.dimension(), names);
 
-    return switch (new ReceiptStore(site).checked()) {
+    return switch (reads.checked()) {
       case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
       case Outcome.Done<List<StoredReceipt>> read ->
-          switch (IndexReader.forPlan(site, read.value(), scope)) {
+          switch (reads.forPlan(read.value(), scope)) {
             case Reading.Refused<IndexView> refused ->
                 new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
             case Reading.Accepted<IndexView> index -> {

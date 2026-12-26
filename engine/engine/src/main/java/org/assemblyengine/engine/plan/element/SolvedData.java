@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CanonicalStream;
@@ -98,7 +97,12 @@ public final class SolvedData {
 
     /// Compares each element the solve was told built a cell with the current design.
     public boolean buildersMatch(EditorResult.SolvedBinding binding, String target) {
-      return context.bound().builders().map(answers -> answers.test(binding, target)).orElse(true);
+      return builders().map(saved -> saved.designMatches(binding, target)).orElse(true);
+    }
+
+    /// What the solve was told of the cells it asked the builders of, if it asked.
+    public Optional<BuilderQueries.Saved> builders() {
+      return context.bound().builders();
     }
 
     /// Compares fallback evidence after the base context has matched.
@@ -140,7 +144,7 @@ public final class SolvedData {
   /// @param tail the token after the last of them, since the last can be left out
   private record BoundConstraints(
       JsonObject constraints,
-      Optional<BiPredicate<EditorResult.SolvedBinding, String>> builders,
+      Optional<BuilderQueries.Saved> builders,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
       Token tail) {}
@@ -289,7 +293,7 @@ public final class SolvedData {
     JsonValue bounds = input.value();
     box(bounds);
     require(input, Token.KEY);
-    Optional<BiPredicate<EditorResult.SolvedBinding, String>> builders = Optional.empty();
+    Optional<BuilderQueries.Saved> builders = Optional.empty();
     if (input.string().equals("builders")) {
       require(input, Token.START_ARRAY);
       builders = Optional.of(BuilderQueries.read(input));

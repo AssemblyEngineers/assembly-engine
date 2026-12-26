@@ -1,11 +1,14 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -14,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -22,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.apply.ScriptedMod;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -31,8 +36,18 @@ record BuilderSite(Path root) {
   static final String COMPONENT = "fixture.builders";
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  /// A block of a snapshot that is not air.
-  record Placed(long x, long y, long z, String block, Map<String, String> properties) {}
+  /// A block of a snapshot that is not air, with its payload in base64 when it has one.
+  record Placed(
+      long x,
+      long y,
+      long z,
+      String block,
+      Map<String, String> properties,
+      Optional<String> payload) {
+    Placed(long x, long y, long z, String block, Map<String, String> properties) {
+      this(x, y, z, block, properties, Optional.empty());
+    }
+  }
 
   /// Writes the component, its lock, the registry dump and the site, with no element yet.
   static BuilderSite install(Path path) throws IOException {
@@ -60,7 +75,18 @@ record BuilderSite(Path root) {
   /// Stores a snapshot of the chunk at the origin, from Y 64 and 16 high, that holds the blocks in
   /// air, and gives its hash.
   String snapshot(List<Placed> blocks) throws IOException {
-    byte[] bytes = SnapshotBytes.of(64, 16, blocks);
+    return stored(SnapshotBytes.of("minecraft:overworld", 64, 16, blocks));
+  }
+
+  /// The same, taken after the applies that [#build] makes, as accepting drift needs.
+  String laterSnapshot(List<Placed> blocks) throws IOException {
+    byte[] bytes = SnapshotBytes.of("minecraft:overworld", 64, 16, blocks);
+    String text = new String(bytes, StandardCharsets.UTF_8);
+    return stored(
+        text.replace("\"tick\":1200", "\"tick\":1800000").getBytes(StandardCharsets.UTF_8));
+  }
+
+  private String stored(byte[] bytes) throws IOException {
     String hash = Fingerprint.of(bytes).digits();
     Files.write(root.resolve(".ae/snapshots/" + hash + ".json"), bytes);
     return hash;
@@ -79,31 +105,148 @@ record BuilderSite(Path root) {
     return JSON.readTree(run.out().lines().toList().getLast());
   }
 
-  /// Plans on the snapshot and applies the plan to a mod that writes every cell of it.
-  void build(String snapshot) throws IOException {
-    var run = CaseFiles.run(stored(snapshot, "--json", "plan"), root);
-    assertEquals(0, run.status(), run::printed);
-    JsonNode planned = JSON.readTree(run.out().lines().toList().getLast());
-    String planId = planned.path("plan_id").asString();
+  /// Stores a snapshot of the blocks in the nether.
+  String netherSnapshot(List<Placed> blocks) throws IOException {
+    return stored(SnapshotBytes.of("minecraft:the_nether", 64, 16, blocks));
+  }
 
-    try (var mod = new ScriptedMod()) {
-      mod.on("GET /v1/info", reply(200, info()));
-      mod.on("GET /v1/registry", reply(200, registry()));
-      mod.on("POST /v1/transactions", reply(202, done(planId)));
-      Files.writeString(
-          root.resolve("servers.json"),
-          "{\"sandbox\":{\"key\":\"sandbox-key\",\"port\":"
-              + mod.port()
-              + ",\"sandbox\":true,\"sites\":[\""
-              + root
-              + "\"]}}");
-      var applied =
-          CaseFiles.run(
-              List.of(
-                  "--json", "apply", planId, "--server", "sandbox", "--servers", "servers.json"),
-              root);
+  /// Solves the bridge on the snapshot and puts the solved file in the design, as a review does.
+  void solve(String snapshot) throws IOException {
+    solve("bridge", snapshot);
+  }
+
+  /// The same, of the bridge of that name.
+  void solve(String element, String snapshot) throws IOException {
+    var run =
+        CaseFiles.run(
+            stored(
+                snapshot,
+                "--json",
+                "solve",
+                element,
+                "--component",
+                COMPONENT,
+                "--solver",
+                "bridge"),
+            root);
+    assertEquals(0, run.status(), run::printed);
+    JsonNode result = JSON.readTree(run.out().lines().toList().getLast()).path("result");
+    assertEquals("done", result.path("outcome").asString(), run::printed);
+    JsonNode file = result.path("edit").path("documentChanges").get(0);
+    Path source = Path.of(URI.create(file.path("oldUri").asString()));
+    Path destination = Path.of(URI.create(file.path("newUri").asString()));
+    Files.createDirectories(Objects.requireNonNull(destination.getParent()));
+    Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+  }
+
+  /// What the saved solve of the bridge was told, a line for each cell that names an element.
+  String answers() throws IOException {
+    byte[] file = Files.readAllBytes(root.resolve("data/solved/bridge.answer"));
+    return new String(SolvedData.read(file).orElseThrow().payload(), StandardCharsets.UTF_8);
+  }
+
+  /// The elements whose solved files a plan on the snapshot finds stale.
+  List<String> stale(String snapshot) throws IOException {
+    var found = new ArrayList<String>();
+    for (JsonNode finding : plan(snapshot).path("findings")) {
+      if (finding.path("code").asString().equals("AE3005")) {
+        assertEquals("stale", finding.path("cause").asString(), finding::toString);
+        found.add(finding.path("name").asString());
+      }
+    }
+    return found;
+  }
+
+  /// Plans on the snapshot and applies the plan to a mod that writes every cell of it. Returns the
+  /// plan's name.
+  String build(String snapshot) throws IOException {
+    String planId = planned(snapshot);
+    try (var mod = mod()) {
+      mod.on("POST /v1/transactions", reply(202, done(planId, receipts() + 1, posted())));
+      // An apply reads the cells that its plan adopts before it sends anything.
+      mod.on(
+          "GET /v1/snapshot",
+          reply(200, Files.readString(root.resolve(".ae/snapshots/" + snapshot + ".json"))));
+      var applied = against("apply", planId);
       assertEquals(0, applied.status(), applied::printed);
     }
+    return planId;
+  }
+
+  /// Plans on the snapshot and applies the plan to a mod whose answer to the transaction is lost,
+  /// which leaves the receipt prepared. Returns the plan's name.
+  String buildAndLoseTheAnswer(String snapshot) throws IOException {
+    String planId = planned(snapshot);
+    try (var mod = mod()) {
+      mod.on("POST /v1/transactions", ScriptedMod.Reply.disconnect());
+      var applied = against("apply", planId);
+      assertNotEquals(0, applied.status(), applied::printed);
+    }
+    return planId;
+  }
+
+  /// Runs `ae apply` of a plan, or `ae rollback` of a receipt, against a mod that says the last
+  /// receipt's transaction ended done and writes any other one.
+  CaseFiles.Run settle(String command, String argument, String planId) throws IOException {
+    long open = receipts();
+    String receipt =
+        Files.readString(root.resolve("receipts/r-%012d/receipt.json".formatted(open)));
+    String key = "%s:r-%012d".formatted(planId, open);
+    try (var mod = mod()) {
+      mod.on(
+          "GET /v1/transactions/tx-" + sha256(key),
+          reply(200, done(planId, open, JSON.readTree(receipt).path("request").asString())));
+      mod.on("POST /v1/transactions", reply(202, done(planId, open + 1, posted())));
+      return against(command, argument);
+    }
+  }
+
+  /// Rolls back the receipt of a plan through a mod that puts back every cell of it.
+  void rollback(String receipt, String planId) throws IOException {
+    try (var mod = mod()) {
+      mod.on("POST /v1/transactions", reply(202, done(planId, receipts() + 1, posted())));
+      var rolled = against("rollback", receipt);
+      assertEquals(0, rolled.status(), rolled::printed);
+    }
+  }
+
+  private String planned(String snapshot) throws IOException {
+    var run = CaseFiles.run(stored(snapshot, "--json", "plan"), root);
+    assertEquals(0, run.status(), run::printed);
+    return JSON.readTree(run.out().lines().toList().getLast()).path("plan_id").asString();
+  }
+
+  private ScriptedMod mod() throws IOException {
+    var mod = new ScriptedMod();
+    mod.on("GET /v1/info", reply(200, info()));
+    mod.on("GET /v1/registry", reply(200, registry()));
+    Files.writeString(
+        root.resolve("servers.json"),
+        "{\"sandbox\":{\"key\":\"sandbox-key\",\"port\":"
+            + mod.port()
+            + ",\"sandbox\":true,\"sites\":[\""
+            + root
+            + "\"]}}");
+    return mod;
+  }
+
+  /// Runs a command against the sandbox that `servers.json` names, which is the last mod made.
+  private CaseFiles.Run against(String command, String argument) throws IOException {
+    return CaseFiles.run(
+        List.of("--json", command, argument, "--server", "sandbox", "--servers", "servers.json"),
+        root);
+  }
+
+  private long receipts() throws IOException {
+    Path receipts = root.resolve("receipts");
+    if (!Files.isDirectory(receipts)) return 0;
+    try (var listed = Files.list(receipts)) {
+      return listed.count();
+    }
+  }
+
+  private static String posted() {
+    return ScriptedMod.LAST_POSTED;
   }
 
   private static ScriptedMod.Reply reply(int status, String body) {
@@ -118,18 +261,13 @@ record BuilderSite(Path root) {
     return Files.readString(root.resolve(".ae/registry/" + PendingSolveSite.REGISTRY + ".json"));
   }
 
-  /// The state of a transaction that wrote the plan's cells, under the key of the next receipt.
-  private String done(String planId) throws IOException {
-    long receipts = 0;
-    if (Files.isDirectory(root.resolve("receipts"))) {
-      try (var listed = Files.list(root.resolve("receipts"))) {
-        receipts = listed.count();
-      }
-    }
-    String key = "%s:r-%012d".formatted(planId, receipts + 1);
+  /// The state of a transaction that wrote the plan's cells, under the key of the receipt of that
+  /// number, answering the request of that fingerprint.
+  private String done(String planId, long receipt, String request) throws IOException {
+    String key = "%s:r-%012d".formatted(planId, receipt);
     long cells = written(planId);
     return "{\"cells\":%d,\"finished_tick\":1728003,\"id\":\"tx-%s\",\"key\":\"%s\",\"request\":\"%s\",\"state\":\"done\",\"written\":%d}"
-        .formatted(cells, sha256(key), key, ScriptedMod.LAST_POSTED, cells);
+        .formatted(cells, sha256(key), key, request, cells);
   }
 
   /// The count of the cells that the stored plan writes, which a plan that only releases has none
@@ -198,7 +336,7 @@ record BuilderSite(Path root) {
 
     private SnapshotBytes() {}
 
-    static byte[] of(long minY, long height, List<Placed> blocks) {
+    static byte[] of(String dimension, long minY, long height, List<Placed> blocks) {
       long maxCx = 0;
       for (Placed block : blocks) {
         maxCx = Math.max(maxCx, Math.floorDiv(block.x(), SIDE));
@@ -226,7 +364,7 @@ record BuilderSite(Path root) {
                   "chunks",
                   new JsonArray(chunks),
                   "dimension",
-                  new JsonString("minecraft:overworld"),
+                  new JsonString(dimension),
                   "height",
                   new JsonInteger(height),
                   "min_y",
@@ -241,11 +379,11 @@ record BuilderSite(Path root) {
       var palette = new ArrayList<JsonValue>();
       var indexes = new LinkedHashMap<JsonValue, Integer>();
       var placed = new LinkedHashMap<Long, JsonValue>();
-      JsonValue air = state("minecraft:air", Map.of());
+      JsonValue air = state(new Placed(0, 0, 0, "minecraft:air", Map.of()));
       for (Placed block : blocks) {
         if (Math.floorDiv(block.x(), SIDE) != cx) continue;
         long at = ((block.y() - minY) * SIDE + block.z()) * SIDE + Math.floorMod(block.x(), SIDE);
-        placed.put(at, state(block.block(), block.properties()));
+        placed.put(at, state(block));
       }
 
       var runs = new ArrayList<JsonValue>();
@@ -283,10 +421,14 @@ record BuilderSite(Path root) {
               new JsonString("ok")));
     }
 
-    private static JsonValue state(String block, Map<String, String> properties) {
+    private static JsonValue state(Placed block) {
       var values = new LinkedHashMap<String, JsonValue>();
-      properties.forEach((name, value) -> values.put(name, new JsonString(value)));
-      return object("block", new JsonString(block), "properties", new JsonObject(values));
+      block.properties().forEach((name, value) -> values.put(name, new JsonString(value)));
+      var state = new LinkedHashMap<String, JsonValue>();
+      state.put("block", new JsonString(block.block()));
+      block.payload().ifPresent(bytes -> state.put("payload", new JsonString(bytes)));
+      state.put("properties", new JsonObject(values));
+      return new JsonObject(state);
     }
 
     private static JsonObject object(Object... pairs) {

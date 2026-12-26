@@ -45,10 +45,10 @@ still exists, and it follows the target or does not, as recorded.
 
 A compile that judges a saved solve with the ownership index at hand also asks again about the
 cell of each named answer, by the judgment of `R-BUILDER-1`, which covers the owner, the block, its
-properties and its payload. `ae plan` has the index at hand, and so has an editor compile with a
-stored snapshot and a stored registry dump. The solve is stale when the element is no longer the
-answer for its cell. A cell answered `null` is not asked again, since a solve that missed an
-element there costs nobody a block.
+properties and its payload. `ae plan` has the index at hand, and so has an editor compile that
+plans with a stored snapshot and a stored registry dump. The solve is stale when the element is no
+longer the answer for its cell. A cell answered `null` is not asked again, since a solve that missed
+an element there costs nobody a block.
 
 A `false` says that the solve was told less than it might have been, so the solve is stale once the
 store can be judged. While the store cannot be judged, a solve with a named answer is stale, since
@@ -58,8 +58,9 @@ receipt.
 
 A compile without the index at hand compares the block states and the design only. Without a
 snapshot the recorded block states already differ, and a snapshot of another dimension than the
-site's blocks the plan without a look at the index. Stale is `AE3005` `stale`, as for any other
-changed input.
+site's blocks the plan without a look at the index. An editor compile of a design that the source
+checks refuse plans nothing and reads no index. Stale is `AE3005` `stale`, as for any other changed
+input.
 
 **R-BUILDER-6.** The query gives no permission. A plan that takes a block of another element is
 judged by the rules for contested cells, and stays blocked while a solution that the plan needs is

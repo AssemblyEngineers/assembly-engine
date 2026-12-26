@@ -1,29 +1,20 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import org.assemblyengine.engine.plan.element.SolvedData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /// Solves a bridge over lamps that earlier applies built, through `ae solve` and its worker, then
-/// builds and solves again on the store those applies leave.
+/// builds, rolls back and solves again on the store those leave.
 class SolverBuildersSolveConformanceTest {
-  private static final ObjectMapper JSON = new ObjectMapper();
-
   /// The lamps of the arch refer to the bridge, so they are solved after it. The post does not.
   private static final String ANSWERS =
       """
@@ -56,34 +47,44 @@ class SolverBuildersSolveConformanceTest {
     world.add(new BuilderSite.Placed(3, 64, 0, "minecraft:stone", Map.of()));
     design(site, "[5, 64, 0]", "after = bridge");
     String asked = site.snapshot(world);
-    solve(site, asked);
-    assertEquals(ANSWERS, answers(site));
+    site.solve(asked);
+    assertEquals(ANSWERS, site.answers());
 
     // The bridge's own rail is the only cell of this plan.
-    assertEquals(List.of(), stale(site, asked));
-    site.build(asked);
+    assertEquals(List.of(), site.stale(asked));
+    String own = site.build(asked);
+    world.add(new BuilderSite.Placed(0, 64, 2, "minecraft:stone", Map.of()));
+    assertEquals(
+        List.of(), site.stale(site.snapshot(world)), "the design's own plan leaves it current");
+
+    // Its rollback takes the rail away again.
+    site.rollback("r-000000000003", own);
+    world.removeLast();
+    assertEquals(List.of(), site.stale(site.snapshot(world)), "and so does its rollback");
+    site.build(site.snapshot(world));
     world.add(new BuilderSite.Placed(0, 64, 2, "minecraft:stone", Map.of()));
 
     // A later plan adds a lamp beside the deck and touches none of the asked cells.
     design(site, "[5, 64, 1]", "after = bridge");
     String later = site.snapshot(world);
-    assertEquals(List.of(), stale(site, later));
+    assertEquals(List.of(), site.stale(later));
     site.build(later);
     world.add(lamp(5, 1));
     String last = site.snapshot(world);
-    assertEquals(List.of(), stale(site, last));
-    solve(site, last);
+    assertEquals(List.of(), site.stale(last));
+    site.solve(last);
     assertEquals(
-        ANSWERS, answers(site), "the unchanged lamps are still the ones their elements wrote");
+        ANSWERS, site.answers(), "the unchanged lamps are still the ones their elements wrote");
 
-    // Replaying the saved solve reads no index, so losing it leaves the solve current.
+    // Without the index nothing confirms the names the solve was told.
     Path index = site.root().resolve("index");
     Path aside = directory.resolve("index");
     Files.move(index, aside);
-    assertFalse(stale(site, last).contains("bridge"));
+    assertTrue(site.plan(last).toString().contains("\"AE3005\""));
     Files.move(aside, index);
+    assertEquals(List.of(), site.stale(last));
     design(site, "[5, 64, 1]", "");
-    assertEquals(List.of("bridge"), stale(site, last), "the arch no longer refers to the bridge");
+    assertEquals(List.of("bridge"), site.stale(last), "the arch no longer refers to the bridge");
   }
 
   private static BuilderSite.Placed lamp(long x, long z) {
@@ -96,44 +97,5 @@ class SolverBuildersSolveConformanceTest {
         "paint arch { box = { min = [0, 64, 0] max = [1, 64, 0] } " + reference + " }",
         "lamps post { box = { min = [5, 64, 0] max = " + postEnd + " } }",
         "bridge bridge { box = { min = [0, 64, 0] max = [7, 64, 0] } }");
-  }
-
-  /// Solves the bridge and puts the solved file in the design, as a review does.
-  private static void solve(BuilderSite site, String snapshot) throws IOException {
-    var run =
-        CaseFiles.run(
-            site.stored(
-                snapshot,
-                "--json",
-                "solve",
-                "bridge",
-                "--component",
-                BuilderSite.COMPONENT,
-                "--solver",
-                "bridge"),
-            site.root());
-    assertEquals(0, run.status(), run::printed);
-    JsonNode result = JSON.readTree(run.out().lines().toList().getLast()).path("result");
-    assertEquals("done", result.path("outcome").asString(), run::printed);
-    JsonNode file = result.path("edit").path("documentChanges").get(0);
-    Path source = Path.of(URI.create(file.path("oldUri").asString()));
-    Path destination = Path.of(URI.create(file.path("newUri").asString()));
-    Files.createDirectories(Objects.requireNonNull(destination.getParent()));
-    Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
-  }
-
-  private static String answers(BuilderSite site) throws IOException {
-    byte[] file = Files.readAllBytes(site.root().resolve("data/solved/bridge.answer"));
-    return new String(SolvedData.read(file).orElseThrow().payload(), StandardCharsets.UTF_8);
-  }
-
-  /// The elements whose solved files a plan on the snapshot finds stale.
-  private static List<String> stale(BuilderSite site, String snapshot) throws IOException {
-    var found = new ArrayList<String>();
-    for (JsonNode finding : site.plan(snapshot).path("findings")) {
-      if (finding.path("code").asString().equals("AE5007")) continue;
-      found.add(finding.path("name").asString());
-    }
-    return found;
   }
 }
