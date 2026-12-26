@@ -16,6 +16,9 @@ it. The kind is one that the component of the solver registers, whether or not t
 Another component's kind, a kernel block type and a name that nothing registers are an
 `IllegalArgumentException`, and null is a `NullPointerException`. The list is unmodifiable.
 
+A solver may solve an element of another component. It then asks for the kinds of its own component
+and not for the target's kind, which it knows by name only.
+
 **R-PEER-2.** An element of the answer reads as `Problem.named` gives one, with its written values,
 its defaults and its inherited settings, except for its files and what they decide:
 
@@ -23,7 +26,9 @@ its defaults and its inherited settings, except for its files and what they deci
   `dataFileDigest` and `kit` throw the `IllegalStateException` of a member that the design left out.
 - `dataFileOrDefault` and `kitOrDefault` throw that exception too, and never give the default file,
   since the design may name another one.
-- `digestOf` throws it for every member, since that digest covers the files of the element it names.
+- `digestOf` throws it for every member whose digest the kind declares to read, since that digest
+  covers the files of the element it names. Any other member is refused as `Problem.named` refuses
+  it.
 - `digest()` is the element's own, which covers no data file (`R-DIGEST-7`).
 
 So nothing that a peer's solver wrote can reach the solve of the target.
@@ -33,16 +38,18 @@ the answer for that kind, when its component registers it. `Problem.named` still
 the target's own members only.
 
 **R-PEER-4.** The query is part of the solve's inputs. The context records it as `peers`, an array of
-`[kind, [[name, digest], ...]]` in code point order by kind and then by name, with each asked kind
-once. `digest` is the peer's own digest as 64 lowercase hexadecimal digits. A kind without peers is
-recorded with an empty array. A solve that never asks has no `peers`, and its bytes are what they were
-without this query.
+the solver's component and `[[kind, [[name, digest], ...]], ...]`, in code point order by kind and
+then by name, with each asked kind once. The component is recorded because it need not be the one of
+the target, and two components may register a kind of the same name. `digest` is the peer's own
+digest as 64 lowercase hexadecimal digits. A kind without peers is recorded with an empty array. A
+solve that never asks has no `peers`, and its bytes are what they were without this query.
 
-**R-PEER-5.** Replay answers each recorded kind again from the design. The solve is stale when a peer
-was added, removed, renamed or given another kind, or when its own digest differs. Stale is `AE3005`
-`stale`, as for any other changed input. A peer's solved file, its kit and their paths make nothing
-stale, and neither does its place in the design files. The kind of a record that the component no
-longer registers makes the solve stale.
+**R-PEER-5.** Replay answers each recorded kind of the recorded component again from the design. The
+solve is stale when a peer was added, removed, renamed or given another kind, or when its own digest
+differs. Stale is `AE3005` `stale`, as for any other changed input. A peer's solved file, its kit and
+their paths make nothing stale, and neither does its place in the design files. The solve is also
+stale when the component is not in use any more or no longer registers the kind. A default or an
+inherited setting that the solver read on a peer is replayed like one that it read on the target.
 
 **R-PEER-6.** The query makes no element wait for another. It is no reference: it takes no part in the
 order of `ae solve --stale`, it closes no cycle, and an element that cannot be solved refuses none of
@@ -64,8 +71,8 @@ query. A lowerer reads what the solve wrote down.
 | `answers` | None, one and several peers in order, the target left out, a kind the solver doesn't solve, a data-only kind, an element of a library, another component's kind, a kernel block type, an unknown name and null | `R-PEER-1` |
 | `members` | Written, defaulted and inherited values, an element member's name, and each read of a data file, a kit or a digest | `R-PEER-2`, `R-PEER-3` |
 | `recorded` | Order of kinds and names, a kind asked twice, an empty answer and a solve that never asks | `R-PEER-4` |
-| `replay` | A peer added, removed, renamed, changed in a value, changed in layout only, moved to another design file, and given another solved file or kit | `R-PEER-5` |
-| `invalid` | Contexts with kinds or names out of order or repeated, a digest of another shape, and the target among its own peers | `R-PEER-4` |
+| `replay` | A solver of another component than the target's, two components with a kind of one name, a component no longer in use, a changed default of a peer, and a peer added, removed, renamed, changed in a value, changed in layout only, moved to another design file, and given another solved file or kit | `R-PEER-5` |
+| `invalid` | Contexts with kinds or names out of order or repeated, a digest of another shape, a missing component, and the target among its own peers | `R-PEER-4` |
 
 The lifecycle tests run `ae` on a site with two elements that ask for each other's kind: both solve in
 one `ae solve --stale`, solving them one by one in either order gives the same bytes, a changed member
