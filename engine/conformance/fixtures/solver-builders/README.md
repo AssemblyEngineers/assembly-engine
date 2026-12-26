@@ -3,7 +3,7 @@
 A solver sees the blocks of the snapshot. `Problem.builders(positions)` also tells it which of
 them another element of the design built, so that a solver can tell a block that the design will
 move by itself from one that somebody placed. `Problem.ownBlocks(positions)` tells it which of them
-its own target holds.
+its own target wrote.
 
 Each case directory contains `cases.jsonl`: one case per line with its requirement numbers from
 `R-BUILDER-1` through `R-BUILDER-10`.
@@ -71,31 +71,29 @@ stale.
 position is a `NullPointerException`. Asking for a position twice, in one call or in two, gives the
 same answer and one record.
 
-**R-BUILDER-8.** `Problem.ownBlocks(positions)` tells a solver which blocks its own target holds. A
-world where the target's material also grows by itself, such as a pier of logs beside a tree, does
-not show it, and a solve that was accepted and never applied, or a plan applied in part, leaves the
-solver's own record of its cells ahead of the world. An asked position has an entry when all of
-these hold.
+**R-BUILDER-8.** `Problem.ownBlocks(positions)` gives the asked positions whose block its own target
+wrote, in the order y, z, x: those where `R-BUILDER-1` would name the target if it were another
+element. A world where the target's material also grows by itself, such as a pier of logs beside a
+tree, does not show it, and a solve that was accepted and never applied, or a plan applied in part,
+leaves the solver's own record of its cells ahead of the world.
 
-- The ownership index has a live record at the position in the dimension of the snapshot, with
-  the target as its primary owner, and no later scoped claim retains it.
-- The snapshot holds what that record says of the block, compared with the masks of the write that
-  the record rests on.
-
-The entry is `WRITTEN` when `R-BUILDER-1` would name the target there if it were another element,
-and `ADOPTED` when the target adopted the block because it already stood there. A renamed target
-holds nothing under its new name. `R-BUILDER-3` and `R-BUILDER-7` hold for this query too.
+A cell that already held what the target wants is not in the answer. A plan does not write such a
+cell of an extension element and records nothing about it, so the block is still the one that
+somebody placed or that grew there. A cell that the target wrote and that a later plan left
+unchanged is in the answer. A renamed target has written nothing under its new name. `R-BUILDER-3`
+and `R-BUILDER-7` hold for this query too.
 
 **R-BUILDER-9.** Each asked position is recorded as a read of its block state, and the answers are
 recorded in the context as `ownBlocks`, an array of `[position, answer]` in the order y, z, x with
-each position once. `answer` is `"written"`, `"adopted"`, `null`, or `false` when the position was
-asked while the store could not be judged. A solve that never asks has no `ownBlocks`.
+each position once. `answer` is `true` for a position in the answer, `null` for any other, and
+`false` when the position was asked while the store could not be judged. A solve that never asks has
+no `ownBlocks`.
 
 **R-BUILDER-10.** A compile with the ownership index at hand asks again about each cell answered
-`"written"` or `"adopted"`, and the solve is stale when the answer is another one, since it may take
-a block that the target no longer holds. A cell answered `null` is not asked again: the plan of the
-solve itself gives the target such cells, and applying it must not make the solve stale by that
-alone. `false`, and a store that cannot be judged, are treated as in `R-BUILDER-5`.
+`true`, and the solve is stale when the target's block is no longer there, since it may take a block
+that somebody else placed. A cell answered `null` is not asked again: the plan of the solve itself
+writes such cells, and applying it must not make the solve stale by that alone. `false`, and a store
+that cannot be judged, are treated as in `R-BUILDER-5`.
 
 ## Cases
 
@@ -107,9 +105,9 @@ alone. `false`, and a store that cannot be judged, are treated as in `R-BUILDER-
 | `recorded` | Order, duplicates, `null` answers, several calls and an empty list | `R-BUILDER-4`, `R-BUILDER-7` |
 | `replay` | A changed block or payload, another owner, a removed, renamed or newly dependent element, and a store that cannot be judged | `R-BUILDER-5` |
 | `invalid` | Contexts with positions out of order or repeated, an empty array and answers of another shape | `R-BUILDER-4`, `R-BUILDER-9` |
-| `own-answers` | The target's written, carried, adopted, retained and changed blocks, a co-owned cell, another element's block, a renamed target, and cells left unchanged by a later plan | `R-BUILDER-8` |
+| `own-answers` | The target's written, carried, retained and changed blocks, a cell that already held the block, a co-owned cell, another element's block, a renamed target, and cells left unchanged by a later plan | `R-BUILDER-8` |
 | `own-recorded` | Order, duplicates, every answer, a store that cannot be judged, and a solve that asks both queries | `R-BUILDER-8`, `R-BUILDER-9` |
-| `own-replay` | A cell gained by the solve's own plan, one lost by a rollback under a block of the same state, one adopted and later written, and a store that cannot be judged | `R-BUILDER-10` |
+| `own-replay` | A cell gained by the solve's own plan, one lost by a rollback under a block of the same state, and a store that cannot be judged | `R-BUILDER-10` |
 
 The lifecycle tests run `ae` on a site and judge saved solves with `ae plan`: after the design's
 own plan and its rollback, after accepted drift, after a release and its revert, after an adoption,
