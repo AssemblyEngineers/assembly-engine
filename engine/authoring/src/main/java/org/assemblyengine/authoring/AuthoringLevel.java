@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 final class AuthoringLevel {
   static final long MAJOR = 0;
   static final long MINOR = 2;
-  static final long PATCH = 9;
+  static final long PATCH = 10;
 
   private static final Pattern LEVEL =
       Pattern.compile("(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})");
