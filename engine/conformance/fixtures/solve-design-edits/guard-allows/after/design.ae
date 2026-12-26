@@ -9,7 +9,7 @@ cells floor {
 
 protection old {
   box = { min = [4, 70, 4] max = [6, 72, 6] }
-  allows = [trunk, pole, spur]
+  allows = [trunk, spur, pole]
 }
 
 protection full {

@@ -2,6 +2,8 @@ Whether a saved solve stays current when the site under `../site` changes. Verif
 
 A line has `id` and `requirements`, and `uses` and `files` change the site before the solve, as
 `QuerySite` says. The solver, `bore` of `fixture.named` on the tunnel `main`, asks `namedBy` of each
-member in `asks`. Its answer is accepted, which leaves it `current`. Then `after` changes the site in
-the same two ways, and `state` is what a compile then gives the answer, with a stored snapshot and
-without one.
+member in `asks`, and makes each query in `also`, whose record its context then holds beside
+`namedBy`. Its answer is accepted, which leaves it `current`. Then `after` changes the site in the
+same two ways, and `state` is what a compile then gives the answer, with a stored snapshot and
+without one. A line that asks `ownBlocks` is compiled with the snapshot alone, since the cells it
+asked about are world reads.

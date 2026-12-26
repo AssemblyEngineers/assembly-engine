@@ -28,3 +28,6 @@ component fixture.others
 kind gate
 member at BOX required
 member fits ELEMENT optional
+kind tag
+member at BOX required
+member fits ELEMENT optional

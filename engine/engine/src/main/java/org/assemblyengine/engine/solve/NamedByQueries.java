@@ -2,7 +2,9 @@ package org.assemblyengine.engine.solve;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -78,27 +80,38 @@ public final class NamedByQueries {
   /// them.
   private static List<String> select(
       EditorResult.SolvedBinding binding, String member, String target) {
+    var namers = namers(binding.metadata(), member);
     return binding.elements().stream()
         .filter(element ->
             !element.component().equals("kernel")
                 && !element.name().equals(target)
-                && names(binding.metadata(), element, member, target))
+                && names(namers.get(KindName.of(element)), element, member, target))
         .map(EditorResult.Element::name)
         .sorted(CodePointOrder.INSTANCE)
         .toList();
   }
 
-  /// Whether the member of the element names the target, as written or by default. Only a member
-  /// that names elements itself counts, so a name in a record and a word that happens to be the
-  /// target's name do not.
+  /// The kinds whose member of the name names elements itself, found once for all the elements. A
+  /// member of records and a word are of other types, whatever they hold.
+  private static Map<KindName, EditorResult.Kind> namers(
+      EditorResult.Metadata metadata, String member) {
+    var namers = new LinkedHashMap<KindName, EditorResult.Kind>();
+    for (var kind : metadata.kinds()) {
+      if (namesElements(kind.members().get(member))) {
+        namers.put(new KindName(kind.component(), kind.name()), kind);
+      }
+    }
+    return namers;
+  }
+
+  /// Whether the member of an element of such a kind names the target, as written or by default.
   private static boolean names(
-      EditorResult.Metadata metadata, EditorResult.Element element, String member, String target) {
-    return metadata.kinds().stream()
-        .filter(kind ->
-            kind.component().equals(element.component()) && kind.name().equals(element.kind()))
-        .filter(kind -> namesElements(kind.members().get(member)))
-        .flatMap(kind -> kind.named(element, member).stream())
-        .anyMatch(named -> holds(named, target));
+      EditorResult.@Nullable Kind kind,
+      EditorResult.Element element,
+      String member,
+      String target) {
+    return kind != null
+        && kind.named(element, member).filter(named -> holds(named, target)).isPresent();
   }
 
   /// Whether a member of the type names elements, one or a list of them. A kind that declares no
@@ -110,6 +123,13 @@ public final class NamedByQueries {
   private static boolean holds(JsonValue named, String target) {
     var name = new JsonString(target);
     return named instanceof JsonArray array ? array.elements().contains(name) : named.equals(name);
+  }
+
+  /// A kind as two components that give it one name keep apart.
+  private record KindName(String component, String name) {
+    static KindName of(EditorResult.Element element) {
+      return new KindName(element.component(), element.kind());
+    }
   }
 
   /// What a saved solve was told of the elements that name its target.

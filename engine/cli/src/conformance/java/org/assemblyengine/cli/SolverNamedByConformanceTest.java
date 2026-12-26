@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +20,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
@@ -114,10 +116,32 @@ class SolverNamedByConformanceTest {
     for (String asked : strings(row.get("asks"))) {
       problem.namedBy(new Name(asked));
     }
+    var also = strings(row.path("also"));
+    for (String query : also) {
+      ask(problem, query);
+    }
+    var context = problem.context(new Name(ANSWER));
+    var recorded = JSON.readTree(context);
+    for (String query : also) {
+      assertTrue(recorded.has(query), recorded::toString);
+    }
 
-    var accepted = before.solved(TARGET, solved(problem, problem.context(new Name(ANSWER))));
+    var accepted = before.solved(TARGET, solved(problem, context));
     assertState("current", accepted, row);
     assertState(row.get("state").asString(), accepted.changed(row.get("after")), row);
+  }
+
+  /// Makes another query of the design, whose record stands beside the namers in the context.
+  private void ask(WorkerProblem problem, String query) throws IOException {
+    switch (query) {
+      case "ownBlocks" -> {
+        problem.captureStore(temporary.toRealPath(), "fixture.named", Map.of());
+        problem.ownBlocks(List.of(new Position(3, 1, 2)));
+      }
+      case "peers" -> problem.peers(new Name("tunnel"));
+      case "protections" -> problem.protections();
+      default -> throw new IllegalArgumentException(query);
+    }
   }
 
   private void invalid(JsonNode row) throws Exception {
@@ -180,6 +204,8 @@ class SolverNamedByConformanceTest {
     var expected = SolveState.valueOf(state.toUpperCase(Locale.ROOT));
     var inputs = QuerySite.inputs();
     assertEquals(expected, state(root, inputs), row::toString);
+    // The cells an own-block query asked about are world reads, which only a snapshot confirms.
+    if (strings(row.path("also")).contains("ownBlocks")) return;
 
     Path snapshots = root.resolve(".ae/snapshots");
     try (var stored = Files.list(snapshots)) {

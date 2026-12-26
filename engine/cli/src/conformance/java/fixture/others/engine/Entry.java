@@ -11,7 +11,8 @@ import org.assemblyengine.extension.api.SettingsDeclaration;
 
 /// A second component with a kind `pier` of its own, a kind `tower` and settings of the group name
 /// that the first component also declares, so that a site using both cannot read either group
-/// except through an element of its component. A `gate` can name an element of another component.
+/// except through an element of its component. A `gate` can name an element of another component,
+/// and `tag` is a name that `fixture.named` gives a kind too, there with a `fits` that names none.
 public final class Entry implements Component {
   private static final Member AT = new Member(new Name("at"), Member.Type.BOX);
 
@@ -40,6 +41,7 @@ public final class Entry implements Component {
     registry.elementKind(ElementKind.dataOnly(new Name("tower"), List.of(AT)));
     var fits = Member.optional(new Name("fits"), Member.Type.ELEMENT);
     registry.elementKind(ElementKind.dataOnly(new Name("gate"), List.of(AT, fits)));
+    registry.elementKind(ElementKind.dataOnly(new Name("tag"), List.of(AT, fits)));
   }
 
   private static MemberPresentation.Declaration declared(Member member, MemberPresentation facts) {
