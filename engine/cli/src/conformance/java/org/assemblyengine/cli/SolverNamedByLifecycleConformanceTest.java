@@ -30,6 +30,8 @@ class SolverNamedByLifecycleConformanceTest {
       "fit bank {\n  at = { min = [4, 1, 2] max = [4, 1, 2] }\n  fits = main\n}\n";
   private static final String STRAY =
       "cells stray {\n  box = { min = [5, 1, 2] max = [5, 1, 2] }\n  block = \"minecraft:stone\"\n}\n";
+  private static final String FORK =
+      "fork prong {\n  at = { min = [20, 1, 2] max = [20, 1, 2] }\n}\n";
   private static final String EXTRA =
       "fit extra {\n  at = { min = [6, 1, 2] max = [6, 1, 2] }\n  fits = main\n}\n";
 
@@ -80,6 +82,27 @@ class SolverNamedByLifecycleConformanceTest {
     solve("main", "bore");
     solve("bank", "shape");
     assertEquals(together, written());
+  }
+
+  /// The solve was not told of the element it adds, which names the target in the member it asked
+  /// about, so its own solved file would be stale at once.
+  @Test
+  void aSolveThatAskedCannotAddAnElementThatNamesItsTarget() throws Exception {
+    lay();
+    Files.writeString(site.resolve("forks.ae"), FORK);
+
+    var run =
+        CaseFiles.run(
+            QuerySite.command(
+                "--json", "solve", "prong", "--component", "fixture.named", "--solver", "split"),
+            site);
+    var result = JSON.readTree(run.out().lines().toList().getLast()).path("result");
+
+    assertEquals("failed", result.path("outcome").asString(), run::printed);
+    var summary = result.path("report").path("summary").asString();
+    assertTrue(
+        summary.contains("new fit side: the solved file would be stale in the edited design"),
+        summary);
   }
 
   private void lay() throws IOException {

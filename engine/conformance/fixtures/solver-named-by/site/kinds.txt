@@ -3,6 +3,9 @@ kind tunnel
 member at BOX required
 member carries ELEMENT optional
 member answer SOLVED optional
+kind fork
+member at BOX required
+member answer SOLVED optional
 kind fit
 member at BOX required
 member fits ELEMENT optional

@@ -21,10 +21,11 @@ import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 
-/// Registers kinds that name each other. A `tunnel` is solved and may name what it carries. A `fit`
-/// is solved and reads the digest of the element it fits, so it is solved after it. A `road` names
-/// lists of elements. A `lining` fits `main` unless it says otherwise. A `seam` names an element in
-/// a record only, and the `fits` of a `tag` is a word that names no element.
+/// Registers kinds that name each other. A `tunnel` is solved and may name what it carries, and a
+/// `fork` is solved and names nothing. A `fit` is solved and reads the digest of the element it
+/// fits, so it is solved after it. A `road` names lists of elements. A `lining` fits `main` unless
+/// it says otherwise. A `seam` names an element in a record only, and the `fits` of a `tag` is a
+/// word that names no element.
 ///
 /// A solved element and a road set one stone at the first cell of their box.
 public final class Entry implements Component {
@@ -49,6 +50,9 @@ public final class Entry implements Component {
             List.of(),
             List.of(),
             new Solved(body)));
+    registry.elementKind(
+        new ElementKind(
+            new Name("fork"), List.of(PLACE, answer), List.of(), List.of(), new Solved(body)));
     registry.elementKind(
         new ElementKind(
             new Name("fit"),

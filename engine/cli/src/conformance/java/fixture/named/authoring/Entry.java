@@ -7,14 +7,15 @@ import java.util.Optional;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
 
-/// Solves a tunnel, asking which elements fit it, and a fit, which asks nothing. The payload is the
-/// digest of the target.
+/// Solves a tunnel, asking which elements fit it, a fit, which asks nothing, and a fork, which asks
+/// and then adds an element that fits it. The payload is the digest of the target.
 public final class Entry implements Authoring {
   private static final Name AT = new Name("at");
   private static final Name CARRIES = new Name("carries");
@@ -28,6 +29,23 @@ public final class Entry implements Authoring {
     registry.solver(
         new SolverDeclaration(
             new Name("shape"), List.of(new Name("fit")), (problem, _) -> solution(problem)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("split"), List.of(new Name("fork")), (problem, _) -> split(problem)));
+  }
+
+  /// Adds a fit that names the fork, which the answer to its own query could not hold.
+  private static Outcome split(Problem problem) {
+    problem.namedBy(FITS);
+    var fit =
+        new DesignEdit.NewElement(
+            "fixture.named",
+            new Name("fit"),
+            new Name("side"),
+            List.of(
+                new Edit(AT, "{ min = [21, 1, 2] max = [21, 1, 2] }"),
+                new Edit(FITS, problem.element().name().text())));
+    return proposing(problem, fit);
   }
 
   /// Guards the tunnel's box, letting in what it carries and what fits it.
@@ -42,6 +60,10 @@ public final class Entry implements Authoring {
             target.box(AT),
             Optional.empty(),
             List.copyOf(further));
+    return proposing(problem, guard);
+  }
+
+  private static Solution proposing(Problem problem, DesignEdit edit) {
     var solved = solution(problem);
     return new Solution(
         solved.member(),
@@ -49,7 +71,7 @@ public final class Entry implements Authoring {
         solved.summary(),
         solved.stops(),
         solved.storeFiles(),
-        List.of(guard));
+        List.of(edit));
   }
 
   private static Solution solution(Problem problem) {
