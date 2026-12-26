@@ -307,8 +307,9 @@ public interface Problem extends ProblemWorld {
   /// A cell that already held what the target wanted is not in the answer, since a plan does not
   /// write such a cell of an extension element and records nothing about it. A block that the
   /// design did build can therefore be missing from the answer for good: after its element was
-  /// renamed, or was left out of the design for a plan and brought back. A solver that needs to know
-  /// such a cell keeps its own record. A renamed target has written nothing under its new name.
+  /// renamed, or was left out of the design for a plan and brought back. A solver that needs to
+  /// know such a cell keeps its own record. A renamed target has written nothing under its new
+  /// name.
   ///
   /// The store cannot be judged in the cases that [#builders] gives, and then no position is in the
   /// answer, as without a snapshot. The query does not fail and reports no finding.

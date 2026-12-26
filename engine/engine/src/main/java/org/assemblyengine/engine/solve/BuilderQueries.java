@@ -108,15 +108,15 @@ public final class BuilderQueries {
     }
 
     /// Whether the store still says what the solve was told. A solve that was told less than it
-    /// might have been does not, once its cells can be judged, and neither does one whose answers
-    /// nothing can confirm.
+    /// might have been does not, once one of those cells can be judged, and neither does one whose
+    /// answers nothing can confirm.
     ///
     /// @param target the element the solve is for
     /// @param writers gives the element that wrote the block at each position, or empty when the
     ///   store cannot be judged
     public boolean storeMatches(
         String target, Function<Collection<Position>, Optional<Map<Position, String>>> writers) {
-      if (!unjudged.isEmpty() && writers.apply(unjudged).isPresent()) return false;
+      if (unjudged.stream().anyMatch(at -> writers.apply(List.of(at)).isPresent())) return false;
       Set<Position> written = written();
       if (written.isEmpty()) return true;
       Optional<Map<Position, String>> now = writers.apply(written);
@@ -188,9 +188,16 @@ public final class BuilderQueries {
     }
     if (unasked.isEmpty()) return;
 
-    Optional<Map<Position, String>> written = writers.apply(unasked);
-    if (written.isEmpty()) unjudged.addAll(unasked);
-    written.ifPresent(wrote::putAll);
+    Optional<Map<Position, String>> together = writers.apply(unasked);
+    if (together.isPresent()) {
+      wrote.putAll(together.orElseThrow());
+    } else {
+      // A file of one cell's history that cannot be read fails the question about every cell asked
+      // with it, so each is asked by itself.
+      for (Position at : unasked) {
+        writers.apply(List.of(at)).ifPresentOrElse(wrote::putAll, () -> unjudged.add(at));
+      }
+    }
     judged.addAll(unasked);
   }
 

@@ -20,6 +20,7 @@
 {"id":"element-not-a-name","requirements":["R-BUILDER-4"],"context":[[[0,64,0],["Lamps!",true]]],"status":"invalid"}
 {"id":"follows-not-a-boolean","requirements":["R-BUILDER-4"],"context":[[[0,64,0],["lamps",1]]],"status":"invalid"}
 {"id":"own-control","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],null],[[1,64,0],true],[[0,64,1],false]],"status":"valid"}
+{"id":"own-beside-member-defaults","requirements":["R-BUILDER-9"],"memberDefaults":[[["lamps","count"],"INTEGER",null]],"ownContext":[[[0,64,0],true]],"status":"valid"}
 {"id":"own-answer-naming-an-element","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],["lamps",true]]],"status":"invalid"}
 {"id":"own-answer-a-string","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],"written"]],"status":"invalid"}
 {"id":"own-answer-a-number","requirements":["R-BUILDER-9"],"ownContext":[[[0,64,0],1]],"status":"invalid"}

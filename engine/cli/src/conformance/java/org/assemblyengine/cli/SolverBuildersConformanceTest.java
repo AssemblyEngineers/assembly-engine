@@ -292,24 +292,27 @@ class SolverBuildersConformanceTest {
     new BuilderSite(site.toRealPath()).rollback(receipt, text(described.get("plan_id")));
   }
 
-  /// A context that has nothing but the constraints and the case's rows under the key reads or does
-  /// not.
+  /// A context that has the constraints, the case's rows under the key and its member defaults, if
+  /// it gives any, reads or does not.
   private static void checkContext(Map<String, JsonValue> row, String key, JsonValue rows) {
     var origin = new JsonArray(List.of(new JsonInteger(0), new JsonInteger(0), new JsonInteger(0)));
-    byte[] context =
-        CanonicalJson.write(
-            new JsonObject(
-                Map.of(
-                    "bounds",
-                    new JsonArray(List.of(origin, origin)),
-                    key,
-                    rows,
-                    "groups",
-                    EMPTY,
-                    "member",
-                    new JsonString("answer"),
-                    "protections",
-                    EMPTY)));
+    var fields =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "bounds",
+                new JsonArray(List.of(origin, origin)),
+                key,
+                rows,
+                "groups",
+                EMPTY,
+                "member",
+                new JsonString("answer"),
+                "protections",
+                EMPTY));
+    if (row.containsKey("memberDefaults")) {
+      fields.put("memberDefaults", row.get("memberDefaults"));
+    }
+    byte[] context = CanonicalJson.write(new JsonObject(fields));
     assertEquals(
         text(row.get("status")).equals("valid"),
         SolvedData.read(SolvedData.write(context, new byte[0])).isPresent());
@@ -325,7 +328,8 @@ class SolverBuildersConformanceTest {
   }
 
   /// Damages, removes or brings back parts of the site's store, as the row says: its `index`, the
-  /// request of its first receipt under `receipts`, and the stored `plans`.
+  /// request of its first receipt under `receipts`, and the stored `plans`, which can be removed or
+  /// have manifests that are there and cannot be opened.
   private static void spoil(Map<String, JsonValue> row, Path site) throws IOException {
     if (row.containsKey("index")) spoilIndex(text(row.get("index")), site);
     if (row.containsKey("receipts")) {
@@ -333,9 +337,22 @@ class SolverBuildersConformanceTest {
       Path request = site.resolve("receipts/r-000000000001/request.json");
       assertTrue(request.toFile().setReadable(false));
     }
-    if (row.containsKey("plans")) {
-      assertEquals("absent", text(row.get("plans")));
-      delete(site.resolve(".ae/plans"));
+    if (row.containsKey("plans")) spoilPlans(text(row.get("plans")), site);
+  }
+
+  private static void spoilPlans(String how, Path site) throws IOException {
+    Path plans = site.resolve(".ae/plans");
+    if (how.equals("absent")) {
+      delete(plans);
+      return;
+    }
+    assertTrue(how.equals("unopenable") || how.equals("openable"), how);
+    List<Path> manifests;
+    try (var listed = Files.list(plans)) {
+      manifests = listed.map(plan -> plan.resolve("manifest.json")).sorted().toList();
+    }
+    for (Path manifest : manifests) {
+      assertTrue(manifest.toFile().setReadable(how.equals("openable")));
     }
   }
 
