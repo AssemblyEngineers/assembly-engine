@@ -324,6 +324,8 @@ final class WorkerProblem implements Problem {
   }
 
   /// Finishes the context from this solve's binding and the reads it made.
+  ///
+  /// @throws IllegalArgumentException when the solve read more cells than a solved file can record
   synchronized byte[] context(Name member) {
     var reads = world.observations();
     var observed = new LinkedHashMap<String, JsonValue>();
@@ -332,9 +334,9 @@ final class WorkerProblem implements Problem {
     if (peers != null) {
       peers.observation().ifPresent(value -> observed.put("peers", value));
     }
-    if (areaObservation != JsonNull.NULL || !reads.elements().isEmpty()) {
+    if (areaObservation != JsonNull.NULL || !reads.isEmpty()) {
       observed.put("areas", areaObservation);
-      observed.put("world", reads);
+      observed.put("world", reads.encode());
     }
     blockDefaults.observation().ifPresent(value -> observed.put("blockDefaults", value));
     lowering.observation().ifPresent(value -> observed.put("loweredBlocks", value));

@@ -58,11 +58,6 @@ public final class SolveInputs {
       int order = POSITIONS.compare(this, other);
       return order == 0 ? read.compareTo(other.read) : order;
     }
-
-    /// Encodes the observed value with its replay key.
-    public JsonValue entry(JsonValue value) {
-      return new JsonArray(List.of(new JsonString(read.wire), encode(x, y, z), value));
-    }
   }
 
   /// Encodes a known cell's block and exactly the properties supplied by the stored snapshot.

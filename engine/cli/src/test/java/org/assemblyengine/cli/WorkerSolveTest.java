@@ -745,11 +745,10 @@ class WorkerSolveTest {
     biomeOnly.put("areas", JsonNull.NULL);
     biomeOnly.put(
         "world",
-        json("""
-        {"world":[["biome",[0,0,0],"minecraft:plains"]]}
-        """)
-            .members()
-            .get("world"));
+        json(
+            """
+            {"cells":[{"biome":"minecraft:plains"}],"runs":[[0,0,0,1,0]]}
+            """));
 
     assertEquals(
         "minecraft:plains", withoutPack.world().biome(WORLD_ORIGIN, WORLD_ORIGIN, WORLD_ORIGIN));
@@ -791,11 +790,10 @@ class WorkerSolveTest {
             .getMessage());
     var context = json(new String(problem.context(new Name("answer")), StandardCharsets.UTF_8));
     assertEquals(
-        json("""
-        {"world":[["biome",[2,0,0],"minecraft:plains"],["entity",[2,0,0],true],["state",[2,0,0],["minecraft:chest",{"facing":"north","waterlogged":"true"}]],["biome",[2,4,0],"custom:frozen"],["biome",[50,1,0],null],["entity",[50,1,0],null],["state",[50,1,0],null]]}
-        """)
-            .members()
-            .get("world"),
+        json(
+            """
+            {"cells":[{"biome":"minecraft:plains","entity":true,"state":["minecraft:chest",{"facing":"north","waterlogged":"true"}]},{"biome":"custom:frozen"},{"biome":null,"entity":null,"state":null}],"runs":[[2,0,0,1,0],[2,0,4,1,1],[50,0,1,1,2]]}
+            """),
         context.members().get("world"));
   }
 

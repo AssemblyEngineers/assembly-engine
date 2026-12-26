@@ -339,8 +339,8 @@ class WorkerProblemTest {
     assertThrows(IllegalStateException.class, () -> recorder.hasBlockEntity(1, 0, 0));
     assertThrows(IllegalStateException.class, () -> recorder.hasBlockEntity(0, 1, 0));
     assertEquals(
-        "[[\"entity\",[0,1,0],null],[\"entity\",[1,0,0],null]]",
-        new String(CanonicalJson.write(recorder.observations()), StandardCharsets.UTF_8));
+        "{\"cells\":[{\"entity\":null}],\"runs\":[[0,0,1,1,0],[1,0,0,1,0]]}",
+        new String(CanonicalJson.write(recorder.observations().encode()), StandardCharsets.UTF_8));
   }
 
   private static EditorResult.Value value(JsonValue value, Place.Position at) {

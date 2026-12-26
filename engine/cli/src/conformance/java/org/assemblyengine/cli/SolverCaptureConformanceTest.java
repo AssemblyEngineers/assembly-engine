@@ -140,6 +140,11 @@ class SolverCaptureConformanceTest {
     return cases("solver-biome");
   }
 
+  @TestFactory
+  List<DynamicTest> capturesEveryRecordedWorldRead() throws IOException {
+    return cases("world-reads/recorded");
+  }
+
   private static List<DynamicTest> cases(String directory) throws IOException {
     var path = Path.of(System.getProperty("assembly.fixtureRoot"), directory, "cases.jsonl");
     var tests =

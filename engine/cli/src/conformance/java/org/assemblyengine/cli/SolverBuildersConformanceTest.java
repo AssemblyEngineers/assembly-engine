@@ -230,14 +230,7 @@ class SolverBuildersConformanceTest {
       List<Position> askedOwn,
       Map<String, JsonValue> context) {
     var reads =
-        context.containsKey("world")
-            ? array(context.get("world")).stream()
-                .map(SolverBuildersConformanceTest::array)
-                .filter(entry -> text(entry.getFirst()).equals("state"))
-                .map(entry -> position(entry.get(1)))
-                .sorted(layers())
-                .toList()
-            : List.<Position>of();
+        context.containsKey("world") ? stateReads(context.get("world")) : List.<Position>of();
     assertEquals(
         Stream.concat(asked.stream(), askedOwn.stream()).distinct().sorted(layers()).toList(),
         reads);
@@ -245,6 +238,21 @@ class SolverBuildersConformanceTest {
     assertEquals(!askedOwn.isEmpty(), context.containsKey("ownBlocks"));
     checkRows(row, "recorded", context.get("builders"));
     checkRows(row, "ownRecorded", context.get("ownBlocks"));
+  }
+
+  /// The cells of the runs whose entry holds a state.
+  private static List<Position> stateReads(JsonValue world) {
+    var record = object(world);
+    var entries = array(record.get("cells"));
+    var reads = new ArrayList<Position>();
+    for (JsonValue raw : array(record.get("runs"))) {
+      var run = array(raw).stream().map(value -> ((JsonInteger) value).value()).toList();
+      if (!object(entries.get(run.get(4).intValue())).containsKey("state")) continue;
+      for (long y = run.get(2); y < run.get(2) + run.get(3); y++) {
+        reads.add(new Position(run.get(0), y, run.get(1)));
+      }
+    }
+    return reads.stream().sorted(layers()).toList();
   }
 
   private static void checkRows(

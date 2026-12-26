@@ -1,10 +1,8 @@
 package org.assemblyengine.cli;
 
 import java.util.Optional;
-import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.SnapshotWorld;
-import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
@@ -13,13 +11,14 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.Query;
 import org.assemblyengine.engine.solve.SolveInputs.Read;
+import org.assemblyengine.engine.solve.WorldReads;
 import org.assemblyengine.extension.api.space.BlockState;
 
 /// Reads the retained world. For a solver it records the exact projections used.
 final class WorkerSnapshot implements SnapshotWorld {
   private final CapturedWorld world;
   private final Reads reads;
-  private final ConcurrentSkipListMap<Query, JsonValue> observed = new ConcurrentSkipListMap<>();
+  private final WorldReads observed = new WorldReads();
 
   /// Whether the reads are kept, which only a solve has a use for.
   enum Reads {
@@ -80,12 +79,11 @@ final class WorkerSnapshot implements SnapshotWorld {
 
   private void record(int x, int y, int z, Read read, Supplier<JsonValue> answer) {
     if (reads == Reads.UNRECORDED) return;
-    observed.computeIfAbsent(new Query(x, y, z, read), _ -> answer.get());
+    observed.record(new Query(x, y, z, read), answer);
   }
 
-  /// Encodes observations in position and read-kind order.
-  JsonArray observations() {
-    return new JsonArray(
-        observed.entrySet().stream().map(e -> e.getKey().entry(e.getValue())).toList());
+  /// The reads so far, which stay empty for a survey.
+  WorldReads observations() {
+    return observed;
   }
 }

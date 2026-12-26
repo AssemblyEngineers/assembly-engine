@@ -159,7 +159,9 @@ The packaged serve case `solved-editor` reads `answer input|mesh input|answer st
 writes an envelope with that name in its context and the binding's other constraints. The host
 asks for completion, print and members, including after a form finding and a later failed binding.
 `mesh-world` records that the selected snapshot has no block entity at `[0,-64,0]`. It must be
-`current` when the snapshot is available, even without a registry dump or a lowering pass.
+`current` when the snapshot is available, even without a registry dump or a lowering pass. Its
+`world` is the older list, one row for each question, which a stored file can still hold. The
+[world read fixtures](../world-reads/README.md) say what a solve writes.
 
 ## Registered setting defaults
 
