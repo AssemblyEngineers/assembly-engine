@@ -77,6 +77,9 @@ biome `String biome(int x, int y, int z)`
 | `Problem` | interface | `Map<Position, Builder> builders(List<Position> positions)`, `Set<Position> ownBlocks(List<Position> positions)` |
 | `Builder` | record | `Name element`, `boolean followsTarget` |
 
+### Peers
+| `Problem` | interface | `List<Element> peers(Name kind)` |
+
 ### Stop subjects
 | `Stop` | record | `String reason`, `Box box`, `Optional<StopSubject> subject`; overloads `Stop(String reason, Box box)` and `Stop(String reason, Box box, StopSubject subject)` |
 | `StopSubject` | record | `Name element`, `Name member`, `OptionalInt row`, `Optional<Name> field`; overloads `StopSubject(Name element, Name member)`, `StopSubject(Name element, Name member, int row)` and `StopSubject(Name element, Name member, int row, Name field)` |

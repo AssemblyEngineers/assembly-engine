@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
 import org.assemblyengine.authoring.api.SolverDeclaration;
@@ -269,7 +270,7 @@ class SolverPeerAreasConformanceTest {
             });
     return WorkerProblem.create(binding, current, world, (removed, _) -> List.copyOf(removed))
         .orElseThrow()
-        .forSolver(solver);
+        .forSolver(new OfferedSolver(peer.component(), solver));
   }
 
   /// The constructor and query operations available to a component at the solver boundary.

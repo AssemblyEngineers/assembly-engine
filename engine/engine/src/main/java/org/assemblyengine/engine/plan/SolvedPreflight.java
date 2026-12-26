@@ -155,6 +155,10 @@ final class SolvedPreflight {
     var decoded = decoded(path);
     if (decoded.isEmpty()) return SolveState.INVALID;
     var envelope = decoded.orElseThrow();
+    // No solve answers with its own target, and only here is the target known.
+    if (envelope.peers().filter(peers -> peers.names().contains(element.name())).isPresent()) {
+      return SolveState.INVALID;
+    }
     if (!SolvedContext.matches(binding, element.name(), member, envelope)
         || !confirmed(element.name(), envelope)) {
       return SolveState.STALE;

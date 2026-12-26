@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.SolverDeclaration;
@@ -107,7 +108,8 @@ class SolverCaptureConformanceTest {
 
     assertEquals(
         new Stopped("profile read", List.of()),
-        solver.solve(problem.forSolver(declaration), new UnusedJob()));
+        solver.solve(
+            problem.forSolver(new OfferedSolver("test.profile", declaration)), new UnusedJob()));
   }
 
   /// A callback channel unused by the profile reader.
@@ -178,13 +180,14 @@ class SolverCaptureConformanceTest {
     var snapshot =
         biomeCase ? BiomeFixtureTiles.captured(row.get("before")) : world(row.get("cells"));
     var problem = problem(bound, target, snapshot);
-    problem.forSolver(
+    var inspect =
         new SolverDeclaration(
             new Name("inspect"),
             kinds,
             (_, _) -> {
               throw new AssertionError("queries are driven by the case");
-            }));
+            });
+    problem.forSolver(new OfferedSolver("test.inputs", inspect));
 
     if (biomeCase && row.containsKey("kinds")) problem.otherAreas();
     for (var query : array(row.get("queries"))) observe(problem, array(query));

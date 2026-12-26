@@ -28,15 +28,31 @@ import org.jspecify.annotations.Nullable;
 /// the kind does not declare with the read's type throws an [IllegalArgumentException], and a read
 /// of a member the element does not hold an [IllegalStateException]. No plan runs in the worker, so
 /// a read of a feature, a facet or a composed facet throws an [IllegalStateException].
+///
+/// A peer of the target is one without its files. It has no data file member, and a read of a file,
+/// of a kit or of a digest through a member throws as one of a member the element does not hold,
+/// whether or not the element or its kind's default names a file. What a saved solve records of a
+/// peer is its own digest, which covers neither.
 final class WorkerElement implements KernelElement {
   private final ElementValues values;
   private final SiteSettings settings;
   private final Runnable digestRead;
+  private final Access files;
 
-  WorkerElement(ElementValues values, SiteSettings settings, Runnable digestRead) {
+  /// What the reader of an element may learn of its files.
+  enum Access {
+    /// The target, a named element and an element a tool session reads.
+    FILES,
+    /// A peer of the target.
+    NO_FILES
+  }
+
+  /// Reads the captured values, running `digestRead` each time the element's digest is read.
+  WorkerElement(ElementValues values, SiteSettings settings, Runnable digestRead, Access files) {
     this.values = values;
     this.settings = settings;
     this.digestRead = digestRead;
+    this.files = files;
   }
 
   @Override
@@ -73,6 +89,7 @@ final class WorkerElement implements KernelElement {
   @Override
   public ByteBuffer dataFileOrDefault(Member member) {
     Values.checkDeclaration(values.members(), member, Member.Type.DATA_FILE);
+    withhold(member.name().text());
     namedOrDefault(member);
     return file(member);
   }
@@ -81,6 +98,7 @@ final class WorkerElement implements KernelElement {
   public Kit kitOrDefault(Member member) {
     Values.checkDeclaration(values.members(), member, Member.Type.DATA_FILE);
     requireKit(member);
+    withhold(member.name().text());
     namedOrDefault(member);
     return heldKit(member);
   }
@@ -192,6 +210,8 @@ final class WorkerElement implements KernelElement {
   @Override
   public boolean has(Name member) {
     Member declared = declared(member);
+    // A peer holds no data file, a required one included.
+    if (files == Access.NO_FILES && declared.type() == Member.Type.DATA_FILE) return false;
     if (declared.presence() == Member.Presence.REQUIRED) {
       throw new IllegalArgumentException(
           member.text() + " is required, so " + values.name().text() + " holds it");
@@ -277,6 +297,7 @@ final class WorkerElement implements KernelElement {
   @Override
   public ByteBuffer dataFile(Name member) {
     Member declared = typed(member, Member.Type.DATA_FILE);
+    withhold(member.text());
     held(declared);
     return file(declared);
   }
@@ -284,6 +305,7 @@ final class WorkerElement implements KernelElement {
   @Override
   public ByteBuffer dataFileDigest(Name member) {
     Member declared = typed(member, Member.Type.DATA_FILE);
+    withhold(member.text());
     follow(declared);
     return ByteBuffer.wrap(Engine.dataFileDigest(file(declared))).asReadOnlyBuffer();
   }
@@ -308,6 +330,7 @@ final class WorkerElement implements KernelElement {
   public Kit kit(Name member) {
     Member declared = typed(member, Member.Type.DATA_FILE);
     requireKit(declared);
+    withhold(member.text());
     held(declared);
     return heldKit(declared);
   }
@@ -341,6 +364,7 @@ final class WorkerElement implements KernelElement {
     if (declared.type() != Member.Type.ELEMENT) {
       throw new IllegalArgumentException(member.text() + " holds a list of names");
     }
+    withhold(member.text());
     follow(declared);
     return digests(member).getFirst().duplicate();
   }
@@ -351,6 +375,7 @@ final class WorkerElement implements KernelElement {
     if (declared.type() != Member.Type.ELEMENTS) {
       throw new IllegalArgumentException(member.text() + " holds one name");
     }
+    withhold(member.text());
     held(declared);
     List<ByteBuffer> digests = digests(member);
     return digests.get(Values.index(index, digests.size())).duplicate();
@@ -416,9 +441,18 @@ final class WorkerElement implements KernelElement {
   private JsonValue held(Member member) {
     JsonValue value = values.values().get(member.name().text());
     if (value == null) {
-      throw new IllegalStateException(values.name().text() + " leaves out " + member.name().text());
+      throw leftOut(member.name().text());
     }
     return value;
+  }
+
+  /// Refuses a read that a peer's files would decide.
+  private void withhold(String member) {
+    if (files == Access.NO_FILES) throw leftOut(member);
+  }
+
+  private IllegalStateException leftOut(String member) {
+    return new IllegalStateException(values.name().text() + " leaves out " + member);
   }
 
   /// An element member whose digest the kind reads.

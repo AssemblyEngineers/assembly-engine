@@ -63,8 +63,15 @@ class AuthoringApiTest {
     addPrivateStore(rows, section(text, "### Solver private store"));
     addPeerAreas(rows, section(text, "### Peer areas"));
     addBuilders(rows, section(text, "### Builders"));
+    addPeers(rows, section(text, "### Peers"));
     rows.putAll(rows(section(text, "### Stop subjects")));
     return rows;
+  }
+
+  private static void addPeers(Map<String, Row> base, String contract) {
+    var problem = base.get("Problem");
+    String reads = problem.members() + ", " + rows(contract).get("Problem").members();
+    base.put("Problem", new Row(problem.kind(), reads));
   }
 
   private static void addBuilders(Map<String, Row> base, String contract) {
@@ -287,6 +294,22 @@ class AuthoringApiTest {
     assertThrows(NullPointerException.class, () -> legacy.ownBlocks(null));
     assertThrows(
         NullPointerException.class, () -> legacy.ownBlocks(Arrays.asList((Position) null)));
+  }
+
+  @Test
+  void legacyProblemsRefusePeerQueriesAndCheckTheKindFirst() {
+    var legacy =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                (proxy, method, arguments) -> {
+                  assertTrue(method.isDefault());
+                  return InvocationHandler.invokeDefault(proxy, method, arguments);
+                });
+
+    assertThrows(UnsupportedOperationException.class, () -> legacy.peers(new Name("lamps")));
+    assertThrows(NullPointerException.class, () -> legacy.peers(null));
   }
 
   @Test

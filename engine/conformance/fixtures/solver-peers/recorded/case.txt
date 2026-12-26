@@ -1,0 +1,7 @@
+What a solve's context records of the peers it asked about, on the site under `../site`. Verifies
+`R-PEER-4`.
+
+The solver, `deck` of `fixture.peers` on `main` when `solver` is left out, asks the peers of each
+kind in `asks`, and each kind in `refused`, which it is refused. `peers` is the member of that name
+in the context, and a line without it has a context without one. A digest is the SHA-256 digest of
+`{"members":{...}}` of the peer's member texts (`R-DIGEST-7`).

@@ -31,6 +31,7 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
+import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.AreaObservation;
 import org.assemblyengine.engine.solve.StrandedQueries;
@@ -105,6 +106,16 @@ public final class SolvedData {
       return context.bound().builders();
     }
 
+    /// Compares the peers of each kind the solve asked about with the current design.
+    public boolean peersMatch(EditorResult.SolvedBinding binding, String target) {
+      return peers().map(saved -> saved.matches(binding, target)).orElse(true);
+    }
+
+    /// What the solve was told of the peers it asked about, if it asked.
+    public Optional<PeerQueries.Saved> peers() {
+      return context.bound().peers();
+    }
+
     /// Compares fallback evidence after the base context has matched.
     public boolean settingDefaultsMatch(EditorResult.Metadata metadata, Set<String> ownComponents) {
       return context.settingDefaults().matches(metadata, ownComponents);
@@ -138,8 +149,8 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// The binding constraints share wire order with the optional builder, lowering and member lookup
-  /// evidence.
+  /// The binding constraints share wire order with the optional builder, lowering, member lookup
+  /// and peer evidence.
   ///
   /// @param tail the token after the last of them, since the last can be left out
   private record BoundConstraints(
@@ -147,6 +158,7 @@ public final class SolvedData {
       Optional<BuilderQueries.Saved> builders,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
+      Optional<PeerQueries.Saved> peers,
       Token tail) {}
 
   /// Releases decoded registry and physical observations after replay, keeping only their verdict.
@@ -324,6 +336,12 @@ public final class SolvedData {
       builders = Optional.of(builders.map(own::and).orElse(own));
       tail = input.next();
     }
+    Optional<PeerQueries.Saved> peers = Optional.empty();
+    if (tail == Token.KEY && input.string().equals("peers")) {
+      require(input, Token.START_ARRAY);
+      peers = Optional.of(PeerQueries.read(input));
+      tail = input.next();
+    }
     var constraints =
         new LinkedHashMap<String, JsonValue>(
             Map.of("bounds", bounds, "groups", declarations, "member", member));
@@ -337,7 +355,7 @@ public final class SolvedData {
     }
 
     return new BoundConstraints(
-        new JsonObject(constraints), builders, loweredBlocks, memberDefaults, tail);
+        new JsonObject(constraints), builders, loweredBlocks, memberDefaults, peers, tail);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

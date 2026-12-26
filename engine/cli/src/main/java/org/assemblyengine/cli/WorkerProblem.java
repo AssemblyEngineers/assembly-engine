@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.DesignEdit;
@@ -25,7 +26,6 @@ import org.assemblyengine.authoring.api.ElementAreaPath;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
-import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -44,6 +44,7 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
+import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.extension.api.Element;
@@ -77,6 +78,7 @@ final class WorkerProblem implements Problem {
   private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
       new LinkedHashMap<>();
   private List<String> solverKinds = List.of();
+  private @Nullable PeerQueries peers;
   private List<ElementArea> areas = List.of();
   private List<ElementAreaPath> areaPaths = List.of();
   private @Nullable List<SolveInputs.Area> areaProjection;
@@ -203,7 +205,8 @@ final class WorkerProblem implements Problem {
                 load.uses(),
                 constraints,
                 binding.facts().elements(),
-                binding.facts().settings()),
+                binding.facts().settings(),
+                name -> Objects.requireNonNull(authoring.own().get(name), name).bytes()),
             printing,
             digestRead));
   }
@@ -289,9 +292,14 @@ final class WorkerProblem implements Problem {
   }
 
   /// Pins the selected solver's scope before entering its callback.
-  WorkerProblem forSolver(SolverDeclaration solver) {
+  WorkerProblem forSolver(OfferedSolver solver) {
     if (!solverKinds.isEmpty()) throw new IllegalStateException("solver already selected");
-    solverKinds = solver.kinds().stream().map(Name::text).sorted(CodePointOrder.INSTANCE).toList();
+    solverKinds =
+        solver.declaration().kinds().stream()
+            .map(Name::text)
+            .sorted(CodePointOrder.INSTANCE)
+            .toList();
+    peers = new PeerQueries(binding, solver.component(), target);
     return this;
   }
 
@@ -321,6 +329,9 @@ final class WorkerProblem implements Problem {
     var observed = new LinkedHashMap<String, JsonValue>();
     observed.put("settingDefaults", settings.observedDefaults());
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
+    if (peers != null) {
+      peers.observation().ifPresent(value -> observed.put("peers", value));
+    }
     if (areaObservation != JsonNull.NULL || !reads.elements().isEmpty()) {
       observed.put("areas", areaObservation);
       observed.put("world", reads);
@@ -476,6 +487,25 @@ final class WorkerProblem implements Problem {
 
   private static Cell cell(Position at) {
     return new Cell(at.x(), at.y(), at.z());
+  }
+
+  @Override
+  public synchronized List<Element> peers(Name kind) {
+    Objects.requireNonNull(kind, "kind");
+    var queries = Objects.requireNonNull(peers, "solver not selected");
+    return queries.ask(kind.text()).stream().map(this::peer).toList();
+  }
+
+  /// An element as a peer, which reads the solve's settings so that what is read on it is recorded.
+  private Element peer(EditorResult.Element found) {
+    var kind =
+        binding.metadata().kinds().stream()
+            .filter(candidate ->
+                candidate.component().equals(found.component())
+                    && candidate.name().equals(found.kind()))
+            .findFirst()
+            .orElseThrow();
+    return WorkerBinding.peer(kind, found, binding.ownDigests().apply(found.name())).peer(settings);
   }
 
   /// The queries of this solve and who wrote the cells, which reads the site's receipts and index

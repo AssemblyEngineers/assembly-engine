@@ -1,0 +1,15 @@
+{"id":"several-of-a-kind-the-solver-does-not-solve","requirements":["R-PEER-1"],"ask":"pier","gives":["inland","north","south"]}
+{"id":"names-in-order-whatever-the-files-hold","requirements":["R-PEER-1"],"files":{"zz.ae":"pier alpha {\n  at = { min = [14, 0, 2] max = [14, 0, 2] }\n}\n"},"ask":"pier","gives":["alpha","inland","north","south"]}
+{"id":"none","requirements":["R-PEER-1"],"ask":"deck","gives":[]}
+{"id":"one","requirements":["R-PEER-1"],"files":{"side.ae":"deck side {\n  at = { min = [2, 2, 2] max = [6, 2, 2] }\n}\n"},"ask":"deck","gives":["side"]}
+{"id":"the-target-is-left-out","requirements":["R-PEER-1"],"solver":["fixture.peers","pier"],"target":"north","ask":"pier","gives":["inland","south"]}
+{"id":"a-data-only-kind","requirements":["R-PEER-1"],"ask":"mark","gives":["flag"]}
+{"id":"an-element-of-a-library","requirements":["R-PEER-1"],"files":{"piers.ae":null,"decks.ae":"deck main {\n  at = { min = [2, 1, 2] max = [6, 1, 2] }\n}\n"},"ask":"pier","gives":["inland"]}
+{"id":"the-kind-of-its-own-component-of-a-name-two-components-register","requirements":["R-PEER-1"],"uses":["fixture.peers","fixture.others"],"files":{"piers.ae":null,"decks.ae":"deck main {\n  at = { min = [2, 1, 2] max = [6, 1, 2] }\n}\n"},"solver":["fixture.others","span"],"ask":"pier","gives":["remote"]}
+{"id":"a-kind-of-a-component-the-site-does-not-use","requirements":["R-PEER-1"],"ask":"tower","throws":"IllegalArgumentException"}
+{"id":"a-kind-of-another-component-in-use","requirements":["R-PEER-1"],"uses":["fixture.peers","fixture.others"],"files":{"piers.ae":null,"decks.ae":"deck main {\n  at = { min = [2, 1, 2] max = [6, 1, 2] }\n}\n"},"ask":"tower","throws":"IllegalArgumentException"}
+{"id":"the-kind-of-a-target-of-another-component","requirements":["R-PEER-1"],"uses":["fixture.peers","fixture.others"],"files":{"piers.ae":null,"decks.ae":"deck main {\n  at = { min = [2, 1, 2] max = [6, 1, 2] }\n}\n"},"solver":["fixture.others","span"],"ask":"deck","throws":"IllegalArgumentException"}
+{"id":"the-kernel-block-type-cells","requirements":["R-PEER-1"],"ask":"cells","throws":"IllegalArgumentException"}
+{"id":"the-kernel-block-type-protection","requirements":["R-PEER-1"],"ask":"protection","throws":"IllegalArgumentException"}
+{"id":"an-unknown-name","requirements":["R-PEER-1"],"ask":"ghost","throws":"IllegalArgumentException"}
+{"id":"null","requirements":["R-PEER-1"],"ask":null,"throws":"NullPointerException"}

@@ -1,0 +1,8 @@
+What a peer's members read as, beside the same element as `named` gives it. Verifies `R-PEER-2` and
+`R-PEER-3`. The solver is `deck` of `fixture.peers` on `main`, whose `on` names one pier.
+
+A line has `id` and `requirements`, may change the site as `PeerSite` says, and asks the peers of
+`kind`. Each of `reads` names a `peer`, a `read` of the element API, and for most a `member` and an
+`index`. `from` is `named` for a read of what `named` gives for the name, in place of the peer.
+`gives` is what the read returns, where `own` is the digest of the element's own members and a file
+is its text, or `throws` names the exception.

@@ -1,0 +1,155 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/// Runs `ae` on a site with a deck and a pier, whose solvers ask for each other's kind. Neither
+/// names the other, so both can be solved in either order.
+class SolverPeersLifecycleConformanceTest {
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final String PIER =
+      "pier north {\n  at = { min = [2, 0, 2] max = [2, 0, 2] }\n}\n";
+  private static final String DECK = "deck main {\n  at = { min = [2, 1, 2] max = [6, 1, 2] }\n}\n";
+
+  @TempDir Path temporary;
+  private Path site;
+
+  @Test
+  void bothSolveTogetherOrOneByOneInEitherOrderAndGiveTheSameBytes() throws Exception {
+    lay();
+    solveStale();
+    assertEquals(List.of(), pending());
+    var together = written();
+    assertEquals(
+        List.of("data/solved/main.answer", "data/solved/north.answer"),
+        together.keySet().stream().filter(path -> path.startsWith("data/solved/")).toList());
+
+    lay();
+    solve("main", "deck");
+    assertEquals(List.of("AE3005 absent north"), pending());
+    solve("north", "pier");
+    assertEquals(together, written());
+
+    lay();
+    solve("north", "pier");
+    solve("main", "deck");
+    assertEquals(together, written());
+  }
+
+  @Test
+  void aChangedMemberOfEitherMakesBothStale() throws Exception {
+    for (var edit :
+        Map.of(
+                "piers.ae", "pier north {\n  at = { min = [2, 0, 2] max = [3, 0, 2] }\n}\n",
+                "decks.ae", "deck main {\n  at = { min = [2, 1, 2] max = [7, 1, 2] }\n}\n")
+            .entrySet()) {
+      lay();
+      solveStale();
+
+      Files.writeString(site.resolve(edit.getKey()), edit.getValue());
+
+      assertEquals(List.of("AE3005 stale main", "AE3005 stale north"), pending(), edit.getKey());
+      solveStale();
+      assertEquals(List.of(), pending(), edit.getKey());
+    }
+  }
+
+  @Test
+  void solvingOneAgainWithoutAChangeLeavesTheOtherCurrent() throws Exception {
+    lay();
+    solveStale();
+    var first = written();
+
+    solve("main", "deck");
+
+    assertEquals(List.of(), pending());
+    assertEquals(first, written());
+  }
+
+  private void lay() throws IOException {
+    site = temporary.toRealPath();
+    var change = JSON.createObjectNode();
+    var files = change.putObject("files");
+    files.put("piers.ae", PIER);
+    files.put("decks.ae", DECK);
+    files.putNull("library/peers/inland.ae");
+    files.putNull("library/others/remote.ae");
+    PeerSite.base().changed(change).lay(site);
+  }
+
+  /// Solves every pending element and accepts the whole review set.
+  private void solveStale() throws Exception {
+    var offers = new ArrayList<StaleAcceptance.Offer>();
+    for (JsonNode result : last("solve", "--stale").path("review")) {
+      offers.add(new StaleAcceptance.Offer("", result));
+    }
+    accept(offers);
+  }
+
+  private void solve(String element, String solver) throws Exception {
+    var result =
+        last("solve", element, "--component", "fixture.peers", "--solver", solver).path("result");
+    assertEquals("done", result.path("outcome").asString(), result::toString);
+    accept(List.of(new StaleAcceptance.Offer(element, result)));
+  }
+
+  private void accept(List<StaleAcceptance.Offer> offers) throws IOException {
+    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
+    StaleAcceptance.commit(offers);
+  }
+
+  /// The last event of a command, which has to succeed.
+  private JsonNode last(String... command) throws Exception {
+    var arguments = new ArrayList<>(List.of("--json"));
+    arguments.addAll(List.of(command));
+    var run = CaseFiles.run(PeerSite.command(arguments.toArray(String[]::new)), site);
+    assertEquals(0, run.status(), run::printed);
+    return JSON.readTree(run.out().lines().toList().getLast());
+  }
+
+  /// The solves a plan waits for or refuses, as code, cause and name.
+  private List<String> pending() throws Exception {
+    var run = CaseFiles.run(PeerSite.command("--json", "plan"), site);
+    var found = new ArrayList<String>();
+    for (JsonNode finding : JSON.readTree(run.out().lines().toList().getLast()).path("findings")) {
+      // No element of the site sets a cell, which is a warning of every plan of it.
+      if (finding.path("code").asString().equals("AE5007")) continue;
+      found.add(
+          "%s %s %s"
+              .formatted(
+                  finding.path("code").asString(),
+                  finding.path("cause").asString(),
+                  finding.path("name").asString()));
+    }
+    found.sort(CodePointOrder.INSTANCE);
+    return found;
+  }
+
+  /// The design files and the solved files of the site, by path.
+  private Map<String, String> written() throws IOException {
+    var written = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    try (Stream<Path> files = Files.walk(site)) {
+      for (Path file : files.filter(Files::isRegularFile).toList()) {
+        String path = site.relativize(file).toString().replace('\\', '/');
+        if (path.startsWith(".ae/")) continue;
+        written.put(path, new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
+      }
+    }
+    return written;
+  }
+}

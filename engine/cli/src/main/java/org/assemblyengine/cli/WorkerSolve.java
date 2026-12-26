@@ -17,7 +17,7 @@ import org.assemblyengine.serve.ToolBinding;
 record WorkerSolve(
     ToolBinding binding, Catalog catalog, OfferedSolver solver, WorkerProblem problem) {
   WorkerSolve {
-    problem.forSolver(solver.declaration());
+    problem.forSolver(solver);
   }
 
   /// The common captured generation, before resolving a requested target or solver.

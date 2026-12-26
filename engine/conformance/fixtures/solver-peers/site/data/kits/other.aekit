@@ -1,0 +1,15 @@
+kit other {
+  version = 1
+  roles = {
+    stone = "minecraft:stone"
+  }
+  legend = { s = stone }
+}
+
+section low {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "s"
+  ]
+}

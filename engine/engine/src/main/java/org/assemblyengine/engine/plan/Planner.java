@@ -53,6 +53,7 @@ import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.plan.directory.Staging;
+import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.GroupSettings;
 import org.assemblyengine.engine.plan.lower.KitView;
@@ -881,7 +882,8 @@ public final class Planner {
         inspection.elements().orElseThrow().stream()
             .map(element -> EditorProjection.element(element, Map.of(), Map.of()))
             .toList(),
-        inspection.settings());
+        inspection.settings(),
+        new Digests(site.extensions(), Map.of())::own);
   }
 
   /// Works out the cells of a compiled site and the plan they make.

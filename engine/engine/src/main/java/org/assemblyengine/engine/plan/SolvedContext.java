@@ -74,12 +74,26 @@ public final class SolvedContext {
     if (stored.constraints().members().containsKey("protections")) {
       current.put("protections", protections(binding.constraints(), element));
     }
+    var read = withPeers(binding, scope, stored);
     return stored.constraints().equals(new JsonObject(current))
-        && stored.memberDefaultsMatch(binding.metadata(), scope)
-        && stored.settingDefaultsMatch(binding.metadata(), own)
+        && stored.memberDefaultsMatch(binding.metadata(), read)
+        && stored.settingDefaultsMatch(binding.metadata(), ownComponents(read))
         && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true)
         && stored.areaIntersectionsMatch(binding, element)
-        && stored.buildersMatch(binding, element);
+        && stored.buildersMatch(binding, element)
+        && stored.peersMatch(binding, element);
+  }
+
+  /// The scope and the recorded peers, since a default read on a peer is replayed like one read on
+  /// the target. The constraints keep to the scope, which alone decides their groups.
+  private static List<Element> withPeers(
+      SolvedBinding binding, List<Element> scope, SolvedData.Envelope stored) {
+    var peers = stored.peers().map(saved -> saved.names()).orElse(Set.of());
+    var read = new ArrayList<>(scope);
+    binding.elements().stream()
+        .filter(element -> peers.contains(element.name()))
+        .forEach(read::add);
+    return read;
   }
 
   /// Constructs the constraints shared by all context shapes. The protections are not among them,

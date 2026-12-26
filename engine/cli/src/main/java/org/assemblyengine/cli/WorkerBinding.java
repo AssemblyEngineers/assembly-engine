@@ -151,8 +151,7 @@ final class WorkerBinding {
       return Optional.empty();
     }
     EditorResult.Kind kind = declared.orElseThrow();
-    var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
-    element.members().forEach((name, value) -> values.put(name, value.value()));
+    var values = written(element);
     var files = new TreeMap<String, ByteBuffer>(CodePointOrder.INSTANCE);
     var held = new TreeMap<String, Kit>(CodePointOrder.INSTANCE);
     for (var file : Objects.requireNonNull(capture.files().get(element.name())).entrySet()) {
@@ -168,23 +167,16 @@ final class WorkerBinding {
       held.put(member, kit.orElseThrow());
     }
     var digests = new TreeMap<String, List<ByteBuffer>>(CodePointOrder.INSTANCE);
-    kind.reads().stream()
-        .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
-        .forEach(read -> {
-          Optional<JsonValue> value = kind.named(element, read.member());
-          digests.put(read.member(), value.map(names -> named(names, capture)).orElse(List.of()));
+    digestReads(kind)
+        .forEach(member -> {
+          Optional<JsonValue> value = kind.named(element, member);
+          digests.put(member, value.map(names -> named(names, capture)).orElse(List.of()));
         });
     var supplied =
         new ElementValues(
             element.component(),
             new Name(element.name()),
-            members(
-                kind.members(),
-                kind.optional(),
-                kind.choices(),
-                kind.fields(),
-                dataFileKinds(kind),
-                kind.names()),
+            members(kind),
             values,
             bytes(Objects.requireNonNull(capture.own().get(element.name()))),
             files,
@@ -192,6 +184,50 @@ final class WorkerBinding {
             kind.presentation(),
             held);
     return Optional.of(supplied);
+  }
+
+  /// The values of an element as a peer of a solve's target. A peer reads no file and no digest
+  /// through a member, so its values are given whether or not the capture holds what they name.
+  ///
+  /// @param digest the digest of the element's own members
+  static ElementValues peer(EditorResult.Kind kind, EditorResult.Element element, byte[] digest) {
+    var digests = new TreeMap<String, List<ByteBuffer>>(CodePointOrder.INSTANCE);
+    // The members stay declared, so that a read through one is refused for what the peer lacks.
+    digestReads(kind).forEach(member -> digests.put(member, List.of()));
+    return new ElementValues(
+        element.component(),
+        new Name(element.name()),
+        members(kind),
+        written(element),
+        ByteBuffer.wrap(digest),
+        Map.of(),
+        digests,
+        kind.presentation());
+  }
+
+  private static Map<String, JsonValue> written(EditorResult.Element element) {
+    var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    element.members().forEach((name, value) -> values.put(name, value.value()));
+    return values;
+  }
+
+  /// The element members whose digest the kind reads.
+  private static List<String> digestReads(EditorResult.Kind kind) {
+    return kind.reads().stream()
+        .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
+        .map(EditorResult.KindRead::member)
+        .toList();
+  }
+
+  /// The kind's member declarations, in the order declared.
+  private static List<Member> members(EditorResult.Kind kind) {
+    return members(
+        kind.members(),
+        kind.optional(),
+        kind.choices(),
+        kind.fields(),
+        dataFileKinds(kind),
+        kind.names());
   }
 
   /// An authoring call must have every value its element may expose, even after a restart.

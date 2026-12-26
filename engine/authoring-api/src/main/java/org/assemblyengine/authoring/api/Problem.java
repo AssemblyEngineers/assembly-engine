@@ -333,6 +333,38 @@ public interface Problem extends ProblemWorld {
     List.copyOf(positions);
     throw new UnsupportedOperationException("Own-block queries are not supported");
   }
+
+  /// Lists the elements of a kind as the design has them, without their solutions, so that two
+  /// elements that shape each other can each work out where they meet from what both were asked to
+  /// be. Neither names the other for it, and neither waits for the other's solve.
+  ///
+  /// The answer holds every element of the kind but the target, those that a library gives to the
+  /// design among them. The kind is one that the component of the solver registers, whether or not
+  /// the solver solves it. A solver that solves an element of another component asks for the kinds
+  /// of its own.
+  ///
+  /// An element of the answer reads as [#named(Name)] gives one, except for its files and what they
+  /// decide. [Element#has(Name)] is false for a data file member, and every read of a data file or
+  /// a kit, with or without a default, throws [IllegalStateException], as does
+  /// [Element#digestOf(Name)] through a member whose digest the kind reads. [Element#digest()] is
+  /// the element's own. An element member gives the name it holds and no more.
+  ///
+  /// The engine records each asked kind with the name and own digest of each peer. A saved solution
+  /// becomes stale when a peer is added, removed, renamed or given another kind, when its own
+  /// digest changes, or when the component is no longer in use or no longer registers the kind. A
+  /// default or an inherited setting read on a peer is tracked as one read on the target.
+  ///
+  /// @param kind the name of a kind that the solver's component registers
+  /// @return an unmodifiable list in code point order of element name
+  /// @throws NullPointerException if the kind is null
+  /// @throws IllegalArgumentException if the solver's component registers no element kind of the
+  ///   name
+  /// @throws UnsupportedOperationException if this implementation does not support the query
+  /// @since 0.2.9
+  default List<Element> peers(Name kind) {
+    Objects.requireNonNull(kind, "kind");
+    throw new UnsupportedOperationException("Peer queries are not supported");
+  }
 }
 
 /// Keeps the rule-world descriptor available to authoring parts compiled against it.

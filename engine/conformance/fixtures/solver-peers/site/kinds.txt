@@ -1,0 +1,18 @@
+component fixture.peers
+kind pier
+member at BOX required
+member height INTEGER optional
+member rise INTEGER optional
+member next ELEMENT optional
+member arm ELEMENT optional
+member arms ELEMENTS optional
+member notes DATA_FILE optional
+member gauge DATA_FILE optional
+member answer SOLVED optional
+kind deck
+member at BOX required
+member on ELEMENT optional
+member answer SOLVED optional
+kind mark
+member at BOX required
+member stamp DATA_FILE required

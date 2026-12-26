@@ -556,7 +556,7 @@ final class WorkerJobs implements Worker.Jobs {
     Path directory =
         openJob(channel, Objects.requireNonNull(message.members().get("id")), job, start, solve);
     started(channel, message, job);
-    var pinned = admitted.target().problem().forSolver(registered.solver().declaration());
+    var pinned = admitted.target().problem().forSolver(registered.solver());
     JobEnd end;
     log.begin(directory);
     try (log) {

@@ -1,0 +1,6 @@
+What `peers` answers on the site under `../site`, as each line changes it. Verifies `R-PEER-1`.
+
+A line has `id` and `requirements`; `uses`, `files` and `entry` change the site, as `PeerSite` says.
+`solver` is the component and name of the solver, `fixture.peers` `deck` when left out, and `target`
+its element, `main` when left out. `ask` is the kind, or null. `gives` lists the names of the answer
+in order, or `throws` names the exception.

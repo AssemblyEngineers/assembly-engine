@@ -1,0 +1,8 @@
+Whether a saved solve stays current when the site under `../site` changes. Verifies `R-PEER-5`.
+
+A line has `id` and `requirements`, and `uses`, `files` and `entry` change the site before the
+solve, as `PeerSite` says. The solver, `deck` of `fixture.peers` on `main` when `solver` and `target`
+are left out, asks the peers of each kind in `asks` and reads what `reads` lists of them, as the
+`members` cases do. Its answer is accepted, which leaves it `current`. Then `after` changes the site
+in the same three ways, and `state` is what a compile then gives the answer, with a stored snapshot
+and without one.

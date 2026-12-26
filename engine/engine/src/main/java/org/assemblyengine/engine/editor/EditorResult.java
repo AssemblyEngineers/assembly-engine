@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -125,16 +126,40 @@ public record EditorResult(
   }
 
   /// The captured settings and constraints used to construct solve contexts.
+  ///
+  /// @param ownDigests gives the SHA-256 digest of an extension element's own members by its name,
+  ///   which a solve that asked for the element as a peer depends on
   public record SolvedBinding(
       Metadata metadata,
       List<String> uses,
       SiteConstraints constraints,
       List<Element> elements,
-      List<Setting> settings) {
+      List<Setting> settings,
+      Function<String, byte[]> ownDigests) {
+    /// Copies the lists.
     public SolvedBinding {
       uses = List.copyOf(uses);
       elements = List.copyOf(elements);
       settings = List.copyOf(settings);
+      Objects.requireNonNull(ownDigests);
+    }
+
+    /// A binding for a context that records no peers, which asks for no digest.
+    public SolvedBinding(
+        Metadata metadata,
+        List<String> uses,
+        SiteConstraints constraints,
+        List<Element> elements,
+        List<Setting> settings) {
+      this(
+          metadata,
+          uses,
+          constraints,
+          elements,
+          settings,
+          name -> {
+            throw new IllegalStateException("The binding holds no digest of " + name);
+          });
     }
   }
 

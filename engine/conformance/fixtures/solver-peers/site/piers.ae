@@ -1,0 +1,20 @@
+pier north {
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  height = 7
+  rise = 5
+  next = south
+  arm = south
+  arms = [south]
+  notes = "notes/other.txt"
+  gauge = "kits/other.aekit"
+}
+
+pier south {
+  at = {
+    min = [6, 0, 2]
+    max = [6, 0, 2]
+  }
+}

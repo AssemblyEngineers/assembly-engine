@@ -90,7 +90,13 @@ public record ElementValues(
 
   /// The element a part reads, which runs `digestRead` each time the part reads its digest.
   public Element element(SiteSettings settings, Runnable digestRead) {
-    return new WorkerElement(this, settings, digestRead);
+    return new WorkerElement(this, settings, digestRead, WorkerElement.Access.FILES);
+  }
+
+  /// The element a solver reads as a peer of its target, without its files. Its digest is its own,
+  /// which the solve records of every peer it is given, so reading it adds nothing to the record.
+  public Element peer(SiteSettings settings) {
+    return new WorkerElement(this, settings, () -> {}, WorkerElement.Access.NO_FILES);
   }
 
   private static Map<String, ByteBuffer> copiedValues(Map<String, ByteBuffer> buffers) {

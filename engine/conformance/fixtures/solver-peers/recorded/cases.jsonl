@@ -1,0 +1,6 @@
+{"id":"kinds-and-names-in-order","requirements":["R-PEER-4"],"asks":["pier","mark"],"peers":["fixture.peers",[["mark",[["flag","7c1ecde597b8e200d68ca7d92537f113bd6d4f7b3976c6a644599249be1d01dd"]]],["pier",[["inland","a3d66810d2b534b6e349cdbab1d273e0d0fdc3921efdd32af332984dedf86e90"],["north","69cdc8e7dc8114d5c5ee84ebe9e3ef39e5fffbe995cd4d8f28b3cd0687bfaa19"],["south","2650d76dd422910e1ada33bf10e104b9480228358775e680d3adf6cc91ac3354"]]]]]}
+{"id":"a-kind-asked-twice","requirements":["R-PEER-4"],"asks":["mark","mark"],"peers":["fixture.peers",[["mark",[["flag","7c1ecde597b8e200d68ca7d92537f113bd6d4f7b3976c6a644599249be1d01dd"]]]]]}
+{"id":"an-empty-answer","requirements":["R-PEER-4"],"asks":["deck"],"peers":["fixture.peers",[["deck",[]]]]}
+{"id":"a-solve-that-never-asks","requirements":["R-PEER-4"],"asks":[]}
+{"id":"a-solve-that-only-asked-what-it-is-refused","requirements":["R-PEER-4"],"asks":[],"refused":["tower","ghost"]}
+{"id":"the-component-of-the-solver","requirements":["R-PEER-4"],"uses":["fixture.peers","fixture.others"],"files":{"piers.ae":null,"decks.ae":"deck main {\n  at = { min = [2, 1, 2] max = [6, 1, 2] }\n}\n"},"solver":["fixture.others","span"],"asks":["pier"],"peers":["fixture.others",[["pier",[["remote","14d056fb1909eb184ec0f7fddfa506c9bd0c92341d36dee5abd02dbd201ebdd7"]]]]]}

@@ -69,6 +69,7 @@ solver-builders cli
 solver-inputs engine
 solver-kits cli
 solver-peer-areas cli
+solver-peers cli
 solver-private-store cli
 solver-stop-subjects cli
 stranded engine

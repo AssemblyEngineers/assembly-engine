@@ -1,0 +1,15 @@
+{"id":"the-record-as-made","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["inland","$inland"],["north","$north"],["south","$south"]]]]],"state":"current"}
+{"id":"two-kinds-in-order","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["mark",[["flag","$flag"]]],["pier",[["inland","$inland"],["north","$north"],["south","$south"]]]]],"state":"current"}
+{"id":"a-digest-that-is-not-the-peers","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["inland","$north"],["north","$north"],["south","$south"]]]]],"state":"stale"}
+{"id":"kinds-out-of-order","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["inland","$inland"],["north","$north"],["south","$south"]]],["mark",[["flag","$flag"]]]]],"state":"invalid"}
+{"id":"a-kind-repeated","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["mark",[["flag","$flag"]]],["mark",[["flag","$flag"]]]]],"state":"invalid"}
+{"id":"names-out-of-order","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["north","$north"],["inland","$inland"],["south","$south"]]]]],"state":"invalid"}
+{"id":"a-name-repeated","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["north","$north"],["north","$north"]]]]],"state":"invalid"}
+{"id":"a-short-digest","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["north","000000000000000000000000000000000000000000000000000000000000000"]]]]],"state":"invalid"}
+{"id":"an-uppercase-digest","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["north","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]]]]],"state":"invalid"}
+{"id":"no-component","requirements":["R-PEER-4"],"asks":["pier"],"peers":[[["pier",[["north","$north"]]]]],"state":"invalid"}
+{"id":"a-component-that-is-no-id","requirements":["R-PEER-4"],"asks":["pier"],"peers":["Peers",[["pier",[["north","$north"]]]]],"state":"invalid"}
+{"id":"no-kind","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[]],"state":"invalid"}
+{"id":"a-kind-that-is-no-name","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["Pier!",[]]]],"state":"invalid"}
+{"id":"a-row-of-three","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["north","$north","north"]]]]],"state":"invalid"}
+{"id":"the-target-among-its-own-peers","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["deck",[["main","$main"]]]]],"state":"invalid"}
