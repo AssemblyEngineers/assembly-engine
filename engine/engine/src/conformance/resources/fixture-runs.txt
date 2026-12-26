@@ -68,6 +68,7 @@ solver-biome engine
 solver-builders cli
 solver-inputs engine
 solver-kits cli
+solver-named-by cli
 solver-peer-areas cli
 solver-peers cli
 solver-private-store cli

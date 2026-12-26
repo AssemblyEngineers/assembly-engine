@@ -310,6 +310,8 @@ class AuthoringApiTest {
 
     assertThrows(UnsupportedOperationException.class, () -> legacy.peers(new Name("lamps")));
     assertThrows(NullPointerException.class, () -> legacy.peers(null));
+    assertThrows(UnsupportedOperationException.class, () -> legacy.namedBy(new Name("fits")));
+    assertThrows(NullPointerException.class, () -> legacy.namedBy(null));
   }
 
   @Test

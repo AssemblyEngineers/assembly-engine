@@ -76,7 +76,8 @@ class SolverPeersConformanceTest {
   }
 
   private List<DynamicTest> cases(String directory, Check check) throws IOException {
-    var lines = Files.readAllLines(PeerSite.CASES.resolve(directory).resolve("cases.jsonl"));
+    var lines =
+        Files.readAllLines(QuerySite.PEERS.cases().resolve(directory).resolve("cases.jsonl"));
     assertFalse(lines.isEmpty());
     return lines.stream()
         .map(JSON::readTree)
@@ -85,7 +86,7 @@ class SolverPeersConformanceTest {
   }
 
   private void answers(JsonNode row) throws Exception {
-    var solve = solve(PeerSite.base().changed(row), row);
+    var solve = solve(QuerySite.base(QuerySite.PEERS).changed(row), row);
     var asked = row.get("ask");
     Name kind = asked.isNull() ? null : new Name(asked.asString());
     if (row.has("throws")) {
@@ -101,7 +102,7 @@ class SolverPeersConformanceTest {
   }
 
   private void members(JsonNode row) throws Exception {
-    var solve = solve(PeerSite.base().changed(row), row);
+    var solve = solve(QuerySite.base(QuerySite.PEERS).changed(row), row);
     for (JsonNode read : row.get("reads")) {
       String where = read.toString();
       String name = read.path("peer").asString();
@@ -137,7 +138,7 @@ class SolverPeersConformanceTest {
   }
 
   private void recorded(JsonNode row) throws Exception {
-    var solve = solve(PeerSite.base().changed(row), row);
+    var solve = solve(QuerySite.base(QuerySite.PEERS).changed(row), row);
     for (JsonNode asked : row.get("asks")) {
       solve.problem().peers(new Name(asked.asString()));
     }
@@ -151,7 +152,7 @@ class SolverPeersConformanceTest {
   }
 
   private void replay(JsonNode row) throws Exception {
-    var before = PeerSite.base().changed(row);
+    var before = QuerySite.base(QuerySite.PEERS).changed(row);
     var solve = solve(before, row);
     ask(solve, row);
     var context = solve.problem().context(new Name(ANSWER));
@@ -162,7 +163,7 @@ class SolverPeersConformanceTest {
   }
 
   private void invalid(JsonNode row) throws Exception {
-    var before = PeerSite.base().changed(row);
+    var before = QuerySite.base(QuerySite.PEERS).changed(row);
     var solve = solve(before, row);
     ask(solve, row);
     var context = (ObjectNode) JSON.readTree(solve.problem().context(new Name(ANSWER)));
@@ -197,10 +198,10 @@ class SolverPeersConformanceTest {
   /// The checkpoint of a laid site and the problem a solve of the case's target is given.
   private record Solve(ToolBinding binding, WorkerProblem problem) {}
 
-  private Solve solve(PeerSite site, JsonNode row) throws Exception {
+  private Solve solve(QuerySite site, JsonNode row) throws Exception {
     Path root = temporary.toRealPath();
     site.lay(root);
-    var checkpoint = WorkerListFixtures.checkpoint(root, PeerSite.inputs());
+    var checkpoint = WorkerListFixtures.checkpoint(root, QuerySite.inputs());
     var named = row.path("solver");
     String component = named.isMissingNode() ? "fixture.peers" : named.get(0).asString();
     var solver = new Name(named.isMissingNode() ? "deck" : named.get(1).asString());
@@ -235,11 +236,11 @@ class SolverPeersConformanceTest {
 
   /// Compares the state an editor compile gives the target's saved answer, with the stored snapshot
   /// and without one.
-  private void assertState(String state, PeerSite site, JsonNode row) throws Exception {
+  private void assertState(String state, QuerySite site, JsonNode row) throws Exception {
     Path root = temporary.toRealPath();
     site.lay(root);
     var expected = SolveState.valueOf(state.toUpperCase(Locale.ROOT));
-    var inputs = PeerSite.inputs();
+    var inputs = QuerySite.inputs();
     assertEquals(expected, state(root, inputs, target(row)), row::toString);
 
     Path snapshots = root.resolve(".ae/snapshots");

@@ -1,0 +1,6 @@
+tunnel main {
+  at = {
+    min = [2, 1, 2]
+    max = [8, 3, 4]
+  }
+}

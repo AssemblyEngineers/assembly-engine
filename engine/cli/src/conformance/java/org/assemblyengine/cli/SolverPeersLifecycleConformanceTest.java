@@ -107,7 +107,7 @@ class SolverPeersLifecycleConformanceTest {
     files.put("decks.ae", DECK);
     files.putNull("library/peers/inland.ae");
     files.putNull("library/others/remote.ae");
-    PeerSite.base().changed(change).lay(site);
+    QuerySite.base(QuerySite.PEERS).changed(change).lay(site);
   }
 
   /// Solves every pending element and accepts the whole review set.
@@ -135,14 +135,14 @@ class SolverPeersLifecycleConformanceTest {
   private JsonNode last(String... command) throws Exception {
     var arguments = new ArrayList<>(List.of("--json"));
     arguments.addAll(List.of(command));
-    var run = CaseFiles.run(PeerSite.command(arguments.toArray(String[]::new)), site);
+    var run = CaseFiles.run(QuerySite.command(arguments.toArray(String[]::new)), site);
     assertEquals(0, run.status(), run::printed);
     return JSON.readTree(run.out().lines().toList().getLast());
   }
 
   /// The solves a plan waits for or refuses, as code, cause and name.
   private List<String> pending() throws Exception {
-    var run = CaseFiles.run(PeerSite.command("--json", "plan"), site);
+    var run = CaseFiles.run(QuerySite.command("--json", "plan"), site);
     var found = new ArrayList<String>();
     for (JsonNode finding : JSON.readTree(run.out().lines().toList().getLast()).path("findings")) {
       // No element of the site sets a cell, which is a warning of every plan of it.

@@ -43,6 +43,7 @@ import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
+import org.assemblyengine.engine.solve.NamedByQueries;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
@@ -78,6 +79,7 @@ final class WorkerProblem implements Problem {
   private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
       new LinkedHashMap<>();
   private List<String> solverKinds = List.of();
+  private final NamedByQueries namedBy;
   private @Nullable PeerQueries peers;
   private List<ElementArea> areas = List.of();
   private List<ElementAreaPath> areaPaths = List.of();
@@ -130,6 +132,7 @@ final class WorkerProblem implements Problem {
 
     this.binding = binding;
     this.target = printing.target().name();
+    this.namedBy = new NamedByQueries(binding, this.target);
   }
 
   /// Adapts all available directly named extension elements before a callback starts.
@@ -331,6 +334,7 @@ final class WorkerProblem implements Problem {
     var observed = new LinkedHashMap<String, JsonValue>();
     observed.put("settingDefaults", settings.observedDefaults());
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
+    namedBy.observation().ifPresent(value -> observed.put("namedBy", value));
     if (peers != null) {
       peers.observation().ifPresent(value -> observed.put("peers", value));
     }
@@ -489,6 +493,12 @@ final class WorkerProblem implements Problem {
 
   private static Cell cell(Position at) {
     return new Cell(at.x(), at.y(), at.z());
+  }
+
+  @Override
+  public synchronized List<Name> namedBy(Name member) {
+    Objects.requireNonNull(member, "member");
+    return namedBy.ask(member.text()).stream().map(Name::new).toList();
   }
 
   @Override

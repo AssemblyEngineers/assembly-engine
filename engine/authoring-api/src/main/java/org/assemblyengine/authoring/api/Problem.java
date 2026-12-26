@@ -370,6 +370,35 @@ public interface Problem extends ProblemWorld {
     Objects.requireNonNull(kind, "kind");
     throw new UnsupportedOperationException("Peer queries are not supported");
   }
+
+  /// Lists the elements that name the target in a member of a name, so that a solver can tell which
+  /// elements build with the target though the target names none of them.
+  ///
+  /// The answer holds every element but the target that has a member of the name whose value names
+  /// the target, one element or a list of them, as written or by default. The kinds may be of any
+  /// component, and an element that a library gives to the design counts. Kernel blocks such as
+  /// `protection` and `cells` do not. A name that stands in a record of a member does not count,
+  /// and neither does a word or a string that happens to be the target's name.
+  ///
+  /// The answer is names and no more. [#named(Name)] still gives only what the target's own members
+  /// name.
+  ///
+  /// The engine records each asked member with the names given. A saved solution becomes stale when
+  /// they differ, and no other change of those elements makes it stale. The query makes no element
+  /// wait for another, so it takes no part in the order of the solves.
+  ///
+  /// A solve that asks for a member cannot propose a new element that names the target in it, since
+  /// it was not told of that element, and the engine refuses the edit.
+  ///
+  /// @param member the name of a member that elements name the target in
+  /// @return an unmodifiable list of element names in code point order, each once
+  /// @throws NullPointerException if the member is null
+  /// @throws UnsupportedOperationException if this implementation does not support the query
+  /// @since 0.2.10
+  default List<Name> namedBy(Name member) {
+    Objects.requireNonNull(member, "member");
+    throw new UnsupportedOperationException("Namer queries are not supported");
+  }
 }
 
 /// Keeps the rule-world descriptor available to authoring parts compiled against it.

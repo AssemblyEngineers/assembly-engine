@@ -1,0 +1,14 @@
+{"id":"the-record-as-made","requirements":["R-NAMEDBY-3"],"namedBy":[["fits",["bank","lane"]]],"state":"current"}
+{"id":"two-members-in-order","requirements":["R-NAMEDBY-3"],"namedBy":[["fits",["bank","lane"]],["on",["lane"]]],"state":"current"}
+{"id":"a-name-too-few-of-the-design","requirements":["R-NAMEDBY-4"],"namedBy":[["fits",["bank"]]],"state":"stale"}
+{"id":"the-target-among-the-names","requirements":["R-NAMEDBY-4"],"namedBy":[["fits",["bank","lane","main"]]],"state":"stale"}
+{"id":"members-out-of-order","requirements":["R-NAMEDBY-4"],"namedBy":[["on",["lane"]],["fits",["bank","lane"]]],"state":"invalid"}
+{"id":"a-member-repeated","requirements":["R-NAMEDBY-4"],"namedBy":[["on",["lane"]],["on",["lane"]]],"state":"invalid"}
+{"id":"names-out-of-order","requirements":["R-NAMEDBY-4"],"namedBy":[["fits",["lane","bank"]]],"state":"invalid"}
+{"id":"a-name-repeated","requirements":["R-NAMEDBY-4"],"namedBy":[["fits",["bank","bank"]]],"state":"invalid"}
+{"id":"a-member-that-is-no-name","requirements":["R-NAMEDBY-3"],"namedBy":[["Fits!",[]]],"state":"invalid"}
+{"id":"a-name-that-is-no-name","requirements":["R-NAMEDBY-3"],"namedBy":[["fits",["Bank!"]]],"state":"invalid"}
+{"id":"names-that-are-no-array","requirements":["R-NAMEDBY-3"],"namedBy":[["fits","bank"]],"state":"invalid"}
+{"id":"an-item-too-many","requirements":["R-NAMEDBY-3"],"namedBy":[["fits",["bank","lane"],"on"]],"state":"invalid"}
+{"id":"an-item-too-few","requirements":["R-NAMEDBY-3"],"namedBy":[["fits"]],"state":"invalid"}
+{"id":"no-member","requirements":["R-NAMEDBY-3"],"namedBy":[],"state":"invalid"}

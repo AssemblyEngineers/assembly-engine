@@ -1,0 +1,27 @@
+component fixture.named
+kind tunnel
+member at BOX required
+member carries ELEMENT optional
+member answer SOLVED optional
+kind fit
+member at BOX required
+member fits ELEMENT optional
+member answer SOLVED optional
+read fits
+kind road
+member at BOX required
+member fits ELEMENTS optional
+member on ELEMENTS optional
+kind lining
+member at BOX required
+member fits ELEMENT optional default:main
+kind seam
+member at BOX required
+member fits RECORDS optional of:ELEMENT
+kind tag
+member at BOX required
+member fits NAME optional
+component fixture.others
+kind gate
+member at BOX required
+member fits ELEMENT optional

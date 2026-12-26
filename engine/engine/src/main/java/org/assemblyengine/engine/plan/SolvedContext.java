@@ -81,6 +81,7 @@ public final class SolvedContext {
         && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true)
         && stored.areaIntersectionsMatch(binding, element)
         && stored.buildersMatch(binding, element)
+        && stored.namedByMatches(binding, element)
         && stored.peersMatch(binding, element);
   }
 

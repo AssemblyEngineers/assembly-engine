@@ -78,7 +78,7 @@ public final class PeerQueries {
     return Optional.of(pair(component, new JsonArray(kinds)));
   }
 
-  private static JsonArray pair(String name, JsonValue value) {
+  static JsonArray pair(String name, JsonValue value) {
     return new JsonArray(List.of(new JsonString(name), value));
   }
 
@@ -118,13 +118,14 @@ public final class PeerQueries {
   }
 
   /// A recorded name, which has to sort after the one before it.
-  private static String after(String previous, JsonValue value) {
+  static String after(String previous, JsonValue value) {
     String name = new Name(((JsonString) value).value()).text();
     if (CodePointOrder.INSTANCE.compare(previous, name) >= 0) throw SolveInputs.invalid();
     return name;
   }
 
-  private static List<JsonValue> items(JsonValue value) {
+  /// The two items of a recorded row.
+  static List<JsonValue> items(JsonValue value) {
     var items = ((JsonArray) value).elements();
     if (items.size() != ENTRY) throw SolveInputs.invalid();
     return items;

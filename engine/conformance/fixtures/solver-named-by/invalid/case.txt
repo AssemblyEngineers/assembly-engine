@@ -1,0 +1,7 @@
+What a compile makes of a saved solve whose record of namers is not in its form, or is in its form
+and names others than the design has, on the site under `../site`. Verifies `R-NAMEDBY-3` and
+`R-NAMEDBY-4`.
+
+The solver `bore` of `fixture.named` on the tunnel `main` asks `namedBy` of `fits`, on a site where
+the fit `bank` and the road `lane` name the tunnel in it, and `lane` in `on` too. Its context is
+saved with `namedBy` in place of the record it made, and `state` is what a compile gives the answer.

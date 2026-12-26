@@ -1,0 +1,6 @@
+What a solve's context records of the elements that name its target, on the site under `../site`.
+Verifies `R-NAMEDBY-3`.
+
+The solver, `bore` of `fixture.named` on the tunnel `main`, asks `namedBy` of each member in `asks`.
+`namedBy` is the member of that name in the context, and a line without it has a context without
+one. Apart from that member the context is that of a solve that never asked, byte for byte.

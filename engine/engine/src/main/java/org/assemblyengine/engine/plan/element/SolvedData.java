@@ -30,6 +30,7 @@ import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
+import org.assemblyengine.engine.solve.NamedByQueries;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
@@ -106,6 +107,11 @@ public final class SolvedData {
       return context.bound().builders();
     }
 
+    /// Compares who names the target in each member the solve asked about with the current design.
+    public boolean namedByMatches(EditorResult.SolvedBinding binding, String target) {
+      return context.bound().namedBy().map(saved -> saved.matches(binding, target)).orElse(true);
+    }
+
     /// Compares the peers of each kind the solve asked about with the current design.
     public boolean peersMatch(EditorResult.SolvedBinding binding, String target) {
       return peers().map(saved -> saved.matches(binding, target)).orElse(true);
@@ -149,8 +155,8 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// The binding constraints share wire order with the optional builder, lowering, member lookup
-  /// and peer evidence.
+  /// The binding constraints share wire order with the optional builder, lowering, member lookup,
+  /// namer and peer evidence.
   ///
   /// @param tail the token after the last of them, since the last can be left out
   private record BoundConstraints(
@@ -158,6 +164,7 @@ public final class SolvedData {
       Optional<BuilderQueries.Saved> builders,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
+      Optional<NamedByQueries.Saved> namedBy,
       Optional<PeerQueries.Saved> peers,
       Token tail) {}
 
@@ -346,6 +353,12 @@ public final class SolvedData {
       memberDefaults = Optional.of(MemberDefaultObservations.read(input));
       tail = input.next();
     }
+    Optional<NamedByQueries.Saved> namedBy = Optional.empty();
+    if (tail == Token.KEY && input.string().equals("namedBy")) {
+      require(input, Token.START_ARRAY);
+      namedBy = Optional.of(NamedByQueries.read(input));
+      tail = input.next();
+    }
     if (tail == Token.KEY && input.string().equals("ownBlocks")) {
       require(input, Token.START_ARRAY);
       var own = BuilderQueries.readOwn(input);
@@ -371,7 +384,7 @@ public final class SolvedData {
     }
 
     return new BoundConstraints(
-        new JsonObject(constraints), builders, loweredBlocks, memberDefaults, peers, tail);
+        new JsonObject(constraints), builders, loweredBlocks, memberDefaults, namedBy, peers, tail);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

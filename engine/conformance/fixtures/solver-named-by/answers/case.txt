@@ -1,0 +1,7 @@
+What `namedBy` answers on the site under `../site`, as each line changes it. Verifies `R-NAMEDBY-1`
+and `R-NAMEDBY-2`.
+
+A line has `id` and `requirements`; `uses` and `files` change the site, as `QuerySite` says. The
+solver is `bore` of `fixture.named` on the tunnel `main`. `ask` is the member, or null. `gives` lists
+the names of the answer in order, or `throws` names the exception. `notNamed` lists names that
+`named` still refuses after the query.

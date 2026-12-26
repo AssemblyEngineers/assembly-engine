@@ -1,0 +1,7 @@
+Whether a saved solve stays current when the site under `../site` changes. Verifies `R-NAMEDBY-4`.
+
+A line has `id` and `requirements`, and `uses` and `files` change the site before the solve, as
+`QuerySite` says. The solver, `bore` of `fixture.named` on the tunnel `main`, asks `namedBy` of each
+member in `asks`. Its answer is accepted, which leaves it `current`. Then `after` changes the site in
+the same two ways, and `state` is what a compile then gives the answer, with a stored snapshot and
+without one.

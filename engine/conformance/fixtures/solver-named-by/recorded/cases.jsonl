@@ -1,0 +1,4 @@
+{"id":"members-and-names-in-order","requirements":["R-NAMEDBY-3"],"files":{"fits.ae":"road lane {\n  at = { min = [3, 1, 2] max = [3, 1, 2] }\n  fits = [main]\n  on = [main]\n}\n\nfit bank {\n  at = { min = [4, 1, 2] max = [4, 1, 2] }\n  fits = main\n}\n"},"asks":["on","fits"],"namedBy":[["fits",["bank","lane"]],["on",["lane"]]]}
+{"id":"a-member-asked-twice","requirements":["R-NAMEDBY-3"],"files":{"fits.ae":"fit bank {\n  at = { min = [3, 1, 2] max = [3, 1, 2] }\n  fits = main\n}\n"},"asks":["fits","fits"],"namedBy":[["fits",["bank"]]]}
+{"id":"an-empty-answer","requirements":["R-NAMEDBY-3"],"asks":["ghost","fits"],"namedBy":[["fits",[]],["ghost",[]]]}
+{"id":"a-solve-that-never-asks","requirements":["R-NAMEDBY-3"],"files":{"fits.ae":"fit bank {\n  at = { min = [3, 1, 2] max = [3, 1, 2] }\n  fits = main\n}\n"},"asks":[]}
