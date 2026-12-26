@@ -1,0 +1,10 @@
+set 16 64 0 minecraft:stone
+set 17 64 0 minecraft:stone
+design
+  span bridge { box = { min = [16, 64, 0] max = [17, 64, 0] } }
+apply
+set 16 64 0 minecraft:stone
+set 17 64 0 minecraft:stone
+design
+plan chunks=1
+plan

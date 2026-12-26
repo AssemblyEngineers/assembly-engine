@@ -780,8 +780,9 @@ public final class Binder {
 
   /// Checks the `downgrade` blocks once every element of the design files is known: each names an
   /// element, each string `code` is a downgradable code and each string `reason` is not blank, and
-  /// no two blocks of one element hold one code. A value of the wrong type has its `wrong_type`
-  /// already and is not looked at here.
+  /// no two blocks of one element hold one code. A block that downgrades the finding of a deleted
+  /// element that is still built names none, so it is not refused for that. A value of the wrong
+  /// type has its `wrong_type` already and is not looked at here.
   private void downgrades() {
     // The `code` strings of the blocks of each element, by their text and then by block. A block
     // is keyed with its file, since two files can hold equal blocks at one offset.
@@ -790,7 +791,7 @@ public final class Binder {
       SourceText source = downgrade.source();
       Block block = downgrade.block();
       String element = block.name().text();
-      boolean known = elements.contains(element);
+      boolean known = elements.contains(element) || ofDeletedElement(block);
       if (!known) {
         Place place = Positions.at(source, block.name().offset());
         findings.add(new Finding.Named(Code.DOWNGRADE, Cause.UNKNOWN_ELEMENT, place, element));
@@ -819,6 +820,15 @@ public final class Binder {
     }
 
     duplicateCodes(codes);
+  }
+
+  /// Whether a `downgrade` block is for the code whose element the design no longer has.
+  private static boolean ofDeletedElement(Block block) {
+    return Shapes.members(block.body()).stream()
+        .anyMatch(member ->
+            member.name().text().equals(Language.CODE)
+                && member.value() instanceof StringValue string
+                && string.text().equals(Code.PLAN_STILL_BUILT.text()));
   }
 
   /// Whether a string is the text of a code the catalog marks downgradable.

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -249,6 +250,19 @@ record BuilderSite(Path root) {
     }
   }
 
+  /// Rolls back the last receipt, which applied the plan, in the tick given.
+  void rollbackLast(String planId, long finishedTick) throws IOException {
+    long last = receipts();
+    String done =
+        done(planId, last + 1, posted())
+            .replace("\"finished_tick\":1728003", "\"finished_tick\":" + finishedTick);
+    try (var mod = mod()) {
+      mod.on("POST /v1/transactions", reply(202, done));
+      var rolled = against("rollback", "r-%012d".formatted(last));
+      assertEquals(0, rolled.status(), rolled::printed);
+    }
+  }
+
   private String planned(String snapshot) throws IOException {
     var run = CaseFiles.run(stored(snapshot, "--json", "plan"), root);
     assertEquals(0, run.status(), run::printed);
@@ -324,8 +338,8 @@ record BuilderSite(Path root) {
         .formatted(cells, sha256(key), key, request, skipped);
   }
 
-  /// The count of the cells that the stored plan writes, which a plan that only releases has none
-  /// of.
+  /// The count of the cells that the stored plan writes, a cleared cell among them, which a plan
+  /// that only releases has none of.
   private long written(String planId) throws IOException {
     Path cells = root.resolve(".ae/plans/" + planId + "/cells");
     long written = 0;
@@ -333,7 +347,8 @@ record BuilderSite(Path root) {
     try (var listed = Files.list(cells)) {
       for (Path file : listed.sorted().toList()) {
         for (JsonNode cell : JSON.readTree(Files.readString(file))) {
-          if (cell.path("kind").asString().equals("write")) written++;
+          String kind = cell.path("kind").asString();
+          if (kind.equals("write") || kind.equals("clear")) written++;
         }
       }
     }
@@ -391,6 +406,18 @@ record BuilderSite(Path root) {
     private SnapshotBytes() {}
 
     static byte[] of(String dimension, long minY, long height, List<Placed> blocks) {
+      return of(dimension, minY, height, blocks, 1200, Set.of());
+    }
+
+    /// The same, taken at the tick, with each chunk of `unread`, by its x, not generated, so that
+    /// the snapshot says nothing of its cells.
+    static byte[] of(
+        String dimension,
+        long minY,
+        long height,
+        List<Placed> blocks,
+        long tick,
+        Set<Long> unread) {
       long maxCx = 0;
       for (Placed block : blocks) {
         maxCx = Math.max(maxCx, Math.floorDiv(block.x(), SIDE));
@@ -398,7 +425,7 @@ record BuilderSite(Path root) {
 
       var chunks = new ArrayList<JsonValue>();
       for (long cx = 0; cx <= maxCx; cx++) {
-        chunks.add(chunk(cx, minY, height, blocks));
+        chunks.add(unread.contains(cx) ? ungenerated(cx) : chunk(cx, minY, height, blocks));
       }
       var box =
           object(
@@ -424,7 +451,15 @@ record BuilderSite(Path root) {
                   "min_y",
                   new JsonInteger(minY),
                   "tick",
-                  new JsonInteger(1200))));
+                  new JsonInteger(tick))));
+    }
+
+    private static JsonValue ungenerated(long cx) {
+      return object(
+          "chunk",
+          new JsonArray(List.of(new JsonInteger(cx), new JsonInteger(0))),
+          "status",
+          new JsonString("ungenerated"));
     }
 
     /// One chunk, its cells in y, z, x order as runs of an index into its palette and a length. The

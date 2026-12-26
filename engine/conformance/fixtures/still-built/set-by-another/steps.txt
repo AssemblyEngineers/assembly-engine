@@ -1,0 +1,11 @@
+design
+  span long { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+  span short { box = { min = [0, 64, 0] max = [1, 65, 0] } }
+apply
+design
+  span long { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+plan
+design
+  span long { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+  protection keep { box = { min = [3, 64, 0] max = [3, 64, 0] } }
+plan

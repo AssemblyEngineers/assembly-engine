@@ -1,0 +1,1 @@
+An element stands in the second chunk along x, its blocks are taken away by hand and it is deleted. A snapshot of the first chunk only cannot show them gone, so the plan gets AE5009, and a snapshot of both chunks releases the element without a finding (R-PLAN-402).

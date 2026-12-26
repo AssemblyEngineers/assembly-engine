@@ -1,0 +1,8 @@
+design
+  span old { box = { min = [0, 64, 0] max = [1, 64, 0] } }
+  span keep { box = { min = [4, 64, 0] max = [5, 64, 0] } }
+apply
+design
+  span keep { box = { min = [0, 64, 0] max = [5, 64, 0] } }
+  mark stripe { box = { min = [0, 64, 0] max = [1, 64, 0] } }
+plan

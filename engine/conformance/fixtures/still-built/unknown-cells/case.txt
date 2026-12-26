@@ -1,0 +1,1 @@
+Every block of a built element is taken away by hand and the element is deleted. A snapshot no later than the apply, one taken in the tick the apply finished and one whose chunk was not read cannot show the blocks gone, so each plan gets AE5009. A later snapshot shows them gone, and the element is released without a finding (R-PLAN-402).

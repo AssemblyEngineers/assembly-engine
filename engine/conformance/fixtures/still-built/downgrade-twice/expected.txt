@@ -1,0 +1,4 @@
+plan
+AE2470 duplicate_code at design.ae:1:27: The downgrade for bridge cannot be used: duplicate_code.
+AE2470 duplicate_code at design.ae:2:27: The downgrade for bridge cannot be used: duplicate_code.
+refused

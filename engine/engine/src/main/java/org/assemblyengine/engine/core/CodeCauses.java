@@ -296,6 +296,7 @@ final class CodeCauses {
         Cause.WRONG_FILES);
     define(definitions, Code.PLAN_UNCHANGED, Cause.NOTHING_WRITTEN, Cause.SETS_NO_CELLS);
     define(definitions, Code.PLAN_FILL_SKIPPED, Cause.BLOCK_NOT_LISTED);
+    define(definitions, Code.PLAN_STILL_BUILT, Cause.BLOCKS_STAND);
     define(definitions, Code.PLAN_STAGE, Cause.UNIT_BYTES, Cause.UNIT_CELLS);
     define(
         definitions,
@@ -619,15 +620,20 @@ final class CodeCauses {
         Cause.DUPLICATE_READ,
         Cause.DUPLICATE_REPORT,
         Cause.DUPLICATE_RULE,
+        Cause.DUPLICATE_TAKE_OUT,
+        Cause.DUPLICATE_TAKE_OUT_ROLE,
         Cause.ELEMENT_FEATURE,
         Cause.EMPTY_SEAM,
         Cause.EMPTY_SUPPORT,
+        Cause.EMPTY_TAKE_OUT,
         Cause.KERNEL_NAME,
         Cause.MALFORMED_BLOCK,
         Cause.NOT_ELEMENT_MEMBER,
         Cause.POSITIONS_FEATURE,
         Cause.RESERVED_MEMBER,
-        Cause.UNKNOWN_KIND);
+        Cause.UNKNOWN_KIND,
+        Cause.UNKNOWN_TAKE_OUT_MEMBER,
+        Cause.UNKNOWN_TAKE_OUT_ROLE);
     define(definitions, Code.BLOCK_PACK_FILE, Cause.INVALID_MEMBERS, Cause.NOT_A_VALUE);
     define(
         definitions,

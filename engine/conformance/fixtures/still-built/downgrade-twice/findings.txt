@@ -1,0 +1,2 @@
+AE2470 duplicate_code design.ae 1:27
+AE2470 duplicate_code design.ae 2:27

@@ -1,0 +1,1 @@
+A cells element that is already built is widened over the deck of a span that is deleted. It sets the deck to what stands there, so the plan writes nothing in those cells, and the span is released without a finding (R-PLAN-405).

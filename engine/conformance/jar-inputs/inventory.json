@@ -3226,7 +3226,7 @@
     {
       "path": "engine/packs/vanilla-1.20.1/vanilla-1.20.1.jar",
       "classification": "excluded",
-      "sha256": "6e8ff446edd5e4865a86b431d252c118888e618480ece42beeefbd1a28fc579d",
+      "sha256": "cc1e7dbbd3913e44b036059b48647e08899ae96713fece5436759dfb1fad9d47",
       "reason": "Production pack"
     },
     {

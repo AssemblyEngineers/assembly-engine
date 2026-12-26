@@ -36,6 +36,7 @@ import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.extension.api.TakeOutDeclaration;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.PartLowerer;
 import org.assemblyengine.extension.api.report.ReportContributor;
@@ -604,7 +605,8 @@ public final class ComponentRegistry {
             checked.lockBytes(),
             checked.jarBytes(),
             Optional.of(checked.fingerprints()),
-            libraryCaptures));
+            libraryCaptures,
+            gathered.takeOuts));
   }
 
   /// Gives each component a class loader over its jar, and lets it see the packages that the
@@ -798,6 +800,8 @@ public final class ComponentRegistry {
     private final SortedMap<String, Set<String>> roles = new TreeMap<>(CodePointOrder.INSTANCE);
     private final SortedMap<String, SettingsDeclaration> settings =
         new TreeMap<>(CodePointOrder.INSTANCE);
+    private final SortedMap<String, TakeOutDeclaration> takeOuts =
+        new TreeMap<>(CodePointOrder.INSTANCE);
 
     /// Adds everything the recorder of component `id` accepted, which refused nothing.
     void add(String id, Recorder recorder) {
@@ -850,6 +854,7 @@ public final class ComponentRegistry {
       }
 
       recorder.group().ifPresent(group -> settings.put(id, group));
+      recorder.declaredTakeOut().ifPresent(takeOut -> takeOuts.put(id, takeOut));
 
       var componentRoles = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
       recorder.roles().values().forEach(role -> componentRoles.put(role.name().text(), role));

@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.apply;
 
 import static org.assemblyengine.engine.ownership.OwnershipHistory.receipt;
+import static org.assemblyengine.engine.ownership.RecordedContent.finishedBy;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,8 +47,6 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Position;
-import org.assemblyengine.sync.protocol.Progress;
-import org.assemblyengine.sync.protocol.TransactionState;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.assemblyengine.world.snapshot.SnapshotView;
@@ -387,36 +386,6 @@ public final class DriftJudge {
       }
     }
     return differences;
-  }
-
-  /// Whether the snapshot's tick is at most the game time of the tick in which the receipt's
-  /// transaction reached `done`. The reader accepts a receipt with `index` only when it is `done`,
-  /// or `rolled_back` after it was. An index-only receipt sent no transaction, so it never finished
-  /// at a tick a snapshot could precede.
-  private static boolean finishedBy(StoredReceipt receipt, long snapshotTick) {
-    if (receipt.indexOnly()) {
-      return false;
-    }
-
-    Optional<TransactionState> result =
-        switch (receipt.status()) {
-          case StoredReceipt.Status.Done done -> done.result();
-          case StoredReceipt.Status.RolledBack rolledBack -> rolledBack.result();
-          case StoredReceipt.Status.Prepared _,
-              StoredReceipt.Status.Failed _,
-              StoredReceipt.Status.FailedUnanswered _ ->
-              Optional.empty();
-        };
-
-    return result
-        .flatMap(state ->
-            state.progress() instanceof Progress.Done ended
-                ? Optional.of(ended.finishedTick())
-                : Optional.empty())
-        .map(finishedTick -> snapshotTick <= finishedTick)
-        .orElseThrow(() ->
-            new EngineFault(
-                "index-receipts-finished", receipt.id() + " has no finished_tick in its result"));
   }
 
   /// A stop with `AE5005`, named by the receipt and placed at its directory.

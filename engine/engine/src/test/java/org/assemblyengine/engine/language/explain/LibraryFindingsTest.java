@@ -113,6 +113,7 @@ class LibraryFindingsTest {
           Code.INDEX,
           Code.INDEX_DRIFT,
           Code.PLAN_UNREADABLE,
+          Code.PLAN_STILL_BUILT,
           Code.PLAN_STAGE,
           Code.PLAN_MERGE,
           Code.SYNC_REFUSED,

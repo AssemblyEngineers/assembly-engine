@@ -1,0 +1,11 @@
+design
+  span east { box = { min = [0, 64, 1] max = [2, 65, 1] } }
+  span north { box = { min = [1, 64, 0] max = [1, 65, 2] } }
+apply
+design
+  span east { box = { min = [0, 64, 1] max = [2, 65, 1] } }
+  span north { box = { min = [1, 64, 0] max = [1, 65, 2] } remove = yes }
+apply
+design
+  span east { box = { min = [0, 64, 1] max = [2, 65, 1] } }
+plan

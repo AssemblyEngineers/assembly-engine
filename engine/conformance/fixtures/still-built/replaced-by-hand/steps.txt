@@ -1,0 +1,6 @@
+design
+  span bridge { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+apply
+set 1 64 0 minecraft:sand
+design
+plan

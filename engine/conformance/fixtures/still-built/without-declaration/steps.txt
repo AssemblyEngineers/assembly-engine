@@ -1,0 +1,6 @@
+design
+  span bridge { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+  lamps row { box = { min = [0, 64, 2] max = [3, 64, 2] } }
+apply
+design
+plan

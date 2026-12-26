@@ -1,0 +1,1 @@
+Two built elements are deleted and one stays. Each deleted element gets its own AE5009, in code point order of names, and the one that stays gets none (R-PLAN-403).

@@ -1,0 +1,8 @@
+design
+  span span2 { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+  span span10 { box = { min = [0, 64, 2] max = [3, 65, 2] } }
+  span viaduct { box = { min = [0, 64, 4] max = [3, 65, 4] } }
+apply
+design
+  span viaduct { box = { min = [0, 64, 4] max = [3, 65, 4] } }
+plan

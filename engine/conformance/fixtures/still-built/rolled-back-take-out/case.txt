@@ -1,0 +1,1 @@
+A take-out is applied and rolled back, which leaves the blocks standing, and the element is deleted. The first plan's snapshot was taken after the take-out and before the rollback, so it shows no block, and the plan still gets AE5009. A snapshot after the rollback that shows the same is taken to show the blocks removed since, and releases the element (R-PLAN-402).

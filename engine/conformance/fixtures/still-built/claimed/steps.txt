@@ -1,0 +1,11 @@
+design
+  span bridge { box = { min = [0, 64, 0] max = [1, 64, 0] } }
+apply
+design
+  span bridge { box = { min = [1, 64, 0] max = [1, 64, 0] } }
+  claim seal { box = { min = [0, 64, 0] max = [0, 64, 0] } }
+apply
+set 0 64 0 minecraft:bedrock
+set 1 64 0 minecraft:stone
+design
+plan

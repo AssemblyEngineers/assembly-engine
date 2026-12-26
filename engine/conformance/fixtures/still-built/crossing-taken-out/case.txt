@@ -1,0 +1,1 @@
+Two built spans cross and the one that took the crossing is taken out properly. The span that stays needs the same blocks there, so the take-out writes nothing in the crossing and its records under deck and rail stay with the span that left. Deleting that span gives no finding, since the span that stays is built and sets those cells (R-PLAN-405).

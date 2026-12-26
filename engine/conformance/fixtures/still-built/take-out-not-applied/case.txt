@@ -1,0 +1,1 @@
+A take-out is planned and not applied, and the element is then deleted. Its blocks still stand, so it gets AE5009 (R-PLAN-401). The plan of the take-out itself has no such finding.

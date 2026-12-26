@@ -67,4 +67,14 @@ public interface Registry {
   /// @throws NullPointerException when the declaration is null
   /// @throws IllegalStateException when the component's `register` has returned
   void settings(SettingsDeclaration settings);
+
+  /// Declares how the component's elements are taken out of the world, once for the whole
+  /// component. It may be declared before the element kind whose member it names, since the member
+  /// is looked for when `register` returns. A component that declares none has its deleted elements
+  /// released without a finding.
+  ///
+  /// @param takeOut the member, the value and the roles whose blocks count as built
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void takeOut(TakeOutDeclaration takeOut);
 }

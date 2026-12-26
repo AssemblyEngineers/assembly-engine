@@ -1,0 +1,10 @@
+plan
+AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.
+blocking true
+releases bridge
+plan stage=100
+AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.
+blocking true
+releases bridge
+plan editor
+AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.

@@ -1,0 +1,1 @@
+One block of a built element is replaced by hand, the others stand, and the element is deleted without a take-out. It gets AE5009 (R-PLAN-402).

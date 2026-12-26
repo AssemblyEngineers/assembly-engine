@@ -1,0 +1,12 @@
+design
+  span bridge { box = { min = [0, 64, 0] max = [1, 65, 0] } }
+apply
+set 0 64 0 minecraft:stone
+set 1 64 0 minecraft:stone
+set 0 65 0 minecraft:air
+set 1 65 0 minecraft:air
+design
+plan tick=1200
+plan tick=1728003
+plan unread=0
+plan tick=1728004

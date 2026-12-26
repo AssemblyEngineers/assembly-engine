@@ -1055,7 +1055,7 @@ public final class Planner {
         CellPlanner.place(
             new CellPlanner.SiteInput(compiled, lowered), world, families, declared.conditions());
 
-    return switch (owned(compiled, stored.snapshot(), first, reads)) {
+    return switch (owned(compiled, components, stored.snapshot(), first, reads)) {
       case Outcome.Refused<Cells> refused ->
           new Placement(
               refused.refusedAs(),
@@ -1064,42 +1064,54 @@ public final class Planner {
               first.design());
       case Outcome.Done<Cells> done -> {
         Cells ownership = done.value();
-        CellPlanner.Designed finalPass =
-            first
-                .withClaims(ownership.claimed())
-                .withBuilt(ownership.built())
-                .evaluate(declared.rules(), declared.reports());
+        CellPlanner.Placement held =
+            first.withClaims(ownership.claimed()).withBuilt(ownership.built());
+        CellPlanner.Designed finalPass = held.evaluate(declared.rules(), declared.reports());
+        CellPlanner.Planned planned =
+            withFindings(finalPass.planned(), ownership.stillBuilt().findings(held));
 
-        Outcome<Placed> ordered = ordered(stored, families, finalPass, ownership, ruleMargin);
-        yield new Placement(
-            ordered, finalPass.planned().findings(), Optional.of(lowered), finalPass.design());
+        Outcome<Placed> ordered =
+            ordered(stored, families, finalPass, planned, ownership, ruleMargin);
+        yield new Placement(ordered, planned.findings(), Optional.of(lowered), finalPass.design());
       }
     };
+  }
+
+  /// The planned cells with more findings, all in the order of a plan's findings.
+  private static CellPlanner.Planned withFindings(CellPlanner.Planned planned, List<Finding> more) {
+    if (more.isEmpty()) return planned;
+
+    var findings = new ArrayList<>(planned.findings());
+    findings.addAll(more);
+    return new CellPlanner.Planned(
+        planned.cells(),
+        planned.confirms(),
+        planned.conflicts(),
+        SiteCheck.orderedByMessage(findings),
+        planned.reports(),
+        planned.floating());
   }
 
   /// Orders the composed writes or identifies the element that would remove support too early.
   private static Outcome<Placed> ordered(
       StoredInputs.Loaded stored,
       FamilyDeclarations families,
-      CellPlanner.Designed planned,
+      CellPlanner.Designed designed,
+      CellPlanner.Planned planned,
       Cells ownership,
       OptionalInt ruleMargin) {
     SnapshotTiles snapshot = stored.snapshot();
     long highest = snapshot.minY() + snapshot.height() - 1;
-    var capture = new WriteOrder.Capture(highest, planned.view()::read);
+    var capture = new WriteOrder.Capture(highest, designed.view()::read);
     WriteOrder.Result order =
         WriteOrder.of(
-            planned.planned().cells(),
-            stored.registry(),
-            fallingBlocks(families.physics()),
-            capture);
+            planned.cells(), stored.registry(), fallingBlocks(families.physics()), capture);
 
     return switch (order) {
       case WriteOrder.Result.Ordered(var units) ->
-          new Outcome.Done<>(
-              new Placed(planned.planned(), units, ownership.releases(), ruleMargin));
+          new Outcome.Done<>(new Placed(planned, units, ownership.releases(), ruleMargin));
       case WriteOrder.Result.Refused(var cause, var support) -> {
-        CellPlanner.Writer source = planned.writerOf().apply(support);
+        CellPlanner.Writer source = designed.writerOf().apply(support);
         var finding =
             new Finding.Named(Code.ORIGINAL_GRAVITY_ORDER, cause, source.place(), source.name());
         yield new Outcome.Refused<>(List.of(finding));
@@ -1206,9 +1218,11 @@ public final class Planner {
     return new Outcome.Done<>(CompiledPlan.of(source, planning, engineBuild));
   }
 
-  /// The releases and scoped claims held by the ownership index, and the cells it says are the
-  /// design's among those the floating rule asks about.
-  private record Cells(Releases releases, Set<Position> claimed, Set<Position> built) {
+  /// The releases and scoped claims held by the ownership index, the cells it says are the design's
+  /// among those the floating rule asks about, and what judges which releases are still built once
+  /// the placement has settled which elements it holds.
+  private record Cells(
+      Releases releases, Set<Position> claimed, Set<Position> built, StillBuilt stillBuilt) {
     private Cells {
       claimed = Collections.unmodifiableSet(new LinkedHashSet<>(claimed));
       built = Collections.unmodifiableSet(new LinkedHashSet<>(built));
@@ -1221,7 +1235,11 @@ public final class Planner {
   /// of the site holds and the snapshot still shows as its receipt left them. Dimensions that
   /// cannot be index directories leave their chunks unread. Takes no lock.
   private Outcome<Cells> owned(
-      Site compiled, SnapshotTiles snapshot, CellPlanner.Placement placement, StoreReads reads)
+      Site compiled,
+      Loaded components,
+      SnapshotTiles snapshot,
+      CellPlanner.Placement placement,
+      StoreReads reads)
       throws EngineIoException {
     CellPlanner.Planned planned = placement.preliminary();
     Set<Position> floating = placement.floatingUnplanned();
@@ -1284,8 +1302,18 @@ public final class Planner {
                   RecordedContent.asLeft(site, read.value(), index.value(), snapshot, held).stream()
                       .map(Coordinates::fromSync)
                       .collect(Collectors.toCollection(LinkedHashSet::new));
+              var stillBuilt =
+                  new StillBuilt(
+                      site,
+                      components.takeOuts(),
+                      read.value(),
+                      index.value(),
+                      snapshot,
+                      names,
+                      releases);
               yield new Outcome.Done<>(
-                  new Cells(new Releases(List.copyOf(releases), through), claimed, built));
+                  new Cells(
+                      new Releases(List.copyOf(releases), through), claimed, built, stillBuilt));
             }
           };
     };

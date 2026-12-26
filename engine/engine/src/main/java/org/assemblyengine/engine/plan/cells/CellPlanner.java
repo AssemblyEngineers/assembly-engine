@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan.cells;
 import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -297,6 +298,43 @@ public final class CellPlanner {
       var cells = new TreeSet<Position>(BOTTOM_UP);
       afloat.forEach(component -> cells.addAll(component.others()));
       return Collections.unmodifiableSet(cells);
+    }
+
+    /// Of the cells asked about, those that one of the elements named takes, whether the plan
+    /// writes the cell, confirms it or leaves it in place: the element is not held out of the plan,
+    /// and the cell is planned with its content or it co-owns the cell.
+    public Set<Position> takenBy(Set<String> names, Collection<Position> asked) {
+      var staying = new TreeSet<String>(CodePointOrder.INSTANCE);
+      staying.addAll(names);
+      staying.removeAll(held);
+      List<Site.Element> boxes =
+          elements.stream().filter(element -> staying.contains(element.name())).toList();
+      List<Lowered.Composed> lowered =
+          Lowered.composed(input.lowered()).stream()
+              .filter(element -> staying.contains(element.element().name()))
+              .toList();
+
+      var taken = new TreeSet<Position>(BOTTOM_UP);
+      for (Position at : asked) {
+        boolean takes =
+            switch (composition.shared().get(at)) {
+              case null ->
+                  boxes.stream().anyMatch(element -> Boxes.contains(element.box(), new Box(at, at)))
+                      || lowered.stream().anyMatch(element -> element.cells().containsKey(at));
+              // No cell whose source or co-owner is held is written or confirmed.
+              case Outcome.Won won ->
+                  !held.contains(won.source().name())
+                      && won.coOwners().stream().noneMatch(held::contains)
+                      && (staying.contains(won.source().name())
+                          || won.coOwners().stream().anyMatch(staying::contains)
+                          || staying.stream().anyMatch(name -> composition.alike(at, name)));
+              case Outcome.Conflict _ -> false;
+            };
+        if (takes) {
+          taken.add(at);
+        }
+      }
+      return Collections.unmodifiableSet(taken);
     }
 
     /// Judges the floating components again, taking the cells given as the design's. A cell the

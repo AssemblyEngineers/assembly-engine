@@ -1,0 +1,1 @@
+A rail is broken by hand, and the element is then taken out properly. The cell is air already, so the take-out writes nothing there and the rail's record stays live under rail. The snapshot shows the rail gone, so deleting the element gives no finding (R-PLAN-402).

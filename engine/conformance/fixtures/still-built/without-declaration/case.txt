@@ -1,0 +1,1 @@
+A span and an element of a component that declares no take-out are built and both deleted. Only the span gets AE5009; the plan releases both (R-PLAN-400).

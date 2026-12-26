@@ -1,0 +1,1 @@
+A built span is deleted and a new span, never built, sets every cell it built. The new one owns no record, so it takes nothing over and the deleted span gets AE5009 (R-PLAN-405).

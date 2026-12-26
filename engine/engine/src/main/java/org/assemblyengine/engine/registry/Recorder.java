@@ -34,6 +34,7 @@ import org.assemblyengine.extension.api.RuleDeclaration;
 import org.assemblyengine.extension.api.SeamCondition;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.SupportCondition;
+import org.assemblyengine.extension.api.TakeOutDeclaration;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.report.ReportContributor;
 import org.assemblyengine.extension.api.rule.Rule;
@@ -158,6 +159,15 @@ final class Recorder implements Registry {
   private boolean grouped;
   private @Nullable SettingsDeclaration group;
 
+  // The take-out waits until registration ends, so it may come before what it names. The choices
+  // are those of every kind the component declared, a refused one among them, since its own
+  // finding says what is wrong with it.
+  private @Nullable TakeOutDeclaration takeOut;
+  private final Set<Choice> choices = new LinkedHashSet<>();
+
+  /// A value a member of a kind can be given.
+  private record Choice(String member, String value) {}
+
   /// A recorder for the component whose id ends in the segment, which names its roles.
   Recorder(String segment) {
     this.segment = segment;
@@ -189,6 +199,7 @@ final class Recorder implements Registry {
             .or(() -> memberShape(kind.members(), features, KIND_FIELDS))
             .or(() -> numberFeature(features))
             .or(() -> dataFileFeature(features));
+    declared(kind.members());
     registered.putIfAbsent(name, true);
     if (cause.isPresent()) {
       refused.add(new Refusal(cause.orElseThrow(), name));
@@ -212,6 +223,7 @@ final class Recorder implements Registry {
             .or(() -> repeated(kind.members(), Cause.DUPLICATE_MEMBER))
             .or(() -> reservedMember(kind.members()))
             .or(() -> memberShape(kind.members(), List.of(), KIND_FIELDS));
+    declared(kind.members());
     registered.putIfAbsent(name, false);
     if (cause.isPresent()) {
       refused.add(new Refusal(cause.orElseThrow(), name));
@@ -226,6 +238,16 @@ final class Recorder implements Registry {
             List.of(),
             new Lowers.Parts(kind.lowerer()),
             kind.presentation()));
+  }
+
+  /// Keeps the choices of a kind's members, which a take-out names one of.
+  private void declared(List<Member> members) {
+    members.stream()
+        .filter(member -> member.type() == Member.Type.CHOICE)
+        .forEach(member ->
+            member
+                .choices()
+                .forEach(value -> choices.add(new Choice(member.name().text(), value))));
   }
 
   /// The refusal a kind's name alone gives: a kernel block type, or a name this component
@@ -604,6 +626,48 @@ final class Recorder implements Registry {
         : Optional.empty();
   }
 
+  /// Declares how the component's elements are taken out, refusing a second declaration at once.
+  /// The first is checked when `register` returns.
+  @Override
+  public void takeOut(TakeOutDeclaration declaration) {
+    open();
+    Objects.requireNonNull(declaration, "a take-out is null");
+    if (takeOut != null) {
+      refused.add(new Refusal(Cause.DUPLICATE_TAKE_OUT, declaration.member().text()));
+      return;
+    }
+
+    takeOut = declaration;
+  }
+
+  /// Refuses the take-out for the first rule it breaks: it lists no role, or one twice, or one the
+  /// component did not register, or no kind declares its member as a choice with its value.
+  private void checkTakeOut() {
+    TakeOutDeclaration declared = takeOut;
+    if (declared == null) return;
+
+    List<Role> listed = declared.roles();
+    Cause cause;
+    if (listed.isEmpty()) {
+      cause = Cause.EMPTY_TAKE_OUT;
+    } else if (Set.copyOf(listed).size() < listed.size()) {
+      cause = Cause.DUPLICATE_TAKE_OUT_ROLE;
+    } else if (!roles.values().containsAll(listed)) {
+      cause = Cause.UNKNOWN_TAKE_OUT_ROLE;
+    } else if (!choices.contains(new Choice(declared.member().text(), declared.value()))) {
+      cause = Cause.UNKNOWN_TAKE_OUT_MEMBER;
+    } else {
+      return;
+    }
+
+    refused.add(new Refusal(cause, declared.member().text()));
+  }
+
+  /// The take-out this component declared, when it declared one.
+  Optional<TakeOutDeclaration> declaredTakeOut() {
+    return Optional.ofNullable(takeOut);
+  }
+
   /// A report contributor as the component declared it.
   ///
   /// @param kind the element kind's name
@@ -652,9 +716,11 @@ final class Recorder implements Registry {
     }
   }
 
-  /// Refuses later calls and checks kind presentation in order against the accepted settings.
+  /// Refuses later calls, checks the take-out and checks kind presentation in order against the
+  /// accepted settings.
   void close() {
     closed = true;
+    checkTakeOut();
     List<Member> settings = group == null ? List.of() : group.members();
 
     var kinds = accepted.entrySet().iterator();

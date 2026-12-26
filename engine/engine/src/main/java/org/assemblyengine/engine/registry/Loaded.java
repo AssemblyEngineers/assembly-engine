@@ -24,6 +24,7 @@ import org.assemblyengine.extension.api.MemberPresentation.ElementValue;
 import org.assemblyengine.extension.api.MemberPresentation.IntegerValue;
 import org.assemblyengine.extension.api.MemberPresentation.NumberValue;
 import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.extension.api.TakeOutDeclaration;
 
 /// The load gave no finding.
 ///
@@ -47,6 +48,8 @@ import org.assemblyengine.extension.api.SettingsDeclaration;
 /// @param lockBytes the bytes the load parsed, or empty when the lock was absent
 /// @param jarBytes the exact bytes checked for each jar, by path
 /// @param fingerprints the component fingerprints from the lock this load registered, when captured
+/// @param takeOuts how the elements of each component that declared a take-out are taken out, by
+///   component id
 public record Loaded(
     List<Registration> registrations,
     List<String> components,
@@ -60,9 +63,10 @@ public record Loaded(
     Optional<byte[]> lockBytes,
     Map<String, byte[]> jarBytes,
     Optional<Map<String, Fingerprint>> fingerprints,
-    Map<String, EditorResult.LibraryCapture> capturedLibraries) {
+    Map<String, EditorResult.LibraryCapture> capturedLibraries,
+    Map<String, TakeOutDeclaration> takeOuts) {
   /// Copies the registrations, the ids, the families, the rules, the contributors, the roles, the
-  /// groups of settings and the libraries.
+  /// groups of settings, the libraries and the take-outs.
   public Loaded {
     registrations = List.copyOf(registrations);
     components = List.copyOf(components);
@@ -76,9 +80,10 @@ public record Loaded(
     jarBytes = Collections.unmodifiableSortedMap(new TreeMap<>(copyBytes(jarBytes)));
     fingerprints = fingerprints.map(Loaded::inCodePointOrder);
     capturedLibraries = inCodePointOrder(capturedLibraries);
+    takeOuts = inCodePointOrder(takeOuts);
   }
 
-  /// A load constructed without captured component fingerprints.
+  /// A load constructed without captured component fingerprints or take-outs.
   public Loaded(
       List<Registration> registrations,
       List<String> components,
@@ -104,6 +109,7 @@ public record Loaded(
         lockBytes,
         jarBytes,
         Optional.empty(),
+        Map.of(),
         Map.of());
   }
 

@@ -1,0 +1,9 @@
+plan
+AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.
+blocking false
+releases bridge
+downgraded bridge AE5009 The bridge stays as it is.
+plan
+AE5470 not_raised at design.ae:1:27: The downgrade for bridge names a code the plan does not raise for it.
+blocking false
+releases none

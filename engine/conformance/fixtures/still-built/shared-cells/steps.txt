@@ -1,0 +1,13 @@
+design
+  span bridge { box = { min = [0, 64, 0] max = [3, 64, 0] } }
+  mark stripe { box = { min = [1, 64, 0] max = [3, 64, 0] } }
+  span pier { box = { min = [0, 64, 2] max = [3, 64, 2] } }
+  mark band { box = { min = [0, 64, 2] max = [3, 64, 2] } }
+  span quay { box = { min = [0, 64, 4] max = [3, 64, 4] } }
+  tint coat { box = { min = [0, 64, 4] max = [3, 64, 4] } }
+apply
+design
+  mark stripe { box = { min = [1, 64, 0] max = [3, 64, 0] } }
+plan
+set 0 64 0 minecraft:stone
+plan

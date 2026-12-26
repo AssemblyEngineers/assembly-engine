@@ -1,0 +1,1 @@
+A span is deleted while a new overlay is laid over its deck and a span that is already built reaches under the overlay. The built span co-owns those cells, which the overlay owns, so it takes them over and the deleted span is released without a finding (R-PLAN-405).

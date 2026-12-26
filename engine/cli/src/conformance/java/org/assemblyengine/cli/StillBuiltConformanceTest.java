@@ -1,0 +1,308 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.editor.EditorInputs;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/// Runs the cases of `still-built/`, whose README gives their steps: a site with the take-out
+/// fixture component beside the builder fixture component, whose plans `ae` applies to a scripted
+/// mod.
+class StillBuiltConformanceTest {
+  private static final Path CASES = PendingSolveSite.FIXTURES.resolve("still-built");
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final String TAKEOUT = "fixture.takeout";
+
+  @TestFactory
+  Stream<DynamicTest> everyCase() throws IOException {
+    List<Path> cases;
+    try (Stream<Path> entries = Files.list(CASES)) {
+      cases = entries.filter(Files::isDirectory).sorted().toList();
+    }
+
+    assertFalse(cases.isEmpty(), "the still-built fixtures hold no case");
+    return cases.stream()
+        .map(directory -> dynamicTest(directory.getFileName().toString(), () -> run(directory)));
+  }
+
+  private static void run(Path directory) throws Exception {
+    Path work = Files.createTempDirectory("still-built-case");
+    try {
+      var run = new Case(work);
+      List<String> steps = CaseFiles.lines(directory.resolve("steps.txt"));
+      for (int i = 0; i < steps.size(); i++) {
+        if (steps.get(i).equals("design")) {
+          var design = new ArrayList<String>();
+          while (i + 1 < steps.size() && steps.get(i + 1).startsWith("  ")) {
+            design.add(steps.get(++i).substring(2));
+          }
+          run.site.design(design.toArray(String[]::new));
+        } else {
+          run.step(steps.get(i));
+        }
+      }
+
+      assertEquals(CaseFiles.lines(directory.resolve("expected.txt")), run.outcome);
+      assertEquals(
+          CaseFiles.lines(directory.resolve("findings.txt")),
+          CaseFiles.printedFindings(String.join("\n", run.outcome)));
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  /// One case's site, the blocks of its world and what its plans gave.
+  private static final class Case {
+    private final BuilderSite site;
+    private final Map<List<Long>, BuilderSite.Placed> world = new LinkedHashMap<>();
+    private final Map<String, String> lock = new TreeMap<>();
+    private final List<String> outcome = new ArrayList<>();
+    private String dimension = "minecraft:overworld";
+    // The plan of the last apply, which a rollback names.
+    private String applied = "";
+
+    Case(Path work) throws IOException {
+      site = BuilderSite.install(work);
+      JSON.readTree(Files.readString(site.root().resolve("ae.lock")))
+          .path("components")
+          .properties()
+          .forEach(entry -> lock.put(entry.getKey(), entry.getValue().asString()));
+      install();
+      writeSite();
+      for (long z = 0; z < 16; z++) {
+        for (long x = 0; x < 16; x++) {
+          place(x, 64, z, "minecraft:stone", Map.of());
+        }
+      }
+    }
+
+    void step(String line) throws Exception {
+      List<String> words = Arrays.asList(line.split(" ", -1));
+      switch (words.getFirst()) {
+        case "set" -> set(words);
+        case "apply" -> {
+          applied = site.build(snapshot(1200, Long.MAX_VALUE, Set.of()));
+          apply(applied);
+        }
+        case "rollback" -> site.rollbackLast(applied, Long.parseLong(words.get(1)));
+        case "apply-unanswered" ->
+            apply(site.buildAndLoseTheAnswer(snapshot(1200, Long.MAX_VALUE, Set.of())));
+        case "unlock" -> {
+          lock.remove(words.get(1));
+          writeSite();
+        }
+        case "dimension" -> {
+          dimension = words.get(1);
+          writeSite();
+        }
+        case "plan" -> plan(line, words.subList(1, words.size()));
+        default -> throw new IllegalArgumentException("not a step: " + line);
+      }
+    }
+
+    private void set(List<String> words) {
+      var properties = new HashMap<String, String>();
+      for (String property : words.subList(5, words.size())) {
+        List<String> parts = Arrays.asList(property.split("=", -1));
+        properties.put(parts.get(0), parts.get(1));
+      }
+      place(
+          Long.parseLong(words.get(1)),
+          Long.parseLong(words.get(2)),
+          Long.parseLong(words.get(3)),
+          words.get(4),
+          properties);
+    }
+
+    private void place(long x, long y, long z, String block, Map<String, String> properties) {
+      if (block.equals("minecraft:air")) {
+        world.remove(List.of(x, y, z));
+      } else {
+        world.put(List.of(x, y, z), new BuilderSite.Placed(x, y, z, block, properties));
+      }
+    }
+
+    /// Writes the cells of the plan to the world, as the transaction of its apply does.
+    private void apply(String planId) throws IOException {
+      Path cells = site.root().resolve(".ae/plans/" + planId + "/cells");
+      if (!Files.isDirectory(cells)) return;
+      List<Path> files;
+      try (var listed = Files.list(cells)) {
+        files = listed.sorted().toList();
+      }
+      for (Path file : files) {
+        for (JsonNode cell : JSON.readTree(Files.readString(file))) {
+          long x = cell.path("at").get(0).asLong();
+          long y = cell.path("at").get(1).asLong();
+          long z = cell.path("at").get(2).asLong();
+          if (cell.path("kind").asString().equals("clear")) {
+            place(x, y, z, "minecraft:air", Map.of());
+          } else if (cell.path("kind").asString().equals("write")) {
+            var properties = new HashMap<String, String>();
+            cell.path("to")
+                .path("properties")
+                .properties()
+                .forEach(entry -> properties.put(entry.getKey(), entry.getValue().asString()));
+            place(x, y, z, cell.path("to").path("block").asString(), properties);
+          }
+        }
+      }
+    }
+
+    private void plan(String line, List<String> options) throws Exception {
+      long tick = 1800000;
+      long chunks = Long.MAX_VALUE;
+      var unread = new HashSet<Long>();
+      var arguments = new ArrayList<String>();
+      boolean editor = false;
+      for (String option : options) {
+        List<String> parts = Arrays.asList(option.split("=", -1));
+        switch (parts.getFirst()) {
+          case "tick" -> tick = Long.parseLong(parts.get(1));
+          case "chunks" -> chunks = Long.parseLong(parts.get(1));
+          case "unread" -> unread.add(Long.parseLong(parts.get(1)));
+          case "stage" -> arguments.addAll(List.of("--stage", parts.get(1)));
+          case "editor" -> editor = true;
+          default -> throw new IllegalArgumentException("not an option: " + option);
+        }
+      }
+
+      outcome.add(line);
+      String snapshot = snapshot(tick, chunks, unread);
+      if (editor) {
+        compile(snapshot);
+        return;
+      }
+
+      var command = new ArrayList<>(site.stored(snapshot, "plan"));
+      command.addAll(arguments);
+      var run = CaseFiles.run(command, site.root());
+      Optional<Path> planned = Optional.empty();
+      for (String printed : run.out().lines().toList()) {
+        if (printed.startsWith("planned: ")) {
+          planned = Optional.of(site.root().resolve(printed.substring("planned: ".length())));
+        } else if (!printed.startsWith("Reused an existing plan.")) {
+          // A release writes nothing, so plans against two snapshots can be one plan.
+          outcome.add(printed);
+        }
+      }
+      if (planned.isPresent()) {
+        record(planned.orElseThrow());
+      } else {
+        outcome.add("refused");
+      }
+    }
+
+    private void compile(String snapshot) throws Exception {
+      var inputs =
+          new EditorInputs(
+              Optional.of(new DigestPrefix(snapshot)),
+              Optional.of(new DigestPrefix(PendingSolveSite.REGISTRY)));
+      for (var found : new Engine(site.root()).compileForEditor(inputs, Map.of()).findings()) {
+        outcome.add(Lines.finding(found.finding()));
+      }
+    }
+
+    /// Whether the plan blocks, what it releases and what it downgraded.
+    private void record(Path plan) throws IOException {
+      JsonNode manifest = JSON.readTree(Files.readString(plan.resolve("manifest.json")));
+      outcome.add("blocking " + manifest.path("blocking").asBoolean());
+      var releases = new ArrayList<String>();
+      manifest.path("releases").forEach(name -> releases.add(name.asString()));
+      outcome.add("releases " + (releases.isEmpty() ? "none" : String.join(" ", releases)));
+
+      Path downgrades = plan.resolve("downgrades.json");
+      if (Files.exists(downgrades)) {
+        for (JsonNode entry : JSON.readTree(Files.readString(downgrades)).path("downgrades")) {
+          outcome.add(
+              "downgraded %s %s %s"
+                  .formatted(
+                      entry.path("element").asString(),
+                      entry.path("code").asString(),
+                      entry.path("reason").asString()));
+        }
+      }
+    }
+
+    /// Stores a snapshot of the world's first `chunks` chunks along x and gives its hash.
+    private String snapshot(long tick, long chunks, Set<Long> unread) throws IOException {
+      List<BuilderSite.Placed> blocks =
+          world.values().stream().filter(block -> Math.floorDiv(block.x(), 16) < chunks).toList();
+      byte[] bytes = BuilderSite.SnapshotBytes.of(dimension, 64, 16, blocks, tick, unread);
+      String hash = Fingerprint.of(bytes).digits();
+      Files.write(site.root().resolve(".ae/snapshots/" + hash + ".json"), bytes);
+      return hash;
+    }
+
+    /// Stores the take-out component and locks it.
+    private void install() throws IOException {
+      String descriptor =
+          "{\"id\":\"fixture.takeout\",\"api\":\"0.5.26\",\"requires\":[],\"exports\":[],"
+              + "\"entry\":\"fixture.takeout.engine.Entry\"}";
+      var entries = new ArrayList<FixtureZip.Entry>();
+      for (String name : List.of("Entry", "Entry$Overlay", "Entry$Span")) {
+        String path = "fixture/takeout/engine/" + name + ".class";
+        try (var input =
+            Objects.requireNonNull(
+                StillBuiltConformanceTest.class.getResourceAsStream("/" + path), path)) {
+          entries.add(new FixtureZip.Entry(path, new FixtureZip.Bytes(input.readAllBytes())));
+        }
+      }
+      entries.add(
+          new FixtureZip.Entry(
+              "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
+      byte[] jar = FixtureZip.write(entries);
+      Fingerprint fingerprint = Fingerprint.of(jar);
+      Files.write(site.root().resolve(".ae/components/" + fingerprint.digits() + ".jar"), jar);
+      lock.put(TAKEOUT, fingerprint.text());
+    }
+
+    /// Writes `ae.lock` and `site.ae` for the components locked and the dimension.
+    private void writeSite() throws IOException {
+      var components = new ArrayList<String>();
+      var uses = new ArrayList<String>();
+      lock.forEach((id, fingerprint) -> {
+        components.add("\"" + id + "\":\"" + fingerprint + "\"");
+        uses.add("\"" + id + "\"");
+      });
+      Files.writeString(
+          site.root().resolve("ae.lock"),
+          "{\"components\":{" + String.join(",", components) + "},\"libraries\":{}}");
+      Files.writeString(
+          site.root().resolve("site.ae"),
+          """
+          site town {
+            language = 1
+            dimension = "%s"
+            bounds = { min = [0, 64, 0] max = [31, 79, 15] }
+            uses = [%s]
+          }
+          """
+              .formatted(dimension, String.join(", ", uses)));
+    }
+  }
+}

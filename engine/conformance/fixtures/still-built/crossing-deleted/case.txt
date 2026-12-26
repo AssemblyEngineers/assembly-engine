@@ -1,0 +1,1 @@
+Two built spans cross and the one that took the crossing is deleted without a take-out. The span that stays takes over the crossing only, so the blocks outside it give AE5009 (R-PLAN-405).

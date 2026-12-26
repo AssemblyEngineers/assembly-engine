@@ -175,6 +175,72 @@ the finding is downgraded, has one more file, `floating.json`, valid against
 z, then x), and the components in the order of their lowest cells, with no cell in two of them. A
 plan with none has no `floating.json`. `ae check` reads from it what the plan showed floating.
 
+## Elements that still stand
+
+A plan releases an element of which the ownership index holds records and which the site no longer
+has (`R-INDEX-190`), and a release writes nothing. A component can say how its elements are taken
+out of the world, so that a plan does not give up the record of blocks that still stand without
+saying so. The cases are in [`still-built/`](../still-built/).
+
+`R-PLAN-400`. A component declares its take-out in `register`, once and for the whole component: a
+member, a value of it, and the roles whose blocks count as built. The load refuses with `AE8008` a
+second take-out (`duplicate_take_out`), one that lists no role (`empty_take_out`), a role twice
+(`duplicate_take_out_role`) or a role the component did not register (`unknown_take_out_role`), and
+one whose member no element kind of the component, part kinds and data-only kinds among them,
+declares as a choice that has the value (`unknown_take_out_member`). All but the first are judged
+once `register` returns. The elements of a component that declares no take-out, and of a component
+the lock no longer loads, are released without a finding.
+
+`R-PLAN-401`. A released element is judged by the live records of the plan's dimension that hold it
+as owner. One that holds none as owner is judged by those that hold it as co-owner, so an element
+of another component that owns no cell and shares cells with an element of a component that
+declares a take-out is judged by the roles of those cells. It is still built when one of the
+records judged is of a role that the take-out of the role's component lists, no element of the
+design takes its cell over (`R-PLAN-405`) and it counts as standing (`R-PLAN-402`).
+
+`R-PLAN-402`. A record counts as standing unless the plan can show that its block is gone. It can
+when a later scoped claim retains the record (`R-INDEX-180`), or when all of these hold:
+
+- the record's receipt accounts for it;
+- the stored snapshot holds its cell, inside its box and height, in a chunk that is `ok`;
+- the snapshot's `tick` is later than the `finished_tick` of the receipt that established the
+  recorded content, of the receipt of the record's source, and of every merged rollback;
+- the cell holds other content, as `ae index diff` compares it.
+
+While a receipt of the site is not merged into the index, every record counts as standing, a
+retained one with the rest. A block equal to what the take-out restores in its cell counts as
+standing, since the plan cannot tell the two apart, so the finding can come after a take-out that
+was applied.
+
+`R-PLAN-403`. Each released element that is still built gets one `AE5009` `blocks_stand`, with no
+place, the findings in code point order of the element names, and the plan blocks. The plan still
+names the element in `releases`. For an element judged by the records it owns, the message goes on
+to say how to take it out, with the member and value of the first component, in code point order of
+ids, that has a standing record of it: `put it back, set <member> = <value> and apply the plan, then
+delete it.` A renamed element is a deleted one and a new one, so the old name gets the finding. An
+element that was never applied has no record and gets nothing. Each path that compiles a plan gives
+the finding: `ae plan` with and without `--stage`, the editor's compile and `ae serve`. `ae apply`,
+`ae check` and `ae rollback` judge nothing and load no extension code. A solved file that is left
+of a deleted element refuses the site with `AE2342` before any of this.
+
+`R-PLAN-404`. A `downgrade` block of `AE5009` may name an element that no design file has, which is
+how a deleted element is released with its blocks left standing. It makes the finding a warning,
+and `downgrades.json` lists it like any other. A `downgrade` block of any other code still names an
+element of the design (`AE2470` `unknown_element`). A block of `AE5009` whose element has no such
+finding gets `AE5470` `not_raised`: the element is released, was never built, still stands in the
+design, or has no block standing.
+
+`R-PLAN-405`. An element of the design takes a cell over from a released element when the cell is
+planned with its content or it co-owns the cell, whether the plan writes the cell, confirms it or
+leaves it because it is in place, and the element has at least one live record of its own as owner,
+in any cell of the plan's dimension. The released element's record of that cell then does not count
+as standing, since the block there is one the design still needs: a road that crossed one that was
+taken out keeps the blocks of the crossing. An element that owns no record takes nothing over, so
+the new name of a renamed element does not, and neither does an element that was never built. An
+element that a finding of its own holds out of the plan takes nothing over either. One limit
+follows: a released element every standing block of which other built elements take over is
+released without a finding, although it may not have been taken out.
+
 ## Cases
 
 | Case | What it shows |

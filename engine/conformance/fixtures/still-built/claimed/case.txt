@@ -1,0 +1,1 @@
+A scoped claim takes a cell that a built element no longer sets, and the cell is then put back by hand to what the element had there. The element's other block is taken away, and the element and the claim's element are deleted. The record the claim retains counts as gone, so both are released without a finding (R-PLAN-402).

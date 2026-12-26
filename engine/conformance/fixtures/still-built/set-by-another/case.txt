@@ -1,0 +1,1 @@
+Every block of a deleted span is also set by a span that stays and is built, so the deleted one is released without a finding, which is the limit the rules name. When a protection holds the span that stays out of the plan, it takes nothing over and the deleted span gets AE5009 (R-PLAN-405).

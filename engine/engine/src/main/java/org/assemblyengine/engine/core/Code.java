@@ -87,6 +87,7 @@ public enum Code {
   PLAN_UNREADABLE("AE5006", "The plan {name} cannot be read: {cause}."),
   PLAN_UNCHANGED("AE5007", "{name} wrote nothing: {cause}."),
   PLAN_FILL_SKIPPED("AE5008", "{name} skipped guarded fill cells: {cause}."),
+  PLAN_STILL_BUILT("AE5009", "{name} is gone from the design, but blocks it built still stand."),
   PLAN_STAGE("AE5260", "The plan cannot be split into stages with --stage {name}: {cause}."),
   PLAN_POST("AE5270", "The post of a wall {name} sets cannot be predicted: {cause}."),
   PLAN_UNDESCRIBED("AE5271", "The state of {name} cannot be predicted: {cause}."),
@@ -211,7 +212,8 @@ public enum Code {
     return this == PHYSICAL_COMPONENT
         || this == PHYSICAL_SEAM
         || this == PHYSICAL_SUPPORT
-        || this == PHYSICAL_UNCARRIED_SPAN;
+        || this == PHYSICAL_UNCARRIED_SPAN
+        || this == PLAN_STILL_BUILT;
   }
 
   /// Whether the message names a member, a block type or an element, which a finding of this code

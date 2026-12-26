@@ -1,0 +1,1 @@
+The only element of its component is deleted after it was built. No solver and no lowerer runs for it, and the plan would write nothing. It gets AE5009 and blocks (R-PLAN-401, R-PLAN-403), with the same finding from a staged plan and from an editor compile.

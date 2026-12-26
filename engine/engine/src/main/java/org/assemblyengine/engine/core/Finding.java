@@ -127,8 +127,9 @@ public sealed interface Finding {
   ///
   /// @param cells the cells the finding is about, none unless the code is one that has cells
   /// @param reason the detail of a refused lowerer or class scan, the label of a span, the other
-  ///   element and the carried one of a shared stretch, or the other element of a pair of which one
-  ///   takes cells from a solved one, empty for other findings
+  ///   element and the carried one of a shared stretch, the other element of a pair of which one
+  ///   takes cells from a solved one, or how to take out an element that is still built, empty for
+  ///   other findings
   /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
   ///   every other finding
   record Named(
@@ -184,7 +185,8 @@ public sealed interface Finding {
           || code == Code.PHYSICAL_UNCARRIED_SPAN
           || code == Code.PHYSICAL_EMPTY_SPAN
           || code == Code.PHYSICAL_SHARED_STRETCH
-          || code == Code.TAKEN_FROM_SOLVED;
+          || code == Code.TAKEN_FROM_SOLVED
+          || code == Code.PLAN_STILL_BUILT;
     }
 
     /// A named finding with no lowering dependency provenance.

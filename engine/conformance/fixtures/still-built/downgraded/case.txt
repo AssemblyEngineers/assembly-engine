@@ -1,0 +1,1 @@
+A downgrade block of AE5009 names a built element that the design no longer has. The finding becomes a warning, the plan is applied and releases the element, and the next plan finds the block stale and gives AE5470 (R-PLAN-404).

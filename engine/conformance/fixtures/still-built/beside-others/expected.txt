@@ -1,0 +1,6 @@
+plan
+AE5009 blocks_stand: span10 is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.
+AE5009 blocks_stand: span2 is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.
+AE5007 nothing_written at design.ae:1:6: viaduct wrote nothing: nothing_written.
+blocking true
+releases span10 span2

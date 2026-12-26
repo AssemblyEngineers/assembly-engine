@@ -1,0 +1,7 @@
+design
+  span bridge { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+apply
+design
+plan
+plan stage=100
+plan editor

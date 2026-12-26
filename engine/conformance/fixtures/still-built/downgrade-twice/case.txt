@@ -1,0 +1,1 @@
+Two downgrade blocks of AE5009 name one deleted element. The exception for an element that the design no longer has leaves the second block a duplicate_code (R-PLAN-404).

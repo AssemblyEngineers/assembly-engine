@@ -1,0 +1,1 @@
+A built element is deleted while another element still waits for a solve, which refuses the plan. The refusal holds the AE5009 of the deleted element beside the unsolved element's findings (R-PLAN-403).

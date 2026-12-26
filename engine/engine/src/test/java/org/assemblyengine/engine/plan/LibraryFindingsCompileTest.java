@@ -431,7 +431,9 @@ class LibraryFindingsCompileTest {
     assertEquals(
         Map.of(
             "data/solved/mine.path.json",
-            List.of("Rename the element back, or deliberately delete the orphan file."),
+            List.of(
+                "Rename the element back, or deliberately delete the orphan file. An element that"
+                    + " is still built is taken out before its files are deleted."),
             LIBRARY + "/data/solved/theirs.path.json",
             List.of(AUTHOR)),
         stepsByName("AE2342"));

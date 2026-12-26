@@ -1,5 +1,7 @@
 package org.assemblyengine.engine.ownership;
 
+import static org.assemblyengine.engine.ownership.OwnershipHistory.receipt;
+
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -10,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexRecord;
@@ -25,14 +28,16 @@ import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.TransactionState;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 
 /// What the records of the ownership index say their cells hold, compared with a snapshot. `ae
 /// index diff` judges the live records by it, and a plan counts a floating block as the design's by
-/// it, so the two cannot disagree. A written share keeps its write's masks across releases. An
-/// adopted share uses the masks of the latest successful write at the cell before confirmation, or
-/// exact equality if there is none.
+/// it and a deleted element's block as gone, so they cannot disagree. A written share keeps its
+/// write's masks across releases. An adopted share uses the masks of the latest successful write at
+/// the cell before confirmation, or exact equality if there is none.
 public final class RecordedContent {
   private static final Equality EXACT = new Equality(Map.of());
 
@@ -59,26 +64,142 @@ public final class RecordedContent {
       return Set.of();
     }
 
-    var byNumber = new TreeMap<Long, StoredReceipt>();
-    receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
-    var store = new ReceiptStore(site);
-    var history = new OwnershipHistory(site, store, view, byNumber, snapshot.dimension());
-    Map<IndexRecord, Expected> expected =
-        history.established(unretained(view, records, snapshot.dimension()));
-    var adoptionMasks =
-        confirmationMasks(
-            store::walk, byNumber, confirmationPositions(expected), snapshot.dimension());
+    Accounted accounted =
+        accounted(
+            site,
+            receipts,
+            view,
+            unretained(view, records, snapshot.dimension()),
+            snapshot.dimension());
 
     var cells = WorldFaults.view(snapshot);
     var held = new LinkedHashSet<Position>();
-    expected.forEach((record, want) -> {
-      Position at = record.position();
-      Optional<Content> found = cells.contentAt(Coordinates.fromSync(at));
-      if (found.filter(content -> !drifted(want, content, at, adoptionMasks)).isPresent()) {
-        held.add(at);
-      }
-    });
+    accounted
+        .expected()
+        .forEach((record, want) -> {
+          Position at = record.position();
+          Optional<Content> found = cells.contentAt(Coordinates.fromSync(at));
+          if (found
+              .filter(content -> !drifted(want, content, at, accounted.adoptionMasks()))
+              .isPresent()) {
+            held.add(at);
+          }
+        });
     return held;
+  }
+
+  /// The records whose blocks are gone for certain, for a plan that must not give up a block that
+  /// may still stand. No record is gone while a receipt is not merged into the index. A record a
+  /// later scoped claim retains is gone, since what the cell holds belongs to the claim. Any other
+  /// is gone only when its receipts account for it, the snapshot is later than each of them and
+  /// than every merged rollback, and the snapshot gives the cell other content than they left
+  /// there. It takes no lock and writes nothing.
+  ///
+  /// @param site the directory of the site
+  /// @param receipts the receipts of the store
+  /// @param view the index the records were read from, with their chunks
+  /// @param records live records of cells in the snapshot's dimension
+  /// @throws EngineIoException when a request or a plan of a receipt cannot be read
+  public static Set<IndexRecord> gone(
+      Path site,
+      List<StoredReceipt> receipts,
+      IndexView view,
+      SnapshotTiles snapshot,
+      List<IndexRecord> records)
+      throws EngineIoException {
+    if (records.isEmpty() || receipts.stream().anyMatch(RecordedContent::unmerged)) {
+      return Set.of();
+    }
+
+    List<IndexRecord> unretained = unretained(view, records, snapshot.dimension());
+    var gone = new LinkedHashSet<>(records);
+    gone.removeAll(new LinkedHashSet<>(unretained));
+    long tick = snapshot.tick();
+    // A rollback takes its records out of the index, so no record says that it may have changed
+    // the cells after the snapshot.
+    boolean rolledBackSince =
+        receipts.stream()
+            .anyMatch(receipt ->
+                receipt.kind() instanceof StoredReceipt.Kind.Rollback
+                    && receipt.indexAfter().isPresent()
+                    && finishedBy(receipt, tick));
+    if (rolledBackSince) {
+      return gone;
+    }
+
+    Accounted accounted = accounted(site, receipts, view, unretained, snapshot.dimension());
+    var cells = WorldFaults.view(snapshot);
+    accounted
+        .expected()
+        .forEach((record, want) -> {
+          Position at = record.position();
+          boolean early =
+              finishedBy(receipt(accounted.byNumber(), record.since()), tick)
+                  || finishedBy(want.source(), tick);
+          if (!early
+              && cells
+                  .read(Coordinates.fromSync(at))
+                  .filter(content -> drifted(want, content, at, accounted.adoptionMasks()))
+                  .isPresent()) {
+            gone.add(record);
+          }
+        });
+    return gone;
+  }
+
+  /// Whether the snapshot's tick is at most the game time of the tick in which the receipt's
+  /// transaction reached `done`. The reader accepts a receipt with `index` only when it is `done`,
+  /// or `rolled_back` after it was. An index-only receipt sent no transaction, so it never finished
+  /// at a tick a snapshot could precede.
+  public static boolean finishedBy(StoredReceipt receipt, long snapshotTick) {
+    if (receipt.indexOnly()) {
+      return false;
+    }
+
+    Optional<TransactionState> result =
+        switch (receipt.status()) {
+          case StoredReceipt.Status.Done done -> done.result();
+          case StoredReceipt.Status.RolledBack rolledBack -> rolledBack.result();
+          case StoredReceipt.Status.Prepared _,
+              StoredReceipt.Status.Failed _,
+              StoredReceipt.Status.FailedUnanswered _ ->
+              Optional.empty();
+        };
+
+    return result
+        .flatMap(state ->
+            state.progress() instanceof Progress.Done ended
+                ? Optional.of(ended.finishedTick())
+                : Optional.empty())
+        .map(finishedTick -> snapshotTick <= finishedTick)
+        .orElseThrow(() ->
+            new EngineFault(
+                "index-receipts-finished", receipt.id() + " has no finished_tick in its result"));
+  }
+
+  /// What the receipts say a set of records' cells hold, and how to compare the adopted ones.
+  private record Accounted(
+      Map<IndexRecord, Expected> expected,
+      Map<Long, Map<Position, Equality>> adoptionMasks,
+      NavigableMap<Long, StoredReceipt> byNumber) {}
+
+  /// Traces each record to the receipt that established what its cell holds, leaving out those the
+  /// receipts and plans do not account for.
+  private static Accounted accounted(
+      Path site,
+      List<StoredReceipt> receipts,
+      IndexView view,
+      List<IndexRecord> records,
+      String dimension)
+      throws EngineIoException {
+    var byNumber = new TreeMap<Long, StoredReceipt>();
+    receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
+    var store = new ReceiptStore(site);
+    var history = new OwnershipHistory(site, store, view, byNumber, dimension);
+    Map<IndexRecord, Expected> expected = history.established(records);
+    var adoptionMasks =
+        confirmationMasks(store::walk, byNumber, confirmationPositions(expected), dimension);
+    return new Accounted(expected, adoptionMasks, byNumber);
   }
 
   /// The records that no later scoped claim retains, which are those that say what a cell holds.
