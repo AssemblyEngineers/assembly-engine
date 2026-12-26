@@ -11,10 +11,10 @@ Each case directory contains `cases.jsonl`: one case per line with its requireme
 ```json
 "world": {
   "cells": [
-    {"state": ["minecraft:air", {}]},
-    {"entity": false, "state": ["minecraft:stone", {}]}
+    {"entity": false, "state": ["minecraft:stone", {}]},
+    {"state": ["minecraft:air", {}]}
   ],
-  "runs": [[3, 20, -4, 4, 1], [3, 20, 0, 60, 0]]
+  "runs": [[3, 20, -4, 4, 0], [3, 20, 0, 60, 1]]
 }
 ```
 
@@ -27,8 +27,8 @@ a solve that asked for the areas and read no cell.
 **R-READS-2.** An entry of `cells` is what the solver was told of one cell. It is an object with one
 or more of `biome`, `entity` and `state`, and holds those that the solver asked for. Their values
 are the biome id, whether the cell holds a block entity, and the block with its properties. Each is
-null where the snapshot does not cover the cell. `entity` and `state` in one entry are both null or
-both known.
+null where the snapshot does not cover the cell, and `biome` also where the snapshot covers the cell
+and holds no biomes. `entity` and `state` in one entry are both null or both known.
 
 **R-READS-3.** A run is `[x, z, y, count, cell]`: the `count` cells from `y` upward in the column at
 `x` and `z` were each told the entry of `cells` at that index. Coordinates are signed 32-bit
@@ -48,7 +48,10 @@ than 67,108,864 cells over all of its runs. A file with more is invalid, found b
 asked, and a solve that read more fails instead of writing a file.
 
 **R-READS-7.** A file whose `world` is the older list, one row for each question, is read as before,
-with the same rules and the same verdicts. No solve writes that form.
+with the same rules and the same verdicts. The limit on cells is not one of them. No solve writes
+that form.
 
-The envelope around the context keeps its version, since a reader of the payload skips the context
-by its length and is not touched by this.
+The envelope around the context keeps its version, since an extension that reads the payload skips
+the context by its length and is not touched by this. An Engine that knows only the older list finds
+a file with runs invalid (`AE3005`), and a solve does not replace an invalid file. There the file
+has to be deleted before the element is solved again.
