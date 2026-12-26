@@ -44,11 +44,16 @@ public interface SurveyProblem {
   /// Whether a kit of this site may hold a block state. It is false exactly when a proposed kit
   /// that writes the state is refused with `AE2601`: the state has a block id or a word that no kit
   /// can write, the registry selected for planning lists no such block, the block does not take a
-  /// property or a value, or the block's sides or shape follow its neighbors in a way that no block
-  /// pack of the site describes and the state leaves one of them out.
+  /// property or a value, or the block has a property that follows its neighbors, that no block
+  /// pack of the site describes and that the state leaves out. Those properties are `shape`, and
+  /// `north`, `south`, `west` and `east` of a block that has all four.
   ///
   /// A kit writes the properties the state has and no other, and the state is judged by those. A
-  /// survey that needs a block that no kit can hold can stop with a reason of its own and a box.
+  /// state read from the world has every property, so ask about the state as the kit will write it.
+  /// A survey that needs a block that no kit can hold can stop with a reason of its own and a box.
+  ///
+  /// A kit may hold a block that a design cannot place, such as one with a block entity that no
+  /// block pack of the site describes. The plan refuses that block with `AE5001`.
   ///
   /// @param state the block and the properties a kit would write
   /// @return true when a kit may hold it
