@@ -1,0 +1,7 @@
+road alley {
+  width = 3
+}
+
+road trunk {
+  width = 5
+}

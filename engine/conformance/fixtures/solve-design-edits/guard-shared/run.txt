@@ -1,0 +1,10 @@
+stale
+job alley
+job trunk
+change alley solvedFile
+change alley designFile design.ae edit
+change trunk solvedFile
+change trunk designFile design.ae edit
+accept
+plan
+stale

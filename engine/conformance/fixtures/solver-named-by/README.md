@@ -35,8 +35,9 @@ does their place in the design files. A context whose members or names are repea
 which no answer does. That solve is stale and not invalid.
 
 **R-NAMEDBY-5.** The query makes no element wait for another. It is no reference: it takes no part in
-the order of `ae solve --stale` and closes no cycle. An element in the answer is solved after the
-target only where its kind reads the target's digest through a member, as without the query.
+the order of `ae solve --stale` and closes no cycle. An element in the answer is sure to be solved
+after the target only where its kind reads the target's digest through a member, as without the
+query.
 `ae/job/start`, `ae solve <element>` and `ae solve --stale` give the same answer for the same design,
 and a compile replays it with or without a snapshot.
 

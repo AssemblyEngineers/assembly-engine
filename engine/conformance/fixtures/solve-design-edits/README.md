@@ -34,15 +34,19 @@ of one offer: a person reviews the text with the solved file, and accepts or ref
   changed by hand since. When the name belongs to anything else, the solution is refused.
   [R-SOLVEEDIT-3]
 - `GuardBox` and `RemoveGuard` touch an existing `protection` only when its `allows` names the
-  solved element. Any other block of that name refuses the solution. A `RemoveGuard` for a name
-  the site does not have does nothing. A comment above a deleted block stays, since it can be about
-  more than the block. A file that `ae fmt` would not change is still such a file afterwards.
-  [R-SOLVEEDIT-4]
+  solved element. Any other block of that name refuses the solution. A protection does not say which
+  element it guards for, so this holds for every name it lists: the solver of an element that a
+  guard lets in may give that guard another box, add names to it or remove it. Each such change is
+  in the text the offer shows. A solver should name its guard after its own element, so that two
+  solvers do not come to share one. A `RemoveGuard` for a name the site does not have does nothing.
+  A comment above a deleted block stays, since it can be about more than the block. A file that
+  `ae fmt` would not change is still such a file afterwards. [R-SOLVEEDIT-4]
 - A new `GuardBox` lists the solved element in `allows`, and after it the further elements that the
   edit names, in the order it gives them. For an existing block it sets the box, keeps the names in
-  `allows` and the file the block is in, and adds at the end of `allows` each name of the edit that
-  is not there yet. The name of the solved element among the further ones adds nothing. An edit
-  without further names lists the solved element alone. [R-SOLVEEDIT-5]
+  `allows` and the file the block is in, and adds at the end of `allows`, in the order the edit
+  gives them, each name of the edit that is not there yet. The name of the solved element among the
+  further ones adds nothing. An edit without further names lists the solved element alone.
+  [R-SOLVEEDIT-5]
 - A `GuardBox` takes no name out of `allows`, since a person may have added it. A name of the edit
   that a person took out is proposed again. A name given twice in one edit is refused when the edit
   is made. A name that is no element which a protection can allow (`R-ALLOW-2`) refuses the
@@ -140,6 +144,7 @@ through `ae serve`, the last with the documents under its `open` directory open 
 | `existing-element` | `R-SOLVEEDIT-3` |
 | `foreign-guard` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-11` |
 | `guard-allows` | `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-21` |
+| `guard-shared` | `R-SOLVEEDIT-4` |
 | `guard-unknown-name` | `R-SOLVEEDIT-11`, `R-SOLVEEDIT-21` |
 | `foreign-kind` | `R-SOLVEEDIT-2` |
 | `foreign-removal` | `R-SOLVEEDIT-4` |

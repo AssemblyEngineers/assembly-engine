@@ -1,0 +1,1 @@
+Two solves of one run name a guard `wall`, and the first lets the second element through. The second may therefore give it another box, so the box the first guarded is gone. Neither solve is refused and nothing is stale. Verifies `R-SOLVEEDIT-4`.

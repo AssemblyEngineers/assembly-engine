@@ -378,14 +378,14 @@ public interface Problem extends ProblemWorld {
   /// the target, one element or a list of them, as written or by default. The kinds may be of any
   /// component, and an element that a library gives to the design counts. Kernel blocks such as
   /// `protection` and `cells` do not. A name that stands in a record of a member does not count,
-  /// and neither does a word or a string that happens to be the target's name.
+  /// and neither does a member that takes a word or a string which happens to be the target's name.
   ///
   /// The answer is names and no more. [#named(Name)] still gives only what the target's own members
   /// name.
   ///
   /// The engine records each asked member with the names given. A saved solution becomes stale when
-  /// they differ, and no other change of those elements makes it stale. The query makes no element
-  /// wait for another, so it takes no part in the order of the solves.
+  /// they differ, and this query makes it stale at no other change of those elements. The query
+  /// makes no element wait for another, so it takes no part in the order of the solves.
   ///
   /// A solve that asks for a member cannot propose a new element that names the target in it, since
   /// it was not told of that element, and the engine refuses the edit.

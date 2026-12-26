@@ -1,0 +1,4 @@
+kind road
+member width INTEGER required
+solved solved
+designs

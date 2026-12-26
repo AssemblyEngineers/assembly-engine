@@ -16,8 +16,9 @@ import org.assemblyengine.extension.api.space.Box;
 /// design file that it may not use, when the edited site has a finding of syntax, binding or form
 /// that the captured site does not have, or when the solved file would be stale in the edited site.
 ///
-/// An edit whose value is what the design already holds changes no text. A new element or a new
-/// protection may leave other elements of the site to solve.
+/// An edit whose value is what the design already holds changes no text. A new element, a new or
+/// deleted protection, a new box or a name added to a protection may leave other elements of the
+/// site to solve.
 ///
 /// A design file is named by its path relative to the site, with `/` between the parts. It is a
 /// design file of the site, or a path at which the site could have one and has nothing, which the
@@ -92,10 +93,16 @@ public sealed interface DesignEdit {
   /// elements, or brings the block of this name up to date.
   ///
   /// A block that exists is changed only when its `allows` already names the solved element: the
-  /// edit sets its box, keeps the names it lists, adds at their end each further element that they
-  /// lack and leaves the block in its file. It takes no name out, since a person may have added it.
-  /// When the name belongs to anything else, the solution is refused. So is a further name that is
-  /// no element a protection can allow. A new or changed box may leave other elements to solve.
+  /// edit sets its box, keeps the names it lists, adds at their end, in the order of the edit, each
+  /// further element that they lack and leaves the block in its file. It takes no name out, since a
+  /// person may have added it. When the name belongs to anything else, the solution is refused. So
+  /// is a further name that is no element a protection can allow. A new or changed box, or a name
+  /// added to a block, may leave other elements to solve.
+  ///
+  /// A protection does not say which element it guards for, so this holds for every name its
+  /// `allows` lists. The solver of an element that a guard lets in may give that guard another box
+  /// and add names to it with this edit, or delete it with [RemoveGuard]. A solver should name its
+  /// guard after its own element, so that two solvers do not come to share one.
   ///
   /// The further elements are a part since 0.2.10.
   ///
@@ -103,7 +110,8 @@ public sealed interface DesignEdit {
   /// @param box the box to protect
   /// @param file the design file of a new block, or empty for the file that holds the solved
   ///   element
-  /// @param allows the further elements that the protection lets through, each once
+  /// @param allows the further elements that the protection lets through, each once. The solved
+  ///   element is let through without being one of them, and naming it here adds nothing.
   record GuardBox(Name name, Box box, Optional<String> file, List<Name> allows)
       implements DesignEdit {
     /// Copies the further names.
@@ -144,6 +152,10 @@ public sealed interface DesignEdit {
   /// Deletes the `protection` block of this name when its `allows` names the solved element. Any
   /// other block of that name refuses the solution, and a name the site does not have changes
   /// nothing.
+  ///
+  /// The solved element may be one that a guard of another element lets in, since a protection does
+  /// not say which element it guards for. A solver should name its guard after its own element.
+  /// Deleting a protection may leave other elements to solve.
   ///
   /// @param name the name of the protection
   record RemoveGuard(Name name) implements DesignEdit {

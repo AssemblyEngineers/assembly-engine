@@ -1,0 +1,12 @@
+road alley {
+  width = 3
+}
+
+road trunk {
+  width = 5
+}
+
+protection wall {
+  box = { min = [10, 70, 10] max = [11, 71, 11] }
+  allows = [alley, trunk]
+}
