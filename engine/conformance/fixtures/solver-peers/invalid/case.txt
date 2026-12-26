@@ -1,5 +1,6 @@
-What a compile makes of a saved solve whose record of peers is not in its form, on the site under
-`../site`. Verifies `R-PEER-4`.
+What a compile makes of a saved solve whose record of peers is not in its form, or is in its form
+and names others than the design has, on the site under `../site`. Verifies `R-PEER-4` and
+`R-PEER-5`.
 
 The solver `deck` of `fixture.peers` asks the peers of `pier` on `main`. Its context is saved with
 `peers` in place of the record it made, where `$name` stands for the digest of the element of that

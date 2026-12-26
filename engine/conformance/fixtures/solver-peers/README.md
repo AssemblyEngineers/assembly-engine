@@ -33,7 +33,8 @@ its defaults and its inherited settings, except for its files and what they deci
 
 So nothing that a peer's solver wrote can reach the solve of the target. A kit or another data file
 of the design that is missing or broken still refuses the run before a solver starts, a peer's as
-well as any other element's. A peer's solved file doesn't.
+well as any other element's. A broken solved file of a peer changes no answer. `ae solve` refuses a
+site with one, as it does for any element (`R-SOLVEADMIT-4`), and `ae/job/start` does not.
 
 **R-PEER-3.** An element member of a peer gives its name and no more. The solver looks the name up in
 the answer for that kind, when its component registers it. `Problem.named` still answers for names in
@@ -52,12 +53,19 @@ differs. Stale is `AE3005` `stale`, as for any other changed input. A peer's sol
 their paths make nothing stale, and neither does its place in the design files. The solve is also
 stale when the component is not in use any more or no longer registers the kind. A default or an
 inherited setting that the solver read on a peer is replayed like one that it read on the target.
+An element can take the name of a former peer and bring its solved file along. The record then names
+the target itself, which no answer does, so the solve is stale and not invalid.
 
 **R-PEER-6.** The query makes no element wait for another. It is no reference: it takes no part in the
 order of `ae solve --stale`, it closes no cycle, and an element that cannot be solved refuses none of
-its peers. Since a peer's solution cannot be read, the answers are the same whichever is solved first.
+its peers. A solver that fails still ends the run of `ae solve --stale` that it is in, and its peers
+can be solved by name. Since a peer's solution cannot be read, the answers are the same whichever is
+solved first.
+
 A design edit that a solution proposes for its own element changes that element's digest, so its peers
-are stale once it is accepted.
+are stale once it is accepted. A solver whose edits follow what it read on its peers may therefore
+never settle. A solve cannot ask for a kind and also propose a new element of that kind: the element
+would be a peer that the solve was not told of, and the edit is refused (`R-SOLVEEDIT-9`).
 
 **R-PEER-7.** `ae/job/start`, `ae solve <element>` and `ae solve --stale` give the same answer for the
 same design, and a compile replays it with or without a snapshot. A digest that `Problem.digestWith`
@@ -74,9 +82,10 @@ query. A lowerer reads what the solve wrote down.
 | `members` | Written, defaulted and inherited values, an element member's name, and each read of a data file, a kit or a digest | `R-PEER-2`, `R-PEER-3` |
 | `recorded` | Order of kinds and names, a kind asked twice, an empty answer and a solve that never asks | `R-PEER-4` |
 | `replay` | A solver of another component than the target's, two components with a kind of one name, a component no longer in use, a changed default of a peer, and a peer added, removed, renamed, changed in a value, changed in layout only, moved to another design file, and given another solved file or kit | `R-PEER-5` |
-| `invalid` | Contexts with kinds or names out of order or repeated, a digest of another shape, a missing component, and the target among its own peers | `R-PEER-4` |
+| `invalid` | Contexts with kinds or names out of order or repeated, a digest of another shape, a missing component, an item too many, and the target among its own peers | `R-PEER-4`, `R-PEER-5` |
 
 The lifecycle tests run `ae` on a site with two elements that ask for each other's kind: both solve in
 one `ae solve --stale`, solving them one by one in either order gives the same bytes, a changed member
-of one makes both stale, and solving one again without a change leaves the other current
-(`R-PEER-6`, `R-PEER-7`).
+of one makes both stale, solving one again without a change leaves the other current, and one that
+takes the other's name and keeps its own solved file is solved again (`R-PEER-5`, `R-PEER-6`,
+`R-PEER-7`).

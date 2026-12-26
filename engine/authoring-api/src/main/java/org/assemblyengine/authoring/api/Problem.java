@@ -354,6 +354,11 @@ public interface Problem extends ProblemWorld {
   /// digest changes, or when the component is no longer in use or no longer registers the kind. A
   /// default or an inherited setting read on a peer is tracked as one read on the target.
   ///
+  /// A solve that asks for a kind cannot propose a new element of that kind, since the element
+  /// would be a peer it was not told of, and the engine refuses the edit. An edit to the target's
+  /// own members makes its peers stale, so one that follows what was read on the peers may never
+  /// settle.
+  ///
   /// @param kind the name of a kind that the solver's component registers
   /// @return an unmodifiable list in code point order of element name
   /// @throws NullPointerException if the kind is null

@@ -12,4 +12,5 @@
 {"id":"no-kind","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[]],"state":"invalid"}
 {"id":"a-kind-that-is-no-name","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["Pier!",[]]]],"state":"invalid"}
 {"id":"a-row-of-three","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["north","$north","north"]]]]],"state":"invalid"}
-{"id":"the-target-among-its-own-peers","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["deck",[["main","$main"]]]]],"state":"invalid"}
+{"id":"an-item-after-the-kinds","requirements":["R-PEER-4"],"asks":["pier"],"peers":["fixture.peers",[["pier",[["inland","$inland"],["north","$north"],["south","$south"]]]],"north"],"state":"invalid"}
+{"id":"the-target-among-its-own-peers","requirements":["R-PEER-5"],"asks":["pier"],"peers":["fixture.peers",[["deck",[["main","$main"]]]]],"state":"stale"}

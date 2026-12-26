@@ -81,6 +81,24 @@ class SolverPeersLifecycleConformanceTest {
     assertEquals(first, written());
   }
 
+  /// The moved file records a peer of the name its element has now. Were that taken for damage, no
+  /// solve of the site would run until the file was deleted by hand.
+  @Test
+  void anElementThatTakesAPeersNameWithItsSolvedFileIsSolvedAgain() throws Exception {
+    lay();
+    solveStale();
+
+    Files.delete(site.resolve("decks.ae"));
+    Files.delete(site.resolve("data/solved/main.answer"));
+    Files.move(site.resolve("data/solved/north.answer"), site.resolve("data/solved/main.answer"));
+    var piers = site.resolve("piers.ae");
+    Files.writeString(piers, Files.readString(piers).replace("north", "main"));
+
+    assertEquals(List.of("AE3005 stale main"), pending());
+    solveStale();
+    assertEquals(List.of(), pending());
+  }
+
   private void lay() throws IOException {
     site = temporary.toRealPath();
     var change = JSON.createObjectNode();
