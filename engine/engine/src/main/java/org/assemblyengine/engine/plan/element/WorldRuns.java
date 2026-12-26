@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan.element;
 
 import static org.assemblyengine.engine.plan.element.SolvedData.invalid;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -66,7 +67,7 @@ final class WorldRuns {
   /// Checks a whole record, whose opening brace the caller has consumed.
   static WorldRuns read(byte[] file, CanonicalStream input) throws NotCanonical {
     try {
-      List<List<Question>> entries = entries(input);
+      List<List<Question>> entries = entries(file, input);
       open(input, "runs");
       int start = input.offset() - 1;
       checkRuns(input, entries.size());
@@ -105,15 +106,21 @@ final class WorldRuns {
     return true;
   }
 
-  /// The entries in the order of their list, which holds no entry twice.
-  private static List<List<Question>> entries(CanonicalStream input) throws NotCanonical {
+  /// The entries in the order of their list, which holds no entry twice. They are told apart by
+  /// their text, of which canonical JSON has one for each value. A file can be made of entries that
+  /// share one hash code, and a hashed set stays quick on those only when it can sort them, as it
+  /// can strings.
+  private static List<List<Question>> entries(byte[] file, CanonicalStream input)
+      throws NotCanonical {
     open(input, "cells");
-    var seen = new LinkedHashSet<JsonValue>();
+    var seen = new LinkedHashSet<String>();
     var entries = new ArrayList<List<Question>>();
     for (Token token = input.next(); token != Token.END_ARRAY; token = input.next()) {
       if (token != Token.START_OBJECT) throw invalid();
+      int start = input.offset() - 1;
       JsonValue entry = input.value();
-      if (!seen.add(entry)) throw invalid();
+      var text = new String(file, start, input.offset() - start, StandardCharsets.UTF_8);
+      if (!seen.add(text)) throw invalid();
       entries.add(questions((JsonObject) entry));
     }
     return entries;
