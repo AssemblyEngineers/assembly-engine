@@ -1,4 +1,4 @@
-{"id":"new-site","requirements":["R-BUILDER-17","R-BUILDER-18","R-BUILDER-21"],"history":[],"world":"stone","answer":[null,"stone"],"first":null}
+{"id":"new-site","requirements":["R-BUILDER-17","R-BUILDER-18","R-BUILDER-21"],"history":[],"world":"stone","answer":[null,"stone"],"first":null,"watermarks":[0,0]}
 {"id":"untouched-air","requirements":["R-BUILDER-17"],"history":[],"world":"air","answer":[null,"air"]}
 {"id":"first-fill","requirements":["R-BUILDER-19"],"history":[["air","dirt","grade"]],"world":"dirt","answer":[1,"air"],"first":"air"}
 {"id":"unowned-cut","requirements":["R-BUILDER-19"],"at":[43,-52,43],"history":[["stone","air",null]],"world":"air","answer":[1,"stone"],"first":null}
@@ -9,20 +9,33 @@
 {"id":"carry","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade","co-owner road"],["carry","road"]],"world":"dirt","answer":[1,"stone"],"first":"stone"}
 {"id":"adopt-first","requirements":["R-BUILDER-19"],"history":[["adopt","stone","grade"]],"world":"stone","answer":[null,"stone"],"first":null}
 {"id":"adopt-then-write","requirements":["R-BUILDER-19"],"history":[["adopt","stone","grade"],["stone","dirt","grade"]],"world":"dirt","answer":[2,"stone"],"first":null}
-{"id":"adopt-cut","requirements":["R-BUILDER-19"],"history":[["stone","air",null],["adopt","air","grade"],["air","dirt","grade"]],"world":"dirt","answer":[1,"stone"],"first":null}
+{"id":"adopt-after-release","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["release","grade"],["adopt","dirt","road"],["dirt","grass_block","road"]],"world":"grass_block","answer":[1,"stone"],"first":null}
+{"id":"scoped-retained","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["dirt","grass_block","road","scoped"]],"world":"grass_block","answer":[1,"stone"],"first":"stone"}
+{"id":"retained-share-is-not-current","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["dirt","grass_block","road","scoped"]],"world":"dirt","answer":false}
+{"id":"scoped-handover","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["dirt","grass_block","road","scoped"],["grass_block","air",null]],"world":"air","answer":[1,"stone"],"first":null}
 {"id":"foreign-in-cut","requirements":["R-BUILDER-19"],"history":[["stone","air",null]],"world":"dirt","answer":false}
 {"id":"foreign-taken-by-downgrade","requirements":["R-BUILDER-19"],"history":[["stone","air",null],["dirt","stone","grade","downgrade"]],"world":"stone","answer":false,"first":"dirt"}
 {"id":"accepted-drift","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["accept","grass_block"],["grass_block","stone","road"]],"world":"stone","answer":false}
 {"id":"mask-of-previous-write","requirements":["R-BUILDER-19"],"history":[["stone","log:x","grade","mask-axis"],["log:z","air",null]],"world":"air","answer":[1,"stone"]}
 {"id":"later-mask-cannot-repair-gap","requirements":["R-BUILDER-19"],"history":[["stone","log:x","grade"],["log:z","air",null,"mask-axis"]],"world":"air","answer":false}
 {"id":"mask-at-snapshot","requirements":["R-BUILDER-19"],"history":[["stone","log:x","grade","mask-axis"]],"world":"log:z","answer":[1,"stone"]}
-{"id":"exact-original-properties","requirements":["R-BUILDER-19"],"history":[["log:x","air",null,"mask-axis"]],"world":"air","answer":[1,"log:x"]}
+{"id":"exact-original-properties","requirements":["R-BUILDER-19"],"history":[["log:x","air",null,"mask-axis"]],"live":"log:z","world":"air","answer":[1,"log:x"]}
+{"id":"transition-preserves-recorded-input","requirements":["R-BUILDER-19"],"history":[["dirt","air",null,"mask-transition"]],"live":"grass_block","world":"air","answer":[1,"dirt"]}
+{"id":"ambiguous-masked-no-op","requirements":["R-BUILDER-19"],"history":[["log:x","log:z","grade","mask-axis"]],"world":"log:z","answer":false}
+{"id":"collateral-change","requirements":["R-BUILDER-17","R-BUILDER-19"],"history":[["neighbor","stone","air"]],"world":"dirt","answer":[null,"dirt"]}
 {"id":"payload-at-start","requirements":["R-BUILDER-19"],"history":[["chest+","air",null]],"world":"air","answer":false}
 {"id":"payload-in-chain","requirements":["R-BUILDER-19"],"history":[["stone","chest+","grade"],["chest+","air",null]],"world":"air","answer":false}
 {"id":"payload-now","requirements":["R-BUILDER-19"],"history":[],"world":"chest+","answer":false}
 {"id":"different-dimension","requirements":["R-BUILDER-18","R-BUILDER-19"],"history":[["stone","air",null,"nether"]],"world":"dirt","answer":[null,"dirt"]}
 {"id":"unreadable-snapshot","requirements":["R-BUILDER-18"],"history":[["stone","air",null]],"world":"?","answer":false}
 {"id":"no-provable-start","requirements":["R-BUILDER-18"],"history":[],"fault":["missing prior store","unverified new site"],"world":"air","answer":false}
+{"id":"missing-empty-store","requirements":["R-BUILDER-18"],"history":[],"watermarks":[1,0],"world":"air","answer":false}
+{"id":"unverified-legacy-site","requirements":["R-BUILDER-18"],"history":[["stone","air",null]],"fault":["no trusted anchor","unverified legacy history","anchor update interrupted","wrong world binding"],"world":"air","answer":false}
+{"id":"failed-restored","requirements":["R-BUILDER-18"],"history":[["stone","air",null],["failed","restored"]],"world":"air","answer":[1,"stone"]}
+{"id":"failed-skipped","requirements":["R-BUILDER-18"],"history":[["stone","air",null],["failed","skipped"]],"world":"air","answer":false}
+{"id":"lost-trailing-failure","requirements":["R-BUILDER-18","R-BUILDER-23"],"history":[["stone","air",null]],"watermarks":[2,0],"missing":["failed","skipped"],"world":"air","answer":false}
+{"id":"lost-acceptance-old-index","requirements":["R-BUILDER-18","R-BUILDER-23"],"history":[["stone","dirt","grade"]],"watermarks":[1,1],"missing":["accept","grass_block"],"world":"dirt","answer":false}
+{"id":"accepted-drift-then-matching-block","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["accept","grass_block"]],"world":"dirt","answer":false}
 {"id":"invalid-history","requirements":["R-BUILDER-18","R-BUILDER-19"],"history":[["stone","air",null]],"fault":["missing receipt","sequence gap","bad request fingerprint","wrong plan","wrong stage","missing plan","unreadable plan","removed index","damaged index","unmerged apply","prepared receipt","pending index","wrong site","wrong snapshot dimension","snapshot at finish tick","snapshot before finish tick"],"world":"air","answer":false}
 {"id":"unverified-adoption","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["adopt","dirt","road"]],"fault":["missing adoption plan","wrong confirmation coverage","unaccounted index span"],"world":"dirt","answer":false}
 {"id":"undo-refill","requirements":["R-BUILDER-20"],"history":[["stone","air",null],["air","dirt","grade"],["undo",2]],"world":"air","answer":[1,"stone"]}
@@ -45,3 +58,8 @@
 {"id":"unknown-becomes-known","requirements":["R-BUILDER-22"],"history":[["stone","air",null]],"world":"dirt","answer":false,"later":[],"now":"air","replay":"stale"}
 {"id":"lost-prefix","requirements":["R-BUILDER-23"],"history":[["stone","air",null]],"world":"air","answer":[1,"stone"],"laterFault":["shortened history","substituted receipt","missing store","changed dimension","pending merge"],"now":"air","replay":"stale"}
 {"id":"unrelated-history","requirements":["R-BUILDER-23","R-BUILDER-24"],"history":[["stone","air",null]],"world":"air","answer":[1,"stone"],"later":[["stone","dirt","grade","nether"]],"now":"air","replay":"fresh"}
+{"id":"accepted-drift-replay","requirements":["R-BUILDER-22","R-BUILDER-23"],"history":[["stone","dirt","grade"]],"world":"dirt","answer":[1,"stone"],"later":[["accept","grass_block"]],"now":"dirt","replay":"stale"}
+{"id":"accepted-drift-replay-after-undo","requirements":["R-BUILDER-20","R-BUILDER-23"],"history":[["stone","dirt","grade"]],"world":"dirt","answer":[1,"stone"],"later":[["accept","grass_block"],["undo",1,"left"]],"now":"stone","replay":"stale"}
+{"id":"lost-failure-after-save","requirements":["R-BUILDER-22","R-BUILDER-23"],"history":[["stone","air",null]],"world":"air","answer":[1,"stone"],"laterWatermarks":[2,0],"missing":["failed","skipped"],"now":"air","replay":"stale"}
+{"id":"lost-acceptance-after-save","requirements":["R-BUILDER-22","R-BUILDER-23"],"history":[["stone","dirt","grade"]],"world":"dirt","answer":[1,"stone"],"laterWatermarks":[1,1],"missing":["accept","grass_block"],"now":"dirt","replay":"stale"}
+{"id":"same-count-different-prefix","requirements":["R-BUILDER-23"],"history":[["stone","air",null]],"world":"air","answer":[1,"stone"],"laterFault":["changed anchor binding","different receipt bytes at the same count"],"now":"air","replay":"stale"}
