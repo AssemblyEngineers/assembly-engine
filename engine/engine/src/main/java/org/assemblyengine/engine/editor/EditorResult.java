@@ -20,7 +20,9 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.registry.PeerPlaceShape;
 import org.assemblyengine.engine.schema.Forms;
+import org.assemblyengine.extension.api.PeerPlace;
 
 /// A read-only compile for an editor, including the binding checkpoint when binding succeeded.
 ///
@@ -343,6 +345,7 @@ public record EditorResult(
   ///   marked field names for a records member
   /// @param names the scope and use of each member of type `NAME`
   /// @param kits the names of the data file members that name a kit
+  /// @param peerPlace the conservative bound for nearby peer questions, if given
   public record Kind(
       String component,
       String name,
@@ -357,7 +360,8 @@ public record EditorResult(
       Map<String, List<String>> peerAreas,
       Presentation presentation,
       Map<String, LocalNames> names,
-      Set<String> kits) {
+      Set<String> kits,
+      Optional<PeerPlace> peerPlace) {
     /// Copies the parts, keeping the members in declaration order.
     public Kind {
       members = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(members));
@@ -372,6 +376,44 @@ public record EditorResult(
       peerAreas = Map.copyOf(copyLists(peerAreas));
       names = Map.copyOf(names);
       kits = Set.copyOf(kits);
+      if (peerPlace.isPresent()
+          && !PeerPlaceShape.fits(peerPlace.orElseThrow(), members, optional)) {
+        throw new IllegalArgumentException("peer place does not match the kind");
+      }
+    }
+
+    /// A kind with no declared peer place.
+    public Kind(
+        String component,
+        String name,
+        Map<String, String> members,
+        List<Feature> features,
+        List<KindRead> reads,
+        Optional<KindDocs> docs,
+        Set<String> optional,
+        Map<String, List<String>> choices,
+        Map<String, List<Field>> fields,
+        Optional<Set<String>> solved,
+        Map<String, List<String>> peerAreas,
+        Presentation presentation,
+        Map<String, LocalNames> names,
+        Set<String> kits) {
+      this(
+          component,
+          name,
+          members,
+          features,
+          reads,
+          docs,
+          optional,
+          choices,
+          fields,
+          solved,
+          peerAreas,
+          presentation,
+          names,
+          kits,
+          Optional.empty());
     }
 
     /// A kind with no member that names a kit.
@@ -403,7 +445,8 @@ public record EditorResult(
           peerAreas,
           presentation,
           names,
-          Set.of());
+          Set.of(),
+          Optional.empty());
     }
 
     /// A kind with no member of type `NAME` and none that names a kit.
@@ -434,7 +477,8 @@ public record EditorResult(
           peerAreas,
           presentation,
           Map.of(),
-          Set.of());
+          Set.of(),
+          Optional.empty());
     }
 
     /// A kind with no member presentation.
@@ -464,7 +508,8 @@ public record EditorResult(
           peerAreas,
           Presentation.EMPTY,
           Map.of(),
-          Set.of());
+          Set.of(),
+          Optional.empty());
     }
 
     /// The element's name or the library's file string that an element or data file member stands
@@ -521,7 +566,8 @@ public record EditorResult(
           Map.of(),
           Presentation.EMPTY,
           Map.of(),
-          Set.of());
+          Set.of(),
+          Optional.empty());
     }
 
     /// A kind whose solved-data declarations were not captured.
@@ -549,7 +595,8 @@ public record EditorResult(
           Map.of(),
           Presentation.EMPTY,
           Map.of(),
-          Set.of());
+          Set.of(),
+          Optional.empty());
     }
   }
 
