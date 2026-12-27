@@ -324,7 +324,7 @@ class SolveGuardConformanceTest {
     return built.root();
   }
 
-  private static void restoreOwnership(Path built, Path site) throws IOException {
+  static void restoreOwnership(Path built, Path site) throws IOException {
     for (String path : List.of("index", "receipts", "plans")) {
       Path source = built.resolve(path);
       if (Files.exists(source)) Files.move(source, site.resolve(path));
