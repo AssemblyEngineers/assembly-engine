@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
@@ -320,6 +322,7 @@ class SolveLoopsConformanceTest {
   private void checkRuns(JsonNode row, String change) throws Exception {
     var site = install(temp.resolve("json"), row);
     var text = install(temp.resolve("text"), row);
+    var sentinels = new TreeMap<Path, byte[]>();
     if (id(row).equals("partial")) {
       for (Path root : List.of(site, text)) {
         Files.writeString(root.resolve(StaleCase.CONTROL).resolve("gives.a"), "answer");
@@ -330,7 +333,7 @@ class SolveLoopsConformanceTest {
     for (int pass = 0; pass < row.path("runs").size(); pass++) {
       var expected = row.path("runs").path(pass);
       for (Path root : List.of(site, text)) {
-        if (pass == 1) intervene(root, row, change);
+        if (pass == 1) intervene(root, row, change, sentinels);
         configure(root, row, pass);
       }
       var events = runPass(site, row, pass);
@@ -348,6 +351,53 @@ class SolveLoopsConformanceTest {
         accept(text, terminalFor(text, run.out()));
       }
     }
+    for (var sentinel : sentinels.entrySet()) {
+      assertArrayEquals(sentinel.getValue(), Files.readAllBytes(sentinel.getKey()));
+    }
+  }
+
+  /// An intervening edit can leave a finished review with a refused offer. Even when the pending
+  /// list repeats, the review cannot be applied and must leave the earlier evidence alone.
+  @Test
+  void preservesEvidenceWhenAReviewContainsARefusedOffer() throws Exception {
+    var row = cases("runs").filter(r -> id(r).equals("repeat")).findFirst().orElseThrow();
+    Path site = install(temp.resolve("held"), row);
+    configure(site, row, 0);
+    accept(site, command(site, "", 0).getLast());
+    Path record = site.resolve(".ae/jobs/last-stale.json");
+    var before = Files.readAllBytes(record);
+    configure(site, row, 1);
+    Path control = site.resolve(StaleCase.CONTROL);
+    Files.writeString(
+        control.resolve("edits.b"), "hold\n", java.nio.file.StandardOpenOption.APPEND);
+    var run =
+        CompletableFuture.supplyAsync(() -> {
+          try {
+            return StaleRun.run(site, Rendering.TEXT, StaleRun.Interruption.NONE);
+          } catch (Exception failure) {
+            throw new java.util.concurrent.CompletionException(failure);
+          }
+        });
+    try {
+      Path holding = control.resolve("holding");
+      for (int attempt = 0; attempt < 6000 && !Files.exists(holding) && !run.isDone(); attempt++)
+        Thread.sleep(10);
+      assertTrue(Files.exists(holding));
+      Files.writeString(
+          site.resolve("design.ae"), "\n# changed\n", java.nio.file.StandardOpenOption.APPEND);
+    } finally {
+      Files.createFile(control.resolve("release"));
+    }
+    var finished = run.get();
+    assertEquals(0, finished.exit().status(), finished.out());
+    assertFalse(finished.out().contains("The site does not settle."), finished.out());
+    var review = terminalFor(site, finished.out()).path("review");
+    assertEquals(2, review.size());
+    var refused = review.path(0);
+    assertEquals("done", refused.path("outcome").asString());
+    assertTrue(refused.path("edit").isNull());
+    assertEquals("content_modified", refused.path("refused").asString());
+    assertArrayEquals(before, Files.readAllBytes(record));
   }
 
   /// A failed or interrupted attempt leaves the last completed review available. The two jobs stage
@@ -457,7 +507,8 @@ class SolveLoopsConformanceTest {
   }
 
   /// Alter one input or one piece of retained evidence between passes.
-  private static void intervene(Path root, JsonNode row, String change) throws IOException {
+  private static void intervene(Path root, JsonNode row, String change, Map<Path, byte[]> sentinels)
+      throws IOException {
     Path jobs = root.resolve(".ae/jobs");
     Path marker = jobs.resolve("last-stale.json");
     if (id(row).equals("legacy")) Files.delete(marker);
@@ -491,15 +542,16 @@ class SolveLoopsConformanceTest {
                   .replace(ids.getFirst(), "temporary")
                   .replace(ids.getLast(), ids.getFirst())
                   .replace("temporary", ids.getLast()));
-      case "replace the record with a link" -> link(marker);
-      case "replace a retained result with a link" -> link(result);
+      case "replace the record with a link" -> link(root, marker, sentinels);
+      case "replace a retained result with a link" -> link(root, result, sentinels);
       default -> throw new AssertionError(change);
     }
   }
 
   /// A link points at the exact bytes so that following it would give a false warning.
-  private static void link(Path file) throws IOException {
-    Path sentinel = file.getParent().resolveSibling("sentinel");
+  private static void link(Path root, Path file, Map<Path, byte[]> sentinels) throws IOException {
+    Path sentinel = root.resolveSibling(root.getFileName() + ".sentinel");
+    sentinels.put(sentinel, Files.readAllBytes(file));
     Files.move(file, sentinel);
     Files.createSymbolicLink(file, sentinel);
   }

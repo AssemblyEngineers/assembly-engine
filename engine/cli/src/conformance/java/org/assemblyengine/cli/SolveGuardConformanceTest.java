@@ -34,6 +34,26 @@ class SolveGuardConformanceTest {
 
   @TempDir Path temp;
 
+  /// A new reverse edge can close a loop after the offer, even in a file the solve never edited.
+  @Test
+  void aReverseEdgeAfterPreviewRefusesOnlyANewLoop() throws IOException {
+    Path site = temp.resolve("new-loop");
+    LinkSite.lay(site, "relay b {}\n", "relay a {}\n");
+    var result = single(site, "b");
+    var offers = List.of(result);
+    check(site, offers, JSON.createObjectNode(), true);
+    var loop = "relay a { source = b }\n";
+    var buffered = check(site, offers, open("other.ae", 4, loop), false);
+    assertTrue(
+        buffered.path("reason").asString().contains("digest loop among a, b"), buffered::toString);
+    Files.writeString(site.resolve("other.ae"), loop);
+    var disk = check(site, offers, JSON.createObjectNode(), false);
+    assertEquals(buffered, disk);
+    Files.writeString(
+        site.resolve("other.ae"), "relay a {}\nrelay c { source = d }\nrelay d { source = c }\n");
+    check(site, offers, JSON.createObjectNode(), true);
+  }
+
   /// Every job is guarded when even the last job asked a question with an empty answer.
   @Test
   void bindsEveryJobInTheReviewAndRejectsPartialSets() throws Exception {
