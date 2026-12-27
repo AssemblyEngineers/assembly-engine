@@ -4,9 +4,11 @@ One question has three uses. A solver can require a current input before it star
 can require an answer to hold when accepted. A reviewer can ask how an earlier proposal stands.
 Only questions the solution relies on belong in its solved file.
 
-Each addition can ship separately. ASS-496 adds the design query and its condition. ASS-492 adds
-name conditions and reports. ASS-493 adds current inputs. The first of these to ship provides
-the common checks and their acceptance interface. The implementing issues fix Java signatures
+Each addition can ship separately. ASS-496 adds incoming design queries, first unused names
+and matching conditions. ASS-431 adds outgoing queries. The first to need the shared query
+ships its common rules. ASS-492 adds name conditions and reports. ASS-493 adds current
+inputs and deferral. The first guarded feature provides the common checks and their acceptance
+interface. The implementing issues fix Java signatures
 and the remaining wire fields.
 
 ## Common checks
@@ -21,15 +23,22 @@ existing guards and calls one Engine check for the whole review. Its inputs are 
 offers, their retained evidence and the current site, including new files, open buffers and
 the selected snapshot and registry. It returns approval for these exact changes or a refusal
 naming the first failed condition. It writes nothing. Check each job against the result of
-applying earlier jobs in memory.
-Check the continuing conditions of every job again against the whole proposed site. Refuse the
-entire set on a difference, a missing check or an answer that cannot be verified. No design,
-solved file, history or store changes. An intervening edit stays. Unrelated elements may still
-be pending under [R-SOLVEEDIT-18](../solve-design-edits/README.md).
+applying exactly the earlier jobs in memory, before its own edits. At offer and acceptance
+require the answers used in that capture to agree, including staged files and stores. Check
+that job's own result against its edited design under R-SOLVEEDIT-9, including its predicted
+additions and name conditions. Refuse the whole set on an intervening change to evidence,
+a missing check or an unverifiable answer. No design, solved file, history or store changes.
+An intervening edit stays.
 
-R-SOLVECHECK-3. Asking a link question, applying a current input mark or requiring either
-name condition guards the offer. This includes an empty answer, a marked optional reference
-left out and a creation with no continuing question. Reports alone need no guard.
+An authorized edit may itself leave a prerequisite or an earlier job stale. Keep the evidence
+of what each job actually read. Compile the final site to list all affected elements as
+pending under [R-SOLVEEDIT-18](../solve-design-edits/README.md). A later change in this set
+does not require the earlier answer to have been current in the final site.
+
+R-SOLVECHECK-3. An incoming query, a name selection, a current input mark, a proposed view
+or a creation condition guards the offer. This includes an empty incoming answer, a marked
+optional reference left out and a creation with no continuing question. Plain outgoing reads
+and reports alone need no guard. An explicit condition on an outgoing read guards the offer.
 If any job needs a guard, every offer in its review set is guarded, including ordinary jobs
 before and after it. A guarded offer carries exactly one final `documentChanges` entry.
 
@@ -67,34 +76,85 @@ copies or remove the affected files and solve again. At Engine `f2224567`, `ae p
 ignores its history can still offer a replacement with `previousFingerprint` matching the
 unreadable bytes. Never accept an older served job over an unreadable file.
 
-## Elements that name the target (ASS-496)
+## Design references (ASS-496 and ASS-431)
 
-R-LINK-1. A solver asks for one component, kind, top-level `ELEMENT` or `ELEMENTS` member and
-an explicit list of distinct design members to inspect. The kind must belong to the solver's
-component or one it requires directly or transitively, in the site's `uses` (R-SOLVEEDIT-2).
+R-LINK-1. The subject is the target or an actual peer returned to this job by a recorded peer
+query. Reject another name, even if the design contains it. The solver asks for one component,
+kind, top-level `ELEMENT` or `ELEMENTS` member and an explicit list of distinct design members
+to inspect. The kind must belong to the solver's component or one it requires directly or
+transitively, in the site's `uses` (R-SOLVEEDIT-2).
 Reject unknown or inaccessible declarations and requests for data files, kits, solved members or digests.
-The question gives no further lookup rights.
+An incoming question selects elements of that kind whose member names the subject. An outgoing
+question follows that member on the subject to elements of that kind. Reject a referenced
+element outside the requested component or kind. Neither direction gives further lookup rights.
 
-R-LINK-2. Use the membership rule of [R-NAMEDBY-1](../solver-named-by/README.md) within that
-kind. Include every other matching element from every design file and library, once, in code
-point order of name. A default reference counts. Return component, kind, name and the reference
-and requested values as written, with omission distinct from an empty list or an explicit default.
-Return immutable values. An element reference gives names only. This read adds no digest edge,
-so a matching element can itself read the target's solved file.
+R-LINK-2. Resolve the reference including defaults. For incoming queries use
+[R-NAMEDBY-1](../solver-named-by/README.md) with the subject in place of the target. Include
+every other match from every design file and library once, in code point order of name.
+For outgoing queries preserve the referenced names in member order, including duplicates.
+An absent reference without a default gives no match. Return immutable component, kind, name,
+reference and requested values as written, distinguishing omission, an empty list and an
+explicit default. Include the effective reference and its source. A projected element member
+gives names only. Neither direction adds a digest edge or exposes a solution.
 
-R-LINK-3. The condition is that the answer before editing equals the captured answer, including
+R-LINK-3. For an incoming query the answer before editing must equal the captured answer, including
 none. A solver proposing new matches must identify the added names for each question. The Engine
 derives their projected values from the proposed `NewElement` edits. Require each to be a real
 addition and the answer after editing to be exactly the captured rows plus those additions.
+An addition matching several questions must appear in each applicable prediction.
 Reject an extra, missing, changed or already occupied row. Never replace the expected answer
 with whatever the edited site happens to contain.
 
-R-LINK-4. Save the question, its declarations and the checked answer after editing. Order
-questions by component, kind, reference and requested member names, all in code point order.
+R-LINK-4. Save the direction, subject, its peer query if any, the question, declarations and
+checked answer after editing. Bind a peer to the query that returned the view used, even
+when another query returned the same name. Keep each such origin and replay each parent
+query first. A missing peer or a subject outside
+its answer makes the solve stale. Order questions by direction, subject, component, kind,
+reference and requested member names, all in code point order.
 Record each question once, even for an empty answer. Replay on every compile, with or without a
 snapshot. A change of scope, membership, identity, declaration or projected value gives
 `AE3005 stale`. File layout, unrequested values and the matching element's own solution have no
-effect on this question. The original `peers` and `namedBy` proposal restrictions still apply.
+effect on this question. Record only participating declarations and answers. A change to
+an unreferenced element of the projected kind has no effect. An explicit condition on an
+outgoing answer requires equality before and after the edit under R-SOLVECHECK-2.
+The original `peers` and `namedBy` proposal restrictions still apply.
+
+R-LINK-5. For a creation, the solver may require the Engine to check that no other element
+of the specified kind names the subject through the specified reference, optionally with a
+given written INTEGER or local NAME key. Use R-LINK-1 and R-LINK-2 scope and membership.
+At offer and acceptance require no match under any name before the edit and exactly the
+predicted new matches after it, including every matching edit. A keyed assertion requires
+exactly one addition for that key. Each predicted name must be fresh. Check the exact matches
+again on the whole proposed site before offering or accepting the set. A later job cannot
+add another match. A missing or extra match refuses the whole set. This assertion gives the
+solver no answer and adds no continuing dependency. Later removal or renaming alone leaves
+the solution current. The existing proposal bans still apply.
+
+R-LINK-6. The solver may ask for the first unused name in an ordered list of distinct valid
+names. Check the whole namespace, including libraries, kernel blocks, earlier staged changes
+and names reserved by this job's earlier selections. Reserve the answer immediately for one
+fresh addition. Check all additions in this job for collisions, including those without
+reservations. Exhaustion refuses the offer. At offer and acceptance repeat selections in
+order and verify their corresponding additions. A newly free earlier candidate or a taken
+selection refuses the whole set. Never substitute another name. The choice is for creation
+only. It adds no continuing dependency.
+
+## Questions about a proposed edit (ASS-431 and ASS-493)
+
+R-VIEW-1. A solver can ask nearby, second-hop and design questions against an exact proposed
+`Members` edit of the target. Apply the edit to the captured design before answering. Use
+the edited members, geometry, reach and own digest throughout, including when a peer's
+neighborhood contains the target. Use only peers returned in this view as roots. The solver
+sees these answers directly. `digestWith` alone never changes a question.
+
+R-VIEW-2. Bind the questions to the exact edit. At offer and acceptance reconstruct the
+pre-edit inputs under R-SOLVECHECK-2 and repeat the questions with that edit applied.
+Refuse a changed or missing edit or an unequal answer. Keep the ordinary checks on questions
+asked against the original design. Keep the two views distinct even for the same question.
+An original answer changed by the edit still refuses the offer under R-SOLVEEDIT-9.
+Save the answers actually observed in the proposed view
+and replay them on the accepted design at compile. A later authorized change can leave the
+result pending. The view never bypasses the ban on proposing a queried kind.
 
 ## Names and reports (ASS-492)
 
@@ -151,9 +211,10 @@ Unrelated stale elements do not block it. Existing admission checks still apply.
 read its own earlier valid payload as history even when stale.
 
 R-CURRENT-3. An earlier job's staged answer counts only if current in the staged design. A
-separate unaccepted offer counts for nothing. Repeat the check after edits and at acceptance
-under R-SOLVECHECK-2. A change to the answer used, or an edit that makes it stale, refuses
-the whole set even if a later run could repair it.
+separate unaccepted offer counts for nothing. At offer and acceptance repeat R-CURRENT-2
+against the job's exact inputs before its own edits, including earlier staged designs, files,
+stores, world and ownership. The marked answer and its evidence must agree with what the
+solver used. A reviewed move or addition can make that input stale afterward under R-SOLVECHECK-2.
 
 R-CURRENT-4. Record the marked references, resolved names, required members and named digests
 of the answers used in reference and list order. Compare the mark and answers again on compile.
@@ -161,6 +222,14 @@ A change, including a changed source with equal bytes, gives `AE3005 stale`. An 
 ceases to lower still blocks its readers under the usual dependency rules. An older solve that
 lacks evidence for a newly applicable mark must be solved again. A kind with no mark keeps its
 existing reads.
+
+R-CURRENT-5. In a stale run, if earlier reviewed changes alone made a previously verified
+input stale, defer the blocked job and its waiting dependents without starting them. A staged
+solution can establish that earlier verified state. Recheck the affected input before each
+job. Keep valid earlier proposals and continue independent jobs in solve order. Name the deferred jobs
+and the blocking input in the review. List the deferred jobs with the other pending elements
+after the set. A preexisting blockage, failed verification or external change uses the normal
+refusal path. The next run checks the inputs anew. No run promises convergence.
 
 ## Fixtures
 
