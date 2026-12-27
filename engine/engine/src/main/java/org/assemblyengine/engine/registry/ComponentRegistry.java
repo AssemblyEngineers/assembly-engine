@@ -896,8 +896,10 @@ public final class ComponentRegistry {
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.
     private static Lowers guarded(Lowers lowers) {
       return switch (lowers) {
-        case Lowers.Forms(Lowerer lowerer) ->
-            new Lowers.Forms(Guarded.over(Lowerer.class, lowerer, "lowerer"));
+        case Lowers.Forms forms ->
+            new Lowers.Forms(
+                Guarded.over(Lowerer.class, forms.lowerer(), "lowerer"),
+                forms.requiresEmptyForms());
         case Lowers.Parts(PartLowerer lowerer) ->
             new Lowers.Parts(Guarded.over(PartLowerer.class, lowerer, "part lowerer"));
         case Lowers.DataOnly dataOnly -> dataOnly;

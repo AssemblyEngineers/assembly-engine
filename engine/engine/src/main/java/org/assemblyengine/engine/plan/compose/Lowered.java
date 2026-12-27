@@ -182,8 +182,8 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   ///   from the bottom up
   /// @param seamOutside whether a seam cell lies outside the site's bounds
   /// @param guardedFill what the retained guarded fills found
-  /// @param dataOnly whether the element's kind is declared data-only, so it sets no cell and gets
-  ///   no finding for writing nothing
+  /// @param expectsNoCells whether the kind declares that the element sets no cells, so an empty
+  ///   result gives no warning
   /// @param solved whether the element's kind has a member of solved data, so the element is solved
   ///   again from the world a build leaves
   /// @param carrying the spans and carriers of the element's forms
@@ -194,7 +194,7 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
       SortedSet<Position> seams,
       boolean seamOutside,
       GuardedFill guardedFill,
-      boolean dataOnly,
+      boolean expectsNoCells,
       boolean solved,
       Carrying carrying)
       implements Lowered {

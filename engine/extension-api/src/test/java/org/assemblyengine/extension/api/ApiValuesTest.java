@@ -329,6 +329,54 @@ class ApiValuesTest {
   }
 
   @Test
+  void aKindThatSetsNoCellsKeepsItsReadsAndItsLowererWhenRebuilt() {
+    var source = new Member(new Name("source"), Member.Type.ELEMENT);
+    var digest = new Read.OfDigest(source.name());
+    var members = new ArrayList<>(List.of(source));
+    var reads = new ArrayList<Read>(List.of(digest));
+    Lowerer check =
+        _ -> {
+          throw new LoweringRefusal("Recheck.");
+        };
+    var kind = ElementKind.noCells(BEAM, members, reads, check);
+    members.clear();
+    reads.clear();
+
+    assertFalse(kind.dataOnly());
+    assertTrue(kind.requiresEmptyForms());
+    assertEquals(List.of(source), kind.members());
+    assertEquals(List.of(digest), kind.reads());
+    assertEquals(List.of(), kind.features());
+    assertEquals(
+        "Recheck.",
+        assertThrows(LoweringRefusal.class, () -> kind.lowerer().lower(null)).getMessage());
+    var rebuilt = new ElementKind(BEAM, kind.members(), List.of(), kind.reads(), kind.lowerer());
+    assertEquals(kind, rebuilt);
+    assertEquals(kind, ElementKind.noCells(BEAM, kind.members(), kind.reads(), kind.lowerer()));
+    assertTrue(
+        kind.withPresentation(new MemberPresentation.Kind(List.of(), List.of()))
+            .requiresEmptyForms());
+    assertFalse(
+        new ElementKind(BEAM, kind.members(), List.of(), kind.reads(), check).requiresEmptyForms());
+    assertFalse(ElementKind.dataOnly(BEAM, List.of()).requiresEmptyForms());
+  }
+
+  @Test
+  void aKindThatSetsNoCellsNeedsARealLowererAndCannotPublishFeatures() {
+    var marker = ElementKind.dataOnly(BEAM, List.of()).lowerer();
+    var check = ElementKind.noCells(BEAM, List.of(), List.of(), NO_FORMS);
+    var feature = new Member(new Name("level"), Member.Type.INTEGER);
+    assertThrows(
+        NullPointerException.class, () -> ElementKind.noCells(BEAM, List.of(), List.of(), null));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ElementKind.noCells(BEAM, List.of(), List.of(), marker));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new ElementKind(BEAM, List.of(), List.of(feature), List.of(), check.lowerer()));
+  }
+
+  @Test
   void aDataOnlyKindHoldsACopyOfItsMembersAndNoFeatureOrRead() {
     var members = new ArrayList<>(List.of(new Member(AREA, Member.Type.BOX)));
     var kind = ElementKind.dataOnly(BEAM, members);

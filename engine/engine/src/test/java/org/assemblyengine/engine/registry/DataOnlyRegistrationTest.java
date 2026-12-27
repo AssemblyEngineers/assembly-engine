@@ -160,7 +160,7 @@ class DataOnlyRegistrationTest {
             FamilyDeclarations.NONE,
             new CellPlanner.Declared(Conditions.NONE, Rules.NONE, Reports.NONE));
 
-    assertTrue(composed.dataOnly());
+    assertTrue(composed.expectsNoCells());
     assertEquals(Map.of(), composed.cells());
     assertEquals(List.of(), registration.lower(null));
     assertEquals(

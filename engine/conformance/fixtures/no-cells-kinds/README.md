@@ -1,7 +1,7 @@
 # Kinds that set no cells
 
 R-NOCELLS-1. A component can register a kind with
-`ElementKind.noCells(name, members, reads, lowerer)` at extension API 0.5.27. Its lowerer
+`ElementKind.noCells(name, members, reads, lowerer)` at extension API 0.5.28. Its lowerer
 must return an empty list on success. It has no features to publish. The declaration keeps
 the members and reads, even when given presentation facts. A solved member is optional.
 Rebuilding the kind with its lowerer keeps this promise. Pairing that lowerer with
