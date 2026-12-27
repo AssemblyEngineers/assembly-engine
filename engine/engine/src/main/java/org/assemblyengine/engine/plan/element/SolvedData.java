@@ -492,7 +492,8 @@ public final class SolvedData {
   }
 
   /// Read an optional builders array and leave the next key ready for the current inputs.
-  private static Optional<BuilderQueries.Saved> builders(CanonicalStream input) throws NotCanonical {
+  private static Optional<BuilderQueries.Saved> builders(CanonicalStream input)
+      throws NotCanonical {
     if (!input.string().equals("builders")) return Optional.empty();
     require(input, Token.START_ARRAY);
     var result = BuilderQueries.read(input);
