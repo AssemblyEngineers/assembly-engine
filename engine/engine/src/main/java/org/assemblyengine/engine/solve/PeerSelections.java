@@ -454,10 +454,13 @@ public final class PeerSelections {
     private List<String> returned(PeerOrigin query) {
       if (query.query().equals("peerEnds")) {
         var key = PeerEnds.Key.from(query.kind(), query.argument());
-        return Objects.requireNonNull(ends.get(key)).peers().stream().map(PeerQueries.Peer::name).toList();
+        return Objects.requireNonNull(ends.get(key)).peers().stream()
+            .map(PeerQueries.Peer::name)
+            .toList();
       }
-      return Objects.requireNonNull(neighborhoods.get(
-          new PeerNeighborhoods.Key(LinkDeclaration.word(query.argument()), query.kind())));
+      return Objects.requireNonNull(
+          neighborhoods.get(
+              new PeerNeighborhoods.Key(LinkDeclaration.word(query.argument()), query.kind())));
     }
 
     /// Each field has its own nonempty sequence and the same solver component.

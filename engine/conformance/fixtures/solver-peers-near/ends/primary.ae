@@ -1,0 +1,8 @@
+style plain { grade = 1 }
+style dark { grade = 2 }
+trace wide { line = [[0,65,0],[20,65,0]] width = 13 }
+trace beta { line = [[0,65,0],[-20,65,0]] width = 7 }
+trace cross { line = [[0,65,-20],[0,65,0],[0,65,20]] width = 7 }
+trace high { line = [[0,66,0],[-20,66,0]] width = 7 }
+trace turn { line = [[0,65,0],[0,65,-20]] width = 7 }
+trace east { line = [[40,65,0],[20,65,0]] width = 7 }
