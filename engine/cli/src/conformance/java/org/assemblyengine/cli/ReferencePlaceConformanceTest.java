@@ -288,50 +288,65 @@ class ReferencePlaceConformanceTest {
 
   @Test
   void aTypeEditChangesOnlyTheContactAndItsReaders() throws Exception {
-    for (var kind : List.of("joint", "broad")) {
-      boolean broad = kind.equals("broad");
-      var site = site(kind, contact(kind, broad ? "wide" : "normal", ""));
-      var all = Set.copyOf(READERS);
-      assertEquals(broad ? 6 : 4, capture(site, all));
-      accept(preview(site, all));
-      assertEquals(broad ? 6 : 4, replay(site, Set.of()));
-      var before = new java.util.LinkedHashMap<String, byte[]>();
-      scan(site, kind);
-      for (var name : READERS) {
-        before.put(name, saved(site, name));
-      }
-      var empty = context(before.get("b"));
-      assertEquals(!broad, empty.has("referencePlaces"));
-      if (!broad) {
-        assertEquals(
-            JSON.readTree("[1,[[\"joint\",[[[80,0,0],[80,0,0]]]]],[]]"),
-            empty.path("referencePlaces"));
-        assertTrue(empty.path("peersNear").get(1).get(0).get(2).isEmpty());
-      }
-      style(site, 10);
-      var starts = broad ? all : Set.of("a", "b");
-      assertEquals(broad ? 6 : 4, replay(site, starts));
-      assertEquals(broad ? 6 : 4, capture(site, starts));
-      accept(preview(site, starts));
-      scan(site, kind);
-      for (var name : READERS) {
-        var current = saved(site, name);
-        assertEquals(!starts.contains(name), Arrays.equals(before.get(name), current));
-        assertEquals(
-            !name.equals("b"),
-            Arrays.equals(
-                SolvedData.read(before.get(name)).orElseThrow().payload(),
-                SolvedData.read(current).orElseThrow().payload()));
-      }
-      preview(site, Set.of());
-      Files.writeString(site.resolve("style.ae"), "style t { pad = 10 note = 2 }\n");
-      accept(preview(site, starts));
-      fresh(site, "c", false);
-      style(site, 9);
-      accept(preview(site, starts));
-      for (var name : READERS) assertArrayEquals(before.get(name), saved(site, name));
-      preview(site, Set.of());
+    verifyContact("joint", "normal");
+    verifyContact("broad", "wide");
+  }
+
+  @Test
+  void projectingOnlyThePadLeavesAnUnobservedStyleNoteCurrent() throws Exception {
+    verifyContact("joint", "project");
+    verifyContact("broad", "wide_project");
+  }
+
+  /// A projected pad adds no peer lookup. The by-name control additionally observes the entire
+  /// style digest, so a note edit refreshes every reader that used it.
+  private void verifyContact(String kind, String mode) throws Exception {
+    boolean broad = kind.equals("broad");
+    boolean projected = mode.endsWith("project");
+    var site = site(kind, contact(kind, mode, ""));
+    var all = Set.copyOf(READERS);
+    int initial = projected ? 3 : broad ? 6 : 4;
+    assertEquals(initial, capture(site, all));
+    accept(preview(site, all));
+    assertEquals(initial, replay(site, Set.of()));
+    var before = new java.util.LinkedHashMap<String, byte[]>();
+    scan(site, kind);
+    for (var name : READERS) {
+      before.put(name, saved(site, name));
     }
+    var empty = context(before.get("b"));
+    assertEquals(!projected, context(before.get("a")).has("peerByName"));
+    assertEquals(!broad, empty.has("referencePlaces"));
+    if (!broad) {
+      assertEquals(
+          JSON.readTree("[1,[[\"joint\",[[[80,0,0],[80,0,0]]]]],[]]"),
+          empty.path("referencePlaces"));
+      assertTrue(empty.path("peersNear").get(1).get(0).get(2).isEmpty());
+    }
+    style(site, 10);
+    var starts = broad ? all : Set.of("a", "b");
+    var spatial = broad ? Set.<String>of() : Set.of("b");
+    assertEquals(initial, replay(site, projected ? spatial : starts));
+    assertEquals(projected ? starts.size() : broad ? 6 : 4, capture(site, starts));
+    accept(preview(site, starts));
+    scan(site, kind);
+    for (var name : READERS) {
+      var current = saved(site, name);
+      assertEquals(!starts.contains(name), Arrays.equals(before.get(name), current));
+      assertEquals(
+          !name.equals("b"),
+          Arrays.equals(
+              SolvedData.read(before.get(name)).orElseThrow().payload(),
+              SolvedData.read(current).orElseThrow().payload()));
+    }
+    preview(site, Set.of());
+    Files.writeString(site.resolve("style.ae"), "style t { pad = 10 note = 2 }\n");
+    accept(preview(site, projected ? Set.of() : starts));
+    scan(site, kind);
+    style(site, 9);
+    accept(preview(site, starts));
+    for (var name : READERS) assertArrayEquals(before.get(name), saved(site, name));
+    preview(site, Set.of());
   }
 
   @Test

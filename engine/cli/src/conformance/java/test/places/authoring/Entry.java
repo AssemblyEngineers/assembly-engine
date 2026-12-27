@@ -68,7 +68,7 @@ public final class Entry implements Authoring {
     var mode = subject.has(MODE) ? subject.name(MODE).text() : "normal";
     var kind =
         switch (mode) {
-          case "wide" -> new Name("broad");
+          case "wide", "wide_project" -> new Name("broad");
           case "follow" -> FOLLOWED;
           case "layers" -> new Name("layered");
           case "scale" -> new Name("scaled");
@@ -117,6 +117,11 @@ public final class Entry implements Authoring {
   /// Read the actual reference and scalar fallback through the solver's own observations.
   private static long pad(Problem problem, Element joint) {
     var mode = problem.element().name(MODE).text();
+    if (mode.equals("project") || mode.equals("wide_project")) {
+      var question = new DesignLink(joint, COMPONENT, STYLE, STYLE, List.of(PAD));
+      var value = problem.outgoing(question).get(0).written().get(PAD);
+      return ((DesignValue.IntegerValue) value).value();
+    }
     var member = Member.optional(PAD, Member.Type.INTEGER);
     if (mode.equals("scale")) {
       var style = problem.peer(new Name("scale"), joint.element(STYLE)).orElseThrow();
