@@ -80,10 +80,10 @@ public final class PeerQueries {
 
   /// The scope of member observations includes only peers returned as views.
   public Set<String> viewNames() {
-    var names = new TreeSet<String>(CodePointOrder.INSTANCE);
-    asked.values().forEach(peers -> peers.forEach(peer -> names.add(peer.name())));
-    names.addAll(selections.viewNames());
-    return Collections.unmodifiableSet(names);
+    var views = new TreeSet<String>(CodePointOrder.INSTANCE);
+    views.addAll(names(asked));
+    views.addAll(selections.viewNames());
+    return Collections.unmodifiableSet(views);
   }
 
   /// Counts distinct nearby, membership and by-name comparisons in this solve.
@@ -113,11 +113,6 @@ public final class PeerQueries {
       kinds.add(pair(entry.getKey(), encodePeers(entry.getValue())));
     }
     return Optional.of(pair(component, new JsonArray(kinds)));
-  }
-
-  /// {@return the names of the peer views returned to the solver}
-  public Set<String> viewNames() {
-    return names(asked);
   }
 
   private static Set<String> names(SortedMap<String, List<Peer>> kinds) {

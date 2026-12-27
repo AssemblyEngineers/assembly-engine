@@ -26,6 +26,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.InheritanceCase.View;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.solve.PeerAreaIntersections.Query;
 import org.assemblyengine.engine.solve.PeerQueries;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -89,6 +90,46 @@ class InheritanceConformanceTest {
         test.saved() instanceof JsonArray(var rows)
             && (rows.isEmpty() || ((JsonArray) rows.getFirst()).elements().get(2) != JsonNull.NULL);
     assertEquals(!eligible, SolvedContext.matches(before, target, MEMBER, legacy));
+  }
+
+  /// Only a returned view can expose an omitted width, even when the name is known.
+  @Test
+  void inheritanceFollowsViewsRatherThanMembership() throws IOException {
+    var test = InheritanceCase.cases().getFirst();
+    var before = test.binding(false, View.PEER);
+    var after = test.binding(true, View.PEER);
+    for (var question : List.of("names", "missing", "empty", "lookup", "near")) {
+      var peers = new PeerQueries(before, "fixture.near", "b");
+      switch (question) {
+        case "names" -> assertEquals(List.of("a"), peers.names("trace"));
+        case "missing" -> assertTrue(peers.lookup("trace", "absent").isEmpty());
+        case "empty" -> assertTrue(peers.near("reader", new Query(List.of())).isEmpty());
+        case "lookup" -> assertTrue(peers.lookup("trace", "a").isPresent());
+        case "near" ->
+            assertEquals(
+                1,
+                peers
+                    .near("trace", new Query(List.of(new EditorResult.Box(0, 0, 0, 1, 1, 1))))
+                    .size());
+        default -> throw new AssertionError(question);
+      }
+      boolean view = question.equals("lookup") || question.equals("near");
+      assertEquals(view ? Set.of("a") : Set.of(), peers.viewNames());
+      var rows = new LinkedHashMap<>(peers.selections());
+      if (view) rows.put("inheritance", test.saved());
+      var context =
+          SolvedContext.of(
+              before,
+              "b",
+              MEMBER,
+              new JsonObject(rows),
+              EditorResult.ProtectionsRead.ASKED,
+              peers.viewNames());
+      var saved = SolvedData.read(SolvedData.write(context, PAYLOAD)).orElseThrow();
+      assertEquals(peers.viewNames(), saved.peerViewNames());
+      assertTrue(SolvedContext.matches(before, "b", MEMBER, saved));
+      assertEquals(!view, SolvedContext.matches(after, "b", MEMBER, saved), question);
+    }
   }
 
   /// A valid address that loses its element, declaration or scope becomes stale.
