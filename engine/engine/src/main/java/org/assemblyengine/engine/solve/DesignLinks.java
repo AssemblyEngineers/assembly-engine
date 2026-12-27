@@ -265,35 +265,27 @@ public final class DesignLinks {
 
   /// Review the captured design without recording an observation or returning a row to the solver.
   public String reportPrevious(
-      EditorResult.Element subject,
-      String component,
-      String kind,
-      String reference,
-      String oldName) {
+      View subject, String component, String kind, String reference, String oldName) {
     return report(subject, component, kind, reference, oldName, null);
   }
 
   /// Include a written key so a unique replacement or detachment can be distinguished.
   public String reportPrevious(
-      EditorResult.Element subject,
-      String component,
-      String kind,
-      String reference,
-      String oldName,
-      Key key) {
+      View subject, String component, String kind, String reference, String oldName, Key key) {
     return report(subject, component, kind, reference, oldName, Objects.requireNonNull(key));
   }
 
   /// Name reuse and ambiguous matches take precedence over a claim of presence or detachment.
   private String report(
-      EditorResult.Element subject,
+      View subject,
       String component,
       String kind,
       String reference,
       String oldName,
       @Nullable Key key) {
     var members = key == null ? List.<String>of() : List.of(key.member());
-    var question = question(subject, component, kind, reference, members);
+    var question =
+        question(LinkQuestion.Direction.INCOMING, subject, component, kind, reference, members);
     var answer = question.answer(binding, solver, target);
     if (key != null) answer.validateKey(key);
     var matches = key == null ? answer.names() : answer.matching(key);

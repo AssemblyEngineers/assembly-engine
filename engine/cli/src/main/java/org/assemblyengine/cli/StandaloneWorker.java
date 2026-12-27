@@ -165,23 +165,27 @@ final class StandaloneWorker {
     if ((!stale && reported.evidence().isEmpty()) || !done) {
       retain(directory, result);
     }
+    var reports = done ? selected.problem().reports() : List.<String>of();
+    send(output, reply(reported, earlier, reports));
+    return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
+  }
+
+  /// Send the staged design and text report alongside the result, outside the saved job.
+  private static Map<String, JsonValue> reply(
+      Reported reported, Earlier earlier, List<String> reports) {
     var message = new LinkedHashMap<String, JsonValue>();
-    message.put("result", result);
+    message.put("result", reported.result());
     // Only the text renderer needs the individual lines. The saved summary already includes them.
-    if (stale && done) {
-      var reports = selected.problem().reports();
-      if (!reports.isEmpty()) {
-        message.put(
-            "reports", new JsonArray(reports.stream().<JsonValue>map(JsonString::new).toList()));
-      }
+    if (earlier.stale() && !reports.isEmpty()) {
+      message.put(
+          "reports", new JsonArray(reports.stream().<JsonValue>map(JsonString::new).toList()));
     }
     reported.evidence().ifPresent(proof -> message.put("evidence", proof));
     // The jobs that follow in the run capture the design with this job's edits applied.
-    if (stale && !reported.edited().isEmpty()) {
+    if (earlier.stale() && !reported.edited().isEmpty()) {
       message.put("design", new JsonObject(reported.edited()));
     }
-    send(output, message);
-    return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
+    return message;
   }
 
   /// What the earlier jobs of a run stand in place of: store files and design texts.
