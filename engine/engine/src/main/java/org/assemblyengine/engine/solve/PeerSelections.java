@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -284,15 +285,25 @@ public final class PeerSelections {
     public Replay replay(SolvedBinding binding, String target) {
       if (!binding.uses().contains(component)) return new Replay(false, 0);
       var current = new PeerSelections(binding, component, target);
-      try {
-        near.forEach(q -> current.near(q.kind(), q.boxes()));
-        membership.forEach(current::names);
-        lookups.forEach(q -> current.lookup(q.kind(), q.name()));
-        neighborhoods.forEach(q -> current.around(q.subject(), q.kind()));
-        return new Replay(fields.equals(current.observations()), current.comparisons());
-      } catch (IllegalArgumentException missing) {
-        return new Replay(false, current.comparisons());
+      boolean answered = answer(near, q -> current.near(q.kind(), q.boxes()));
+      answered &= answer(membership, current::names);
+      answered &= answer(lookups, q -> current.lookup(q.kind(), q.name()));
+      answered &= answer(neighborhoods, q -> current.around(q.subject(), q.kind()));
+      return new Replay(answered && fields.equals(current.observations()), current.comparisons());
+    }
+
+    /// A vanished kind or subject leaves that row absent, which makes the replay stale. It must not
+    /// prevent the other questions from being counted.
+    private static <T> boolean answer(List<T> questions, Consumer<T> query) {
+      boolean answered = true;
+      for (var question : questions) {
+        try {
+          query.accept(question);
+        } catch (IllegalArgumentException missing) {
+          answered = false;
+        }
       }
+      return answered;
     }
   }
 
