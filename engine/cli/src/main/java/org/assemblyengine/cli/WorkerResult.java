@@ -6,11 +6,9 @@ import java.nio.channels.SeekableByteChannel;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -29,7 +27,9 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.DesignRewrite;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
@@ -77,7 +77,7 @@ final class WorkerResult {
 
   /// What a job's success leaves: the facts acceptance needs and the design files its edits
   /// rewrite.
-  record Done(JsonObject acceptance, List<DesignOffer> designs) {
+  record Done(JsonObject acceptance, List<DesignOffer> designs, JsonObject reviewAnswers) {
     /// Copies the files.
     Done {
       designs = List.copyOf(designs);
@@ -205,14 +205,22 @@ final class WorkerResult {
             .filter(value -> value.name().equals(name))
             .findFirst()
             .orElseThrow();
+    problem.prepareLinks(solution.edits());
     var proposed = proposed(name, problem, solution);
     byte[] source = Objects.requireNonNull(binding.sources().get(element.start().path())).bytes();
     String designFingerprint = Fingerprint.of(source).text();
     var designs =
         DesignOffer.of(site, binding, problem, name, component, proposed, solution.edits(), open);
+    var links = problem.linkEvidence();
+    if (links.isPresent()) {
+      // Binding the printed additions determines the continuing answer for every solved member.
+      proposed = proposed(name, problem, solution);
+      refuseUnreadable(name, facts, proposed);
+    }
     List<Companion> staged = stage(site, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
+    links.ifPresent(evidence -> accepted.put("links", evidence));
     accepted.put("element", new JsonString(name));
     accepted.put("path", new JsonString(element.start().path()));
     accepted.put("designFingerprint", new JsonString(designFingerprint));
@@ -238,7 +246,24 @@ final class WorkerResult {
       var files = designs.stream().<JsonValue>map(DesignOffer::retained).toList();
       accepted.put(DesignOffer.ACCEPTANCE, new JsonArray(files));
     }
-    return new Done(new JsonObject(accepted), designs);
+    return new Done(new JsonObject(accepted), designs, problem.reviewAnswers());
+  }
+
+  /// A served job may have started on an unreadable previous answer. A guarded replacement must
+  /// preserve it, even if the solver never read its history.
+  private static void refuseUnreadable(
+      String name, ToolBinding.Facts facts, List<DesignRewrite.SolvedFile> proposed) {
+    var data = facts.authoring().orElseThrow().data();
+    for (var file : proposed) {
+      var previous = data.get(file.path());
+      if (previous == null) continue;
+      try {
+        Engine.solvedPayload(previous.bytes(), file.member());
+      } catch (IllegalStateException invalid) {
+        throw new IllegalArgumentException(
+            name + " has unreadable solved file " + file.path(), invalid);
+      }
+    }
   }
 
   /// The solved files a solution proposes: that of its first member, then those of the others in
@@ -332,7 +357,7 @@ final class WorkerResult {
       Path path, StoreDirectory job, StagedArtifacts staged, List<StoreFile> files)
       throws IOException {
     Path child = Path.of(CompanionDirectory.NAME);
-    if (stagedEntry(job, child).isPresent()) throw new FileAlreadyExistsException(child.toString());
+    if (job.entry(child).isPresent()) throw new FileAlreadyExistsException(child.toString());
 
     job.createChild(path, child);
     staged.made(child);
@@ -347,16 +372,6 @@ final class WorkerResult {
         if (!scoped.isEmpty()) throw new IOException("owned companion directory is not empty");
         return writeCompanions(staged, directory, scoped, files);
       }
-    }
-  }
-
-  /// Checks a staging entry without mistaking a dangling symbolic link for a missing entry.
-  private static Optional<BasicFileAttributes> stagedEntry(StoreDirectory directory, Path name)
-      throws IOException {
-    try {
-      return Optional.of(directory.attributes(name));
-    } catch (NoSuchFileException _) {
-      return Optional.empty();
     }
   }
 
@@ -482,7 +497,8 @@ final class WorkerResult {
     }
     String refusal = refusal(acceptance, request);
     if (!refusal.isEmpty()) return refused(result, refusal);
-    var files = designFiles(site, acceptance, request);
+    Path offerSite = acceptance.members().containsKey("links") ? site.toRealPath() : site;
+    var files = designFiles(offerSite, acceptance, request);
     if (files.isEmpty()) return refused(result, "content_modified");
     var store = StoreAcceptance.read(acceptance);
     if (store.isPresent()) {
@@ -491,17 +507,66 @@ final class WorkerResult {
     }
 
     var version = request.current().orElseThrow().version();
-    var changes = new ArrayList<JsonValue>();
-    changes.add(solvedFile(site, acceptance, acceptance, version));
-    if (acceptance.members().get(OTHER_MEMBERS) instanceof JsonArray others) {
-      for (JsonValue other : others.elements()) {
-        changes.add(solvedFile(site, acceptance, (JsonObject) other, version));
-      }
+    result.put("edit", edit(offerSite, acceptance, version, files.orElseThrow()));
+    if (acceptance.members().get("guard") instanceof JsonString fingerprint) {
+      return guarded(site, result, fingerprint, request);
     }
-    store.ifPresent(guard -> changes.add(guard.edit(site, text(acceptance, "file"))));
-    changes.addAll(files.orElseThrow());
-    result.put("edit", new JsonObject(Map.of("documentChanges", new JsonArray(changes))));
     return new JsonObject(result);
+  }
+
+  /// A served result can be taken again after another file was added or an unrelated buffer
+  /// changed. Recheck its conditions on the current site, using the selection and buffers at this
+  /// take. A failed check must not disclose a usable edit.
+  private static JsonObject guarded(
+      Path site, Map<String, JsonValue> result, JsonString fingerprint, Request request) {
+    try {
+      var offer = SolveReview.project(new JsonObject(result), new Fingerprint(fingerprint.value()));
+      var load = request.retained().load().orElseThrow();
+      var binding = ToolBinding.read(load.checkpoint().orElseThrow());
+      var inputs = binding.facts().inputs().orElseThrow();
+      var selectors =
+          new EditorInputs(selection(inputs, "snapshot"), selection(inputs, "registry"));
+      var open = ToolText.buffers(load.current());
+      SolveAcceptance.check(site, selectors, new SolveReviewRequest(List.of(offer), open));
+      return offer;
+    } catch (IOException
+        | IllegalArgumentException
+        | IllegalStateException
+        | java.util.NoSuchElementException invalid) {
+      result.put("edit", JsonNull.NULL);
+      return refused(result, "content_modified");
+    }
+  }
+
+  /// One selected stored file is identified by the digest of its checked bytes. Absence is
+  /// explicit, so this never substitutes another snapshot or registry found on disk.
+  private static Optional<DigestPrefix> selection(List<EditorResult.Input> inputs, String kind) {
+    var values = inputs.stream().filter(input -> input.kind().equals(kind)).toList();
+    if (values.isEmpty()) return Optional.empty();
+    if (values.size() != 1) throw new IllegalArgumentException("ambiguous " + kind);
+    return Optional.of(new DigestPrefix(values.getFirst().digest().orElseThrow()));
+  }
+
+  /// Reconstructs the exact change list from retained facts, both at take and at acceptance.
+  static JsonObject edit(
+      Path site, JsonObject acceptance, JsonValue version, List<JsonValue> files) {
+    var changes = new ArrayList<JsonValue>();
+    for (var member : members(acceptance))
+      changes.add(solvedFile(site, acceptance, member, version));
+    StoreAcceptance.read(acceptance)
+        .ifPresent(guard -> changes.add(guard.edit(site, text(acceptance, "file"))));
+    changes.addAll(files);
+    return new JsonObject(Map.of("documentChanges", new JsonArray(changes)));
+  }
+
+  /// Lists the first solved member followed by each additional member in its retained order.
+  static List<JsonObject> members(JsonObject acceptance) {
+    var members = new ArrayList<JsonObject>();
+    members.add(acceptance);
+    if (acceptance.members().get(OTHER_MEMBERS) instanceof JsonArray others) {
+      for (JsonValue other : others.elements()) members.add((JsonObject) other);
+    }
+    return members;
   }
 
   /// One `solvedFile` entry. Its file, member and fingerprints are those of one solved file, and
@@ -555,21 +620,20 @@ final class WorkerResult {
                 .equals(file.fingerprint().orElseThrow())) return Optional.empty();
         version = taken.orElseThrow().version();
       }
-      entries.add(
-          new JsonObject(
-              Map.of(
-                  "kind",
-                  new JsonString("designFile"),
-                  "uri",
-                  fileUri(site.resolve(path)),
-                  "version",
-                  version,
-                  "fingerprint",
-                  file.fingerprint().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL),
-                  "edits",
-                  file.edits())));
+      entries.add(designFile(site, file, version));
     }
     return Optional.of(entries);
+  }
+
+  /// The change for the current version of a retained design file.
+  static JsonObject designFile(Path site, DesignOffer.Retained file, JsonValue version) {
+    return new JsonObject(
+        Map.of(
+            "kind", new JsonString("designFile"),
+            "uri", fileUri(site.resolve(file.path())),
+            "version", version,
+            "fingerprint", file.fingerprint().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL),
+            "edits", file.edits()));
   }
 
   /// The effective text of a design file, or none when no document is open for it and there is no

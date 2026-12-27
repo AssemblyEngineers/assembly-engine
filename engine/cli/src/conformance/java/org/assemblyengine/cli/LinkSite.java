@@ -1,0 +1,97 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.editor.EditorInputs;
+
+/// A locked pair of components for incoming design queries. Keep the hand-written cover in a
+/// different file from both the asking line and the new sleeve the solver proposes.
+final class LinkSite {
+  static final String OAK = "cap oak { on = main from = 2 to = 4 width = 9 }\n";
+
+  private LinkSite() {}
+
+  static void lay(Path site) throws IOException {
+    lay(site, "line main {}\n", OAK);
+  }
+
+  /// Install the components and the same small snapshot for both standalone and batch solves.
+  static void lay(Path site, String lines, String covers) throws IOException {
+    Files.createDirectories(site);
+    PendingSolveSite.installStored(site);
+    var cover = install(site, "test.cover", "");
+    var line = install(site, "test.line", "\"test.cover\"");
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"test.cover\":\""
+            + cover.text()
+            + "\",\"test.line\":\""
+            + line.text()
+            + "\"},\"libraries\":{}}");
+    Files.writeString(
+        site.resolve("site.ae"),
+        """
+        site town {
+          language = 1
+          dimension = "minecraft:overworld"
+          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
+          uses = ["test.line", "test.cover"]
+        }
+        """);
+    Files.writeString(site.resolve("lines.ae"), lines);
+    if (!covers.isEmpty()) Files.writeString(site.resolve("other.ae"), covers);
+  }
+
+  static EditorInputs inputs(Path site) throws IOException {
+    return StaleRun.inputs(site);
+  }
+
+  /// Select the stored world without depending on any live site or registry.
+  static List<String> command(Path site, String... arguments) throws IOException {
+    var selected = inputs(site);
+    var command = new ArrayList<>(List.of(arguments));
+    command.addAll(
+        List.of(
+            "--snapshot",
+            selected.snapshot().orElseThrow().digits(),
+            "--registry",
+            selected.registry().orElseThrow().digits()));
+    return command;
+  }
+
+  /// Give each component its own authoring part and the exact dependency the solver can use.
+  private static Fingerprint install(Path site, String id, String requires) throws IOException {
+    String root = id.replace('.', '/');
+    var authoring = FixtureZip.write(List.of(compiled(root + "/authoring/Entry.class")));
+    String descriptor =
+        ("{\"id\":\"%s\",\"api\":\"0.5.25\",\"requires\":[%s],\"exports\":[],"
+                + "\"entry\":\"%s.engine.Entry\",\"authoring\":{\"api\":\"0.2.13\","
+                + "\"entry\":\"%s.authoring.Entry\",\"exports\":[]}}")
+            .formatted(id, requires, id, id);
+    byte[] jar =
+        FixtureZip.write(
+            List.of(
+                compiled(root + "/engine/Entry.class"),
+                new FixtureZip.Entry(
+                    "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring)),
+                new FixtureZip.Entry(
+                    "component.json",
+                    new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
+    var fingerprint = Fingerprint.of(jar);
+    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
+    return fingerprint;
+  }
+
+  private static FixtureZip.Entry compiled(String path) throws IOException {
+    try (var input = Objects.requireNonNull(LinkSite.class.getResourceAsStream("/" + path), path)) {
+      return new FixtureZip.Entry(path, new FixtureZip.Bytes(input.readAllBytes()));
+    }
+  }
+}

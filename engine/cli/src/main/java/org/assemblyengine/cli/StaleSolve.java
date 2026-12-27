@@ -58,6 +58,7 @@ final class StaleSolve {
       StaleSchedule.Step step,
       String job,
       JsonObject result,
+      Optional<JsonObject> evidence,
       Map<String, String> solved,
       List<String> store,
       Map<String, String> designs) {
@@ -200,7 +201,7 @@ final class StaleSolve {
       var pending = pending(run, done);
       noteInterruption();
       var exit = finish(run, done, pending);
-      owned.completed();
+      if (exit == ExitCode.FINISHED) owned.completed();
       return exit;
     }
   }
@@ -294,7 +295,7 @@ final class StaleSolve {
         } else if (message.members().get("done") instanceof JsonInteger progress) {
           run.events().emit(new Event.SolveProgress(progress.value(), total(message)));
         } else if (message.members().get("result") instanceof JsonObject result) {
-          return ended(run, step, job, result, edited(message), done);
+          return ended(run, step, job, result, message, done);
         }
       }
     } catch (InterruptedException cancelled) {
@@ -324,15 +325,26 @@ final class StaleSolve {
       StaleSchedule.Step step,
       String job,
       JsonObject result,
-      Map<String, String> designs,
+      JsonObject message,
       List<Done> done)
       throws IOException {
     String outcome = ((JsonString) Objects.requireNonNull(result.members().get("outcome"))).value();
     if (outcome.equals("done")) {
-      done.add(new Done(step, job, result, solved(result), store(result, job), designs));
+      var evidence =
+          Optional.ofNullable(message.members().get("evidence")).map(JsonObject.class::cast);
+      done.add(
+          new Done(
+              step, job, result, evidence, solved(result), store(result, job), edited(message)));
       return Optional.empty();
     }
 
+    return failed(run, step, result, done);
+  }
+
+  /// A refusal keeps only the report of the job that ended the run.
+  private static Optional<ExitCode> failed(
+      Run run, StaleSchedule.Step step, JsonObject result, List<Done> done) throws IOException {
+    String outcome = text(result, "outcome");
     run.ledger().retain();
     for (Done earlier : done) run.ledger().remove(earlier.job());
     var cause = outcome.equals("stopped") ? Cause.STOPPED : Cause.SOLVER_FAILED;
@@ -360,21 +372,57 @@ final class StaleSolve {
 
   /// Saves the results of the jobs together once every job is done, and offers them as one set.
   private ExitCode finish(Run run, List<Done> done, List<String> pending) throws IOException {
+    List<JsonObject> results;
+    try {
+      results = offers(run.site(), done);
+    } catch (IllegalArgumentException invalid) {
+      var last = done.getLast();
+      var refusal =
+          SolveAcceptance.failed(
+              run.site(),
+              run.ledger(),
+              last.job(),
+              Objects.toString(invalid.getMessage(), "invalid solve evidence"));
+      return failed(run, last.step(), refusal, done.subList(0, done.size() - 1)).orElseThrow();
+    }
     var ids = new ArrayList<JsonValue>();
     done.forEach(job -> ids.add(new JsonString(job.job())));
     byte[] review = lined(new JsonObject(Map.of("jobs", new JsonArray(ids))));
 
     var reviewed = new ArrayList<Event.StaleSolveFinished.Reviewed>();
-    for (Done job : done) {
+    for (int index = 0; index < done.size(); index++) {
+      var job = done.get(index);
+      var result = results.get(index);
       Path directory = run.site().resolve(job.directory());
-      Files.write(directory.resolve("result.json"), lined(job.result()));
+      Files.write(directory.resolve("result.json"), lined(result));
       Files.write(directory.resolve("review.json"), review);
-      reviewed.add(new Event.StaleSolveFinished.Reviewed(job.step().element(), job.result()));
+      reviewed.add(new Event.StaleSolveFinished.Reviewed(job.step().element(), result));
     }
 
     run.ledger().retain();
     run.events().emit(new Event.StaleSolveFinished(reviewed, pending));
     return ExitCode.FINISHED;
+  }
+
+  /// A guard requested by any job covers every result in the run. An ordinary run preserves its
+  /// original bytes. A missing capture in a guarded run refuses the whole set.
+  private List<JsonObject> offers(Path site, List<Done> done) throws IOException {
+    boolean guarded =
+        done.stream()
+            .flatMap(job -> job.evidence().stream())
+            .anyMatch(proof ->
+                proof.members().get("acceptance") instanceof JsonObject facts
+                    && facts.members().containsKey("links"));
+    if (!guarded) return done.stream().map(Done::result).toList();
+    var drafts = new ArrayList<SolveReview.Draft>();
+    for (var job : done) {
+      var proof =
+          job.evidence()
+              .orElseThrow(() ->
+                  new IllegalArgumentException("missing evidence for " + job.step().element()));
+      drafts.add(new SolveReview.Draft(job.result(), proof));
+    }
+    return SolveAcceptance.offer(site, inputs, drafts);
   }
 
   private static String text(JsonObject object, String member) {

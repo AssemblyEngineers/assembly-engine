@@ -120,7 +120,7 @@ public final class NamedByQueries {
     return "ELEMENT".equals(type) || "ELEMENTS".equals(type);
   }
 
-  private static boolean holds(JsonValue named, String target) {
+  static boolean holds(JsonValue named, String target) {
     var name = new JsonString(target);
     return named instanceof JsonArray array ? array.elements().contains(name) : named.equals(name);
   }

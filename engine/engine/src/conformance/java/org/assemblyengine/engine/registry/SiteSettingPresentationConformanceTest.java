@@ -180,6 +180,7 @@ class SiteSettingPresentationConformanceTest {
             Map.of(),
             Optional.empty(),
             Map.of(),
+            Map.of(),
             Map.of());
     var bound = SiteCheck.inspect(files, loaded.kinds(), files::containsKey);
     assertEquals(List.of(), bound.findings(), directory.toString());

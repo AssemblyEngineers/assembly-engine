@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.ReadOnlyBufferException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.LongStream;
@@ -39,6 +40,27 @@ class AuthoringApiValuesTest {
 
   private static Handle handle(Name name) {
     return new Handle(name, List.of(Axis.X), 1);
+  }
+
+  @Test
+  void designRowsKeepWrittenFieldsAndListsIndependentOfTheCaller() {
+    var fields = new LinkedHashMap<Name, DesignValue>();
+    fields.put(B, new DesignValue.Word(C));
+    fields.put(A, new DesignValue.IntegerValue(0));
+    var records = new DesignValue.Records(List.of(fields));
+    var names = new ArrayList<>(List.of(A, C, A));
+    var row = new DesignRow("test", A, B, C, names, false, fields);
+    fields.clear();
+    names.clear();
+    assertEquals(List.of(A, C, A), row.referenced());
+    assertEquals(List.of(A, B), List.copyOf(row.written().keySet()));
+    assertEquals(row.written(), records.values().getFirst());
+    assertThrows(UnsupportedOperationException.class, () -> row.referenced().clear());
+    assertThrows(UnsupportedOperationException.class, () -> row.written().clear());
+    assertThrows(UnsupportedOperationException.class, () -> records.values().getFirst().clear());
+    assertThrows(IllegalArgumentException.class, () -> new DesignKey(A, records));
+    assertThrows(
+        NullPointerException.class, () -> new DesignRow("test", A, B, C, List.of(), false, null));
   }
 
   @Test

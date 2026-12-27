@@ -33,7 +33,8 @@ sealed interface SiteCommand
         IndexAcceptDriftCommand,
         ComponentAddCommand,
         ExplainCommand,
-        SolveCommand {
+        SolveCommand,
+        CheckSolveCommand {
   /// Runs the command on the site and returns how it ended, after emitting the event that says so.
   ExitCode run(Path site, EventSink events);
 

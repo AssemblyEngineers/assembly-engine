@@ -29,9 +29,9 @@ import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 
 /// The JSON form of a command event. Its `event` member is `started`, `progress`, `warned`, `job`,
-/// `stage_finished`, `finished`, `refused` or `failed`. The JSON stream writes one object per line.
-/// `JsonObject` sorts members by key in code point order. Arrays preserve the order supplied by
-/// each event.
+/// `stage_finished`, `finished`, `approved`, `refused` or `failed`. The JSON stream writes one
+/// object per line. `JsonObject` sorts members by key in code point order. Arrays preserve the
+/// order supplied by each event.
 ///
 /// The exhaustive dispatch follows [Event]. Payloads that have their own shape are written by the
 /// command's encoder. Shared shapes such as finding-only events use the same encoder.
@@ -102,6 +102,8 @@ final class EventJson {
           solveRefused(
               findings(refused.findings()),
               refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
+      case Event.SolveApproved approved -> approved(approved);
+      case Event.SolveCheckRefused refused -> reviewRefused(refused);
       case Event.StaleSolveStarted _ -> started("solve", "stale", JsonBoolean.TRUE);
       case Event.StaleSolveJob job -> staleSolveJob(job);
       case Event.StaleSolveFinished finished -> staleSolveFinished(finished);
@@ -115,6 +117,17 @@ final class EventJson {
       case Event.Failed failed ->
           object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
     };
+  }
+
+  /// The verdict binds the command's approval to the exact offered review.
+  private static JsonValue approved(Event.SolveApproved approved) {
+    return object(
+        Map.of("event", text("approved"), "fingerprint", text(approved.fingerprint().text())));
+  }
+
+  /// A failed review has no approval or changes.
+  private static JsonValue reviewRefused(Event.SolveCheckRefused refused) {
+    return object(Map.of("event", text("refused"), "reason", text(refused.reason())));
   }
 
   private static JsonValue started(String command) {

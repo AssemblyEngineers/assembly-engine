@@ -501,7 +501,7 @@ public final class Planner {
         new Captured(
             Optional.of(designs),
             inspection.elements(),
-            editorFacts(inspection, metadata, data, world),
+            editorFacts(inspection, metadata, data, world, components),
             inspection.settings(),
             Optional.of(inputs),
             Optional.of(metadata),
@@ -759,7 +759,8 @@ public final class Planner {
                 source.inspection(),
                 source.metadata(),
                 capturedData,
-                CapturedPhysics.planningWorld(compiling.stored(), compiling.components()))
+                CapturedPhysics.planningWorld(compiling.stored(), compiling.components()),
+                compiling.components())
             : Map.of();
     return new SiteCompilation(
         refused.refusedAs(),
@@ -774,7 +775,8 @@ public final class Planner {
   private SiteCompilation compileBoundSite(
       Compiling compiling, InspectedSources source, Map<String, byte[]> capturedData, Site compiled)
       throws EngineIoException {
-    var binding = solvedBinding(source.inspection(), source.metadata(), compiled);
+    var binding =
+        solvedBinding(source.inspection(), source.metadata(), compiled, compiling.components());
     CellsBuilt built = cells(compiling, compiled, capturedData, source.kits(), binding);
     boolean editor = compiling.mode() == CompileMode.EDITOR;
     var stored = compiling.stored();
@@ -863,18 +865,22 @@ public final class Planner {
       SiteCheck.Inspection inspection,
       EditorResult.Metadata metadata,
       Map<String, byte[]> data,
-      CapturedWorld world) {
+      CapturedWorld world,
+      Loaded components) {
     if (inspection.boundSite().isEmpty()
         || metadata.kinds().stream().noneMatch(kind -> !kind.solved().orElseThrow().isEmpty()))
       return Map.of();
     var site = inspection.boundSite().orElseThrow();
-    var binding = solvedBinding(inspection, metadata, site);
+    var binding = solvedBinding(inspection, metadata, site, components);
     return SolvedPreflight.editorFacts(site, data, binding, world);
   }
 
   /// The same bound declarations and constraints govern lowering and editor facts.
   static SolvedBinding solvedBinding(
-      SiteCheck.Inspection inspection, EditorResult.Metadata metadata, Site site) {
+      SiteCheck.Inspection inspection,
+      EditorResult.Metadata metadata,
+      Site site,
+      Loaded components) {
     return new SolvedBinding(
         metadata,
         inspection.uses().orElseThrow(),
@@ -883,7 +889,9 @@ public final class Planner {
             .map(element -> EditorProjection.element(element, Map.of(), Map.of()))
             .toList(),
         inspection.settings(),
-        new Digests(site.extensions(), Map.of())::own);
+        new Digests(site.extensions(), Map.of())::own,
+        components.requires(),
+        Set.of());
   }
 
   /// Works out the cells of a compiled site and the plan they make.

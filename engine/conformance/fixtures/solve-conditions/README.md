@@ -239,3 +239,5 @@ The [cases](cases.jsonl) are independent, one per line. Each names its requireme
 [inputs](inputs.md) define the small sites and how to read the rows. Compare the observations,
 job starts, offers and final site, including byte equality where specified. The implementing
 issues add the runners.
+
+The [incoming questions](links.md) specify the authoring calls and saved answers for ASS-496.

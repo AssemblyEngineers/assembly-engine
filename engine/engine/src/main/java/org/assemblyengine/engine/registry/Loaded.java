@@ -50,6 +50,7 @@ import org.assemblyengine.extension.api.TakeOutDeclaration;
 /// @param fingerprints the component fingerprints from the lock this load registered, when captured
 /// @param takeOuts how the elements of each component that declared a take-out are taken out, by
 ///   component id
+/// @param requires the components in each registered component's transitive closure
 public record Loaded(
     List<Registration> registrations,
     List<String> components,
@@ -64,9 +65,10 @@ public record Loaded(
     Map<String, byte[]> jarBytes,
     Optional<Map<String, Fingerprint>> fingerprints,
     Map<String, EditorResult.LibraryCapture> capturedLibraries,
-    Map<String, TakeOutDeclaration> takeOuts) {
+    Map<String, TakeOutDeclaration> takeOuts,
+    Map<String, List<String>> requires) {
   /// Copies the registrations, the ids, the families, the rules, the contributors, the roles, the
-  /// groups of settings, the libraries and the take-outs.
+  /// groups of settings, the libraries, the take-outs and the requirements.
   public Loaded {
     registrations = List.copyOf(registrations);
     components = List.copyOf(components);
@@ -81,6 +83,9 @@ public record Loaded(
     fingerprints = fingerprints.map(Loaded::inCodePointOrder);
     capturedLibraries = inCodePointOrder(capturedLibraries);
     takeOuts = inCodePointOrder(takeOuts);
+    var closure = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
+    requires.forEach((id, ids) -> closure.put(id, List.copyOf(ids)));
+    requires = Collections.unmodifiableMap(closure);
   }
 
   /// A load constructed without captured component fingerprints or take-outs.
@@ -109,6 +114,7 @@ public record Loaded(
         lockBytes,
         jarBytes,
         Optional.empty(),
+        Map.of(),
         Map.of(),
         Map.of());
   }

@@ -205,6 +205,18 @@ final class WorkerBinding {
         kind.presentation());
   }
 
+  /// Exactly the members for which a peer can report has() as true. Its own digest covers their
+  /// effective values, but a default and an explicit reference can give the same digest.
+  static JsonArray peerPresence(EditorResult.Kind kind, EditorResult.Element element) {
+    return new JsonArray(
+        element.members().keySet().stream()
+            .filter(kind.optional()::contains)
+            .filter(name -> !"DATA_FILE".equals(kind.members().get(name)))
+            .sorted(CodePointOrder.INSTANCE)
+            .<JsonValue>map(JsonString::new)
+            .toList());
+  }
+
   private static Map<String, JsonValue> written(EditorResult.Element element) {
     var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     element.members().forEach((name, value) -> values.put(name, value.value()));
@@ -212,7 +224,7 @@ final class WorkerBinding {
   }
 
   /// The element members whose digest the kind reads.
-  private static List<String> digestReads(EditorResult.Kind kind) {
+  static List<String> digestReads(EditorResult.Kind kind) {
     return kind.reads().stream()
         .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
         .map(EditorResult.KindRead::member)
@@ -269,11 +281,15 @@ final class WorkerBinding {
 
   /// The named digests of an element member, in the order it names them.
   private static List<ByteBuffer> named(JsonValue value, EditorResult.AuthoringCapture capture) {
-    List<JsonValue> names = value instanceof JsonArray array ? array.elements() : List.of(value);
-    return names.stream()
-        .map(item -> ((JsonString) item).value())
+    return digestNames(value).stream()
         .map(name -> bytes(Objects.requireNonNull(capture.named().get(name))))
         .toList();
+  }
+
+  /// Both the proof and the worker preserve repetitions and the order of a list member.
+  static List<String> digestNames(JsonValue value) {
+    List<JsonValue> names = value instanceof JsonArray array ? array.elements() : List.of(value);
+    return names.stream().map(item -> ((JsonString) item).value()).toList();
   }
 
   /// How each data file member that is not read as supplied is read.

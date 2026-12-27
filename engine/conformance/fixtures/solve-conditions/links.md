@@ -1,0 +1,79 @@
+# Incoming design questions
+
+The incoming part of R-LINK-1 through R-LINK-6 uses authoring API 0.2.13. A
+`DesignLink(subject, component, kind, reference, members)` takes the actual target from
+`Problem.element()` or an element returned to this solve by `Problem.peers(kind)`. Use the
+same view when asking twice. A name alone, a direct lookup or a view from another solve
+cannot stand for a returned peer. The member list is distinct and can be empty. The reference
+is always part of the answer, whether or not the list includes it.
+
+* `Problem.incoming(link)` gives an immutable list of `DesignRow` in name order. A row gives
+  component, kind, name, reference, referenced names in member order, whether the reference
+  came from a default, and a map of requested members as written. A missing map entry for
+  a requested member means omission. A written empty list has an entry. The map follows
+  member name order. There is no file, setting, digest or further lookup in a row.
+* A `DesignValue` is an `IntegerValue`, `NumberValue`, `Word` (including a choice or an element
+  name), `Words`, `Integers`, `Positions`, `BoxValue`, `ResourceId` or `Records`. Records keep
+  their order and carry written fields by name. Numbers give the exact reduced fraction.
+* `Problem.predictLinks(link, additions)` identifies all new matches for one asked question.
+  Supply a distinct list of names once, in any order. Omission predicts none. A proposal
+  containing several additions may need to predict the same name for several questions.
+* `Problem.requireUnlinked(link, additions)` asks for absence before an edit, followed
+  by exactly the listed fresh additions. Here the link takes an empty member list. The key
+  in `Problem.requireUnlinked(link, key, addition)` is a `DesignKey` with an INTEGER or local
+  NAME member and its written value. The keyed condition requires one name. Neither call
+  gives an answer to the solver.
+* `Problem.firstUnused(candidates)` chooses and immediately reserves the first unused name
+  from a nonempty list of distinct names. Every reservation must be spent once on a new
+  element. Any collision among this job's additions refuses it, including unreserved ones.
+
+## Saved answers
+
+Only a continuing question adds `links` to a solved context. It is
+`[solverComponent, [question, ...]]` with at least one question. Each question is
+
+```text
+["incoming", [subjectName, subjectComponent, subjectKind], origin,
+ component, kind, reference, [requestedMember, ...], [declaration, ...], [row, ...]]
+```
+
+The target has a null origin. An ordinary peer has
+`["peers", solverComponent, peerKind]` and must be in that answer. The full question order
+is direction, subject name, component, kind, reference and requested names, then origin.
+Compare lists lexicographically in code point order. The requested names are sorted.
+The declarations cover their union with the reference, once each, sorted by member name.
+
+Each declaration is `[name, type, optional, choices, fields, localNames, default]`. Choices
+and fields use declaration order. Fields have the same shape and no nested fields.
+`localNames` is `[scope, use]` for a local name and null otherwise. A default is the
+reference's default element name when declared, and null otherwise. A projection observes
+only the written values of its other members. It reads no fallback for them.
+
+A row is `[name, source, effective, [written, ...]]` in code point order of name. Source is
+`written` or `default`. The effective reference is a name or a list of names in design order,
+including duplicates. The written values follow the requested names. Omission is null.
+Values are the bound design values, including exact number spellings, `min` and `max` corners
+of a box and records with only their written fields. A requested reference must agree with
+its source and effective value. A row always names the subject through the reference. A
+matching element occurs once even if it names the subject several times.
+
+The reader rejects malformed or duplicate questions, declarations and rows. A valid answer
+that cannot be replayed, including a lost scope or peer, is stale. Unknown directions are
+invalid until supported. The Engine saves the verified post-edit answer. It never silently
+accepts a change to a captured row. The original peer and namer observations still replay
+against the edited site. The same answers belong to each solved member the job offers.
+
+## Acceptance evidence
+
+For a job using any of the four operations, the worker retains `links` with the proposal.
+This evidence is separate from the solved context. It identifies the solver component and
+target, each original question and its predicted additions and checked answer, each absence
+assertion with its optional key and predicted names, each ordered choice and its candidates,
+and the proposed additions. The host checks the evidence against each job's input and exact
+edited design, then checks the absence assertions on the entire resulting design. The first
+unused selections follow the original call order. A failure names the target and the changed
+condition. No condition authorizes an edit on its own.
+
+The examples in [link-wire.jsonl](link-wire.jsonl) use the sites in [inputs.md](inputs.md).
+The first two are projections of the same `gaps` capture. The third uses `peer-cover` with
+the `under` solver and a sample peer digest. All examples have one continuing question.

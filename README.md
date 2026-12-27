@@ -89,7 +89,7 @@ served jobs too, since an older client can offer to replace a newer file.
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.27` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.12` for tools and solvers. Both are
+and `org.assemblyengine:authoring-api:0.2.13` for tools and solvers. Both are
 available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
