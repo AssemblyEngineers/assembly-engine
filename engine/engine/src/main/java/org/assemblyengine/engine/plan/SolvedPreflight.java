@@ -20,6 +20,7 @@ import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.OriginalBlocks;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -56,6 +57,7 @@ final class SolvedPreflight {
   private final Map<String, Cause> failures = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, Map<String, SolveState>> facts = new LinkedHashMap<>();
   private CapturedWorld.@Nullable BuiltCells built;
+  private OriginalBlocks.@Nullable History originals;
 
   /// The ownership that a compile has at hand.
   @FunctionalInterface
@@ -184,7 +186,18 @@ final class SolvedPreflight {
             .map(saved ->
                 saved.storeMatches(
                     cells -> built().firstBlocks(cells), told -> built().stillFirst(told)))
-            .orElse(true);
+            .orElse(true)
+        && envelope.originalBlocks().map(saved -> saved.matches(originals())).orElse(true);
+  }
+
+  /// A full history scan serves the entire compile, including several saved solves.
+  private OriginalBlocks.History originals() {
+    var history = originals;
+    if (history == null) {
+      history = built().originalHistory();
+      originals = history;
+    }
+    return history;
   }
 
   /// Made at the first solve that depends on the store, over every cell that any solved file of the

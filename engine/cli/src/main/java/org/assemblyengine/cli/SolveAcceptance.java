@@ -63,7 +63,7 @@ final class SolveAcceptance {
       CurrentCheck.verify(before, original, target, evidence.acceptance());
       SolveInputsProof.check(before, evidence);
       if (evidence.acceptance().members().get("ownership") instanceof JsonObject ownership) {
-        Engine.verifyOwnership(site, original, target, ownership);
+        Engine.verifyOwnership(site, original, target, ownership, before.sources());
       }
       changes.stage(entry, before, original);
       var after = changes.compile();

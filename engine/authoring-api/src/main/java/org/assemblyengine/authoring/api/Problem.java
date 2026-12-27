@@ -393,12 +393,12 @@ public interface Problem extends ProblemWorld {
   }
 
   /// Gives the plain state the site's first surviving direct change expected at each cell,
-  /// including unowned clears. A cell with no such change gives its current plain snapshot
-  /// state. An omitted cell is unknown, for example when its history is uncertain or the
-  /// original had a block entity. Air is an answer. An entry grants no permission to write.
+  /// including unowned clears. A cell with no such change gives its current plain snapshot state.
+  /// An omitted cell is unknown, for example when its history is uncertain or the original had a
+  /// block entity. Air is an answer. An entry grants no permission to write.
   ///
-  /// The engine records the answers separately from reads of the standing blocks. A saved
-  /// solution becomes stale when an answer changes or a historical origin is replaced.
+  /// The engine records the answers separately from reads of the standing blocks. A saved solution
+  /// becomes stale when an answer changes or a historical origin is replaced.
   ///
   /// @param positions the cells to ask about, in any order and with duplicates allowed
   /// @return an unmodifiable map of known states in y, z, x order

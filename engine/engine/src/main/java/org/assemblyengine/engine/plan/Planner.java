@@ -42,6 +42,7 @@ import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.ownership.ElementWrites;
+import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.compose.Lowered;
@@ -962,7 +963,10 @@ public final class Planner {
                 dimension,
                 CapturedPhysics.contents(world),
                 BuilderQueries.extensionElements(binding),
-                cells::contains));
+                cells::contains),
+            () ->
+                OriginalHistory.open(
+                    site, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)));
   }
 
   /// Each kit as the components of this compile read it, turned with the dump it is compiled with.

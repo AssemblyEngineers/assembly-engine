@@ -122,6 +122,11 @@ public final class SnapshotView {
     return snapshot.dimension();
   }
 
+  /// The tick of the captured cells.
+  public long tick() {
+    return snapshot.tick();
+  }
+
   /// The y of the snapshot's lowest layer of cells.
   public long floorY() {
     return snapshot.minY();

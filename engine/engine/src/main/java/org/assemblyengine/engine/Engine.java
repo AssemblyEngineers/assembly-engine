@@ -325,11 +325,20 @@ public final class Engine {
         generation.loaded().referencePlaces());
   }
 
-  /// Recover the world from the same capture before comparing the three ownership answers.
+  /// The site dimension in the solver's retained sources.
+  public static String capturedDimension(Map<String, EditorResult.Source> sources) {
+    return CapturedConstraints.dimension(sources);
+  }
+
+  /// Recover the world from the same capture before comparing the ownership answers.
   public static void verifyOwnership(
-      Path site, EditorResult.SolvedBinding binding, String target, JsonObject evidence) {
+      Path site,
+      EditorResult.SolvedBinding binding,
+      String target,
+      JsonObject evidence,
+      Map<String, EditorResult.Source> sources) {
     var world = capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
-    BuilderQueries.verify(site, world, binding, target, evidence);
+    BuilderQueries.verify(site, world, binding, target, evidence, sources);
   }
 
   /// Reconstructs one generation and its captured world and physics operation.
