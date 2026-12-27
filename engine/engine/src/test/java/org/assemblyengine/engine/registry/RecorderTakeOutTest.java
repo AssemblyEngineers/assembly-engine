@@ -13,6 +13,7 @@ import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.PartKind;
+import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.Scope;
@@ -48,6 +49,31 @@ class RecorderTakeOutTest {
 
   private static Set<Recorder.Refusal> refusal(Cause cause, String member) {
     return Set.of(new Recorder.Refusal(Code.REGISTRATION, cause, member));
+  }
+
+  @Test
+  void aKindWithAPlaceCanSupplyTheTakeOutChoice() {
+    var takeOut = new TakeOutDeclaration(REMOVE, "yes", List.of(role("deck")));
+    recorder.takeOut(takeOut);
+    var at = new Name("at");
+    var place = new PeerPlace(List.of(at), 0, 0, 0, List.of(), List.of(), List.of());
+    recorder.elementKind(
+        ElementKind.dataOnly(
+            new Name("span"),
+            List.of(new Member(at, Member.Type.BOX), Member.choice(REMOVE, "no", "yes"))),
+        place);
+    assertEquals(Set.of(), closed());
+    assertEquals(Optional.of(takeOut), recorder.declaredTakeOut());
+    assertEquals(Optional.of(place), recorder.accepted().get("span").place());
+  }
+
+  @Test
+  void aRefusedPlaceStillDeclaresTheTakeOutChoice() {
+    recorder.takeOut(new TakeOutDeclaration(REMOVE, "yes", List.of(role("deck"))));
+    var place = new PeerPlace(List.of(REMOVE), 0, 0, 0, List.of(), List.of(), List.of());
+    recorder.elementKind(
+        ElementKind.dataOnly(new Name("span"), List.of(Member.choice(REMOVE, "no", "yes"))), place);
+    assertEquals(Set.of(new Recorder.Refusal(Cause.INVALID_PEER_PLACE, "span")), closed());
   }
 
   @Test
