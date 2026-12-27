@@ -81,6 +81,11 @@ val replayFiles = files(replayClasspath, fileTree(replayClasspath) { include("*.
 val prepareReplay = gradle.includedBuild("build-logic").task(":lspReplayClasspath")
 val cliTestClasses = layout.buildDirectory.dir("classes/java/test")
 
+// Exercise the same source-file tool an extension author runs against a saved site.
+sourceSets.named("conformance") {
+    java.srcDir(rootProject.file("tools/fresh"))
+}
+
 dependencies {
     add("conformanceImplementation", replayFiles)
     add("conformanceImplementation", files(cliTestClasses))
