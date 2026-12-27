@@ -49,6 +49,9 @@ import org.jspecify.annotations.Nullable;
 
 /// Rebuilds the physics operation from the same retained generation as the solver parts.
 public final class CapturedPhysics {
+  /// Bounds the number of positions retained by one planning pass across all saved members.
+  private static final int REPLAY_CELL_BUDGET = 131_072;
+
   private CapturedPhysics() {}
 
   /// The world with no selected snapshot.
@@ -175,7 +178,9 @@ public final class CapturedPhysics {
     private PhysicalCheck check(Registry registry, Loaded components) {
       PhysicalCheck check = physical;
       if (check == null) {
-        check = sharedReplay(physicalCheck(this::view, registry, physics(components)));
+        check =
+            sharedReplay(
+                physicalCheck(this::view, registry, physics(components)), REPLAY_CELL_BUDGET);
         physical = check;
       }
       return check;
@@ -188,16 +193,37 @@ public final class CapturedPhysics {
       clears = List.copyOf(clears);
       replacements = Map.copyOf(replacements);
     }
+
+    /// Count the entry itself so even empty edits consume space.
+    private long cost(List<Cell> result) {
+      return 1L + clears.size() + replacements.size() + result.size();
+    }
   }
 
   /// Shares successful physical checks only within one planning world. Each saved member still
-  /// compares its own expected result. Refusals and faults leave no entry.
-  static PhysicalCheck sharedReplay(PhysicalCheck check) {
-    var answers = new LinkedHashMap<Edit, List<Cell>>();
-    return (clears, replacements) ->
-        answers.computeIfAbsent(
-            new Edit(clears, replacements),
-            edit -> List.copyOf(check.stranded(edit.clears(), edit.replacements())));
+  /// compares its own expected result. Refusals, faults and oversized results leave no entry.
+  static PhysicalCheck sharedReplay(PhysicalCheck check, int budget) {
+    return new PhysicalCheck() {
+      private final LinkedHashMap<Edit, List<Cell>> answers = new LinkedHashMap<>();
+      private long remaining = budget;
+
+      @Override
+      public List<Cell> stranded(List<Cell> clears, Map<Cell, State> replacements) {
+        var edit = new Edit(clears, replacements);
+        var saved = answers.get(edit);
+        if (saved != null) return saved;
+        var result = check.stranded(edit.clears(), edit.replacements());
+        long cost = edit.cost(result);
+        if (cost > budget) return result;
+        while (remaining < cost) {
+          var oldest = answers.pollFirstEntry();
+          remaining += oldest.getKey().cost(oldest.getValue());
+        }
+        answers.put(edit, List.copyOf(result));
+        remaining -= cost;
+        return result;
+      }
+    };
   }
 
   /// Projects captured cells and their biomes without exposing block entity payloads.
