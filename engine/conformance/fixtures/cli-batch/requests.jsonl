@@ -1,0 +1,12 @@
+{"id":"a","site":"/site","args":["check"],"other":false}
+{"id":"a","id":"b","site":"/site","args":["check"]}
+{"id":"a","site":"/site","args":[true]}
+{"id":"a","site":"site","args":["check"]}
+{"id":"","site":"/site","args":["check"]}
+{"id":"a","site":"/site","args":["check","\u0000"]}
+{"id":"a","site":"/site"}
+{"cancel":"a","id":"a"}
+{"id":"nested","site":"/site","args":["batch"]}
+{"id":"interactive","site":"/site","args":["serve"]}
+{"id":"timer","site":"/site","args":["--json","plan","--snapshot","abcd","--registry","abcd","--time-limit","1s"]}
+{"args":["--json","check"],"site":"/site","id":"usage"}
