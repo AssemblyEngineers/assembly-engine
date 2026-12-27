@@ -57,6 +57,12 @@ public final class PeerQueries {
     return selections.near(kind, boxes);
   }
 
+  /// Queries the full place of a returned peer. Only the subject is excluded from the answer.
+  public List<EditorResult.Element> around(String subject, String kind) {
+    if (!viewNames().contains(subject)) throw new IllegalArgumentException("not a returned peer");
+    return selections.around(subject, kind);
+  }
+
   /// Records membership without reading any peer digest.
   public List<String> names(String kind) {
     return selections.names(kind);

@@ -449,6 +449,23 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Nearby peer queries are not supported");
   }
 
+  /// Asks around a peer's full declared place. Use this for each neighbor whose shape depends on
+  /// other elements, repeating the question on returned views as needed. The engine excludes the
+  /// subject, so the original target can appear as a restricted peer. An unknown place includes
+  /// every candidate. The engine records the boxes and answers and rechecks both.
+  ///
+  /// @param subject a view returned by a peer query of this solve
+  /// @param kind the kind registered by the solver's component
+  /// @return the immutable matching peer views in name order
+  /// @throws NullPointerException for a null argument
+  /// @throws IllegalArgumentException for a subject outside those views or an unregistered kind
+  /// @throws UnsupportedOperationException if the implementation lacks neighborhood queries
+  default List<Element> peersNear(Element subject, Name kind) {
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(kind, "kind");
+    throw new UnsupportedOperationException("Peer neighborhoods are not supported");
+  }
+
   /// Asks which peers of a kind exist, with the scope and proposal restrictions of [#peers(Name)].
   /// Only the names are recorded. Changing a member alone leaves the answer current.
   ///

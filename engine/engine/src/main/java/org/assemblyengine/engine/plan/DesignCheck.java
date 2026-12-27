@@ -4,8 +4,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -167,7 +169,7 @@ public final class DesignCheck {
 
     if (edited.boundSite().isEmpty()) return labels() + ": the edited site does not bind";
     if (request.origin() instanceof DesignRewrite.Origin.Solved solve) {
-      var refused = queriedAddition(solve, captured);
+      var refused = queriedAddition(solve, captured, data);
       if (!refused.isEmpty()) return refused;
     }
     return request.origin() instanceof DesignRewrite.Origin.Solved solve
@@ -177,15 +179,24 @@ public final class DesignCheck {
 
   /// A new peer can be outside every query box. The proposal rule applies to the whole kind, while
   /// an existing name of that kind has already been treated as a no-op by the printer.
-  private String queriedAddition(DesignRewrite.Origin.Solved solve, SiteCheck.Inspection captured) {
+  private String queriedAddition(
+      DesignRewrite.Origin.Solved solve, SiteCheck.Inspection captured, Map<String, byte[]> data) {
+    if (request.changes().stream().noneMatch(DesignChange.NewElement.class::isInstance)) return "";
+    var selections =
+        solve.files().stream()
+            .map(file ->
+                SolvedData.read(Objects.requireNonNull(data.get(file.path())))
+                    .flatMap(SolvedData.Envelope::selections))
+            .flatMap(Optional::stream)
+            .toList();
+    if (selections.isEmpty()) return "";
+    var names = new LinkedHashSet<String>();
+    captured.elements().orElseThrow().forEach(element -> names.add(element.name()));
     for (var change : request.changes()) {
-      if (!(change instanceof DesignChange.NewElement added)
-          || captured.elements().orElseThrow().stream()
-              .anyMatch(e -> e.name().equals(added.name()))) continue;
-      for (var file : solve.files()) {
-        var observed =
-            SolvedData.read(file.envelope().bytes()).flatMap(SolvedData.Envelope::selections);
-        if (observed.isPresent() && observed.orElseThrow().asked(added.component(), added.kind())) {
+      if (!(change instanceof DesignChange.NewElement added) || names.contains(added.name()))
+        continue;
+      for (var observed : selections) {
+        if (observed.asked(added.component(), added.kind())) {
           return added.label(subject()) + ": the solver asked for peers of " + added.kind();
         }
       }
