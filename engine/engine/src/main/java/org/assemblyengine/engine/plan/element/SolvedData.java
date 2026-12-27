@@ -470,6 +470,7 @@ public final class SolvedData {
       constraints.put("protections", protectedBoxes);
       tail = input.next();
     }
+    var spatial = referencePlaces(input, queries, tail);
 
     return new BoundConstraints(
         new JsonObject(constraints),
@@ -482,9 +483,23 @@ public final class SolvedData {
         memberDefaults,
         namedBy,
         queries.peers(),
-        queries.selections(),
+        spatial.selections(),
         proposed,
-        tail);
+        spatial.tail());
+  }
+
+  /// The optional marker follows protections and belongs to the original graph alone.
+  private record Spatial(Optional<PeerSelections.Saved> selections, Token tail) {}
+
+  /// A marker without a matching parent is invalid before the payload becomes available.
+  private static Spatial referencePlaces(CanonicalStream input, PeerFields queries, Token tail)
+      throws NotCanonical {
+    if (tail != Token.KEY || !input.string().equals("referencePlaces")) {
+      return new Spatial(queries.selections(), tail);
+    }
+    require(input, Token.START_ARRAY);
+    var saved = queries.selections().orElseThrow(SolvedData::invalid);
+    return new Spatial(Optional.of(saved.withReferencePlaces(input.value())), input.next());
   }
 
   /// A proposed view supplies its own roots and does not inherit the original peer graph.

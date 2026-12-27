@@ -11,6 +11,7 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -28,6 +29,8 @@ public final class PeerSelections {
   private final String component;
   private final String target;
   private final Map<Near, List<Element>> nearby = new TreeMap<>();
+  private final Set<Near> referenceQueries = new TreeSet<>();
+  private final Set<PeerNeighborhoods.Key> referenceNeighborhoods = new TreeSet<>();
   private final Map<PeerNeighborhoods.Key, PeerNeighborhoods.Answer> neighborhoods =
       new TreeMap<>();
   private final Map<String, List<String>> membership = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -89,6 +92,7 @@ public final class PeerSelections {
     if (subject.isEmpty()) return all;
     var element = subject.orElseThrow();
     var own = declaration(element.component(), element.kind());
+    if (computed(own, kind, all)) referenceQueries.add(near);
     var question = PeerPlaces.place(binding, own, element).query(near.boxes().subjects());
     return matching(kind, all, question);
   }
@@ -110,13 +114,21 @@ public final class PeerSelections {
                     && (e.name().equals(target) || e.component().equals(component)))
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("missing peer " + key.subject()));
-    var place =
-        PeerPlaces.place(binding, declaration(subject.component(), subject.kind()), subject);
+    var own = declaration(subject.component(), subject.kind());
+    var place = PeerPlaces.place(binding, own, subject);
     var all = candidates(key.kind(), key.subject());
+    if (computed(own, kind, all)) referenceNeighborhoods.add(key);
     if (place.raw().isEmpty()) return new PeerNeighborhoods.Answer(JsonNull.NULL, all);
     var boxes = new Query(place.raw().orElseThrow());
     return new PeerNeighborhoods.Answer(
-        boxes.encodedSubjects(), matching(kind, all, place.query(boxes.subjects())));
+        boxes.encodedSubjects(), matching(kind, all, place.neighborhood()));
+  }
+
+  /// Participation depends on the declarations and eligible candidates, even when the place is
+  /// unknown or the answer is empty.
+  private static boolean computed(Kind subject, Kind kind, List<Element> candidates) {
+    return subject.referencePlace().isPresent()
+        || (kind.referencePlace().isPresent() && !candidates.isEmpty());
   }
 
   private List<Element> matching(Kind kind, List<Element> all, PeerPlaces.Query question) {
@@ -170,6 +182,9 @@ public final class PeerSelections {
   /// Omits each unused field, preserving even an empty answer to an actual question.
   Map<String, JsonValue> observations() {
     var fields = new LinkedHashMap<String, JsonValue>();
+    if (!referenceQueries.isEmpty() || !referenceNeighborhoods.isEmpty()) {
+      fields.put("referencePlaces", referencePlaces());
+    }
     if (!nearby.isEmpty()) {
       fields.put(
           "peersNear",
@@ -233,6 +248,21 @@ public final class PeerSelections {
     return Map.copyOf(fields);
   }
 
+  /// Only the parent keys need marking. Their answers retain the ordinary wire format.
+  private JsonArray referencePlaces() {
+    return new JsonArray(
+        List.of(
+            new JsonInteger(1),
+            new JsonArray(
+                referenceQueries.stream()
+                    .<JsonValue>map(q -> PeerQueries.pair(q.kind(), q.boxes().encodedSubjects()))
+                    .toList()),
+            new JsonArray(
+                referenceNeighborhoods.stream()
+                    .<JsonValue>map(q -> PeerQueries.pair(q.subject(), new JsonString(q.kind())))
+                    .toList())));
+  }
+
   /// The verdict and count for one replay. Counts never enter the solved file.
   public record Replay(boolean matches, long comparisons) {}
 
@@ -257,6 +287,54 @@ public final class PeerSelections {
       names.addAll(ordinary);
       neighborhoods = PeerNeighborhoods.read(rows("peerNeighborhoods"), names);
       views = Collections.unmodifiableSet(names);
+      if (fields.containsKey("referencePlaces")) validatePlaces(fields.get("referencePlaces"));
+    }
+
+    /// The outer marker follows protections. Attach it to an already validated parent graph.
+    public Saved withReferencePlaces(JsonValue marker) {
+      validatePlaces(marker);
+      var marked = new LinkedHashMap<>(fields);
+      marked.put("referencePlaces", marker);
+      return new Saved(this, marked);
+    }
+
+    /// The marker changes no view or question authority.
+    private Saved(Saved parents, Map<String, JsonValue> marked) {
+      component = parents.component;
+      fields = Map.copyOf(marked);
+      near = parents.near;
+      neighborhoods = parents.neighborhoods;
+      membership = parents.membership;
+      lookups = parents.lookups;
+      views = parents.views;
+    }
+
+    /// Each marker list must be a nonrepeating subsequence of its own canonical parents.
+    private void validatePlaces(JsonValue marker) {
+      var items = triple(marker);
+      if (!new JsonInteger(1).equals(items.getFirst())) throw SolveInputs.invalid();
+      var direct = ((JsonArray) items.get(1)).elements();
+      var around = ((JsonArray) items.getLast()).elements();
+      if (direct.isEmpty() && around.isEmpty()) throw SolveInputs.invalid();
+      subset(
+          direct,
+          near.stream()
+              .<JsonValue>map(q -> PeerQueries.pair(q.kind(), q.boxes().encodedSubjects()))
+              .toList());
+      subset(
+          around,
+          neighborhoods.stream()
+              .<JsonValue>map(q -> PeerQueries.pair(q.subject(), new JsonString(q.kind())))
+              .toList());
+    }
+
+    /// Consume each parent once and reject any unmatched marker.
+    private static void subset(List<JsonValue> marked, List<JsonValue> parents) {
+      int next = 0;
+      for (var parent : parents) {
+        if (next < marked.size() && parent.equals(marked.get(next))) next++;
+      }
+      if (next != marked.size()) throw SolveInputs.invalid();
     }
 
     /// Each field has its own nonempty sequence and the same solver component.
@@ -334,7 +412,12 @@ public final class PeerSelections {
 
   /// Reads the optional selection fields with the ordinary component and view names, if any.
   public static Saved read(Map<String, JsonValue> fields, String ordinary, Set<String> roots) {
-    var pair = PeerQueries.items(fields.values().iterator().next());
+    var parent =
+        fields.entrySet().stream()
+            .filter(entry -> !entry.getKey().equals("referencePlaces"))
+            .findFirst()
+            .orElseThrow(SolveInputs::invalid);
+    var pair = PeerQueries.items(parent.getValue());
     String component = ((JsonString) pair.getFirst()).value();
     if (!Forms.COMPONENT_ID.matcher(component).matches()
         || (!ordinary.isEmpty() && !ordinary.equals(component))) {

@@ -30,6 +30,11 @@ final class PeerPlaces {
       return geometry.map(Geometry::raw);
     }
 
+    /// Automatic subjects already have their final boxes, including any ordinary expansion.
+    Query neighborhood() {
+      return new Query(geometry.map(Geometry::expanded));
+    }
+
     /// Applies the subject's current reach to a saved or newly supplied list of raw boxes.
     Query query(List<EditorResult.Box> boxes) {
       if (geometry.isEmpty()) return Query.UNKNOWN;
@@ -84,11 +89,13 @@ final class PeerPlaces {
   /// Derives a complete place before testing any pair. An overflow on a later segment makes the
   /// whole element unknown, even when a supplied query uses only the first segment.
   static Place place(SolvedBinding binding, Kind kind, Element element) {
-    if (kind.peerPlace().isEmpty()
-        || !kind.component().equals(element.component())
-        || !kind.name().equals(element.kind())) {
+    if (!kind.component().equals(element.component()) || !kind.name().equals(element.kind())) {
       return new Place(Optional.empty());
     }
+    if (kind.referencePlace().isPresent()) {
+      return new Place(ReferencePlaces.geometry(binding, kind, element));
+    }
+    if (kind.peerPlace().isEmpty()) return new Place(Optional.empty());
     var declaration = kind.peerPlace().orElseThrow();
     try {
       if (uncovered(kind, element, declaration)) return new Place(Optional.empty());
