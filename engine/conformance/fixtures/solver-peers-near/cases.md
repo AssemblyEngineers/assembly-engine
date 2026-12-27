@@ -42,6 +42,33 @@ style as covered leaves the supports unbounded.
 
 ## Registration and API
 
+R-PEERNEAR-2, R-PEERNEAR-9, R-PEERNEAR-11 and R-PEERNEAR-12. Register the kind with
+`Registry.elementKind(ElementKind, PeerPlace)`. The default method on an older registry
+implementation registers the kind alone. The Engine retains the bound separately from
+the lowerer and presentation. A plain registration omits it.
+
+Construct `PeerPlace` with geometry names, horizontal, up and down constants, distance
+names, the optional distance lists that count as zero when omitted, and covered reference
+names, in that order. All four lists are immutable copies in declaration order. Reject
+null lists or entries with `NullPointerException`. Reject empty geometry, repetitions,
+overlapping roles, negative constants or a zero rule outside the distances with
+`IllegalArgumentException`. The registry checks declared types and optionality after
+the existing member and feature checks. A mismatch gives `AE8014 invalid_peer_place`
+for the kind, and the load registers nothing.
+
+An optional `peerPlace` on the retained kind holds exactly these keys. Each typed pair
+must agree with the corresponding member in the retained shape. A geometry pair of type
+`INTEGERS` declares a point. A distance pair of that type declares a list. A zero rule
+must name an optional list among the distances.
+
+~~~json
+{"geometry":[["path","POSITIONS"],["pad","BOX"],["point","INTEGERS"]],"reach":[1,2,3],"distances":[["span","INTEGER"],["list","INTEGERS"]],"omittedAsZero":["list"],"coveredReferences":[["anchor","ELEMENT"],["supports","ELEMENTS"]]}
+~~~
+
+Restore rejects a malformed declaration, including a missing or extra key, a wrong row
+length, a changed type in a pair or the shape, or a bad name. No declaration gives the
+same retained bytes as before.
+
 Start with a kind with a `POSITIONS` path, a `BOX` pad, an optional `INTEGERS`
 point, an optional `INTEGERS` list, an optional integer span, a number, an element
 reference and an element list. Register geometry path, pad and point, distances
