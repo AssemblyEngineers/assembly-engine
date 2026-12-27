@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -152,8 +153,7 @@ public final class OriginalBlocks {
   /// Rejects incomplete, unordered and inconsistent evidence before a store can be consulted.
   public static Saved read(JsonObject value) {
     var fields = value.members();
-    if (!fields.keySet().equals(java.util.Set.of("dimension", "prefix", "rows")))
-      throw SolveInputs.invalid();
+    if (!fields.keySet().equals(Set.of("dimension", "prefix", "rows"))) throw SolveInputs.invalid();
     String dimension = ((JsonString) Objects.requireNonNull(fields.get("dimension"))).value();
     if (!ResourceLocation.isValid(dimension)) throw SolveInputs.invalid();
     var raw = Objects.requireNonNull(fields.get("prefix"));

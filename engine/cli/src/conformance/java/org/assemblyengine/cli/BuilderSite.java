@@ -138,7 +138,8 @@ record BuilderSite(Path root, String registry) {
     solve(element, "first", snapshot);
   }
 
-  private void solve(String element, String solver, String snapshot) throws IOException {
+  /// Solve with one of the bridge's questions on the selected snapshot.
+  void solve(String element, String solver, String snapshot) throws IOException {
     var run =
         CaseFiles.run(
             stored(
@@ -417,7 +418,7 @@ record BuilderSite(Path root, String registry) {
   private static void installComponent(Path root) throws IOException {
     String descriptor =
         "{\"id\":\"fixture.builders\",\"api\":\"0.5.15\",\"requires\":[],\"exports\":[],"
-            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.12\","
+            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.14\","
             + "\"entry\":\"fixture.builders.authoring.Entry\",\"exports\":[]}}";
     byte[] authoring = FixtureZip.write(classes("fixture/builders/authoring/Entry"));
     var entries = new ArrayList<FixtureZip.Entry>();

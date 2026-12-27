@@ -1,6 +1,8 @@
 {"id":"empty-store","requirements":["R-BUILDER-17","R-BUILDER-18","R-BUILDER-21"],"history":[],"world":"stone","answer":[null,"stone"],"first":null}
 {"id":"untouched-air","requirements":["R-BUILDER-17"],"history":[],"world":"air","answer":[null,"air"]}
 {"id":"first-fill","requirements":["R-BUILDER-19"],"history":[["air","dirt","grade"]],"world":"dirt","answer":[1,"air"],"first":"air"}
+{"id":"valley-grade","requirements":["R-BUILDER-19"],"at":[15,71,153],"history":[["stone","grass_block","grade"]],"world":"grass_block","answer":[1,"stone"],"first":"stone"}
+{"id":"valley-cut","requirements":["R-BUILDER-19"],"at":[15,72,153],"history":[["stone","air",null]],"world":"air","answer":[1,"stone"],"first":null}
 {"id":"unowned-cut","requirements":["R-BUILDER-19"],"at":[43,-52,43],"history":[["stone","air",null]],"world":"air","answer":[1,"stone"],"first":null}
 {"id":"refill","requirements":["R-BUILDER-19"],"at":[43,-52,43],"history":[["stone","air",null],["air","stone","grade"]],"world":"stone","answer":[1,"stone"],"first":"air"}
 {"id":"handover","requirements":["R-BUILDER-19"],"history":[["stone","dirt","grade"],["dirt","grass_block","road"],["grass_block","air",null]],"world":"air","answer":[1,"stone"],"first":null}

@@ -17,6 +17,7 @@ import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.index.IndexSites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.ObjectMapper;
 
 /// Ends the ownership of standing blocks through `ae`, or leaves it unjudgeable, and asks what a
 /// plan then says of a solve that was saved before.
@@ -35,6 +36,63 @@ class SolverBuildersLifecycleConformanceTest {
       """;
 
   @TempDir Path directory;
+
+  @Test
+  void originalProposalRequiresTheExactHistoryAtAcceptance() throws IOException {
+    var site = BuilderSite.install(directory.resolve("review"));
+    site.design(ARCH, POST);
+    site.build(site.snapshot(List.of()));
+    site.design(ARCH, POST, BRIDGE);
+    var snapshot = site.laterSnapshot(lamps());
+    var run =
+        CaseFiles.run(
+            site.stored(
+                snapshot,
+                "--json",
+                "solve",
+                "bridge",
+                "--component",
+                BuilderSite.COMPONENT,
+                "--solver",
+                "original"),
+            site.root());
+    assertEquals(0, run.status(), run::printed);
+    var json = new ObjectMapper();
+    var result = json.readTree(run.out().lines().toList().getLast()).path("result");
+    SolveGuardConformanceTest.guard(result);
+    var selectors = site.stored(snapshot);
+    var open = json.createObjectNode();
+    SolveGuardConformanceTest.check(site.root(), List.of(result), open, true, selectors);
+    var receipt = site.root().resolve("receipts/r-000000000001/receipt.json");
+    Files.writeString(receipt, Files.readString(receipt).replace("\"sandbox\"", "\"other\""));
+    var refusal =
+        SolveGuardConformanceTest.check(site.root(), List.of(result), open, false, selectors);
+    assertTrue(refusal.path("reason").asString().contains("original-block"), refusal::toString);
+  }
+
+  @Test
+  void originalSurvivesTheBuildButAnIndependentReadGoesStale() throws IOException {
+    for (String solver : List.of("original", "standing")) {
+      var site = BuilderSite.install(directory.resolve(solver));
+      site.design(ARCH, POST, BRIDGE);
+      var before = site.snapshot(List.of());
+      site.solve("bridge", solver, before);
+      var saved = Files.readAllBytes(site.root().resolve("data/solved/bridge.answer"));
+      var envelope = org.assemblyengine.engine.plan.element.SolvedData.read(saved).orElseThrow();
+      assertEquals(9, envelope.originalBlocks().orElseThrow().rows().size());
+      assertTrue(envelope.firstBlocks().isEmpty());
+      site.build(before);
+      var blocks = lamps();
+      blocks.add(rail());
+      var after = site.laterSnapshot(blocks);
+      assertEquals(solver.equals("standing") ? List.of("bridge") : List.of(), site.stale(after));
+      assertEquals(solver.equals("standing") ? "STALE" : "CURRENT", editorState(site, after));
+      site.solve("bridge", "original", after);
+      assertTrue(site.answers().contains("0,64,0 minecraft:air\n"));
+      assertEquals(List.of(), site.stale(after));
+      assertEquals(List.of("bridge"), site.stale(site.snapshot(blocks)));
+    }
+  }
 
   @Test
   void aBlockPutBackAfterAcceptedDriftIsNoLongerTheElements() throws IOException {

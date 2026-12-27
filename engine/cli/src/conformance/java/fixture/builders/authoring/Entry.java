@@ -13,10 +13,10 @@ import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Three solvers of a bridge, each of which saves what it was told as its payload, one line for
-/// each cell that has an answer. One asks who built each cell of the deck, one which of the deck
-/// and of the cell that the bridge's plan writes hold blocks of the bridge's own, and one what
-/// those cells held before the design built there.
+/// Solvers of a bridge, each of which saves what it was told as its payload, one line for each cell
+/// that has an answer. One asks who built each cell of the deck, one which of the deck and of the
+/// cell that the bridge's plan writes hold blocks of the bridge's own, and one what those cells
+/// held before the design built there.
 public final class Entry implements Authoring {
   private static final Name BOX = new Name("box");
 
@@ -31,6 +31,32 @@ public final class Entry implements Authoring {
     registry.solver(
         new SolverDeclaration(
             new Name("first"), List.of(new Name("bridge")), (problem, _) -> firstBlocks(problem)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("original"), List.of(new Name("bridge")), (problem, _) -> original(problem)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("standing"),
+            List.of(new Name("bridge")),
+            (problem, _) -> {
+              problem.world().blockState(0, 64, 0);
+              return original(problem);
+            }));
+  }
+
+  /// Ask twice to ensure only distinct cells enter the saved context.
+  private static Outcome original(Problem problem) {
+    var cells = deckAndRail(problem);
+    cells.add(cells.getFirst());
+    if (!problem.originalBlocks(List.of()).isEmpty()) throw new IllegalStateException();
+    var payload = new StringBuilder();
+    problem
+        .originalBlocks(cells)
+        .forEach((at, state) -> line(payload, at).append(' ').append(state.block()).append('\n'));
+    if (!problem.originalBlocks(cells.reversed()).equals(problem.originalBlocks(cells))) {
+      throw new IllegalStateException("different originals");
+    }
+    return solution(payload);
   }
 
   private static Outcome builders(Problem problem) {

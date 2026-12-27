@@ -197,7 +197,7 @@ public final class CapturedPhysics {
           .map(view ->
               OriginalHistory.open(
                   site, ElementWrites.Reads.of(site), dimension, view.tick(), cells::at))
-          .orElseGet(() -> OriginalHistory.unavailable(dimension));
+          .orElseGet(() -> OriginalHistory.withoutSnapshot(site, dimension));
     }
 
     @Override

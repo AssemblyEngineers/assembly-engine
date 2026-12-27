@@ -55,7 +55,7 @@ final class StoreReads implements ElementWrites.Reads {
   @Override
   public Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
       throws EngineIoException {
-    if (whole != null) return Optional.of(whole);
+    if (whole != null) return Optional.of(whole.in(dimension));
     if (!(IndexReader.partWithDimension(site, receipts, List.of(), dimension)
         instanceof Reading.Accepted<IndexView>(var view))) {
       return Optional.empty();
@@ -67,7 +67,7 @@ final class StoreReads implements ElementWrites.Reads {
   /// The part of the index that a plan reads, from what a saved solve read where it did.
   Reading<IndexView> forPlan(List<StoredReceipt> receipts, IndexReader.PlanScope scope)
       throws EngineIoException {
-    if (whole != null) return new Reading.Accepted<>(whole);
+    if (whole != null) return new Reading.Accepted<>(whole.in(scope.dimension()));
     var read = judged;
     return read != null && read.dimension().equals(scope.dimension())
         ? IndexReader.extend(site, receipts, read.view(), scope.chunks())
