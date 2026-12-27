@@ -13,9 +13,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.solve.PeerAreaIntersections.Query;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.ReferencePlace;
@@ -180,6 +183,75 @@ class ReferencePlaceGeometryConformanceTest {
     var saved = PeerSelections.read(fields, "", Set.of());
     var changed = site("{}", "{\"style\":\"t\"}", "{\"span\":10}", place(List.of(STYLE)));
     assertEquals(new PeerSelections.Replay(false, 3), saved.replay(changed, "a"));
+  }
+
+  /// Count invocations at the registry boundary without sharing a component's mutable state.
+  private static ReferencePlace counted(ReferencePlace original, AtomicInteger calls) {
+    var isolated =
+        new BoundCalculations.Isolated() {
+          @Override
+          public Map<String, Fingerprint> fingerprints() {
+            return Map.of(COMPONENT, Fingerprint.of(new byte[0]));
+          }
+
+          @Override
+          public Optional<Bound> calculate(ReferencePlace.Projection design) {
+            calls.incrementAndGet();
+            return original.calculation().calculate(design);
+          }
+        };
+    return new ReferencePlace(original.implementation(), original.inputs(), isolated);
+  }
+
+  @Test
+  void aChangedReferenceInTheSameCommandNeedsAFreshCalculation() {
+    var calls = new AtomicInteger();
+    var trace = "{\"style\":\"t\"}";
+    var registered = counted(place(List.of(STYLE)), calls);
+    var before = site("{}", trace, "{\"span\":9}", registered);
+    var peers = new PeerQueries(before, COMPONENT, "a");
+    assertTrue(peers.near("trace", FAR).isEmpty());
+    var point = new Query(List.of(new EditorResult.Box(70, 0, 0, 70, 0, 0)));
+    assertEquals(1, peers.near("trace", point).size());
+    assertEquals(
+        List.of("a"), peers.around("j", "mark").stream().map(EditorResult.Element::name).toList());
+    var saved = PeerSelections.read(peers.selections(), "", Set.of());
+    assertEquals(new PeerSelections.Replay(true, 4), saved.replay(before, "a"));
+    assertEquals(1, calls.get());
+
+    var edited = site("{}", trace, "{\"span\":11}", before.calculations().get(TRACE));
+    assertEquals(before.elements().getFirst(), edited.elements().getFirst());
+    assertEquals(new PeerSelections.Replay(false, 4), saved.replay(edited, "a"));
+    assertEquals(2, calls.get());
+    var written = edited.withCalculations(edited.calculations());
+    assertEquals(new PeerSelections.Replay(false, 4), saved.replay(written, "a"));
+    assertEquals(3, calls.get());
+  }
+
+  @Test
+  void anExplicitUnknownAndAFailureGiveTheSameBroadEvidenceOnReuse() {
+    var trace = "{\"style\":\"t\"}";
+    var style = "{\"span\":9}";
+    for (ReferencePlace.Calculation calculation :
+        List.<ReferencePlace.Calculation>of(
+            _ -> Optional.empty(),
+            _ -> {
+              throw new IllegalStateException("cannot prove coverage");
+            })) {
+      var original = new ReferencePlace("pad_1", List.of(STYLE), calculation);
+      var uncached = new PeerQueries(site("{}", trace, style, original), COMPONENT, "a");
+      var calls = new AtomicInteger();
+      var binding = site("{}", trace, style, counted(original, calls));
+      var peers = new PeerQueries(binding, COMPONENT, "a");
+      for (var query : List.of(EMPTY, FAR)) {
+        assertEquals(1, uncached.near("trace", query).size());
+        assertEquals(1, peers.near("trace", query).size());
+      }
+      assertEquals(uncached.selections(), peers.selections());
+      var saved = PeerSelections.read(peers.selections(), "", Set.of());
+      assertEquals(new PeerSelections.Replay(true, 2), saved.replay(binding, "a"));
+      assertEquals(1, calls.get());
+    }
   }
 
   @Test
