@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.FutureTask;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.ReferencePlace.Bound;
@@ -42,21 +43,35 @@ public final class BoundCalculations {
   private record Key(
       Map<String, Fingerprint> fingerprints, Map<String, ?> members, Projection design) {}
 
-  /// Only a complete bound can be shared. Leave failures and unknowns on their original path.
+  /// A failed calculation has the same spatial meaning as an explicit unknown. Retain only
+  /// that immutable answer, so no component exception or loader escapes through the table.
+  private record Answer(Optional<Bound> bound) {}
+
+  /// Share the first answer for the complete input, including an unknown.
   public static Optional<Bound> calculate(
       ReferencePlace place, Map<String, ?> members, Projection design) {
     if (!(place.calculation() instanceof BoundCalculation bound)) {
-      return place.calculation().calculate(design);
+      return invoke(place.calculation(), design).bound();
     }
     var key = new Key(bound.isolated.fingerprints(), members, design);
-    return Optional.ofNullable(
-        bound.results.computeIfAbsent(key, _ -> bound.isolated.calculate(design).orElse(null)));
+    return bound.results.computeIfAbsent(key, _ -> invoke(bound.isolated, design)).bound();
   }
 
-  /// The table belongs to one kind in one binding and holds only immutable bounds.
+  /// Run on this thread. Keep component failures separate from the engine's projection and
+  /// validation, which must remain visible to the caller.
+  private static Answer invoke(ReferencePlace.Calculation calculation, Projection design) {
+    var task = new FutureTask<>(() -> calculation.calculate(design));
+    task.run();
+    if (task.state() != FutureTask.State.SUCCESS || task.resultNow() == null) {
+      return new Answer(Optional.empty());
+    }
+    return new Answer(task.resultNow());
+  }
+
+  /// The table belongs to one kind in one binding and holds only immutable answers.
   private static final class BoundCalculation implements ReferencePlace.Calculation {
     private final Isolated isolated;
-    private final Map<Key, Bound> results = new ConcurrentHashMap<>();
+    private final Map<Key, Answer> results = new ConcurrentHashMap<>();
 
     BoundCalculation(Isolated isolated) {
       this.isolated = isolated;

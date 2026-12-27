@@ -1,7 +1,6 @@
 package org.assemblyengine.engine.solve;
 
 import java.util.Optional;
-import java.util.concurrent.FutureTask;
 import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.Kind;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
@@ -24,13 +23,8 @@ final class ReferencePlaces {
     try {
       var design =
           new ReferenceInputs(binding, kind.component()).project(kind, element, place.inputs());
-      // Run on this thread. Isolate arbitrary component failures from errors in the engine's
-      // own projection and validation, which must remain visible to the caller.
-      var calculation =
-          new FutureTask<>(() -> BoundCalculations.calculate(place, element.members(), design));
-      calculation.run();
-      if (calculation.state() != FutureTask.State.SUCCESS) return Optional.empty();
-      return calculation.resultNow().map(ReferencePlaces::geometry);
+      return BoundCalculations.calculate(place, element.members(), design)
+          .map(ReferencePlaces::geometry);
     } catch (IllegalArgumentException
         | ArithmeticException
         | ClassCastException
