@@ -75,6 +75,20 @@ public final class StaleOrder {
     return loops;
   }
 
+  /// An edit is responsible only for loops containing an edge it added. Check the complete edited
+  /// graph, since several additions can close a loop together.
+  public List<List<String>> newLoops(StaleOrder before) {
+    var starts = new TreeSet<String>(CodePointOrder.INSTANCE);
+    edges.forEach((source, targets) -> {
+      var old = before.edges.getOrDefault(source, Set.of());
+      for (String target : targets) {
+        if (!old.contains(target) && reaches(target, source)) starts.add(source);
+      }
+    });
+    if (starts.isEmpty()) return List.of();
+    return loops().stream().filter(loop -> loop.stream().anyMatch(starts::contains)).toList();
+  }
+
   /// The elements to solve, each after every element to solve that it reaches, the least name first
   /// among those whose predecessors are placed. The graph must have no loop.
   public List<String> order(Set<String> toSolve) {

@@ -33,6 +33,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.JobLedger;
 
@@ -110,7 +111,7 @@ final class StaleSolve {
     if (!schedule.refused().isEmpty()) return refuse(events, schedule.refused());
 
     if (schedule.elements().isEmpty()) {
-      events.emit(new Event.StaleSolveFinished(List.of(), List.of()));
+      events.emit(new Event.StaleSolveFinished(List.of(), List.of(), false));
       return ExitCode.FINISHED;
     }
     return solveOrdered(site, events, captured, schedule.elements());
@@ -174,6 +175,7 @@ final class StaleSolve {
     try (var ledger = JobLedger.open(site);
         var owned = lease) {
       var run = new Run(site, events, captured, checkpoint, ledger);
+      var previous = LastStale.read(site, captured.result().bound().orElseThrow());
       var done = new ArrayList<Done>();
 
       for (var step : steps) {
@@ -198,9 +200,9 @@ final class StaleSolve {
       }
 
       if (!owned.shared()) workers.close();
-      var pending = pending(run, done);
+      var projection = pending(run, done);
       noteInterruption();
-      var exit = finish(run, done, pending);
+      var exit = finish(run, done, projection, previous);
       if (exit == ExitCode.FINISHED) owned.completed();
       return exit;
     }
@@ -217,10 +219,14 @@ final class StaleSolve {
   /// The elements that would be left to solve once the whole set is accepted. A run solves every
   /// element that is pending before it, so there are none unless an offer edits the design or
   /// leaves out a solved file, which can then still be absent or stale.
-  private List<String> pending(Run run, List<Done> done) throws IOException, ExecutionException {
+  record Projection(List<String> pending, Optional<EditorResult.Bound> bound) {}
+
+  /// Keep the proposed compile's inputs for comparison with the next run's capture.
+  private Projection pending(Run run, List<Done> done) throws IOException, ExecutionException {
     Path site = run.site();
     var designs = designs(done);
-    if (designs.isEmpty() && done.stream().noneMatch(job -> leavesOut(run, job))) return List.of();
+    if (designs.isEmpty() && done.stream().noneMatch(job -> leavesOut(run, job)))
+      return new Projection(List.of(), Optional.empty());
 
     var buffers = new LinkedHashMap<String, byte[]>();
     designs.forEach((path, text) -> buffers.put(path, text.getBytes(StandardCharsets.UTF_8)));
@@ -235,12 +241,15 @@ final class StaleSolve {
 
     var result =
         uninterrupted(() -> new Engine(site).compileWithProposals(inputs, buffers, solved));
-    if (result.bound().isEmpty() || result.metadata().isEmpty()) return List.of();
-    return List.copyOf(
-        StaleSchedule.toSolve(
-            result.blocking().findings(),
-            result.bound().orElseThrow().elements(),
-            result.metadata().orElseThrow()));
+    if (result.bound().isEmpty() || result.metadata().isEmpty())
+      return new Projection(List.of(), Optional.empty());
+    var pending =
+        List.copyOf(
+            StaleSchedule.toSolve(
+                result.blocking().findings(),
+                result.bound().orElseThrow().elements(),
+                result.metadata().orElseThrow()));
+    return new Projection(pending, result.bound());
   }
 
   /// Whether the offer of a job holds no file for one of the solved members of its element.
@@ -371,7 +380,8 @@ final class StaleSolve {
   }
 
   /// Saves the results of the jobs together once every job is done, and offers them as one set.
-  private ExitCode finish(Run run, List<Done> done, List<String> pending) throws IOException {
+  private ExitCode finish(Run run, List<Done> done, Projection projection, List<String> previous)
+      throws IOException {
     List<JsonObject> results;
     try {
       results = offers(run.site(), done);
@@ -400,7 +410,12 @@ final class StaleSolve {
     }
 
     run.ledger().retain();
-    run.events().emit(new Event.StaleSolveFinished(reviewed, pending));
+    var pending = projection.pending();
+    LastStale.save(run.site(), reviewed, projection);
+    run.events()
+        .emit(
+            new Event.StaleSolveFinished(
+                reviewed, pending, !pending.isEmpty() && pending.equals(previous)));
     return ExitCode.FINISHED;
   }
 

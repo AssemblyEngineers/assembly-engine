@@ -215,6 +215,16 @@ final class EventSink {
   /// A choice of solver the run cannot make is followed by the commands that make each.
   private void staleSolveRefused(Event.StaleSolveRefused refused) {
     findings(refused.findings());
+    refused
+        .result()
+        .ifPresent(result -> {
+          if (result.members().get("report") instanceof JsonObject report
+              && report.members().get("summary") instanceof JsonString text) {
+            String summary = text.value();
+            if (summary.startsWith("java.lang.IllegalArgumentException: refused design edit, ")
+                && summary.contains(": digest loop among ")) out.print(summary + "\n");
+          }
+        });
     refused.alone().forEach(step -> out.print("step: " + step.command() + "\n"));
   }
 
@@ -264,7 +274,12 @@ final class EventSink {
       out.print("solved: " + job.element() + ", proposal in .ae/jobs/" + id + "/result.json\n");
     }
     out.print("review set: accept or refuse these proposals together in a client\n");
-    if (!finished.pending().isEmpty()) {
+    if (finished.repeated()) {
+      out.print(
+          "The site does not settle. The pending list is still "
+              + String.join(", ", finished.pending())
+              + ".\n");
+    } else if (!finished.pending().isEmpty()) {
       out.print(
           "pending: "
               + String.join(", ", finished.pending())

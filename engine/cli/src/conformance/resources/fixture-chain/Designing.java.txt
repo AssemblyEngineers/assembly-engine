@@ -24,6 +24,7 @@ import org.assemblyengine.extension.api.space.Position;
 ///
 /// - `protections` asks for the protections before anything is proposed.
 /// - `areas` asks for the peer areas before anything is proposed.
+/// - `peers` asks for the nodes before anything is proposed.
 /// - `members NAME=TEXT ...` sets members of the element.
 /// - `digest-with [NAME=TEXT ...]` records the digest the element will have with those members, or
 ///   with others that the line gives.
@@ -51,6 +52,7 @@ final class Designing {
     var lines = lines(problem.element().name().text());
     if (lines.contains("protections")) problem.protections();
     if (lines.contains("areas")) problem.otherAreas();
+    if (lines.contains("peers")) problem.peers(new Name("node"));
     Outcome outcome = solving.solve(problem, job);
     if (!(outcome instanceof Solution solution)) return outcome;
     if (lines.contains("hold")) hold();
@@ -80,7 +82,7 @@ final class Designing {
           digest = true;
           digested.addAll(values(words, 1));
         }
-        case "protections", "areas", "hold" -> {}
+        case "protections", "areas", "hold", "peers" -> {}
         default -> throw new IllegalArgumentException(line);
       }
     }

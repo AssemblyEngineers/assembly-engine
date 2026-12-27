@@ -87,6 +87,9 @@ interface StoreDirectory extends Closeable {
   /// Removes one named entry that is not a directory, a link itself rather than its target.
   void deleteFile(Path name) throws IOException;
 
+  /// Renames an entry over another in the same pinned directory, without opening either target.
+  void replace(Path source, Path destination) throws IOException;
+
   /// Removes one named directory, which has to be empty.
   void deleteDirectory(Path name) throws IOException;
 
@@ -127,6 +130,11 @@ interface StoreDirectory extends Closeable {
     @Override
     public void deleteFile(Path name) throws IOException {
       directory.deleteFile(name(name));
+    }
+
+    @Override
+    public void replace(Path source, Path destination) throws IOException {
+      directory.move(name(source), directory, name(destination));
     }
 
     @Override
