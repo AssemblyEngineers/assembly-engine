@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +13,8 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.CurrentInputs;
+import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.serve.ToolBinding;
 
 /// Captures the inputs the file envelope alone cannot prove. A target and its direct references can
@@ -24,14 +27,7 @@ final class SolveInputsProof {
     var acceptance = new LinkedHashMap<>(result.acceptance().members());
     acceptance.putAll(result.reviewAnswers().members());
     String target = WorkerResult.text(result.acceptance(), "element");
-    var facts = binding.facts();
-    var inputs =
-        capture(
-            binding.metadata().orElseThrow(),
-            facts.load().orElseThrow(),
-            facts.authoring().orElseThrow(),
-            facts.elements(),
-            target);
+    var inputs = capture(binding, target);
     var after = new LinkedHashMap<String, JsonValue>();
     for (var file : result.designs()) {
       after.put(
@@ -50,25 +46,50 @@ final class SolveInputsProof {
   /// Rebuilds the identity of this job's actual pre-edit inputs after preceding proposals.
   static void check(EditorResult result, SolveEvidence evidence) {
     String target = WorkerResult.text(evidence.acceptance(), "element");
-    var bound = result.bound().orElseThrow();
-    var inputs =
-        capture(
-            result.metadata().orElseThrow(),
-            bound.registeredLoad().orElseThrow(),
-            bound.authoring().orElseThrow(),
-            bound.elements(),
-            target);
+    check(result, target, evidence.inputs());
+    if (evidence.acceptance().members().get("peerPresence") instanceof JsonObject peers) {
+      checkPeers(result.metadata().orElseThrow(), result.bound().orElseThrow().elements(), peers);
+    }
+  }
+
+  /// Confirms that a fresh lowering pass saw the exact problem sent to the worker.
+  static void check(EditorResult result, ToolBinding binding, String target) {
+    check(result, target, capture(binding, target));
+  }
+
+  /// The checkpoint and a staged overlay both supply the same problem inputs.
+  private static JsonObject capture(ToolBinding binding, String target) {
+    var facts = binding.facts();
+    return capture(
+        binding.metadata().orElseThrow(),
+        facts.load().orElseThrow(),
+        facts.authoring().orElseThrow(),
+        facts.elements(),
+        target);
+  }
+
+  /// Identifies the changed field without exposing captured data.
+  static void check(EditorResult result, String target, JsonObject expected) {
+    var inputs = capture(result, target);
     for (var entry : inputs.members().entrySet()) {
-      if (!entry.getValue().equals(evidence.inputs().members().get(entry.getKey()))) {
+      if (!entry.getValue().equals(expected.members().get(entry.getKey()))) {
         throw new IllegalArgumentException(target + " has changed " + entry.getKey());
       }
     }
-    if (!inputs.equals(evidence.inputs())) {
+    if (!inputs.equals(expected)) {
       throw new IllegalArgumentException(target + " has unknown captured inputs");
     }
-    if (evidence.acceptance().members().get("peerPresence") instanceof JsonObject peers) {
-      checkPeers(result.metadata().orElseThrow(), bound.elements(), peers);
-    }
+  }
+
+  /// Captures the identities of the prerequisites of a waiting reader at a staged prefix.
+  static JsonObject capture(EditorResult result, String target) {
+    var bound = result.bound().orElseThrow();
+    return capture(
+        result.metadata().orElseThrow(),
+        bound.registeredLoad().orElseThrow(),
+        bound.authoring().orElseThrow(),
+        bound.elements(),
+        target);
   }
 
   /// Compare only the peers supplied to this job. A later narrower peer query can use the same
@@ -142,7 +163,13 @@ final class SolveInputsProof {
         Optional.ofNullable(byName.get(target))
             .orElseThrow(() -> new IllegalArgumentException("missing element " + target));
     var kind = kind(metadata, element);
-    var direct = WorkerProblem.directNames(kind, element).orElseThrow();
+    var direct = new LinkedHashSet<>(WorkerProblem.directNames(kind, element).orElseThrow());
+    if (CurrentCheck.marked(kind)) {
+      var publishers = new LinkedHashSet<String>();
+      CurrentInputs.requirements(metadata, elements, target)
+          .forEach(read -> publishers.addAll(read.names()));
+      direct.addAll(StaleOrder.of(elements, metadata).prerequisites(publishers));
+    }
     var participants = new LinkedHashMap<String, JsonValue>();
     participants.put(target, participant(kind, element, authoring));
     for (var name : direct) {
@@ -155,8 +182,7 @@ final class SolveInputsProof {
   }
 
   /// The declaration is chosen by both component and kind, as for the worker's element.
-  private static EditorResult.Kind kind(
-      EditorResult.Metadata metadata, EditorResult.Element element) {
+  static EditorResult.Kind kind(EditorResult.Metadata metadata, EditorResult.Element element) {
     return metadata.kinds().stream()
         .filter(k -> k.component().equals(element.component()) && k.name().equals(element.kind()))
         .findFirst()

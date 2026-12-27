@@ -394,7 +394,9 @@ public record ElementBlock(
 
     // The registry accepts a read only through a member the kind declares.
     Optional<Member> declared = declared(member).filter(found -> found.type() == type);
-    if (declared.isEmpty() || !reads.declared().contains(new OfDigest(member))) {
+    if (declared.isEmpty()
+        || reads.declared().stream()
+            .noneMatch(read -> read instanceof OfDigest digest && digest.member().equals(member))) {
       throw new IllegalArgumentException(
           extension.kind()
               + " declares no read of the digest of a "

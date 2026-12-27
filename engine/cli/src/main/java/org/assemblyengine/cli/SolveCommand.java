@@ -173,12 +173,7 @@ final class SolveCommand implements SiteCommand {
     if (captured.checkpoint().isEmpty()) return refuse(events, Cause.INCOMPLETE_CAPTURE);
 
     return solve(
-        site,
-        events,
-        inputs,
-        workers,
-        captured.checkpoint().orElseThrow(),
-        captured.result().bound().orElseThrow().elements());
+        site, events, inputs, workers, captured.checkpoint().orElseThrow(), captured.result());
   }
 
   /// Sends the pinned checkpoint before allocating a job and holds ownership until worker exit.
@@ -188,7 +183,7 @@ final class SolveCommand implements SiteCommand {
       EditorInputs inputs,
       StandaloneWorkers workers,
       JsonObject checkpoint,
-      List<EditorResult.Element> elements)
+      EditorResult captured)
       throws IOException, InterruptedException {
     try (var lease = workers.acquire(site, inputs)) {
       var pipe = lease.pipe();
@@ -209,7 +204,11 @@ final class SolveCommand implements SiteCommand {
       if (first.members().get("refused") instanceof JsonString refused)
         return refuse(events, Cause.valueOf(refused.value().toUpperCase(java.util.Locale.ROOT)));
       String binding = ((JsonString) Objects.requireNonNull(first.members().get("ready"))).value();
-      var refusal = SolverStore.admission(site, component, elements);
+      var refusal =
+          SolverStore.admission(site, component, captured.bound().orElseThrow().elements());
+      if (refusal.isEmpty()) {
+        refusal = CurrentCheck.before(captured, element).map(CurrentCheck.Blocked::finding);
+      }
       if (refusal.isPresent()) {
         events.emit(new Event.SolveRefused(List.of(refusal.orElseThrow()), Optional.empty()));
         return ExitCode.REFUSED;

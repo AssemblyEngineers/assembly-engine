@@ -24,6 +24,7 @@ import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.editor.EditorResult.Value;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.solve.CurrentInputs;
 import org.assemblyengine.engine.solve.InheritanceObservations;
 import org.jspecify.annotations.Nullable;
 
@@ -68,6 +69,7 @@ public final class SolvedContext {
       fields.put("protections", protections(binding.constraints(), element));
     }
     fields.putAll(observed.members());
+    CurrentInputs.answers(binding, element).ifPresent(value -> fields.put("currentInputs", value));
     if (observed.members().get("settingDefaults") instanceof JsonArray(var rows)
         && rows.isEmpty()
         && !SolvedData.hasSettingDefaultCandidates(base)) {
@@ -87,6 +89,14 @@ public final class SolvedContext {
     // The comparison count belongs to the replay even when another input is already stale.
     boolean peersMatch = stored.peersMatch(binding, element);
     if (!stored.worldMatches()) return false;
+    boolean inputsMatch;
+    try {
+      inputsMatch = CurrentInputs.answers(binding, element).equals(stored.currentInputs());
+    } catch (IllegalArgumentException unresolved) {
+      // A lost declaration or a name that no longer resolves makes the previous answer stale.
+      inputsMatch = false;
+    }
+    if (!inputsMatch) return false;
     var scope = scope(binding, element);
     var own = ownComponents(scope);
     var current = new LinkedHashMap<>(object(binding, own, member).members());

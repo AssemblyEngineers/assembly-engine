@@ -20,6 +20,13 @@ final class SolveGuard {
 
   private SolveGuard() {}
 
+  /// A continuing input or a design condition requires the whole review to be checked.
+  static boolean required(JsonObject acceptance) {
+    return acceptance.members().containsKey("links")
+        || acceptance.members().containsKey("currentInputs")
+        || acceptance.members().containsKey("deferred");
+  }
+
   /// The exact edit before the guard and the fingerprint of the retained evidence, by job.
   record Job(String id, Fingerprint evidence, JsonObject edit) {
     /// Refuse an edit that already carries a guard or has no solved file to offer.

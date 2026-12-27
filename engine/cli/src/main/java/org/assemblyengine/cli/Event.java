@@ -305,14 +305,20 @@ sealed interface Event {
   ///
   /// @param pending the elements that still need a solve once the set is accepted, in code point
   ///   order
+  /// @param deferred jobs waiting on inputs made stale by earlier offers
   /// @param repeated whether the previous review left the same pending list on this capture
-  record StaleSolveFinished(List<Reviewed> review, List<String> pending, boolean repeated)
+  record StaleSolveFinished(
+      List<Reviewed> review, List<String> pending, List<Deferred> deferred, boolean repeated)
       implements Event {
     /// Copies the lists.
     public StaleSolveFinished {
       review = List.copyOf(review);
       pending = List.copyOf(pending);
+      deferred = List.copyOf(deferred);
     }
+
+    /// A waiting job and the input that an earlier proposal made stale.
+    public record Deferred(String element, String blockedBy) {}
 
     /// The saved result of the job of one element of the set.
     public record Reviewed(String element, JsonObject result, List<String> reports) {

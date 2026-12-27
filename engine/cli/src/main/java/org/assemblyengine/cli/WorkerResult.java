@@ -216,11 +216,13 @@ final class WorkerResult {
       // Binding the printed additions determines the continuing answer for every solved member.
       proposed = proposed(name, problem, solution);
     }
-    if (links.isPresent()) refuseUnreadable(name, facts, proposed);
+    var current = problem.currentInputs();
+    if (current.isPresent() || links.isPresent()) refuseUnreadable(name, facts, proposed);
     List<Companion> staged = stage(site, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
     links.ifPresent(evidence -> accepted.put("links", evidence));
+    current.ifPresent(evidence -> accepted.put("currentInputs", evidence));
     accepted.put("element", new JsonString(name));
     accepted.put("path", new JsonString(element.start().path()));
     accepted.put("designFingerprint", new JsonString(designFingerprint));
@@ -497,7 +499,7 @@ final class WorkerResult {
     }
     String refusal = refusal(acceptance, request);
     if (!refusal.isEmpty()) return refused(result, refusal);
-    Path offerSite = acceptance.members().containsKey("links") ? site.toRealPath() : site;
+    Path offerSite = SolveGuard.required(acceptance) ? site.toRealPath() : site;
     var files = designFiles(offerSite, acceptance, request);
     if (files.isEmpty()) return refused(result, "content_modified");
     var store = StoreAcceptance.read(acceptance);
@@ -523,9 +525,7 @@ final class WorkerResult {
       var offer = SolveReview.project(new JsonObject(result), new Fingerprint(fingerprint.value()));
       var load = request.retained().load().orElseThrow();
       var binding = ToolBinding.read(load.checkpoint().orElseThrow());
-      var inputs = binding.facts().inputs().orElseThrow();
-      var selectors =
-          new EditorInputs(selection(inputs, "snapshot"), selection(inputs, "registry"));
+      var selectors = selectors(binding);
       var open = ToolText.buffers(load.current());
       SolveAcceptance.check(site, selectors, new SolveReviewRequest(List.of(offer), open));
       return offer;
@@ -536,6 +536,12 @@ final class WorkerResult {
       result.put("edit", JsonNull.NULL);
       return refused(result, "content_modified");
     }
+  }
+
+  /// Recompile with the selections of the pinned binding at start and at result take.
+  static EditorInputs selectors(ToolBinding binding) {
+    var inputs = binding.facts().inputs().orElseThrow();
+    return new EditorInputs(selection(inputs, "snapshot"), selection(inputs, "registry"));
   }
 
   /// One selected stored file is identified by the digest of its checked bytes. Absence is
