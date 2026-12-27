@@ -347,6 +347,17 @@ class AuthoringApiTest {
   }
 
   @Test
+  void legacyProblemsCannotInferSiteProtectionsFromTargetProtections() {
+    var problem =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                InvocationHandler::invokeDefault);
+    assertThrows(UnsupportedOperationException.class, problem::protectionsForNewElement);
+  }
+
+  @Test
   void legacyViewsCheckNullsBeforeRefusingEndQueries() {
     var member = new Name("line");
     var element =
