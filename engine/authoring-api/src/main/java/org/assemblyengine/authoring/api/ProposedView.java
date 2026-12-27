@@ -1,6 +1,7 @@
 package org.assemblyengine.authoring.api;
 
 import java.util.List;
+import java.util.Objects;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
@@ -38,6 +39,35 @@ public interface ProposedView {
   /// @param kind the peer kind in the solver's component
   /// @return the matching peers in name order, excluding the subject
   List<Element> peersNear(Element subject, Name kind);
+
+  /// Asks [Problem#peersAtEnds(Name)] on the edited target. The engine guards the proposal and
+  /// checks this answer on the edited design.
+  ///
+  /// @param member the top-level position list member
+  /// @return immutable restricted peers once each in code point name order
+  /// @throws NullPointerException for a null member
+  /// @throws IllegalArgumentException for an unregistered kind or an invalid member
+  /// @throws UnsupportedOperationException if the implementation lacks end queries
+  /// @since 0.2.15
+  default List<Element> peersAtEnds(Name member) {
+    Objects.requireNonNull(member, "member");
+    throw new UnsupportedOperationException("Peer end queries are not supported");
+  }
+
+  /// Asks [Problem#peersAtEnds(Element,Name)] from a peer of this view, excluding the edited target.
+  ///
+  /// @param subject an actual peer returned in this view, other than the target
+  /// @param member the top-level position list member
+  /// @return immutable restricted peers once each in code point name order
+  /// @throws NullPointerException for a null argument
+  /// @throws IllegalArgumentException for a foreign subject, unregistered kind or invalid member
+  /// @throws UnsupportedOperationException if the implementation lacks end queries
+  /// @since 0.2.15
+  default List<Element> peersAtEnds(Element subject, Name member) {
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(member, "member");
+    throw new UnsupportedOperationException("Peer end queries are not supported");
+  }
 
   /// Reads the incoming rows of [Problem#incoming] on this view's design.
   ///

@@ -485,6 +485,41 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Peer neighborhoods are not supported");
   }
 
+  /// Finds peers of the target's kind sharing a written end of the same position list. Only the
+  /// first and last positions count, with exact equality on all three axes. A singleton has one
+  /// end. Empty and omitted lists have none. No place declaration is required.
+  ///
+  /// The engine records names and own digests even for an empty answer. A changed answer makes the
+  /// solve stale. The answer must hold before and after edits, and the proposal cannot add an
+  /// element of the queried kind. Use [#proposed] for questions about edited ends.
+  ///
+  /// @param member the top-level position list member
+  /// @return immutable restricted peers once each in code point name order
+  /// @throws NullPointerException for a null member
+  /// @throws IllegalArgumentException for an unregistered kind or an invalid member
+  /// @throws UnsupportedOperationException if the implementation lacks end queries
+  /// @since 0.2.15
+  default List<Element> peersAtEnds(Name member) {
+    Objects.requireNonNull(member, "member");
+    throw new UnsupportedOperationException("Peer end queries are not supported");
+  }
+
+  /// Asks [#peersAtEnds(Name)] from a returned peer of the solver's component, using that peer's
+  /// kind. Both the subject and the solver target are excluded.
+  ///
+  /// @param subject an actual peer returned in this problem, other than the target
+  /// @param member the top-level position list member
+  /// @return immutable restricted peers once each in code point name order
+  /// @throws NullPointerException for a null argument
+  /// @throws IllegalArgumentException for a foreign subject, unregistered kind or invalid member
+  /// @throws UnsupportedOperationException if the implementation lacks end queries
+  /// @since 0.2.15
+  default List<Element> peersAtEnds(Element subject, Name member) {
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(member, "member");
+    throw new UnsupportedOperationException("Peer end queries are not supported");
+  }
+
   /// Asks which peers of a kind exist, with the scope and proposal restrictions of [#peers(Name)].
   /// Only the names are recorded. Changing a member alone leaves the answer current.
   ///
