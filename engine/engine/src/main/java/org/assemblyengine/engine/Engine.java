@@ -381,6 +381,18 @@ public final class Engine {
     return SolvedContext.of(binding, element, member, observed, protectionsRead);
   }
 
+  /// Encodes a solve that also received peer views. Their names extend the scope of scalar
+  /// evidence, including the decision to record an empty list of inheritance lookups.
+  public static byte[] solvedContext(
+      EditorResult.SolvedBinding binding,
+      String element,
+      String member,
+      JsonObject observed,
+      EditorResult.ProtectionsRead protectionsRead,
+      Set<String> peerViews) {
+    return SolvedContext.of(binding, element, member, observed, protectionsRead, peerViews);
+  }
+
   /// Frames a solver's payload with the context retained for its solve.
   public static byte[] solvedEnvelope(byte[] context, byte[] payload) {
     return SolvedData.write(context, payload);

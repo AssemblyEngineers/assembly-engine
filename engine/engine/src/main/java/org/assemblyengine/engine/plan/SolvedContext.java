@@ -24,6 +24,7 @@ import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.editor.EditorResult.Value;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.solve.InheritanceObservations;
 import org.jspecify.annotations.Nullable;
 
 /// The settings and site constraints that a solve is allowed to depend on.
@@ -49,7 +50,19 @@ public final class SolvedContext {
       String member,
       JsonObject observed,
       ProtectionsRead protectionsRead) {
-    var base = object(binding, ownComponents(scope(binding, element)), member);
+    return of(binding, element, member, observed, protectionsRead, Set.of());
+  }
+
+  /// Peer views can supply inherited values but do not expand the groups of the base context.
+  public static byte[] of(
+      SolvedBinding binding,
+      String element,
+      String member,
+      JsonObject observed,
+      ProtectionsRead protectionsRead,
+      Set<String> peerViews) {
+    var scope = scope(binding, element);
+    var base = object(binding, ownComponents(scope), member);
     var fields = new LinkedHashMap<>(base.members());
     if (protectionsRead == ProtectionsRead.ASKED) {
       fields.put("protections", protections(binding.constraints(), element));
@@ -59,6 +72,11 @@ public final class SolvedContext {
         && rows.isEmpty()
         && !SolvedData.hasSettingDefaultCandidates(base)) {
       fields.remove("settingDefaults");
+    }
+    if (!fields.containsKey("inheritance")
+        && InheritanceObservations.eligible(
+            binding.metadata(), withPeers(binding, scope, peerViews))) {
+      fields.put("inheritance", new JsonArray(List.of()));
     }
     return CanonicalJson.write(new JsonObject(fields));
   }
@@ -76,8 +94,9 @@ public final class SolvedContext {
     if (stored.constraints().members().containsKey("protections")) {
       current.put("protections", protections(binding.constraints(), element));
     }
-    var read = withPeers(binding, scope, stored);
+    var read = withPeers(binding, scope, stored.peerViewNames());
     return stored.constraints().equals(new JsonObject(current))
+        && stored.inheritanceMatches(binding, read)
         && stored.memberDefaultsMatch(binding.metadata(), read)
         && stored.settingDefaultsMatch(binding.metadata(), ownComponents(read))
         && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true)
@@ -90,8 +109,8 @@ public final class SolvedContext {
   /// The scope and the recorded peers, since a default read on a peer is replayed like one read on
   /// the target. The constraints keep to the scope, which alone decides their groups.
   private static List<Element> withPeers(
-      SolvedBinding binding, List<Element> scope, SolvedData.Envelope stored) {
-    var peers = stored.peerViewNames();
+      SolvedBinding binding, List<Element> scope, Set<String> peers) {
+    if (peers.isEmpty()) return scope;
     var read = new ArrayList<>(scope);
     binding.elements().stream()
         .filter(element -> peers.contains(element.name()))
