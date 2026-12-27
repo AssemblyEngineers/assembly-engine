@@ -152,6 +152,21 @@ class PeerSelectionConformanceTest {
   }
 
   @Test
+  void aMissingSubjectDoesNotStopTheRemainingQuestions() {
+    var site = site();
+    var queries = new PeerQueries(site, COMPONENT, "current");
+    queries.lookup("trace", "a");
+    queries.lookup("trace", "b");
+    queries.around("a", "trace");
+    queries.around("b", "trace");
+    var saved = PeerSelections.read(queries.selections(), "", Set.of());
+    assertEquals(new PeerSelections.Replay(true, 6), saved.replay(site, "current"));
+    var remaining = site.elements().subList(0, 2);
+    var after = withDigests(binding(Map.of(), site.metadata().kinds(), remaining));
+    assertEquals(new PeerSelections.Replay(false, 3), saved.replay(after, "current"));
+  }
+
+  @Test
   void malformedQuestionsAreInvalidBeforeReplay() {
     for (String fields :
         List.of(
