@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,8 +13,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CanonicalStream.Token;
+import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
+import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld.State;
+import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Parsed;
@@ -67,6 +75,68 @@ class CapturedPhysicsTest {
           "minecraft:sand", new Physics(Physics.Role.FALLS, Map.of()),
           "minecraft:oak_log", new Physics(Physics.Role.LOG, Map.of()),
           "minecraft:oak_leaves", new Physics(Physics.Role.LEAF, Map.of("persistent", "true")));
+
+  @Test
+  void savedMembersShareThePhysicalAnswerButCompareTheirOwnExpectations() throws Exception {
+    var cell = new Cell(WEST_COLUMN, LOWER_LAYER, WORLD_Z_ORIGIN);
+    var cleared = List.of(cell);
+    var reads = new AtomicInteger();
+    PhysicalCheck check =
+        (removed, states) -> {
+          reads.incrementAndGet();
+          return List.of(cell);
+        };
+    var current = replay(cleared, List.of(cell));
+    var stale = replay(cleared, List.of());
+    var shared = CapturedPhysics.sharedReplay(check);
+    assertTrue(current.test(shared));
+    assertFalse(stale.test(shared));
+    assertEquals(1, reads.get());
+    assertTrue(current.test(CapturedPhysics.sharedReplay(check)));
+    assertEquals(2, reads.get());
+  }
+
+  private static Predicate<PhysicalCheck> replay(List<Cell> clears, List<Cell> result)
+      throws Exception {
+    var queries = new StrandedQueries();
+    queries.observe((removed, states) -> result, clears, Map.of());
+    var input = CanonicalJson.stream(CanonicalJson.write(queries.observation().orElseThrow()));
+    assertEquals(Token.START_ARRAY, input.next());
+    return StrandedQueries.read(input);
+  }
+
+  @Test
+  void replacementsAndTheirPropertiesDistinguishEdits() {
+    var cell = new Cell(WEST_COLUMN, LOWER_LAYER, WORLD_Z_ORIGIN);
+    var reads = new AtomicInteger();
+    var shared =
+        CapturedPhysics.sharedReplay((removed, states) -> {
+          reads.incrementAndGet();
+          return List.of();
+        });
+    var log = new State(LOG.block(), Map.of("axis", "x"));
+    var upright = new State(LOG.block(), Map.of("axis", "y"));
+    shared.stranded(List.of(), Map.of(cell, log));
+    shared.stranded(List.of(), Map.of(cell, upright));
+    shared.stranded(List.of(cell), Map.of());
+    shared.stranded(List.of(), Map.of(cell, log));
+    assertEquals(3, reads.get());
+  }
+
+  @Test
+  void aCancelledOrRefusedCheckLeavesNoAnswer() {
+    var reads = new AtomicInteger();
+    var shared =
+        CapturedPhysics.sharedReplay((removed, states) -> {
+          if (reads.getAndIncrement() == 0) throw new CancellationException();
+          if (reads.get() == 2) throw new IllegalStateException("No stored snapshot");
+          return List.of();
+        });
+    assertThrows(CancellationException.class, () -> shared.stranded(List.of(), Map.of()));
+    assertThrows(IllegalStateException.class, () -> shared.stranded(List.of(), Map.of()));
+    assertEquals(List.of(), shared.stranded(List.of(), Map.of()));
+    assertEquals(3, reads.get());
+  }
 
   @Test
   void removalUnionsFloatingFallingAndDecayingWithoutAChainReaction() throws Exception {
