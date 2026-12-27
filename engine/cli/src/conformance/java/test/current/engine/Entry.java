@@ -36,6 +36,7 @@ public final class Entry implements Component, Lowerer {
             List.of(),
             this));
     var source = Member.optional(SOURCE, Member.Type.ELEMENT);
+    registry.elementKind(ElementKind.dataOnly(new Name("marker"), List.of()));
     var marked = new Read.OfDigest(SOURCE, LINE);
     registry.elementKind(copy("copy", source, marked));
     registry.elementKind(copy("plan", source, marked));
@@ -51,7 +52,11 @@ public final class Entry implements Component, Lowerer {
   private ElementKind copy(String name, Member source, Read read) {
     return new ElementKind(
         new Name(name),
-        List.of(source, Member.optional(OFFSET, Member.Type.INTEGER), Member.solvedDataFile(LINE)),
+        List.of(
+            source,
+            Member.optional(OFFSET, Member.Type.INTEGER),
+            Member.solvedDataFile(LINE),
+            Member.optional(Member.openName(new Name("slot"), new Name("slots")))),
         List.of(),
         List.of(read),
         this);

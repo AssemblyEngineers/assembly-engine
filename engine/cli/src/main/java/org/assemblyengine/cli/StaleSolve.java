@@ -35,7 +35,6 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
-import org.assemblyengine.engine.solve.CurrentInputs;
 import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.JobLedger;
@@ -91,7 +90,8 @@ final class StaleSolve {
   private static final class Waiting {
     private final StaleOrder graph;
     private final TreeSet<String> marked = new TreeSet<>(CodePointOrder.INSTANCE);
-    private final Map<String, Transition> spoiled = new LinkedHashMap<>();
+    private final Map<CurrentCheck.Input, Transition> spoiled = new LinkedHashMap<>();
+    private final List<Transition> retained = new ArrayList<>();
     private final Map<String, String> deferred = new LinkedHashMap<>();
     private EditorResult current;
 
@@ -114,30 +114,37 @@ final class StaleSolve {
     void advance(EditorResult next, int index) {
       for (String target : marked) {
         if (deferred.containsKey(target)) continue;
-        var failure = CurrentCheck.before(next, target);
-        if (failure.isEmpty() || !failure.orElseThrow().stale()) {
-          spoiled.remove(target);
-        } else if (CurrentCheck.before(current, target).isEmpty()) {
-          spoiled.put(target, new Transition(index, SolveInputsProof.capture(current, target)));
+        for (var input : CurrentCheck.inputs(next, target)) {
+          advance(next, index, input);
         }
       }
       current = next;
     }
 
+    /// A different publisher may still be absent at the point this one becomes stale.
+    private void advance(EditorResult next, int index, CurrentCheck.Input input) {
+      var failure = CurrentCheck.failure(next, input);
+      if (failure.isEmpty() || !failure.orElseThrow().stale()) {
+        spoiled.remove(input);
+      } else if (CurrentCheck.inputs(current, input.target()).contains(input)
+          && CurrentCheck.failure(current, input).isEmpty()) {
+        var evidence = input.evidence(current, next, failure.orElseThrow());
+        spoiled.put(input, new Transition(index, evidence));
+      }
+    }
+
     /// A deferred reader still needs a guard, even if all the proposals came from ordinary jobs.
     JsonObject retain(int index, JsonObject proof) {
-      var waiting = new LinkedHashMap<String, JsonValue>();
-      for (var target : deferred.keySet()) {
-        var transition = spoiled.get(target);
-        if (transition != null && transition.index() == index) {
-          waiting.put(target, transition.inputs());
-        }
-      }
+      var waiting =
+          retained.stream()
+              .filter(change -> change.index() == index)
+              .<JsonValue>map(Transition::inputs)
+              .toList();
       if (waiting.isEmpty()) return proof;
       var draft = new LinkedHashMap<>(proof.members());
       var facts = (JsonObject) Objects.requireNonNull(draft.get("acceptance"));
       var acceptance = new LinkedHashMap<>(facts.members());
-      acceptance.put("deferred", new JsonObject(waiting));
+      acceptance.put("deferred", new JsonArray(waiting));
       draft.put("acceptance", new JsonObject(acceptance));
       return new JsonObject(draft);
     }
@@ -145,29 +152,38 @@ final class StaleSolve {
     /// Only a verified reader can wait on a newly stale prerequisite. A missing answer, a refusal
     /// or an input never established by this run must still refuse the review.
     Optional<Finding> check(String target) {
+      if (marked.contains(target)) {
+        var refusal = checkInputs(target);
+        if (refusal.isPresent() || deferred.containsKey(target)) return refusal;
+      }
       for (var earlier : deferred.entrySet()) {
         if (graph.reaches(target, earlier.getKey())) {
           deferred.put(target, earlier.getValue());
           return Optional.empty();
         }
       }
-      if (!marked.contains(target)) return Optional.empty();
-      var failure = CurrentCheck.before(current, target);
-      if (failure.isEmpty()) return Optional.empty();
-      var blocked = failure.orElseThrow();
-      if (!blocked.stale() || !spoiled.containsKey(target)) return Optional.of(blocked.finding());
-      var requirements =
-          CurrentInputs.requirements(
-              current.metadata().orElseThrow(), current.bound().orElseThrow().elements(), target);
-      for (var read : requirements) {
-        for (String name : read.names()) {
-          if (name.equals(blocked.name()) || graph.reaches(name, blocked.name())) {
-            deferred.put(target, name);
-            return Optional.empty();
-          }
+      return Optional.empty();
+    }
+
+    /// A waiting dependency cannot excuse a missing answer on another branch of the graph.
+    private Optional<Finding> checkInputs(String target) {
+      String waiting = "";
+      for (var input : CurrentCheck.inputs(current, target)) {
+        var failure = CurrentCheck.failure(current, input);
+        if (failure.isEmpty()) continue;
+        var blocked = failure.orElseThrow();
+        var transition = spoiled.get(input);
+        if (blocked.stale() && transition != null) {
+          retained.add(transition);
+          if (waiting.isEmpty()) waiting = input.publisher();
+        } else if (deferred.containsKey(input.publisher())) {
+          if (waiting.isEmpty()) waiting = deferred.get(input.publisher());
+        } else {
+          return Optional.of(blocked.finding());
         }
       }
-      return Optional.of(blocked.finding());
+      if (!waiting.isEmpty()) deferred.put(target, waiting);
+      return Optional.empty();
     }
   }
 
@@ -564,7 +580,10 @@ final class StaleSolve {
     run.events()
         .emit(
             new Event.StaleSolveFinished(
-                reviewed, pending, deferred, applicable && !pending.isEmpty() && pending.equals(previous)));
+                reviewed,
+                pending,
+                deferred,
+                applicable && !pending.isEmpty() && pending.equals(previous)));
     return ExitCode.FINISHED;
   }
 
