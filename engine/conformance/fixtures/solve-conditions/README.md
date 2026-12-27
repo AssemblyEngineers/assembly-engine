@@ -53,6 +53,8 @@ The host must verify completeness and refuse unknown, missing or mismatched evid
 clients refuse the new kind under R-SOLVEEDIT-14. Revalidate even after a successful preview.
 This applies to both CLI review sets and served jobs. Studio needs support before it can accept
 such an offer. A client that cannot protect the checked inputs through commit refuses it.
+Publish a Studio version that supports guarded acceptance (ASS-598) before releasing any
+extension that produces an offer requiring a guard.
 Release notes must name the first supporting Studio version when available and warn that older
 versions may report a generic invalid result. If none supports it yet, say so.
 
