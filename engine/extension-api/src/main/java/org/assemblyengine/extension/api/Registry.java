@@ -30,6 +30,8 @@ public interface Registry {
   /// Registers a kind with a bound computed from its design and declared reference paths. A
   /// registry without this operation registers the kind alone, so its place is unknown.
   ///
+  /// @param kind the element kind
+  /// @param place the declared inputs and their calculation
   /// @throws NullPointerException when the kind or place is null
   /// @throws IllegalStateException when the component's `register` has returned
   default void elementKindWithReferencePlace(ElementKind kind, ReferencePlace place) {
