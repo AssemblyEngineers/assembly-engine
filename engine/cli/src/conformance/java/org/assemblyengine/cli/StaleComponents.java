@@ -150,6 +150,12 @@ final class StaleComponents {
 
   /// The jar of the component.
   static byte[] jar(String id, String kinds, List<String> solvers) throws IOException {
+    return jar(id, kinds, solvers, OWNER);
+  }
+
+  /// The same fixture with a named owner for its kinds.
+  static byte[] jar(String id, String kinds, List<String> solvers, String owner)
+      throws IOException {
     var parsed = parse(kinds);
     var asked = kinds.lines().toList();
     String refusal =
@@ -162,7 +168,7 @@ final class StaleComponents {
                 engineName.replace('.', '/') + "/Entry.java",
                 engine(
                     engineName,
-                    id.equals(OWNER) ? parsed : List.of(),
+                    id.equals(owner) ? parsed : List.of(),
                     refusal,
                     asked(asked, SETTINGS, id))));
     boolean designs = asked.contains(DESIGNS);
@@ -429,7 +435,7 @@ final class StaleComponents {
                   + ", at));\n      }\n"
               : "expected.add(element.digestOf(" + name + "));\n";
       body.append(
-          member.required()
+          member.required() || member.standing().isPresent()
               ? "      " + reading
               : "      if (element.has(" + name + ")) {\n        " + reading + "      }\n");
     }
