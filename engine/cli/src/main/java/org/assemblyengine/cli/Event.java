@@ -316,7 +316,11 @@ sealed interface Event {
     }
 
     /// The saved result of the job of one element of the set.
-    public record Reviewed(String element, JsonObject result) {}
+    public record Reviewed(String element, JsonObject result, List<String> reports) {
+      public Reviewed {
+        reports = List.copyOf(reports);
+      }
+    }
   }
 
   /// A run that solves every pending element was refused, optionally after retaining the result of

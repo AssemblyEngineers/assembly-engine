@@ -47,6 +47,12 @@ public final class Entry implements Component, Lowerer {
             new Name("pin"),
             List.of(
                 Member.optional(new Name("on"), Member.Type.ELEMENT),
+                Member.optional(new Name("bounds"), Member.Type.BOX),
+                Member.optional(
+                    Member.records(
+                        new Name("steps"),
+                        Member.optional(new Name("from"), Member.Type.INTEGER),
+                        Member.optional(new Name("to"), Member.Type.INTEGER))),
                 Member.optional(Member.openName(new Name("slot"), new Name("slots"))))));
     registry.elementKind(
         new ElementKind(

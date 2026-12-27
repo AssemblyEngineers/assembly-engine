@@ -37,6 +37,30 @@ class DesignLinkLifecycleConformanceTest {
   @TempDir Path temporary;
 
   @Test
+  void textBatchShowsRequestedReportsOnlyUnderTheJobThatAsked() throws Exception {
+    var site = temporary.resolve("text");
+    LinkSite.lay(
+        site,
+        "line alpha {}\nline rack { mode = report }\n",
+        "pin moved { on = rack slot = side }\n");
+    var run = CaseFiles.run(LinkSite.command(site, "solve", "--stale"), site);
+    assertEquals(0, run.status(), run::printed);
+    var lines = run.out().lines().toList();
+    int rack = lines.indexOf("  old renamed to moved");
+    assertTrue(rack > 0, run::printed);
+    assertTrue(lines.get(rack - 1).startsWith("solved: rack,"), run::printed);
+    assertTrue(lines.get(rack + 1).startsWith("review set:"), run::printed);
+    assertFalse(run.out().contains("Checked line"), run::printed);
+    var ordinary = temporary.resolve("ordinary");
+    LinkSite.lay(ordinary, "line alpha {}\n", "");
+    var plain = CaseFiles.run(LinkSite.command(ordinary, "solve", "--stale"), ordinary);
+    assertEquals(0, plain.status(), plain::printed);
+    var review = plain.out().lines().dropWhile(line -> !line.startsWith("solved:")).toList();
+    assertEquals(2, review.size(), plain::printed);
+    assertTrue(review.getLast().startsWith("review set:"), plain::printed);
+  }
+
+  @Test
   void reviewsAnEarlierPinAlongsideANewOneAndSettlesAfterDeletion() throws Exception {
     var site = temporary.resolve("pins");
     LinkSite.lay(
