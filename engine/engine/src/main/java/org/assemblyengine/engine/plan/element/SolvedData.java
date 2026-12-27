@@ -29,6 +29,7 @@ import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.FirstBlockQueries;
+import org.assemblyengine.engine.solve.InheritanceObservations;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
@@ -169,6 +170,17 @@ public final class SolvedData {
           .orElse(true);
     }
 
+    /// A legacy file lacks even evidence of an empty set of lookups. Require a fresh answer once
+    /// where the scope exposes an omission that can inherit a setting.
+    public boolean inheritanceMatches(
+        EditorResult.SolvedBinding binding, List<EditorResult.Element> scope) {
+      return context
+          .bound()
+          .inheritance()
+          .map(replay -> replay.matches(binding, scope))
+          .orElseGet(() -> !InheritanceObservations.eligible(binding.metadata(), scope));
+    }
+
     /// Whether the replayed snapshot and registry values match the planning selection.
     public boolean worldMatches() {
       return comparison == WorldObservations.Comparison.MATCH;
@@ -187,14 +199,15 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// The binding constraints share wire order with the optional builder, first block, lowering,
-  /// member lookup, namer and peer evidence.
+  /// The binding constraints share wire order with the optional builder, first block, inheritance,
+  /// lowering, member lookup, namer and peer evidence.
   ///
   /// @param tail the token after the last of them, since the last can be left out
   private record BoundConstraints(
       JsonObject constraints,
       Optional<BuilderQueries.Saved> builders,
       Optional<FirstBlockQueries.Saved> firstBlocks,
+      Optional<InheritanceObservations.Replay> inheritance,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
       Optional<NamedByQueries.Saved> namedBy,
@@ -379,6 +392,11 @@ public final class SolvedData {
     groups(declarations, candidates);
 
     require(input, Token.KEY);
+    Optional<InheritanceObservations.Replay> inheritance = Optional.empty();
+    if (input.string().equals("inheritance")) {
+      inheritance = Optional.of(InheritanceObservations.read(input));
+      require(input, Token.KEY);
+    }
     Optional<Predicate<CapturedWorld>> loweredBlocks = Optional.empty();
     if (input.string().equals("loweredBlocks")) {
       loweredBlocks = Optional.of(LoweredBlockObservations.read(input));
@@ -423,6 +441,7 @@ public final class SolvedData {
         new JsonObject(constraints),
         builders,
         firstBlocks,
+        inheritance,
         loweredBlocks,
         memberDefaults,
         namedBy,
