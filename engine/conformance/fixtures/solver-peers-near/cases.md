@@ -40,6 +40,33 @@ In `point-and-approaches` the point stays fixed, but the style and the
 named supports can enlarge the footprint independently. Classifying the
 style as covered leaves the supports unbounded.
 
+### Unresolved distances and references
+
+R-PEERNEAR-4, R-PEERNEAR-9 and R-PEERNEAR-11. In addition to the JSONL cases, use
+a singleton path at X = 40, omitted integer `span` inheriting `wide` from the
+`style` group, zero fixed reach and a query at X = 0 with zero reach. The owner's
+setting defaults to 3 and its block writes 7. A known place has the stated reach
+and misses the query. An unknown place matches, even for a query with no boxes.
+
+| Change in the supplied binding | Expected reach |
+|---|---|
+| No change | 7 |
+| Remove the block | 3 |
+| A second used component declares the same group with a different setting | Unknown |
+| A second unused component declares the same group | 7 |
+| Only the other component uses the group and writes 9 | 3 |
+| A second block claims the same group | Unknown |
+| The owner has two groups or the setting has the wrong type | Unknown |
+| The written setting is negative or unreadable | Unknown |
+| The member itself gives 1 despite an ambiguous group | 1 |
+
+Keep the geometry and use a constant reach of zero for the reference controls.
+An omitted optional record reference and an empty records list leave the place
+known. A present record reference, a nonempty uncovered reference list or an
+omitted top-level reference with a default makes it unknown. A covered top-level
+reference still leaves a record reference uncovered. These cases are independent
+of the declared digest reads.
+
 ## Registration and API
 
 R-PEERNEAR-2, R-PEERNEAR-9, R-PEERNEAR-11 and R-PEERNEAR-12. Register the kind with
