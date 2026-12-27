@@ -42,7 +42,8 @@ leaves the run no order, follows the blocking findings of the compile. `AE4174` 
 component states a span wrongly, and it refuses a solve of either command by `R-SOLVEADMIT-4`.
 
 `R-SOLVEADMIT-7`. `AE4090` `newly_floating`, `AE4160` `falling`, `AE4161` `decaying`, `AE4170`
-`open_seam`, `AE4171` `unmet_support`, `AE5004` `unwritten_dependent` and `AE5009` `blocks_stand`
+`open_seam`, `AE4171` `unmet_support`, `AE4361` `failed` or `unknown_content` for a
+[finished rule](../finished-rules/README.md), `AE5004` `unwritten_dependent` and `AE5009` `blocks_stand`
 refuse no solve, of `ae solve <element>` or of `ae solve --stale`. Findings about the finished plan
 block the plan, not the solve, since a solver reads the world and the design, and its answer may be
 what removes them, as with lamps that are left floating or hanging where their bridge was until they
