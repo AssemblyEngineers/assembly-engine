@@ -43,8 +43,8 @@ public final class BoundCalculations {
   private record Key(
       Map<String, Fingerprint> fingerprints, Map<String, ?> members, Projection design) {}
 
-  /// A failed calculation has the same spatial meaning as an explicit unknown. Retain only
-  /// that immutable answer, so no component exception or loader escapes through the table.
+  /// A failed calculation has the same spatial meaning as an explicit unknown. Retain only that
+  /// immutable answer, so no component exception or loader escapes through the table.
   private record Answer(Optional<Bound> bound) {}
 
   /// Share the first answer for the complete input, including an unknown.
