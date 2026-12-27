@@ -183,6 +183,14 @@ class WorkerSessionConformanceTest {
     assertFalse(children.last().isAlive());
   }
 
+  /// Give a fresh standalone command the same interruption as a cancellation in a batch.
+  static CaseFiles.Run interruptedSolve(Path site, String mode) throws IOException {
+    var children = new Children();
+    try (var workers = new StandaloneWorkers(children, StandaloneWorkers.Retention.COMMAND)) {
+      return execute(site, mode, workers, children);
+    }
+  }
+
   private static CaseFiles.Run execute(
       Path site, String request, StandaloneWorkers workers, Children children) throws IOException {
     var inputs = StaleRun.inputs(site);

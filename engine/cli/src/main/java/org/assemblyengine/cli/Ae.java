@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.UsageCause;
+import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Help.Ansi;
@@ -45,7 +46,8 @@ import picocli.CommandLine.Option;
       ExplainCommand.class,
       SolveCommand.class,
       LspCommand.class,
-      ServeCommand.class
+      ServeCommand.class,
+      BatchCommand.class
     },
     // A command word is required; picocli would write it as optional.
     synopsisSubcommandLabel = "COMMAND",
@@ -118,7 +120,18 @@ final class Ae {
       InputStream input,
       Output output,
       Duration componentReadTimeout) {
-    return switch (Invocation.parse(arguments)) {
+    return run(Invocation.parse(arguments), site, input, output, componentReadTimeout, null);
+  }
+
+  /// The batch caller has already checked the parsed command before giving it a shared worker.
+  static int run(
+      Invocation invocation,
+      Path site,
+      InputStream input,
+      Output output,
+      Duration componentReadTimeout,
+      @Nullable StandaloneWorkers workers) {
+    return switch (invocation) {
       case Invocation.Usage usage -> refuse(output, usage.finding());
       case Invocation.Help help -> {
         output.out().print(help.text(output.help()));
@@ -138,6 +151,9 @@ final class Ae {
         }
         var events =
             new EventSink(run.rendering(), input, output.out(), output.err(), output.protocol());
+        if (workers != null && run.command() instanceof SolveCommand solve) {
+          yield solve.run(site, events, workers).status();
+        }
         yield run.command().run(site, events).status();
       }
     };

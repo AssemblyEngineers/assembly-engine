@@ -469,7 +469,7 @@ final class StoreDescriptor implements Closeable {
   /// One libc function, bound once when the calls are first used, or why it could not be. A store
   /// read that needs a missing function fails with an IOException, which the worker reports as its
   /// store refusal; the other functions stay usable.
-  private record Linked<T>(Optional<T> function, String reason) {
+  record Linked<T>(Optional<T> function, String reason) {
     /// Returns the bound function, or fails naming what is missing.
     T get() throws IOException {
       return function.orElseThrow(() -> new IOException("solver store cannot use libc: " + reason));
@@ -487,7 +487,7 @@ final class StoreDescriptor implements Closeable {
   }
 
   /// The POSIX calls that open, inspect, list and read through held descriptors.
-  private static final class Calls {
+  static final class Calls {
     private static final MemoryLayout STATE = Linker.Option.captureStateLayout();
     private static final long ERRNO =
         STATE.byteOffset(MemoryLayout.PathElement.groupElement("errno"));
@@ -565,7 +565,7 @@ final class StoreDescriptor implements Closeable {
     /// convention. A missing symbol, or a linker that refuses it, leaves only this function
     /// unusable.
     @SuppressWarnings("restricted") // Each POSIX function is bound to its exact C signature above.
-    private static <T> Linked<T> bind(
+    static <T> Linked<T> bind(
         Class<T> type, String name, FunctionDescriptor signature, Linker.Option... options) {
       try {
         Linker linker = Linker.nativeLinker();

@@ -12,6 +12,7 @@ import org.assemblyengine.engine.core.UsageCause;
 sealed interface SiteCommand
     permits LspCommand,
         ServeCommand,
+        BatchCommand,
         FmtCommand,
         FixCommand,
         FetchRegistryCommand,

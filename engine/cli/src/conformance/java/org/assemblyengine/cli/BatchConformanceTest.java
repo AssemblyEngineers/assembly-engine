@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -66,10 +68,11 @@ class BatchConformanceTest {
   void freshProcessesAndOneSessionAgreeAcrossSitesAndFailure() throws Exception {
     try (var batch = new Batch(temp)) {
       String previous = "";
+      ProcessHandle worker = null;
       for (String name : List.of("one", "two", "batch", "failed", "one", "two")) {
         var site = WorkerReuseConformanceTest.install(temp.resolve("site " + batch.count), name);
         var arguments = solve(site, name.equals("batch"));
-        var fresh = CaseFiles.run(arguments, site);
+        var fresh = fresh(site, arguments);
         var files = CaseFiles.read(site);
         CaseFiles.delete(site);
         WorkerReuseConformanceTest.install(site, name);
@@ -78,6 +81,14 @@ class BatchConformanceTest {
         previous = batch.next(site, arguments);
         assertCommand(batch.reply(), previous, fresh);
         CaseFiles.assertSameFiles(files, CaseFiles.read(site));
+        if (name.equals("failed")) {
+          assertFalse(Objects.requireNonNull(worker).isAlive());
+          worker = null;
+        } else {
+          var current = batch.process.children().findFirst().orElseThrow();
+          if (worker != null) assertEquals(worker, current);
+          worker = current;
+        }
       }
     }
   }
@@ -125,12 +136,20 @@ class BatchConformanceTest {
     try (var batch = new Batch(temp)) {
       for (String mode : List.of("cancelled", "timeout")) {
         var site = WorkerReuseConformanceTest.install(temp.resolve(mode), mode);
+        var freshRun =
+            new FutureTask<>(() -> WorkerSessionConformanceTest.interruptedSolve(site, mode));
+        Thread.ofPlatform().daemon().start(freshRun);
+        var expected = freshRun.get(30, TimeUnit.SECONDS);
+        var expectedFiles = CaseFiles.read(site);
+        CaseFiles.delete(site);
+        WorkerReuseConformanceTest.install(site, mode);
         var id = batch.next(site, solve(site, false));
         var worker = batch.waitForJob(site);
         batch.send("{\"cancel\":\"other\"}");
         batch.send(JSON.writeValueAsString(Map.of("cancel", id)));
         var result = batch.reply();
-        assertEquals(id, result.path("id").asString());
+        assertCommand(result, id, expected);
+        CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(site));
         assertEquals(
             mode.equals("timeout") ? 3 : 1, result.path("status").asInt(), result::toString);
         assertFalse(worker.isAlive());
@@ -138,7 +157,7 @@ class BatchConformanceTest {
         for (String version : List.of("one", "two")) {
           var next = WorkerReuseConformanceTest.install(temp.resolve(mode + version), version);
           var args = solve(next, false);
-          var fresh = CaseFiles.run(args, next);
+          var fresh = fresh(next, args);
           var files = CaseFiles.read(next);
           CaseFiles.delete(next);
           WorkerReuseConformanceTest.install(next, version);
@@ -171,6 +190,57 @@ class BatchConformanceTest {
     }
   }
 
+  /// A client with a full reply pipe may close its input without ever reading a reply.
+  @Test
+  void closingInputEndsAWorkerEvenWhenTheReplyCannotBeWritten() throws Exception {
+    var site = WorkerReuseConformanceTest.install(temp.resolve("blocked"), "one");
+    try (var batch = new Batch(temp)) {
+      batch.next(site, solve(site, false));
+      var worker = batch.waitForJob(site);
+      assertEquals(0, batch.reply().path("status").asInt());
+      batch.request("x".repeat(2 * 1024 * 1024), site, List.of("serve"));
+      var pipe = batch.process.getInputStream();
+      for (int i = 0; i < 1000 && pipe.available() == 0; i++) Thread.sleep(10);
+      assertTrue(pipe.available() > 0);
+      batch.process.getOutputStream().close();
+      batch.ended();
+      assertFalse(worker.isAlive());
+    }
+  }
+
+  /// Capture both streams outside the site. A comparison must also catch changes to the bytes
+  /// written by the JVM that owns the command, independently of the solver worker.
+  private CaseFiles.Run fresh(Path site, List<String> args) throws IOException {
+    var out = Files.createTempFile(temp, "fresh", ".out");
+    var err = Files.createTempFile(temp, "fresh", ".err");
+    var process =
+        launch(site, args).redirectOutput(out.toFile()).redirectError(err.toFile()).start();
+    try {
+      assertTrue(process.waitFor(30, TimeUnit.SECONDS), "fresh command still running");
+      return new CaseFiles.Run(process.exitValue(), Files.readString(out), Files.readString(err));
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IOException(interrupted);
+    } finally {
+      process.descendants().forEach(ProcessHandle::destroyForcibly);
+      process.destroyForcibly().onExit().join();
+    }
+  }
+
+  /// Both modes enter through the same CLI with the native access granted by the launcher.
+  private static ProcessBuilder launch(Path directory, List<String> args) {
+    var command =
+        new ArrayList<>(
+            List.of(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "--enable-native-access=ALL-UNNAMED",
+                "-cp",
+                System.getProperty("java.class.path"),
+                Main.class.getName()));
+    command.addAll(args);
+    return new ProcessBuilder(command).directory(directory.toFile());
+  }
+
   /// The protocol uses stdout alone. Stderr is kept independently for unexpected process faults.
   private static final class Batch implements AutoCloseable {
     private final Process process;
@@ -180,17 +250,7 @@ class BatchConformanceTest {
 
     Batch(Path directory) throws IOException {
       error = Files.createTempFile(directory, "batch", ".err");
-      process =
-          new ProcessBuilder(
-                  Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                  "--enable-native-access=ALL-UNNAMED",
-                  "-cp",
-                  System.getProperty("java.class.path"),
-                  Main.class.getName(),
-                  "batch")
-              .directory(directory.toFile())
-              .redirectError(error.toFile())
-              .start();
+      process = launch(directory, List.of("batch")).redirectError(error.toFile()).start();
       replies =
           new BufferedReader(
               new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
@@ -234,7 +294,8 @@ class BatchConformanceTest {
       for (int i = 0; i < 3000 && process.isAlive(); i++) {
         if (Files.exists(ledger)) {
           var id = Files.readString(ledger).strip();
-          if (!id.isEmpty() && Files.exists(jobs.resolve(id).resolve("worker.log"))) {
+          var log = jobs.resolve(id).resolve("worker.log");
+          if (!id.isEmpty() && Files.exists(log) && Files.size(log) > 0) {
             return process.children().findFirst().orElseThrow();
           }
         }

@@ -17,7 +17,24 @@ when set, selects the Java runtime.
 
 `ae plan` (including `ae --json plan`) defaults to a 6 GiB maximum Java heap. For a
 larger workload, run `AE_PLAN_MAX_HEAP=8g ae plan ...`, using Java's heap size syntax.
-The override affects planning only. The process also uses memory outside the Java heap.
+The override also applies to `ae batch`. The process also uses memory outside the Java heap.
+
+Tools that run several commands can keep `ae batch` open with two pipes. Send a UTF-8
+JSON line on standard input and read its reply on standard output. For example, send
+this line for a site at `/work/site` and keep the input open until the reply arrives.
+
+```json
+{"id":"first","site":"/work/site","args":["--json","solve","--stale"]}
+```
+
+Each reply has the request's `id`, its exit `status` and the complete `stdout` and
+`stderr` strings. Give each command a distinct string ID. Use an absolute site path
+and the arguments after `ae` for `solve`, `plan` without a time limit or `check`.
+Commands run in order. For concurrency start several processes. To interrupt an
+active solve send `{"cancel":"first"}`. The solve itself gives the reply. An invalid
+line gives an `error` without an ID. An unsupported command gives the ID and an
+`error`. Close either pipe to end the session and its worker. See the
+[batch protocol](engine/conformance/fixtures/cli-batch/README.md) for details.
 
 | Path | Contents |
 |---|---|

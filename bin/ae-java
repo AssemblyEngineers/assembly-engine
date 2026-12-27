@@ -11,9 +11,10 @@ if [ "$command" = --json ]; then
 fi
 
 set -- --module-path "$module_path" --module org.assemblyengine.cli/org.assemblyengine.cli.Main "$@"
-if [ "$command" = plan ]; then
-  set -- "-Xmx${AE_PLAN_MAX_HEAP:-6g}" "$@"
-elif [ "$command" = solve ]; then
+if [ "$command" = solve ] || [ "$command" = batch ]; then
   set -- --enable-native-access=org.assemblyengine.cli "$@"
+fi
+if [ "$command" = plan ] || [ "$command" = batch ]; then
+  set -- "-Xmx${AE_PLAN_MAX_HEAP:-6g}" "$@"
 fi
 exec "$java" "$@"
