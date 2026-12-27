@@ -35,6 +35,7 @@ import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
+import org.assemblyengine.engine.solve.PeerOrigin;
 import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.PeerSelections;
 import org.assemblyengine.engine.solve.SolveInputs;
@@ -428,9 +429,7 @@ public final class SolvedData {
     }
     var queries = peerFields(input, tail);
     tail = queries.tail();
-    if (links.isPresent() && links.orElseThrow().hasPeerSubjects()) {
-      links.orElseThrow().validateOrigins(queries.peers().orElseThrow(SolvedData::invalid));
-    }
+    links.ifPresent(saved -> saved.validateOrigins(queries));
     var constraints =
         new LinkedHashMap<String, JsonValue>(
             Map.of("bounds", bounds, "groups", declarations, "member", member));
@@ -459,7 +458,14 @@ public final class SolvedData {
 
   /// The ordinary list and direct questions have independent optional fields.
   private record PeerFields(
-      Optional<PeerQueries.Saved> peers, Optional<PeerSelections.Saved> selections, Token tail) {}
+      Optional<PeerQueries.Saved> peers, Optional<PeerSelections.Saved> selections, Token tail)
+      implements PeerOrigin.Parents {
+    @Override
+    public boolean supplied(String solver, PeerOrigin origin, String name) {
+      return peers.filter(saved -> saved.supplied(solver, origin, name)).isPresent()
+          || selections.filter(saved -> saved.supplied(solver, origin, name)).isPresent();
+    }
+  }
 
   /// Keeps the ordinary list in its original position between the new fields.
   private static PeerFields peerFields(CanonicalStream input, Token tail) throws NotCanonical {

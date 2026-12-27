@@ -30,6 +30,9 @@ import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.solve.DesignLinks;
+import org.assemblyengine.engine.solve.PeerOrigin;
+import org.assemblyengine.engine.solve.PeerQueries;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /// Reads the fixture independently of the worker, then compares the encoded answers and replays.
@@ -56,6 +59,171 @@ class DesignLinksTest {
               numbers(10, 1, 0)));
   private static final Map<String, List<String>> SCOPE =
       Map.of(SOLVER, List.of(COVER), COVER, List.of(), "test.other", List.of());
+
+  @Test
+  void aDefaultedStyleAffectsClearanceWithoutDependingOnOtherProfileMembers() {
+    var before = profiles(null, 0, 3, 7);
+    var peers = new PeerQueries(before, SOLVER, "main");
+    var view =
+        new DesignLinks.View(
+            peers.ask("line").getFirst(), new PeerOrigin("peers", "line", JsonNull.NULL));
+    var links = new DesignLinks(before, SOLVER, "main");
+    var rows = links.outgoing(view, SOLVER, "profile", "style", List.of("height"));
+    assertEquals(1, rows.size());
+    assertTrue(rows.getFirst().defaulted());
+    assertEquals("low", rows.getFirst().name());
+    assertEquals(Map.of("height", new JsonInteger(0)), rows.getFirst().written());
+    assertFalse(links.proposal(List.of()).orElseThrow().guarded());
+    var saved = profilesSaved(before, peers, links);
+    assertTrue(SolvedContext.matches(before, "main", "answer", saved));
+    assertFalse(SolvedContext.matches(profiles(null, 1, 3, 7), "main", "answer", saved));
+    assertTrue(SolvedContext.matches(profiles(null, 0, 3, 8), "main", "answer", saved));
+    assertTrue(SolvedContext.matches(profiles(null, 0, 4, 7), "main", "answer", saved));
+    assertFalse(
+        SolvedContext.matches(profiles(new JsonString("low"), 0, 3, 7), "main", "answer", saved));
+
+    links.requireOutgoing(view, SOLVER, "profile", "style", List.of("height"));
+    var proposal = links.proposal(List.of()).orElseThrow();
+    assertTrue(proposal.guarded());
+    var changed = profiles(null, 1, 3, 7);
+    assertThrows(IllegalArgumentException.class, () -> proposal.check(before, changed));
+    var checked = proposal.check(before, before);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> DesignLinks.check(checked.evidence(), changed, changed));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> DesignLinks.check(checked.evidence(), before, changed));
+  }
+
+  @Test
+  void anExplicitHistoryLookupObservesTheWholeTypeOnlyByName() {
+    var written = new JsonString("low");
+    var before = profiles(written, 0, 3, 7);
+    var peers = new PeerQueries(before, SOLVER, "main");
+    var view =
+        new DesignLinks.View(
+            peers.ask("line").getFirst(), new PeerOrigin("peers", "line", JsonNull.NULL));
+    var links = new DesignLinks(before, SOLVER, "main");
+    var rows = links.outgoing(view, SOLVER, "profile", "style", List.of("height"));
+    var name = rows.getFirst().name();
+    assertEquals("low", name);
+    var accepted = before.ownDigests().apply(name);
+    assertTrue(
+        java.util.Arrays.equals(
+            accepted,
+            before.ownDigests().apply(peers.lookup("profile", name).orElseThrow().name())));
+    var saved = profilesSaved(before, peers, links);
+    var changed = profiles(written, 1, 3, 7);
+    assertFalse(java.util.Arrays.equals(accepted, changed.ownDigests().apply(name)));
+    assertFalse(SolvedContext.matches(changed, "main", "answer", saved));
+    assertFalse(SolvedContext.matches(profiles(written, 0, 4, 7), "main", "answer", saved));
+    assertTrue(SolvedContext.matches(profiles(written, 0, 3, 8), "main", "answer", saved));
+    assertEquals(Set.of("under", "low"), saved.peerViewNames());
+  }
+
+  @Test
+  void outgoingListsKeepOrderDuplicatesAndEmptyReferences() {
+    var low = new JsonString("low");
+    var spare = new JsonString("spare");
+    var repeated = new JsonArray(List.of(spare, low, spare));
+    var empty = new JsonArray(List.of());
+    for (var input : List.of(repeated, empty)) {
+      var before = profiles(input, 0, 3, 7);
+      var peers = new PeerQueries(before, SOLVER, "main");
+      var view =
+          new DesignLinks.View(
+              peers.ask("line").getFirst(), new PeerOrigin("peers", "line", JsonNull.NULL));
+      var links = new DesignLinks(before, SOLVER, "main");
+      var rows = links.outgoing(view, SOLVER, "profile", "style", List.of("height"));
+      assertEquals(
+          input.equals(empty) ? List.of() : List.of("spare", "low", "spare"),
+          rows.stream().map(DesignLinks.Row::name).toList());
+      assertEquals(
+          input.equals(empty)
+              ? List.of()
+              : List.of(new JsonInteger(7), new JsonInteger(0), new JsonInteger(7)),
+          rows.stream().map(row -> row.written().get("height")).toList());
+      var saved = profilesSaved(before, peers, links);
+      assertTrue(SolvedContext.matches(before, "main", "answer", saved));
+      var next =
+          input.equals(empty)
+              ? new JsonArray(List.of(low))
+              : new JsonArray(List.of(low, spare, spare));
+      assertFalse(SolvedContext.matches(profiles(next, 0, 3, 7), "main", "answer", saved));
+    }
+  }
+
+  /// Replay the saved answer alongside the queries that supplied its views.
+  private static SolvedData.Envelope profilesSaved(
+      SolvedBinding binding, PeerQueries peers, DesignLinks links) {
+    var observed = new LinkedHashMap<>(peers.selections());
+    observed.put("peers", peers.observation().orElseThrow());
+    observed.put(
+        "links",
+        links
+            .proposal(List.of())
+            .orElseThrow()
+            .check(binding, binding)
+            .observation()
+            .orElseThrow());
+    return read(binding, "main", observed).orElseThrow();
+  }
+
+  /// The profile's own digest observes both members. The peer's digest stays fixed across edits to
+  /// either profile, so only a projection or an explicit lookup detects a change.
+  private static SolvedBinding profiles(
+      @Nullable JsonValue style, int height, int corner, int spare) {
+    var presentation =
+        style instanceof JsonArray
+            ? EditorResult.Presentation.EMPTY
+            : new EditorResult.Presentation(
+                Map.of(
+                    "style",
+                    new EditorResult.MemberPresentation(
+                        new JsonObject(Map.of("default", new JsonString("low"))), Map.of())),
+                List.of());
+    var line =
+        new EditorResult.Kind(
+            SOLVER,
+            "line",
+            Map.of("style", style instanceof JsonArray ? "ELEMENTS" : "ELEMENT"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of("style"),
+            Map.of(),
+            Map.of(),
+            Optional.of(Set.of()),
+            Map.of(),
+            presentation);
+    var profile = kind(SOLVER, "profile", Map.of("height", "INTEGER", "corner", "INTEGER"), false);
+    var under = element("under", SOLVER, "line", style == null ? Map.of() : Map.of("style", style));
+    var low =
+        element(
+            "low",
+            SOLVER,
+            "profile",
+            Map.of("height", new JsonInteger(height), "corner", new JsonInteger(corner)));
+    var other = element("spare", SOLVER, "profile", Map.of("height", new JsonInteger(spare)));
+    return new SolvedBinding(
+        new EditorResult.Metadata(List.of(line, profile), Map.of(), List.of()),
+        List.of(SOLVER),
+        new EditorResult.SiteConstraints(new EditorResult.Box(0, 0, 0, 20, 20, 20), Map.of()),
+        List.of(MAIN, under, low, other),
+        List.of(),
+        name -> {
+          var digest = new byte[32];
+          if (name.equals("low")) {
+            digest[0] = (byte) height;
+            digest[1] = (byte) corner;
+          }
+          if (name.equals("spare")) digest[0] = (byte) spare;
+          return digest;
+        },
+        SCOPE,
+        Set.of("main", "under", "low", "spare"));
+  }
 
   @Test
   void everyGoldenAnswerIsReadableAndReplayedFromTheDesign() throws IOException {

@@ -27,13 +27,14 @@ import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.extension.api.Name;
 import org.jspecify.annotations.Nullable;
 
-/// Incoming design questions for one solve. These read only bound members. A proposal checks each
-/// question against the edited binding before it can contribute to a solved context.
+/// Design questions for one solve. These read only bound members. A proposal checks each question
+/// against the edited binding before it can contribute to a solved context.
 public final class DesignLinks {
   private final SolvedBinding binding;
   private final String solver;
   private final String target;
   private final SortedMap<LinkQuestion, LinkQuestion.Answer> asked = new TreeMap<>();
+  private final Set<LinkQuestion> conditions = new TreeSet<>();
   private final Map<LinkQuestion, List<String>> predictions = new LinkedHashMap<>();
   private final List<LinkEvidence.Assertion> assertions = new ArrayList<>();
   private final List<LinkEvidence.Selection> selections = new ArrayList<>();
@@ -96,27 +97,85 @@ public final class DesignLinks {
     return Map.copyOf(requirements);
   }
 
-  /// Records even an empty answer. The caller has verified that this is the actual target or a view
-  /// returned to the solver by its peer query.
+  /// A worker-verified view. The target has no parent. A peer keeps the query that supplied it.
+  public static final class View {
+    private final EditorResult.Element element;
+    private final @Nullable PeerOrigin origin;
+
+    /// Use the original target view.
+    public View(EditorResult.Element target) {
+      this.element = target;
+      this.origin = null;
+    }
+
+    /// Use a view returned by exactly this query.
+    public View(EditorResult.Element peer, PeerOrigin origin) {
+      this.element = peer;
+      this.origin = Objects.requireNonNull(origin);
+    }
+  }
+
+  /// The original entry points accept only ordinary peers and the target.
+  private View ordinary(EditorResult.Element element) {
+    return element.name().equals(target)
+        ? new View(element)
+        : new View(
+            element,
+            new PeerOrigin(
+                "peers", element.kind(), org.assemblyengine.canonical.json.JsonNull.NULL));
+  }
+
+  /// Records even an empty answer to an ordinary peer or target question.
   public List<Row> incoming(
       EditorResult.Element subject,
       String component,
       String kind,
       String reference,
       List<String> members) {
-    var question = question(subject, component, kind, reference, members);
+    return incoming(ordinary(subject), component, kind, reference, members);
+  }
+
+  /// Keep the query that supplied this particular subject.
+  public List<Row> incoming(
+      View subject, String component, String kind, String reference, List<String> members) {
+    var question =
+        question(LinkQuestion.Direction.INCOMING, subject, component, kind, reference, members);
+    var answer = asked.computeIfAbsent(question, q -> q.answer(binding, solver, target));
+    conditions.add(question);
+    return answer.rows();
+  }
+
+  /// A forward read continues in the solved file even when it needs no offer guard.
+  public List<Row> outgoing(
+      View subject, String component, String kind, String reference, List<String> members) {
+    var question =
+        question(LinkQuestion.Direction.OUTGOING, subject, component, kind, reference, members);
     return asked.computeIfAbsent(question, q -> q.answer(binding, solver, target)).rows();
+  }
+
+  /// Only the exact outgoing answer already supplied to this solver can be required.
+  public void requireOutgoing(
+      View subject, String component, String kind, String reference, List<String> members) {
+    var question =
+        question(LinkQuestion.Direction.OUTGOING, subject, component, kind, reference, members);
+    if (!asked.containsKey(question))
+      throw new IllegalArgumentException("no outgoing answer for " + reference);
+    conditions.add(question);
   }
 
   /// Different projections over the same reference are independent questions.
   private LinkQuestion question(
-      EditorResult.Element subject,
+      LinkQuestion.Direction direction,
+      View subject,
       String component,
       String kind,
       String reference,
       List<String> members) {
-    return new LinkQuestion(
-        LinkQuestion.Subject.of(subject, target), component, kind, reference, distinct(members));
+    var element = subject.element;
+    var identity =
+        new LinkQuestion.Subject(
+            element.name(), element.component(), element.kind(), subject.origin);
+    return new LinkQuestion(direction, identity, component, kind, reference, distinct(members));
   }
 
   private static List<String> distinct(List<String> names) {
@@ -133,7 +192,19 @@ public final class DesignLinks {
       String reference,
       List<String> members,
       List<String> additions) {
-    var question = question(subject, component, kind, reference, members);
+    predict(ordinary(subject), component, kind, reference, members, additions);
+  }
+
+  /// Predictions belong to the same view as the captured answer.
+  public void predict(
+      View subject,
+      String component,
+      String kind,
+      String reference,
+      List<String> members,
+      List<String> additions) {
+    var question =
+        question(LinkQuestion.Direction.INCOMING, subject, component, kind, reference, members);
     if (!asked.containsKey(question)
         || predictions.putIfAbsent(question, distinct(additions)) != null) {
       throw new IllegalArgumentException(
@@ -149,6 +220,12 @@ public final class DesignLinks {
       String kind,
       String reference,
       List<String> additions) {
+    requireUnlinked(ordinary(subject), component, kind, reference, additions);
+  }
+
+  /// Check absence for a subject with its own recorded parent.
+  public void requireUnlinked(
+      View subject, String component, String kind, String reference, List<String> additions) {
     require(subject, component, kind, reference, null, additions);
   }
 
@@ -160,19 +237,26 @@ public final class DesignLinks {
       String reference,
       Key key,
       String addition) {
+    requireUnlinked(ordinary(subject), component, kind, reference, key, addition);
+  }
+
+  /// Restrict absence to one key on a subject with its own recorded parent.
+  public void requireUnlinked(
+      View subject, String component, String kind, String reference, Key key, String addition) {
     require(subject, component, kind, reference, Objects.requireNonNull(key), List.of(addition));
   }
 
   /// The solver sees no answer. A key narrows just the set of elements that would conflict.
   private void require(
-      EditorResult.Element subject,
+      View subject,
       String component,
       String kind,
       String reference,
       @Nullable Key key,
       List<String> additions) {
     var members = key == null ? List.<String>of() : List.of(key.member());
-    var question = question(subject, component, kind, reference, members);
+    var question =
+        question(LinkQuestion.Direction.INCOMING, subject, component, kind, reference, members);
     var before = question.answer(binding, solver, target);
     var assertion = new LinkEvidence.Assertion(before, key, distinct(additions));
     assertions.add(assertion);
@@ -205,15 +289,26 @@ public final class DesignLinks {
             .toList();
     var proposed = additions.stream().map(LinkEvidence.Addition::of).toList();
     return Optional.of(
-        new Proposal(new LinkEvidence(solver, target, claims, assertions, selections, proposed)));
+        new Proposal(
+            new LinkEvidence(solver, target, claims, assertions, selections, proposed),
+            Set.copyOf(conditions)));
   }
 
   /// A frozen set of claims that can be checked only against bound designs.
   public static final class Proposal {
     private final LinkEvidence evidence;
+    private final Set<LinkQuestion> conditions;
 
-    private Proposal(LinkEvidence evidence) {
+    private Proposal(LinkEvidence evidence, Set<LinkQuestion> conditions) {
       this.evidence = evidence;
+      this.conditions = conditions;
+    }
+
+    /// A plain outgoing read alone contributes only a continuing observation.
+    public boolean guarded() {
+      return !conditions.isEmpty()
+          || !evidence.selections().isEmpty()
+          || !evidence.assertions().isEmpty();
     }
 
     /// Compares the captured and edited answers, deriving new rows only for real additions.
@@ -255,19 +350,12 @@ public final class DesignLinks {
       this.answers = List.copyOf(answers);
     }
 
-    /// Whether at least one question needs a recorded peer query.
-    public boolean hasPeerSubjects() {
-      return answers.stream().anyMatch(answer -> answer.question().subject().peer());
-    }
-
     /// A peer must have been returned by the exact parent query saved beside this one.
-    public void validateOrigins(PeerQueries.Saved peers) {
+    public void validateOrigins(PeerOrigin.Parents parents) {
       for (var answer : answers) {
         var subject = answer.question().subject();
-        if (!subject.peer()) continue;
-        if (!peers.component().equals(solver)
-            || peers.kinds().getOrDefault(subject.kind(), List.of()).stream()
-                .noneMatch(peer -> peer.name().equals(subject.name()))) {
+        if (subject.parent() != null
+            && !parents.supplied(solver, subject.parent(), subject.name())) {
           throw SolveInputs.invalid();
         }
       }

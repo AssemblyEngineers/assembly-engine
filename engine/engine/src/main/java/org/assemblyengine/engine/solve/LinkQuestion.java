@@ -16,18 +16,32 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.schema.Forms;
+import org.jspecify.annotations.Nullable;
 
-/// One incoming question. The peer origin is part of the identity of the view the solver used.
+/// The peer origin is part of the identity of the view the solver used.
 record LinkQuestion(
-    Subject subject, String component, String kind, String reference, List<String> members)
+    Direction direction,
+    Subject subject,
+    String component,
+    String kind,
+    String reference,
+    List<String> members)
     implements Comparable<LinkQuestion> {
+  /// Direction also sets canonical order.
+  enum Direction {
+    INCOMING,
+    OUTGOING
+  }
+
   private static final Comparator<LinkQuestion> ORDER =
-      Comparator.comparing((LinkQuestion q) -> q.subject().name(), CodePointOrder.INSTANCE)
+      Comparator.comparing(LinkQuestion::direction)
+          .thenComparing(q -> q.subject().name(), CodePointOrder.INSTANCE)
           .thenComparing(LinkQuestion::component, CodePointOrder.INSTANCE)
           .thenComparing(LinkQuestion::kind, CodePointOrder.INSTANCE)
           .thenComparing(LinkQuestion::reference, CodePointOrder.INSTANCE)
           .thenComparing(LinkQuestion::members, LinkQuestion::compareMembers)
-          .thenComparing(q -> q.subject().peer());
+          .thenComparing(
+              q -> q.subject().parent(), Comparator.nullsFirst(Comparator.naturalOrder()));
 
   LinkQuestion {
     members = List.copyOf(members);
@@ -48,11 +62,10 @@ record LinkQuestion(
     return Integer.compare(first.size(), second.size());
   }
 
-  /// An ordinary peer can have only one parent query, its component and kind.
-  record Subject(String name, String component, String kind, boolean peer) {
-    static Subject of(EditorResult.Element element, String target) {
-      return new Subject(
-          element.name(), element.component(), element.kind(), !element.name().equals(target));
+  /// The target has no parent query.
+  record Subject(String name, String component, String kind, @Nullable PeerOrigin parent) {
+    boolean peer() {
+      return parent != null;
     }
 
     JsonArray wire() {
@@ -60,30 +73,39 @@ record LinkQuestion(
     }
 
     JsonValue origin() {
-      return peer ? SolveInputs.encodeKinds(List.of("peers", component, kind)) : JsonNull.NULL;
+      return parent == null ? JsonNull.NULL : parent.wire(component);
     }
 
     /// A peer origin must agree with the subject and the solver that asked for it.
     static Subject read(JsonValue value, JsonValue origin, String solver) {
       var parts = LinkDeclaration.exact(value, 3);
-      var subject =
-          new Subject(
-              LinkDeclaration.word(parts.get(0)),
-              componentId(parts.get(1)),
-              LinkDeclaration.word(parts.get(2)),
-              origin != JsonNull.NULL);
-      if (!subject.origin().equals(origin)
-          || (subject.peer() && !subject.component().equals(solver))) throw SolveInputs.invalid();
-      return subject;
+      String component = componentId(parts.get(1));
+      String kind = LinkDeclaration.word(parts.get(2));
+      if (origin != JsonNull.NULL && !component.equals(solver)) throw SolveInputs.invalid();
+      return new Subject(
+          LinkDeclaration.word(parts.getFirst()),
+          component,
+          kind,
+          origin == JsonNull.NULL ? null : PeerOrigin.read(origin, component, kind));
     }
 
     /// A renamed target or a peer that is no longer in the parent's scope cannot answer.
-    void check(EditorResult.SolvedBinding binding, String solver, String target) {
-      if (peer == name.equals(target) || (peer && !component.equals(solver))) {
+    EditorResult.Element check(EditorResult.SolvedBinding binding, String solver, String target) {
+      if (peer() == name.equals(target) || (peer() && !component.equals(solver))) {
         throw new IllegalArgumentException("invalid design question subject " + name);
       }
-      if (binding.elements().stream().noneMatch(element -> equals(of(element, target)))) {
-        throw new IllegalArgumentException("the subject " + name + " changed");
+      return binding.elements().stream()
+          .filter(element ->
+              name.equals(element.name())
+                  && component.equals(element.component())
+                  && kind.equals(element.kind()))
+          .findFirst()
+          .orElseThrow(() -> new IllegalArgumentException("the subject " + name + " changed"));
+    }
+
+    void checkParent(EditorResult.SolvedBinding binding, String solver, String target) {
+      if (parent != null && !parent.returns(binding, solver, target, name)) {
+        throw new IllegalArgumentException("the peer query no longer returns " + name);
       }
     }
   }
@@ -96,8 +118,9 @@ record LinkQuestion(
 
   /// The same projection serves the worker, the edited design and the next compile.
   Answer answer(EditorResult.SolvedBinding binding, String solver, String target) {
-    subject.check(binding, solver, target);
+    var owner = subject.check(binding, solver, target);
     var declared = declaration(binding, solver);
+    if (direction == Direction.OUTGOING) return Outgoing.answer(this, binding, owner, declared);
     var fields = declarations(declared);
     var rows =
         binding.elements().stream()
@@ -113,7 +136,7 @@ record LinkQuestion(
             .sorted(Comparator.comparing(EditorResult.Element::name, CodePointOrder.INSTANCE))
             .map(element -> row(declared, element))
             .toList();
-    return new Answer(this, fields, rows);
+    return new Answer(this, fields, rows, JsonNull.NULL);
   }
 
   /// A lost declaration or component requirement leaves a readable question without an answer.
@@ -155,22 +178,30 @@ record LinkQuestion(
   }
 
   /// Preserve omission independently of the name the reference supplies by default.
-  private DesignLinks.Row row(EditorResult.Kind declared, EditorResult.Element element) {
+  Map<String, JsonValue> written(EditorResult.Element element) {
     var written = new LinkedHashMap<String, JsonValue>();
     for (String name : members) {
       var value = element.members().get(name);
       if (value != null) written.put(name, value.value());
     }
+    return written;
+  }
+
+  /// A matching element supplies both the reference and the projection.
+  private DesignLinks.Row row(EditorResult.Kind declared, EditorResult.Element element) {
     return new DesignLinks.Row(
         element.name(),
         !element.members().containsKey(reference),
         declared.named(element, reference).orElseThrow(),
-        written);
+        written(element));
   }
 
   /// The requested declarations matter even when the answer is empty.
   record Answer(
-      LinkQuestion question, List<LinkDeclaration> declarations, List<DesignLinks.Row> rows) {
+      LinkQuestion question,
+      List<LinkDeclaration> declarations,
+      List<DesignLinks.Row> rows,
+      JsonValue source) {
     Answer {
       declarations = List.copyOf(declarations);
       rows = List.copyOf(rows);
@@ -180,7 +211,7 @@ record LinkQuestion(
     JsonArray wire() {
       return new JsonArray(
           List.of(
-              new JsonString("incoming"),
+              new JsonString(question.direction() == Direction.INCOMING ? "incoming" : "outgoing"),
               question.subject().wire(),
               question.subject().origin(),
               new JsonString(question.component()),
@@ -188,7 +219,12 @@ record LinkQuestion(
               new JsonString(question.reference()),
               SolveInputs.encodeKinds(question.members()),
               new JsonArray(declarations.stream().<JsonValue>map(LinkDeclaration::wire).toList()),
-              new JsonArray(rows.stream().<JsonValue>map(this::wireRow).toList())));
+              question.direction() == Direction.INCOMING
+                  ? new JsonArray(rows.stream().<JsonValue>map(this::wireRow).toList())
+                  : new JsonArray(
+                      List.of(
+                          source,
+                          new JsonArray(rows.stream().<JsonValue>map(this::values).toList())))));
     }
 
     /// Write one slot for every requested member, including omitted ones.
@@ -198,14 +234,20 @@ record LinkQuestion(
               new JsonString(row.name()),
               new JsonString(row.defaulted() ? "default" : "written"),
               row.effective(),
-              new JsonArray(
-                  question.members().stream()
-                      .map(name -> row.written().getOrDefault(name, JsonNull.NULL))
-                      .toList())));
+              values(row)));
+    }
+
+    /// Both directions use the same member order and omission marker.
+    private JsonArray values(DesignLinks.Row row) {
+      return new JsonArray(
+          question.members().stream()
+              .map(name -> row.written().getOrDefault(name, JsonNull.NULL))
+              .toList());
     }
 
     /// Compare declarations and earlier rows before admitting precisely the predicted additions.
     boolean extendsBy(Answer before, List<String> additions) {
+      if (question.direction() == Direction.OUTGOING) return additions.isEmpty() && equals(before);
       if (!question.equals(before.question()) || !declarations.equals(before.declarations()))
         return false;
       var added = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -233,22 +275,30 @@ record LinkQuestion(
   /// Read one incoming question without consulting a potentially changed component.
   static Answer read(JsonValue value, String solver) {
     var parts = LinkDeclaration.exact(value, 9);
-    if (!LinkDeclaration.text(parts.getFirst()).equals("incoming")) throw SolveInputs.invalid();
+    var direction =
+        switch (LinkDeclaration.text(parts.getFirst())) {
+          case "incoming" -> Direction.INCOMING;
+          case "outgoing" -> Direction.OUTGOING;
+          default -> throw SolveInputs.invalid();
+        };
     var members = LinkDeclaration.words(parts.get(6));
     if (!members.equals(members.stream().distinct().sorted(CodePointOrder.INSTANCE).toList()))
       throw SolveInputs.invalid();
     var question =
         new LinkQuestion(
+            direction,
             Subject.read(parts.get(1), parts.get(2), solver),
             componentId(parts.get(3)),
             LinkDeclaration.word(parts.get(4)),
             LinkDeclaration.word(parts.get(5)),
             members);
+    if (direction == Direction.OUTGOING) return Outgoing.read(question, parts.get(7), parts.get(8));
     var declarations = question.readDeclarations(parts.get(7));
     return new Answer(
         question,
         List.copyOf(declarations.values()),
-        question.readRows(parts.get(8), declarations));
+        question.readRows(parts.get(8), declarations),
+        JsonNull.NULL);
   }
 
   /// No undeclared or repeated member may appear even in an empty answer.
@@ -289,7 +339,7 @@ record LinkQuestion(
   }
 
   /// The order of the values is exactly the projection's order.
-  private Map<String, JsonValue> readWritten(JsonValue value, Map<String, LinkDeclaration> fields) {
+  Map<String, JsonValue> readWritten(JsonValue value, Map<String, LinkDeclaration> fields) {
     var values = LinkDeclaration.exact(value, members.size());
     var written = new LinkedHashMap<String, JsonValue>();
     for (int i = 0; i < members.size(); i++) {

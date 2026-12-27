@@ -50,6 +50,7 @@ import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
+import org.assemblyengine.engine.solve.PeerOrigin;
 import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.StrandedQueries;
@@ -88,7 +89,11 @@ final class WorkerProblem implements Problem {
   private List<String> solverKinds = List.of();
   private final NamedByQueries namedBy;
   private @Nullable PeerQueries peers;
-  private final Map<String, Element> peerViews = new LinkedHashMap<>();
+
+  /// Repeated questions reuse the same view. Distinct questions retain distinct origins.
+  private record PeerView(String name, PeerOrigin origin) {}
+
+  private final Map<PeerView, Element> peerViews = new LinkedHashMap<>();
   private final Map<String, JsonValue> returnedPeers = new LinkedHashMap<>();
   private @Nullable WorkerLinks links;
   private List<ElementArea> areas = List.of();
@@ -325,6 +330,16 @@ final class WorkerProblem implements Problem {
   @Override
   public synchronized List<DesignRow> incoming(DesignLink link) {
     return links().incoming(link);
+  }
+
+  @Override
+  public synchronized List<DesignRow> outgoing(DesignLink link) {
+    return links().outgoing(link);
+  }
+
+  @Override
+  public synchronized void requireOutgoing(DesignLink link) {
+    links().requireOutgoing(link);
   }
 
   @Override
@@ -586,7 +601,8 @@ final class WorkerProblem implements Problem {
   public synchronized List<Element> peers(Name kind) {
     Objects.requireNonNull(kind, "kind");
     var queries = Objects.requireNonNull(peers, "solver not selected");
-    return queries.ask(kind.text()).stream().map(this::peer).toList();
+    var origin = new PeerOrigin("peers", kind.text(), JsonNull.NULL);
+    return queries.ask(kind.text()).stream().map(found -> peer(found, origin)).toList();
   }
 
   @Override
@@ -595,8 +611,9 @@ final class WorkerProblem implements Problem {
     var query =
         new PeerAreaIntersections.Query(
             List.copyOf(boxes).stream().map(WorkerProblem::boundBox).toList());
+    var origin = new PeerOrigin("peersNear", kind.text(), query.encodedSubjects());
     return Objects.requireNonNull(peers, "solver not selected").near(kind.text(), query).stream()
-        .map(this::peer)
+        .map(found -> peer(found, origin))
         .toList();
   }
 
@@ -609,11 +626,12 @@ final class WorkerProblem implements Problem {
     var name =
         peerViews.entrySet().stream()
             .filter(entry -> entry.getValue().equals(subject))
-            .map(Map.Entry::getKey)
+            .map(entry -> entry.getKey().name())
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("not a peer view from this solve"));
+    var origin = new PeerOrigin("peerNeighborhoods", kind.text(), new JsonString(name));
     return Objects.requireNonNull(peers, "solver not selected").around(name, kind.text()).stream()
-        .map(this::peer)
+        .map(found -> peer(found, origin))
         .toList();
   }
 
@@ -629,9 +647,10 @@ final class WorkerProblem implements Problem {
   public synchronized Optional<Element> peer(Name kind, Name name) {
     Objects.requireNonNull(kind, "kind");
     Objects.requireNonNull(name, "name");
+    var origin = new PeerOrigin("peerByName", kind.text(), new JsonString(name.text()));
     return Objects.requireNonNull(peers, "solver not selected")
         .lookup(kind.text(), name.text())
-        .map(this::peer);
+        .map(found -> peer(found, origin));
   }
 
   /// The number of peer comparisons made before completing this solve.
@@ -640,12 +659,13 @@ final class WorkerProblem implements Problem {
   }
 
   /// An element as a peer, which reads the solve's settings so that what is read on it is recorded.
-  private Element peer(EditorResult.Element found) {
-    return peerViews.computeIfAbsent(found.name(), _ -> peerView(found));
+  private Element peer(EditorResult.Element found, PeerOrigin origin) {
+    return peerViews.computeIfAbsent(
+        new PeerView(found.name(), origin), _ -> peerView(found, origin));
   }
 
   /// Adapt the captured member values once, including the target when a neighbor returns it.
-  private Element peerView(EditorResult.Element found) {
+  private Element peerView(EditorResult.Element found, PeerOrigin origin) {
     var kind =
         binding.metadata().kinds().stream()
             .filter(candidate ->
@@ -657,7 +677,7 @@ final class WorkerProblem implements Problem {
         WorkerBinding.peer(kind, found, binding.ownDigests().apply(found.name())).peer(settings);
     // Record only peers actually supplied by a query, at the point where the view is built.
     returnedPeers.put(found.name(), WorkerBinding.peerPresence(kind, found));
-    return found.name().equals(target) ? view : links().peer(found, view);
+    return found.name().equals(target) ? view : links().peer(found, view, origin);
   }
 
   /// The queries of this solve and who wrote the cells, which reads the site's receipts and index

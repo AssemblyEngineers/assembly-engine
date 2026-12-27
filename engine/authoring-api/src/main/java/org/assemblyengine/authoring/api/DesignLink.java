@@ -14,7 +14,7 @@ import org.assemblyengine.extension.api.Name;
 /// @param component the component that declares the related kind
 /// @param kind the related kind
 /// @param reference the top-level member of type `ELEMENT` or `ELEMENTS` that connects them
-/// @param members the distinct members to read as written
+/// @param members the distinct members of the related kind to read as written
 /// @since 0.2.13
 public record DesignLink(
     Element subject, String component, Name kind, Name reference, List<Name> members) {

@@ -65,7 +65,8 @@ public final class PeerAreaIntersections {
       return Integer.compare(subjects.size(), other.subjects.size());
     }
 
-    JsonArray encodedSubjects() {
+    /// The canonical boxes identify the parent of a view returned by a nearby question.
+    public JsonArray encodedSubjects() {
       return new JsonArray(subjects.stream().<JsonValue>map(SolveInputs::encodeBox).toList());
     }
   }

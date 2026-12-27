@@ -8,13 +8,13 @@ import java.util.Objects;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.Name;
 
-/// An element that names the subject of a design question. Its reference is available even when the
-/// question requests no other member.
+/// A related element. For incoming questions the reference is on this element. For outgoing
+/// questions it is on the subject and each row carries the subject's complete reference.
 ///
 /// @param component the component that declares the kind
 /// @param kind the kind of the element
 /// @param name the name of the element
-/// @param reference the member that names the subject
+/// @param reference the member connecting the two elements
 /// @param referenced all the names it holds in member order, including repetitions
 /// @param defaulted whether the reference comes from the kind's default
 /// @param written the requested members that the design wrote, in name order
