@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,11 +176,29 @@ public final class CapturedPhysics {
     private PhysicalCheck check(Registry registry, Loaded components) {
       PhysicalCheck check = physical;
       if (check == null) {
-        check = physicalCheck(this::view, registry, physics(components));
+        check = sharedReplay(physicalCheck(this::view, registry, physics(components)));
         physical = check;
       }
       return check;
     }
+  }
+
+  /// A saved query's complete edit, independent of the result its member expects.
+  private record Edit(List<Cell> clears, Map<Cell, State> replacements) {
+    private Edit {
+      clears = List.copyOf(clears);
+      replacements = Map.copyOf(replacements);
+    }
+  }
+
+  /// Shares successful physical checks only within one planning world. Each saved member still
+  /// compares its own expected result. Refusals and faults leave no entry.
+  static PhysicalCheck sharedReplay(PhysicalCheck check) {
+    var answers = new HashMap<Edit, List<Cell>>();
+    return (clears, replacements) ->
+        answers.computeIfAbsent(
+            new Edit(clears, replacements),
+            edit -> List.copyOf(check.stranded(edit.clears(), edit.replacements())));
   }
 
   /// Projects captured cells and their biomes without exposing block entity payloads.
