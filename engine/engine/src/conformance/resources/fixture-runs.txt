@@ -71,6 +71,7 @@ solver-kits cli
 solver-named-by cli
 solver-peer-areas cli
 solver-peers cli
+solver-peers-near engine
 solver-private-store cli
 solver-stop-subjects cli
 stranded engine
