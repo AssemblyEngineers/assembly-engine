@@ -29,32 +29,37 @@ final class StaleCapture {
     var previous = current;
     clear();
     var fields = request.members();
-    boolean listing = JsonNull.NULL.equals(fields.get("list"));
-    boolean job = JsonBoolean.TRUE.equals(fields.get("stale"));
     if (!fields.containsKey("list") && !fields.containsKey("stale")) {
       if (fields.containsKey("capture") || !(fields.get("checkpoint") instanceof JsonObject full))
         return Optional.empty();
       return WorkerSolve.validate(full);
     }
+    var resolved = resolve(site, request, previous);
+    if (resolved.isEmpty()) return Optional.empty();
+    var checked = resolved.orElseThrow();
+    var fresh = checked.prepared().fresh();
+    if (fresh.isPresent()) current = checked;
+    return fresh;
+  }
+
+  /// A listing must supply a full capture. Only a job can name a previously checked one.
+  private Optional<Held> resolve(Path site, JsonObject request, @Nullable Held previous)
+      throws IOException {
+    var fields = request.members();
+    boolean listing = JsonNull.NULL.equals(fields.get("list"));
+    boolean job = JsonBoolean.TRUE.equals(fields.get("stale"));
     if (listing == job
         || fields.containsKey("list") == fields.containsKey("stale")
         || !(fields.get("capture") instanceof JsonObject reference)) return Optional.empty();
     if (previous != null && !site.equals(previous.site())) return Optional.empty();
 
-    Held checked;
     if (fields.containsKey("checkpoint")) {
       if (!(fields.get("checkpoint") instanceof JsonObject full)) return Optional.empty();
-      var next = check(site, reference, full);
-      if (next.isEmpty()) return Optional.empty();
-      checked = next.orElseThrow();
-    } else {
-      if (listing || previous == null || !reference.equals(previous.reference()))
-        return Optional.empty();
-      checked = previous;
+      return check(site, reference, full);
     }
-    var fresh = checked.prepared().fresh();
-    if (fresh.isPresent()) current = checked;
-    return fresh;
+    if (listing || previous == null || !reference.equals(previous.reference()))
+      return Optional.empty();
+    return Optional.of(previous);
   }
 
   /// A serial belongs to one transfer on this pipe. It prevents a reference from an earlier command
