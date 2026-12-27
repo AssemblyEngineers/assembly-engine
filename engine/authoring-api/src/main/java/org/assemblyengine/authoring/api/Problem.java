@@ -334,6 +334,55 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Own-block queries are not supported");
   }
 
+  /// Tells what each cell at the given positions held before the design built there, so a solver
+  /// can work with the ground as it was, or give it back. A position has an entry when all of these
+  /// hold:
+  ///
+  /// - The ownership index has a live record there, in the dimension of the snapshot. Any element
+  ///   may hold it: the target, another element of the design or of the site, one that is gone from
+  ///   the design, or an element of the kernel.
+  /// - The snapshot holds what the last write left, compared with the masks of that write.
+  /// - The run of ownership that ends in that record can be followed back to its start through the
+  ///   receipts, and it starts with a write.
+  /// - What that first write found has no block entity payload.
+  ///
+  /// The entry is the block state that the first write of the run found. The run is the ownership
+  /// of the cell without a gap up to now, whatever elements and roles held it. It starts after the
+  /// last time no element owned the cell. It also starts anew at a write that found something other
+  /// than what the one before it left, such as a block that somebody set and a plan then took by a
+  /// downgrade. A run that starts with an adoption, a block that was taken in as it stood, has no
+  /// entry.
+  ///
+  /// A position without an entry does not hold natural ground for that reason: it is a position of
+  /// which the design knows nothing beyond the snapshot. A plan that clears a cell as earth leaves
+  /// it to no element, and so does a plan that releases its element and writes nothing there.
+  ///
+  /// The store is that of [#builders]. While it cannot be judged, and without a snapshot, no
+  /// position has an entry. A run that passes an adoption, a share that a release carried, or a
+  /// write under the same role in a plan that releases is read from the plan of that receipt, and
+  /// has no entry without it. The query does not fail and reports no finding.
+  ///
+  /// The engine records each asked position as a read of its block state, along with its answer. A
+  /// saved solution becomes stale when such a block changes. A compile that has the store at hand,
+  /// as planning does, also asks again about each cell that had an entry. The entry holds when the
+  /// store gives the same first block, or when no element owns the cell any more and the snapshot
+  /// holds that block. A cell without an entry is not asked again. A solution that was told nothing
+  /// because the store could not be judged is stale once the store can be.
+  ///
+  /// An entry gives no permission to write anything.
+  ///
+  /// @param positions the cells to ask about, in any order and with duplicates allowed
+  /// @return an unmodifiable map of the positions that have an entry, in the order y, z, x
+  /// @throws NullPointerException if the list or a position is null
+  /// @throws IllegalArgumentException if a coordinate is outside the `int` range, where no snapshot
+  ///   has a cell
+  /// @throws UnsupportedOperationException if this implementation does not support the query
+  /// @since 0.2.12
+  default Map<Position, BlockState> firstBlocks(List<Position> positions) {
+    List.copyOf(positions);
+    throw new UnsupportedOperationException("First-block queries are not supported");
+  }
+
   /// Lists the elements of a kind as the design has them, without their solutions, so that two
   /// elements that shape each other can each work out where they meet from what both were asked to
   /// be. Neither names the other for it, and neither waits for the other's solve.

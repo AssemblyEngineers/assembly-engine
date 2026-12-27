@@ -133,6 +133,11 @@ record BuilderSite(Path root, String registry) {
     solve("bridge", "own", snapshot);
   }
 
+  /// Solves the bridge of that name with the solver that asks for first blocks.
+  void solveForFirstBlocks(String element, String snapshot) throws IOException {
+    solve(element, "first", snapshot);
+  }
+
   private void solve(String element, String solver, String snapshot) throws IOException {
     var run =
         CaseFiles.run(
@@ -165,6 +170,11 @@ record BuilderSite(Path root, String registry) {
       }
     }
     return found;
+  }
+
+  /// The count of the cells that a plan on the snapshot writes.
+  long writes(String snapshot) throws IOException {
+    return written(planned(snapshot));
   }
 
   /// Plans on the snapshot and applies the plan to a mod that writes every cell of it. Returns the
@@ -388,7 +398,7 @@ record BuilderSite(Path root, String registry) {
   private static void installComponent(Path root) throws IOException {
     String descriptor =
         "{\"id\":\"fixture.builders\",\"api\":\"0.5.15\",\"requires\":[],\"exports\":[],"
-            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.9\","
+            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.12\","
             + "\"entry\":\"fixture.builders.authoring.Entry\",\"exports\":[]}}";
     byte[] authoring = FixtureZip.write(classes("fixture/builders/authoring/Entry"));
     var entries = new ArrayList<FixtureZip.Entry>();

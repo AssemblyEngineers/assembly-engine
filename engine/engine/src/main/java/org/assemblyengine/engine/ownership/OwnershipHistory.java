@@ -208,20 +208,17 @@ public final class OwnershipHistory {
     }
   }
 
-  /// An adjoining span makes the plan necessary to distinguish a release from a replacement.
-  private Outcome<MergeEvidence> merge(IndexRecord current) throws EngineIoException {
+  /// What the receipt that a record dates from did to the record's share. An adjoining span makes
+  /// the plan necessary to distinguish a release from a replacement.
+  Outcome<MergeEvidence> merge(IndexRecord current) throws EngineIoException {
     StoredReceipt since = receipt(receipts, current.since());
-    Writes request = writes.get(since.number());
-    if (request == null) {
-      request = readWrites(since);
-      writes.put(since.number(), request);
-    }
+    Writes request = request(since);
     if (!dimension.equals(request.dimension())) {
       return wrongPlan(since);
     }
 
-    Content content = request.cells().get(current.position());
-    Written written = content == null ? null : new Written(since, content, request.equality());
+    Cell cell = request.cells().get(current.position());
+    Written written = cell == null ? null : new Written(since, cell.write(), request.equality());
     IndexRecord prior = predecessors.get(current);
     if (written != null && prior == null) {
       return new Outcome.Done<>(written);
@@ -260,19 +257,41 @@ public final class OwnershipHistory {
     return new Outcome.Done<>(new Carried(prior));
   }
 
+  /// What the cell held when the receipt wrote it. Only for a write that [#merge] has given.
+  Content found(StoredReceipt source, Position at) {
+    Writes request = Objects.requireNonNull(writes.get(source.number()));
+    return Objects.requireNonNull(request.cells().get(at)).expect();
+  }
+
+  /// The masks of a receipt's request.
+  Equality equality(StoredReceipt receipt) throws EngineIoException {
+    wanted.computeIfAbsent(receipt.number(), _ -> new LinkedHashSet<>());
+    return request(receipt).equality();
+  }
+
   /// Request content is evidence only for ownership records in the request's dimension.
-  private record Writes(String dimension, Map<Position, Content> cells, Equality equality) {}
+  private record Writes(String dimension, Map<Position, Cell> cells, Equality equality) {}
+
+  /// The request of a receipt, read at the first need of it.
+  private Writes request(StoredReceipt receipt) throws EngineIoException {
+    Writes request = writes.get(receipt.number());
+    if (request == null) {
+      request = readWrites(receipt);
+      writes.put(receipt.number(), request);
+    }
+    return request;
+  }
 
   /// Scan the fingerprinted request while keeping only writes at positions this judgment needs.
   private Writes readWrites(StoredReceipt since) throws EngineIoException {
     Set<Position> positions = Objects.requireNonNull(wanted.get(since.number()));
-    var cells = new LinkedHashMap<Position, Content>();
+    var cells = new LinkedHashMap<Position, Cell>();
     ReceiptStore.Walked request =
         store.walk(
             since,
             cell -> {
               if (positions.contains(cell.at())) {
-                cells.putIfAbsent(cell.at(), cell.write());
+                cells.putIfAbsent(cell.at(), cell);
               }
             });
     return new Writes(request.dimension(), cells, new Equality(request.masks()));

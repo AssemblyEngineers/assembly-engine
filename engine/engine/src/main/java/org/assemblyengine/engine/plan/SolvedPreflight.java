@@ -59,7 +59,7 @@ final class SolvedPreflight {
   /// The ownership that a compile has at hand.
   @FunctionalInterface
   interface Store {
-    /// What elements wrote over the cells, which are all named before the first question.
+    /// What the store says of the cells, which are all named before the first question.
     CapturedWorld.BuiltCells over(Set<Position> cells);
   }
 
@@ -169,13 +169,20 @@ final class SolvedPreflight {
   }
 
   /// Whether the store, where this compile has it, still says what the solve was told of who wrote
-  /// the cells it asked about. A solve with no answer that depends on the store does not read it.
+  /// the cells it asked about and of their first blocks. A solve with no answer that depends on the
+  /// store does not read it.
   private boolean confirmed(String element, Envelope envelope) {
     if (store == null) return true;
     return envelope
-        .builders()
-        .map(saved -> saved.storeMatches(element, cells -> built().writers(cells)))
-        .orElse(true);
+            .builders()
+            .map(saved -> saved.storeMatches(element, cells -> built().writers(cells)))
+            .orElse(true)
+        && envelope
+            .firstBlocks()
+            .map(saved ->
+                saved.storeMatches(
+                    cells -> built().firstBlocks(cells), told -> built().stillFirst(told)))
+            .orElse(true);
   }
 
   /// Made at the first solve that depends on the store, over every cell that any solved file of the
@@ -195,9 +202,9 @@ final class SolvedPreflight {
     for (Site.Extension element : site.extensions()) {
       for (String member : declared(element)) {
         if (element.members().get(member) instanceof Site.MemberValue.DataFileValue file) {
-          decoded(file.path())
-              .flatMap(Envelope::builders)
-              .ifPresent(saved -> cells.addAll(saved.asked()));
+          var envelope = decoded(file.path());
+          envelope.flatMap(Envelope::builders).ifPresent(saved -> cells.addAll(saved.asked()));
+          envelope.flatMap(Envelope::firstBlocks).ifPresent(saved -> cells.addAll(saved.asked()));
         }
       }
     }

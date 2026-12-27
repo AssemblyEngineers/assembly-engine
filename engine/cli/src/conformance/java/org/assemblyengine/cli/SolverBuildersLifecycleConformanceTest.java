@@ -312,6 +312,58 @@ class SolverBuildersLifecycleConformanceTest {
     assertEquals(List.of(), site.stale(placed));
   }
 
+  /// One element builds over stone, moves away while another takes its place in one plan, and then
+  /// both leave. The bridge asks after each plan what the cells held before the design built there.
+  @Test
+  void theFirstBlockOutlastsATakeOverAndEndsWithTheOwnership() throws IOException {
+    var site = BuilderSite.install(directory.resolve("first"));
+    site.design("lamps arch { box = { min = [0, 64, 0] max = [0, 64, 0] } }");
+    site.build(site.snapshot(List.of(block(0, 0, "minecraft:stone"))));
+
+    site.design("lamps arch { box = { min = [0, 64, 0] max = [0, 64, 0] } }", BRIDGE);
+    String standing = site.snapshot(List.of(lamp(0, 0)));
+    site.solveForFirstBlocks("bridge", standing);
+    assertEquals("0,64,0 minecraft:stone\n", site.answers());
+    assertEquals(List.of(), site.stale(standing));
+    site.build(standing);
+
+    site.design(
+        "lamps arch { box = { min = [3, 64, 0] max = [3, 64, 0] } }",
+        "cells slab { box = { min = [0, 64, 0] max = [0, 64, 0] }"
+            + " block = \"minecraft:bedrock\" }",
+        BRIDGE);
+    String railed = site.snapshot(List.of(lamp(0, 0), rail()));
+    site.solveForFirstBlocks("bridge", railed);
+    assertEquals("0,64,0 minecraft:stone\n0,64,2 minecraft:air\n", site.answers());
+    site.build(railed);
+
+    var taken = List.of(block(0, 0, "minecraft:bedrock"), lamp(3, 0), rail());
+    String moved = site.snapshot(taken);
+    assertEquals(List.of("bridge"), site.stale(moved), "cells that the solve read changed");
+    site.solveForFirstBlocks("bridge", moved);
+    assertEquals(
+        "0,64,0 minecraft:stone\n3,64,0 minecraft:air\n0,64,2 minecraft:air\n", site.answers());
+    assertEquals(List.of(), site.stale(moved));
+    assertEquals("CURRENT", editorState(site, moved));
+    assertEquals(0, site.writes(moved));
+
+    site.design(BRIDGE);
+    Path saved = site.root().resolve("data/solved/bridge.answer");
+    byte[] current = Files.readAllBytes(saved);
+    site.build(moved);
+    assertArrayEquals(current, Files.readAllBytes(saved));
+    assertEquals(List.of("bridge"), site.stale(moved), "no element owns the cells any more");
+    assertEquals("STALE", editorState(site, moved), "an editor compile has the index too");
+    site.solveForFirstBlocks("bridge", moved);
+    assertEquals("0,64,2 minecraft:air\n", site.answers());
+    assertEquals(List.of(), site.stale(moved));
+    assertEquals(0, site.writes(moved));
+  }
+
+  private static BuilderSite.Placed block(long x, long z, String block) {
+    return new BuilderSite.Placed(x, 64, z, block, Map.of());
+  }
+
   /// Solves the bridge for its own blocks on a snapshot of the blocks, and returns the snapshot.
   private static String solvedForOwnBlocks(BuilderSite site, List<BuilderSite.Placed> blocks)
       throws IOException {

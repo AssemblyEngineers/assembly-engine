@@ -211,6 +211,10 @@ public final class IndexSites {
   /// @param payload the block's payload in base64, or empty for a block that has none
   public record Block(
       int x, int y, int z, String block, Map<String, String> properties, Optional<String> payload) {
+    private Position at() {
+      return new Position(x, y, z);
+    }
+
     private Content content() {
       return payload.isPresent()
           ? new Content.WithPayload(block, properties, payload.orElseThrow())
@@ -233,6 +237,15 @@ public final class IndexSites {
     NOT_ENDED
   }
 
+  /// What an applied plan's request does beside the writes of its elements.
+  ///
+  /// @param found what each written cell held before, for those that did not hold air
+  /// @param unowned the blocks the request writes that no element owns
+  public record Ground(List<Block> found, List<Block> unowned) {
+    /// Writes of elements alone, over air.
+    public static final Ground AIR = new Ground(List.of(), List.of());
+  }
+
   /// Records an applied plan in the site: a receipt of one request that writes the cells of the
   /// shares over air, under the masks of `masked`, `done` and merged into the ownership index as
   /// far as `merge` says.
@@ -246,6 +259,21 @@ public final class IndexSites {
       List<Share> shares,
       Merge merge)
       throws IOException {
+    applied(site, planId, dimension, masked, shares, Ground.AIR, merge);
+  }
+
+  /// The same, over the ground given.
+  public static void applied(
+      Path site,
+      String planId,
+      String dimension,
+      Map<String, List<String>> masked,
+      List<Share> shares,
+      Ground ground,
+      Merge merge)
+      throws IOException {
+    var found = new LinkedHashMap<Position, Content>();
+    ground.found().forEach(block -> found.put(block.at(), block.content()));
     var air = new Content.Plain("minecraft:air", Map.of());
     var cells = new ArrayList<Cell>();
     var owners = new LinkedHashMap<Position, PlanCell.Owner>();
@@ -254,10 +282,12 @@ public final class IndexSites {
       PlanCell.Role role = share.claim().map(IndexSites::scoped).orElse(PlanCell.Role.BASE);
       roles.put(role.name(), role);
       for (Block block : share.writes()) {
-        var at = new Position(block.x(), block.y(), block.z());
-        cells.add(new Cell(at, air, block.content()));
-        owners.put(at, new PlanCell.Owner(share.element(), role));
+        cells.add(new Cell(block.at(), found.getOrDefault(block.at(), air), block.content()));
+        owners.put(block.at(), new PlanCell.Owner(share.element(), role));
       }
+    }
+    for (Block block : ground.unowned()) {
+      cells.add(new Cell(block.at(), found.getOrDefault(block.at(), air), block.content()));
     }
 
     var masks = new LinkedHashMap<String, Mask>();

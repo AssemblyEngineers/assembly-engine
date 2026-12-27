@@ -195,9 +195,9 @@ public final class CapturedPhysics {
     @Override
     public Optional<BuiltCells> builtCells(Path site, Set<String> elements) {
       return dimension.map(name ->
-          new ElementWrites(
-                  site, ElementWrites.Reads.of(site), name, cells::at, elements, _ -> true)
-              ::writers);
+          new StoreCells(
+              new ElementWrites(
+                  site, ElementWrites.Reads.of(site), name, cells::at, elements, _ -> true)));
     }
 
     @Override

@@ -151,7 +151,7 @@ public final class BuilderQueries {
   public SortedMap<Position, Answer> observe(
       Collection<Position> positions,
       Function<Collection<Position>, Optional<Map<Position, String>>> writers) {
-    judge(positions, writers);
+    judge(positions, writers, judged, wrote, unjudged);
     askedBuilders.addAll(positions);
 
     var found = new TreeMap<Position, Answer>();
@@ -168,7 +168,7 @@ public final class BuilderQueries {
   public SortedSet<Position> observeOwn(
       Collection<Position> positions,
       Function<Collection<Position>, Optional<Map<Position, String>>> writers) {
-    judge(positions, writers);
+    judge(positions, writers, judged, wrote, unjudged);
     askedOwn.addAll(positions);
 
     var found = new TreeSet<Position>();
@@ -178,24 +178,28 @@ public final class BuilderQueries {
     return found;
   }
 
-  /// Asks the store who wrote the positions that neither query has asked about yet.
-  private void judge(
+  /// Asks the store about the positions that no earlier question asked about, keeping what it says
+  /// of them in `told` and those it cannot judge in `unjudged`.
+  static <T> void judge(
       Collection<Position> positions,
-      Function<Collection<Position>, Optional<Map<Position, String>>> writers) {
+      Function<Collection<Position>, Optional<Map<Position, T>>> store,
+      Set<Position> judged,
+      Map<Position, T> told,
+      Set<Position> unjudged) {
     var unasked = new TreeSet<Position>();
     for (Position at : positions) {
       if (!judged.contains(at)) unasked.add(at);
     }
     if (unasked.isEmpty()) return;
 
-    Optional<Map<Position, String>> together = writers.apply(unasked);
+    Optional<Map<Position, T>> together = store.apply(unasked);
     if (together.isPresent()) {
-      wrote.putAll(together.orElseThrow());
+      told.putAll(together.orElseThrow());
     } else {
       // A file of one cell's history that cannot be read fails the question about every cell asked
       // with it, so each is asked by itself.
       for (Position at : unasked) {
-        writers.apply(List.of(at)).ifPresentOrElse(wrote::putAll, () -> unjudged.add(at));
+        store.apply(List.of(at)).ifPresentOrElse(told::putAll, () -> unjudged.add(at));
       }
     }
     judged.addAll(unasked);
@@ -214,17 +218,17 @@ public final class BuilderQueries {
   /// Every position asked about which other element built its block, with what was said of it, or
   /// empty when the solve asked about none.
   public Optional<JsonArray> observation() {
-    return observation(askedBuilders, at -> told(otherBuilder(at)));
+    return observation(askedBuilders, unjudged, at -> told(otherBuilder(at)));
   }
 
   /// The same for the positions asked about the target's own blocks.
   public Optional<JsonArray> ownObservation() {
-    return observation(askedOwn, at -> ownWrite(at) ? JsonBoolean.TRUE : JsonNull.NULL);
+    return observation(askedOwn, unjudged, at -> ownWrite(at) ? JsonBoolean.TRUE : JsonNull.NULL);
   }
 
   /// The rows of one query, where a cell the store could not judge says so whatever was asked.
-  private Optional<JsonArray> observation(
-      SortedSet<Position> asked, Function<Position, JsonValue> told) {
+  static Optional<JsonArray> observation(
+      SortedSet<Position> asked, Set<Position> unjudged, Function<Position, JsonValue> told) {
     if (asked.isEmpty()) return Optional.empty();
     var rows = new ArrayList<JsonValue>(asked.size());
     for (Position at : asked) {
@@ -285,7 +289,7 @@ public final class BuilderQueries {
   }
 
   /// The rows of an observation, which names each position once, in order, and at least one.
-  private static void rows(CanonicalStream input, BiConsumer<Position, JsonValue> read)
+  static void rows(CanonicalStream input, BiConsumer<Position, JsonValue> read)
       throws NotCanonical {
     @Nullable Position previous = null;
     for (Token row = input.next(); row != Token.END_ARRAY; row = input.next()) {
@@ -321,7 +325,7 @@ public final class BuilderQueries {
     return new Answer(element.text(), follows == JsonBoolean.TRUE);
   }
 
-  private static List<JsonValue> items(JsonValue value, int size) {
+  static List<JsonValue> items(JsonValue value, int size) {
     var items = ((JsonArray) value).elements();
     if (items.size() != size) throw SolveInputs.invalid();
     return items;

@@ -28,6 +28,7 @@ import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
@@ -107,6 +108,12 @@ public final class SolvedData {
       return context.bound().builders();
     }
 
+    /// What the solve was told the cells it asked about held before the design built there, if it
+    /// asked.
+    public Optional<FirstBlockQueries.Saved> firstBlocks() {
+      return context.bound().firstBlocks();
+    }
+
     /// Compares who names the target in each member the solve asked about with the current design.
     public boolean namedByMatches(EditorResult.SolvedBinding binding, String target) {
       return context.bound().namedBy().map(saved -> saved.matches(binding, target)).orElse(true);
@@ -155,13 +162,14 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// The binding constraints share wire order with the optional builder, lowering, member lookup,
-  /// namer and peer evidence.
+  /// The binding constraints share wire order with the optional builder, first block, lowering,
+  /// member lookup, namer and peer evidence.
   ///
   /// @param tail the token after the last of them, since the last can be left out
   private record BoundConstraints(
       JsonObject constraints,
       Optional<BuilderQueries.Saved> builders,
+      Optional<FirstBlockQueries.Saved> firstBlocks,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
       Optional<NamedByQueries.Saved> namedBy,
@@ -334,6 +342,12 @@ public final class SolvedData {
       builders = Optional.of(BuilderQueries.read(input));
       require(input, Token.KEY);
     }
+    Optional<FirstBlockQueries.Saved> firstBlocks = Optional.empty();
+    if (input.string().equals("firstBlocks")) {
+      require(input, Token.START_ARRAY);
+      firstBlocks = Optional.of(FirstBlockQueries.read(input));
+      require(input, Token.KEY);
+    }
     field(input, "groups", Token.START_ARRAY);
     JsonValue declarations = input.value();
     groups(declarations, candidates);
@@ -384,7 +398,14 @@ public final class SolvedData {
     }
 
     return new BoundConstraints(
-        new JsonObject(constraints), builders, loweredBlocks, memberDefaults, namedBy, peers, tail);
+        new JsonObject(constraints),
+        builders,
+        firstBlocks,
+        loweredBlocks,
+        memberDefaults,
+        namedBy,
+        peers,
+        tail);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

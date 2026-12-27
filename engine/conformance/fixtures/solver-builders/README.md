@@ -3,10 +3,11 @@
 A solver sees the blocks of the snapshot. `Problem.builders(positions)` also tells it which of
 them another element of the design built, so that a solver can tell a block that the design will
 move by itself from one that somebody placed. `Problem.ownBlocks(positions)` tells it which of them
-its own target wrote.
+its own target wrote. `Problem.firstBlocks(positions)` tells it what a cell held before the design
+built there.
 
 Each case directory contains `cases.jsonl`: one case per line with its requirement numbers from
-`R-BUILDER-1` through `R-BUILDER-10`.
+`R-BUILDER-1` through `R-BUILDER-16`.
 
 ## Requirements
 
@@ -102,6 +103,78 @@ that somebody else placed. A cell answered `null` is not asked again: the plan o
 writes such cells, and applying it must not make the solve stale by that alone. `false`, and a store
 that cannot be judged, are treated as in `R-BUILDER-5`.
 
+**R-BUILDER-11.** `Problem.firstBlocks(positions)` gives the asked positions what each cell held
+before the design built there, as a map in the order y, z, x. A position has an entry when all of
+these hold.
+
+- The ownership index has a live record at the position in the dimension of the snapshot. Its
+  element may be the target, another element of the design or of the site, one that is gone from the
+  design, or an element of the kernel.
+- The snapshot holds what the last write of the cell's run left, compared with the masks of that
+  write.
+- The run can be followed back to its start through the receipts, and it starts with a write.
+- What that first write found has no payload.
+
+The entry is the block state that the first write of the run found, the `expect` of the cell in its
+request. Any other position has no entry. That says nothing about the ground there: it is a position
+of which the design knows nothing beyond the snapshot. An entry, or none, gives no permission to
+write anything.
+
+**R-BUILDER-12.** The run of a cell is its ownership without a gap up to now. It holds the live
+records of the cell and, going back from them, each record of the cell, of any role and element,
+that was still owned when a record of the run began: one that ended with the receipt that the later
+record dates from, or one that lasted past it under a scoped claim. Where no record was, the cell
+was nobody's, and the run starts after the gap.
+
+The writes and adoptions of a run are those of the receipts that its records date from, in the
+order of the receipts. A receipt that only carried a share through a release neither wrote nor
+adopted, so the run passes through it. A receipt that was rolled back left no record, so it is no
+part of a run, and neither is a record that accepting drift removed.
+
+A write or an adoption that found something other than what the one before it in the run left did
+not find the design's block, so the run starts with it. That is a block that somebody set, or that
+the game changed in a way no mask allows for, which a plan then took by a downgrade. What a write
+left is compared under the masks of that write, and what an adoption left under the masks of the
+last write before it in the run, or exactly where there is none.
+
+A run that starts with an adoption has no entry, even where a later receipt wrote the cell: the
+block that was adopted was somebody's.
+
+**R-BUILDER-13.** The store is that of `R-BUILDER-3`, judged as there, and the index and each
+request and plan are read once however many questions follow. While the store cannot be judged, or
+without a snapshot, no position has an entry. A run is followed through the request of each receipt
+that its records date from, and through the plan of one that adopted the cell, carried a share of it
+through a release, or wrote it again under the same role in a plan that releases. Without such a
+plan in `.ae/plans` the position has no entry. A request or a plan that is there and cannot be read leaves unjudged only the
+cells whose runs are read from it, and only for this query. The query does not fail and reports no
+finding.
+
+**R-BUILDER-14.** `R-BUILDER-7` holds for this query, and a position that no snapshot can hold is
+refused as by the other two. Each asked position is recorded as a read of its block state, and the
+answers are recorded in the context as `firstBlocks`, an array of `[position, answer]` in the order
+y, z, x with each position once. `answer` is `[block, properties]`, the form of a block state in the
+world reads of the context, for a position with an entry, `null` for any other, and `false` when the
+position could not be judged when it was asked. A solve that never asks has no `firstBlocks`.
+
+**R-BUILDER-15.** A compile with the ownership index at hand asks again about each cell that has an
+entry. The entry holds when the store gives the cell the same first block now, or when no live
+record is there any more and the snapshot holds the recorded block without a payload, which is a
+plan that put the ground back. The snapshot is compared with that block under the masks of the
+request that ended the last record of the cell, or exactly where the index keeps no record of the
+cell, as after a rollback. Otherwise the solve is stale. A cell answered `null` is not asked again.
+`false`, and a store that cannot be judged, are treated as in `R-BUILDER-5`: the solve is stale once
+this query can judge a cell answered `false`, and a solve with an entry is stale while the store
+cannot be judged. The recorded block states are compared as `R-BUILDER-5` compares them, apart from
+this.
+
+**R-BUILDER-16.** Applying the plan of the solve itself does not make the solve stale by this query
+where the plan writes the cell and an element owns it afterwards, since a write over what the design
+left continues the run, or where it writes the first block back. Two plans do, because they leave a
+cell to no element while something other than the first block stands there: one that releases the
+element of a cell and writes nothing there, since what stands is what the design wants, and one
+that clears a cell as earth, which no element owns. The first block goes with the record, so a new
+solve has no entry there either.
+
 ## Cases
 
 | Case | What it checks | Requirements |
@@ -115,7 +188,12 @@ that cannot be judged, are treated as in `R-BUILDER-5`.
 | `own-answers` | The target's written, carried, retained and changed blocks, a cell that already held the block, a co-owned cell, another element's block, a renamed target, and cells left unchanged by a later plan | `R-BUILDER-8` |
 | `own-recorded` | Order, duplicates, every answer, an empty and a refused list, a store that cannot be judged, and a solve that asks both queries | `R-BUILDER-7`, `R-BUILDER-8`, `R-BUILDER-9` |
 | `own-replay` | A cell gained by the solve's own plan, a changed block, a write by another element, one of two own blocks lost, a rollback under a block of the same state, a renamed target, a store or a plan that cannot be read, and solves that asked both queries | `R-BUILDER-3`, `R-BUILDER-5`, `R-BUILDER-9`, `R-BUILDER-10` |
+| `first-answers` | One write, two and three elements in a row, the block a second element finds already there, a scoped claim, a gap, an adoption, drift accepted or taken by a downgrade, a masked change, a deleted and a kernel element, a rolled back receipt, another dimension and payloads | `R-BUILDER-11`, `R-BUILDER-12` |
+| `first-recorded` | Order, duplicates, `null` answers, several calls, an empty and a refused list, and a solve that asks every query | `R-BUILDER-14` |
+| `first-unavailable` | A store that cannot be judged, and the plan of a release or an adoption that is missing or cannot be read | `R-BUILDER-13`, `R-BUILDER-14` |
+| `first-replay` | A write by the solve's own plan and by another, a block given back with and without an owner, masked properties, a release and an earth clear that write no ground, a changed block, a rolled back run, and a store or a plan that cannot be read | `R-BUILDER-15`, `R-BUILDER-16` |
+| `first-invalid` | Contexts with positions out of order or repeated, an empty array and answers of another shape | `R-BUILDER-14` |
 
 The lifecycle tests run `ae` on a site and judge saved solves with `ae plan`: after the design's
 own plan and its rollback, after accepted drift, after a release and its revert, after an adoption,
-and around an apply that did not end.
+around an apply that did not end, and as one element builds over another and both leave.

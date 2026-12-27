@@ -41,6 +41,7 @@ import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
@@ -74,6 +75,8 @@ final class WorkerProblem implements Problem {
   private final CapturedWorld retained;
   private @Nullable Path site;
   private @Nullable Writes writes;
+  private @Nullable FirstBlockQueries firstQueries;
+  private CapturedWorld.@Nullable BuiltCells builtCells;
   private final EditorResult.SolvedBinding binding;
   private final String target;
   private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
@@ -354,6 +357,10 @@ final class WorkerProblem implements Problem {
       asked.queries().observation().ifPresent(value -> observed.put("builders", value));
       asked.queries().ownObservation().ifPresent(value -> observed.put("ownBlocks", value));
     }
+    var first = firstQueries;
+    if (first != null) {
+      first.observation().ifPresent(value -> observed.put("firstBlocks", value));
+    }
     return Engine.solvedContext(
         binding, target, member.text(), new JsonObject(observed), protectionsRead);
   }
@@ -550,6 +557,26 @@ final class WorkerProblem implements Problem {
     return Collections.unmodifiableSortedSet(opened.queries().observeOwn(asked, opened.writers()));
   }
 
+  @Override
+  public synchronized Map<Position, BlockState> firstBlocks(List<Position> positions) {
+    var asked = askedCells(positions);
+    if (asked.isEmpty()) return Map.of();
+
+    var cells = openCells();
+    var queries = firstQueries;
+    if (queries == null) {
+      queries = new FirstBlockQueries();
+      firstQueries = queries;
+    }
+    return Collections.unmodifiableSortedMap(
+        queries.observe(
+            asked,
+            unasked -> {
+              observeStates(unasked);
+              return cells.firstBlocks(unasked);
+            }));
+  }
+
   /// A position that no snapshot can hold cannot be recorded as a read, so none is asked.
   private static List<Position> askedCells(List<Position> positions) {
     var asked = List.copyOf(positions);
@@ -567,24 +594,38 @@ final class WorkerProblem implements Problem {
   private Writes openWrites() {
     var opened = writes;
     if (opened == null) {
-      // Without a snapshot no cell is anybody's, and the recorded reads already say so.
-      var cells =
-          retained
-              .builtCells(
-                  Objects.requireNonNull(site, "solver site not captured"),
-                  BuilderQueries.extensionElements(binding))
-              .orElse(_ -> Optional.of(Map.of()));
+      var cells = openCells();
       opened =
           new Writes(
               new BuilderQueries(binding, target),
               unasked -> {
-                // Only a position not asked before is new to the context and to the store.
-                unasked.forEach(at -> world.observeState((int) at.x(), (int) at.y(), (int) at.z()));
+                observeStates(unasked);
                 return cells.writers(unasked);
               });
       writes = opened;
     }
     return opened;
+  }
+
+  /// One reading of the store serves every query of the solve.
+  private CapturedWorld.BuiltCells openCells() {
+    var opened = builtCells;
+    if (opened == null) {
+      // Without a snapshot no cell is anybody's, and the recorded reads already say so.
+      opened =
+          retained
+              .builtCells(
+                  Objects.requireNonNull(site, "solver site not captured"),
+                  BuilderQueries.extensionElements(binding))
+              .orElseGet(CapturedWorld.BuiltCells::none);
+      builtCells = opened;
+    }
+    return opened;
+  }
+
+  /// Only a position not asked before is new to the context and to the store.
+  private void observeStates(Collection<Position> unasked) {
+    unasked.forEach(at -> world.observeState((int) at.x(), (int) at.y(), (int) at.z()));
   }
 
   @Override

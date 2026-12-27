@@ -946,14 +946,14 @@ public final class Planner {
     String dimension = snapshot.dimension();
     if (!dimension.equals(compiled.dimension())) return null;
     return cells ->
-        new ElementWrites(
+        new StoreCells(
+            new ElementWrites(
                 site,
                 reads,
                 dimension,
                 CapturedPhysics.contents(world),
                 BuilderQueries.extensionElements(binding),
-                cells::contains)
-            ::writers;
+                cells::contains));
   }
 
   /// Each kit as the components of this compile read it, turned with the dump it is compiled with.

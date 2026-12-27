@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Builder;
@@ -39,6 +40,7 @@ import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.serve.ToolBinding;
 import org.jspecify.annotations.Nullable;
@@ -47,10 +49,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Asks which element built each block, and which blocks the target wrote, through the solver's
-/// problem, on sites whose receipts and ownership index each case describes, and replays the
-/// context that the questions leave. Every expected answer, recorded context and freshness is
-/// written in the case.
+/// Asks which element built each block, which blocks the target wrote and what each cell held
+/// before the design built there, through the solver's problem, on sites whose receipts and
+/// ownership index each case describes, and replays the context that the questions leave. Every
+/// expected answer, recorded context and freshness is written in the case.
 class SolverBuildersConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Place.Position AT = new Place.Position("design.ae", 1, 1);
@@ -132,15 +134,31 @@ class SolverBuildersConformanceTest {
     assertEquals(Set.of(first, second), problem.ownBlocks(List.of(theirs, first, second)));
   }
 
+  /// First blocks are answered from the same reading of the store as the other queries.
+  @Test
+  void readsTheStoreOnceForFirstBlocksToo() throws IOException {
+    var row =
+        object(
+            parse(
+                """
+                {"design":{"arch":[],"bridge":[]},\
+                "history":[{"plan":"p-0000000000000001","shares":[\
+                ["arch",null,[[0,64,0,"minecraft:stone"],[1,64,0,"minecraft:stone"]]]]}],\
+                "world":[[0,64,0,"minecraft:stone"],[1,64,0,"minecraft:stone"]]}\
+                """));
+    materialize(row, directory);
+    var problem = problem(directory, binding(row, row), "bridge", world(row));
+    var first = new Position(0, 64, 0);
+    var second = new Position(1, 64, 0);
+
+    assertEquals(Set.of(first), problem.firstBlocks(List.of(first)).keySet());
+    delete(directory.resolve("index"));
+    assertEquals(Set.of(second), problem.builders(List.of(second)).keySet());
+    assertEquals(Set.of(first, second), problem.firstBlocks(List.of(first, second)).keySet());
+  }
+
   private void check(String id, Map<String, JsonValue> row) throws IOException {
-    if (row.containsKey("context")) {
-      checkContext(row, "builders", row.get("context"));
-      return;
-    }
-    if (row.containsKey("ownContext")) {
-      checkContext(row, "ownBlocks", row.get("ownContext"));
-      return;
-    }
+    if (checkedContext(row)) return;
     Path site = Files.createDirectories(directory.resolve(id));
     materialize(row, site);
     var binding = binding(row, row);
@@ -151,21 +169,68 @@ class SolverBuildersConformanceTest {
     if (row.containsKey("ownRefuses")) {
       checkRefusal(problem::ownBlocks, text(row.get("ownRefuses")));
     }
+    if (row.containsKey("firstRefuses")) {
+      checkRefusal(problem::firstBlocks, text(row.get("firstRefuses")));
+    }
     var asked = new ArrayList<Position>();
-    for (JsonValue call : array(row.getOrDefault("calls", EMPTY))) {
-      List<Position> positions = positions(call);
+    for (List<Position> positions : calls(row, "calls")) {
       asked.addAll(positions);
       checkAnswer(row, positions, problem.builders(positions));
     }
     var askedOwn = new ArrayList<Position>();
-    for (JsonValue call : array(row.getOrDefault("ownCalls", EMPTY))) {
-      List<Position> positions = positions(call);
+    for (List<Position> positions : calls(row, "ownCalls")) {
       askedOwn.addAll(positions);
       checkOwn(row, positions, problem.ownBlocks(positions));
     }
+    var askedFirst = new ArrayList<Position>();
+    for (List<Position> positions : calls(row, "firstCalls")) {
+      askedFirst.addAll(positions);
+      checkFirst(row, positions, problem.firstBlocks(positions));
+    }
     byte[] context = problem.context(new Name("answer"));
-    checkRecorded(row, asked, askedOwn, object(parse(new String(context, StandardCharsets.UTF_8))));
+    var recorded = object(parse(new String(context, StandardCharsets.UTF_8)));
+    checkRecorded(row, asked, askedOwn, askedFirst, recorded);
     if (row.containsKey("after")) checkReplay(row, context, target, site);
+  }
+
+  /// Whether the row is one about a context alone, which is then checked.
+  private static boolean checkedContext(Map<String, JsonValue> row) {
+    var keys =
+        Map.of("context", "builders", "ownContext", "ownBlocks", "firstContext", "firstBlocks");
+    for (var key : new TreeMap<>(keys).entrySet()) {
+      if (row.containsKey(key.getKey())) {
+        checkContext(row, key.getValue(), row.get(key.getKey()));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static List<List<Position>> calls(Map<String, JsonValue> row, String key) {
+    return array(row.getOrDefault(key, EMPTY)).stream()
+        .map(SolverBuildersConformanceTest::positions)
+        .toList();
+  }
+
+  /// The first blocks of one call are those of the case at its positions, in the order y, z, x.
+  private static void checkFirst(
+      Map<String, JsonValue> row, List<Position> positions, Map<Position, BlockState> actual) {
+    var expected = new LinkedHashMap<Position, BlockState>();
+    array(row.get("first")).stream()
+        .map(SolverBuildersConformanceTest::array)
+        .sorted(Comparator.comparing(entry -> position(entry.getFirst()), layers()))
+        .filter(entry -> positions.contains(position(entry.getFirst())))
+        .forEach(entry -> expected.put(position(entry.getFirst()), state(entry.getLast())));
+    assertEquals(expected, actual);
+    assertEquals(List.copyOf(expected.keySet()), List.copyOf(actual.keySet()));
+    assertThrows(UnsupportedOperationException.class, actual::clear);
+  }
+
+  private static BlockState state(JsonValue raw) {
+    var fields = array(raw);
+    var properties = new LinkedHashMap<String, String>();
+    object(fields.getLast()).forEach((name, value) -> properties.put(name, text(value)));
+    return new BlockState(text(fields.getFirst()), properties);
   }
 
   private static List<Position> positions(JsonValue raw) {
@@ -222,22 +287,30 @@ class SolverBuildersConformanceTest {
     }
   }
 
-  /// Each asked position is a state read of the context, and `builders` and `ownBlocks` are the
-  /// case's, when it gives them. A query that asked about no cell records nothing.
+  /// Each asked position is a state read of the context, and `builders`, `ownBlocks` and
+  /// `firstBlocks` are the case's, when it gives them. A query that asked about no cell records
+  /// nothing.
   private static void checkRecorded(
       Map<String, JsonValue> row,
       List<Position> asked,
       List<Position> askedOwn,
+      List<Position> askedFirst,
       Map<String, JsonValue> context) {
     var reads =
         context.containsKey("world") ? stateReads(context.get("world")) : List.<Position>of();
     assertEquals(
-        Stream.concat(asked.stream(), askedOwn.stream()).distinct().sorted(layers()).toList(),
+        Stream.of(asked, askedOwn, askedFirst)
+            .flatMap(List::stream)
+            .distinct()
+            .sorted(layers())
+            .toList(),
         reads);
     assertEquals(!asked.isEmpty(), context.containsKey("builders"));
     assertEquals(!askedOwn.isEmpty(), context.containsKey("ownBlocks"));
+    assertEquals(!askedFirst.isEmpty(), context.containsKey("firstBlocks"));
     checkRows(row, "recorded", context.get("builders"));
     checkRows(row, "ownRecorded", context.get("ownBlocks"));
+    checkRows(row, "firstRecorded", context.get("firstBlocks"));
   }
 
   /// The cells of the runs whose entry holds a state.
@@ -265,11 +338,13 @@ class SolverBuildersConformanceTest {
   }
 
   /// Compares the saved context with the world, the design and the store that a later plan has. A
-  /// plan has no store at hand without a snapshot.
+  /// plan has no store at hand without a snapshot. `confirms` is what the store alone says, apart
+  /// from the recorded reads and the design.
   private void checkReplay(Map<String, JsonValue> row, byte[] context, String target, Path site)
       throws IOException {
     var after = object(row.get("after"));
     if (after.containsKey("history")) applyHistory(after.get("history"), site);
+    if (after.containsKey("builds")) build(after.get("builds"), new BuilderSite(site.toRealPath()));
     if (after.containsKey("rollback")) rollback(text(after.get("rollback")), site);
     spoil(after, site);
     var later = new LinkedHashMap<>(row);
@@ -280,14 +355,25 @@ class SolverBuildersConformanceTest {
     var envelope = SolvedData.read(SolvedData.write(context, new byte[0]), captured).orElseThrow();
 
     var store = captured.builtCells(site, BuilderQueries.extensionElements(binding));
-    boolean confirmed =
-        envelope
-            .builders()
-            .flatMap(saved -> store.map(cells -> saved.storeMatches(element, cells::writers)))
-            .orElse(true);
+    boolean confirmed = store.map(cells -> confirmed(envelope, element, cells)).orElse(true);
+    if (row.containsKey("confirms")) {
+      assertEquals(row.get("confirms") == JsonBoolean.TRUE, confirmed, "the store");
+    }
     boolean fresh =
         envelope.worldMatches() && envelope.buildersMatch(binding, element) && confirmed;
     assertEquals(text(row.get("status")).equals("fresh"), fresh);
+  }
+
+  private static boolean confirmed(
+      SolvedData.Envelope envelope, String element, CapturedWorld.BuiltCells cells) {
+    return envelope
+            .builders()
+            .map(saved -> saved.storeMatches(element, cells::writers))
+            .orElse(true)
+        && envelope
+            .firstBlocks()
+            .map(saved -> saved.storeMatches(cells::firstBlocks, cells::stillFirst))
+            .orElse(true);
   }
 
   /// Rolls back a receipt of the case's builds.
@@ -331,7 +417,7 @@ class SolverBuildersConformanceTest {
   private void materialize(Map<String, JsonValue> row, Path site) throws IOException {
     if (row.containsKey("history")) applyHistory(row.get("history"), site);
     if (row.containsKey("store")) copyStore(object(row.get("store")), site);
-    if (row.containsKey("builds")) build(row.get("builds"), site);
+    if (row.containsKey("builds")) build(row.get("builds"), BuilderSite.install(site));
     spoil(row, site);
   }
 
@@ -383,25 +469,18 @@ class SolverBuildersConformanceTest {
       object(applied.getOrDefault("masks", new JsonObject(Map.of())))
           .forEach((block, properties) -> masked.put(block, names(properties)));
       var shares = new ArrayList<IndexSites.Share>();
+      var unowned = new ArrayList<IndexSites.Block>();
       for (JsonValue raw : array(applied.get("shares"))) {
         var share = array(raw);
         Optional<String> claim =
             share.get(1) == JsonNull.NULL ? Optional.empty() : Optional.of(text(share.get(1)));
-        shares.add(
-            new IndexSites.Share(
-                text(share.get(0)),
-                claim,
-                blocks(share.get(2)).stream()
-                    .map(block ->
-                        new IndexSites.Block(
-                            (int) block.x(),
-                            (int) block.y(),
-                            (int) block.z(),
-                            block.block(),
-                            block.properties(),
-                            block.payload()))
-                    .toList()));
+        if (share.get(0) == JsonNull.NULL) {
+          unowned.addAll(written(share.get(2)));
+        } else {
+          shares.add(new IndexSites.Share(text(share.get(0)), claim, written(share.get(2))));
+        }
       }
+      var ground = new IndexSites.Ground(written(applied.getOrDefault("found", EMPTY)), unowned);
       var merge =
           switch (text(applied.getOrDefault("merge", new JsonString("merged")))) {
             case "merged" -> IndexSites.Merge.MERGED;
@@ -416,8 +495,22 @@ class SolverBuildersConformanceTest {
           text(applied.getOrDefault("dimension", new JsonString(OVERWORLD))),
           masked,
           shares,
+          ground,
           merge);
     }
+  }
+
+  private static List<IndexSites.Block> written(JsonValue rows) {
+    return blocks(rows).stream()
+        .map(block ->
+            new IndexSites.Block(
+                (int) block.x(),
+                (int) block.y(),
+                (int) block.z(),
+                block.block(),
+                block.properties(),
+                block.payload()))
+        .toList();
   }
 
   private static void copyStore(Map<String, JsonValue> store, Path site) throws IOException {
@@ -444,23 +537,53 @@ class SolverBuildersConformanceTest {
     }
   }
 
-  /// Plans and applies each design of lamps in turn, on the world the case says stands then.
-  private void build(JsonValue builds, Path site) throws IOException {
-    var built = BuilderSite.install(site);
+  /// Takes each step in turn on the world the case says stands then. A step with `accept` accepts
+  /// that world's drift, one with `rollback` rolls a receipt back, and any other plans and applies
+  /// its design of lamps, of cells of the kernel and of cells that adopt what stands.
+  private static void build(JsonValue builds, BuilderSite built) throws IOException {
     for (JsonValue raw : array(builds)) {
       var step = object(raw);
-      var lamps = new ArrayList<String>();
-      for (JsonValue element : array(step.get("lamps"))) {
-        var fields = array(element);
-        String kind = fields.size() > 3 ? text(fields.get(3)) : "lamps";
-        lamps.add(
-            "%s %s { box = { min = %s max = %s } }"
-                .formatted(
-                    kind, text(fields.get(0)), corner(fields.get(1)), corner(fields.get(2))));
+      if (step.containsKey("rollback")) {
+        rollback(text(step.get("rollback")), built.root());
+      } else if (step.containsKey("accept")) {
+        accept(blocks(step.get("accept")), built);
+      } else {
+        built.design(design(step));
+        built.build(built.snapshot(blocks(step.get("world"))));
       }
-      built.design(lamps.toArray(String[]::new));
-      built.build(built.snapshot(blocks(step.get("world"))));
     }
+  }
+
+  private static void accept(List<BuilderSite.Placed> world, BuilderSite built) throws IOException {
+    var run =
+        CaseFiles.run(
+            List.of("index", "accept-drift", "--snapshot", built.laterSnapshot(world)),
+            built.root());
+    assertEquals(0, run.status(), run::printed);
+  }
+
+  private static String[] design(Map<String, JsonValue> step) {
+    var design = new ArrayList<String>();
+    for (JsonValue element : array(step.getOrDefault("lamps", EMPTY))) {
+      var fields = array(element);
+      String kind = fields.size() > 3 ? text(fields.get(3)) : "lamps";
+      design.add("%s %s { %s }".formatted(kind, text(fields.get(0)), box(fields)));
+    }
+    for (var cells : List.of(Map.entry("cells", ""), Map.entry("adopting", " adopt = in_place"))) {
+      for (JsonValue element : array(step.getOrDefault(cells.getKey(), EMPTY))) {
+        var fields = array(element);
+        design.add(
+            "cells %s { %s block = \"%s\"%s }"
+                .formatted(
+                    text(fields.get(0)), box(fields), text(fields.get(3)), cells.getValue()));
+      }
+    }
+    return design.toArray(String[]::new);
+  }
+
+  /// The box of an element written as its name and two corners.
+  private static String box(List<JsonValue> fields) {
+    return "box = { min = %s max = %s }".formatted(corner(fields.get(1)), corner(fields.get(2)));
   }
 
   private static String corner(JsonValue raw) {

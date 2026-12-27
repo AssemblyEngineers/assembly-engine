@@ -85,12 +85,41 @@ public interface CapturedWorld {
     return Optional.empty();
   }
 
-  /// Which element wrote the block that each of some cells still holds.
-  @FunctionalInterface
+  /// What the store of a site says of the cells of the snapshot: which element wrote the block that
+  /// each still holds, and what each held before the design built there.
   interface BuiltCells {
     /// The element that wrote the block at each position, with no entry for a position that none of
     /// the elements answers for, or empty when the store cannot be judged.
     Optional<Map<Position, String>> writers(Collection<Position> positions);
+
+    /// What each position held before the design built there, with no entry for a position of which
+    /// the store says nothing, or empty when the store cannot be judged.
+    Optional<Map<Position, BlockState>> firstBlocks(Collection<Position> positions);
+
+    /// Whether each cell still has the first block it was said to have, or holds it with no element
+    /// owning the cell, or empty when the store cannot be judged.
+    Optional<Boolean> stillFirst(Map<Position, BlockState> told);
+
+    /// The answers without a snapshot, where no cell is anybody's and the design knows of no first
+    /// block.
+    static BuiltCells none() {
+      return new BuiltCells() {
+        @Override
+        public Optional<Map<Position, String>> writers(Collection<Position> positions) {
+          return Optional.of(Map.of());
+        }
+
+        @Override
+        public Optional<Map<Position, BlockState>> firstBlocks(Collection<Position> positions) {
+          return Optional.of(Map.of());
+        }
+
+        @Override
+        public Optional<Boolean> stillFirst(Map<Position, BlockState> told) {
+          return Optional.of(told.isEmpty());
+        }
+      };
+    }
   }
 
   /// Describes an unknown cell identically for all authoring reads.

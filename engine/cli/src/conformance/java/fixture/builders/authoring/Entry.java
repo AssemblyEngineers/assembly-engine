@@ -13,9 +13,10 @@ import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Two solvers of a bridge, each of which saves what it was told as its payload, one line for each
-/// cell that has an answer. One asks who built each cell of the deck, and the other which of the
-/// deck and of the cell that the bridge's plan writes hold blocks of the bridge's own.
+/// Three solvers of a bridge, each of which saves what it was told as its payload, one line for
+/// each cell that has an answer. One asks who built each cell of the deck, one which of the deck
+/// and of the cell that the bridge's plan writes hold blocks of the bridge's own, and one what
+/// those cells held before the design built there.
 public final class Entry implements Authoring {
   private static final Name BOX = new Name("box");
 
@@ -27,6 +28,9 @@ public final class Entry implements Authoring {
     registry.solver(
         new SolverDeclaration(
             new Name("own"), List.of(new Name("bridge")), (problem, _) -> ownBlocks(problem)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("first"), List.of(new Name("bridge")), (problem, _) -> firstBlocks(problem)));
   }
 
   private static Outcome builders(Problem problem) {
@@ -44,13 +48,24 @@ public final class Entry implements Authoring {
   }
 
   private static Outcome ownBlocks(Problem problem) {
+    var payload = new StringBuilder();
+    problem.ownBlocks(deckAndRail(problem)).forEach(at -> line(payload, at).append('\n'));
+    return solution(payload);
+  }
+
+  private static Outcome firstBlocks(Problem problem) {
+    var payload = new StringBuilder();
+    problem
+        .firstBlocks(deckAndRail(problem))
+        .forEach((at, first) -> line(payload, at).append(' ').append(first.block()).append('\n'));
+    return solution(payload);
+  }
+
+  private static List<Position> deckAndRail(Problem problem) {
     var cells = deck(problem);
     var first = problem.element().box(BOX).min();
     cells.add(new Position(first.x(), first.y(), first.z() + 2));
-
-    var payload = new StringBuilder();
-    problem.ownBlocks(cells).forEach(at -> line(payload, at).append('\n'));
-    return solution(payload);
+    return cells;
   }
 
   private static List<Position> deck(Problem problem) {
