@@ -121,10 +121,15 @@ public final class SolveInputs {
 
   /// Converts bound geometry without relying on the text layout of the source.
   private static Area area(EditorResult.Element element, String path, JsonValue value) {
+    return new Area(element.name(), element.kind(), path, boundBox(value));
+  }
+
+  /// A box from the bound design has named corners, in contrast to a saved query's pair.
+  static EditorResult.Box boundBox(JsonValue value) {
     var box = (JsonObject) value;
     var min = position(Objects.requireNonNull(box.members().get("min")));
     var max = position(Objects.requireNonNull(box.members().get("max")));
-    return new Area(element.name(), element.kind(), path, box(min, max));
+    return box(min, max);
   }
 
   /// Encodes the area scope, even when its projection is empty.
@@ -247,7 +252,7 @@ public final class SolveInputs {
         new Position(box.maxX(), box.maxY(), box.maxZ()));
   }
 
-  private static EditorResult.Box box(Position min, Position max) {
+  static EditorResult.Box box(Position min, Position max) {
     var box = new EditorResult.Box(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
     requireBox(box);
     return box;
@@ -258,7 +263,7 @@ public final class SolveInputs {
       throw invalid();
   }
 
-  private static Position position(JsonValue value) {
+  static Position position(JsonValue value) {
     var axes = exact(value, 3);
     return new Position(integer(axes.get(0)), integer(axes.get(1)), integer(axes.get(2)));
   }
