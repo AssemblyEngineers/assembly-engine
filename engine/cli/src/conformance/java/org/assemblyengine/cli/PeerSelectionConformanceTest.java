@@ -179,6 +179,34 @@ class PeerSelectionConformanceTest {
   }
 
   @Test
+  void aQueryAroundAReturnedPeerAlsoForbidsNewElementsOfTheAskedKind() throws Exception {
+    var run = solve(site());
+    var problem = run.problem();
+    var subject = problem.peer(PIER, INLAND).orElseThrow();
+    var deck = new Name("deck");
+    assertTrue(problem.peersNear(subject, deck).isEmpty());
+    var file =
+        new DesignRewrite.SolvedFile(
+            "answer", "data/solved/main.answer", new EditorResult.Source(saved(problem)));
+    var at = new Edit(new Name("at"), "{ min = [20, 0, 2] max = [20, 0, 2] }");
+    var add = new DesignEdit.NewElement(COMPONENT, deck, new Name("outside"), List.of(at));
+    var failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                DesignOffer.of(
+                    root,
+                    run.binding(),
+                    problem,
+                    "main",
+                    COMPONENT,
+                    List.of(file),
+                    List.of(add),
+                    Map.of()));
+    assertTrue(failure.getMessage().contains("asked for peers"), failure::getMessage);
+  }
+
+  @Test
   void anOutsideAdditionIsRefusedEvenAfterAnEmptyAnswer() throws Exception {
     var run = solve(site());
     var problem = run.problem();
