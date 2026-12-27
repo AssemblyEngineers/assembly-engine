@@ -1,7 +1,6 @@
 package org.assemblyengine.engine.plan;
 
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -194,7 +193,7 @@ public final class CapturedPhysics {
   /// Shares successful physical checks only within one planning world. Each saved member still
   /// compares its own expected result. Refusals and faults leave no entry.
   static PhysicalCheck sharedReplay(PhysicalCheck check) {
-    var answers = new HashMap<Edit, List<Cell>>();
+    var answers = new LinkedHashMap<Edit, List<Cell>>();
     return (clears, replacements) ->
         answers.computeIfAbsent(
             new Edit(clears, replacements),
