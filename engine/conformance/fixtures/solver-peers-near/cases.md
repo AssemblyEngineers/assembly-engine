@@ -103,9 +103,28 @@ extent in this fixture. The solver for `a` saves the shape of `b` there.
 | Around returned `b` for trace | 4 through 8 | `a,c` | `a,c` with a new digest for `c` |
 
 The answer changes from 3 to 5. The second row makes `a` stale. Count four
-comparisons at capture and four at replay. With just the first row, replay would
-keep `a` current while a fresh solve gives 5. The solve-afresh test must reject
-that solver. A broad query for all traces also catches the change.
+comparisons at capture and four at replay.
+
+For the solve-afresh test, start again with all three widths at 7. Change only
+`c` to 5. Compare the saved payload for `a`, the stale list and a fresh solve
+against an independent reference. The reference takes `a` and all traces from
+`peers(trace)`, finds the segment meeting `a` at X = 4, then finds every
+segment meeting that segment by inclusive interval intersection. It takes
+the minimum of those widths and the width of `b`. It returns 7 before the
+edit and 5 after it. Within each variant, use the same frozen design and
+accepted files for both fresh solves, without accepting any new offers.
+
+| Solver or saved file | Replay for `a` | Fresh narrow result | Fresh reference result |
+|---|---|---|---|
+| Both questions recorded | Stale | 5 | 5 |
+| Faulty solver asking only around `a` | Current, still 7 | 7 | 5 |
+| Correct solver with the second observation removed from its saved context | Current, still 7 | 5 | 5 |
+
+The test must flag `a` in both faulty cases. In the second row, a fresh run
+of the same faulty solver misses the third segment too. In the third row,
+remove the entire `peerNeighborhoods` field and update the context length,
+leaving the payload intact. Comparing only the fresh narrow result with the
+saved payload catches this third case.
 
 Move `c` to 20 through 24 instead. The second row becomes `a` and the shape
 becomes 7. Move it back and the row again includes `c`. Give `b` an uncovered
@@ -115,6 +134,12 @@ returned `c` for trace, then around `b` again. The row around `c` holds `b`
 alone and the repeated row adds no work. No query creates a solve cycle.
 
 ## Solving and replay
+
+In the four-trace and 200-trace fixtures, each solver saves its own digest
+followed by the names of its matches. The lowerer compares the saved digest
+with the current own digest and refuses with `stale_solution` on a mismatch.
+This gives `AE3005 stale` even when the edited trace's peer answer stays
+identical, including the isolated move below.
 
 R-PEERNEAR-7, R-PEERNEAR-11 and R-PEERNEAR-15. Four traces lie on X at Y = Z = 0.
 `west` spans 0 through 4, `lane` 4 through 8, `far` 30 through 34 and `island`
@@ -127,10 +152,11 @@ independent registrations with the same geometry, type and read declarations.
 | Uncovered | Each gives the other three | `far,island,lane,west` |
 | Covered by the declared envelope | `west` gives `lane`, `lane` gives `west`, both others give empty answers | `far` |
 
-Both registrations count twelve comparisons on full replay. With the same
-payload rule as the 200-element row below, the uncovered case starts four
-solves, three with unchanged payloads. The covered case starts one solve with
-a changed payload. Both settle on the next run.
+Both registrations count twelve comparisons on full replay. The uncovered
+case starts four solves. Only `far` changes payload and only the other three
+change context. The covered case starts one solve with a changed payload
+and unchanged context. All started solves change their complete files.
+Both settle on the next run.
 
 R-PEERNEAR-5, R-PEERNEAR-7, R-PEERNEAR-8 and R-PEERNEAR-15. Start with a trace
 at the origin and no peers. Its empty answer survives a compile. A proposed new
@@ -149,10 +175,12 @@ counts 39,800 comparisons. Change only the contribution of trace 100 to ten.
 Exactly 97 through 103 are stale. The next run starts seven solves and the
 following run starts zero. With a constant reach of two instead, a change to
 an unrelated written member of trace 100 makes only 99, 100 and 101 stale.
-Each solver saves its own digest followed by the names of its matches. The two
-edits start seven and three solves. In both runs, traces 99 and 101 retain
-their payloads because the names of their matches stay the same. The stored
-contexts change for all seven and all three. Compare both counts separately.
+The two edits start seven and three solves. In both runs, traces 99 and 101
+retain their payloads because the names of their matches stay the same.
+The width edit changes all seven contexts. The unrelated edit changes
+only the contexts of 99 and 101 and only the payload of 100. All seven
+and all three complete files change respectively. Compare both counts
+separately.
 
 ## Independent full search
 
@@ -181,10 +209,12 @@ of type `INTEGER` unless overridden. The component and group default to
 `fixture.near` and `style`. Declare both settings `small` and `large` as optional
 of the same type. `binding` names the inherited setting. Null means no binding.
 Use `settings` for written values and `defaults` for the registered defaults.
-The `after` fields replace their corresponding inputs. A record case reads the
-listed zero-based indexes in order. Otherwise read the member once unless
-`reads` is empty. A null answer means a caught refusal. A null `saved` means
-the field is absent, while an empty list is present.
+The `after` fields replace their corresponding inputs. In record cases the
+input `path` identifies the declaration. Read the listed zero-based indexes
+in order and insert each observed index before the field name in the saved
+path. `out-of-range` means the requested record no longer exists. Otherwise
+read the member once unless `reads` is empty. A null answer means a caught
+refusal. A null `saved` means the field is absent, while an empty list is present.
 
 Run each lookup on the target, through a direct reference from `b`, and on a
 peer returned by each of the two peer queries. In `named-component` use only
@@ -192,6 +222,12 @@ the direct reference, with the same setting names under a different component
 on `b`. The returned values and rows identify `a` in all cases. For the record
 case repeat a read of one omitted field among two differently named records
 members with the same field name. Save two different paths, in path order.
+For `one-field-written` and `omission-moved`, run the target and named reader
+separately. Neither reads its own digest or checks the named element's digest.
+Use a lowerer that accepts both payloads. Only index 2 was read. Both readers
+must be stale even though index 1 is still omitted or has become omitted.
+For `record-removed`, replay makes both stale before a fresh worker can
+attempt the now out-of-range read. The removed index was valid at capture.
 
 R-INHERIT-1 through R-INHERIT-3. In the redirect cases with unchanged settings
 and own digests, solve `a` reading its own width and `b` reading `a` as a peer.
@@ -206,9 +242,13 @@ R-INHERIT-2 and R-INHERIT-3. In the saved row of `redirect-written`, replace
 the path with `["a"]`, the source with `["fixture.near","small"]`, the type
 with `"BOX"`, the value with `"3"`, or the source alone with null. Repeat the
 row, reverse two distinct rows, use `[4,2]` for the fraction or `-1` for the
-choice. Each is invalid. A currently missing declaration, a lost direct
-reference, a missing peer or a written replacement of the omitted slot
-instead makes the valid original stale.
+choice. Each is invalid. For `record-field` remove the index, move it after
+the field, append another index, or replace it with `-1`, `2147483648`,
+`"2"`, `null` or `1.5`. Reverse the two rows, or repeat the same index and
+field with a different source. Each is invalid. In `numeric-order`, place
+index 10 before index 2 and expect invalid. A currently missing declaration,
+a lost direct reference, a missing peer or a written replacement of the
+omitted slot instead makes the valid original stale.
 
 ## Old and new files
 
@@ -236,12 +276,15 @@ excluded peer with an omission or an unrelated element with an omission
 stays current. Check byte identity for both `peers(kind)` alone and no
 peer queries on a site without eligible omissions.
 
-R-INHERIT-5 and R-INHERIT-6. For each old-reader refusal, plan reports
+R-INHERIT-5 and R-INHERIT-6. For each old-reader refusal, the earlier CLI
+at `f2224567` exits 0 from `ae plan` and writes a blocked plan with
 `AE3005 invalid`. Both CLI solve commands refuse with zero starts and
 leave the file byte for byte intact. Reopen the original file with the new
-reader and get the stated result. For a served client, follow the same backup
-and removal steps before starting a job. The CLI admission result alone gives
-no promise about `ae/job/start`. With a backup and compatible components,
+reader and get the stated result. On a separate copy, start a served job
+with the earlier Engine and a solver that ignores history. The replacement
+offer carries the newer file's fingerprint as `previousFingerprint`.
+Discard the offer. For a served client, follow the backup and removal
+steps before starting a job. With a backup and compatible components,
 remove the newer file and solve with the older Engine. A reviewed legacy
 answer is available again only after accepting the new offer. Apply the
 release note order to the redirect cases. If the old binding has already
