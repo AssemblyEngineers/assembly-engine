@@ -21,6 +21,7 @@ import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.read.Read;
@@ -105,6 +106,46 @@ class EditorKindsProjectionTest {
         .filter(kind -> kind.name().equals(name))
         .findFirst()
         .orElseThrow();
+  }
+
+  @Test
+  void theBindingKeepsAPlaceAlongsideItsExistingReadsAndPresentation() {
+    var path = new Name("path");
+    var anchor = new Name("anchor");
+    var place = new PeerPlace(List.of(path), 1, 2, 3, List.of(), List.of(), List.of(anchor));
+    var registration =
+        new Registration(
+            "trace",
+            COMPONENT,
+            List.of(
+                new Member(path, Member.Type.POSITIONS), new Member(anchor, Member.Type.ELEMENT)),
+            List.of(),
+            List.of(new Read.OfDigest(anchor)),
+            new Lowers.Forms(_ -> List.of()),
+            new TreeMap<>(),
+            new MemberPresentation.Kind(List.of(), List.of()),
+            Optional.of(place));
+    var loaded =
+        new Loaded(
+            List.of(registration),
+            List.of(COMPONENT),
+            List.of(),
+            Conditions.NONE,
+            List.of(),
+            List.of(),
+            Map.of(),
+            Map.of(),
+            Map.of(),
+            Optional.empty(),
+            Map.of());
+
+    var kind = EditorProjection.metadata(loaded, List.of()).kinds().getFirst();
+    assertEquals(Optional.of(place), kind.peerPlace());
+    assertEquals(
+        List.of(new EditorResult.KindRead("anchor", EditorResult.ReadKind.DIGEST, "")),
+        kind.reads());
+    assertTrue(projected().peerPlace().isEmpty());
+    assertTrue(EditorProjection.metadata(loaded.kinds()).kinds().getFirst().peerPlace().isEmpty());
   }
 
   @Test

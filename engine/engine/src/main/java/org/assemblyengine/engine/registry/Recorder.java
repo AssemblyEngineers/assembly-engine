@@ -25,6 +25,7 @@ import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.PartKind;
+import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.ReportDeclaration;
 import org.assemblyengine.extension.api.Role;
@@ -87,12 +88,14 @@ final class Recorder implements Registry {
   /// @param features the features, in the order the component gave them
   /// @param reads the reads, in the order the component gave them
   /// @param lowers the lowerer, or a part kind's part lowerer
+  /// @param place the conservative bound for nearby peer questions, if given
   record Kind(
       List<Member> members,
       List<Member> features,
       List<Read> reads,
       Lowers lowers,
-      MemberPresentation.Kind presentation) {}
+      MemberPresentation.Kind presentation,
+      Optional<PeerPlace> place) {}
 
   /// A registration the recorder refused: the code, the cause, and the name of the element kind or
   /// the group of settings it is for, which the finding names.
@@ -184,7 +187,20 @@ final class Recorder implements Registry {
   @Override
   public void elementKind(ElementKind kind) {
     open();
+    register(kind, null);
+  }
+
+  /// Applies the same registration checks and then validates the declared place.
+  @Override
+  public void elementKind(ElementKind kind, PeerPlace place) {
+    open();
+    register(kind, Objects.requireNonNull(place, "a peer place is null"));
+  }
+
+  /// An ordinary kind and one with a place share the same namespace and refusal order.
+  private void register(ElementKind kind, @Nullable PeerPlace bound) {
     Objects.requireNonNull(kind, "an element kind is null");
+    var place = Optional.ofNullable(bound);
     String name = kind.name().text();
     List<Member> features = kind.dataOnly() ? List.of() : kind.features();
     List<Read> reads = kind.dataOnly() ? List.of() : kind.reads();
@@ -198,7 +214,11 @@ final class Recorder implements Registry {
             .or(() -> repeatedRead(reads))
             .or(() -> memberShape(kind.members(), features, KIND_FIELDS))
             .or(() -> numberFeature(features))
-            .or(() -> dataFileFeature(features));
+            .or(() -> dataFileFeature(features))
+            .or(() ->
+                place
+                    .filter(value -> !PeerPlaceShape.fits(value, kind.members()))
+                    .map(_ -> Cause.INVALID_PEER_PLACE));
     declared(kind.members());
     registered.putIfAbsent(name, true);
     if (cause.isPresent()) {
@@ -207,7 +227,8 @@ final class Recorder implements Registry {
     }
 
     Lowers lowers = kind.dataOnly() ? new Lowers.DataOnly() : new Lowers.Forms(kind.lowerer());
-    accepted.put(name, new Kind(kind.members(), features, reads, lowers, kind.presentation()));
+    accepted.put(
+        name, new Kind(kind.members(), features, reads, lowers, kind.presentation(), place));
   }
 
   /// Registers a part kind, or refuses it for the first rule it breaks: a kernel name, a name
@@ -237,7 +258,8 @@ final class Recorder implements Registry {
             List.of(),
             List.of(),
             new Lowers.Parts(kind.lowerer()),
-            kind.presentation()));
+            kind.presentation(),
+            Optional.empty()));
   }
 
   /// Keeps the choices of a kind's members, which a take-out names one of.

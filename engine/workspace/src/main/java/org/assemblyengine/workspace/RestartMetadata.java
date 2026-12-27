@@ -6,17 +6,21 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.PeerPlace;
 
 /// The component declarations captured by a bound compile, without component code.
 final class RestartMetadata {
@@ -162,6 +166,7 @@ final class RestartMetadata {
       kind.peerAreas().forEach((name, fields) -> areas.put(name, strings(fields)));
       result.put("peerAreas", new JsonObject(areas));
     }
+    kind.peerPlace().ifPresent(place -> result.put("peerPlace", peerPlace(kind, place)));
     if (!kind.kits().isEmpty()) {
       result.put("kits", strings(kind.kits().stream().sorted(CodePointOrder.INSTANCE).toList()));
     }
@@ -169,6 +174,35 @@ final class RestartMetadata {
       result.put("presentation", presentation(kind.presentation()));
     }
     return new JsonObject(result);
+  }
+
+  /// Keeps the registered role and type together. In particular an integer list can be a point or a
+  /// distance, and each role uses it differently.
+  private static JsonObject peerPlace(EditorResult.Kind kind, PeerPlace place) {
+    return new JsonObject(
+        Map.of(
+            "geometry", roles(kind, place.geometry()),
+            "reach",
+                new JsonArray(
+                    List.of(
+                        new JsonInteger(place.horizontal()),
+                        new JsonInteger(place.up()),
+                        new JsonInteger(place.down()))),
+            "distances", roles(kind, place.distances()),
+            "omittedAsZero", strings(place.omittedAsZero().stream().map(Name::text).toList()),
+            "coveredReferences", roles(kind, place.coveredReferences())));
+  }
+
+  /// Records the shape of each participating member in declaration order.
+  private static JsonArray roles(EditorResult.Kind kind, List<Name> names) {
+    return new JsonArray(
+        names.stream()
+            .<JsonValue>map(name ->
+                new JsonArray(
+                    List.of(
+                        new JsonString(name.text()),
+                        new JsonString(Objects.requireNonNull(kind.members().get(name.text()))))))
+            .toList());
   }
 
   /// Keeps only captured display facts, independently of the binding shape.
@@ -342,6 +376,15 @@ final class RestartMetadata {
 
   /// Reads all of a kind's metadata.
   private static EditorResult.Kind readKind(JsonValue value) {
+    try {
+      return decodeKind(value);
+    } catch (IllegalArgumentException invalid) {
+      throw refused();
+    }
+  }
+
+  /// Restores all roles and asks the kind to check their compatibility with the shape.
+  private static EditorResult.Kind decodeKind(JsonValue value) {
     JsonObject kind = object(value);
     Shape shape = readShape(member(kind, "shape"));
     var features =
@@ -388,7 +431,51 @@ final class RestartMetadata {
         readPeerAreas(kind, shape),
         readPresentation(kind, shape),
         shape.names(),
-        readKits(kind, shape));
+        readKits(kind, shape),
+        readPeerPlace(kind, shape));
+  }
+
+  /// Older bindings omit the declaration. A present declaration must agree with the kind's shape
+  /// and pass the same role checks as a new registration.
+  private static Optional<PeerPlace> readPeerPlace(JsonObject kind, Shape shape) {
+    JsonValue value = kind.members().get("peerPlace");
+    if (value == null) return Optional.empty();
+    var place = object(value);
+    if (!place
+        .members()
+        .keySet()
+        .equals(Set.of("geometry", "reach", "distances", "omittedAsZero", "coveredReferences"))) {
+      throw refused();
+    }
+    var reach = array(member(place, "reach"));
+    if (reach.size() != 3) throw refused();
+    return Optional.of(
+        new PeerPlace(
+            readRoles(place, "geometry", shape),
+            distance(reach.get(0)),
+            distance(reach.get(1)),
+            distance(reach.get(2)),
+            readRoles(place, "distances", shape),
+            texts(member(place, "omittedAsZero")).stream().map(Name::new).toList(),
+            readRoles(place, "coveredReferences", shape)));
+  }
+
+  /// A changed type can change the meaning of a stored bound even when the name still exists.
+  private static List<Name> readRoles(JsonObject place, String role, Shape shape) {
+    var names = new ArrayList<Name>();
+    for (var row : array(member(place, role))) {
+      var pair = array(row);
+      if (pair.size() != 2) throw refused();
+      String name = string(pair.getFirst());
+      if (!string(pair.getLast()).equals(shape.members().get(name))) throw refused();
+      names.add(new Name(name));
+    }
+    return names;
+  }
+
+  private static long distance(JsonValue value) {
+    if (value instanceof JsonInteger(long blocks)) return blocks;
+    throw refused();
   }
 
   /// Restores the members that name a kit, each a data file member, in code point order.

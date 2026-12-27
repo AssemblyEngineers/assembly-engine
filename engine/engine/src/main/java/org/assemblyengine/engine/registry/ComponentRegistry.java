@@ -876,7 +876,8 @@ public final class ComponentRegistry {
                       kind.reads(),
                       guarded(kind.lowers()),
                       componentRoles,
-                      kind.presentation())));
+                      kind.presentation(),
+                      kind.place())));
     }
 
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.

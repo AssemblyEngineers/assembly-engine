@@ -15,6 +15,18 @@ public interface Registry {
   /// @throws IllegalStateException when the component's `register` has returned
   void elementKind(ElementKind kind);
 
+  /// Registers an element kind with a conservative bound for nearby peer queries. A registry
+  /// without support for places registers the kind alone, so its elements count as near everything.
+  ///
+  /// @param kind the element kind
+  /// @param place the bound in terms of its writable members
+  /// @throws NullPointerException when the kind or place is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  default void elementKind(ElementKind kind, PeerPlace place) {
+    java.util.Objects.requireNonNull(place, "a peer place is null");
+    elementKind(kind);
+  }
+
   /// Registers a part kind, an element kind whose elements bind to a slot of a sweep.
   ///
   /// @param kind the part kind

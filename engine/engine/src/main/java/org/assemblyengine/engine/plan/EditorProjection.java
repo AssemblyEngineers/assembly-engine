@@ -30,6 +30,7 @@ import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Registry;
@@ -355,7 +356,11 @@ final class EditorProjection {
                         name,
                         members,
                         new Annotations(
-                            List.of(), List.of(), Map.of(), EditorResult.Presentation.EMPTY)))));
+                            List.of(),
+                            List.of(),
+                            Map.of(),
+                            EditorResult.Presentation.EMPTY,
+                            Optional.empty())))));
     var groups = new ArrayList<EditorResult.Group>();
     kinds
         .groups()
@@ -479,7 +484,8 @@ final class EditorProjection {
             features,
             reads,
             peerAreas(registration.members()),
-            EditorPresentation.of(registration)));
+            EditorPresentation.of(registration),
+            registration.peerPlace()));
   }
 
   /// What a registration adds to a kind's declared members.
@@ -487,7 +493,8 @@ final class EditorProjection {
       List<EditorResult.Feature> features,
       List<EditorResult.KindRead> reads,
       Map<String, List<String>> peerAreas,
-      EditorResult.Presentation presentation) {}
+      EditorResult.Presentation presentation,
+      Optional<PeerPlace> peerPlace) {}
 
   /// One kind's members with the annotations a registration, if any, gives.
   private static EditorResult.Kind kind(
@@ -516,7 +523,8 @@ final class EditorProjection {
         annotations.peerAreas(),
         annotations.presentation(),
         shape.names(),
-        kits);
+        kits,
+        annotations.peerPlace());
   }
 
   /// Retains only the declarations explicitly marked for other solvers.
