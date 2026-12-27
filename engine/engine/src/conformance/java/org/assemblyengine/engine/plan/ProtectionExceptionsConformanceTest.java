@@ -26,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -66,12 +67,20 @@ class ProtectionExceptionsConformanceTest {
   private static void run(Map<String, JsonValue> row) {
     String context = text(row.get("context"));
     if (row.get("asked") instanceof JsonBoolean asked) {
+      var before = bound(row.get("before"));
+      var observed =
+          row.get("newElement") == JsonBoolean.TRUE
+              ? new JsonObject(
+                  Map.of(
+                      "protectionsForNewElement",
+                      Engine.newElementProtectionRows(before.constraints())))
+              : new JsonObject(Map.of());
       byte[] recorded =
           SolvedContext.of(
-              bound(row.get("before")),
+              before,
               ELEMENT,
               MEMBER,
-              new JsonObject(Map.of()),
+              observed,
               asked == JsonBoolean.TRUE ? ProtectionsRead.ASKED : ProtectionsRead.NOT_ASKED);
       assertEquals(context, new String(recorded, StandardCharsets.UTF_8));
     }

@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.apply.Applier;
@@ -450,6 +451,11 @@ public final class Engine {
       EditorResult.ProtectionsRead protectionsRead,
       Set<String> peerViews) {
     return SolvedContext.of(binding, element, member, observed, protectionsRead, peerViews);
+  }
+
+  /// The full protection answer shared by the solved context and the acceptance proof.
+  public static JsonArray newElementProtectionRows(EditorResult.SiteConstraints constraints) {
+    return SolvedContext.protections(constraints.protectionsByName());
   }
 
   /// Frames a solver's payload with the context retained for its solve.

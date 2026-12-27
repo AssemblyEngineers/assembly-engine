@@ -210,6 +210,13 @@ class SolverInputsConformanceTest {
     var binding = binding(new JsonArray(List.of()), "current", "cut", MEMBER, CONSTRAINTS);
     for (String malformed :
         List.of(
+            "{\"protectionsForNewElement\":null}",
+            "{\"protectionsForNewElement\":[[\"well\"]]}",
+            "{\"protectionsForNewElement\":[[\"well\",[[1,0,0],[0,0,0]]]]}",
+            "{\"protectionsForNewElement\":[[\"well\",[[0,0,0],[1,1,1]]],"
+                + "[\"well\",[[1,1,1],[2,2,2]]]]}",
+            "{\"protectionsForNewElement\":[[\"well\",[[0,0,0],[1,1,1]]],"
+                + "[\"annex\",[[1,1,1],[2,2,2]]]]}",
             "{\"areas\":null,\"world\":[]}",
             "{\"areas\":null,\"world\":[[\"entity\",[2147483648,0,0],false]]}",
             "{\"areas\":null,\"world\":[[\"entity\",[0,0,0],false],[\"entity\",[0,0,0],false]]}",

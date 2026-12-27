@@ -464,14 +464,7 @@ public final class SolvedData {
     var proposed = proposed(input, queries, links.orElse(null));
     if (proposed.isPresent()) tail = input.next();
     var constraints = constraints(bounds, declarations, member);
-    // A solve that never asked for the protections leaves them out.
-    if (tail == Token.KEY && input.string().equals("protections")) {
-      require(input, Token.START_ARRAY);
-      JsonValue protectedBoxes = input.value();
-      protections(protectedBoxes);
-      constraints.put("protections", protectedBoxes);
-      tail = input.next();
-    }
+    tail = protections(input, tail, constraints);
     var spatial = referencePlaces(input, queries, tail);
 
     return new BoundConstraints(
@@ -501,7 +494,7 @@ public final class SolvedData {
     return Optional.of(result);
   }
 
-  /// The optional marker follows protections and belongs to the original graph alone.
+  /// The optional marker follows both protection answers and belongs to the original graph alone.
   private record Spatial(Optional<PeerSelections.Saved> selections, Token tail) {}
 
   /// A marker without a matching parent is invalid before the payload becomes available.
@@ -623,6 +616,21 @@ public final class SolvedData {
 
   private static void require(CanonicalStream input, Token expected) throws NotCanonical {
     if (input.next() != expected) throw invalid();
+  }
+
+  /// Each question can be absent or have an empty answer. Both use the same row validation.
+  private static Token protections(
+      CanonicalStream input, Token tail, Map<String, JsonValue> constraints) throws NotCanonical {
+    for (String key : List.of("protections", "protectionsForNewElement")) {
+      if (tail == Token.KEY && input.string().equals(key)) {
+        require(input, Token.START_ARRAY);
+        JsonValue rows = input.value();
+        protections(rows);
+        constraints.put(key, rows);
+        tail = input.next();
+      }
+    }
+    return tail;
   }
 
   /// Checks boxes and the order and uniqueness of their protection names.
