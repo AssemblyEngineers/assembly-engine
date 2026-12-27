@@ -142,7 +142,9 @@ public record ElementKind(
     return new ElementKind(name, members, List.of(), reads, marked);
   }
 
-  /// Whether a successful lowering must give an empty list of forms under [#noCells].
+  /// Identifies a kind whose lowerer must give an empty list of forms on success.
+  ///
+  /// @return true if the kind uses the lowerer supplied by [#noCells]
   public boolean requiresEmptyForms() {
     return lowerer instanceof NoCellsLowerer;
   }
