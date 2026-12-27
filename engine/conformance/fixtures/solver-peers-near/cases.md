@@ -262,22 +262,29 @@ ASS-591 `solve-conditions` R-VIEW-1 and R-VIEW-2 with its
 `moved-contact`, `new-contact` and `different-edit` cases. Each line
 has three X coordinates at Y = 1, Z = 0 and zero reach. The initial
 lines are `a` at 0, 2, 4, `b` at 3, 4, 5 and `c` at 7, 8, 9.
-The proposed Members edit copies a line and changes the radius from
-zero to one. Here radius is a scalar in the own digest. Ask around
-the proposed `a`, then around returned `b`.
+The target `a` reads a current plan. The kind declares this reference
+covered under R-PEERNEAR-11. Only the written line and declared reach,
+or those of the exact proposed view, determine place. The plan alone
+cannot move or enlarge it. The proposed Members edit copies a line and
+changes the radius from zero to one. Here radius is a scalar in the own
+digest. Ask around the proposed `a`, then around returned `b`.
 
 | Case | Raw X intervals of proposed `a` | First answer | Around `b` |
 |---|---|---|---|
 | `moved-contact` | 0 through 3, 3 through 5 | `b` | `a` with edited digest |
 | `new-contact` | 0 through 4, 4 through 7 | `b,c` | `a` with edited digest |
 
-The original query gives only `b` and the original neighborhood of
-`b` includes the old digest of `a`. Both proposed cases count four
-comparisons in each pass. Check the proposed raw boxes, answers and
+With the reference covered, the original query gives only `b` and the
+original neighborhood of `b` includes the old digest of `a`. Both proposed
+cases count four comparisons in each pass. Check the raw boxes, answers and
 edited digest at offer, acceptance and replay. The exact edit passes
 and replay is current. In `different-edit` change the radius to two
 or omit the edit. Each fails before an offer. Moving `c` to 8, 9, 10
 between offer and acceptance of `new-contact` refuses the set.
+
+For the uncovered control, remove only the coverage declaration for the
+plan reference. The place of `a` is unknown. Its original query gives
+both `b` and `c` even before the move.
 
 For a reach control, keep the proposed line of `moved-contact` and
 declare radius as a horizontal distance for the kind. Give `b` and
