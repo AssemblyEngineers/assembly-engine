@@ -11,7 +11,9 @@ within a line are free. A line ends with LF. CR before LF is allowed.
 R-BATCH-2. Run `solve` including `--stale`, `plan` without `--time-limit` and
 `check`. Commands run one at a time in input order. Each command sees the
 named site as on a fresh invocation. Read the site's current files, component
-versions and settings every time. For each request write one JSON line with the
+versions and settings every time. Resolve a site alias once for each request.
+The same physical site supplies the inputs and receives the writes, even if
+the alias changes during the command. For each request write one JSON line with the
 same ID, the integer exit status, and the complete standard output and error
 as strings. The streams include their final line feeds. Use the normal command
 line parser, so an ordinary usage error gives a status and both streams too.
@@ -36,7 +38,8 @@ ignores cancellation. A late or unmatched cancellation has no effect.
 
 R-BATCH-5. Keep both pipes open until all wanted replies arrive. End of input
 or loss of the output reader ends the session, including while idle, in a
-solve or waiting for a reader. Discard outstanding requests and reap the worker.
+solve, waiting on a site lock or waiting for a reader. Discard outstanding
+requests and reap the worker.
 
 ## Cases
 
@@ -48,3 +51,10 @@ the solver is running. Check that a fresh worker serves the next request.
 Also change the site between commands and check that the next result reflects
 the edit. Close each pipe independently while the worker is idle and while a
 solve waits for cancellation. Check that both processes end.
+
+After a successful solve, let a second process hold the snapshot plan lock.
+Close each pipe independently while planning waits. Both processes of the batch
+must end before the lock is released. For publication, hold the first site's
+publication lock and redirect its alias to a second site after compilation.
+Release the lock. The first site receives both the plan and protections. The
+next request through the same alias publishes at the second site.

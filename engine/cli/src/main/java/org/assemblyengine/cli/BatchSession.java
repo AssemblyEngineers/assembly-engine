@@ -113,7 +113,7 @@ final class BatchSession {
     ended = true;
     var running = active;
     if (running == null) owner.interrupt();
-    else if (running.solve()) running.thread().interrupt();
+    else running.thread().interrupt();
   }
 
   /// Send one complete reply. A client that never reads must not keep the session open after EOF.

@@ -11,11 +11,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import org.assemblyengine.engine.store.LockHolder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -97,8 +99,7 @@ class BatchConformanceTest {
   void anotherCommandReadsTheEditedDesign() throws Exception {
     var site = WorkerReuseConformanceTest.install(temp.resolve("site"), "one");
     var selectors = selectors(site);
-    var plan = new ArrayList<>(List.of("--json", "plan"));
-    plan.addAll(selectors);
+    var plan = plan(site);
     try (var batch = new Batch(temp)) {
       var first = batch.next(site, plan);
       assertCommand(batch.reply(), first, CaseFiles.run(plan, site));
@@ -112,6 +113,77 @@ class BatchConformanceTest {
       var check = List.of("check", "r-000000000001", "--snapshot", selectors.get(1));
       assertCommand(batch.replyAfter(site, check), "3", CaseFiles.run(check, site));
     }
+  }
+
+  /// A plan waiting on the snapshot store cannot keep the worker alive after either pipe closes.
+  @Test
+  void eitherPipeEndsAPlanWaitingForTheSnapshotLock() throws Exception {
+    for (boolean input : List.of(true, false)) {
+      var site = WorkerReuseConformanceTest.install(temp.resolve("blocked-" + input), "one");
+      var lock = site.resolve(".ae/snapshots/.plan.lock");
+      var waiting = temp.resolve("waiting-" + input);
+      try (var batch = new Batch(temp, waiting)) {
+        batch.next(site, solve(site, false));
+        var worker = batch.waitForJob(site);
+        assertEquals(0, batch.reply().path("status").asInt());
+        if (Files.notExists(lock)) Files.createFile(lock);
+        try (var _ = LockHolder.exclusive(lock)) {
+          batch.next(site, plan(site));
+          batch.awaitLock(waiting);
+          if (input) batch.process.getOutputStream().close();
+          else batch.process.getInputStream().close();
+          batch.ended();
+          assertFalse(worker.isAlive());
+        }
+      }
+    }
+  }
+
+  /// The publication lock follows compilation. Moving the alias here must not move the writes.
+  @Test
+  void publicationStaysAtTheCapturedSiteAndTheNextRequestFollowsTheAlias() throws Exception {
+    var first = WorkerReuseConformanceTest.install(temp.resolve("a"), "empty");
+    var second = WorkerReuseConformanceTest.install(temp.resolve("b"), "empty");
+    var alias = Files.createSymbolicLink(temp.resolve("site"), first);
+    var lock = Files.createFile(first.resolve(CaseFiles.PUBLICATION_LOCK));
+    var waiting = temp.resolve("publication");
+    var args = plan(first);
+    try (var batch = new Batch(temp, waiting)) {
+      try (var _ = LockHolder.exclusive(lock)) {
+        var id = batch.next(alias, args);
+        batch.awaitLock(waiting);
+        batch.send(JSON.writeValueAsString(Map.of("cancel", id)));
+        Files.delete(alias);
+        Files.createSymbolicLink(alias, second);
+      }
+      assertEquals(0, batch.reply().path("status").asInt());
+      assertTrue(Files.isDirectory(first.resolve(".ae/plans")));
+      assertTrue(Files.isRegularFile(first.resolve(".ae/protections.json")));
+      assertFalse(Files.exists(second.resolve(".ae/plans")));
+      assertFalse(Files.exists(second.resolve(".ae/protections.json")));
+      assertEquals(0, batch.replyAfter(alias, args).path("status").asInt());
+      assertTrue(Files.isDirectory(second.resolve(".ae/plans")));
+      assertTrue(Files.isRegularFile(second.resolve(".ae/protections.json")));
+    }
+  }
+
+  @Test
+  void missingSitesRetainTheOrdinaryCommandDiagnostics() throws Exception {
+    var site = WorkerReuseConformanceTest.install(temp.resolve("site"), "empty");
+    var missing = temp.resolve("missing");
+    try (var batch = new Batch(temp)) {
+      for (var args :
+          List.of(plan(site), List.of("check", "r-000000000001", "--snapshot", "abcd"))) {
+        var id = batch.next(missing, args);
+        assertCommand(batch.reply(), id, CaseFiles.run(args, missing));
+      }
+    }
+  }
+
+  private static List<String> plan(Path site) throws IOException {
+    var args = new ArrayList<>(List.of("--json", "plan"));
+    args.addAll(selectors(site));
+    return args;
   }
 
   private static List<String> selectors(Path site) throws IOException {
@@ -229,6 +301,10 @@ class BatchConformanceTest {
 
   /// Both modes enter through the same CLI with the native access granted by the launcher.
   private static ProcessBuilder launch(Path directory, List<String> args) {
+    return launch(directory, Main.class, args);
+  }
+
+  private static ProcessBuilder launch(Path directory, Class<?> entry, List<String> args) {
     var command =
         new ArrayList<>(
             List.of(
@@ -236,9 +312,38 @@ class BatchConformanceTest {
                 "--enable-native-access=ALL-UNNAMED",
                 "-cp",
                 System.getProperty("java.class.path"),
-                Main.class.getName()));
+                entry.getName()));
     command.addAll(args);
     return new ProcessBuilder(command).directory(directory.toFile());
+  }
+
+  /// Observe a real blocking lock call in the CLI process without adding a production hook.
+  public static final class LockProbe {
+    public static void main(String[] args) {
+      Thread.ofPlatform().daemon().start(() -> observe(Path.of(args[0])));
+      Main.main(new String[] {"batch"});
+    }
+
+    private static void observe(Path waiting) {
+      try {
+        while (true) {
+          for (var stack : Thread.getAllStackTraces().values()) {
+            if (Arrays.stream(stack)
+                    .anyMatch(frame -> frame.getClassName().equals(PlanCommand.class.getName()))
+                && Arrays.stream(stack)
+                    .anyMatch(frame ->
+                        frame.getMethodName().equals("lock")
+                            && frame.getClassName().endsWith(".FileChannelImpl"))) {
+              Files.createFile(waiting);
+              return;
+            }
+          }
+          Thread.sleep(10);
+        }
+      } catch (IOException | InterruptedException failure) {
+        throw new IllegalStateException(failure);
+      }
+    }
   }
 
   /// The protocol uses stdout alone. Stderr is kept independently for unexpected process faults.
@@ -249,11 +354,28 @@ class BatchConformanceTest {
     private int count;
 
     Batch(Path directory) throws IOException {
+      this(directory, launch(directory, List.of("batch")));
+    }
+
+    Batch(Path directory, Path waiting) throws IOException {
+      this(directory, launch(directory, LockProbe.class, List.of(waiting.toString())));
+    }
+
+    private Batch(Path directory, ProcessBuilder command) throws IOException {
       error = Files.createTempFile(directory, "batch", ".err");
-      process = launch(directory, List.of("batch")).redirectError(error.toFile()).start();
+      process = command.redirectError(error.toFile()).start();
       replies =
           new BufferedReader(
               new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+    }
+
+    /// Wait for the observed lock call, not a fixed delay after sending the command.
+    void awaitLock(Path waiting) throws InterruptedException {
+      for (int i = 0; i < 3000 && process.isAlive(); i++) {
+        if (Files.exists(waiting)) return;
+        Thread.sleep(10);
+      }
+      throw new AssertionError("command did not reach the lock");
     }
 
     void send(String line) throws IOException {

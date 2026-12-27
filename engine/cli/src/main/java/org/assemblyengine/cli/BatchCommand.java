@@ -55,7 +55,7 @@ final class BatchCommand implements SiteCommand {
     int status =
         Ae.run(
             invocation,
-            request.site(),
+            siteFor(invocation, request.site()),
             InputStream.nullInputStream(),
             output,
             Engine.COMPONENT_READ_TIMEOUT,
@@ -66,6 +66,20 @@ final class BatchCommand implements SiteCommand {
             "status", new JsonInteger(status),
             "stdout", new JsonString(out.toString(StandardCharsets.UTF_8)),
             "stderr", new JsonString(err.toString(StandardCharsets.UTF_8))));
+  }
+
+  /// A plan can wait for publication after capturing the design. Pin its site before both
+  /// operations, and likewise for a check. Solve already pins its root and reports lookup failures.
+  private static Path siteFor(Invocation invocation, Path site) {
+    if (!(invocation instanceof Invocation.Run run) || run.command() instanceof SolveCommand) {
+      return site;
+    }
+    try {
+      return site.toRealPath();
+    } catch (IOException unavailable) {
+      // A missing site has no physical root. Let the command report its ordinary finding.
+      return site;
+    }
   }
 
   private static JsonObject unsupported(BatchLine.Request request) {
