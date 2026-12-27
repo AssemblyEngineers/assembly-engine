@@ -111,14 +111,19 @@ final class StaleSolve {
     }
 
     /// Retains the fact that the prerequisite was verified even after a later edit spoils it.
-    void advance(EditorResult next, int index) {
+    Optional<Finding> advance(EditorResult next, int index) {
       for (String target : marked) {
         if (deferred.containsKey(target)) continue;
-        for (var input : CurrentCheck.inputs(next, target)) {
-          advance(next, index, input);
+        try {
+          for (var input : CurrentCheck.inputs(next, target)) {
+            advance(next, index, input);
+          }
+        } catch (IllegalArgumentException invalid) {
+          return Optional.of(CurrentCheck.refusal(target, invalid));
         }
       }
       current = next;
+      return Optional.empty();
     }
 
     /// A different publisher may still be absent at the point this one becomes stale.
@@ -153,8 +158,12 @@ final class StaleSolve {
     /// or an input never established by this run must still refuse the review.
     Optional<Finding> check(String target) {
       if (marked.contains(target)) {
-        var refusal = checkInputs(target);
-        if (refusal.isPresent() || deferred.containsKey(target)) return refusal;
+        try {
+          var refusal = checkInputs(target);
+          if (refusal.isPresent() || deferred.containsKey(target)) return refusal;
+        } catch (IllegalArgumentException invalid) {
+          return Optional.of(CurrentCheck.refusal(target, invalid));
+        }
       }
       for (var earlier : deferred.entrySet()) {
         if (graph.reaches(target, earlier.getKey())) {
@@ -322,8 +331,10 @@ final class StaleSolve {
         }
         var ended = job(owned.pipe(), run, step, done, request);
         if (ended.isPresent()) return ended.orElseThrow();
-        if (!waiting.marked.isEmpty())
-          waiting.advance(compileProposals(site, done), done.size() - 1);
+        if (!waiting.marked.isEmpty()) {
+          var invalid = waiting.advance(compileProposals(site, done), done.size() - 1);
+          if (invalid.isPresent()) return refuse(events, List.of(invalid.orElseThrow()));
+        }
       }
 
       if (!owned.shared()) workers.close();
