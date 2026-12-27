@@ -392,6 +392,25 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("First-block queries are not supported");
   }
 
+  /// Gives the plain state the site's first surviving direct change expected at each cell,
+  /// including unowned clears. A cell with no such change gives its current plain snapshot
+  /// state. An omitted cell is unknown, for example when its history is uncertain or the
+  /// original had a block entity. Air is an answer. An entry grants no permission to write.
+  ///
+  /// The engine records the answers separately from reads of the standing blocks. A saved
+  /// solution becomes stale when an answer changes or a historical origin is replaced.
+  ///
+  /// @param positions the cells to ask about, in any order and with duplicates allowed
+  /// @return an unmodifiable map of known states in y, z, x order
+  /// @throws NullPointerException if the list or a position is null
+  /// @throws IllegalArgumentException if a coordinate is outside the `int` range
+  /// @throws UnsupportedOperationException if this implementation does not support the query
+  /// @since 0.2.14
+  default Map<Position, BlockState> originalBlocks(List<Position> positions) {
+    List.copyOf(positions);
+    throw new UnsupportedOperationException("Original block queries are not supported");
+  }
+
   /// Lists the elements of a kind as the design has them, without their solutions, so that two
   /// elements that shape each other can each work out where they meet from what both were asked to
   /// be. Neither names the other for it, and neither waits for the other's solve.
