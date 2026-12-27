@@ -30,6 +30,7 @@ import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.registry.ComponentArchives.CaptureMode;
 import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
 import org.assemblyengine.engine.schema.ReferencePlaceShape;
@@ -583,7 +584,7 @@ public final class ComponentRegistry {
     var findings = new ArrayList<Finding>();
     SortedMap<String, Constructor<?>> entries = entries(held, loaders, findings);
 
-    var gathered = new Gathered(held);
+    var gathered = new Gathered(held, checked.fingerprints());
     for (Map.Entry<String, Constructor<?>> entry : entries.entrySet()) {
       String id = entry.getKey();
       gather(new Gathering(id, entry.getValue(), known(held, id)), gathered, findings);
@@ -711,11 +712,12 @@ public final class ComponentRegistry {
   /// nor the solver can leave mutable component state for this invocation.
   private record IsolatedCalculation(
       SortedMap<String, Jar.Held> held,
+      Map<String, Fingerprint> fingerprints,
       String owner,
       String kind,
       String identity,
       List<ReferencePlace.Path> inputs)
-      implements ReferencePlace.Calculation {
+      implements BoundCalculations.Isolated {
     /// Recreate just the declaring entry, with a fresh loader for every component it can reach.
     @Override
     public Optional<ReferencePlace.Bound> calculate(ReferencePlace.Projection design) {
@@ -853,6 +855,7 @@ public final class ComponentRegistry {
   /// What the components of one load registered, in the order they ran.
   private static final class Gathered {
     private final SortedMap<String, Jar.Held> held;
+    private final Map<String, Fingerprint> fingerprints;
     private final List<Registration> registrations = new ArrayList<>();
     private final List<Conditions.Seam> seams = new ArrayList<>();
     private final List<Conditions.Support> supports = new ArrayList<>();
@@ -864,8 +867,9 @@ public final class ComponentRegistry {
     private final SortedMap<String, TakeOutDeclaration> takeOuts =
         new TreeMap<>(CodePointOrder.INSTANCE);
 
-    Gathered(SortedMap<String, Jar.Held> held) {
+    Gathered(SortedMap<String, Jar.Held> held, Map<String, Fingerprint> fingerprints) {
       this.held = held;
+      this.fingerprints = Map.copyOf(fingerprints);
     }
 
     /// Keep the callback in the component loader private to the registration. Only its fresh
@@ -874,7 +878,8 @@ public final class ComponentRegistry {
       return new ReferencePlace(
           place.implementation(),
           place.inputs(),
-          new IsolatedCalculation(held, owner, kind, place.implementation(), place.inputs()));
+          new IsolatedCalculation(
+              held, fingerprints, owner, kind, place.implementation(), place.inputs()));
     }
 
     /// Forward paths are checked only after all components have registered.
