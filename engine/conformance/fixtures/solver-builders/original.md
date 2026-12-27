@@ -169,8 +169,25 @@ counts when they differ from the visible history or when testing an empty store.
 changes those counts only at replay. `missing` describes the lost event. For a lost acceptance,
 restore the earlier index as well. For a failed receipt, use an unmerged failure result with
 the applicable `skipped` list. A `neighbor` write at an adjacent cell changes this cell only
-through settling. The ambiguous masked no-op is a negative input, even if the normal planner
-would already omit that write.
+through settling.
+
+The `predicted-pair` case asks both listed positions in one transaction with two single-cell
+units in that order. Use protocol 0.3.0 and the following mask and cell at each position.
+
+```json
+{"minecraft:oak_stairs":{"fields":[],"predicted":["shape"],"properties":[],"transition":[]}}
+```
+
+```json
+{"at":[0,64,0],"expect":{"block":"minecraft:oak_stairs","properties":{"facing":"north","half":"bottom","shape":"straight","waterlogged":"false"}},"write":{"block":"minecraft:oak_stairs","properties":{"facing":"north","half":"bottom","shape":"outer_left","waterlogged":"false"}}}
+```
+
+Change only `at` for the second unit. The mask ignores shape for expectation checks and counts
+it for writes (R-NEAR-18, R-SYNC-307). Either stair may already have settled to `outer_left`
+before its turn. Run both orders of the live inputs `straight` and `outer_left`. Both give
+`done`, two cells, one written and the same final snapshot. Neither position has a provable
+first change. Record `false` at both and return an empty map. An ordinary masked property such
+as a log axis is ignored for both checks (R-SYNC-57) and cannot produce this ambiguity.
 
 `answer` is the expected row after the position, with the receipt number or null and state, or
 false alone for unknown. Assert the map entry for a state and omission for false. `first` checks
