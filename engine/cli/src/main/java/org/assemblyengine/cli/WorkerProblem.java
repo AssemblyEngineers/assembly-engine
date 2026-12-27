@@ -338,8 +338,10 @@ final class WorkerProblem implements Problem {
     observed.put("settingDefaults", settings.observedDefaults());
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
     namedBy.observation().ifPresent(value -> observed.put("namedBy", value));
-    if (peers != null) {
-      peers.observation().ifPresent(value -> observed.put("peers", value));
+    var queries = peers;
+    if (queries != null) {
+      queries.observation().ifPresent(value -> observed.put("peers", value));
+      observed.putAll(queries.selections());
     }
     if (areaObservation != JsonNull.NULL || !reads.isEmpty()) {
       observed.put("areas", areaObservation);
@@ -513,6 +515,39 @@ final class WorkerProblem implements Problem {
     Objects.requireNonNull(kind, "kind");
     var queries = Objects.requireNonNull(peers, "solver not selected");
     return queries.ask(kind.text()).stream().map(this::peer).toList();
+  }
+
+  @Override
+  public synchronized List<Element> peersNear(Name kind, List<Box> boxes) {
+    Objects.requireNonNull(kind, "kind");
+    var query =
+        new PeerAreaIntersections.Query(
+            List.copyOf(boxes).stream().map(WorkerProblem::boundBox).toList());
+    return Objects.requireNonNull(peers, "solver not selected").near(kind.text(), query).stream()
+        .map(this::peer)
+        .toList();
+  }
+
+  @Override
+  public synchronized List<Name> peerNames(Name kind) {
+    Objects.requireNonNull(kind, "kind");
+    return Objects.requireNonNull(peers, "solver not selected").names(kind.text()).stream()
+        .map(Name::new)
+        .toList();
+  }
+
+  @Override
+  public synchronized Optional<Element> peer(Name kind, Name name) {
+    Objects.requireNonNull(kind, "kind");
+    Objects.requireNonNull(name, "name");
+    return Objects.requireNonNull(peers, "solver not selected")
+        .lookup(kind.text(), name.text())
+        .map(this::peer);
+  }
+
+  /// The number of direct peer comparisons made before completing this solve.
+  synchronized long peerComparisons() {
+    return Objects.requireNonNull(peers, "solver not selected").comparisons();
   }
 
   /// An element as a peer, which reads the solve's settings so that what is read on it is recorded.

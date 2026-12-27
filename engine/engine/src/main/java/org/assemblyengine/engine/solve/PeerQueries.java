@@ -36,6 +36,7 @@ public final class PeerQueries {
   private final String component;
   private final String target;
   private final SortedMap<String, List<Peer>> asked = new TreeMap<>(CodePointOrder.INSTANCE);
+  private final PeerSelections selections;
 
   /// A peer as a saved solve holds it.
   ///
@@ -48,6 +49,40 @@ public final class PeerQueries {
     this.binding = binding;
     this.component = component;
     this.target = target;
+    this.selections = new PeerSelections(binding, component, target);
+  }
+
+  /// Filters the solver's peers by the target's query boxes and both declared reaches.
+  public List<EditorResult.Element> near(String kind, PeerAreaIntersections.Query boxes) {
+    return selections.near(kind, boxes);
+  }
+
+  /// Records membership without reading any peer digest.
+  public List<String> names(String kind) {
+    return selections.names(kind);
+  }
+
+  /// Records the requested peer's own digest or the absence of a match.
+  public Optional<EditorResult.Element> lookup(String kind, String name) {
+    return selections.lookup(kind, name);
+  }
+
+  /// The optional fields of the direct queries, independent of the ordinary peer list.
+  public java.util.Map<String, JsonValue> selections() {
+    return selections.observations();
+  }
+
+  /// The scope of member observations includes only peers returned as views.
+  public Set<String> viewNames() {
+    var names = new TreeSet<String>(CodePointOrder.INSTANCE);
+    asked.values().forEach(peers -> peers.forEach(peer -> names.add(peer.name())));
+    names.addAll(selections.viewNames());
+    return Collections.unmodifiableSet(names);
+  }
+
+  /// Counts distinct nearby, membership and by-name comparisons in this solve.
+  public long comparisons() {
+    return selections.comparisons();
   }
 
   /// The elements of a kind of the component but the target, in code point order of name, which the
@@ -69,11 +104,7 @@ public final class PeerQueries {
     if (asked.isEmpty()) return Optional.empty();
     var kinds = new ArrayList<JsonValue>(asked.size());
     for (var entry : asked.entrySet()) {
-      var peers =
-          entry.getValue().stream()
-              .<JsonValue>map(peer -> pair(peer.name(), new JsonString(peer.digest())))
-              .toList();
-      kinds.add(pair(entry.getKey(), new JsonArray(peers)));
+      kinds.add(pair(entry.getKey(), encodePeers(entry.getValue())));
     }
     return Optional.of(pair(component, new JsonArray(kinds)));
   }
@@ -103,7 +134,15 @@ public final class PeerQueries {
   }
 
   /// The recorded peers of one kind, each once and in code point order of name.
-  private static List<Peer> peers(JsonArray rows) {
+  static JsonArray encodePeers(List<Peer> peers) {
+    return new JsonArray(
+        peers.stream()
+            .<JsonValue>map(peer -> pair(peer.name(), new JsonString(peer.digest())))
+            .toList());
+  }
+
+  /// Each returned peer has exactly one name and a lowercase digest, in name order.
+  static List<Peer> peers(JsonArray rows) {
     var peers = new ArrayList<Peer>();
     String previous = "";
     for (JsonValue row : rows.elements()) {
@@ -131,7 +170,7 @@ public final class PeerQueries {
     return items;
   }
 
-  private static boolean registers(EditorResult.Metadata metadata, String component, String kind) {
+  static boolean registers(EditorResult.Metadata metadata, String component, String kind) {
     return metadata.kinds().stream()
         .anyMatch(
             declared -> declared.component().equals(component) && declared.name().equals(kind));
@@ -139,7 +178,7 @@ public final class PeerQueries {
 
   /// The peers of a kind of a component for the target. A library's elements are among them, as the
   /// design has them.
-  private static List<EditorResult.Element> select(
+  static List<EditorResult.Element> select(
       EditorResult.SolvedBinding binding, String component, String kind, String target) {
     return binding.elements().stream()
         .filter(element ->
@@ -151,8 +190,7 @@ public final class PeerQueries {
   }
 
   /// The peers as a saved solve holds them.
-  private static List<Peer> recorded(
-      EditorResult.SolvedBinding binding, List<EditorResult.Element> peers) {
+  static List<Peer> recorded(EditorResult.SolvedBinding binding, List<EditorResult.Element> peers) {
     return peers.stream()
         .map(element -> {
           byte[] digest = binding.ownDigests().apply(element.name());

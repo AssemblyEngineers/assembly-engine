@@ -34,6 +34,7 @@ import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.PeerQueries;
+import org.assemblyengine.engine.solve.PeerSelections;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.AreaObservation;
 import org.assemblyengine.engine.solve.StrandedQueries;
@@ -121,7 +122,21 @@ public final class SolvedData {
 
     /// Compares the peers of each kind the solve asked about with the current design.
     public boolean peersMatch(EditorResult.SolvedBinding binding, String target) {
-      return peers().map(saved -> saved.matches(binding, target)).orElse(true);
+      return peers().map(saved -> saved.matches(binding, target)).orElse(true)
+          && selections().map(saved -> saved.replay(binding, target).matches()).orElse(true);
+    }
+
+    /// The recorded nearby, membership and lookup questions, if any.
+    public Optional<PeerSelections.Saved> selections() {
+      return context.bound().selections();
+    }
+
+    /// Names of actual returned views. Membership and a failed lookup grant no view.
+    public Set<String> peerViewNames() {
+      var names = new LinkedHashSet<String>();
+      peers().ifPresent(saved -> names.addAll(saved.names()));
+      selections().ifPresent(saved -> names.addAll(saved.viewNames()));
+      return java.util.Collections.unmodifiableSet(names);
     }
 
     /// What the solve was told of the peers it asked about, if it asked.
@@ -174,6 +189,7 @@ public final class SolvedData {
       Optional<MemberDefaultObservations.Replay> memberDefaults,
       Optional<NamedByQueries.Saved> namedBy,
       Optional<PeerQueries.Saved> peers,
+      Optional<PeerSelections.Saved> selections,
       Token tail) {}
 
   /// Releases decoded registry and physical observations after replay, keeping only their verdict.
@@ -379,12 +395,8 @@ public final class SolvedData {
       builders = Optional.of(builders.map(own::and).orElse(own));
       tail = input.next();
     }
-    Optional<PeerQueries.Saved> peers = Optional.empty();
-    if (tail == Token.KEY && input.string().equals("peers")) {
-      require(input, Token.START_ARRAY);
-      peers = Optional.of(PeerQueries.read(input));
-      tail = input.next();
-    }
+    var queries = peerFields(input, tail);
+    tail = queries.tail();
     var constraints =
         new LinkedHashMap<String, JsonValue>(
             Map.of("bounds", bounds, "groups", declarations, "member", member));
@@ -404,8 +416,42 @@ public final class SolvedData {
         loweredBlocks,
         memberDefaults,
         namedBy,
-        peers,
+        queries.peers(),
+        queries.selections(),
         tail);
+  }
+
+  /// The ordinary list and direct questions have independent optional fields.
+  private record PeerFields(
+      Optional<PeerQueries.Saved> peers, Optional<PeerSelections.Saved> selections, Token tail) {}
+
+  /// Keeps the ordinary list in its original position between the new fields.
+  private static PeerFields peerFields(CanonicalStream input, Token tail) throws NotCanonical {
+    var direct = new LinkedHashMap<String, JsonValue>();
+    for (String field : List.of("peerByName", "peerNames")) {
+      if (tail == Token.KEY && input.string().equals(field)) {
+        require(input, Token.START_ARRAY);
+        direct.put(field, input.value());
+        tail = input.next();
+      }
+    }
+    Optional<PeerQueries.Saved> peers = Optional.empty();
+    if (tail == Token.KEY && input.string().equals("peers")) {
+      require(input, Token.START_ARRAY);
+      peers = Optional.of(PeerQueries.read(input));
+      tail = input.next();
+    }
+    if (tail == Token.KEY && input.string().equals("peersNear")) {
+      require(input, Token.START_ARRAY);
+      direct.put("peersNear", input.value());
+      tail = input.next();
+    }
+    var selections =
+        direct.isEmpty()
+            ? Optional.<PeerSelections.Saved>empty()
+            : Optional.of(
+                PeerSelections.read(direct, peers.map(PeerQueries.Saved::component).orElse("")));
+    return new PeerFields(peers, selections, tail);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

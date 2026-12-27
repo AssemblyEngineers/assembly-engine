@@ -43,7 +43,7 @@ final class QuerySite {
           cases("solver-peers"),
           "fixture.peers",
           "0.2.9",
-          List.of("Entry", "Taller", "Steeper", "Fewer", "Kinds", "Kinds$Solved"));
+          List.of("Entry", "Taller", "Steeper", "Fewer", "Kinds", "Kinds$Solved", "Located"));
   static final Subject NAMED =
       new Subject(
           cases("solver-named-by"),

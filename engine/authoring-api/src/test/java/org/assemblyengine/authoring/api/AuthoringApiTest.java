@@ -314,6 +314,17 @@ class AuthoringApiTest {
 
     assertThrows(UnsupportedOperationException.class, () -> legacy.peers(new Name("lamps")));
     assertThrows(NullPointerException.class, () -> legacy.peers(null));
+    var kind = new Name("lamps");
+    assertThrows(UnsupportedOperationException.class, () -> legacy.peersNear(kind, List.of()));
+    assertThrows(UnsupportedOperationException.class, () -> legacy.peerNames(kind));
+    assertThrows(UnsupportedOperationException.class, () -> legacy.peer(kind, kind));
+    assertThrows(NullPointerException.class, () -> legacy.peersNear(null, List.of()));
+    assertThrows(NullPointerException.class, () -> legacy.peersNear(kind, null));
+    assertThrows(
+        NullPointerException.class, () -> legacy.peersNear(kind, Arrays.asList((Box) null)));
+    assertThrows(NullPointerException.class, () -> legacy.peerNames(null));
+    assertThrows(NullPointerException.class, () -> legacy.peer(null, kind));
+    assertThrows(NullPointerException.class, () -> legacy.peer(kind, null));
     assertThrows(UnsupportedOperationException.class, () -> legacy.namedBy(new Name("fits")));
     assertThrows(NullPointerException.class, () -> legacy.namedBy(null));
   }

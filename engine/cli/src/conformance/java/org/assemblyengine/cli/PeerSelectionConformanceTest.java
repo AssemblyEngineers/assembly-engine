@@ -1,0 +1,171 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.DesignRewrite;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult.SolveState;
+import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.ObjectMapper;
+
+/// Captures the three direct questions through a real worker and replays their saved bytes.
+class PeerSelectionConformanceTest {
+  private static final String COMPONENT = "fixture.peers";
+  private static final Name PIER = new Name("pier");
+  private static final Name ANSWER = new Name("answer");
+  private static final Name NORTH = new Name("north");
+  private static final Name INLAND = new Name("inland");
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final Box AT = new Box(new Position(2, 1, 2), new Position(2, 1, 2));
+  @TempDir Path root;
+
+  private static QuerySite site() throws Exception {
+    return QuerySite.base(QuerySite.PEERS).changed(JSON.readTree("{\"entry\":\"Located\"}"));
+  }
+
+  /// Opens the captured binding through the same selection path as a standalone solver.
+  private WorkerSolve solve(QuerySite site) throws Exception {
+    site.lay(root);
+    var checkpoint = WorkerListFixtures.checkpoint(root, QuerySite.inputs());
+    var selected = WorkerSolve.select(checkpoint, COMPONENT, new Name("deck"), "main");
+    return assertInstanceOf(WorkerSolve.Selection.Ready.class, selected).solve();
+  }
+
+  private static byte[] saved(WorkerProblem problem) {
+    var digest = problem.element().digest();
+    var payload = new byte[digest.remaining()];
+    digest.get(payload);
+    return Engine.solvedEnvelope(problem.context(ANSWER), payload);
+  }
+
+  /// Checks the editor's verdict using the independently captured answer.
+  private SolveState state(QuerySite site, byte[] answer) throws Exception {
+    site.solved("main", answer).lay(root);
+    var result = new Engine(root).compileForEditor(QuerySite.inputs(), Map.of());
+    return result.bound().orElseThrow().elements().stream()
+        .filter(element -> element.name().equals("main"))
+        .findFirst()
+        .orElseThrow()
+        .solved()
+        .get("answer");
+  }
+
+  @Test
+  void onlyReturnedViewsContributeDigestsAndMemberReads() throws Exception {
+    var problem = solve(site()).problem();
+    var peers = problem.peersNear(PIER, List.of(AT, AT));
+    assertEquals(List.of(NORTH), peers.stream().map(Element::name).toList());
+    assertThrows(UnsupportedOperationException.class, peers::clear);
+    assertEquals(List.of(INLAND, NORTH, new Name("south")), problem.peerNames(PIER));
+    assertTrue(problem.peer(PIER, new Name("remote")).isEmpty());
+    assertTrue(problem.peer(new Name("deck"), new Name("main")).isEmpty());
+    var distant = problem.peer(PIER, INLAND).orElseThrow();
+    assertThrows(IllegalStateException.class, () -> peers.getFirst().digestOf(new Name("arm")));
+    assertThrows(IllegalStateException.class, () -> peers.getFirst().dataFile(new Name("notes")));
+    assertThrows(IllegalStateException.class, () -> peers.getFirst().kit(new Name("gauge")));
+    assertEquals(INLAND, distant.name());
+    problem.peersNear(PIER, List.of(AT));
+    problem.peerNames(PIER);
+    problem.peer(PIER, INLAND);
+    assertEquals(9, problem.peerComparisons());
+    var envelope = SolvedData.read(saved(problem)).orElseThrow();
+    assertEquals(Set.of("north", "inland"), envelope.peerViewNames());
+    assertTrue(envelope.peers().isEmpty());
+    assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+  }
+
+  @Test
+  void aDistantEditOnlyChangesTheLookupAndTheArrivalChangesTheEmptyAnswer() throws Exception {
+    var site = site();
+    var problem = solve(site).problem();
+    problem.peerNames(PIER);
+    problem.peersNear(PIER, List.of(AT));
+    var local = saved(problem);
+    problem.peer(PIER, INLAND);
+    var distant = saved(problem);
+    var changed =
+        site.changed(
+            JSON.readTree(
+                """
+                {"files":{"library/peers/inland.ae":"pier inland { at = { min = [13, 0, 2] max = [13, 0, 2] } }"}}
+                """));
+    assertEquals(SolveState.CURRENT, state(changed, local));
+    assertEquals(SolveState.STALE, state(changed, distant));
+    var empty = solve(site).problem();
+    assertTrue(
+        empty
+            .peersNear(PIER, List.of(new Box(new Position(13, 1, 2), new Position(13, 1, 2))))
+            .isEmpty());
+    assertEquals(SolveState.STALE, state(changed, saved(empty)));
+    assertEquals(SolveState.CURRENT, state(site, saved(empty)));
+  }
+
+  @Test
+  void invalidQueriesRecordNothingAndAnUnknownPlaceIsBroad() throws Exception {
+    var problem = solve(QuerySite.base(QuerySite.PEERS)).problem();
+    var foreign = new Name("missing");
+    assertThrows(IllegalArgumentException.class, () -> problem.peersNear(foreign, List.of()));
+    assertThrows(IllegalArgumentException.class, () -> problem.peerNames(foreign));
+    assertThrows(IllegalArgumentException.class, () -> problem.peer(foreign, NORTH));
+    assertThrows(NullPointerException.class, () -> problem.peersNear(PIER, null));
+    assertThrows(NullPointerException.class, () -> problem.peer(PIER, null));
+    assertTrue(SolvedData.read(saved(problem)).orElseThrow().selections().isEmpty());
+    assertEquals(0, problem.peerComparisons());
+    assertEquals(3, problem.peersNear(PIER, List.of()).size());
+    assertEquals(3, problem.peerComparisons());
+  }
+
+  @Test
+  void anOutsideAdditionIsRefusedEvenAfterAnEmptyAnswer() throws Exception {
+    var run = solve(site());
+    var problem = run.problem();
+    assertTrue(problem.peersNear(PIER, List.of()).isEmpty());
+    var file =
+        new DesignRewrite.SolvedFile(
+            "answer", "data/solved/main.answer", new EditorResult.Source(saved(problem)));
+    var at = new Edit(new Name("at"), "{ min = [20, 0, 2] max = [20, 0, 2] }");
+    var add = new DesignEdit.NewElement(COMPONENT, PIER, new Name("outside"), List.of(at));
+    var failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                DesignOffer.of(
+                    root,
+                    run.binding(),
+                    problem,
+                    "main",
+                    COMPONENT,
+                    List.of(file),
+                    List.of(add),
+                    Map.of()));
+    assertTrue(failure.getMessage().contains("asked for peers"), failure.getMessage());
+    var repeat = new DesignEdit.NewElement(COMPONENT, PIER, NORTH, List.of(at));
+    assertTrue(
+        DesignOffer.of(
+                root,
+                run.binding(),
+                problem,
+                "main",
+                COMPONENT,
+                List.of(file),
+                List.of(repeat),
+                Map.of())
+            .isEmpty());
+  }
+}
