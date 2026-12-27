@@ -254,7 +254,7 @@ class SolveStaleConformanceTest {
   }
 
   /// The plan `ae plan` writes of the site as `planned.txt` writes it.
-  private static List<String> planned(Path site) throws Exception {
+  static List<String> planned(Path site) throws Exception {
     var inputs = StaleRun.inputs(site);
     var run =
         CaseFiles.run(
