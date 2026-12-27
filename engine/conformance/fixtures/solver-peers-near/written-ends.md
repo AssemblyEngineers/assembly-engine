@@ -129,8 +129,8 @@ Each changed answer goes stale. A width change on `high` alone stays current.
 
 In a separate design use `wide` [P,Q] and candidates `a` [P], `b` [Q,P],
 `c` [P,P], `d` [], `e` omitted and `f` [N,S]. Expect `a,b,c` once
-each, six comparisons. Give `e` a default [P]. It stays absent. Replace
-the target's line with [P], [], then omission. Expect `a,b,c`, then two
+each, six comparisons. Keep `e` omitted and replace the target's line
+with [P], [], then omission. Expect `a,b,c`, then two
 empty answers. Ask on `other` with all lists absent. Reverse call order
 and repeat each call. Require identical bytes with `line` before `other`.
 Try nulls, an unknown name, `width`, a named element and a prior job's
@@ -146,8 +146,9 @@ and remove `c`, then repeat with a new [W,P] peer. Check staleness in
 each direction. Give `c` a `type` reference to a data element with an integer `grade`.
 Use `c` for a further question and an outgoing projection of `grade`. Check the exact `peerEnds` origin in both. Obtain
 `b` through two different spatial box lists and use both views. Save
-both parents with one end row. Remove one recorded parent, substitute a
-query missing `b`, or forge an unrooted cycle. Refuse each malformed file.
+both parents with one end row. Delete one parent query row while retaining
+its origin, substitute an origin naming a query missing `b`, or forge an
+unrooted cycle. Refuse each malformed file.
 With intact evidence change only one parent's membership and expect stale.
 
 Move `f` to [P,S] with `c` at [Q,R]. Ask from `b` in each view through
