@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,7 +18,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.extension.api.Name;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -123,6 +127,10 @@ class NearbyLifecycleConformanceTest {
   /// The fixture saves the own digest before the ordered list of matching names.
   private String answer(String name) throws IOException {
     var file = Files.readAllBytes(site.resolve("data/solved/" + name + ".answer"));
+    return text(file);
+  }
+
+  private static String text(byte[] file) {
     var bytes = payload(file);
     return new String(bytes, 32, bytes.length - 32, StandardCharsets.UTF_8);
   }
@@ -220,6 +228,67 @@ class NearbyLifecycleConformanceTest {
     deck c { at = { min = [100, 64, 0] max = [140, 64, 0] } width = %d }
     """
         .formatted(width);
+  }
+
+  private static String shape(String kind, int width) {
+    return trace(kind, "a", 0, 4, 7, "")
+        + trace(kind, "b", 4, 8, 7, "")
+        + trace(kind, "c", 8, 12, width, "");
+  }
+
+  /// Compare two fresh calculations against the same accepted files. The reference uses the
+  /// unrestricted peers and intersects raw intervals without using any nearby query.
+  private void compare(String kind, String expected, long reference) throws Exception {
+    var before = saved();
+    var fresh = events("solve", "a", "--component", "fixture.near", "--solver", kind).getLast();
+    var path = fresh.path("result").path("edit").path("documentChanges").path(0).path("oldUri");
+    assertEquals(expected, text(Files.readAllBytes(Path.of(URI.create(path.asString())))));
+    var checkpoint = WorkerListFixtures.checkpoint(site, QuerySite.inputs());
+    var selected = WorkerSolve.select(checkpoint, "fixture.near", new Name(kind), "a");
+    var problem =
+        Assertions.assertInstanceOf(WorkerSolve.Selection.Ready.class, selected).solve().problem();
+    var peers = problem.peers(new Name(kind));
+    var at = new Name("at");
+    var width = new Name("width");
+    var middle = peers.stream().filter(p -> p.box(at).min().x() == 4).findFirst().orElseThrow();
+    long result = Math.min(problem.element().integer(width), middle.integer(width));
+    for (var peer : peers) {
+      var box = peer.box(at);
+      if (box.min().x() <= middle.box(at).max().x() && box.max().x() >= middle.box(at).min().x()) {
+        result = Math.min(result, peer.integer(width));
+      }
+    }
+    assertEquals(reference, result);
+    var after = saved();
+    assertEquals(before.keySet(), after.keySet());
+    before.forEach((name, bytes) -> assertArrayEquals(bytes, after.get(name), name));
+  }
+
+  @Test
+  void aMissingObservationAndAMissingQuestionFailDifferentFreshComparisons() throws Exception {
+    for (var kind : List.of("shape", "faulty")) {
+      lay(shape(kind, 7));
+      settle(Set.of("a", "b", "c"));
+      assertEquals("b:7", answer("a"));
+      compare(kind, "b:7", 7);
+      edit(shape(kind, 5));
+      if (kind.equals("faulty")) {
+        assertEquals(Set.of("b", "c"), pending());
+        compare(kind, "b:7", 5);
+        continue;
+      }
+      assertEquals(Set.of("a", "b", "c"), pending());
+      compare(kind, "b:5", 5);
+      var file = saved().get("a");
+      var fields = (tools.jackson.databind.node.ObjectNode) JSON.readTree(context(file));
+      fields.remove("peerNeighborhoods");
+      Files.write(
+          site.resolve("data/solved/a.answer"),
+          Engine.solvedEnvelope(JSON.writeValueAsBytes(fields), payload(file)));
+      assertEquals(Set.of("b", "c"), pending());
+      assertEquals("b:7", answer("a"));
+      compare(kind, "b:5", 5);
+    }
   }
 
   @Test

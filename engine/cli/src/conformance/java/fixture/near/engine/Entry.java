@@ -28,6 +28,7 @@ public final class Entry implements Component, Lowerer {
     trace(registry, "covered", 0, List.of(), List.of(STYLE));
     trace(registry, "uncovered", 0, List.of(), List.of());
     trace(registry, "shape", 0, List.of(), List.of());
+    trace(registry, "faulty", 0, List.of(), List.of());
     trace(registry, "deck", 2, List.of(WIDTH), List.of());
   }
 
