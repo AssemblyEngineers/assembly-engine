@@ -117,6 +117,29 @@ class SolveAdmissionConformanceTest {
     assertEquals(List.of(jobs.split(",", KEEP_EMPTY)), started, run.out());
   }
 
+  /// The finished rule alone would allow a solve. The ordinary one still refuses the entire run.
+  @Test
+  void anOrdinaryFailureStillRefusesTheStaleRunBesideAFinishedRule() throws Exception {
+    var row =
+        Files.readAllLines(FIXTURES.resolve("solve-admission/cases.txt")).stream()
+            .filter(line -> line.startsWith("finished-and-ordinary|"))
+            .findFirst()
+            .orElseThrow()
+            .split("\\|", KEEP_EMPTY);
+    Path site = Files.createDirectory(temp.resolve("stale-" + row[0]));
+    install(site, row[3]);
+    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
+    assertEquals(ExitCode.REFUSED, run.exit(), run.out());
+    var events = run.out().lines().toList();
+    assertEquals(2, events.size(), run.out());
+    var refusal = JSON.readTree(events.getLast());
+    assertEquals("refused", refusal.path("event").asString());
+    assertEquals(
+        List.of("AE4361", "AE4360", "AE3005"),
+        judged(refusal).map(finding -> finding.path("code").asString()).toList());
+    assertFalse(Files.exists(site.resolve(".ae/jobs")));
+  }
+
   @Test
   void aStaleTargetIsSolvedBesideAnUnrelatedStaleElement() throws Exception {
     check(
