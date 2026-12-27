@@ -19,7 +19,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.authoring.SolveJob;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
@@ -38,8 +40,8 @@ class ReferencePlaceConformanceTest {
   /// Install a packaged component with a known contact and an ordinary broad control.
   private Path site(String name, String design) throws IOException {
     var site = Files.createDirectory(root.resolve(name));
-    PendingSolveSite.installStored(site);
-    var jar = LinkSite.install(site, "test.places", "");
+    terrain(site);
+    var jar = LinkSite.install(site, "test.places", "", "Entry", List.of("Entry", "Alternate"));
     var span = "span right { line = [[0,0,0],[70,0,0]] }\n";
     var library =
         QuerySite.library(
@@ -76,6 +78,29 @@ class ReferencePlaceConformanceTest {
     Files.writeString(site.resolve("style.ae"), "style t { pad = " + pad + " }\n");
   }
 
+  /// Give every synthetic probe known air, including the far contact and elevated fitting.
+  private static void terrain(Path site) throws IOException {
+    var original = PendingSolveSite.installStored(site);
+    var directory = site.resolve(".ae/snapshots");
+    Files.delete(directory.resolve(original + ".json"));
+    var chunks = new ArrayList<String>();
+    for (int z = -1; z <= 1; z++) {
+      for (int x = -1; x <= 7; x++) {
+        chunks.add(
+            ("{\"chunk\":[%d,%d],\"palette\":[{\"block\":\"minecraft:air\",\"properties\":{}}],"
+                    + "\"runs\":[0,8192],\"status\":\"ok\"}")
+                .formatted(x, z));
+      }
+    }
+    var text =
+        "{\"box\":{\"count_x\":9,\"count_z\":3,\"cx\":-1,\"cz\":-1},\"chunks\":["
+            + String.join(",", chunks)
+            + "],\"dimension\":\"minecraft:overworld\",\"height\":32,\"min_y\":0,\"tick\":1200}";
+    var bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    var name = org.assemblyengine.canonical.json.Fingerprint.of(bytes).digits();
+    Files.write(directory.resolve(name + ".json"), bytes);
+  }
+
   private static String reader(String name, int x, int y, int z, String mode) {
     var point = "[%d,%d,%d]".formatted(x, y, z);
     return "reader %s { at = { min = %s max = %s } mode = %s }\n"
@@ -100,6 +125,71 @@ class ReferencePlaceConformanceTest {
 
   private static ObjectNode context(byte[] bytes) throws IOException {
     return (ObjectNode) JSON.readTree(bytes, 13, ByteBuffer.wrap(bytes).getInt(9));
+  }
+
+  /// An independent full scan of the written design. Enumerate every common station, including the
+  /// second span from the library, and check both the saved answers and the planned cells.
+  private static void scan(Path site, String kind) throws IOException {
+    var compile = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    var elements = compile.bound().orElseThrow().elements();
+    var readerCells = new java.util.LinkedHashMap<String, List<EditorResult.Cell>>();
+    var offers = new ArrayList<JsonNode>();
+    for (var reader : elements) {
+      if (!reader.kind().equals("reader")) continue;
+      var point = written(reader, "at").path("min");
+      long x = point.get(0).asLong();
+      var hits = new ArrayList<String>();
+      for (var joint : elements) {
+        if (joint.kind().equals(kind) && touches(elements, joint, x)) hits.add(joint.name());
+      }
+      var file = saved(site, reader.name());
+      var answer = context(file).path("peersNear").get(1).get(0).get(2);
+      var expected = kind.equals("broad") ? List.of("j") : hits;
+      assertEquals(expected, answer.valueStream().map(pair -> pair.get(0).asString()).toList());
+      assertArrayEquals(
+          new byte[] {(byte) (hits.isEmpty() ? 0 : 1)},
+          SolvedData.read(file).orElseThrow().payload());
+      var cells = reader.cells().orElseThrow();
+      readerCells.put(reader.name(), cells);
+      assertEquals(hits.isEmpty() ? 0 : 1, cells.size());
+      if (!hits.isEmpty()) {
+        assertEquals(x, cells.getFirst().x());
+        assertEquals(0, cells.getFirst().y());
+        assertEquals(0, cells.getFirst().z());
+        assertEquals("minecraft:stone", cells.getFirst().block().orElseThrow());
+      }
+      offers.add(fresh(site, reader.name(), !hits.isEmpty()));
+    }
+    accept(offers);
+    var after = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    assertEquals(compile.findings(), after.findings());
+    for (var element : after.bound().orElseThrow().elements()) {
+      if (element.kind().equals("reader"))
+        assertEquals(readerCells.get(element.name()), element.cells().orElseThrow());
+    }
+  }
+
+  /// Use only the written values, without access to the registration or nearby selection.
+  private static JsonNode written(EditorResult.Element element, String member) {
+    return JSON.readTree(CanonicalJson.write(element.members().get(member).value()));
+  }
+
+  /// A station contributes when both lines contain it and the reader is within the style's pad.
+  private static boolean touches(
+      List<EditorResult.Element> elements, EditorResult.Element joint, long x) {
+    var a = written(named(elements, written(joint, "first").asString()), "line");
+    var b = written(named(elements, written(joint, "second").asString()), "line");
+    var pad = written(named(elements, written(joint, "style").asString()), "pad").asLong();
+    for (long station = a.get(0).get(0).asLong(); station <= a.get(1).get(0).asLong(); station++) {
+      if (station >= b.get(0).get(0).asLong()
+          && station <= b.get(1).get(0).asLong()
+          && Math.abs(x - station) <= pad) return true;
+    }
+    return false;
+  }
+
+  private static EditorResult.Element named(List<EditorResult.Element> elements, String name) {
+    return elements.stream().filter(e -> e.name().equals(name)).findFirst().orElseThrow();
   }
 
   /// Use jobs, including any retries, to count starts. Check the exact offers before accepting.
@@ -161,15 +251,39 @@ class ReferencePlaceConformanceTest {
   }
 
   /// An independent solve must reproduce the entire accepted file, even for a skipped reader.
-  private static void fresh(Path site, String name, boolean expected) throws IOException {
+  private static JsonNode fresh(Path site, String name, boolean expected) throws IOException {
     var bytes = saved(site, name);
     assertArrayEquals(
         new byte[] {(byte) (expected ? 1 : 0)}, SolvedData.read(bytes).orElseThrow().payload());
     var last = solve(site, name, "--component", "test.places", "--solver", "answer").getLast();
+    assertEquals("finished", last.path("event").asString(), last::toString);
+    assertTrue(
+        last.path("result").path("edit").path("documentChanges").size() >= 2, last::toString);
     var change = last.path("result").path("edit").path("documentChanges").get(0);
     assertArrayEquals(
         bytes, Files.readAllBytes(Path.of(URI.create(change.path("oldUri").asString()))), name);
     assertArrayEquals(bytes, saved(site, name));
+    var move = last.path("result").path("edit").path("documentChanges").get(1).path("files").get(0);
+    var store = Files.readAllBytes(site.resolve("data/stores/test.places/" + name + "/contact"));
+    assertArrayEquals(SolvedData.read(bytes).orElseThrow().payload(), store);
+    assertArrayEquals(
+        store, Files.readAllBytes(Path.of(URI.create(move.path("oldUri").asString()))));
+    return last.path("result");
+  }
+
+  @Test
+  void anExcludedCandidatesCalculationCannotLeaveStateForTheSolverOrAnotherCalculation()
+      throws IOException {
+    var site = site("isolation", contact("joint", "cache", ""));
+    accept(preview(site, Set.copyOf(READERS)));
+    var first = saved(site, "c");
+    assertTrue(context(first).path("peersNear").get(1).get(0).get(2).isEmpty());
+    fresh(site, "c", false);
+    style(site, 10);
+    accept(preview(site, Set.of("a", "b")));
+    assertArrayEquals(first, saved(site, "c"));
+    fresh(site, "c", false);
+    preview(site, Set.of());
   }
 
   @Test
@@ -182,9 +296,9 @@ class ReferencePlaceConformanceTest {
       accept(preview(site, all));
       assertEquals(broad ? 6 : 4, replay(site, Set.of()));
       var before = new java.util.LinkedHashMap<String, byte[]>();
+      scan(site, kind);
       for (var name : READERS) {
         before.put(name, saved(site, name));
-        fresh(site, name, name.equals("a"));
       }
       var empty = context(before.get("b"));
       assertEquals(!broad, empty.has("referencePlaces"));
@@ -199,8 +313,8 @@ class ReferencePlaceConformanceTest {
       assertEquals(broad ? 6 : 4, replay(site, starts));
       assertEquals(broad ? 6 : 4, capture(site, starts));
       accept(preview(site, starts));
+      scan(site, kind);
       for (var name : READERS) {
-        fresh(site, name, !name.equals("c"));
         var current = saved(site, name);
         assertEquals(!starts.contains(name), Arrays.equals(before.get(name), current));
         assertEquals(
@@ -297,6 +411,75 @@ class ReferencePlaceConformanceTest {
   }
 
   @Test
+  void theImplicitHostIsInTheCapturedPartShape() throws Exception {
+    var site = site("host", contact("joint", "normal", ""));
+    var checkpoint = WorkerListFixtures.checkpoint(site, LinkSite.inputs(site));
+    var metadata = org.assemblyengine.serve.ToolBinding.read(checkpoint).metadata().orElseThrow();
+    var fitting =
+        metadata.kinds().stream()
+            .filter(kind -> kind.name().equals("fitting"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals("ELEMENT", fitting.members().get("on"));
+    assertEquals("SLOT", fitting.members().get("slot"));
+    var framed =
+        metadata.kinds().stream()
+            .filter(kind -> kind.name().equals("framed"))
+            .findFirst()
+            .orElseThrow();
+    var on = framed.referencePlace().orElseThrow().inputs().getFirst().children().getFirst();
+    assertEquals("on", on.name());
+    assertEquals("line", on.children().getFirst().name());
+    assertTrue(WorkerSolve.validate(checkpoint).isPresent());
+  }
+
+  @Test
+  void changingOnlyTheRegisteredMemberDefaultRefreshesTheActualReaders() throws IOException {
+    var design =
+        contact("scaled", "scale", "").replace("at = { min = [0,0,0] max = [0,0,0] } ", "");
+    var site = site("default", design);
+    Files.writeString(site.resolve("style.ae"), "scale t {}\n");
+    accept(preview(site, Set.copyOf(READERS)));
+    var previous = saved(site, "c");
+    var first = context(saved(site, "a"));
+    assertEquals(JSON.readTree("[[[\"t\",\"pad\"],\"INTEGER\",9]]"), first.path("memberDefaults"));
+    var next =
+        LinkSite.install(site, "test.places", "", "Alternate", List.of("Entry", "Alternate"));
+    var lock = site.resolve("ae.lock");
+    var original = Files.readString(lock);
+    var originalId = JSON.readTree(original).path("components").path("test.places").asString();
+    Files.writeString(lock, original.replace(originalId, next.text()));
+    accept(preview(site, Set.of("a", "b")));
+    assertArrayEquals(previous, saved(site, "c"));
+    var after = context(saved(site, "a"));
+    assertEquals(first.path("peerByName"), after.path("peerByName"));
+    assertEquals(JSON.readTree("[[[\"t\",\"pad\"],\"INTEGER\",10]]"), after.path("memberDefaults"));
+    fresh(site, "a", true);
+    fresh(site, "b", true);
+    fresh(site, "c", false);
+    preview(site, Set.of());
+  }
+
+  @Test
+  void aStagedStyleRestoresContactBeforeTheDependentFollowerRuns() throws IOException {
+    var site =
+        site(
+            "staged",
+            """
+            guide s { line = [[0,0,0],[20,0,0]] }
+            follower f { source = s plan = t line = [[0,0,0],[70,0,0]] }
+            span other { line = [[0,0,0],[70,0,0]] }
+            staged j { first = f second = other style = t }
+            """);
+    Files.writeString(site.resolve("style.ae"), "adjustment t { pad = 9 }\n");
+    var review = preview(site, Set.of("t", "f"));
+    accept(review);
+    assertArrayEquals(new byte[] {1, 1}, SolvedData.read(saved(site, "f")).orElseThrow().payload());
+    assertTrue(Files.readString(site.resolve("style.ae")).contains("pad = 50"));
+    preview(site, Set.of());
+  }
+
+  @Test
   void aCheckedCopyRecomputesThroughTheEditedFollowerAndGuardsTheStyle() throws IOException {
     var design =
         """
@@ -329,7 +512,9 @@ class ReferencePlaceConformanceTest {
     assertFalse(outer.has("referencePlaces"));
     var proposed = outer.path("proposed");
     assertEquals(
-        JSON.readTree("[1,[[\"followed\",[[[70,0,0],[70,0,0]]]]],[[\"f\",\"followed\"]]]"),
+        JSON.readTree(
+            "[1,[[\"followed\",[[[20,0,0],[20,0,0]]]],"
+                + "[\"followed\",[[[70,0,0],[70,0,0]]]]],[[\"f\",\"followed\"],[\"j\",\"follower\"]]]"),
         proposed.path("referencePlaces"));
     assertEquals(
         JSON.readTree("[[[0,0,0],[20,0,0]]]"),
@@ -341,6 +526,11 @@ class ReferencePlaceConformanceTest {
             .replace("guide s { line = [[0,0,0],[20,0,0]]", "guide s { line = [[0,0,0],[10,0,0]]"));
     var binding =
         Engine.guardedBinding(new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of()));
+    var returned = proposed.path("peerNeighborhoods").get(1).get(1).get(3).get(0);
+    assertEquals("f", returned.get(0).asString());
+    assertEquals(
+        java.util.HexFormat.of().formatHex(binding.ownDigests().apply("f")),
+        returned.get(1).asString());
     assertFalse(SolvedData.read(file).orElseThrow().replayPeers(binding, "f").matches());
   }
 }

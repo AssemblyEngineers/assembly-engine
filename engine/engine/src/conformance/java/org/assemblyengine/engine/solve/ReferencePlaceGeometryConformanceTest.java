@@ -41,26 +41,7 @@ class ReferencePlaceGeometryConformanceTest {
       String options, String trace, String style, ReferencePlace place) {
     var settings = parse(options).members();
     var original = kind(settings, "trace");
-    var declared =
-        new EditorResult.Kind(
-            COMPONENT,
-            "trace",
-            original.members(),
-            List.of(),
-            List.of(),
-            Optional.empty(),
-            original.optional(),
-            original.choices(),
-            original.fields(),
-            Optional.empty(),
-            Map.of(),
-            original.presentation(),
-            Map.of(),
-            Set.of(),
-            Optional.empty(),
-            Optional.of(
-                new EditorResult.ReferenceDeclaration(
-                    place.implementation(), place.inputs(), List.of())));
+    var declared = declared(original, place);
     var reader = kind(Map.of(), "mark");
     var styleOptions = new java.util.LinkedHashMap<>(settings);
     styleOptions.remove("defaults");
@@ -83,6 +64,29 @@ class ReferencePlaceGeometryConformanceTest {
         .withCalculations(Map.of(TRACE, place));
   }
 
+  /// Use the same typed tree for a direct setting and a path through a reference.
+  private static EditorResult.Kind declared(EditorResult.Kind original, ReferencePlace place) {
+    return new EditorResult.Kind(
+        COMPONENT,
+        "trace",
+        original.members(),
+        List.of(),
+        List.of(),
+        Optional.empty(),
+        original.optional(),
+        original.choices(),
+        original.fields(),
+        Optional.empty(),
+        Map.of(),
+        original.presentation(),
+        Map.of(),
+        Set.of(),
+        Optional.empty(),
+        Optional.of(
+            new EditorResult.ReferenceDeclaration(
+                place.implementation(), place.inputs(), List.of())));
+  }
+
   /// The calculated box already includes all candidate and neighborhood reach.
   private static ReferencePlace place(List<Path> paths) {
     return new ReferencePlace(
@@ -96,6 +100,56 @@ class ReferencePlaceGeometryConformanceTest {
                   new Position(Math.addExact(70, pad), 0, 0));
           return Optional.of(new Bound(List.of(box, box), 2, 0, 0));
         });
+  }
+
+  @Test
+  void emptySettingListsNeedTheSameExplicitRuleAsMemberLists() {
+    var path = Path.setting("widths", Member.Type.INTEGERS);
+    var known = widths(path.allowEmpty());
+    assertTrue(new PeerQueries(known, COMPONENT, "a").near("trace", EMPTY).isEmpty());
+    assertTrue(new PeerQueries(known, COMPONENT, "j").near("mark", EMPTY).isEmpty());
+    unknown(widths(path));
+  }
+
+  /// A known point would exclude every candidate for an empty question, so both sides must validate
+  /// the empty list before they can use that bound.
+  private static EditorResult.SolvedBinding widths(Path path) {
+    var place =
+        new ReferencePlace(
+            "widths_1",
+            List.of(path),
+            design -> Optional.of(new Bound(List.of(new Box(ZERO, ZERO)), 0, 0, 0)));
+    var trace = declared(kind(Map.of(), "trace"), place);
+    var mark = kind(Map.of(), "mark");
+    var group =
+        new EditorResult.Group(
+            COMPONENT, "limits", Map.of("widths", "INTEGERS"), Set.of(), Map.of(), Map.of());
+    var at = PeerPlaceSites.AT;
+    var setting =
+        new EditorResult.Setting(
+            "limits",
+            COMPONENT,
+            at,
+            at,
+            Map.of(
+                "widths",
+                new EditorResult.Value(
+                    new org.assemblyengine.canonical.json.JsonArray(List.of()), at, at)));
+    var metadata =
+        new EditorResult.Metadata(List.of(trace, mark), Map.of(), List.of(), List.of(group));
+    var elements =
+        List.of(
+            element(trace, "j", Map.of()),
+            element(mark, "a", parse("{\"path\":[[70,0,0]]}").members()),
+            element(mark, "b", parse("{\"path\":[[81,0,0]]}").members()));
+    return new EditorResult.SolvedBinding(
+            metadata,
+            List.of(COMPONENT),
+            new EditorResult.SiteConstraints(FAR.subjects().getFirst(), Map.of()),
+            elements,
+            List.of(setting),
+            _ -> new byte[32])
+        .withCalculations(Map.of(TRACE, place));
   }
 
   @Test

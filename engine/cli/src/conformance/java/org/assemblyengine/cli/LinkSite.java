@@ -67,22 +67,28 @@ final class LinkSite {
 
   /// Give each component its own authoring part and the exact dependency the solver can use.
   static Fingerprint install(Path site, String id, String requires) throws IOException {
+    return install(site, id, requires, "Entry", List.of("Entry"));
+  }
+
+  /// A second release can supply a different entry over the same checked classes.
+  static Fingerprint install(
+      Path site, String id, String requires, String entry, List<String> classes)
+      throws IOException {
     String root = id.replace('.', '/');
     var authoring = FixtureZip.write(List.of(compiled(root + "/authoring/Entry.class")));
     String descriptor =
         ("{\"id\":\"%s\",\"api\":\"0.5.25\",\"requires\":[%s],\"exports\":[],"
-                + "\"entry\":\"%s.engine.Entry\",\"authoring\":{\"api\":\"0.2.13\","
+                + "\"entry\":\"%s.engine.%s\",\"authoring\":{\"api\":\"0.2.13\","
                 + "\"entry\":\"%s.authoring.Entry\",\"exports\":[]}}")
-            .formatted(id, requires, id, id);
-    byte[] jar =
-        FixtureZip.write(
-            List.of(
-                compiled(root + "/engine/Entry.class"),
-                new FixtureZip.Entry(
-                    "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring)),
-                new FixtureZip.Entry(
-                    "component.json",
-                    new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
+            .formatted(id, requires, id, entry, id);
+    var files = new ArrayList<FixtureZip.Entry>();
+    for (var name : classes) files.add(compiled(root + "/engine/" + name + ".class"));
+    files.add(
+        new FixtureZip.Entry("META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring)));
+    files.add(
+        new FixtureZip.Entry(
+            "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
+    byte[] jar = FixtureZip.write(files);
     var fingerprint = Fingerprint.of(jar);
     Path components = Files.createDirectories(site.resolve(".ae/components"));
     Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
