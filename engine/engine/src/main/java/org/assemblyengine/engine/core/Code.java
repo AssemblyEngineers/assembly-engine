@@ -76,6 +76,7 @@ public enum Code {
   PHYSICAL_EMPTY_SPAN("AE4174", "A span of {name} holds none of its cells."),
   PHYSICAL_SHARED_STRETCH("AE4175", "{name} carries the same stretch as another element."),
   RULE_EXTENSION("AE4360", "{name}"),
+  RULE_FINISHED("AE4361", "{name}"),
 
   // Planning cells, reading a plan, and the ownership index (AE5xxx).
   PLAN_CELLS("AE5001", "The cells of {name} cannot be planned: {cause}."),

@@ -98,3 +98,9 @@ for each run, including the cold run and repeated runs. Verify the same
 ordered cells, findings and ID, and distinguish the changed registration
 from the same-binary identity control. A lookup needs only the queried
 column, never a cube of neighboring cells.
+
+The offline driver in `engine/tools/FinishedStrip.java` measures cell planning,
+ordering and serialization from one fixed lowered input. Compile it against the
+packaged modules and the Engine and sync protocol test classes. Use a separate
+JVM for each height and run the same plan four times, recording peak resident
+memory for the entire process. Compare the printed plan IDs and file hashes.

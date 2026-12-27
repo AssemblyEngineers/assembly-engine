@@ -108,6 +108,19 @@ The lowerer still runs and may refuse the element. Return an empty list on succe
 The Engine accepts it without `AE5007 sets_no_cells` and refuses any forms it returns.
 Use `ElementKind.dataOnly` for a kind that only holds design data and needs no lowerer.
 
+Finished-plan rules require extension API `0.5.27` for `Registry.finishedRule`.
+Declare that level in the component descriptor. For example, a rule can test the
+cell immediately above a member's position using the composed block.
+
+```java
+registry.finishedRule(new FinishedRuleDeclaration(
+    new Name("shelf"), new Name("clear"), 1, new Clear()));
+```
+
+The `Clear` rule reads the cell above a position the shelf sets. A problem
+blocks planning and still lets the solver of another element clear it. See the
+[finished-plan examples](engine/conformance/fixtures/finished-rules/README.md).
+
 To present a ground outline, attach `MemberPresentation.builder().footprint().build()`
 to a `POSITIONS` member on an element or part kind and declare that the component
 requires `0.5.23`. An editor uses the X/Z coordinates as the horizontal footprint

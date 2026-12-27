@@ -506,6 +506,7 @@ class SolveAdmissionConformanceTest {
                 OVERHANGS,
                 UNLISTED,
                 EDGED,
+                FINISHED,
                 RULED ->
                 throw new AssertionError("state has no saved envelope: " + state);
           };
@@ -643,7 +644,8 @@ class SolveAdmissionConformanceTest {
     OVERHANGS(18, "ledge"),
     UNLISTED(19, false),
     EDGED(20, false),
-    RULED(21, "judged");
+    RULED(21, "judged"),
+    FINISHED(22, "finished");
 
     private final int mode;
     private final boolean envelope;

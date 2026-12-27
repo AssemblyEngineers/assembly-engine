@@ -13,8 +13,8 @@ public interface Rule {
   /// Checks an element.
   ///
   /// @param element the element, which gives its members as a lowerer reads them
-  /// @param view the world the plan leaves, within the margin the rule was registered with of the
-  ///   cells the element sets
+  /// @param view the world the plan leaves, within the declared margin or, for a finished rule,
+  ///   within the declared height straight above the cells the element sets, including those cells
   /// @return one text for each problem it finds, each at most 200 code points with no line break,
   ///   or an empty list when the element passes
   List<String> check(Element element, WorldView view);
