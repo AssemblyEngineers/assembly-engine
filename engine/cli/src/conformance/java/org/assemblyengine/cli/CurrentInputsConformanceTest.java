@@ -5,6 +5,7 @@ import static org.assemblyengine.cli.SolveGuardConformanceTest.guard;
 import static org.assemblyengine.cli.SolveGuardConformanceTest.solve;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,8 +14,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -304,6 +307,86 @@ class CurrentInputsConformanceTest {
       assertTrue(reply.path("error").toString().contains("guide"), reply::toString);
       session.shutdown();
     }
+  }
+
+  @Test
+  void emptyMarksNeedLoweringOnlyIfAnEditCanIntroduceAPublisher() throws IOException {
+    lay("guide guide {}\ncopy copy { offset = 0 }\nmany many { source = [] offset = 0 }\n");
+    var engine = new Engine(site);
+    var inputs = LinkSite.inputs(site);
+    var initial = engine.compileWithProposals(inputs, Map.of(), Map.of());
+    var solver = new StaleSchedule.Offered("test.current", "line", Set.of("copy", "many"));
+    var waiting =
+        new StaleSolve.Waiting(
+            initial,
+            List.of(
+                new StaleSchedule.Step("copy", solver), new StaleSchedule.Step("many", solver)));
+    assertFalse(waiting.needsLowering(Map.of()));
+    assertTrue(waiting.needsLowering(Map.of("lines.ae", COPY)));
+    Files.writeString(
+        site.resolve("lines.ae"),
+        "guide guide {}\n" + COPY + "many many { source = [] offset = 0 }\n");
+    var changed = engine.compileWithProposals(inputs, Map.of(), Map.of());
+    assertTrue(waiting.advance(changed, 0).isEmpty());
+    assertTrue(waiting.needsLowering(Map.of()));
+    assertEquals(
+        "guide", assertInstanceOf(Finding.Named.class, waiting.check("copy").orElseThrow()).name());
+  }
+
+  @Test
+  void emptyMarksGuardTheWholeBatchAndAChangedReferenceRefusesIt() throws IOException {
+    lay("copy copy { offset = 0 }\nmany many { source = [] offset = 0 }\nguide spare {}\n");
+    var result = solve(site, "--stale").getLast();
+    assertEquals("finished", result.path("event").asString(), result::toString);
+    var offers = result.path("review").valueStream().toList();
+    assertEquals(3, offers.size());
+    for (var offer : offers) {
+      assertEquals(guard(offers.getFirst()).path("fingerprint"), guard(offer).path("fingerprint"));
+    }
+    for (var offer : offers.subList(0, 2)) {
+      var proof =
+          site.resolve(".ae/jobs").resolve(offer.path("job").asString()).resolve("evidence.json");
+      assertEquals(
+          JSON.readTree("[[\"source\",\"line\",[]]]"),
+          JSON.readTree(Files.readString(proof)).path("acceptance").path("currentInputs"));
+    }
+    check(site, offers, JSON.createObjectNode(), true);
+    var path = site.resolve("lines.ae");
+    var changed = Files.readString(path).replace("source = []", "source = [spare]");
+    Files.writeString(path, changed);
+    check(site, offers, JSON.createObjectNode(), false);
+    assertEquals(changed, Files.readString(path));
+    for (String name : List.of("copy", "many", "spare")) {
+      assertFalse(Files.exists(site.resolve("data/solved/" + name + ".line")));
+    }
+  }
+
+  @Test
+  void anOmittedReferenceStaysGuardedInServeAndBecomesStaleWhenNamed() throws Exception {
+    lay("guide guide {}\ncopy copy { offset = 0 }\n");
+    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", offer("guide"))));
+    try (var session =
+        PendingSolveSession.start(site, LinkSite.command(site), site.resolve("err"))) {
+      session.status();
+      var job = session.request("ae/job/start", startCopy()).path("job").asString();
+      var result = session.request("ae/job/result", JSON.createObjectNode().put("job", job));
+      accept(List.of(result));
+      session.shutdown();
+    }
+    assertEquals(34, Engine.solvedPayload(file("copy"), "line").remaining());
+    Files.writeString(site.resolve("lines.ae"), "guide guide {}\n" + COPY);
+    var result = new Engine(site).compileWithProposals(LinkSite.inputs(site), Map.of(), Map.of());
+    assertEquals(
+        EditorResult.SolveState.STALE, SolveChanges.element(result, "copy").solved().get("line"));
+  }
+
+  @Test
+  void aMixedBatchChecksTheImplicitPublisherEvenWithEmptyMarks() throws IOException {
+    lay("copy copy { offset = 0 }\nfallback fallback { offset = 0 }\nguide guide {}\n");
+    refused("fallback", "guide");
+    batch(List.of("copy", "guide", "fallback"), List.of());
+    assertEquals(34, Engine.solvedPayload(file("copy"), "line").remaining());
+    assertEquals(66, Engine.solvedPayload(file("fallback"), "line").remaining());
   }
 
   @Test
