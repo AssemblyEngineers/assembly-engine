@@ -1,6 +1,7 @@
 package org.assemblyengine.extension.api.read;
 
 import java.util.Objects;
+import java.util.Optional;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.RoleName;
 
@@ -59,12 +60,29 @@ public sealed interface Read {
   /// digest needs none of their output.
   ///
   /// @param member the element member that names the element
-  record OfDigest(Name member) implements Read {
+  /// @param required the solved member that must be current on every named element before solving
+  record OfDigest(Name member, Optional<Name> required) implements Read {
     /// Checks the name.
     ///
     /// @throws NullPointerException when it is null
     public OfDigest {
       Objects.requireNonNull(member, "a digest read needs a member");
+      Objects.requireNonNull(required, "a digest read needs a requirement or an empty optional");
+    }
+
+    /// Reads a digest without imposing a solve prerequisite.
+    ///
+    /// @param member the element member that names the element
+    public OfDigest(Name member) {
+      this(member, Optional.empty());
+    }
+
+    /// Requires a current answer before starting any solver of this kind.
+    ///
+    /// @param member the element member that names the element
+    /// @param required the solved member that must be current on every named element
+    public OfDigest(Name member, Name required) {
+      this(member, Optional.of(required));
     }
   }
 }

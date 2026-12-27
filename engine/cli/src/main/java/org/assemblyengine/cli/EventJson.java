@@ -453,6 +453,15 @@ final class EventJson {
       var names = finished.pending().stream().map(EventJson::text).toList();
       members.put("pending", new JsonArray(names));
     }
+    if (!finished.deferred().isEmpty()) {
+      var waiting =
+          finished.deferred().stream()
+              .map(job ->
+                  object(
+                      Map.of("element", text(job.element()), "blockedBy", text(job.blockedBy()))))
+              .toList();
+      members.put("deferred", new JsonArray(waiting));
+    }
     return object(members);
   }
 

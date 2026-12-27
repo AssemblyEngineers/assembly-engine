@@ -27,6 +27,61 @@ class SolvedContextTest {
   private static final Place.Position AT = new Place.Position("site.ae", 1, 1);
 
   @Test
+  void addingAMarkInvalidatesAnOlderAnswerEvenWhenTheOptionalSourceIsAbsent() {
+    var plain = copyBinding("");
+    var marked = copyBinding("line");
+    var old = SolvedContext.of(plain, "copy", "line");
+    var envelope = SolvedData.read(SolvedData.write(old, new byte[0])).orElseThrow();
+    assertTrue(SolvedContext.matches(plain, "copy", "line", envelope));
+    assertFalse(SolvedContext.matches(marked, "copy", "line", envelope));
+    var bytes = SolvedContext.of(marked, "copy", "line");
+    var saved = SolvedData.read(SolvedData.write(bytes, new byte[0])).orElseThrow();
+    assertTrue(SolvedContext.matches(marked, "copy", "line", saved));
+    assertFalse(SolvedContext.matches(plain, "copy", "line", saved));
+    var context = new String(bytes, StandardCharsets.UTF_8);
+    assertTrue(context.contains("\"currentInputs\":[[\"source\",\"line\",[]]]"));
+    for (var bad :
+        List.of(
+            "[]",
+            "[[\"source\",\"line\",[]],[\"source\",\"line\",[]]]",
+            "[[\"source\",\"line\",[[\"guide\",\"invalid\"]]]]")) {
+      var malformed = context.replace("[[\"source\",\"line\",[]]]", bad);
+      assertTrue(
+          SolvedData.read(SolvedData.write(malformed.getBytes(StandardCharsets.UTF_8), new byte[0]))
+              .isEmpty());
+    }
+  }
+
+  private static EditorResult.SolvedBinding copyBinding(String required) {
+    var read = new EditorResult.KindRead("source", EditorResult.ReadKind.DIGEST, required);
+    var kind =
+        new EditorResult.Kind(
+            "a",
+            "copy",
+            Map.of("source", "ELEMENT", "line", "DATA_FILE"),
+            List.of(),
+            List.of(read),
+            Optional.empty(),
+            Set.of("source", "line"),
+            Map.of(),
+            Map.of(),
+            Optional.of(Set.of("line")),
+            Map.of());
+    var copy =
+        new EditorResult.Element(
+            "copy", "copy", "a", AT, AT, AT, AT, Optional.empty(), Optional.empty());
+    var constraints =
+        new EditorResult.SiteConstraints(
+            new EditorResult.Box(ORIGIN, ORIGIN, ORIGIN, UNIT, UNIT, UNIT), Map.of());
+    return new EditorResult.SolvedBinding(
+        new EditorResult.Metadata(List.of(kind), Map.of(), List.of()),
+        List.of("a"),
+        constraints,
+        List.of(copy),
+        List.of());
+  }
+
+  @Test
   void writesReducedValuesAndIncludesAccessibleAndOwnGroupsInOrder() {
     var kind =
         new EditorResult.Kind(

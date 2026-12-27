@@ -15,6 +15,7 @@ import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
@@ -73,7 +74,8 @@ final class SolvedPreflight {
       Use use) {
     this.site = site;
     this.files = files;
-    this.binding = binding;
+    // An edited design must replay against its staged files, just as the plan does.
+    this.binding = binding.withNamedDigests(new Digests(site.extensions(), files)::named);
     this.world = world;
     this.store = store;
     this.use = use;

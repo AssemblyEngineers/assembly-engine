@@ -1,0 +1,75 @@
+package test.current.authoring;
+
+import java.nio.ByteBuffer;
+import java.util.List;
+import org.assemblyengine.authoring.api.Authoring;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.extension.api.Name;
+
+/// The copy solver deliberately trusts the input that the engine admitted.
+public final class Entry implements Authoring {
+  private static final Name LINE = new Name("line");
+  private static final Name SOURCE = new Name("source");
+  private static final Name OFFSET = new Name("offset");
+
+  @Override
+  public void register(AuthoringRegistry registry) {
+    var kinds =
+        List.of("guide", "plan", "copy", "plain", "many", "fallback").stream()
+            .map(Name::new)
+            .toList();
+    registry.solver(new SolverDeclaration(LINE, kinds, (problem, _) -> solve(problem)));
+  }
+
+  private static Solution solve(Problem problem) {
+    var target = problem.element();
+    String name = target.name().text();
+    if (!target.has(OFFSET)) return guide(problem);
+    boolean many = name.equals("many");
+    boolean fallback = name.equals("fallback");
+    int count = target.has(SOURCE) ? (many ? target.count(SOURCE) : 1) : (fallback ? 1 : 0);
+    int value = 0;
+    for (int i = 0; i < count; i++) {
+      var source =
+          fallback && !target.has(SOURCE)
+              ? new Name("guide")
+              : many ? target.element(SOURCE, i) : target.element(SOURCE);
+      value = problem.named(source).dataFile(LINE).get(1);
+    }
+    if (name.equals("b")) value = 0;
+    var edits =
+        target.integer(OFFSET) == value
+            ? List.<Edit>of()
+            : List.of(new Edit(OFFSET, Integer.toString(value)));
+    var bytes = ByteBuffer.allocate(34 + 32 * count).put((byte) 1).put((byte) value);
+    bytes.put(edits.isEmpty() ? target.digest() : problem.digestWith(edits));
+    for (int i = 0; i < count; i++) {
+      bytes.put(many ? target.digestOf(SOURCE, i) : target.digestOf(SOURCE));
+    }
+    return new Solution(
+        LINE,
+        bytes.flip(),
+        name,
+        List.of(),
+        List.of(),
+        edits.isEmpty() ? List.of() : List.of(new DesignEdit.Members(edits)));
+  }
+
+  private static Solution guide(Problem problem) {
+    var target = problem.element();
+    int side = problem.setting(new Name("traffic"), new Name("side")).choice();
+    problem.world().blockState(3, 64, 0);
+    if (target.name().text().equals("source")) problem.peers(new Name("copy"));
+    if (target.name().text().equals("root")) problem.peers(new Name("plain"));
+    if (target.name().text().equals("empty")) {
+      return new Solution(new Name("note"), ByteBuffer.wrap(new byte[] {1}), "note", List.of());
+    }
+    String history = target.has(LINE) ? "history " + target.dataFile(LINE).get(1) : "new";
+    return new Solution(LINE, ByteBuffer.wrap(new byte[] {1, (byte) side}), history, List.of());
+  }
+}

@@ -589,7 +589,7 @@ class SolveGuardConformanceTest {
   }
 
   /// The command returns a single terminal event and no side effect on the checked site.
-  private static JsonNode check(Path site, List<JsonNode> results, JsonNode open, boolean approved)
+  static JsonNode check(Path site, List<JsonNode> results, JsonNode open, boolean approved)
       throws IOException {
     return check(site, results, open, approved, selectors(site));
   }
@@ -632,7 +632,7 @@ class SolveGuardConformanceTest {
   }
 
   /// Starts a solver in a real packaged worker and returns the events in their original order.
-  private static List<JsonNode> solve(Path site, String... arguments) throws IOException {
+  static List<JsonNode> solve(Path site, String... arguments) throws IOException {
     var command = new ArrayList<>(List.of("--json", "solve"));
     command.addAll(List.of(arguments));
     command.addAll(selectors(site));
@@ -685,7 +685,7 @@ class SolveGuardConformanceTest {
   }
 
   /// The guard is mandatory, unique and last, and the result must identify its own job.
-  private static JsonNode guard(JsonNode result) {
+  static JsonNode guard(JsonNode result) {
     var changes = result.path("edit").path("documentChanges");
     var guard = changes.get(changes.size() - 1);
     assertEquals("solveGuard", guard.path("kind").asString(), result::toString);

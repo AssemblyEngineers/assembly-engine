@@ -141,15 +141,47 @@ public record EditorResult(
       List<Setting> settings,
       Function<String, byte[]> ownDigests,
       Map<String, List<String>> requires,
-      Set<String> names) {
+      Set<String> names,
+      Function<String, byte[]> namedDigests) {
     /// Copies the lists.
     public SolvedBinding {
       uses = List.copyOf(uses);
       elements = List.copyOf(elements);
       settings = List.copyOf(settings);
       Objects.requireNonNull(ownDigests);
+      Objects.requireNonNull(namedDigests);
       requires = Map.copyOf(copyLists(requires));
       names = Set.copyOf(names);
+    }
+
+    /// A binding without the data files needed for named digests.
+    public SolvedBinding(
+        Metadata metadata,
+        List<String> uses,
+        SiteConstraints constraints,
+        List<Element> elements,
+        List<Setting> settings,
+        Function<String, byte[]> ownDigests,
+        Map<String, List<String>> requires,
+        Set<String> names) {
+      this(
+          metadata,
+          uses,
+          constraints,
+          elements,
+          settings,
+          ownDigests,
+          requires,
+          names,
+          name -> {
+            throw new IllegalStateException("The binding holds no named digest of " + name);
+          });
+    }
+
+    /// Adds the named digests from the same capture as the binding.
+    public SolvedBinding withNamedDigests(Function<String, byte[]> digests) {
+      return new SolvedBinding(
+          metadata, uses, constraints, elements, settings, ownDigests, requires, names, digests);
     }
 
     /// A binding for a context that has no design questions.
@@ -757,7 +789,7 @@ public record EditorResult(
   ///
   /// @param member the element member naming the publisher
   /// @param read what is read
-  /// @param target the feature's or role's name
+  /// @param target the feature's or role's name, or the required solved member of a digest read
   public record KindRead(String member, ReadKind read, String target) {}
 
   /// What a read gives its reader.
