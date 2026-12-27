@@ -142,8 +142,7 @@ It grants no element view. Record `peerNames` as
 `[component, [[kind, [name, ...]], ...]]`, including an empty answer. Replay
 membership by component, kind and name. A change to a member, file or own
 digest alone leaves this question current. A removed name, arrival, rename or
-change of kind changes the answer. Count one comparison per candidate as in
-R-PEERNEAR-15.
+change of kind changes the answer. Count each candidate under R-PEERNEAR-15.
 
 R-PEERNEAR-17. `Problem.peer(Name kind, Name name)` looks up one peer in the
 same scope, regardless of distance. A solver can use a keeper's or writer's
