@@ -29,6 +29,7 @@ class FloatingComponentsTest {
   private static final long BELOW_WORLD_Y = -1;
   private static final long WRITTEN_EDGE_OFFSET = 17;
   private static final long NEAR_EDGE_OFFSET = 18;
+  private static final long MAX_TEST_DESCENT = 1024;
   // The cells of a world are known inside this cube and unknown outside it, and the lowest layer is
   // its floor, as a snapshot's is.
   private static final long LOW = 0;
@@ -173,6 +174,19 @@ class FloatingComponentsTest {
           return Optional.of(STONE);
         };
     assertEquals(Set.of(top), FloatingComponents.heldUp(world, LOW, List.of(top), List.of(top)));
+  }
+
+  @Test
+  void aTallColumnFindsSideSupportWithoutDescendingToTheFloor() {
+    Position top = at(LOW, Long.MAX_VALUE, LOW);
+    FloatingComponents.World column =
+        cell -> {
+          if (cell.y() < top.y() - MAX_TEST_DESCENT) throw new AssertionError("unbounded descent");
+          if (cell.x() != top.x() || cell.z() != top.z()) return Optional.empty();
+          return Optional.of(STONE);
+        };
+    // The first unknown outside the margin touches the column 16 layers below the write.
+    assertEquals(Set.of(top), FloatingComponents.heldUp(column, LOW, List.of(top), List.of(top)));
   }
 
   @Test

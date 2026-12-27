@@ -37,6 +37,9 @@ public final class FloatingComponents {
   /// The rule's margin in face steps, a constant of the kernel.
   public static final int MARGIN = 16;
 
+  // A tall column can have support just off its side. Limit the probe before the flood checks it.
+  private static final int MAX_COLUMN_STEPS = 512;
+
   private static final Set<String> AIR =
       Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
 
@@ -280,7 +283,7 @@ public final class FloatingComponents {
     Position at = start;
     var column = new ArrayList<Position>();
     while (at.y() != floorY && !supported.contains(at)) {
-      if (at.y() == Long.MIN_VALUE) return false;
+      if (column.size() == MAX_COLUMN_STEPS || at.y() == Long.MIN_VALUE) return false;
       column.add(at);
       at = new Position(at.x(), at.y() - 1, at.z());
       var content = world.at(at);
