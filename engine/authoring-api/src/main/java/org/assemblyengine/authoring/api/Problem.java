@@ -360,7 +360,7 @@ public interface Problem extends ProblemWorld {
   /// A run that starts after a gap with the block that the run before the gap left there has no
   /// entry either, since that block is the design's own. A plan made in stages releases its
   /// elements in its first stage, so this is so of a cell that it releases and writes in a later
-  /// one.
+  /// one. It has an entry where the run before the gap had put back the block that it had found.
   ///
   /// A position without an entry does not hold natural ground for that reason: it is a position of
   /// which the design knows nothing beyond the snapshot. A plan that clears a cell as earth leaves

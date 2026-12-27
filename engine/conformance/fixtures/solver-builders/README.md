@@ -148,8 +148,11 @@ stages releases its elements in its first stage, so a cell whose element it rele
 later stage writes has such a gap, as does a cell that was released with nothing written and built
 over later. Accepting drift can leave one too, and the run before it is then made of the records
 that remain. Where something else stood after the gap, as where a structure was moved away, its
-ground given back and the structure built there again, the entry is what stood there then. Where the
-run before the gap cannot be followed through the receipts, the position has no entry.
+ground given back and the structure built there again, the entry is what stood there then. So is it
+where the run before the gap left the very block that it had found, as where an element gave the
+ground back itself and was released later, unless that block was the design's by this same rule,
+applied to that run. Where a run before a gap that the rule asks about cannot be followed through
+the receipts, the position has no entry.
 
 A run that starts with an adoption has no entry, even where a later receipt wrote the cell: the
 block that was adopted was somebody's.

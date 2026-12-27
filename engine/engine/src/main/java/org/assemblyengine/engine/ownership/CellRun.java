@@ -35,8 +35,8 @@ final class CellRun {
   record Start(Content first, Written last) {}
 
   /// The start of the run of a cell, or empty when the receipts do not account for every record of
-  /// the run, the run begins with an adoption, or it begins after a gap with what the run before
-  /// the gap left there.
+  /// the run, the run begins with an adoption, or it begins after a gap with a block that the
+  /// design put there.
   ///
   /// @param records every record of the cell, of which one at least is live
   static Optional<Start> of(List<IndexRecord> records, OwnershipHistory history)
@@ -45,21 +45,30 @@ final class CellRun {
     int start = lastRun(ordered);
     var run = follow(ordered.subList(start, ordered.size()), history).orElse(null);
     if (run == null || run.last() == null || run.adopted()) return Optional.empty();
-    if (start > 0
-        && !run.restarted()
-        && leftThere(ordered.subList(0, start), run.first(), history)) {
+    if (start > 0 && !run.restarted() && designs(ordered.subList(0, start), run.first(), history)) {
       return Optional.empty();
     }
     return Optional.of(new Start(run.first(), run.last()));
   }
 
-  /// Whether the run before a gap left the block there. A run that cannot be followed counts as one
-  /// that did, since nothing then shows that the block is not the design's.
-  private static boolean leftThere(
-      List<IndexRecord> earlier, Content found, OwnershipHistory history) throws EngineIoException {
-    return follow(earlier.subList(lastRun(earlier), earlier.size()), history)
-        .map(before -> ContentEquality.equal(before.masks(), found, before.left()))
-        .orElse(true);
+  /// Whether the block that a run found after a gap is one that the design put there. The run
+  /// before the gap put it there where it left the block and had found another. Where it had found
+  /// the same one, as an element that gave the ground back did, the run before that one decides. A
+  /// run that cannot be followed counts as one that put it there, since nothing then shows that the
+  /// block is not the design's.
+  private static boolean designs(List<IndexRecord> earlier, Content found, OwnershipHistory history)
+      throws EngineIoException {
+    List<IndexRecord> left = earlier;
+    while (!left.isEmpty()) {
+      int start = lastRun(left);
+      var before = follow(left.subList(start, left.size()), history).orElse(null);
+      if (before == null) return true;
+      if (!ContentEquality.equal(before.masks(), found, before.left())) return false;
+      if (!ContentEquality.equal(before.masks(), found, before.first())) return true;
+      if (before.restarted()) return false;
+      left = left.subList(0, start);
+    }
+    return false;
   }
 
   /// A run as far as its writes and adoptions go.
