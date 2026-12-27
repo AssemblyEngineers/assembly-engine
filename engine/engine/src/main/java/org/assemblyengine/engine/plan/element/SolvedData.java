@@ -576,9 +576,10 @@ public final class SolvedData {
     var selections =
         direct.isEmpty()
             ? Optional.<PeerSelections.Saved>empty()
-            : Optional.of(peers.isPresent()
-                ? PeerSelections.read(direct, peers.orElseThrow())
-                : PeerSelections.read(direct, "", Set.of()));
+            : Optional.of(
+                peers.isPresent()
+                    ? PeerSelections.read(direct, peers.orElseThrow())
+                    : PeerSelections.read(direct, "", Set.of()));
     return new PeerFields(peers, selections, tail);
   }
 
