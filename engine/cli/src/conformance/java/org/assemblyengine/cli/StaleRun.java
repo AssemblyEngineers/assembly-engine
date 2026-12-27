@@ -151,7 +151,7 @@ final class StaleRun {
 
   /// Interrupt the command after a completed job and before it can start another. The next request
   /// or the end of the process marks that boundary, even when several jobs use the same worker.
-  private static final class EndingProcess extends Process {
+  static class EndingProcess extends Process {
     private final Process process;
     private final int afterJob;
     private int started;
