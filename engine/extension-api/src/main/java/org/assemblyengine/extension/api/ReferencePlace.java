@@ -30,6 +30,9 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
   @FunctionalInterface
   public interface Calculation {
     /// Return empty if any part of the design cannot be bounded.
+    ///
+    /// @param design the current declared inputs
+    /// @return a complete bound or empty for unknown
     Optional<Bound> calculate(Projection design);
   }
 
@@ -90,11 +93,22 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
     }
 
     /// A design value, including a list of integers or positions.
+    ///
+    /// @param name the member or field name
+    /// @param type its declared type
+    /// @return the value path
     public static Path value(String name, Member.Type type) {
       return new Path(name, type, Optional.empty(), List.of(), false, false, false);
     }
 
     /// An ELEMENT or ELEMENTS reference with the requested inputs of its destination.
+    ///
+    /// @param name the member or field name
+    /// @param type the reference type
+    /// @param component the destination component id
+    /// @param kind the destination kind
+    /// @param inputs the paths on each destination
+    /// @return the reference path
     public static Path reference(
         String name, Member.Type type, String component, String kind, List<Path> inputs) {
       return new Path(
@@ -102,21 +116,33 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
     }
 
     /// A RECORDS member with paths through its fields.
+    ///
+    /// @param name the records member
+    /// @param fields the paths on each record
+    /// @return the records path
     public static Path records(String name, List<Path> fields) {
       return new Path(name, Member.Type.RECORDS, Optional.empty(), fields, false, false, false);
     }
 
     /// A scalar setting from the current element's component.
+    ///
+    /// @param name the setting name
+    /// @param type its declared type
+    /// @return the setting path
     public static Path setting(String name, Member.Type type) {
       return new Path(name, type, Optional.empty(), List.of(), true, false, false);
     }
 
     /// The calculation handles an optional input with neither a written value nor a fallback.
+    ///
+    /// @return this path with omission allowed
     public Path allowOmission() {
       return new Path(name, type, target, children, setting, true, emptyAllowed);
     }
 
     /// The calculation handles a present but empty list.
+    ///
+    /// @return this path with an empty list allowed
     public Path allowEmpty() {
       return new Path(name, type, target, children, setting, omissionAllowed, true);
     }
@@ -124,10 +150,15 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
 
   /// How the effective value was supplied.
   public enum Source {
+    /// A value supplied by the design.
     WRITTEN,
+    /// A registered default.
     DEFAULT,
+    /// A value inherited from a written setting.
     SETTING,
+    /// A value inherited from a setting's registered default.
     SETTING_DEFAULT,
+    /// An allowed absence without a fallback.
     OMITTED
   }
 
@@ -157,21 +188,32 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
     }
 
     /// The element's name, including the name reached by a reference.
+    ///
+    /// @return the element name
     public Name name() {
       return elementName.orElseThrow();
     }
 
     /// The source of a declared input.
+    ///
+    /// @param name the declared input
+    /// @return how the value was supplied
     public Source source(String name) {
       return Objects.requireNonNull(inputs.get(name), "undeclared input").source();
     }
 
     /// Whether the input has an effective value, including an empty list.
+    ///
+    /// @param name the declared input
+    /// @return true for a written value or a fallback
     public boolean has(String name) {
       return source(name) != Source.OMITTED;
     }
 
     /// Whether the design supplied the value explicitly.
+    ///
+    /// @param name the declared input
+    /// @return true for a written value
     public boolean written(String name) {
       return source(name) == Source.WRITTEN;
     }
@@ -182,56 +224,89 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
     }
 
     /// The effective integer.
+    ///
+    /// @param name the INTEGER input
+    /// @return its value
     public long integer(String name) {
       return (Long) values(name).getFirst();
     }
 
     /// The exact reduced number.
+    ///
+    /// @param name the NUMBER input
+    /// @return its value
     public Rational number(String name) {
       return (Rational) values(name).getFirst();
     }
 
     /// The index in the member's choice order.
+    ///
+    /// @param name the CHOICE input
+    /// @return its zero-based index
     public int choice(String name) {
       return (Integer) values(name).getFirst();
     }
 
     /// The resource id as written.
+    ///
+    /// @param name the RESOURCE_ID input
+    /// @return its value
     public String resourceId(String name) {
       return (String) values(name).getFirst();
     }
 
     /// A local name.
+    ///
+    /// @param member the NAME input
+    /// @return its value
     public Name name(String member) {
       return (Name) values(member).getFirst();
     }
 
     /// The inclusive box.
+    ///
+    /// @param name the BOX input
+    /// @return its value
     public Box box(String name) {
       return (Box) values(name).getFirst();
     }
 
     /// The positions in design order.
+    ///
+    /// @param name the POSITIONS input
+    /// @return its points
     public List<Position> positions(String name) {
       return values(name).stream().map(Position.class::cast).toList();
     }
 
     /// The integers in design order.
+    ///
+    /// @param name the INTEGERS input
+    /// @return its entries
     public List<Long> integers(String name) {
       return values(name).stream().map(Long.class::cast).toList();
     }
 
     /// The element reached by a single reference.
+    ///
+    /// @param name the ELEMENT input
+    /// @return its destination
     public Projection element(String name) {
       return (Projection) values(name).getFirst();
     }
 
     /// The elements reached by the list, including repetitions.
+    ///
+    /// @param name the ELEMENTS input
+    /// @return its destinations
     public List<Projection> elements(String name) {
       return values(name).stream().map(Projection.class::cast).toList();
     }
 
     /// The projected fields of each record in order.
+    ///
+    /// @param name the RECORDS input
+    /// @return its records
     public List<Projection> records(String name) {
       return elements(name);
     }
