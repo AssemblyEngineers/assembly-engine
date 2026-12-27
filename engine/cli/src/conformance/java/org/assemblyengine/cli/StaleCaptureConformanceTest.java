@@ -114,6 +114,8 @@ class StaleCaptureConformanceTest {
     var current = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
     assertEquals(ExitCode.FINISHED, current.exit(), current.out());
     assertFalse(current.out().contains("\"event\":\"job\""));
+    // Compare the entire plan, including the manifest, on the same engine build and site path.
+    assertEquals("clear", SolveStaleConformanceTest.planned(site).getFirst());
     var transfers = starts.stream().flatMap(child -> child.transfers.stream()).toList();
     return new Run(events, CaseFiles.read(site), transfers, starts.size());
   }
