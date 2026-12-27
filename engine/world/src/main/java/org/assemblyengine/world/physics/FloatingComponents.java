@@ -228,6 +228,8 @@ public final class FloatingComponents {
   /// `supported`.
   private Optional<NavigableSet<Position>> flood(
       World world, Set<Position> supported, Position start) {
+    if (groundedBelow(world, supported, start)) return Optional.empty();
+
     var reached = new LinkedHashSet<Position>();
     Deque<Position> stack = new ArrayDeque<>();
     reached.add(start);
@@ -270,6 +272,22 @@ public final class FloatingComponents {
     var cells = new TreeSet<Position>(Coordinates.BOTTOM_UP);
     cells.addAll(reached);
     return Optional.of(Collections.unmodifiableNavigableSet(cells));
+  }
+
+  /// A solid column reaching the floor or a proven cell suffices. A gap, unknown cell or
+  /// coordinate limit leaves the full flood to decide, including support through other faces.
+  private boolean groundedBelow(World world, Set<Position> supported, Position start) {
+    Position at = start;
+    var column = new ArrayList<Position>();
+    while (at.y() != floorY && !supported.contains(at)) {
+      if (at.y() == Long.MIN_VALUE) return false;
+      column.add(at);
+      at = new Position(at.x(), at.y() - 1, at.z());
+      var content = world.at(at);
+      if (content.isEmpty() || air(content.get())) return false;
+    }
+    supported.addAll(column);
+    return true;
   }
 
   /// Whether the content is air, of the kinds of air the kernel knows, which the physical rules
