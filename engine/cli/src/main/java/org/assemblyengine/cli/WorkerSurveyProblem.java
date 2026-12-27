@@ -7,15 +7,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import org.assemblyengine.authoring.OfferedSurvey;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.authoring.SurveySettings;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.SurveyProblem;
-import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.Name;
@@ -52,8 +49,6 @@ final class WorkerSurveyProblem implements SurveyProblem {
       Set<String> open) {
     var binding = capture.binding();
     var constraints = binding.facts().authoring().orElseThrow().constraints().orElseThrow();
-    var byName = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
-    byName.putAll(constraints.protections());
 
     this.site = site;
     this.boxes = params.boxes().stream().map(WorkerProblem::box).toList();
@@ -62,7 +57,8 @@ final class WorkerSurveyProblem implements SurveyProblem {
     this.world = new WorkerSnapshot(captured, WorkerSnapshot.Reads.UNRECORDED);
     this.blockDefaults = new BlockDefaultObservations(captured);
     this.bounds = WorkerProblem.box(constraints.bounds());
-    this.protections = byName.values().stream().map(WorkerProblem::box).toList();
+    this.protections =
+        constraints.protectionsByName().values().stream().map(WorkerProblem::box).toList();
     this.siteSettings =
         WorkerBinding.settings(
             binding.metadata().orElseThrow(),

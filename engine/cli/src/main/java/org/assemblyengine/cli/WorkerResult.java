@@ -222,7 +222,12 @@ final class WorkerResult {
     var ownership = review.members().get("ownership");
     boolean originals =
         ownership instanceof JsonObject answers && answers.members().containsKey("originalBlocks");
-    if (current.isPresent() || links.isPresent() || view.isPresent() || originals) {
+    var newElementProtections = problem.newElementProtectionEvidence();
+    if (current.isPresent()
+        || links.isPresent()
+        || view.isPresent()
+        || originals
+        || newElementProtections.isPresent()) {
       refuseUnreadable(name, facts, proposed);
     }
     List<Companion> staged = stage(site, job, proposed, companions);
@@ -232,6 +237,7 @@ final class WorkerResult {
     links.ifPresent(evidence -> accepted.put("links", evidence));
     view.ifPresent(evidence -> accepted.put("proposed", evidence));
     current.ifPresent(evidence -> accepted.put("currentInputs", evidence));
+    newElementProtections.ifPresent(rows -> accepted.put("protectionsForNewElement", rows));
     accepted.put("element", new JsonString(name));
     accepted.put("path", new JsonString(element.start().path()));
     accepted.put("designFingerprint", new JsonString(designFingerprint));

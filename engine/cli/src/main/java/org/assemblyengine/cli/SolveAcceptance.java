@@ -56,6 +56,11 @@ final class SolveAcceptance {
     try {
       var links = evidence.acceptance().members().get("links");
       var original = Engine.guardedBinding(before);
+      var protections = evidence.acceptance().members().get("protectionsForNewElement");
+      if (protections != null
+          && !protections.equals(Engine.newElementProtectionRows(original.constraints()))) {
+        throw new IllegalArgumentException("changed protections for a new element");
+      }
       if (evidence.acceptance().members().get("proposed") instanceof JsonObject projected) {
         WorkerProposed.check(site, before, target, projected, changes.openTexts());
       }
