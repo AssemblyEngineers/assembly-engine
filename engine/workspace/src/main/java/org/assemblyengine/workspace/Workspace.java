@@ -482,7 +482,8 @@ public final class Workspace implements AutoCloseable {
     synchronized (delivering) {
       for (Delivery next = undelivered.poll(); next != null; next = undelivered.poll()) {
         try {
-          Published delivered = CompletableFuture.completedFuture(next).thenApply(this::handOn).join();
+          Published delivered =
+              CompletableFuture.completedFuture(next).thenApply(this::handOn).join();
           next.answered().complete(commit(next, delivered));
         } catch (CompletionException failure) {
           KeptErrors.raise(failure);
