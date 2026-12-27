@@ -20,7 +20,7 @@ import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.read.Read;
 import org.junit.jupiter.api.Test;
 
-/// The registration cases of R-PEERNEAR-12 use the same member shapes for each attempt.
+/// Checks registration against the kind's members, including incompatible roles and omissions.
 class PeerPlaceRegistrationConformanceTest {
   private static final Name PATH = new Name("path");
   private static final Name PAD = new Name("pad");
