@@ -189,6 +189,21 @@ public interface Problem extends ProblemWorld {
   /// @return an unmodifiable list of protection boxes in code point order of protection name
   List<Box> protections();
 
+  /// Lists every protection in the captured site, including those that let existing elements
+  /// through. Use this when placing an element that does not yet exist. No candidate name is
+  /// looked up or reserved. Use [#protections()] for the target itself.
+  ///
+  /// The engine records names and boxes independently of the target's answer, even for an empty
+  /// list or an ignored result. A changed name or box makes the solve stale. Changing only
+  /// `allows` leaves this answer current. The plan still checks each cell against its owner.
+  ///
+  /// @return an unmodifiable list of protection boxes in code point order of protection name
+  /// @throws UnsupportedOperationException if the implementation lacks the full site list
+  /// @since 0.2.16
+  default List<Box> protectionsForNewElement() {
+    throw new UnsupportedOperationException("New element protection queries are not supported");
+  }
+
   /// Tests one simultaneous removal using the stored snapshot. The engine treats this as
   /// [#stranded(List, Map)] with no replacements and tracks the outcome, including an empty result
   /// or a refusal the solver catches.
