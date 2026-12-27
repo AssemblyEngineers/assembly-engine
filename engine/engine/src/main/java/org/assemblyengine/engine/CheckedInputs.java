@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.solve;
+package org.assemblyengine.engine;
 
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -6,6 +6,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.CapturedPhysics;
 import org.assemblyengine.engine.plan.CapturedRegistration;
+import org.assemblyengine.engine.solve.CapturedSolverInputs;
 
 /// Internal to the standalone worker. Holds the checked archives and world of one checkpoint, with
 /// no executable registration retained.
