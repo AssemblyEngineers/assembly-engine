@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -88,7 +87,7 @@ public interface CapturedWorld {
 
   /// The original states of the site's dimension, unknown without a matching snapshot.
   default OriginalBlocks.History originalHistory(Path site, String dimension) {
-    return OriginalHistory.unavailable(dimension);
+    throw new UnsupportedOperationException("the capture has no original block history");
   }
 
   /// What the store of a site says of the cells of the snapshot: which element wrote the block that

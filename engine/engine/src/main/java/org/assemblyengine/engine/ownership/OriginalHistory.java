@@ -18,9 +18,9 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EngineIoException;
-import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.index.OriginalIndex;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
@@ -48,9 +48,12 @@ public final class OriginalHistory implements History {
   private final Function<Position, Optional<Content>> snapshot;
   private final List<JsonValue> receipts = new ArrayList<>();
   private final List<JsonValue> acceptances = new ArrayList<>();
+  private final List<Long> acceptanceReceipts = new ArrayList<>();
+  private final Set<String> reversible = new LinkedHashSet<>();
   private final Map<Boundary, Prefix> prefixes = new LinkedHashMap<>();
   private final Map<Position, Changes> cells = new LinkedHashMap<>();
-  private final Set<Chunk> uncertain = new LinkedHashSet<>();
+  private final Map<Position, Answer> baselines = new LinkedHashMap<>();
+  private OriginalIndex.@Nullable Coverage coverage;
   private boolean checked;
 
   /// Cache by both counts since a drift acceptance consumes no receipt.
@@ -61,13 +64,16 @@ public final class OriginalHistory implements History {
     this.snapshot = snapshot;
   }
 
-  /// A missing or mismatched snapshot gives no answers.
-  public static History unavailable(String dimension) {
-    return new OriginalHistory(dimension, _ -> Optional.empty());
+  /// Even without a matching snapshot the question records the checked prefix, if available.
+  public static OriginalHistory withoutSnapshot(Path site, String dimension) {
+    var history =
+        open(site, ElementWrites.Reads.of(site), dimension, Long.MAX_VALUE, _ -> Optional.empty());
+    history.coverage = null;
+    return history;
   }
 
   /// Check the complete store once. No partially built projection escapes a refusal.
-  public static History open(
+  public static OriginalHistory open(
       Path site,
       ElementWrites.Reads reads,
       String dimension,
@@ -75,14 +81,14 @@ public final class OriginalHistory implements History {
       Function<Position, Optional<Content>> snapshot) {
     var history = new OriginalHistory(dimension, snapshot);
     try {
-      if (!Files.isDirectory(site)) return unavailable(dimension);
+      if (!Files.isDirectory(site)) return history;
       var receipts = reads.receipts().orElseThrow(OriginalHistory::invalid);
       var index = reads.whole(site, receipts).orElseThrow(OriginalHistory::invalid);
       history.scan(site, receipts, index, tick);
       history.checked = true;
       return history;
     } catch (EngineIoException | IllegalStateException | IllegalArgumentException unreadable) {
-      return unavailable(dimension);
+      return new OriginalHistory(dimension, _ -> Optional.empty());
     }
   }
 
@@ -107,7 +113,16 @@ public final class OriginalHistory implements History {
     return checked
         && prefix.receipts() <= receipts.size()
         && prefix.acceptances() <= acceptances.size()
+        && consistent(prefix)
         && prefix.equals(prefix(new Boundary(prefix.receipts(), prefix.acceptances())));
+  }
+
+  /// An acceptance may appear at the saved receipt number, but cannot precede that receipt or be
+  /// absent after a later merge.
+  private boolean consistent(Prefix prefix) {
+    int count = prefix.acceptances();
+    if (count > 0 && acceptanceReceipts.get(count - 1) > prefix.receipts()) return false;
+    return count == acceptanceReceipts.size() || acceptanceReceipts.get(count) >= prefix.receipts();
   }
 
   /// A prefix includes failures, rollbacks and the complete acceptance objects.
@@ -130,7 +145,7 @@ public final class OriginalHistory implements History {
     if (!covered(at)) return Unknown.INSTANCE;
     var changes = cells.get(at);
     if (changes != null && !changes.active.isEmpty()) return changes.active.firstEntry().getValue();
-    return plain(null, snapshot.apply(at).orElse(null));
+    return baselines.computeIfAbsent(at, cell -> plain(null, snapshot.apply(cell).orElse(null)));
   }
 
   @Override
@@ -143,7 +158,7 @@ public final class OriginalHistory implements History {
   }
 
   private boolean covered(Position at) {
-    return checked && !uncertain.contains(Chunk.of(dimension, Coordinates.toSync(at)));
+    return coverage != null && coverage.knows(dimension, Coordinates.toSync(at));
   }
 
   private static Answer plain(@Nullable String receipt, @Nullable Content content) {
@@ -191,6 +206,7 @@ public final class OriginalHistory implements History {
     var applies = new LinkedHashMap<String, List<Cell>>();
     var accepted = index.acceptances().iterator();
     var next = accepted.hasNext() ? accepted.next() : null;
+    String lastMerged = null;
     for (var receipt : history) {
       requireMerged(receipt);
       receipts.add(store.prefixReceipt(receipt));
@@ -201,6 +217,7 @@ public final class OriginalHistory implements History {
         throw invalid();
       if (receipt.status() instanceof StoredReceipt.Status.Failed) failed(receipt, request, walked);
       if (receipt.indexAfter().isPresent()) {
+        lastMerged = receipt.id();
         var transaction = new Transaction(receipt, request, walked, result);
         merge(site, store, transaction, proof, plans, applies);
         while (next != null && next.receipt().equals(receipt.id())) {
@@ -209,7 +226,9 @@ public final class OriginalHistory implements History {
         }
       }
     }
-    if (next != null || !proof.complete()) throw invalid();
+    if (next != null || !index.manifest().writtenBy().equals(Optional.ofNullable(lastMerged)))
+      throw invalid();
+    coverage = proof.complete();
   }
 
   private static void requireMerged(StoredReceipt receipt) {
@@ -218,10 +237,12 @@ public final class OriginalHistory implements History {
             && receipt.indexAfter().isEmpty())) throw invalid();
   }
 
+  /// An acceptance has its own watermark but can share the snapshot's tick.
   private void accept(OriginalIndex proof, IndexAcceptance next, long tick) {
     if (next.dimension().equals(dimension) && next.tick() > tick) throw invalid();
     proof.accept(next);
     acceptances.add(acceptance(next));
+    acceptanceReceipts.add(Long.parseLong(next.receipt().substring(2)));
   }
 
   /// All the cells of one checked request and the result that identifies its writes.
@@ -242,14 +263,23 @@ public final class OriginalHistory implements History {
     var receipt = transaction.receipt();
     boolean relevant = dimension.equals(transaction.walked().dimension());
     if (receipt.kind() instanceof StoredReceipt.Kind.Apply apply) {
+      if (receipt.status() instanceof StoredReceipt.Status.RolledBack) reversible.add(receipt.id());
       var plan = plan(site, store, receipt, plans).orElse(null);
       proof.apply(
-          receipt, apply, transaction.walked().dimension(), transaction.cells(), plan, uncertain);
+          receipt,
+          apply,
+          transaction.walked().dimension(),
+          transaction.cells(),
+          plan == null ? null : plan.request());
       if (relevant) {
-        write(transaction, plan);
-        applies.put(receipt.id(), transaction.cells());
+        recordWrites(transaction, plan);
+        if (reversible.contains(receipt.id())) applies.put(receipt.id(), transaction.cells());
+      } else {
+        writes(transaction);
       }
     } else if (receipt.kind() instanceof StoredReceipt.Kind.Rollback undo) {
+      if (!reversible.remove(undo.rollsBack())) throw invalid();
+      writes(transaction);
       proof.undo(receipt, undo);
       if (relevant) undo(receipt, undo, applies.remove(undo.rollsBack()));
     }
@@ -314,10 +344,24 @@ public final class OriginalHistory implements History {
 
   /// The count can settle all predicted-property candidates at either extreme. Between those
   /// extremes the receipt cannot identify which candidates were written.
-  private void write(Transaction transaction, @Nullable ReceiptPlan plan) {
+  private void recordWrites(Transaction transaction, @Nullable ReceiptPlan plan) {
+    var writes = writes(transaction);
+    if (plan == null) return;
+    for (var cell : writes.uncertain())
+      changes(cell).add(transaction.receipt().number(), Unknown.INSTANCE);
+    for (var cell : writes.required()) {
+      changes(cell)
+          .add(transaction.receipt().number(), plain(transaction.receipt().id(), cell.expect()));
+    }
+  }
+
+  /// The cells proved written and those the aggregate result leaves ambiguous.
+  private record Writes(List<Cell> required, List<Cell> uncertain) {}
+
+  /// Validate the aggregate result of a transaction, including its reversed units on undo.
+  private static Writes writes(Transaction transaction) {
     var result = transaction.result();
-    var receipt = transaction.receipt();
-    if (result == null) return;
+    if (result == null) return new Writes(List.of(), List.of());
     var masks = new Equality(transaction.walked().masks());
     var required = new ArrayList<Cell>();
     var possible = new ArrayList<Cell>();
@@ -327,14 +371,8 @@ public final class OriginalHistory implements History {
     }
     long extra = result.written() - required.size();
     if (extra < 0 || extra > possible.size()) throw invalid();
-    if (plan == null) return;
     if (extra == possible.size()) required.addAll(possible);
-    else if (extra > 0) {
-      for (var cell : possible) changes(cell).add(receipt.number(), Unknown.INSTANCE);
-    }
-    for (var cell : required) {
-      changes(cell).add(receipt.number(), plain(receipt.id(), cell.expect()));
-    }
+    return new Writes(required, extra > 0 && extra < possible.size() ? possible : List.of());
   }
 
   /// Leaving a cell behind destroys proof of the named origin, even after a refill.

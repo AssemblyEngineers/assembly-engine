@@ -595,7 +595,7 @@ class SolveGuardConformanceTest {
   }
 
   /// Uses the command line and byte stream a client supplies while holding its transaction.
-  private static JsonNode check(
+  static JsonNode check(
       Path site, List<JsonNode> results, JsonNode open, boolean approved, List<String> selectors)
       throws IOException {
     var request = JSON.createObjectNode();

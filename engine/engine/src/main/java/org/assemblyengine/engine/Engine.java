@@ -338,7 +338,7 @@ public final class Engine {
       JsonObject evidence,
       Map<String, EditorResult.Source> sources) {
     var world = capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
-    BuilderQueries.verify(site, world, binding, target, evidence, sources);
+    BuilderQueries.verify(site, world, binding, target, evidence, () -> capturedDimension(sources));
   }
 
   /// Reconstructs one generation and its captured world and physics operation.
