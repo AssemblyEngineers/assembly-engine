@@ -376,8 +376,42 @@ final class WorkerJobs implements Worker.Jobs {
     }
     var selection = admitted.orElseThrow();
     String element = selection.target().element().name();
+    if (!admitCurrent(channel, message, retained, captured.binding(), selection.target())) return;
     var start = new PinnedSolve(retained, element, captured.binding(), captured.projection());
     launch(channel, message, request.jobId(checkpoint, element), start, registered, selection);
+  }
+
+  /// A checkpoint carries readable files but cannot establish that their lowerers succeeded.
+  private boolean admitCurrent(
+      ChildChannel channel,
+      JsonObject message,
+      Delivery.Retained retained,
+      ToolBinding binding,
+      WorkerSolveTarget target)
+      throws IOException {
+    var kind = WorkerSolveTarget.declaredKind(binding, target.element()).orElseThrow();
+    if (!CurrentCheck.marked(kind)) return true;
+    String name = target.element().name();
+    try {
+      var open = ToolText.buffers(retained.load().orElseThrow().current());
+      var changes = new SolveChanges(site, WorkerResult.selectors(binding), open);
+      var current = changes.compile();
+      SolveInputsProof.check(current, binding, name);
+      var blocked = CurrentCheck.before(current, name);
+      if (blocked.isEmpty()) return true;
+      var finding = blocked.orElseThrow().finding();
+      error(
+          channel,
+          message,
+          BLOCKED_REQUEST,
+          finding.message(),
+          Map.of("code", new JsonString(finding.code().text())));
+    } catch (IllegalArgumentException
+        | IllegalStateException
+        | java.util.NoSuchElementException invalid) {
+      error(channel, message, CONTENT_MODIFIED, "Content modified", Map.of());
+    }
+    return false;
   }
 
   /// Orders a survey's refusals as [#start] orders a solve's, then runs it.
@@ -604,7 +638,7 @@ final class WorkerJobs implements Worker.Jobs {
       List<String> reports)
       throws IOException {
     var acceptance = offered.acceptance();
-    if (!acceptance.members().containsKey("links")) return acceptance;
+    if (!SolveGuard.required(acceptance)) return acceptance;
     var files = WorkerResult.files(site, job, WorkerResult.Retention.LIVE);
     var result = base(job, end, files, reports);
     var proof = SolveReview.retain(site, result, SolveInputsProof.draft(binding, offered));

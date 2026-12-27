@@ -312,14 +312,14 @@ final class StandaloneWorker {
               earlier.designs());
       members.put("edit", projected.members().get("edit"));
       if (projected.members().get("refused") instanceof JsonObject refusal) {
-        if (offered.acceptance().members().containsKey("links")) {
+        if (SolveGuard.required(offered.acceptance())) {
           throw new IllegalArgumentException(
               element + " cannot offer changed inputs " + WorkerResult.text(refusal, "reason"));
         }
         members.put("refused", refusal.members().get("reason"));
       } else {
         // Even an ordinary job in a run needs its original capture if a later job asks for a guard.
-        if (earlier.stale() || offered.acceptance().members().containsKey("links")) {
+        if (earlier.stale() || SolveGuard.required(offered.acceptance())) {
           evidence = Optional.of(SolveInputsProof.draft(selected.binding(), offered));
         }
         offered
@@ -363,7 +363,7 @@ final class StandaloneWorker {
 
   /// The solved files that earlier jobs of a run proposed, and the member texts their digests are
   /// worked out again from.
-  private static StaleOverlay overlay(Path site, JsonObject request) throws IOException {
+  static StaleOverlay overlay(Path site, JsonObject request) throws IOException {
     var proposed = new LinkedHashMap<String, Map<String, byte[]>>();
     if (request.members().get("solved") instanceof JsonObject solved) {
       for (var element : solved.members().entrySet()) {

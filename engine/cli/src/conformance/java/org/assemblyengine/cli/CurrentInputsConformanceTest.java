@@ -1,0 +1,280 @@
+package org.assemblyengine.cli;
+
+import static org.assemblyengine.cli.SolveGuardConformanceTest.check;
+import static org.assemblyengine.cli.SolveGuardConformanceTest.guard;
+import static org.assemblyengine.cli.SolveGuardConformanceTest.solve;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/// Exercises marked digest reads through the packaged worker and the guarded review check.
+class CurrentInputsConformanceTest {
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final String COPY = "copy copy { source = guide offset = 0 }\n";
+  @TempDir Path site;
+
+  private void lay(String design) throws IOException {
+    PendingSolveSite.installStored(site);
+    var jar = LinkSite.install(site, "test.current", "");
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"test.current\":\"" + jar.text() + "\"},\"libraries\":{}}");
+    Files.writeString(
+        site.resolve("site.ae"),
+        """
+        site town {
+          language = 1
+          dimension = "minecraft:overworld"
+          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
+          uses = ["test.current"]
+        }
+        """);
+    Files.writeString(site.resolve("lines.ae"), design);
+    side("right");
+  }
+
+  private void side(String side) throws IOException {
+    Files.writeString(site.resolve("traffic.ae"), "settings traffic { side = " + side + " }\n");
+  }
+
+  private JsonNode job(String target) throws IOException {
+    return solve(site, target, "--component", "test.current", "--solver", "line").getLast();
+  }
+
+  private JsonNode offer(String name) throws IOException {
+    var event = job(name);
+    assertEquals("finished", event.path("event").asString(), event::toString);
+    return event.path("result");
+  }
+
+  private void refused(String target, String prerequisite) throws IOException {
+    var event = job(target);
+    assertEquals("refused", event.path("event").asString(), event::toString);
+    assertTrue(event.toString().contains(prerequisite), event::toString);
+    assertTrue(event.path("result").isNull(), event::toString);
+  }
+
+  /// The fixture accepts only after the real host approves the complete ordered review.
+  private void accept(List<JsonNode> offers) throws IOException {
+    check(site, offers, JSON.createObjectNode(), true);
+    var set = new ArrayList<StaleAcceptance.Offer>();
+    for (var result : offers) {
+      guard(result);
+      ObjectNode edit = (ObjectNode) result.deepCopy();
+      var changes = edit.path("edit").path("documentChanges");
+      ((tools.jackson.databind.node.ArrayNode) changes).remove(changes.size() - 1);
+      set.add(new StaleAcceptance.Offer("fixture", edit));
+    }
+    StaleAcceptance.commit(set);
+  }
+
+  private JsonNode batch(List<String> starts, List<String> pending) throws IOException {
+    var events = solve(site, "--stale");
+    var result = events.getLast();
+    assertEquals("finished", result.path("event").asString(), result::toString);
+    var jobs =
+        events.stream()
+            .filter(event -> event.path("event").asString().equals("job"))
+            .map(event -> event.path("element").asString())
+            .toList();
+    assertEquals(starts, jobs);
+    assertEquals(pending, result.path("pending").valueStream().map(JsonNode::asString).toList());
+    var offers = result.path("review").valueStream().toList();
+    assertEquals(starts.size(), offers.size());
+    if (!offers.isEmpty()) accept(offers);
+    return result;
+  }
+
+  private byte[] file(String name) throws IOException {
+    return Files.readAllBytes(site.resolve("data/solved/" + name + ".line"));
+  }
+
+  private static ObjectNode startCopy() {
+    var params = JSON.createObjectNode().put("component", "test.current").put("solver", "line");
+    params
+        .putObject("target")
+        .put("path", "lines.ae")
+        .putObject("start")
+        .put("line", 1)
+        .put("character", 0);
+    return params;
+  }
+
+  @Test
+  void aHeldServedJobLosesItsEditWhenTheGuideChanges() throws Exception {
+    lay("guide guide {}\n" + COPY + "guide idle {}\n");
+    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", offer("guide"))));
+    try (var session =
+        PendingSolveSession.start(site, LinkSite.command(site), site.resolve("err"))) {
+      session.status();
+      var job = session.request("ae/job/start", startCopy()).path("job").asString();
+      var request = JSON.createObjectNode().put("job", job);
+      var result = session.request("ae/job/result", request);
+      guard(result);
+      check(site, List.of(result), JSON.createObjectNode(), true);
+      side("left");
+      var changed = session.request("ae/job/result", request);
+      assertTrue(changed.path("edit").isNull(), changed::toString);
+      check(site, List.of(result), JSON.createObjectNode(), false);
+      session.shutdown();
+    }
+  }
+
+  @Test
+  void anEarlierJobThatNeverSuppliedTheRequiredMemberCannotJustifyDeferral() throws IOException {
+    lay("guide empty {}\ncopy copy { source = empty offset = 0 }\n");
+    var events = solve(site, "--stale");
+    var refusal = events.getLast();
+    assertEquals("refused", refusal.path("event").asString(), refusal::toString);
+    assertTrue(refusal.toString().contains("empty"), refusal::toString);
+    assertEquals(
+        List.of("empty"),
+        events.stream()
+            .filter(event -> event.path("event").asString().equals("job"))
+            .map(event -> event.path("element").asString())
+            .toList());
+    assertFalse(Files.exists(site.resolve("data/solved/empty.note")));
+  }
+
+  @Test
+  void deferralAloneGuardsTheEarlierOrdinaryJobs() throws IOException {
+    lay(
+        """
+        guide root {}
+        plain a { source = root offset = 0 }
+        copy b { source = root offset = 0 }
+        """);
+    batch(List.of("root", "a", "b"), List.of());
+    side("left");
+    var result = batch(List.of("root", "a"), List.of("a", "b", "root"));
+    assertEquals("root", result.path("deferred").get(0).path("blockedBy").asString());
+  }
+
+  @Test
+  void refusesMissingAndStaleInputsBeforeStartingButKeepsHistoryAndUnmarkedReads()
+      throws Exception {
+    lay(
+        "guide guide {}\n"
+            + COPY
+            + "plain plain { source = guide offset = 0 }\n"
+            + "fallback fallback { offset = 0 }\n");
+    refused("copy", "guide");
+    refused("fallback", "guide");
+    var guide = offer("guide");
+    refused("copy", "guide");
+    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", guide)));
+    var copy = offer("copy");
+    guard(copy);
+    side("left");
+    refused("copy", "guide");
+    var plain = offer("plain");
+    assertFalse(plain.toString().contains("solveGuard"));
+    var history = offer("guide");
+    assertTrue(history.toString().contains("history 0"), history::toString);
+    check(site, List.of(copy), JSON.createObjectNode(), false);
+    try (var session =
+        PendingSolveSession.start(site, LinkSite.command(site), site.resolve("err"))) {
+      session.status();
+      var reply = session.reply("ae/job/start", startCopy());
+      assertTrue(reply.path("error").toString().contains("guide"), reply::toString);
+      session.shutdown();
+    }
+  }
+
+  @Test
+  void checksEveryListEntryAndGuardsAnOmittedOptionalReference() throws IOException {
+    lay(
+        """
+        guide guide {}
+        guide spare {}
+        many many { source = [guide, spare] offset = 0 }
+        copy copy { offset = 0 }
+        """);
+    var guide = offer("guide");
+    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", guide)));
+    refused("many", "spare");
+    accept(List.of(offer("copy")));
+    assertEquals(34, Engine.solvedPayload(file("copy"), "line").remaining());
+    batch(List.of("spare", "many"), List.of());
+    assertEquals(98, Engine.solvedPayload(file("many"), "line").remaining());
+  }
+
+  @Test
+  void checksTerrainTransitivelyAndNamesTheFirstFailedPrerequisite() throws IOException {
+    lay("guide guide {}\n" + COPY + "copy tip { source = copy offset = 0 }\n");
+    batch(List.of("guide", "copy", "tip"), List.of());
+    var tip = offer("tip");
+    var original = LinkSite.inputs(site).snapshot().orElseThrow().digits();
+    Path folder = site.resolve(".ae/snapshots");
+    Path saved = folder.resolve(original + ".json");
+    var changed = Files.readString(saved).replace("[0,3,1,1,0,4092]", "[0,4,1,1,0,4091]");
+    Files.delete(saved);
+    Files.writeString(
+        folder.resolve(
+            Fingerprint.of(changed.getBytes(java.nio.charset.StandardCharsets.UTF_8)).digits()
+                + ".json"),
+        changed);
+    refused("tip", "guide");
+    var refusal = check(site, List.of(tip), JSON.createObjectNode(), false);
+    assertTrue(refusal.toString().contains("guide"), refusal::toString);
+  }
+
+  @Test
+  void replaysTheResolvedNameEvenWhenTheTwoGuidesAreByteIdentical() throws IOException {
+    lay("guide guide {}\nguide spare {}\n" + COPY);
+    batch(List.of("guide", "copy", "spare"), List.of());
+    assertTrue(java.util.Arrays.equals(file("guide"), file("spare")));
+    var path = site.resolve("lines.ae");
+    Files.writeString(path, Files.readString(path).replace("source = guide", "source = spare"));
+    var result = new Engine(site).compileWithProposals(LinkSite.inputs(site), Map.of(), Map.of());
+    assertEquals(
+        EditorResult.SolveState.STALE, SolveChanges.element(result, "copy").solved().get("line"));
+  }
+
+  @Test
+  void stagedAnswerAndAnIndependentJobSurviveDeferralAndTheNextPassSettles() throws IOException {
+    lay(
+        """
+        guide source {}
+        plan owner { source = source offset = 0 }
+        copy a { source = owner offset = 0 }
+        copy b { source = owner offset = 0 }
+        copy tail { source = b offset = 0 }
+        """);
+    batch(List.of("source", "owner", "a", "b", "tail"), List.of());
+    side("left");
+    Files.writeString(site.resolve("z.ae"), "guide z {}\n");
+    var first =
+        batch(List.of("source", "owner", "a", "z"), List.of("a", "b", "owner", "source", "tail"));
+    assertEquals(
+        List.of("b", "tail"),
+        first.path("deferred").valueStream().map(job -> job.path("element").asString()).toList());
+    assertEquals("owner", first.path("deferred").get(0).path("blockedBy").asString());
+    assertTrue(SolveConformanceTest.eventsSchema().validate(first).isEmpty(), first::toString);
+    for (var offer : first.path("review")) {
+      var path =
+          site.resolve(".ae/jobs").resolve(offer.path("job").asString()).resolve("review.json");
+      var saved = JSON.readTree(Files.readString(path));
+      assertEquals(JSON.readTree("{\"b\":\"owner\",\"tail\":\"owner\"}"), saved.path("deferred"));
+    }
+    assertEquals(1, Engine.solvedPayload(file("a"), "line").get(1));
+    assertEquals(0, Engine.solvedPayload(file("b"), "line").get(1));
+    batch(List.of("source", "owner", "a", "b", "tail"), List.of());
+    batch(List.of(), List.of());
+  }
+}

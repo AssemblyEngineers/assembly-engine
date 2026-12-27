@@ -32,10 +32,14 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.CurrentInputs;
+import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.JobLedger;
+import org.assemblyengine.serve.ToolBinding;
 
 /// Solves every pending element of a saved site as one review set: it compiles and captures the
 /// site once, orders the elements by the digests they read, and runs one job for each, each against
@@ -82,6 +86,91 @@ final class StaleSolve {
     }
   }
 
+  /// A previously verified input can become stale between its own solve and a later reader. Check
+  /// every prefix, since an input can first become current in this very review.
+  private static final class Waiting {
+    private final StaleOrder graph;
+    private final TreeSet<String> marked = new TreeSet<>(CodePointOrder.INSTANCE);
+    private final Map<String, Transition> spoiled = new LinkedHashMap<>();
+    private final Map<String, String> deferred = new LinkedHashMap<>();
+    private EditorResult current;
+
+    /// The first change that made a verified input stale belongs to this exact proposal.
+    private record Transition(int index, JsonObject inputs) {}
+
+    /// Only runs with marked readers need intermediate lowering passes.
+    Waiting(EditorResult initial, List<StaleSchedule.Step> steps) {
+      var metadata = initial.metadata().orElseThrow();
+      graph = StaleOrder.of(initial.bound().orElseThrow().elements(), metadata);
+      for (var step : steps) {
+        var element = SolveChanges.element(initial, step.element());
+        if (CurrentCheck.marked(SolveInputsProof.kind(metadata, element)))
+          marked.add(step.element());
+      }
+      current = initial;
+    }
+
+    /// Retains the fact that the prerequisite was verified even after a later edit spoils it.
+    void advance(EditorResult next, int index) {
+      for (String target : marked) {
+        if (deferred.containsKey(target)) continue;
+        var failure = CurrentCheck.before(next, target);
+        if (failure.isEmpty() || !failure.orElseThrow().stale()) {
+          spoiled.remove(target);
+        } else if (CurrentCheck.before(current, target).isEmpty()) {
+          spoiled.put(target, new Transition(index, SolveInputsProof.capture(current, target)));
+        }
+      }
+      current = next;
+    }
+
+    /// A deferred reader still needs a guard, even if all the proposals came from ordinary jobs.
+    JsonObject retain(int index, JsonObject proof) {
+      var waiting = new LinkedHashMap<String, JsonValue>();
+      for (var target : deferred.keySet()) {
+        var transition = spoiled.get(target);
+        if (transition != null && transition.index() == index) {
+          waiting.put(target, transition.inputs());
+        }
+      }
+      if (waiting.isEmpty()) return proof;
+      var draft = new LinkedHashMap<>(proof.members());
+      var facts = (JsonObject) Objects.requireNonNull(draft.get("acceptance"));
+      var acceptance = new LinkedHashMap<>(facts.members());
+      acceptance.put("deferred", new JsonObject(waiting));
+      draft.put("acceptance", new JsonObject(acceptance));
+      return new JsonObject(draft);
+    }
+
+    /// Only a verified reader can wait on a newly stale prerequisite. A missing answer, a refusal
+    /// or an input never established by this run must still refuse the review.
+    Optional<Finding> check(String target) {
+      for (var earlier : deferred.entrySet()) {
+        if (graph.reaches(target, earlier.getKey())) {
+          deferred.put(target, earlier.getValue());
+          return Optional.empty();
+        }
+      }
+      if (!marked.contains(target)) return Optional.empty();
+      var failure = CurrentCheck.before(current, target);
+      if (failure.isEmpty()) return Optional.empty();
+      var blocked = failure.orElseThrow();
+      if (!blocked.stale() || !spoiled.containsKey(target)) return Optional.of(blocked.finding());
+      var requirements =
+          CurrentInputs.requirements(
+              current.metadata().orElseThrow(), current.bound().orElseThrow().elements(), target);
+      for (var read : requirements) {
+        for (String name : read.names()) {
+          if (name.equals(blocked.name()) || graph.reaches(name, blocked.name())) {
+            deferred.put(target, name);
+            return Optional.empty();
+          }
+        }
+      }
+      return Optional.of(blocked.finding());
+    }
+  }
+
   StaleSolve(StandaloneWorkers workers, EditorInputs inputs) {
     this.workers = workers;
     this.inputs = inputs;
@@ -112,7 +201,7 @@ final class StaleSolve {
     if (!schedule.refused().isEmpty()) return refuse(events, schedule.refused());
 
     if (schedule.elements().isEmpty()) {
-      events.emit(new Event.StaleSolveFinished(List.of(), List.of(), false));
+      events.emit(new Event.StaleSolveFinished(List.of(), List.of(), List.of(), false));
       return ExitCode.FINISHED;
     }
     return solveOrdered(site, events, captured, schedule.elements());
@@ -178,6 +267,7 @@ final class StaleSolve {
       var run = new Run(site, events, captured, checkpoint, ledger);
       var previous = LastStale.read(site, captured.result().bound().orElseThrow());
       var done = new ArrayList<Done>();
+      var waiting = new Waiting(captured.result(), steps);
 
       for (var step : steps) {
         noteInterruption();
@@ -196,14 +286,34 @@ final class StaleSolve {
           noteInterruption();
         }
 
-        var ended = job(owned.pipe(), run, step, done);
+        var refusal = waiting.check(step.element());
+        if (refusal.isPresent()) return refuse(events, List.of(refusal.orElseThrow()));
+        if (waiting.deferred.containsKey(step.element())) continue;
+        var request = new JsonObject(request(run, step, done));
+        if (waiting.marked.contains(step.element())) {
+          var overlay = StandaloneWorker.overlay(site, request);
+          var binding = overlay.apply(ToolBinding.read(run.checkpoint()));
+          try {
+            SolveInputsProof.check(waiting.current, binding, step.element());
+          } catch (IllegalArgumentException changed) {
+            var finding =
+                Finding.Named.refused(
+                    Place.NONE,
+                    step.element(),
+                    Objects.toString(changed.getMessage(), "changed inputs"));
+            return refuse(events, List.of(finding));
+          }
+        }
+        var ended = job(owned.pipe(), run, step, done, request);
         if (ended.isPresent()) return ended.orElseThrow();
+        if (!waiting.marked.isEmpty())
+          waiting.advance(compileProposals(site, done), done.size() - 1);
       }
 
       if (!owned.shared()) workers.close();
-      var projection = pending(run, done);
+      var projection = pending(run, done, waiting);
       noteInterruption();
-      var exit = finish(run, done, projection, previous);
+      var exit = finish(run, done, projection, previous, waiting);
       if (exit == ExitCode.FINISHED) owned.completed();
       return exit;
     }
@@ -223,11 +333,28 @@ final class StaleSolve {
   record Projection(List<String> pending, Optional<EditorResult.Bound> bound) {}
 
   /// Keep the proposed compile's inputs for comparison with the next run's capture.
-  private Projection pending(Run run, List<Done> done) throws IOException, ExecutionException {
-    Path site = run.site();
-    var designs = designs(done);
-    if (designs.isEmpty() && done.stream().noneMatch(job -> leavesOut(run, job)))
+  private Projection pending(Run run, List<Done> done, Waiting waiting)
+      throws IOException, ExecutionException {
+    if (waiting.marked.isEmpty()
+        && designs(done).isEmpty()
+        && done.stream().noneMatch(job -> leavesOut(run, job)))
       return new Projection(List.of(), Optional.empty());
+    var result = waiting.marked.isEmpty() ? compileProposals(run.site(), done) : waiting.current;
+    if (result.bound().isEmpty() || result.metadata().isEmpty())
+      return new Projection(List.of(), Optional.empty());
+    var pending =
+        StaleSchedule.toSolve(
+            result.blocking().findings(),
+            result.bound().orElseThrow().elements(),
+            result.metadata().orElseThrow());
+    pending.addAll(waiting.deferred.keySet());
+    return new Projection(List.copyOf(pending), result.bound());
+  }
+
+  /// Lower the complete prefix, including solved files that changed without a design edit.
+  private EditorResult compileProposals(Path site, List<Done> done)
+      throws IOException, ExecutionException {
+    var designs = designs(done);
 
     var buffers = new LinkedHashMap<String, byte[]>();
     designs.forEach((path, text) -> buffers.put(path, text.getBytes(StandardCharsets.UTF_8)));
@@ -240,17 +367,7 @@ final class StaleSolve {
       }
     }
 
-    var result =
-        uninterrupted(() -> new Engine(site).compileWithProposals(inputs, buffers, solved));
-    if (result.bound().isEmpty() || result.metadata().isEmpty())
-      return new Projection(List.of(), Optional.empty());
-    var pending =
-        List.copyOf(
-            StaleSchedule.toSolve(
-                result.blocking().findings(),
-                result.bound().orElseThrow().elements(),
-                result.metadata().orElseThrow()));
-    return new Projection(pending, result.bound());
+    return uninterrupted(() -> new Engine(site).compileWithProposals(inputs, buffers, solved));
   }
 
   /// Whether the offer of a job holds no file for one of the solved members of its element.
@@ -270,9 +387,10 @@ final class StaleSolve {
 
   /// Runs the job of one step. Gives the exit when the run ends with it, and nothing when its job
   /// is done and the next may start.
-  private Optional<ExitCode> job(WorkerPipe pipe, Run run, StaleSchedule.Step step, List<Done> done)
+  private Optional<ExitCode> job(
+      WorkerPipe pipe, Run run, StaleSchedule.Step step, List<Done> done, JsonObject request)
       throws IOException, InterruptedException {
-    pipe.request(run.site(), request(run, step, done));
+    pipe.request(run.site(), request.members());
     var first = pipe.takeUninterrupted(interrupted);
     if (first.members().get("refused") instanceof JsonString refused) {
       var cause = Cause.valueOf(refused.value().toUpperCase(Locale.ROOT));
@@ -394,11 +512,12 @@ final class StaleSolve {
   }
 
   /// Saves the results of the jobs together once every job is done, and offers them as one set.
-  private ExitCode finish(Run run, List<Done> done, Projection projection, List<String> previous)
+  private ExitCode finish(
+      Run run, List<Done> done, Projection projection, List<String> previous, Waiting waiting)
       throws IOException {
     List<JsonObject> results;
     try {
-      results = offers(run.site(), done);
+      results = offers(run.site(), done, waiting);
     } catch (IllegalArgumentException invalid) {
       var last = done.getLast();
       var refusal =
@@ -411,7 +530,14 @@ final class StaleSolve {
     }
     var ids = new ArrayList<JsonValue>();
     done.forEach(job -> ids.add(new JsonString(job.job())));
-    byte[] review = lined(new JsonObject(Map.of("jobs", new JsonArray(ids))));
+    var summary = new LinkedHashMap<String, JsonValue>();
+    summary.put("jobs", new JsonArray(ids));
+    if (!waiting.deferred.isEmpty()) {
+      var deferred = new LinkedHashMap<String, JsonValue>();
+      waiting.deferred.forEach((name, input) -> deferred.put(name, new JsonString(input)));
+      summary.put("deferred", new JsonObject(deferred));
+    }
+    byte[] review = lined(new JsonObject(summary));
 
     var reviewed = new ArrayList<Event.StaleSolveFinished.Reviewed>();
     for (int index = 0; index < done.size(); index++) {
@@ -431,22 +557,27 @@ final class StaleSolve {
     boolean applicable =
         reviewed.stream().allMatch(job -> job.result().members().get("edit") instanceof JsonObject);
     if (applicable) LastStale.save(run.site(), reviewed, projection);
+    var deferred =
+        waiting.deferred.entrySet().stream()
+            .map(entry -> new Event.StaleSolveFinished.Deferred(entry.getKey(), entry.getValue()))
+            .toList();
     run.events()
         .emit(
             new Event.StaleSolveFinished(
-                reviewed, pending, applicable && !pending.isEmpty() && pending.equals(previous)));
+                reviewed, pending, deferred, applicable && !pending.isEmpty() && pending.equals(previous)));
     return ExitCode.FINISHED;
   }
 
   /// A guard requested by any job covers every result in the run. An ordinary run preserves its
   /// original bytes. A missing capture in a guarded run refuses the whole set.
-  private List<JsonObject> offers(Path site, List<Done> done) throws IOException {
+  private List<JsonObject> offers(Path site, List<Done> done, Waiting waiting) throws IOException {
     boolean guarded =
-        done.stream()
-            .flatMap(job -> job.evidence().stream())
-            .anyMatch(proof ->
-                proof.members().get("acceptance") instanceof JsonObject facts
-                    && facts.members().containsKey("links"));
+        !waiting.deferred.isEmpty()
+            || done.stream()
+                .flatMap(job -> job.evidence().stream())
+                .anyMatch(proof ->
+                    proof.members().get("acceptance") instanceof JsonObject facts
+                        && SolveGuard.required(facts));
     if (!guarded) return done.stream().map(Done::result).toList();
     var drafts = new ArrayList<SolveReview.Draft>();
     for (var job : done) {
@@ -454,7 +585,7 @@ final class StaleSolve {
           job.evidence()
               .orElseThrow(() ->
                   new IllegalArgumentException("missing evidence for " + job.step().element()));
-      drafts.add(new SolveReview.Draft(job.result(), proof));
+      drafts.add(new SolveReview.Draft(job.result(), waiting.retain(drafts.size(), proof)));
     }
     return SolveAcceptance.offer(site, inputs, drafts);
   }

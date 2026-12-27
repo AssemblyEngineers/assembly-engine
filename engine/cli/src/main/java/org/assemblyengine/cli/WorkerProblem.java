@@ -44,6 +44,7 @@ import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.CurrentInputs;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.LockedComponent;
@@ -219,12 +220,14 @@ final class WorkerProblem implements Problem {
             constraints.against(target.name()).values().stream().map(WorkerProblem::box).toList(),
             physicalCheck,
             new EditorResult.SolvedBinding(
-                metadata,
-                load.uses(),
-                constraints,
-                binding.facts().elements(),
-                binding.facts().settings(),
-                name -> Objects.requireNonNull(authoring.own().get(name), name).bytes()),
+                    metadata,
+                    load.uses(),
+                    constraints,
+                    binding.facts().elements(),
+                    binding.facts().settings(),
+                    name -> Objects.requireNonNull(authoring.own().get(name), name).bytes())
+                .withNamedDigests(
+                    name -> Objects.requireNonNull(authoring.named().get(name), name).bytes()),
             printing,
             digestRead));
   }
@@ -439,6 +442,11 @@ final class WorkerProblem implements Problem {
     var captured = Objects.requireNonNull(store, "solver store not captured");
     captured.check(element.name(), replacements);
     return Optional.of(captured);
+  }
+
+  /// The same answers go to the solved context and the acceptance proof.
+  Optional<JsonArray> currentInputs() {
+    return CurrentInputs.answers(binding, target);
   }
 
   /// Finishes the context from this solve's binding and the reads it made.

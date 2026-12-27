@@ -560,7 +560,10 @@ final class EditorProjection {
               EditorResult.ReadKind.COMPOSED_FACET,
               composed.role().text());
       case Read.OfDigest digest ->
-          new EditorResult.KindRead(digest.member().text(), EditorResult.ReadKind.DIGEST, "");
+          new EditorResult.KindRead(
+              digest.member().text(),
+              EditorResult.ReadKind.DIGEST,
+              digest.required().map(required -> required.text()).orElse(""));
     };
   }
 

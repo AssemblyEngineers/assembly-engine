@@ -275,6 +275,9 @@ final class EventSink {
       for (var report : job.reports()) out.print("  " + report + "\n");
     }
     out.print("review set: accept or refuse these proposals together in a client\n");
+    for (var waiting : finished.deferred()) {
+      out.print("deferred: " + waiting.element() + " waits for " + waiting.blockedBy() + "\n");
+    }
     if (finished.repeated()) {
       out.print(
           "The site does not settle. The pending list is still "

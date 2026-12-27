@@ -39,8 +39,8 @@ final class SolveAcceptance {
     for (var entry : entries) {
       if (entry.evidence().acceptance().members().get("links") instanceof JsonObject links) {
         DesignLinks.checkFinal(links, finalBinding);
-        guarded = true;
       }
+      if (SolveGuard.required(entry.evidence().acceptance())) guarded = true;
     }
     if (!guarded) throw new IllegalArgumentException("no guarded condition in the review");
     return SolveGuard.claimed(request.offers().getFirst());
@@ -57,6 +57,7 @@ final class SolveAcceptance {
       var links = evidence.acceptance().members().get("links");
       var original = DesignLinks.binding(before);
       if (links instanceof JsonObject conditions) DesignLinks.checkBefore(conditions, original);
+      CurrentCheck.verify(before, original, target, evidence.acceptance());
       SolveInputsProof.check(before, evidence);
       if (evidence.acceptance().members().get("ownership") instanceof JsonObject ownership) {
         BuilderQueries.verify(site, original, target, ownership);
@@ -67,6 +68,9 @@ final class SolveAcceptance {
       if (!evidence.after().members().isEmpty()) {
         var loop = StaleOrder.loopReason(original, edited);
         if (loop.isPresent()) throw new IllegalArgumentException(loop.orElseThrow());
+      }
+      if (evidence.acceptance().members().get("deferred") instanceof JsonObject deferred) {
+        CurrentCheck.verifyDeferred(before, after, deferred);
       }
       if (links instanceof JsonObject conditions) {
         DesignLinks.check(conditions, original, edited);

@@ -88,7 +88,8 @@ public final class DesignLinks {
         bound.settings(),
         name -> Objects.requireNonNull(authoring.own().get(name), name).bytes(),
         requirements(parts),
-        Engine.blockNames(result.sources()));
+        Engine.blockNames(result.sources()),
+        name -> Objects.requireNonNull(authoring.named().get(name), name).bytes());
   }
 
   /// The same component closure as the worker uses to judge a new element.

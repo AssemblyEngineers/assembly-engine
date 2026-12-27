@@ -28,6 +28,7 @@ import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.CurrentInputs;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.InheritanceObservations;
@@ -90,6 +91,11 @@ public final class SolvedData {
     /// Returns the validated base context fields.
     public JsonObject constraints() {
       return context.bound().constraints();
+    }
+
+    /// The marked reads saved together with this member, including an absent optional reference.
+    public Optional<JsonArray> currentInputs() {
+      return context.bound().currentInputs();
     }
 
     /// Returns the observed area scope and projection, including an observed empty projection.
@@ -213,6 +219,7 @@ public final class SolvedData {
   private record BoundConstraints(
       JsonObject constraints,
       Optional<BuilderQueries.Saved> builders,
+      Optional<JsonArray> currentInputs,
       Optional<FirstBlockQueries.Saved> firstBlocks,
       Optional<InheritanceObservations.Replay> inheritance,
       Optional<DesignLinks.Saved> links,
@@ -389,6 +396,7 @@ public final class SolvedData {
       builders = Optional.of(BuilderQueries.read(input));
       require(input, Token.KEY);
     }
+    var currentInputs = currentInputs(input);
     var firstBlocks = firstBlocks(input);
     field(input, "groups", Token.START_ARRAY);
     JsonValue declarations = input.value();
@@ -445,6 +453,7 @@ public final class SolvedData {
     return new BoundConstraints(
         new JsonObject(constraints),
         builders,
+        currentInputs,
         firstBlocks,
         inheritance,
         links,
@@ -497,6 +506,15 @@ public final class SolvedData {
                     peers.map(PeerQueries.Saved::component).orElse(""),
                     peers.map(PeerQueries.Saved::names).orElse(Set.of())));
     return new PeerFields(peers, selections, tail);
+  }
+
+  /// Leaves the next key ready for the remaining optional fields.
+  private static Optional<JsonArray> currentInputs(CanonicalStream input) throws NotCanonical {
+    if (!input.string().equals("currentInputs")) return Optional.empty();
+    require(input, Token.START_ARRAY);
+    var rows = CurrentInputs.read((JsonArray) input.value());
+    require(input, Token.KEY);
+    return Optional.of(rows);
   }
 
   /// Leave the next key in place when the solve asked about no first blocks.

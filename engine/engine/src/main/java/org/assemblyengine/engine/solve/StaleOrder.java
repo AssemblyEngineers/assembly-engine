@@ -127,6 +127,19 @@ public final class StaleOrder {
     return reach(from).contains(to);
   }
 
+  /// Includes the marked publishers themselves and all digest reads they depend on.
+  public List<String> prerequisites(Set<String> publishers) {
+    var needed = new TreeSet<String>(CodePointOrder.INSTANCE);
+    needed.addAll(publishers);
+    publishers.forEach(name -> needed.addAll(reach(name)));
+    for (var loop : loops()) {
+      if (needed.contains(loop.getFirst())) {
+        throw new IllegalArgumentException("digest loop " + String.join(", ", loop));
+      }
+    }
+    return order(needed);
+  }
+
   /// Every element that one or more edges lead to from an element.
   private Set<String> reach(String element) {
     var reached = new TreeSet<String>(CodePointOrder.INSTANCE);

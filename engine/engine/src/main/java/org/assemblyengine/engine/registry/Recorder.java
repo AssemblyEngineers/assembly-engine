@@ -470,9 +470,14 @@ final class Recorder implements Registry {
 
   /// Two reads that are equal.
   private static Optional<Cause> repeatedRead(List<Read> reads) {
-    return Set.copyOf(reads).size() == reads.size()
-        ? Optional.empty()
-        : Optional.of(Cause.DUPLICATE_READ);
+    // A digest read and its marked form still declare the same edge.
+    var distinct =
+        reads.stream()
+            .map(read ->
+                read instanceof Read.OfDigest digest ? new Read.OfDigest(digest.member()) : read)
+            .distinct()
+            .count();
+    return distinct == reads.size() ? Optional.empty() : Optional.of(Cause.DUPLICATE_READ);
   }
 
   /// A member of a part kind named `on` or `slot`.

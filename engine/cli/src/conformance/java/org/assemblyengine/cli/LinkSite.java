@@ -66,7 +66,7 @@ final class LinkSite {
   }
 
   /// Give each component its own authoring part and the exact dependency the solver can use.
-  private static Fingerprint install(Path site, String id, String requires) throws IOException {
+  static Fingerprint install(Path site, String id, String requires) throws IOException {
     String root = id.replace('.', '/');
     var authoring = FixtureZip.write(List.of(compiled(root + "/authoring/Entry.class")));
     String descriptor =
