@@ -12,6 +12,8 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Position;
 
 /// What a reader accepted of the index: the manifest, the acceptance files, and the records of the
@@ -43,6 +45,33 @@ public record IndexView(
   /// The records of a chunk, none when it has no file.
   public List<IndexRecord> records(Chunk chunk) {
     return chunks.getOrDefault(chunk.path(), List.of());
+  }
+
+  /// A whole read can serve a later dimension-scoped check without admitting unrelated owners.
+  public IndexView in(String dimension) {
+    var selected = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
+    chunks.forEach((path, records) -> {
+      if (Chunk.parse(path).orElseThrow().dimension().equals(dimension))
+        selected.put(path, records);
+    });
+    return new IndexView(exists, manifest, selected, acceptances);
+  }
+
+  /// Release coverage is measured against the owners present before the merge. A confirmation alone
+  /// needs an eligible release if the apply sends no writes.
+  public boolean matches(StoredReceipt.Kind.Apply apply, PlanReading.Request request) {
+    var releases = request.releases();
+    if (request.cells().units().isEmpty() && releases.names().isEmpty()) return false;
+    return Set.copyOf(apply.releaseChunks()).equals(Set.copyOf(releaseChunks(releases)))
+        && !IndexChange.releasedSince(this, releases)
+        && !IndexChange.conflictsWithScopedWrites(this, request);
+  }
+
+  /// The chunks with live primary owners or co-owners the plan releases.
+  public List<StoredReceipt.ConfirmChunk> releaseChunks(PlanReading.Releases releases) {
+    return releasedChunks(releases.names()).stream()
+        .map(chunk -> new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz()))
+        .toList();
   }
 
   /// The cells of the chunk files read that hold a live record foreign to the element names: one

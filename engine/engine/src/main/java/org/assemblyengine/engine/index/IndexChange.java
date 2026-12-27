@@ -61,16 +61,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
       }
     }
 
-    var scopedWrites = new LinkedHashMap<Position, Integer>();
-    request
-        .cells()
-        .scopedWrites()
-        .forEach((at, name) ->
-            scopedWrites.put(
-                at,
-                Objects.requireNonNull(ids.roles().get(name), "each write's role has an id").id()));
-
-    var merge = new OwnershipMerge(request.cells(), ids, scopedWrites, released, number);
+    var merge = decisions(request, ids, released, number);
     var changed = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     touched.forEach((path, chunk) -> {
       List<IndexRecord> held = view.records(chunk.chunk());
@@ -87,6 +78,30 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
             before.files(),
             applied.id()),
         changed);
+  }
+
+  /// The same ownership decisions for history replay, using the checked manifest's permanent IDs.
+  static OwnershipMerge replay(
+      IndexManifest manifest, PlanReading.Request request, Set<Integer> released, long number) {
+    var ids =
+        new OwnershipIds(
+            manifest.elements(), manifest.roles(), manifest.nextElement(), manifest.nextRole());
+    return decisions(request, ids, released, number);
+  }
+
+  /// Only scoped writes retain a different role at a touched cell.
+  private static OwnershipMerge decisions(
+      PlanReading.Request request, OwnershipIds ids, Set<Integer> released, long number) {
+    var scopedWrites = new LinkedHashMap<Position, Integer>();
+    request
+        .cells()
+        .scopedWrites()
+        .forEach((at, name) ->
+            scopedWrites.put(
+                at,
+                Objects.requireNonNull(ids.roles().get(name), "each write's role has an id").id()));
+
+    return new OwnershipMerge(request.cells(), ids, scopedWrites, released, number);
   }
 
   /// The tables and next ids for the merged manifest, available before any record is retired.
@@ -171,7 +186,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
 
   /// Ownership decisions for one receipt. Both replacement and release retire records at the same
   /// receipt number so unmerge can undo them together.
-  private record OwnershipMerge(
+  record OwnershipMerge(
       PlanReading.Cells cells,
       OwnershipIds ids,
       Map<Position, Integer> scopedWrites,

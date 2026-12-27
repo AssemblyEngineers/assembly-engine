@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.Chunk;
-import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -45,14 +44,7 @@ public record ReceiptPlan(PlanReading.Request request, Equality equality) {
   /// recorded chunks. When there are releases, the view covers the request's whole dimension. A
   /// write under a different scoped role can proceed only if those releases retire the occupant.
   public boolean matchesIndex(StoredReceipt.Kind.Apply apply, IndexView before) {
-    PlanReading.Releases releases = request.releases();
-    // An unsent apply can still have selected releases with no live records left to retire.
-    if (request.cells().units().isEmpty() && releases.names().isEmpty()) {
-      return false;
-    }
-    return Set.copyOf(apply.releaseChunks()).equals(Set.copyOf(releaseChunks(before, releases)))
-        && !IndexChange.releasedSince(before, releases)
-        && !IndexChange.conflictsWithScopedWrites(before, request);
+    return before.matches(apply, request);
   }
 
   /// Records the confirm chunks in coordinate order so rollback can find the adoptions.
@@ -71,9 +63,7 @@ public record ReceiptPlan(PlanReading.Request request, Equality equality) {
   /// Records the chunks with live primary owners or co-owners the plan releases.
   public static List<StoredReceipt.ConfirmChunk> releaseChunks(
       IndexView view, PlanReading.Releases releases) {
-    return view.releasedChunks(releases.names()).stream()
-        .map(chunk -> new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz()))
-        .toList();
+    return view.releaseChunks(releases);
   }
 
   /// Matches the dimension, atomic unit boundaries and ordered cells, including both contents of

@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CanonicalStream;
 import org.assemblyengine.canonical.json.CanonicalStream.NotCanonical;
 import org.assemblyengine.canonical.json.CanonicalStream.Token;
@@ -28,7 +29,6 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
-import org.assemblyengine.engine.language.CapturedConstraints;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -252,7 +252,7 @@ public final class BuilderQueries {
       EditorResult.SolvedBinding binding,
       String target,
       JsonObject evidence,
-      Map<String, EditorResult.Source> sources) {
+      Supplier<String> dimension) {
     var cells =
         world
             .builtCells(site, extensionElements(binding))
@@ -264,7 +264,7 @@ public final class BuilderQueries {
     first.observe(positions(evidence, "firstBlocks"), cells::firstBlocks);
     var replay = first.review(current.review());
     if (evidence.members().get("originalBlocks") instanceof JsonObject original) {
-      var history = world.originalHistory(site, CapturedConstraints.dimension(sources));
+      var history = world.originalHistory(site, dimension.get());
       var answers = new LinkedHashMap<>(replay.members());
       answers.put("originalBlocks", OriginalBlocks.review(original, history));
       replay = new JsonObject(answers);
