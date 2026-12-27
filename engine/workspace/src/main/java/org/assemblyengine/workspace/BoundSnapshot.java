@@ -17,6 +17,7 @@ import org.assemblyengine.engine.editor.EditorResult.Input;
 import org.assemblyengine.engine.editor.EditorResult.Metadata;
 import org.assemblyengine.engine.editor.EditorResult.Setting;
 import org.assemblyengine.engine.editor.EditorResult.Source;
+import org.jspecify.annotations.Nullable;
 
 /// An immutable binding checkpoint and the versions of the buffers that produced it.
 public record BoundSnapshot(
@@ -316,6 +317,16 @@ public record BoundSnapshot(
   /// Captures runs before any later compile can replace the retained checkpoint.
   static BoundSnapshot capture(
       Bound bound, Map<String, Integer> versions, Map<String, Source> sources, Metadata metadata) {
+    return capture(bound, versions, sources, metadata, null);
+  }
+
+  /// Retains the findings in the same validated checkpoint as the inputs that produced them.
+  static BoundSnapshot capture(
+      Bound bound,
+      Map<String, Integer> versions,
+      Map<String, Source> sources,
+      Metadata metadata,
+      EditorResult.@Nullable Blocking blocking) {
     String id = SnapshotId.of(bound.inputs(), versions);
     List<Entry> elements = bound.elements().stream().map(Entry::of).toList();
     return new BoundSnapshot(
@@ -329,7 +340,8 @@ public record BoundSnapshot(
         Optional.of(bound.inputs()),
         availability(bound),
         bound.registeredLoad(),
-        bound.authoring());
+        bound.authoring(),
+        Optional.ofNullable(blocking));
   }
 
   /// Whether the retained effective design bytes and versions match the captured input identity.

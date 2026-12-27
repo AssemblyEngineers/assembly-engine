@@ -144,6 +144,9 @@ public final class Workspace implements AutoCloseable {
       Optional<BoundSnapshot> bound,
       CompletableFuture<View> answered) {}
 
+  /// The numbered checkpoint handed to both publisher callbacks and retained for requests.
+  private record Published(Ready ready, Optional<BoundSnapshot> bound) {}
+
   private final Path site;
   private final Engine engine;
   private final Publisher publisher;
@@ -459,11 +462,11 @@ public final class Workspace implements AutoCloseable {
             .bound()
             .map(value ->
                 BoundSnapshot.capture(
-                        value,
-                        compile.versions(),
-                        result.sources(),
-                        result.metadata().orElseThrow())
-                    .reporting(result.blocking()));
+                    value,
+                    compile.versions(),
+                    result.sources(),
+                    result.metadata().orElseThrow(),
+                    result.blocking()));
     List<Explanation> explanations = engine.editorExplanations(result);
 
     var answered = new CompletableFuture<View>();
@@ -479,8 +482,8 @@ public final class Workspace implements AutoCloseable {
     synchronized (delivering) {
       for (Delivery next = undelivered.poll(); next != null; next = undelivered.poll()) {
         try {
-          Ready ready = CompletableFuture.completedFuture(next).thenApply(this::handOn).join();
-          next.answered().complete(commit(next, ready));
+          Published delivered = CompletableFuture.completedFuture(next).thenApply(this::handOn).join();
+          next.answered().complete(commit(next, delivered));
         } catch (CompletionException failure) {
           KeptErrors.raise(failure);
           next.answered().completeExceptionally(failure.getCause());
@@ -495,33 +498,23 @@ public final class Workspace implements AutoCloseable {
   }
 
   /// Numbers a compile after the last one handed on and gives it to the publisher.
-  private Ready handOn(Delivery delivery) {
+  private Published handOn(Delivery delivery) {
     var ready =
         new Ready(delivery.compile(), Math.incrementExact(compiles), delivery.explanations());
-    delivery
-        .bound()
-        .map(snapshot -> snapshot.numbered(ready.compile()))
-        .ifPresent(snapshot -> publisher.prepareBound(ready.compile(), snapshot));
+    var bound = delivery.bound().map(snapshot -> snapshot.numbered(ready.compile()));
+    bound.ifPresent(snapshot -> publisher.prepareBound(ready.compile(), snapshot));
     publisher.publish(ready);
-    delivery
-        .bound()
-        .map(snapshot -> snapshot.numbered(ready.compile()))
-        .ifPresent(snapshot -> publisher.bound(ready.compile(), snapshot));
-    return ready;
+    bound.ifPresent(snapshot -> publisher.bound(ready.compile(), snapshot));
+    return new Published(ready, bound);
   }
 
   /// Gives a handed-on compile its number and its bound checkpoint, and returns the view its
   /// requests are answered from. The stage becomes ready only if no change has come since.
-  private View commit(Delivery delivery, Ready ready) {
+  private View commit(Delivery delivery, Published delivered) {
     synchronized (scheduler) {
+      Ready ready = delivered.ready();
       compiles = ready.compile();
-      var answer =
-          new View(
-              delivery
-                  .bound()
-                  .map(snapshot -> snapshot.numbered(ready.compile()))
-                  .or(() -> view.bound()),
-              ready);
+      var answer = new View(delivered.bound().or(() -> view.bound()), ready);
       // A future equals only itself, so this asks whether the stage is still this compile's.
       boolean current = view.stage().equals(new Delivering(delivery.answered()));
       view = current ? answer : new View(answer.bound(), view.stage());

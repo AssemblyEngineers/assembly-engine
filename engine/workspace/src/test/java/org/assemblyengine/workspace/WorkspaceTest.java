@@ -3,6 +3,7 @@ package org.assemblyengine.workspace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -321,6 +322,7 @@ class WorkspaceTest {
   @Test
   void thePublisherHearsACompileStartAndEndAndWhatItBoundBeforeAnyRequestIsAnswered()
       throws Exception {
+    var snapshots = new CopyOnWriteArrayList<BoundSnapshot>();
     var publisher =
         new Workspace.Publisher() {
           @Override
@@ -340,11 +342,13 @@ class WorkspaceTest {
 
           @Override
           public void prepareBound(int compile, BoundSnapshot snapshot) {
+            snapshots.add(snapshot);
             events.add("prepare " + compile + " " + snapshot.id());
           }
 
           @Override
           public void bound(int compile, BoundSnapshot snapshot) {
+            snapshots.add(snapshot);
             events.add("bound " + compile + " " + snapshot.id());
           }
         };
@@ -363,6 +367,9 @@ class WorkspaceTest {
               .get(10, TimeUnit.SECONDS);
 
       String snapshot = view.bound().orElseThrow().id();
+      assertSame(snapshots.getFirst(), snapshots.getLast());
+      assertSame(snapshots.getFirst(), view.bound().orElseThrow());
+      assertTrue(view.bound().orElseThrow().blocking().isPresent());
       assertEquals(Optional.of(1), view.bound().orElseThrow().compile());
       assertEquals(
           List.of(
