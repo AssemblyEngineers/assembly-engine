@@ -77,6 +77,18 @@ public final class BoundCalculations {
       this.isolated = isolated;
     }
 
+    /// Equal bindings can have independent tables at different stages of evaluation.
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof BoundCalculation bound && isolated.equals(bound.isolated);
+    }
+
+    /// Only the registration contributes to a binding's hash.
+    @Override
+    public int hashCode() {
+      return isolated.hashCode();
+    }
+
     /// A caller outside the checked path has no written members to supply.
     @Override
     public Optional<Bound> calculate(Projection design) {

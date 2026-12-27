@@ -224,6 +224,8 @@ class ReferencePlaceGeometryConformanceTest {
     assertEquals(new PeerSelections.Replay(false, 4), saved.replay(edited, "a"));
     assertEquals(2, calls.get());
     var written = edited.withCalculations(edited.calculations());
+    assertEquals(edited, written);
+    assertEquals(edited.hashCode(), written.hashCode());
     assertEquals(new PeerSelections.Replay(false, 4), saved.replay(written, "a"));
     assertEquals(3, calls.get());
   }
