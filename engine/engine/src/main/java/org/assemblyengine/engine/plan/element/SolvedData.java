@@ -555,7 +555,7 @@ public final class SolvedData {
   /// Keeps the ordinary list in its original position between the new fields.
   private static PeerFields peerFields(CanonicalStream input, Token tail) throws NotCanonical {
     var direct = new LinkedHashMap<String, JsonValue>();
-    for (String field : List.of("peerByName", "peerNames", "peerNeighborhoods")) {
+    for (String field : List.of("peerByName", "peerEnds", "peerNames", "peerNeighborhoods")) {
       if (tail == Token.KEY && input.string().equals(field)) {
         require(input, Token.START_ARRAY);
         direct.put(field, input.value());
@@ -576,11 +576,9 @@ public final class SolvedData {
     var selections =
         direct.isEmpty()
             ? Optional.<PeerSelections.Saved>empty()
-            : Optional.of(
-                PeerSelections.read(
-                    direct,
-                    peers.map(PeerQueries.Saved::component).orElse(""),
-                    peers.map(PeerQueries.Saved::names).orElse(Set.of())));
+            : Optional.of(peers.isPresent()
+                ? PeerSelections.read(direct, peers.orElseThrow())
+                : PeerSelections.read(direct, "", Set.of()));
     return new PeerFields(peers, selections, tail);
   }
 

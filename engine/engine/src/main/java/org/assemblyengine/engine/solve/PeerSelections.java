@@ -1,9 +1,12 @@
 package org.assemblyengine.engine.solve;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -21,6 +24,7 @@ import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.solve.PeerAreaIntersections.Query;
 import org.assemblyengine.extension.api.Name;
+import org.jspecify.annotations.Nullable;
 
 /// Nearby, membership and by-name questions share the ordinary peer scope. Only returned views
 /// carry digests. A repeated question uses the first answer from the frozen binding.
@@ -31,6 +35,7 @@ public final class PeerSelections {
   private final Map<Near, List<Element>> nearby = new TreeMap<>();
   private final Set<Near> referenceQueries = new TreeSet<>();
   private final Set<PeerNeighborhoods.Key> referenceNeighborhoods = new TreeSet<>();
+  private final Map<PeerEnds.Key, PeerEnds.Answer> ends = new TreeMap<>();
   private final Map<PeerNeighborhoods.Key, PeerNeighborhoods.Answer> neighborhoods =
       new TreeMap<>();
   private final Map<String, List<String>> membership = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -82,6 +87,51 @@ public final class PeerSelections {
 
   List<Element> near(String kind, Query boxes) {
     return nearby.computeIfAbsent(new Near(kind, boxes), this::select);
+  }
+
+  /// Validate the member before admitting either the question or its parent into the evidence.
+  PeerQueries.EndAnswer atEnds(String subject, String member, @Nullable PeerOrigin parent) {
+    var element = subject(subject);
+    var key = new PeerEnds.Key(subject, element.kind(), member);
+    if (parent != null && !parent.kind().equals(key.kind())) {
+      throw new IllegalArgumentException("wrong peer kind");
+    }
+    var answer = ends.computeIfAbsent(key, _ -> selectEnds(key, element));
+    if (parent != null) answer.parents().add(parent);
+    return new PeerQueries.EndAnswer(key.origin(), answer.peers());
+  }
+
+  /// Resolve the subject again on every binding, including the proposed design.
+  private Element subject(String name) {
+    return binding.elements().stream()
+        .filter(e -> e.name().equals(name) && e.component().equals(component))
+        .findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("missing peer " + name));
+  }
+
+  List<Element> endAnswer(PeerEnds.Key key) {
+    return ends.computeIfAbsent(key, _ -> selectEnds(key, subject(key.subject()))).peers();
+  }
+
+  /// Count omissions and misses, excluding both endpoints of the authority chain.
+  private PeerEnds.Answer selectEnds(PeerEnds.Key key, Element subject) {
+    var kind = declaration(component, key.kind());
+    if (!kind.name().equals(subject.kind())
+        || !"POSITIONS".equals(kind.members().get(key.member()))) {
+      throw new IllegalArgumentException("not a position list on " + subject.name());
+    }
+    var positions = PeerEnds.ends(subject, key.member());
+    var candidates =
+        PeerQueries.select(binding, component, key.kind(), target).stream()
+            .filter(peer -> !peer.name().equals(key.subject()))
+            .toList();
+    comparisons += candidates.size();
+    var peers =
+        candidates.stream()
+            .filter(
+                peer -> PeerEnds.ends(peer, key.member()).stream().anyMatch(positions::contains))
+            .toList();
+    return new PeerEnds.Answer(peers);
   }
 
   /// Apply the subject's reach to the raw question and each candidate's reach to its full place.
@@ -172,6 +222,7 @@ public final class PeerSelections {
   Set<String> viewNames() {
     var result = new TreeSet<String>(CodePointOrder.INSTANCE);
     nearby.values().forEach(peers -> peers.forEach(peer -> result.add(peer.name())));
+    ends.values().forEach(answer -> answer.peers().forEach(peer -> result.add(peer.name())));
     lookups.values().forEach(peer -> peer.forEach(e -> result.add(e.name())));
     neighborhoods
         .values()
@@ -184,6 +235,17 @@ public final class PeerSelections {
     var fields = new LinkedHashMap<String, JsonValue>();
     if (!referenceQueries.isEmpty() || !referenceNeighborhoods.isEmpty()) {
       fields.put("referencePlaces", referencePlaces());
+    }
+    if (!ends.isEmpty()) {
+      fields.put(
+          "peerEnds",
+          PeerQueries.pair(
+              component,
+              new JsonArray(
+                  ends.entrySet().stream()
+                      .<JsonValue>map(
+                          entry -> entry.getValue().encode(binding, component, entry.getKey()))
+                      .toList())));
     }
     if (!nearby.isEmpty()) {
       fields.put(
@@ -271,21 +333,30 @@ public final class PeerSelections {
     private final String component;
     private final Map<String, JsonValue> fields;
     private final List<Near> near;
-    private final List<PeerNeighborhoods.Key> neighborhoods;
+    private final Map<PeerNeighborhoods.Key, List<String>> neighborhoods;
+    private final Map<PeerEnds.Key, PeerEnds.Row> ends;
+    private final List<PeerOrigin> graph;
     private final List<String> membership;
     private final List<Lookup> lookups;
     private final Set<String> views;
 
     /// The ordinary list can also supply the first view for a neighborhood.
-    private Saved(String component, Map<String, JsonValue> fields, Set<String> ordinary) {
+    private Saved(
+        String component,
+        Map<String, JsonValue> fields,
+        Set<String> roots,
+        PeerOrigin.Parents ordinary,
+        @Nullable String proposed) {
       this.component = component;
       this.fields = Map.copyOf(fields);
       var names = new TreeSet<String>(CodePointOrder.INSTANCE);
       near = readNear(rows("peersNear"), names);
       membership = readNames(rows("peerNames"));
       lookups = readLookups(rows("peerByName"), names);
-      names.addAll(ordinary);
-      neighborhoods = PeerNeighborhoods.read(rows("peerNeighborhoods"), names);
+      names.addAll(roots);
+      neighborhoods = PeerNeighborhoods.read(rows("peerNeighborhoods"));
+      ends = PeerEnds.read(rows("peerEnds"), component, proposed);
+      graph = follow(names, ordinary);
       views = Collections.unmodifiableSet(names);
       if (fields.containsKey("referencePlaces")) validatePlaces(fields.get("referencePlaces"));
     }
@@ -304,6 +375,8 @@ public final class PeerSelections {
       fields = Map.copyOf(marked);
       near = parents.near;
       neighborhoods = parents.neighborhoods;
+      ends = parents.ends;
+      graph = parents.graph;
       membership = parents.membership;
       lookups = parents.lookups;
       views = parents.views;
@@ -323,7 +396,7 @@ public final class PeerSelections {
               .toList());
       subset(
           around,
-          neighborhoods.stream()
+          neighborhoods.keySet().stream()
               .<JsonValue>map(q -> PeerQueries.pair(q.subject(), new JsonString(q.kind())))
               .toList());
     }
@@ -335,6 +408,56 @@ public final class PeerSelections {
         if (next < marked.size() && parent.equals(marked.get(next))) next++;
       }
       if (next != marked.size()) throw SolveInputs.invalid();
+    }
+
+    /// A neighborhood needs a reachable view of its subject. An end question needs the exact
+    /// supplying query. Validate every edge, then walk from the roots once, including revisits.
+    private List<PeerOrigin> follow(Set<String> names, PeerOrigin.Parents ordinary) {
+      var pending = new ArrayDeque<PeerOrigin>();
+      var byName = new LinkedHashMap<String, List<PeerOrigin>>();
+      var byOrigin = new LinkedHashMap<PeerOrigin, List<PeerOrigin>>();
+      for (var key : neighborhoods.keySet()) {
+        var origin = new PeerOrigin("peerNeighborhoods", key.kind(), new JsonString(key.subject()));
+        byName.computeIfAbsent(key.subject(), _ -> new ArrayList<>()).add(origin);
+      }
+      for (var row : ends.values()) {
+        var child = row.key().origin();
+        if (row.parents().isEmpty()) pending.add(child);
+        for (var parent : row.parents()) {
+          var subject = row.key().subject();
+          if (!ordinary.supplied(component, parent, subject)
+              && !supplied(component, parent, subject)) {
+            throw SolveInputs.invalid();
+          }
+          if (parent.query().equals("peerEnds") || parent.query().equals("peerNeighborhoods")) {
+            byOrigin.computeIfAbsent(parent, _ -> new ArrayList<>()).add(child);
+          } else {
+            pending.add(child);
+          }
+        }
+      }
+      names.forEach(name -> pending.addAll(byName.getOrDefault(name, List.of())));
+      var visited = new java.util.LinkedHashSet<PeerOrigin>();
+      while (!pending.isEmpty()) {
+        var query = pending.removeFirst();
+        if (!visited.add(query)) continue;
+        pending.addAll(byOrigin.getOrDefault(query, List.of()));
+        for (var name : returned(query)) {
+          if (names.add(name)) pending.addAll(byName.getOrDefault(name, List.of()));
+        }
+      }
+      if (visited.size() != neighborhoods.size() + ends.size()) throw SolveInputs.invalid();
+      return List.copyOf(visited);
+    }
+
+    /// Only a validated question can supply names for subsequent queries.
+    private List<String> returned(PeerOrigin query) {
+      if (query.query().equals("peerEnds")) {
+        var key = PeerEnds.Key.from(query.kind(), query.argument());
+        return Objects.requireNonNull(ends.get(key)).peers().stream().map(PeerQueries.Peer::name).toList();
+      }
+      return Objects.requireNonNull(neighborhoods.get(
+          new PeerNeighborhoods.Key(LinkDeclaration.word(query.argument()), query.kind())));
     }
 
     /// Each field has its own nonempty sequence and the same solver component.
@@ -361,6 +484,10 @@ public final class PeerSelections {
     /// Check the specific answer, including the raw boxes or the neighborhood's subject.
     public boolean supplied(String solver, PeerOrigin origin, String name) {
       if (!component.equals(solver) || origin.query().equals("peers")) return false;
+      if (origin.query().equals("peerEnds")) {
+        var row = ends.get(PeerEnds.Key.from(origin.kind(), origin.argument()));
+        return row != null && row.peers().stream().anyMatch(peer -> peer.name().equals(name));
+      }
       for (var row : rows(origin.query())) {
         var items = ((JsonArray) row).elements();
         boolean neighborhood = origin.query().equals("peerNeighborhoods");
@@ -380,7 +507,8 @@ public final class PeerSelections {
       return component.equals(owner)
           && (membership.contains(kind)
               || near.stream().anyMatch(q -> q.kind().equals(kind))
-              || neighborhoods.stream().anyMatch(q -> q.kind().equals(kind))
+              || neighborhoods.keySet().stream().anyMatch(q -> q.kind().equals(kind))
+              || ends.keySet().stream().anyMatch(q -> q.kind().equals(kind))
               || lookups.stream().anyMatch(q -> q.kind().equals(kind)));
     }
 
@@ -391,8 +519,24 @@ public final class PeerSelections {
       boolean answered = answer(near, q -> current.near(q.kind(), q.boxes()));
       answered &= answer(membership, current::names);
       answered &= answer(lookups, q -> current.lookup(q.kind(), q.name()));
-      answered &= answer(neighborhoods, q -> current.around(q.subject(), q.kind()));
+      answered &= answer(graph, q -> replayQuestion(current, q));
       return new Replay(answered && fields.equals(current.observations()), current.comparisons());
+    }
+
+    /// Rebuild the saved query in the current binding. The full comparison includes every parent
+    /// answer, even when the child still has the same peers.
+    private void replayQuestion(PeerSelections current, PeerOrigin query) {
+      if (query.query().equals("peerNeighborhoods")) {
+        current.around(LinkDeclaration.word(query.argument()), query.kind());
+        return;
+      }
+      var key = PeerEnds.Key.from(query.kind(), query.argument());
+      var row = Objects.requireNonNull(ends.get(key));
+      if (row.parents().isEmpty() != key.subject().equals(current.target)) {
+        throw new IllegalArgumentException("changed end subject");
+      }
+      current.endAnswer(key);
+      Objects.requireNonNull(current.ends.get(key)).parents().addAll(row.parents());
     }
 
     /// A vanished kind or subject leaves that row absent, which makes the replay stale. It must not
@@ -412,6 +556,25 @@ public final class PeerSelections {
 
   /// Reads the optional selection fields with the ordinary component and view names, if any.
   public static Saved read(Map<String, JsonValue> fields, String ordinary, Set<String> roots) {
+    return read(fields, ordinary, roots, (solver, origin, name) -> false, null);
+  }
+
+  /// Ordinary peers can supply exact origins as well as neighborhood roots.
+  public static Saved read(Map<String, JsonValue> fields, PeerQueries.Saved ordinary) {
+    return read(fields, ordinary.component(), ordinary.names(), ordinary::supplied, null);
+  }
+
+  static Saved proposed(Map<String, JsonValue> fields, String solver, String target) {
+    return read(fields, solver, Set.of(target), (owner, origin, name) -> false, target);
+  }
+
+  /// All fields belong to one solver, even if there were no matches.
+  private static Saved read(
+      Map<String, JsonValue> fields,
+      String ordinary,
+      Set<String> roots,
+      PeerOrigin.Parents parents,
+      @Nullable String proposed) {
     var parent =
         fields.entrySet().stream()
             .filter(entry -> !entry.getKey().equals("referencePlaces"))
@@ -423,7 +586,7 @@ public final class PeerSelections {
         || (!ordinary.isEmpty() && !ordinary.equals(component))) {
       throw SolveInputs.invalid();
     }
-    return new Saved(component, fields, roots);
+    return new Saved(component, fields, roots, parents, proposed);
   }
 
   /// Reject out-of-order questions, duplicate boxes and malformed peer rows.
