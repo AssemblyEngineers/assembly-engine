@@ -241,9 +241,11 @@ public final class IndexSites {
   ///
   /// @param found what each written cell held before, for those that did not hold air
   /// @param unowned the blocks the request writes that no element owns
-  public record Ground(List<Block> found, List<Block> unowned) {
+  /// @param released the elements the plan releases, whose records are all in chunks that the
+  ///   request writes
+  public record Ground(List<Block> found, List<Block> unowned, List<String> released) {
     /// Writes of elements alone, over air.
-    public static final Ground AIR = new Ground(List.of(), List.of());
+    public static final Ground AIR = new Ground(List.of(), List.of(), List.of());
   }
 
   /// Records an applied plan in the site: a receipt of one request that writes the cells of the
@@ -301,13 +303,29 @@ public final class IndexSites {
       prepared(new ReceiptStore(site), planId, List.of(), List.of(), request);
       return;
     }
-    StoredReceipt receipt = done(site, planId, request);
-    PlanReading.Accepted plan = declaring(planId, dimension, cells, owners, roles);
+    List<StoredReceipt.ConfirmChunk> releaseChunks =
+        ground.released().isEmpty() ? List.of() : chunks(cells);
+    StoredReceipt receipt = done(site, planId, List.of(), releaseChunks, request);
+    PlanReading.Accepted plan =
+        releasing(
+            declaring(planId, dimension, cells, owners, roles),
+            ground.released(),
+            receipt.number() - 1);
     if (merge == Merge.MERGED) {
       merge(site, receipt, plan);
     } else if (merge == Merge.PENDING) {
       leavePendingMerge(site, receipt, plan);
     }
+  }
+
+  private static List<StoredReceipt.ConfirmChunk> chunks(List<Cell> cells) {
+    return cells.stream()
+        .map(cell -> new StoredReceipt.ConfirmChunk(cell.at().x() >> 4, cell.at().z() >> 4))
+        .distinct()
+        .sorted(
+            Comparator.comparingLong(StoredReceipt.ConfirmChunk::cx)
+                .thenComparingLong(StoredReceipt.ConfirmChunk::cz))
+        .toList();
   }
 
   private static PlanReading.Accepted declaring(

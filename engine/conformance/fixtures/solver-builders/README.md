@@ -113,12 +113,16 @@ these hold.
 - The snapshot holds what the last write of the cell's run left, compared with the masks of that
   write.
 - The run can be followed back to its start through the receipts, and it starts with a write.
+- Where the run starts after a gap, that write found something other than what the run before the
+  gap left there (`R-BUILDER-12`).
 - What that first write found has no payload.
 
 The entry is the block state that the first write of the run found, the `expect` of the cell in its
-request. Any other position has no entry. That says nothing about the ground there: it is a position
-of which the design knows nothing beyond the snapshot. An entry, or none, gives no permission to
-write anything.
+request. It is what stood when the unbroken run began, which need not be older than the design:
+where the design itself had cleared the cell to air before that, as the cut of an earthwork does,
+the entry is air and not the ground from before the cut. Any other position has no entry. That says
+nothing about the ground there: it is a position of which the design knows nothing beyond the
+snapshot. An entry, or none, gives no permission to write anything.
 
 **R-BUILDER-12.** The run of a cell is its ownership without a gap up to now. It holds the live
 records of the cell and, going back from them, each record of the cell, of any role and element,
@@ -137,6 +141,16 @@ the game changed in a way no mask allows for, which a plan then took by a downgr
 left is compared under the masks of that write, and what an adoption left under the masks of the
 last write before it in the run, or exactly where there is none.
 
+A gap alone does not show that anything but the design's block stood there. Where the run starts
+after a gap, and the block that its first write found is what the run before the gap left there,
+compared as above under the masks of that earlier run, the position has no entry. A plan made in
+stages releases its elements in its first stage, so a cell whose element it releases and that a
+later stage writes has such a gap, as does a cell that was released with nothing written and built
+over later. Accepting drift can leave one too, and the run before it is then made of the records
+that remain. Where something else stood after the gap, as where a structure was moved away, its
+ground given back and the structure built there again, the entry is what stood there then. Where the
+run before the gap cannot be followed through the receipts, the position has no entry.
+
 A run that starts with an adoption has no entry, even where a later receipt wrote the cell: the
 block that was adopted was somebody's.
 
@@ -145,9 +159,9 @@ request and plan are read once however many questions follow. While the store ca
 without a snapshot, no position has an entry. A run is followed through the request of each receipt
 that its records date from, and through the plan of one that adopted the cell, carried a share of it
 through a release, or wrote it again under the same role in a plan that releases. Without such a
-plan in `.ae/plans` the position has no entry. A request or a plan that is there and cannot be read leaves unjudged only the
-cells whose runs are read from it, and only for this query. The query does not fail and reports no
-finding.
+plan in `.ae/plans` the position has no entry. A plan that is there and cannot be read leaves
+unjudged only the cells whose runs are read from it, and only for this query. The query does not
+fail and reports no finding.
 
 **R-BUILDER-14.** `R-BUILDER-7` holds for this query, and a position that no snapshot can hold is
 refused as by the other two. Each asked position is recorded as a read of its block state, and the
@@ -173,7 +187,8 @@ left continues the run, or where it writes the first block back. Two plans do, b
 cell to no element while something other than the first block stands there: one that releases the
 element of a cell and writes nothing there, since what stands is what the design wants, and one
 that clears a cell as earth, which no element owns. The first block goes with the record, so a new
-solve has no entry there either.
+solve has no entry there either. So does a plan made in stages, where it releases the element of a
+cell in its first stage and writes the cell in a later one (`R-BUILDER-12`).
 
 ## Cases
 
@@ -188,10 +203,10 @@ solve has no entry there either.
 | `own-answers` | The target's written, carried, retained and changed blocks, a cell that already held the block, a co-owned cell, another element's block, a renamed target, and cells left unchanged by a later plan | `R-BUILDER-8` |
 | `own-recorded` | Order, duplicates, every answer, an empty and a refused list, a store that cannot be judged, and a solve that asks both queries | `R-BUILDER-7`, `R-BUILDER-8`, `R-BUILDER-9` |
 | `own-replay` | A cell gained by the solve's own plan, a changed block, a write by another element, one of two own blocks lost, a rollback under a block of the same state, a renamed target, a store or a plan that cannot be read, and solves that asked both queries | `R-BUILDER-3`, `R-BUILDER-5`, `R-BUILDER-9`, `R-BUILDER-10` |
-| `first-answers` | One write, two and three elements in a row, the block a second element finds already there, a scoped claim, a gap, an adoption, drift accepted or taken by a downgrade, a masked change, a deleted and a kernel element, a rolled back receipt, another dimension and payloads | `R-BUILDER-11`, `R-BUILDER-12` |
+| `first-answers` | One write, two and three elements in a row, the block a second element finds already there, scoped claims, gaps after which the cell holds the run's block or another, releases by an earlier stage, an adoption, drift accepted or taken by a downgrade, a masked change, a deleted and a kernel element, a rolled back receipt, another dimension and payloads | `R-BUILDER-11`, `R-BUILDER-12` |
 | `first-recorded` | Order, duplicates, `null` answers, several calls, an empty and a refused list, and a solve that asks every query | `R-BUILDER-14` |
-| `first-unavailable` | A store that cannot be judged, and the plan of a release or an adoption that is missing or cannot be read | `R-BUILDER-13`, `R-BUILDER-14` |
-| `first-replay` | A write by the solve's own plan and by another, a block given back with and without an owner, masked properties, a release and an earth clear that write no ground, a changed block, a rolled back run, and a store or a plan that cannot be read | `R-BUILDER-15`, `R-BUILDER-16` |
+| `first-unavailable` | A store that cannot be judged, and the plan of a release or an adoption, also one before a gap, that is missing or cannot be read | `R-BUILDER-12`, `R-BUILDER-13`, `R-BUILDER-14` |
+| `first-replay` | A write by the solve's own plan and by another, a block given back with and without an owner, masked properties, also of the last of two records to end, a release and an earth clear that write no ground, a plan in stages, a changed block, a rolled back run, and a store or a plan that cannot be read | `R-BUILDER-15`, `R-BUILDER-16` |
 | `first-invalid` | Contexts with positions out of order or repeated, an empty array and answers of another shape | `R-BUILDER-14` |
 
 The lifecycle tests run `ae` on a site and judge saved solves with `ae plan`: after the design's

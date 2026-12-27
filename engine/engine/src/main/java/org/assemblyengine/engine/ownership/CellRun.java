@@ -20,9 +20,11 @@ import org.jspecify.annotations.Nullable;
 /// The unbroken ownership of one cell up to now, whatever elements and roles held it, and what the
 /// cell held before it began.
 ///
-/// The run ends where no record was: the cell was then nobody's, and what stood there was not the
-/// design's. It also starts anew at a write or an adoption that found something other than what the
-/// one before it left.
+/// The run ends where no record was, since the cell was then nobody's. It also starts anew at a
+/// write or an adoption that found something other than what the one before it left. A gap does not
+/// show that anything else stood there: a release that wrote nothing, or the first stage of a
+/// staged plan, leaves the design's block in a cell that no element owns, and that block is not the
+/// ground.
 final class CellRun {
   private static final Equality EXACT = new Equality(Map.of());
 
@@ -33,13 +35,54 @@ final class CellRun {
   record Start(Content first, Written last) {}
 
   /// The start of the run of a cell, or empty when the receipts do not account for every record of
-  /// the run, or the run begins with an adoption.
+  /// the run, the run begins with an adoption, or it begins after a gap with what the run before
+  /// the gap left there.
   ///
   /// @param records every record of the cell, of which one at least is live
   static Optional<Start> of(List<IndexRecord> records, OwnershipHistory history)
       throws EngineIoException {
+    var ordered = records.stream().sorted(Comparator.comparingLong(IndexRecord::since)).toList();
+    int start = lastRun(ordered);
+    var run = follow(ordered.subList(start, ordered.size()), history).orElse(null);
+    if (run == null || run.last() == null || run.adopted()) return Optional.empty();
+    if (start > 0
+        && !run.restarted()
+        && leftThere(ordered.subList(0, start), run.first(), history)) {
+      return Optional.empty();
+    }
+    return Optional.of(new Start(run.first(), run.last()));
+  }
+
+  /// Whether the run before a gap left the block there. A run that cannot be followed counts as one
+  /// that did, since nothing then shows that the block is not the design's.
+  private static boolean leftThere(
+      List<IndexRecord> earlier, Content found, OwnershipHistory history) throws EngineIoException {
+    return follow(earlier.subList(lastRun(earlier), earlier.size()), history)
+        .map(before -> ContentEquality.equal(before.masks(), found, before.left()))
+        .orElse(true);
+  }
+
+  /// A run as far as its writes and adoptions go.
+  ///
+  /// @param first what the write or adoption that the run starts with found
+  /// @param left what the last one left, compared under `masks`
+  /// @param last the last write, or null in a run of adoptions alone
+  /// @param adopted whether the run starts with an adoption
+  /// @param restarted whether the run starts later than its records do, at a block that somebody
+  ///   set
+  private record Run(
+      Content first,
+      Content left,
+      Equality masks,
+      @Nullable Written last,
+      boolean adopted,
+      boolean restarted) {}
+
+  /// The run that the records make, or empty when the receipts do not account for all of them.
+  private static Optional<Run> follow(List<IndexRecord> records, OwnershipHistory history)
+      throws EngineIoException {
     var receipts = new LinkedHashMap<Long, List<IndexRecord>>();
-    for (IndexRecord record : unbroken(records)) {
+    for (IndexRecord record : records) {
       receipts.computeIfAbsent(record.since(), _ -> new ArrayList<>()).add(record);
     }
 
@@ -48,6 +91,7 @@ final class CellRun {
     Written last = null;
     Equality masks = EXACT;
     boolean adopted = false;
+    boolean restarted = false;
     for (List<IndexRecord> merged : receipts.values()) {
       var evidence = evidence(merged, history);
       if (evidence.isEmpty()) return Optional.empty();
@@ -57,6 +101,7 @@ final class CellRun {
 
       Content found = found(done, merged.getFirst(), history);
       if (left == null || !ContentEquality.equal(masks, found, left)) {
+        restarted = left != null;
         first = found;
         adopted = !(done instanceof Written);
         masks = EXACT;
@@ -67,9 +112,9 @@ final class CellRun {
         masks = written.equality();
       }
     }
-    return first == null || last == null || adopted
+    return first == null || left == null
         ? Optional.empty()
-        : Optional.of(new Start(first, last));
+        : Optional.of(new Run(first, left, masks, last, adopted, restarted));
   }
 
   /// A write says what it found. An adoption found the block it adopted.
@@ -79,10 +124,9 @@ final class CellRun {
         : done.content();
   }
 
-  /// The records of the run: those of the cell that were still owned, without a gap, when a later
-  /// one of them began, in the order of their receipts.
-  private static List<IndexRecord> unbroken(List<IndexRecord> records) {
-    var ordered = records.stream().sorted(Comparator.comparingLong(IndexRecord::since)).toList();
+  /// Where the last run of the records begins, which are in the order of their receipts: each
+  /// record from there on began while an earlier one of them still owned the cell, or as it ended.
+  private static int lastRun(List<IndexRecord> ordered) {
     int start = 0;
     long owned = 0;
     for (int at = 0; at < ordered.size(); at++) {
@@ -90,7 +134,7 @@ final class CellRun {
       if (record.since() > owned) start = at;
       owned = Math.max(owned, record.isLive() ? Long.MAX_VALUE : record.until());
     }
-    return ordered.subList(start, ordered.size());
+    return start;
   }
 
   /// What one receipt did at the cell, or nothing for a share it only carried on.

@@ -353,6 +353,15 @@ public interface Problem extends ProblemWorld {
   /// downgrade. A run that starts with an adoption, a block that was taken in as it stood, has no
   /// entry.
   ///
+  /// The entry is what stood when the unbroken run began, which need not be older than the design.
+  /// Where the design itself had cleared the cell to air before that, as the cut of an earthwork
+  /// does, the entry is air and not the ground from before the cut.
+  ///
+  /// A run that starts after a gap with the block that the run before the gap left there has no
+  /// entry either, since that block is the design's own. A plan made in stages releases its
+  /// elements in its first stage, so this is so of a cell that it releases and writes in a later
+  /// one.
+  ///
   /// A position without an entry does not hold natural ground for that reason: it is a position of
   /// which the design knows nothing beyond the snapshot. A plan that clears a cell as earth leaves
   /// it to no element, and so does a plan that releases its element and writes nothing there.

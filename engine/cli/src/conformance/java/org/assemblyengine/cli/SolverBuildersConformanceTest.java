@@ -480,7 +480,11 @@ class SolverBuildersConformanceTest {
           shares.add(new IndexSites.Share(text(share.get(0)), claim, written(share.get(2))));
         }
       }
-      var ground = new IndexSites.Ground(written(applied.getOrDefault("found", EMPTY)), unowned);
+      var ground =
+          new IndexSites.Ground(
+              written(applied.getOrDefault("found", EMPTY)),
+              unowned,
+              names(applied.getOrDefault("releases", EMPTY)));
       var merge =
           switch (text(applied.getOrDefault("merge", new JsonString("merged")))) {
             case "merged" -> IndexSites.Merge.MERGED;
@@ -539,7 +543,8 @@ class SolverBuildersConformanceTest {
 
   /// Takes each step in turn on the world the case says stands then. A step with `accept` accepts
   /// that world's drift, one with `rollback` rolls a receipt back, and any other plans and applies
-  /// its design of lamps, of cells of the kernel and of cells that adopt what stands.
+  /// its design of lamps, of cells of the kernel and of cells that adopt what stands, one cell to a
+  /// stage when the step is `staged`.
   private static void build(JsonValue builds, BuilderSite built) throws IOException {
     for (JsonValue raw : array(builds)) {
       var step = object(raw);
@@ -549,7 +554,12 @@ class SolverBuildersConformanceTest {
         accept(blocks(step.get("accept")), built);
       } else {
         built.design(design(step));
-        built.build(built.snapshot(blocks(step.get("world"))));
+        String snapshot = built.snapshot(blocks(step.get("world")));
+        if (step.containsKey("staged")) {
+          built.buildInStages(snapshot);
+        } else {
+          built.build(snapshot);
+        }
       }
     }
   }

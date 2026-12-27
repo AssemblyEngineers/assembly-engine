@@ -205,14 +205,34 @@ record BuilderSite(Path root, String registry) {
     return planId;
   }
 
-  /// Plans on the snapshot in stages of one cell and applies the plan to a mod that writes the
-  /// first stage and then fails, leaving `skipped`, a list of positions, as it found them.
-  void buildUntilTheSecondStageFails(String snapshot, String skipped) throws IOException {
+  /// Plans on the snapshot in stages of one cell. Returns the plan's name.
+  private String plannedInStages(String snapshot) throws IOException {
     var arguments = new ArrayList<>(stored(snapshot, "--json", "plan"));
     arguments.addAll(List.of("--stage", "1"));
     var run = CaseFiles.run(arguments, root);
     assertEquals(0, run.status(), run::printed);
-    String planId = JSON.readTree(run.out().lines().toList().getLast()).path("plan_id").asString();
+    return JSON.readTree(run.out().lines().toList().getLast()).path("plan_id").asString();
+  }
+
+  /// Plans on the snapshot in stages of one cell and applies every stage to a mod that writes it.
+  void buildInStages(String snapshot) throws IOException {
+    String planId = plannedInStages(snapshot);
+    try (var mod = mod()) {
+      var replies = new ScriptedMod.Reply[Math.toIntExact(written(planId))];
+      for (int stage = 0; stage < replies.length; stage++) {
+        replies[stage] = reply(202, done(planId, receipts() + 1 + stage, posted(), 1));
+      }
+
+      mod.on("POST /v1/transactions", replies);
+      var applied = against("apply", planId);
+      assertEquals(0, applied.status(), applied::printed);
+    }
+  }
+
+  /// Plans on the snapshot in stages of one cell and applies the plan to a mod that writes the
+  /// first stage and then fails, leaving `skipped`, a list of positions, as it found them.
+  void buildUntilTheSecondStageFails(String snapshot, String skipped) throws IOException {
+    String planId = plannedInStages(snapshot);
     try (var mod = mod()) {
       long first = receipts() + 1;
       mod.on(
