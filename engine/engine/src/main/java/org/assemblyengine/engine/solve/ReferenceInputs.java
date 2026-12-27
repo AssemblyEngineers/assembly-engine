@@ -99,9 +99,7 @@ record ReferenceInputs(SolvedBinding binding, String owner) {
       }
       if (value == null) return omission(path);
       member.validate(value);
-      var entries = convert(path, member, value);
-      if (entries.isEmpty() && !path.emptyAllowed()) throw SolveInputs.invalid();
-      return new Input(source, entries);
+      return new Input(source, convert(path, member, value));
     }
 
     /// An inherited choice uses the member's order, which can differ from the setting's.
@@ -139,25 +137,29 @@ record ReferenceInputs(SolvedBinding binding, String owner) {
 
     /// List entries and referents retain their exact order, including repeated names.
     private List<?> convert(Path path, LinkDeclaration member, JsonValue value) {
-      return switch (path.type()) {
-        case INTEGER -> List.of(LinkDeclaration.integer(value));
-        case NUMBER -> List.of(number(value));
-        case CHOICE -> List.of(member.choices().indexOf(LinkDeclaration.text(value)));
-        case RESOURCE_ID -> List.of(LinkDeclaration.text(value));
-        case NAME -> List.of(new Name(LinkDeclaration.word(value)));
-        case BOX -> List.of(SolveInputs.spatialBox(SolveInputs.boundBox((JsonObject) value)));
-        case POSITIONS -> LinkDeclaration.array(value).stream().map(SolveInputs::position).toList();
-        case INTEGERS ->
-            LinkDeclaration.array(value).stream().map(LinkDeclaration::integer).toList();
-        case ELEMENT -> List.of(reference(path, LinkDeclaration.word(value)));
-        case ELEMENTS ->
-            LinkDeclaration.words(value).stream().map(name -> reference(path, name)).toList();
-        case RECORDS ->
-            LinkDeclaration.array(value).stream()
-                .map(record -> record(path, member, (JsonObject) record))
-                .toList();
-        case DATA_FILE -> throw SolveInputs.invalid();
-      };
+      var entries =
+          switch (path.type()) {
+            case INTEGER -> List.of(LinkDeclaration.integer(value));
+            case NUMBER -> List.of(number(value));
+            case CHOICE -> List.of(member.choices().indexOf(LinkDeclaration.text(value)));
+            case RESOURCE_ID -> List.of(LinkDeclaration.text(value));
+            case NAME -> List.of(new Name(LinkDeclaration.word(value)));
+            case BOX -> List.of(SolveInputs.spatialBox(SolveInputs.boundBox((JsonObject) value)));
+            case POSITIONS ->
+                LinkDeclaration.array(value).stream().map(SolveInputs::position).toList();
+            case INTEGERS ->
+                LinkDeclaration.array(value).stream().map(LinkDeclaration::integer).toList();
+            case ELEMENT -> List.of(reference(path, LinkDeclaration.word(value)));
+            case ELEMENTS ->
+                LinkDeclaration.words(value).stream().map(name -> reference(path, name)).toList();
+            case RECORDS ->
+                LinkDeclaration.array(value).stream()
+                    .map(record -> record(path, member, (JsonObject) record))
+                    .toList();
+            case DATA_FILE -> throw SolveInputs.invalid();
+          };
+      if (entries.isEmpty() && !path.emptyAllowed()) throw SolveInputs.invalid();
+      return entries;
     }
 
     /// Project each record independently, including the fallback facts for its omitted fields.
