@@ -29,6 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -343,6 +344,37 @@ class AuthoringApiTest {
     assertThrows(NullPointerException.class, () -> legacy.proposed(null));
     var edit = new DesignEdit.Members(List.of(new Edit(kind, "1")));
     assertThrows(UnsupportedOperationException.class, () -> legacy.proposed(edit));
+  }
+
+  @Test
+  void legacyViewsCheckNullsBeforeRefusingEndQueries() {
+    var member = new Name("line");
+    var element =
+        (Element)
+            Proxy.newProxyInstance(
+                Element.class.getClassLoader(), new Class<?>[] {Element.class}, (_, _, _) -> null);
+    var problem =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                InvocationHandler::invokeDefault);
+    var view =
+        (ProposedView)
+            Proxy.newProxyInstance(
+                ProposedView.class.getClassLoader(),
+                new Class<?>[] {ProposedView.class},
+                InvocationHandler::invokeDefault);
+    assertThrows(UnsupportedOperationException.class, () -> problem.peersAtEnds(member));
+    assertThrows(UnsupportedOperationException.class, () -> problem.peersAtEnds(element, member));
+    assertThrows(NullPointerException.class, () -> problem.peersAtEnds(null));
+    assertThrows(NullPointerException.class, () -> problem.peersAtEnds(null, member));
+    assertThrows(NullPointerException.class, () -> problem.peersAtEnds(element, null));
+    assertThrows(UnsupportedOperationException.class, () -> view.peersAtEnds(member));
+    assertThrows(UnsupportedOperationException.class, () -> view.peersAtEnds(element, member));
+    assertThrows(NullPointerException.class, () -> view.peersAtEnds(null));
+    assertThrows(NullPointerException.class, () -> view.peersAtEnds(null, member));
+    assertThrows(NullPointerException.class, () -> view.peersAtEnds(element, null));
   }
 
   /// A component built against 0.2.9 calls the constructors without further names, which have to

@@ -86,6 +86,19 @@ the affected newer solved files before solving again. An older Engine reports `A
 for the new evidence. Removing a file loses its reviewed answer. Follow these steps for
 served jobs too, since an older client can offer to replace a newer file.
 
+### Release note for written ends
+
+Authoring API 0.2.15 adds `peersAtEnds`. Upgrade the Engine before installing solvers
+that use it. Solved files under `data/solved` can contain `peerEnds` in the context or
+its `proposed` part. Older Engines report `AE3005 invalid` for these files. Back them
+up before downgrading, restore compatible components and files, or remove the affected
+files and solve again. Refuse older served replacements over unreadable evidence.
+
+Proposed views require guarded acceptance of the entire review, including empty answers.
+The client must hold the checked inputs through commit and run `ae check-solve` again
+at acceptance. Studio needs guarded acceptance support (ASS-598) before an extension
+producing such offers ships. Older clients may report a generic invalid result.
+
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.27` to register kinds and lower elements,
