@@ -1,0 +1,12 @@
+{"id":"pair","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"a":{"on":"b"},"b":{}},"target":"b","edits":{"b":{"on":"a"}},"starts":["b"],"loops":[["a","b"]],"result":"failed"}
+{"id":"current","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"a":{"on":"b"},"b":{}},"target":"b","edits":{"b":{"on":"a"}},"starts":["b"],"loops":[["a","b"]],"result":"failed"}
+{"id":"self","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"b":{}},"target":"b","edits":{"b":{"on":"b"}},"starts":["b"],"loops":[["b"]],"result":"failed"}
+{"id":"transitive","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"a":{"on":"c"},"b":{},"c":{"on":"b"},"d":{"on":"a"}},"target":"b","edits":{"b":{"on":"a"}},"starts":["b"],"loops":[["a","b","c"]],"result":"failed"}
+{"id":"list","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"a":{"on":"b"},"b":{},"c":{}},"target":"b","edits":{"b":{"links":["c","a"]}},"starts":["b"],"loops":[["a","b"]],"result":"failed"}
+{"id":"default","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"a":{"kind":"pin"},"b":{}},"target":"b","edits":{"b":{"on":"a"}},"starts":["b"],"loops":[["a","b"]],"result":"failed"}
+{"id":"new","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"b":{}},"target":"b","edits":{"b":{"on":"x"}},"adds":{"x":{"on":"b"}},"starts":["b"],"loops":[["b","x"]],"result":"failed"}
+{"id":"separate","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"b":{}},"target":"b","adds":{"x":{"on":"y"},"y":{"on":"x"},"z":{"on":"z"}},"starts":["b"],"loops":[["x","y"],["z"]],"result":"failed"}
+{"id":"staged","requirements":["R-SOLVELOOP-1","R-SOLVELOOP-2"],"site":{"a":{},"b":{},"c":{}},"target":"b","edits":{"a":{"on":"b"},"b":{"on":"a"}},"starts":["a","b"],"loops":[["a","b"]],"result":"failed","store":"old"}
+{"id":"existing","requirements":["R-SOLVELOOP-1"],"site":"solve-stale/cycle","starts":[],"loops":[["a","b"],["d"]],"result":"AE8029 cycle"}
+{"id":"design-only","requirements":["R-SOLVELOOP-1"],"site":{"a":{"on":"b"},"b":{}},"target":"b","edits":{"b":{"note":"a"}},"starts":["b","a"],"loops":[],"result":"accepted","pending":[]}
+{"id":"no-addition","requirements":["R-SOLVELOOP-1"],"site":{"a":{},"b":{"on":"a"}},"target":"b","adds":{"a":{"on":"b"}},"starts":["a","b"],"loops":[],"result":"accepted","pending":[]}
