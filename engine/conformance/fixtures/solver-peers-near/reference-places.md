@@ -81,18 +81,32 @@ default, implementation or excluded element that preserves the observations
 leaves the question current. A place gives no access to referenced values
 and adds no solve edge. Keep R-PEERNEAR-18 and R-LINK-1, 2 and 4 for actual
 shape inputs. Replay those reads separately, starting with their parent views.
+Spatial freshness alone says nothing about other evidence, including the
+base context's settings groups, member defaults and inheritance.
 
 Apply R-PEERNEAR-7, 8 and 15 to every capture and replay. Count each eligible
 candidate once per distinct question, including unknowns and misses. Keep
 counts outside saved results. For [guards and proposed views](../solve-conditions/README.md)
 use R-SOLVECHECK-1 through 3 and R-VIEW-1 and 2. Rebind all paths at each
-stage, including references back to the edited target. Keep original and
-proposed questions distinct. Refuse a changed original answer, a changed
-edit or an unverifiable check before offering or accepting the set. A
-proposed view requires the existing guard. Replay its accepted answers
+stage, including references back to the edited target. Refuse a changed
+original answer, a changed edit or an unverifiable check before offering
+or accepting the set. A proposed view requires the existing guard.
+Replay its accepted answers
 on the resulting design. Preserve the ban on creating a queried kind.
 
-R-REFPLACE-7. An earlier Engine must refuse the new field as `AE3005 invalid`
+Keep separate graphs for original and proposed questions. Put the original
+`referencePlaces` beside the original answers and the proposed one inside
+`proposed` beside its answers, in canonical key order. Apply R-REFPLACE-5
+independently in each graph, including omission, parent validation and
+deduplication. Identical keys in both graphs count twice. A parent, peer
+view or link origin in one graph grants no authority in the other.
+`ProposedView.peersNear(kind)` asks around the edited target's full place.
+Use the R-PEERNEAR-14 row and marker key `[target, kind]` in the proposed
+graph, with the target as a root. Use the final computed boxes or null
+for unknown. This question excludes the target. A proposed raw question
+still uses R-PEERNEAR-5 and the edited target's reach.
+
+R-REFPLACE-7. An earlier Engine must refuse either occurrence as `AE3005 invalid`
 before trusting any answer. Planning blocks and both CLI solve commands
 refuse replacement. Follow R-INHERIT-6 for backup, component compatibility,
 removal of affected files and the separate served-job risk. Upgrade the

@@ -59,11 +59,41 @@ the whole style, including an otherwise unobserved field.
 
 ## Inputs and replay
 
-R-REFPLACE-1 through 7. Repeat the boundary test with the style reference
-defaulted and with the pad supplied by a member default, a written setting
-and a setting default. Change each effective value from 9 to 10 without
-touching the joint. Repeat with a reference in a record list and a repeated
-span name. Test a missing or ambiguous value, an undeclared populated
+R-REFPLACE-1 through 7. Repeat the boundary test with the joint's optional
+style omitted and defaulted to `t`. On each returned joint read
+`elementOrDefault(styleMember)`. In a separate variant put the written
+reference in the sole record and read `record(layers, 0).element(style)`.
+In both variants use the resulting name for `peer(style, t)` and read the
+pad on that view. Keep the outgoing line reads. A repeated span name
+preserves both entries in the projection and adds no comparison.
+
+Use `integerOrDefault(padMember)` for an omitted pad with member default
+9. Save `memberDefaults` rows `[["j","style"],"ELEMENT","t"]` for the
+defaulted reference and `[["t","pad"],"INTEGER",9]` for the defaulted pad.
+A written record reference adds no default row. For inherited pad use
+`integerOrSetting(padMember)` with group `limits` and setting `extent`.
+Save the inheritance row
+`[["t","pad"],"INTEGER",["fixture.near","limits","extent"],9]`
+for either a written setting or its registered default. For the latter
+save the `settingDefaults` row `["fixture.near","extent",9]` too.
+Change each pad source separately from 9 to 10.
+The new reads record 10. The by-name answer keeps the same style digest
+when only a scalar fallback changes. An excluded reader records neither
+lookup nor fallback. In the computed run add one comparison per style
+lookup, giving one additional capture and replay initially, two additional
+captures and one additional replay of the old files on the edit. For the
+broad control add three to each pass. Count all recorded lookups even if
+a different observation is stale.
+
+The spatial answers still change only for `b`. On a member or setting
+default change, `a` is stale through its observed fallback and `c` stays
+current. Changing the written setting changes the accessible group in
+the base context of all three readers, including `c`. All three start,
+two payloads stay unchanged and all complete files change. Count three
+spatial and two by-name captures. Replay of the old files still counts
+three spatial comparisons and one by-name lookup.
+
+Test a missing or ambiguous value, an undeclared populated
 reference, a missing library entry, a wrong kind, an unresolvable cycle,
 an unavailable implementation after restore, a thrown calculation, empty
 or reversed output, a negative reach and overflow at either signed limit.
@@ -104,25 +134,63 @@ unchanged on both Engines with the same compatible fixture. Record package
 hashes. Compare registrations, peer answers, solved bytes,
 findings and plan bytes. No new field or rebuild is allowed for that control.
 
+## Proposed and original views
+
+Use reader `a` with an edit to an unrelated note. Ask at Q for joints in
+both views and around each returned `j` for readers. Save the two keys of
+the example above in each graph. The original neighborhood includes the
+old digest of `a` and the proposed one its edited digest. Count four
+comparisons per graph. The changed original answer refuses the edit.
+Repeat with only the identical direct questions. Both graphs retain
+`[1,[["joint",[Q]]],[]]`, one comparison each. The edit passes.
+Delete a parent row in just one graph, leaving its marker and the other
+graph intact. Require invalid. Also reject a proposed neighborhood rooted
+only by an original answer.
+
+Repeat with only the proposed direct question. The outer marker is absent.
+Require the same early invalid refusal on `23cc1369` for this proposed-only
+file as for an ordinary marked file. Test planning and both CLI solve
+commands. The existing proposed reader accepts the same old-format
+questions from an ordinary broad registration without either marker.
+
 ## Moving follower
 
-Let one span follow another line. While its placement can still move through
-an unchecked solution, `j` is unknown even if the follower has an old line.
-Use a checked proposed edit to supply the actual line. With the other span
-fixed at [0,70] and pad 9, copy [0,70] into the follower, then shorten it
-to [0,20]. The joint's right edge moves from 79 to 29. The reader at 70
-loses `j` and must refresh. A solution or `digestWith` alone cannot narrow it.
+Let span `f` follow guide `s` through `f.source`. Declare `f.line` and
+`f.source.line` for the follower, and both paths through `j` to `f`
+for the joint. The follower has zero reach and its place is the box of
+its written line only when that line equals the complete written guide
+line. Otherwise both `f` and `j` are unknown. The follower projects the
+guide line and copies it in a checked edit. Only that exact copy can
+determine placement. A solution or `digestWith` alone cannot narrow it.
+
+Start with both lines [0,70], the other span fixed at [0,70] and pad 9.
+Shorten only the guide to [0,20]. The original query at 70 still returns
+`j`, even if the candidate has a small bound, because the subject is
+unknown. The checked copy makes both places known. The joint's right edge
+moves from 79 to 29. The reader at 70 loses `j` and must refresh.
 
 In the follower job ask at 70 for joints on the proposed view. The answer
 changes from `j` to empty on shortening. Ask at 20 for `j` and around that
 returned joint for spans. Verify the edited follower's own digest in the
 answer. An original question at 70 that would change refuses the offer.
+In a separate proposed-only job ask `ProposedView.peersNear(joint)`.
+Save these fields inside `proposed` with the solver and target.
+
+```text
+peerNeighborhoods = ["fixture.near",[["f","joint",[[[0,0,0],[20,0,0]]],[["j",J]]]]]
+referencePlaces = [1,[],[["f","joint"]]]
+```
+
+The unchecked mismatch would give null and all joints. Count one
+comparison for this automatic question.
 Between offer and acceptance change just the pad to 50, restoring contact
 at 70. Refuse the set without writes. Repeat with the type change staged
 first by a job for `t` and require the restored match in the next job.
 Replay after acceptance, on an open buffer and without a snapshot.
-Keep empty answers and reject
-creation of another joint even outside the query.
+Change only the guide again to [0,10]. The equality fails on fresh replay.
+Require null for the automatic target, all joints including `j` at 70,
+and stale answers even though the follower's own digest is unchanged.
+Keep empty answers and reject creation of another joint outside the query.
 
 ## Six explicit crossings
 
