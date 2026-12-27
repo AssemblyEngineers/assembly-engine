@@ -28,6 +28,7 @@ import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.ProposedView;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
@@ -90,6 +91,9 @@ final class WorkerProblem implements Problem {
   private List<String> solverKinds = List.of();
   private final NamedByQueries namedBy;
   private @Nullable PeerQueries peers;
+  private @Nullable WorkerProposed proposed;
+  private @Nullable String solverComponent;
+  private Map<String, EditorResult.Source> open = Map.of();
 
   /// Repeated questions reuse the same view. Distinct questions retain distinct origins.
   private record PeerView(String name, PeerOrigin origin) {}
@@ -111,6 +115,7 @@ final class WorkerProblem implements Problem {
 
   /// What working out the digest of the target with other member values reads.
   private record Printing(
+      ToolBinding capture,
       EditorResult.Element target,
       EditorResult.Kind kind,
       Map<String, EditorResult.Source> sources,
@@ -201,6 +206,7 @@ final class WorkerProblem implements Problem {
     }
     var printing =
         new Printing(
+            binding,
             target,
             kind.orElseThrow(),
             binding.sources(),
@@ -319,6 +325,7 @@ final class WorkerProblem implements Problem {
             .map(Name::text)
             .sorted(CodePointOrder.INSTANCE)
             .toList();
+    solverComponent = solver.component();
     peers = new PeerQueries(binding, solver.component(), target);
     links =
         new WorkerLinks(
@@ -328,6 +335,36 @@ final class WorkerProblem implements Problem {
 
   private WorkerLinks links() {
     return Objects.requireNonNull(links, "solver not selected");
+  }
+
+  @Override
+  public synchronized ProposedView proposed(DesignEdit.Members edit) {
+    Objects.requireNonNull(edit);
+    if (proposed == null) {
+      proposed =
+          new WorkerProposed(
+              Objects.requireNonNull(site, "solver site not captured"),
+              printing.capture(),
+              open,
+              printing.target(),
+              Objects.requireNonNull(solverComponent, "solver not selected"),
+              settings,
+              edit);
+    } else if (!proposed.same(edit)) {
+      throw new IllegalArgumentException(target + " already has a different proposed view");
+    }
+    return proposed;
+  }
+
+  /// Pin the editor texts before the callback, including kits that no member names yet.
+  synchronized void openDocuments(Map<String, EditorResult.Source> texts) {
+    open = Map.copyOf(texts);
+  }
+
+  /// Even an unused view requires the exact member edit and a guard.
+  synchronized Optional<JsonObject> proposedEvidence() {
+    var view = proposed;
+    return view == null ? Optional.empty() : Optional.of(view.evidence());
   }
 
   @Override
@@ -391,6 +428,7 @@ final class WorkerProblem implements Problem {
 
   /// Freeze the solver's claims before the ordinary context and design edits are checked.
   synchronized void prepareLinks(List<DesignEdit> edits) {
+    if (proposed != null) proposed.requireEdit(edits);
     if (links != null) links.prepare(edits);
   }
 
@@ -460,6 +498,8 @@ final class WorkerProblem implements Problem {
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
     namedBy.observation().ifPresent(value -> observed.put("namedBy", value));
     if (links != null) links.observation().ifPresent(value -> observed.put("links", value));
+    if (proposed != null)
+      proposed.observation().ifPresent(value -> observed.put("proposed", value));
     var queries = peers;
     if (queries != null) {
       queries.observation().ifPresent(value -> observed.put("peers", value));
@@ -478,12 +518,15 @@ final class WorkerProblem implements Problem {
     strandedQueries.observation().ifPresent(value -> observed.put("strandedQueries", value));
     ownership().ifPresent(answers -> observed.putAll(answers.members()));
     return Engine.solvedContext(
-        binding,
-        target,
-        member.text(),
-        new JsonObject(observed),
-        protectionsRead,
-        peers == null ? Set.of() : peers.viewNames());
+        binding, target, member.text(), new JsonObject(observed), protectionsRead, viewNames());
+  }
+
+  /// Defaults and inheritance use the union of the views, never their authority.
+  private Set<String> viewNames() {
+    var names = new TreeSet<String>(CodePointOrder.INSTANCE);
+    if (peers != null) names.addAll(peers.viewNames());
+    if (proposed != null) names.addAll(proposed.viewNames());
+    return names;
   }
 
   @Override
@@ -687,7 +730,8 @@ final class WorkerProblem implements Problem {
 
   /// The number of peer comparisons made before completing this solve.
   synchronized long peerComparisons() {
-    return Objects.requireNonNull(peers, "solver not selected").comparisons();
+    return Objects.requireNonNull(peers, "solver not selected").comparisons()
+        + (proposed == null ? 0 : proposed.comparisons());
   }
 
   /// An element as a peer, which reads the solve's settings so that what is read on it is recorded.
@@ -709,7 +753,7 @@ final class WorkerProblem implements Problem {
         WorkerBinding.peer(kind, found, binding.ownDigests().apply(found.name())).peer(settings);
     // Record only peers actually supplied by a query, at the point where the view is built.
     returnedPeers.put(found.name(), WorkerBinding.peerPresence(kind, found));
-    return found.name().equals(target) ? view : links().peer(found, view, origin);
+    return links().peer(found, view, origin);
   }
 
   /// The queries of this solve and who wrote the cells, which reads the site's receipts and index

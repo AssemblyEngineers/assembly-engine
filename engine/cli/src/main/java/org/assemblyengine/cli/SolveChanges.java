@@ -47,6 +47,13 @@ final class SolveChanges {
     this.open.forEach((path, text) -> designs.put(path, text.source().bytes()));
   }
 
+  /// A newly named kit uses the document supplied with this review.
+  Map<String, EditorResult.Source> openTexts() {
+    var texts = new LinkedHashMap<String, EditorResult.Source>();
+    open.forEach((path, current) -> texts.put(path, current.source()));
+    return texts;
+  }
+
   /// An editor compile reads the stored world and ownership and publishes no plan.
   EditorResult compile() throws IOException {
     var result = engine.compileWithProposals(inputs, designs, solved);
@@ -60,7 +67,8 @@ final class SolveChanges {
 
   /// Reconstructs the edit from the retained facts and actual file versions. Caller-supplied paths,
   /// digests or edits never determine what is read on disk or projected into the overlay.
-  void stage(SolveReview.Entry entry, EditorResult before) throws IOException {
+  void stage(SolveReview.Entry entry, EditorResult before, EditorResult.SolvedBinding original)
+      throws IOException {
     var proof = entry.evidence();
     var facts = proof.acceptance();
     String target = WorkerResult.text(facts, "element");
@@ -77,7 +85,7 @@ final class SolveChanges {
       throw new IllegalArgumentException(
           target + " has a changed proposal " + mismatch(edit, entry.job().edit()));
     }
-    stageSolved(entry, before, element);
+    stageSolved(entry, before, element, original);
     stageStore(entry, before, element);
   }
 
@@ -106,7 +114,10 @@ final class SolveChanges {
   /// The member's previous bytes must still be the ones the job saw. Structural invalidity refuses
   /// a guarded replacement even when those bytes still match the previous fingerprint.
   private void stageSolved(
-      SolveReview.Entry entry, EditorResult before, EditorResult.Element target)
+      SolveReview.Entry entry,
+      EditorResult before,
+      EditorResult.Element target,
+      EditorResult.SolvedBinding original)
       throws IOException {
     String name = target.name();
     checkSolvedDirectory(name);
@@ -134,6 +145,9 @@ final class SolveChanges {
           || solved.putIfAbsent(destination, bytes) != null) {
         throw new IllegalArgumentException(
             name + " has a changed or repeated solution for " + member);
+      }
+      if (!Engine.originalPeersMatch(bytes, original, name)) {
+        throw new IllegalArgumentException(name + " has changed original peer answers");
       }
     }
   }

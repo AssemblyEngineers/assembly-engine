@@ -240,4 +240,5 @@ The [cases](cases.jsonl) are independent, one per line. Each names its requireme
 job starts, offers and final site, including byte equality where specified. The implementing
 issues add the runners.
 
-The [incoming questions](links.md) specify the authoring calls and saved answers for ASS-496.
+The [design questions](links.md) specify the authoring calls and saved answers for ASS-496
+and the proposed views of ASS-431.

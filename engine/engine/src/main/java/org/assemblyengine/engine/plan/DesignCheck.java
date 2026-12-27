@@ -15,7 +15,6 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignChange;
-import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
@@ -37,6 +36,7 @@ import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.DesignLinks;
+import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
@@ -122,6 +122,41 @@ public final class DesignCheck {
     return "";
   }
 
+  /// Apply only the proposed members, before the solver has supplied any files or additions.
+  public static SolvedBinding projectMembers(Path site, DesignRewrite.Request request)
+      throws EngineIoException {
+    if (!(request.origin() instanceof DesignRewrite.Origin.Solved solve)
+        || !solve.files().isEmpty()
+        || request.changes().size() != 1
+        || !(request.changes().getFirst() instanceof DesignChange.Members)) {
+      throw new IllegalArgumentException("a proposed view needs exactly one member edit");
+    }
+    var printed = DesignPrinter.print(site, request);
+    if (printed instanceof DesignRewrite.Refused refused)
+      throw new IllegalArgumentException(refused.reason());
+    var files = ((DesignRewrite.Written) printed).files();
+    var generation =
+        CapturedRegistration.generation(request.load(), request.metadata())
+            .orElseThrow(() -> new IllegalArgumentException(NOT_LOADED));
+    var check = of(site, request, generation.loaded());
+    var inspected = check.inspectChanges(files);
+    String refusal = check.refusal(inspected, files);
+    if (!refusal.isEmpty()) throw new IllegalArgumentException(refusal);
+    var sources = new LinkedHashMap<>(request.sources());
+    files.forEach(file -> sources.put(file.path(), file.after()));
+    return check.binding(inspected.edited(), sources);
+  }
+
+  /// Both checks use the registry from the original capture.
+  private static DesignCheck of(Path site, DesignRewrite.Request request, Loaded loaded) {
+    var constraints = request.authoring().constraints().orElseThrow();
+    return new DesignCheck(
+        site,
+        request,
+        loaded,
+        CapturedPhysics.capturedRegistry(constraints.registry().orElse(null)));
+  }
+
   /// Prints the changes into the captured design files and judges the site they leave.
   private static DesignRewrite printed(Path site, DesignRewrite.Request request)
       throws EngineIoException {
@@ -141,18 +176,16 @@ public final class DesignCheck {
             ? Optional.<CapturedSolverInputs>empty()
             : CapturedPhysics.prepare(generation.orElseThrow(), constraints);
     if (inputs.isEmpty()) return new DesignRewrite.Refused(NOT_LOADED);
-    var check =
-        new DesignCheck(
-            site,
-            request,
-            generation.orElseThrow().loaded(),
-            CapturedPhysics.capturedRegistry(constraints.registry().orElse(null)));
+    var check = of(site, request, generation.orElseThrow().loaded());
     return check.judge(written.files(), inputs.orElseThrow().world());
   }
 
-  /// Checks the printed design and binds its added rows before any artifacts are staged.
-  private DesignRewrite judge(List<DesignRewrite.File> files, CapturedWorld world)
-      throws EngineIoException {
+  /// Both inspections share a capture of the data files, with any replacement files applied.
+  private record Inspected(
+      SiteCheck.Inspection captured, SiteCheck.Inspection edited, Map<String, byte[]> data) {}
+
+  /// Both the proposed view and the finished solution must bind against the captured design.
+  private Inspected inspectChanges(List<DesignRewrite.File> files) throws EngineIoException {
     var designs = new LinkedHashMap<String, byte[]>();
     request.sources().forEach((path, source) -> designs.put(path, source.bytes()));
     var data = new LinkedHashMap<String, byte[]>();
@@ -167,18 +200,34 @@ public final class DesignCheck {
       case DesignRewrite.Origin.Surveyed survey ->
           survey.data().forEach(file -> data.put("data/" + file.path(), file.bytes().bytes()));
     }
-    var edited = inspect(designs, data);
+    return new Inspected(captured, inspect(designs, data), data);
+  }
 
+  /// Only a new finding or an unbound design prevents a proposal.
+  private String refusal(Inspected inspected, List<DesignRewrite.File> files) {
+    var captured = inspected.captured();
+    var edited = inspected.edited();
     var held = new ArrayList<String>();
     captured.findings().forEach(finding -> held.add(said(finding)));
     var added = new ArrayList<Finding>();
     for (Finding finding : edited.findings()) {
       if (!held.remove(said(finding))) added.add(finding);
     }
-    if (!added.isEmpty()) return new DesignRewrite.Refused(first(added, files));
+    if (!added.isEmpty()) return first(added, files);
 
-    if (edited.boundSite().isEmpty())
-      return new DesignRewrite.Refused(labels() + ": the edited site does not bind");
+    if (edited.boundSite().isEmpty()) return labels() + ": the edited site does not bind";
+    return "";
+  }
+
+  /// Checks the printed design and binds its added rows before any artifacts are staged.
+  private DesignRewrite judge(List<DesignRewrite.File> files, CapturedWorld world)
+      throws EngineIoException {
+    var inspected = inspectChanges(files);
+    String refusal = refusal(inspected, files);
+    if (!refusal.isEmpty()) return new DesignRewrite.Refused(refusal);
+    var captured = inspected.captured();
+    var edited = inspected.edited();
+    var data = inspected.data();
     if (!(request.origin() instanceof DesignRewrite.Origin.Solved solve)) {
       return new DesignRewrite.Written(files);
     }
@@ -192,7 +241,7 @@ public final class DesignCheck {
             edited, request.metadata(), edited.boundSite().orElseThrow(), components);
     var loop = StaleOrder.loopReason(original, binding);
     if (loop.isPresent()) return new DesignRewrite.Refused(labels() + ": " + loop.orElseThrow());
-    String refusal = queriedAddition(solve, captured, data);
+    refusal = queriedAddition(solve, captured, data);
     if (refusal.isEmpty()) refusal = stale(solve, edited, binding, data, world);
     if (!refusal.isEmpty()) return new DesignRewrite.Refused(refusal);
     if (solve.links().isEmpty()) return new DesignRewrite.Written(files);
@@ -241,21 +290,25 @@ public final class DesignCheck {
   private String queriedAddition(
       DesignRewrite.Origin.Solved solve, SiteCheck.Inspection captured, Map<String, byte[]> data) {
     if (request.changes().stream().noneMatch(DesignChange.NewElement.class::isInstance)) return "";
-    var selections =
+    var envelopes =
         solve.files().stream()
-            .map(file ->
-                SolvedData.read(Objects.requireNonNull(data.get(file.path())))
-                    .flatMap(SolvedData.Envelope::selections))
+            .map(file -> SolvedData.read(Objects.requireNonNull(data.get(file.path()))))
             .flatMap(Optional::stream)
             .toList();
-    if (selections.isEmpty()) return "";
     var names = new LinkedHashSet<String>();
     captured.elements().orElseThrow().forEach(element -> names.add(element.name()));
     for (var change : request.changes()) {
       if (!(change instanceof DesignChange.NewElement added) || names.contains(added.name()))
         continue;
-      for (var observed : selections) {
-        if (observed.asked(added.component(), added.kind())) {
+      for (var envelope : envelopes) {
+        if (envelope
+                .selections()
+                .filter(saved -> saved.asked(added.component(), added.kind()))
+                .isPresent()
+            || envelope
+                .proposed()
+                .filter(saved -> saved.asked(added.component(), added.kind()))
+                .isPresent()) {
           return added.label(subject()) + ": the solver asked for peers of " + added.kind();
         }
       }

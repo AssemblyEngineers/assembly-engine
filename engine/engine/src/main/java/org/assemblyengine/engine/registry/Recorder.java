@@ -21,6 +21,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.BuiltIn;
+import org.assemblyengine.engine.schema.PeerPlaceShape;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;

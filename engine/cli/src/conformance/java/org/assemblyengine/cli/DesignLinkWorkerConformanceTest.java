@@ -20,9 +20,9 @@ import org.assemblyengine.authoring.api.DesignLink;
 import org.assemblyengine.authoring.api.DesignValue;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.DesignLinks;
+import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
@@ -188,7 +188,7 @@ class DesignLinkWorkerConformanceTest {
     Files.writeString(file, original);
     var engine = new Engine(site);
     var inputs = LinkSite.inputs(site);
-    var current = DesignLinks.binding(engine.compileForEditor(inputs, Map.of()));
+    var current = Engine.guardedBinding(engine.compileForEditor(inputs, Map.of()));
     DesignLinks.check(evidence, current, current);
     for (var changed :
         List.of(
@@ -196,7 +196,7 @@ class DesignLinkWorkerConformanceTest {
             original.replace("to = 2", ""),
             original.replace("[1,65,1]", "[1,65,2]"))) {
       Files.writeString(file, changed);
-      var before = DesignLinks.binding(engine.compileForEditor(inputs, Map.of()));
+      var before = Engine.guardedBinding(engine.compileForEditor(inputs, Map.of()));
       assertThrows(IllegalArgumentException.class, () -> DesignLinks.checkBefore(evidence, before));
       var other = solve(site, "main");
       other.problem().requireUnusedOrExact(old);
@@ -271,7 +271,7 @@ class DesignLinkWorkerConformanceTest {
         engine.compileWithProposals(
             inputs, Map.of("covers.ae", edits.getFirst().text().bytes()), solved(problem));
     var evidence = problem.linkEvidence().orElseThrow();
-    DesignLinks.check(evidence, DesignLinks.binding(before), DesignLinks.binding(after));
+    DesignLinks.check(evidence, Engine.guardedBinding(before), Engine.guardedBinding(after));
     var changed =
         engine.compileForEditor(
             inputs,
@@ -282,7 +282,7 @@ class DesignLinkWorkerConformanceTest {
     var refusal =
         assertThrows(
             IllegalArgumentException.class,
-            () -> DesignLinks.checkBefore(evidence, DesignLinks.binding(changed)));
+            () -> DesignLinks.checkBefore(evidence, Engine.guardedBinding(changed)));
     assertTrue(refusal.getMessage().contains("two"), refusal::getMessage);
     for (var occupied : words("b", "two")) {
       var guarded = solve(site, "main");
@@ -325,8 +325,8 @@ class DesignLinkWorkerConformanceTest {
                 solved(problem));
     DesignLinks.check(
         problem.linkEvidence().orElseThrow(),
-        DesignLinks.binding(before),
-        DesignLinks.binding(after));
+        Engine.guardedBinding(before),
+        Engine.guardedBinding(after));
     var states =
         after.bound().orElseThrow().elements().stream()
             .filter(element -> element.name().equals("main"))

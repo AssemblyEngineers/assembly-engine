@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.registry;
+package org.assemblyengine.engine.schema;
 
 import java.util.List;
 import java.util.Map;
@@ -14,7 +14,7 @@ public final class PeerPlaceShape {
   private PeerPlaceShape() {}
 
   /// Checks the declared roles against the kind's member types and optionality.
-  static boolean fits(PeerPlace place, List<Member> members) {
+  public static boolean fits(PeerPlace place, List<Member> members) {
     var types = new TreeMap<String, String>();
     var optional = new TreeSet<String>();
     for (var member : members) {

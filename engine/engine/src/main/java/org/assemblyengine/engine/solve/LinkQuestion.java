@@ -63,12 +63,8 @@ record LinkQuestion(
     return Integer.compare(first.size(), second.size());
   }
 
-  /// The target has no parent query.
+  /// A directly supplied target has no parent. A neighborhood can return it as a peer.
   record Subject(String name, String component, String kind, @Nullable PeerOrigin parent) {
-    boolean peer() {
-      return parent != null;
-    }
-
     JsonArray wire() {
       return SolveInputs.encodeKinds(List.of(name, component, kind));
     }
@@ -92,7 +88,13 @@ record LinkQuestion(
 
     /// A renamed target or a peer that is no longer in the parent's scope cannot answer.
     EditorResult.Element check(EditorResult.SolvedBinding binding, String solver, String target) {
-      if (peer() == name.equals(target) || (peer() && !component.equals(solver))) {
+      var origin = parent;
+      boolean direct = origin == null && name.equals(target);
+      boolean returned =
+          origin != null
+              && component.equals(solver)
+              && (!name.equals(target) || origin.query().equals("peerNeighborhoods"));
+      if (!direct && !returned) {
         throw new IllegalArgumentException("invalid design question subject " + name);
       }
       return binding.elements().stream()
@@ -104,8 +106,8 @@ record LinkQuestion(
           .orElseThrow(() -> new IllegalArgumentException("the subject " + name + " changed"));
     }
 
-    void checkParent(EditorResult.SolvedBinding binding, String solver, String target) {
-      if (parent != null && !parent.returns(binding, solver, target, name)) {
+    void checkParent(PeerOrigin.Replay parents) {
+      if (parent != null && !parents.returns(parent, name)) {
         throw new IllegalArgumentException("the peer query no longer returns " + name);
       }
     }

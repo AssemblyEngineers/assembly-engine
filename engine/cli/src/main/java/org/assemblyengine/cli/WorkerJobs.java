@@ -594,6 +594,8 @@ final class WorkerJobs implements Worker.Jobs {
         openJob(channel, Objects.requireNonNull(message.members().get("id")), job, start, solve);
     started(channel, message, job);
     var pinned = admitted.target().problem().forSolver(registered.solver());
+    var texts = ToolText.texts(start.retained().load().orElseThrow().current());
+    pinned.openDocuments(texts);
     JobEnd end;
     log.begin(directory);
     try (log) {
@@ -607,7 +609,6 @@ final class WorkerJobs implements Worker.Jobs {
               start.binding(),
               WorkerSolveTarget.orderedMembers(admitted.members()));
     }
-    var texts = ToolText.texts(start.retained().load().orElseThrow().current());
     var reports = pinned.reports();
     finish(
         channel,

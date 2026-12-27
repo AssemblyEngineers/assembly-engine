@@ -459,6 +459,30 @@ class DesignLinksTest {
     assertTrue(read(fixtureBinding("peer"), "under", Map.of("links", peer.get("links"))).isEmpty());
   }
 
+  @Test
+  void anEmptyAnswerStillIdentifiesTheSolverAcrossBothGraphs() {
+    var before = binding(List.of(MAIN, OAK));
+    var original = new PeerQueries(before, SOLVER, "main");
+    original.names("line");
+    var projected = new LinkedHashMap<String, JsonValue>();
+    projected.put("solver", new JsonString("other.solver"));
+    projected.put("target", new JsonString("main"));
+    var empty =
+        new JsonArray(
+            List.of(new JsonString("line"), new JsonArray(List.of()), new JsonArray(List.of())));
+    projected.put(
+        "peersNear",
+        new JsonArray(List.of(new JsonString("other.solver"), new JsonArray(List.of(empty)))));
+    var fields = new LinkedHashMap<>(original.selections());
+    fields.put("proposed", new JsonObject(projected));
+    assertTrue(read(before, "main", fields).isEmpty());
+    projected.put("solver", new JsonString(SOLVER));
+    projected.put(
+        "peersNear", new JsonArray(List.of(new JsonString(SOLVER), new JsonArray(List.of(empty)))));
+    fields.put("proposed", new JsonObject(projected));
+    assertTrue(read(before, "main", fields).isPresent());
+  }
+
   private static Map<String, Map<String, JsonValue>> fixtures() throws IOException {
     var result = new LinkedHashMap<String, Map<String, JsonValue>>();
     for (var line : Files.readAllLines(FIXTURE)) {

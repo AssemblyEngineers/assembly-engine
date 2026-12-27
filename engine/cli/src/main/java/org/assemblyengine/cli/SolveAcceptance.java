@@ -12,9 +12,9 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
-import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.serve.JobLedger;
@@ -34,7 +34,7 @@ final class SolveAcceptance {
     for (var entry : entries) {
       current = checkJob(site, entry, changes, current);
     }
-    var finalBinding = DesignLinks.binding(current);
+    var finalBinding = Engine.guardedBinding(current);
     boolean guarded = false;
     for (var entry : entries) {
       if (entry.evidence().acceptance().members().get("links") instanceof JsonObject links) {
@@ -55,16 +55,19 @@ final class SolveAcceptance {
     String target = WorkerResult.text(evidence.acceptance(), "element");
     try {
       var links = evidence.acceptance().members().get("links");
-      var original = DesignLinks.binding(before);
+      var original = Engine.guardedBinding(before);
+      if (evidence.acceptance().members().get("proposed") instanceof JsonObject projected) {
+        WorkerProposed.check(site, before, target, projected, changes.openTexts());
+      }
       if (links instanceof JsonObject conditions) DesignLinks.checkBefore(conditions, original);
       CurrentCheck.verify(before, original, target, evidence.acceptance());
       SolveInputsProof.check(before, evidence);
       if (evidence.acceptance().members().get("ownership") instanceof JsonObject ownership) {
-        BuilderQueries.verify(site, original, target, ownership);
+        Engine.verifyOwnership(site, original, target, ownership);
       }
-      changes.stage(entry, before);
+      changes.stage(entry, before, original);
       var after = changes.compile();
-      var edited = DesignLinks.binding(after);
+      var edited = Engine.guardedBinding(after);
       if (!evidence.after().members().isEmpty()) {
         var loop = StaleOrder.loopReason(original, edited);
         if (loop.isPresent()) throw new IllegalArgumentException(loop.orElseThrow());

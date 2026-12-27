@@ -27,7 +27,6 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
@@ -247,8 +246,11 @@ public final class BuilderQueries {
   /// @param evidence the recorded questions and answers
   /// @throws IllegalArgumentException if any answer changed
   public static void verify(
-      Path site, EditorResult.SolvedBinding binding, String target, JsonObject evidence) {
-    var world = Engine.capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
+      Path site,
+      CapturedWorld world,
+      EditorResult.SolvedBinding binding,
+      String target,
+      JsonObject evidence) {
     var cells =
         world
             .builtCells(site, extensionElements(binding))

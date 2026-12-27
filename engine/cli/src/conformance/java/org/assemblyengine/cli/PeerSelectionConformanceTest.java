@@ -3,6 +3,8 @@ package org.assemblyengine.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,10 +17,10 @@ import org.assemblyengine.authoring.api.DesignLink;
 import org.assemblyengine.authoring.api.DesignValue;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
@@ -136,6 +138,72 @@ class PeerSelectionConformanceTest {
     assertEquals(3, wire.size());
     assertEquals("peerByName", wire.get(1).get(2).get(0).asString());
     assertEquals("peersNear", wire.get(2).get(2).get(0).asString());
+  }
+
+  @Test
+  void aReturnedTargetKeepsEachNeighborhoodAsItsOwnOrigin() throws Exception {
+    var problem = solve(site()).problem();
+    var deck = new Name("deck");
+    var north = problem.peer(PIER, NORTH).orElseThrow();
+    var south = problem.peer(PIER, new Name("south")).orElseThrow();
+    var first = problem.peersNear(north, deck).getFirst();
+    var second = problem.peersNear(south, deck).getFirst();
+    assertNotSame(first, second);
+    assertNotSame(first, problem.element());
+    for (var subject : List.of(first, second, problem.element())) {
+      var outgoing = new DesignLink(subject, COMPONENT, PIER, new Name("on"), List.of());
+      var incoming = new DesignLink(subject, COMPONENT, PIER, new Name("next"), List.of());
+      assertEquals(NORTH, problem.outgoing(outgoing).getFirst().name());
+      assertTrue(problem.incoming(incoming).isEmpty());
+    }
+    problem.prepareLinks(List.of());
+    var rows = JSON.readTree(problem.context(ANSWER)).path("links").get(1);
+    assertEquals(6, rows.size());
+    for (int i : List.of(0, 3)) {
+      assertTrue(rows.get(i).get(2).isNull());
+      assertEquals("north", rows.get(i + 1).get(2).get(3).asString());
+      assertEquals("south", rows.get(i + 2).get(2).get(3).asString());
+    }
+    assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+  }
+
+  @Test
+  void rawBoxPrefixesSortBeforeTheirExtensionsInEitherCaptureOrder() throws Exception {
+    var far = new Box(new Position(12, 1, 2), new Position(12, 1, 2));
+    var queries = List.of(List.of(AT), List.of(AT, far));
+    for (var order : List.of(queries, queries.reversed())) {
+      var problem = solve(site()).problem();
+      for (var boxes : order) {
+        var peer =
+            problem.peersNear(PIER, boxes).stream()
+                .filter(candidate -> candidate.name().equals(NORTH))
+                .findFirst()
+                .orElseThrow();
+        problem.outgoing(projection(peer));
+      }
+      problem.prepareLinks(List.of());
+      var rows = JSON.readTree(problem.context(ANSWER)).path("links").get(1);
+      assertEquals(1, rows.get(0).get(2).get(3).size(), rows::toString);
+      assertEquals(2, rows.get(1).get(2).get(3).size());
+      assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+    }
+  }
+
+  @Test
+  void outgoingRowsShareTheImmutableReferenceIncludingRepeatedNames() throws Exception {
+    var text =
+        java.nio.file.Files.readString(QuerySite.PEERS.cases().resolve("site/piers.ae"))
+            .replace("arms = [south]", "arms = [south, south]");
+    var change = JSON.createObjectNode();
+    change.putObject("files").put("piers.ae", text);
+    var changed = site().changed(change);
+    var problem = solve(changed).problem();
+    var peer = problem.peer(PIER, NORTH).orElseThrow();
+    var rows = problem.outgoing(new DesignLink(peer, COMPONENT, PIER, new Name("arms"), List.of()));
+    assertEquals(2, rows.size());
+    assertEquals(List.of(new Name("south"), new Name("south")), rows.getFirst().referenced());
+    assertSame(rows.getFirst().referenced(), rows.getLast().referenced());
+    assertThrows(UnsupportedOperationException.class, rows.getFirst().referenced()::clear);
   }
 
   @Test
