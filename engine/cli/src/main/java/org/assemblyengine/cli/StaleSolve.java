@@ -87,35 +87,50 @@ final class StaleSolve {
 
   /// A previously verified input can become stale between its own solve and a later reader. Check
   /// every prefix, since an input can first become current in this very review.
-  private static final class Waiting {
+  static final class Waiting {
     private final StaleOrder graph;
     private final TreeSet<String> marked = new TreeSet<>(CodePointOrder.INSTANCE);
     private final Map<CurrentCheck.Input, Transition> spoiled = new LinkedHashMap<>();
     private final List<Transition> retained = new ArrayList<>();
     private final Map<String, String> deferred = new LinkedHashMap<>();
     private EditorResult current;
+    private boolean hasPublishers;
 
     /// The first change that made a verified input stale belongs to this exact proposal.
     private record Transition(int index, JsonObject inputs) {}
 
-    /// Only runs with marked readers need intermediate lowering passes.
+    /// Keep even empty marks so a design edit can introduce a publisher.
     Waiting(EditorResult initial, List<StaleSchedule.Step> steps) {
       var metadata = initial.metadata().orElseThrow();
       graph = StaleOrder.of(initial.bound().orElseThrow().elements(), metadata);
       for (var step : steps) {
         var element = SolveChanges.element(initial, step.element());
-        if (CurrentCheck.marked(SolveInputsProof.kind(metadata, element)))
+        var kind = SolveInputsProof.kind(metadata, element);
+        if (CurrentCheck.marked(kind)) {
           marked.add(step.element());
+          if (CurrentCheck.hasPublishers(kind, element)) hasPublishers = true;
+        }
       }
       current = initial;
     }
 
+    /// Solved files alone cannot change which names a reference resolves to.
+    boolean needsLowering(Map<String, String> designs) {
+      return hasPublishers || (!designs.isEmpty() && !marked.isEmpty());
+    }
+
+    private boolean checks(String target) {
+      return hasPublishers && marked.contains(target);
+    }
+
     /// Retains the fact that the prerequisite was verified even after a later edit spoils it.
     Optional<Finding> advance(EditorResult next, int index) {
+      hasPublishers = false;
       for (String target : marked) {
         if (deferred.containsKey(target)) continue;
         try {
           for (var input : CurrentCheck.inputs(next, target)) {
+            hasPublishers = true;
             advance(next, index, input);
           }
         } catch (IllegalArgumentException invalid) {
@@ -157,7 +172,7 @@ final class StaleSolve {
     /// Only a verified reader can wait on a newly stale prerequisite. A missing answer, a refusal
     /// or an input never established by this run must still refuse the review.
     Optional<Finding> check(String target) {
-      if (marked.contains(target)) {
+      if (checks(target)) {
         try {
           var refusal = checkInputs(target);
           if (refusal.isPresent() || deferred.containsKey(target)) return refusal;
@@ -316,7 +331,7 @@ final class StaleSolve {
         if (refusal.isPresent()) return refuse(events, List.of(refusal.orElseThrow()));
         if (waiting.deferred.containsKey(step.element())) continue;
         var request = new JsonObject(request(run, step, done));
-        if (waiting.marked.contains(step.element())) {
+        if (waiting.checks(step.element())) {
           var overlay = StandaloneWorker.overlay(site, request);
           var binding = overlay.apply(ToolBinding.read(run.checkpoint()));
           try {
@@ -332,7 +347,7 @@ final class StaleSolve {
         }
         var ended = job(owned.beforeJob(site, inputs), run, step, done, request);
         if (ended.isPresent()) return ended.orElseThrow();
-        if (!waiting.marked.isEmpty()) {
+        if (waiting.needsLowering(done.getLast().designs())) {
           var invalid = waiting.advance(compileProposals(site, done), done.size() - 1);
           if (invalid.isPresent()) return refuse(events, List.of(invalid.orElseThrow()));
         }
@@ -364,11 +379,10 @@ final class StaleSolve {
   /// Keep the proposed compile's inputs for comparison with the next run's capture.
   private Projection pending(Run run, List<Done> done, Waiting waiting)
       throws IOException, ExecutionException {
-    if (waiting.marked.isEmpty()
-        && designs(done).isEmpty()
-        && done.stream().noneMatch(job -> leavesOut(run, job)))
+    boolean lowered = waiting.needsLowering(done.getLast().designs());
+    if (!lowered && designs(done).isEmpty() && done.stream().noneMatch(job -> leavesOut(run, job)))
       return new Projection(List.of(), Optional.empty());
-    var result = waiting.marked.isEmpty() ? compileProposals(run.site(), done) : waiting.current;
+    var result = lowered ? waiting.current : compileProposals(run.site(), done);
     if (result.bound().isEmpty() || result.metadata().isEmpty())
       return new Projection(List.of(), Optional.empty());
     var pending =
