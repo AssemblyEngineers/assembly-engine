@@ -3,6 +3,7 @@ package org.assemblyengine.engine.solve;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -73,6 +74,18 @@ public final class StaleOrder {
     }
     loops.sort((a, b) -> CodePointOrder.INSTANCE.compare(a.getFirst(), b.getFirst()));
     return loops;
+  }
+
+  /// Use the same loop comparison at proposal time and when replaying a guarded edit.
+  public static Optional<String> loopReason(
+      EditorResult.SolvedBinding before, EditorResult.SolvedBinding after) {
+    var original = of(before.elements(), before.metadata());
+    var edited = of(after.elements(), after.metadata());
+    var loops = edited.newLoops(original);
+    if (loops.isEmpty()) return Optional.empty();
+    var reasons =
+        loops.stream().map(loop -> "digest loop among " + String.join(", ", loop)).toList();
+    return Optional.of(String.join(" and ", reasons));
   }
 
   /// An edit is responsible only for loops containing an edge it added. Check the complete edited

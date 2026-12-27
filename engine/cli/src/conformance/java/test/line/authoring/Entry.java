@@ -56,13 +56,28 @@ public final class Entry implements Authoring {
   public void register(AuthoringRegistry registry) {
     registry.solver(
         new SolverDeclaration(
-            new Name("line"), List.of(new Name("line")), (problem, _) -> solve(problem)));
+            new Name("line"),
+            List.of(new Name("line"), new Name("relay")),
+            (problem, _) -> solve(problem)));
   }
 
   /// Other lines can be ordinary jobs before or after the main solve in a batch.
   private static Solution solve(Problem problem) {
     var target = problem.element();
     String name = target.name().text();
+    if (name.equals("b")) {
+      problem.incoming(link(target, "cap"));
+      var edits = List.of(Edit.word(SOURCE, new Name("a")));
+      var answer = problem.digestWith(edits);
+      return new Solution(
+          new Name("answer"),
+          answer,
+          "Connect b",
+          List.of(),
+          List.of(),
+          List.of(new DesignEdit.Members(edits)),
+          List.of(new SolvedMember(new Name("history"), answer)));
+    }
     String mode = target.has(MODE) ? MODES.get(target.choice(MODE)) : "";
     if (name.equals("first")) {
       var first = problem.firstBlocks(List.of(new Position(3, 64, 0)));
