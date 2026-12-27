@@ -28,6 +28,9 @@ public final class InheritanceObservations {
   public InheritanceObservations() {}
 
   /// The exact record in a records member and the field read within it.
+  ///
+  /// @param index zero-based index in the written list
+  /// @param name declared field name
   public record Field(int index, String name) {
     /// Checks the index even when it comes from a saved file.
     public Field {
@@ -37,6 +40,10 @@ public final class InheritanceObservations {
   }
 
   /// A scalar member or one field at a specific index of a records member.
+  ///
+  /// @param element name of the element providing the view
+  /// @param member name of the scalar or records member
+  /// @param field address within the records member, empty for a scalar
   public record Slot(String element, String member, Optional<Field> field)
       implements Comparable<Slot> {
     /// Checks the names in both forms of the path.
@@ -46,11 +53,19 @@ public final class InheritanceObservations {
     }
 
     /// Addresses a scalar member.
+    ///
+    /// @param element name of the element
+    /// @param member name of its scalar member
     public Slot(String element, String member) {
       this(element, member, Optional.empty());
     }
 
     /// Addresses one record field.
+    ///
+    /// @param element name of the element
+    /// @param member name of its records member
+    /// @param index zero-based index in the written list
+    /// @param field declared field name
     public Slot(String element, String member, int index, String field) {
       this(element, member, Optional.of(new Field(index, field)));
     }
@@ -94,6 +109,10 @@ public final class InheritanceObservations {
   }
 
   /// A setting of the component that owns the element, even for a read through another component.
+  ///
+  /// @param component id of the element's component
+  /// @param group settings group registered by that component
+  /// @param setting setting identified by the member's inheritance declaration
   public record Source(String component, String group, String setting) {
     /// Uses the component and name grammars of a captured setting.
     public Source {
@@ -119,6 +138,10 @@ public final class InheritanceObservations {
 
   /// One read, including the two distinct ways a solver can catch a refusal. A null source means
   /// the member inherits nothing. A source with a null value means the setting supplied no value.
+  ///
+  /// @param type the declared scalar type
+  /// @param source the supplying setting, empty when the member has no binding
+  /// @param value the typed result or JSON null on refusal
   public record Answer(Member.Type type, Optional<Source> source, JsonValue value) {
     /// A number is a reduced pair. A choice uses the inheriting member's word order.
     public Answer {
@@ -150,11 +173,16 @@ public final class InheritanceObservations {
 
   /// Adds the result of a declaration-checked read on the omitted branch. Repeated reads of the
   /// same address see the same captured values, so they share a row.
+  ///
+  /// @param slot the omitted member or field that was read
+  /// @param answer the result of that read
   public void observe(Slot slot, Answer answer) {
     observed.putIfAbsent(slot, answer);
   }
 
   /// Actual reads need evidence even if none of them found an inheritance declaration.
+  ///
+  /// @return the recorded rows in path order, empty when no lookup took place
   public Optional<JsonArray> observation() {
     if (observed.isEmpty()) return Optional.empty();
     return Optional.of(
@@ -196,6 +224,10 @@ public final class InheritanceObservations {
     }
 
     /// Each saved slot must still be visible and omitted, with the same source and value.
+    ///
+    /// @param binding the current design and settings declarations
+    /// @param scope the current target, directly named elements and recorded peer views
+    /// @return whether every saved lookup still gives the same answer
     public boolean matches(EditorResult.SolvedBinding binding, List<EditorResult.Element> scope) {
       if (lookups.isEmpty()) return true;
       var current = new InheritedSettings(binding, scope);
@@ -204,6 +236,10 @@ public final class InheritanceObservations {
   }
 
   /// Reads only complete, distinct paths in canonical order, before looking up any current names.
+  ///
+  /// @param input stream positioned immediately before the array of rows
+  /// @return the validated observations
+  /// @throws NotCanonical if the input is malformed
   public static Replay read(CanonicalStream input) throws NotCanonical {
     SolveInputs.require(input, Token.START_ARRAY);
     var lookups = new ArrayList<Lookup>();
@@ -219,6 +255,10 @@ public final class InheritanceObservations {
   }
 
   /// Both the writer and the legacy reader use the same scope and omission test.
+  ///
+  /// @param metadata the current declarations
+  /// @param scope the target, directly named elements and recorded peer views
+  /// @return whether the scope contains an omitted scalar with an inheritance declaration
   public static boolean eligible(EditorResult.Metadata metadata, List<EditorResult.Element> scope) {
     return InheritedSettings.eligible(metadata, scope);
   }

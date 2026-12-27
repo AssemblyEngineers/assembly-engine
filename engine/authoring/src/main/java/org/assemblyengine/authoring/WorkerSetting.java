@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.solve.InheritanceObservations.Source;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.MemberPresentation.Scalar;
@@ -55,6 +56,11 @@ final class WorkerSetting implements Setting {
           member.name().text() + " in settings " + group.text() + " is required, so it is held");
     }
     return value != null;
+  }
+
+  /// The component's registered group, even where a different group shares this setting name.
+  Source source(String component) {
+    return new Source(component, group.text(), member.name().text());
   }
 
   @Override

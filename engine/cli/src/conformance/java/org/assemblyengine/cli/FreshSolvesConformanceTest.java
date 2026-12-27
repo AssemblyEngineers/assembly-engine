@@ -76,6 +76,8 @@ class FreshSolvesConformanceTest {
               "other-setting",
               "redirect-written",
               "redirect-default",
+              "redirect-equal",
+              "redirect-overrides",
               "unchanged" ->
               settings(site, snapshot, name);
           default -> throw new AssertionError(name);
@@ -137,7 +139,7 @@ class FreshSolvesConformanceTest {
     return Fingerprint.of(bytes.array()).text();
   }
 
-  private static String prepare(Path site) throws IOException {
+  static String prepare(Path site) throws IOException {
     String snapshot = PendingSolveSite.installStored(site);
     Files.writeString(
         site.resolve("site.ae"),
@@ -152,16 +154,23 @@ class FreshSolvesConformanceTest {
     return snapshot;
   }
 
-  private static List<String> settings(Path site, String snapshot, String name) throws IOException {
+  static List<String> settings(Path site, String snapshot, String name) throws IOException {
     install(site, "Entry", "Entry");
-    Files.writeString(site.resolve("traces.ae"), "trace a {}\ntrace b {}\n");
+    boolean overrides = name.equals("redirect-overrides");
+    Files.writeString(
+        site.resolve("traces.ae"),
+        overrides ? "trace a { width = 8 }\ntrace b { width = 9 }\n" : "trace a {}\ntrace b {}\n");
     Path settings = site.resolve("style.ae");
     if (!name.equals("redirect-default"))
-      Files.writeString(settings, "settings style { small = 3 large = 17 }\n");
+      Files.writeString(
+          settings,
+          name.equals("redirect-equal")
+              ? "settings style { small = 3 large = 3 }\n"
+              : "settings style { small = 3 large = 17 }\n");
     if (name.equals("absent")) return TRACES;
     accept(site, snapshot, List.of("--stale"));
-    assertEquals(3, width(site, "a"));
-    assertEquals(3, width(site, "b"));
+    assertEquals(overrides ? 8 : 3, width(site, "a"));
+    assertEquals(overrides ? 8 : 3, width(site, "b"));
     if (name.startsWith("redirect-")) install(site, "Large", "Entry");
     if (name.equals("changed-setting"))
       Files.writeString(settings, "settings style { small = 19 large = 17 }\n");
@@ -213,7 +222,7 @@ class FreshSolvesConformanceTest {
     return List.of("a fixture.fresh effects", "b fixture.fresh effects");
   }
 
-  private static long width(Path site, String name) throws IOException {
+  static long width(Path site, String name) throws IOException {
     var file = Files.readAllBytes(site.resolve("data/solved/" + name + ".answer"));
     var payload = Engine.solvedPayload(file, "answer");
     assertEquals(32 + Long.BYTES, payload.remaining());
@@ -222,7 +231,11 @@ class FreshSolvesConformanceTest {
 
   /// Simulates a writer that omitted the peer query. The payload retains the correct first answer.
   private static void removeObservation(Path site) throws IOException {
-    Path path = site.resolve("data/solved/a.answer");
+    removeObservation(site.resolve("data/solved/a.answer"), "peers");
+  }
+
+  /// Removes just the selected evidence and recomputes the length of the canonical context.
+  static void removeObservation(Path path, String field) throws IOException {
     byte[] file = Files.readAllBytes(path);
     var bytes = ByteBuffer.wrap(file);
     int size = bytes.getInt(9);
@@ -230,7 +243,7 @@ class FreshSolvesConformanceTest {
     bytes.get(13, context);
     var value = ((ReadResult.Accepted) CanonicalJson.read(context)).value();
     var members = new TreeMap<>(((JsonObject) value).members());
-    assertTrue(members.remove("peers") != null);
+    assertTrue(members.remove(field) != null);
     byte[] payload = new byte[file.length - 13 - size];
     bytes.get(13 + size, payload);
     Files.write(path, Engine.solvedEnvelope(CanonicalJson.write(new JsonObject(members)), payload));
@@ -260,7 +273,7 @@ class FreshSolvesConformanceTest {
   }
 
   /// Replaces the locked component without touching the accepted files or the settings design.
-  private static void install(Path site, String engine, String authoring) throws IOException {
+  static void install(Path site, String engine, String authoring) throws IOException {
     String descriptor =
         """
         {"id":"fixture.fresh","api":"0.5.25","requires":[],"exports":[],

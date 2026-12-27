@@ -95,10 +95,21 @@ of `a` reads its omitted width through `integerOrSetting`. The solver of `b` rea
 the same width on `a` through `peers(trace)`. Both initially inherit `small`. In the
 redirect cases, change only the component registration to inherit `large`. Use
 written settings for `redirect-written` and registration defaults for `redirect-default`.
-Both solves retain the same own digest. On Engine `f2224567`, both answers are still
-current and both fresh payloads change to 17. The fix for ASS-563 must instead mark
-both, produce the same two payloads and leave the next stale run empty. The test
-expects the misses on this revision. Change those expectations when the fix lands.
+Both solves retain the same own digest. On Engine `f2224567`, both answers were still
+current and both fresh payloads changed to 17. The historical comparison returned
+these rows for both cases.
+
+~~~text
+redirect-written|0,0,0,0,0,0|2,0,0,0,0,0|0,0,0,0,0,0|a:unmarked,b:unmarked
+redirect-default|0,0,0,0,0,0|2,0,0,0,0,0|0,0,0,0,0,0|a:unmarked,b:unmarked
+~~~
+
+With the inheritance evidence in [nearby peers and inherited settings](../solver-peers-near/README.md),
+both jobs run. Compare the exact bytes of each explicit answer with the corresponding
+stale offer. Accept the stale set and check that the next run starts zero jobs.
+For `redirect-equal`, write both settings as 3. Both payloads stay the same and
+both contexts change. For `redirect-overrides`, write widths 8 and 9 on `a` and
+`b`. Both readers see 8. Their saved files stay byte-identical across the redirect.
 
 For `absent`, start the comparison before accepting any answers. Both jobs must be
 listed even though neither target has a solved file. For `changed-setting`, change

@@ -1,5 +1,7 @@
-redirect-written|0,0,0,0,0,0|2,0,0,0,0,0|0,0,0,0,0,0|a:unmarked,b:unmarked
-redirect-default|0,0,0,0,0,0|2,0,0,0,0,0|0,0,0,0,0,0|a:unmarked,b:unmarked
+redirect-written|2,0,0,0,0,0|2,0,0,0,0,0|0,0,0,0,0,0|-
+redirect-default|2,0,0,0,0,0|2,0,0,0,0,0|0,0,0,0,0,0|-
+redirect-equal|2,2,0,0,0,0|2,2,0,0,0,0|0,0,0,0,0,0|-
+redirect-overrides|0,0,0,0,0,0|2,2,2,2,0,0|0,0,0,0,0,0|-
 changed-setting|2,0,0,0,0,0|2,0,0,0,0,0|0,0,0,0,0,0|-
 other-setting|2,2,0,0,0,0|2,2,0,0,0,0|0,0,0,0,0,0|-
 unchanged|0,0,0,0,0,0|2,2,2,2,0,0|0,0,0,0,0,0|-
