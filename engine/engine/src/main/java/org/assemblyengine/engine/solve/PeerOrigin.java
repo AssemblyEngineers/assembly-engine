@@ -22,6 +22,7 @@ public record PeerOrigin(String query, String kind, JsonValue argument)
         if (argument != JsonNull.NULL) throw SolveInputs.invalid();
       }
       case "peersNear" -> PeerAreaIntersections.canonical((JsonArray) argument);
+      case "peerEnds" -> PeerEnds.Key.from(kind, argument);
       case "peerNeighborhoods", "peerByName" -> LinkDeclaration.word(argument);
       default -> throw SolveInputs.invalid();
     }
@@ -56,6 +57,8 @@ public record PeerOrigin(String query, String kind, JsonValue argument)
     if (order != 0) return order;
     return switch (query) {
       case "peers" -> 0;
+      case "peerEnds" ->
+          PeerEnds.Key.from(kind, argument).compareTo(PeerEnds.Key.from(kind, other.argument));
       case "peersNear" ->
           PeerAreaIntersections.canonical((JsonArray) argument)
               .compareTo(PeerAreaIntersections.canonical((JsonArray) other.argument));
@@ -101,6 +104,7 @@ public record PeerOrigin(String query, String kind, JsonValue argument)
             case "peersNear" ->
                 peers.near(kind, PeerAreaIntersections.canonical((JsonArray) argument));
             case "peerNeighborhoods" -> peers.neighborhood(LinkDeclaration.word(argument), kind);
+            case "peerEnds" -> peers.endAnswer(PeerEnds.Key.from(kind, argument));
             case "peerByName" ->
                 peers.lookup(kind, LinkDeclaration.word(argument)).stream().toList();
             default -> throw SolveInputs.invalid();

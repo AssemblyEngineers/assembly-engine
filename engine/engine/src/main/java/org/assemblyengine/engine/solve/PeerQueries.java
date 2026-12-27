@@ -73,6 +73,32 @@ public final class PeerQueries {
     return selections.around(subject, kind);
   }
 
+  /// One question supplies a single origin for all of its restricted views.
+  public record EndAnswer(PeerOrigin origin, List<EditorResult.Element> peers) {
+    /// Freeze the returned views for this question.
+    public EndAnswer {
+      peers = List.copyOf(peers);
+    }
+  }
+
+  /// Ask from the actual target of this binding.
+  public EndAnswer atEnds(String member) {
+    return selections.atEnds(target, member, null);
+  }
+
+  /// The worker has verified the identity of the view and its supplying query.
+  public EndAnswer atEnds(String subject, String member, PeerOrigin parent) {
+    if (subject.equals(target) || !viewNames().contains(subject)) {
+      throw new IllegalArgumentException("not a returned peer");
+    }
+    return selections.atEnds(subject, member, java.util.Objects.requireNonNull(parent));
+  }
+
+  /// Recheck the exact parent of a projected design question.
+  List<EditorResult.Element> endAnswer(PeerEnds.Key key) {
+    return selections.endAnswer(key);
+  }
+
   /// Records membership without reading any peer digest.
   public List<String> names(String kind) {
     return selections.names(kind);

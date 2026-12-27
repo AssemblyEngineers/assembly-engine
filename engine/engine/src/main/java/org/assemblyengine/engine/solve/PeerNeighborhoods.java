@@ -1,11 +1,8 @@
 package org.assemblyengine.engine.solve;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -13,7 +10,6 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
-import org.assemblyengine.extension.api.Name;
 
 /// A question from a returned view uses that subject's whole place, not the caller's raw boxes.
 final class PeerNeighborhoods {
@@ -41,40 +37,24 @@ final class PeerNeighborhoods {
     }
   }
 
-  /// Validate rows before testing reachability. A later row may supply the first view of an earlier
-  /// subject, and even a cycle is legal when a direct question reaches it.
-  static List<Key> read(List<JsonValue> rows, Set<String> views) {
-    var keys = new ArrayList<Key>();
-    var edges = new LinkedHashMap<String, List<String>>();
+  /// Validate rows before testing reachability across both kinds of peer questions.
+  static Map<Key, List<String>> read(List<JsonValue> rows) {
+    var edges = new LinkedHashMap<Key, List<String>>();
     for (var row : rows) {
       var items = ((JsonArray) row).elements();
       if (items.size() != 4) throw SolveInputs.invalid();
-      var key = new Key(word(items.getFirst()), word(items.get(1)));
-      if (!keys.isEmpty() && keys.getLast().compareTo(key) >= 0) throw SolveInputs.invalid();
-      keys.add(key);
+      var key = new Key(LinkDeclaration.word(items.getFirst()), LinkDeclaration.word(items.get(1)));
+      if (!edges.isEmpty() && edges.lastEntry().getKey().compareTo(key) >= 0)
+        throw SolveInputs.invalid();
       if (items.get(2) != JsonNull.NULL) {
         PeerAreaIntersections.canonical((JsonArray) items.get(2));
       }
-      var next = edges.computeIfAbsent(key.subject(), _ -> new ArrayList<>());
-      PeerQueries.peers((JsonArray) items.getLast()).forEach(peer -> next.add(peer.name()));
+      edges.put(
+          key,
+          PeerQueries.peers((JsonArray) items.getLast()).stream()
+              .map(PeerQueries.Peer::name)
+              .toList());
     }
-    follow(edges, views);
-    return List.copyOf(keys);
-  }
-
-  private static String word(JsonValue value) {
-    return new Name(((JsonString) value).value()).text();
-  }
-
-  /// Only direct views and their descendants can supply subjects. A membership name or a
-  /// disconnected cycle grants no view.
-  private static void follow(Map<String, List<String>> edges, Set<String> views) {
-    var pending = new ArrayDeque<>(views);
-    while (!pending.isEmpty()) {
-      for (var next : edges.getOrDefault(pending.removeFirst(), List.of())) {
-        if (views.add(next)) pending.addLast(next);
-      }
-    }
-    if (!views.containsAll(edges.keySet())) throw SolveInputs.invalid();
+    return edges;
   }
 }

@@ -54,7 +54,8 @@ public interface ProposedView {
     throw new UnsupportedOperationException("Peer end queries are not supported");
   }
 
-  /// Asks [Problem#peersAtEnds(Element,Name)] from a peer of this view, excluding the edited target.
+  /// Asks [Problem#peersAtEnds(Element,Name)] from a peer of this view, excluding the edited
+  /// target.
   ///
   /// @param subject an actual peer returned in this view, other than the target
   /// @param member the top-level position list member
