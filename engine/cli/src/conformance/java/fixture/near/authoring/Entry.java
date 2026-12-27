@@ -20,7 +20,8 @@ public final class Entry implements Authoring {
 
   @Override
   public void register(AuthoringRegistry registry) {
-    for (String kind : List.of("trace", "fixed", "covered", "uncovered", "shape", "deck")) {
+    for (String kind :
+        List.of("trace", "fixed", "covered", "uncovered", "shape", "deck", "faulty")) {
       var name = new Name(kind);
       registry.solver(
           new SolverDeclaration(name, List.of(name), (problem, _) -> solve(problem, name)));
@@ -33,6 +34,8 @@ public final class Entry implements Authoring {
     var peers = problem.peersNear(kind, List.of(subject.box(AT)));
     var names = String.join(",", peers.stream().map(peer -> peer.name().text()).toList());
     if (subject.name().text().equals("a") && !peers.isEmpty()) {
+      // The negative control deliberately omits the question about the middle trace.
+      if (kind.text().equals("faulty")) names = names + ":" + peers.getFirst().integer(WIDTH);
       if (kind.text().equals("shape") || kind.text().equals("deck")) {
         names = names + ":" + shape(problem, kind, peers.getFirst());
       }
