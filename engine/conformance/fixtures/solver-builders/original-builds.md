@@ -1,6 +1,6 @@
 # Independent build comparisons
 
-These are acceptance cases for ASS-613. Use the extension fixtures with real plans, receipts,
+These are acceptance cases for the [original block query](original.md). Use real plans, receipts,
 index merges and recaptures in disposable sites. Start each fresh control from a separate copy of
 the same untouched capture, with the same final design, installed versions, settings and inputs.
 Give the control its own empty history and no saved answers from the edited site. Compare every
