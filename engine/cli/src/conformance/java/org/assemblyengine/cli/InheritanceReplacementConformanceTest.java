@@ -34,6 +34,54 @@ class InheritanceReplacementConformanceTest {
   private String snapshot;
 
   @Test
+  void aBuiltSiteRefreshesOnceWithoutWritingOrClearingAnyBlock() throws Exception {
+    site = Files.createDirectory(temporary.resolve("built")).toRealPath();
+    FreshSolvesConformanceTest.prepare(site);
+    FreshSolvesConformanceTest.install(site, "Built", "Entry");
+    var builder = new BuilderSite(site);
+    builder.design("trace a {}", "settings style { small = 3 large = 17 }");
+    snapshot = builder.snapshot(List.of());
+    accept(stale(), List.of("a"));
+    assertEquals(1, builder.writes(snapshot));
+    builder.build(snapshot);
+    var stone = new BuilderSite.Placed(3, 64, 0, "minecraft:stone", Map.of());
+    snapshot = builder.snapshot(List.of(stone));
+    assertEquals(0, builder.writes(snapshot));
+
+    // Reconstruct the version 1 answer of the earlier writer by omitting only its new evidence.
+    // The completed apply, receipt and ownership index remain in place throughout the upgrade.
+    byte[] original = saved("a");
+    FreshSolvesConformanceTest.removeObservation(answer("a"), "inheritance");
+    byte[] legacy = saved("a");
+    assertFalse(context(legacy).has("inheritance"));
+    var fixed = inputs();
+    assertTrue(fixed.containsKey("receipts/r-000000000001/receipt.json"));
+    assertTrue(fixed.containsKey("index/manifest.json"));
+    assertEquals(List.of("a"), builder.stale(snapshot));
+    accept(stale(), List.of("a"));
+    byte[] refreshed = saved("a");
+    assertEquals(Engine.solvedPayload(legacy, "answer"), Engine.solvedPayload(refreshed, "answer"));
+    assertSource(refreshed, "small", 3);
+    assertArrayEquals(original, refreshed);
+    assertTrue(stale().isEmpty());
+    assertEquals("finished", builder.plan(snapshot).path("event").asString());
+    assertEquals(0, builder.writes(snapshot));
+    CaseFiles.assertSameFiles(fixed, inputs());
+  }
+
+  /// The build, design, registration and selected inputs are fixed across both stale runs.
+  private Map<String, byte[]> inputs() throws IOException {
+    var inputs = CaseFiles.read(site);
+    inputs
+        .keySet()
+        .removeIf(path ->
+            path.startsWith(".ae/jobs/")
+                || path.startsWith(".ae/plans/")
+                || path.equals("data/solved/a.answer"));
+    return inputs;
+  }
+
+  @Test
   void writtenSettingsRedirectBothReaders() throws Exception {
     redirect("redirect-written", 17);
   }
@@ -227,7 +275,12 @@ class InheritanceReplacementConformanceTest {
   }
 
   private void accept(List<StaleAcceptance.Offer> offers) throws IOException {
-    assertEquals(READERS, offers.stream().map(StaleAcceptance.Offer::element).toList());
+    accept(offers, READERS);
+  }
+
+  private void accept(List<StaleAcceptance.Offer> offers, List<String> expected)
+      throws IOException {
+    assertEquals(expected, offers.stream().map(StaleAcceptance.Offer::element).toList());
     assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
     StaleAcceptance.commit(offers);
   }

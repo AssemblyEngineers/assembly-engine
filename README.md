@@ -73,6 +73,19 @@ site with it, and is part of `check`.
 To release, set `releaseVersion`, then start the Release workflow by hand on `main`. It packages
 every system and drafts a release tagged `ae-<version>`, which a maintainer reads and publishes.
 
+### Release note for inherited settings
+
+After upgrading the Engine, old solved files with omitted members that inherit settings
+may need one more solve, even on an unchanged built site. This includes Earthworks Grade,
+Landscape and Terrain. Upgrade the Engine first, run `ae solve --stale` and accept the
+results before replacing components that change inherited bindings. If you already
+changed both, explicitly solve the affected elements and their readers before planning.
+
+To return to an older Engine, keep a backup, restore compatible components and remove
+the affected newer solved files before solving again. An older Engine reports `AE3005 invalid`
+for the new evidence. Removing a file loses its reviewed answer. Follow these steps for
+served jobs too, since an older client can offer to replace a newer file.
+
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.27` to register kinds and lower elements,

@@ -284,6 +284,10 @@ class FreshSolvesConformanceTest {
     var classes = new ArrayList<FixtureZip.Entry>();
     classes.add(compiled("engine/Entry"));
     if (engine.equals("Large")) classes.add(compiled("engine/Large"));
+    if (engine.equals("Built")) {
+      classes.add(compiled("engine/Built"));
+      classes.add(compiled("engine/Built$Trace"));
+    }
     var sources = new ArrayList<FixtureZip.Entry>();
     sources.add(compiled("authoring/Entry"));
     if (authoring.equals("Broad") || authoring.equals("Faulty"))
