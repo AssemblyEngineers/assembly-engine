@@ -103,6 +103,36 @@ class PeerPlaceCheckpointTest {
   }
 
   @Test
+  void restoredPathsMustStillFitTheirKindsAndScope() {
+    var original = encoded(false);
+    var tree =
+        json(
+            """
+            ["copy_1", [["anchor","ELEMENT",["fixture.near","trace"],
+                [["path","POSITIONS",null,[],false,false,false]],false,true,false]],[]]
+            """);
+    var marked = change(kind(original), "referencePlace", tree);
+    var metadata = change(original, "kinds", new JsonArray(List.of(marked)));
+    var restored = RestartMetadata.read(metadata);
+    assertEquals(metadata, RestartMetadata.write(restored));
+    assertEquals(
+        "copy_1", restored.kinds().getFirst().referencePlace().orElseThrow().implementation());
+    for (var malformed :
+        List.of(
+            "null",
+            "[]",
+            "[\"copy_1\",[],[]]",
+            "[\"copy_1\",[[\"path\",\"BOX\",null,[],false,false,false]],[]]",
+            "[\"copy_1\",[[\"anchor\",\"ELEMENT\",[\"fixture.other\",\"trace\"],[],false,true,false]],[]]",
+            "[\"copy_1\",[[\"anchor\",\"ELEMENT\",[\"fixture.near\",\"missing\"],[],false,true,false]],[]]",
+            "[\"copy_1\",[[\"path\",\"POSITIONS\",null,[],false,true,false]],[]]")) {
+      var changed = change(marked, "referencePlace", json(malformed));
+      var invalid = change(original, "kinds", new JsonArray(List.of(changed)));
+      assertThrows(IllegalStateException.class, () -> RestartMetadata.read(invalid));
+    }
+  }
+
+  @Test
   void everyRoleAndConstantSurvivesRestoration() {
     var original = metadata(true);
     var saved = RestartMetadata.write(original);
