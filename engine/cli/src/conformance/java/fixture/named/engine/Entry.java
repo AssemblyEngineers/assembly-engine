@@ -55,6 +55,9 @@ public final class Entry implements Component {
             new Name("fork"), List.of(PLACE, answer), List.of(), List.of(), new Solved(body)));
     registry.elementKind(
         new ElementKind(
+            new Name("pad"), List.of(PLACE, answer), List.of(), List.of(), new Solved(body)));
+    registry.elementKind(
+        new ElementKind(
             new Name("fit"),
             List.of(PLACE, fits, answer),
             List.of(),

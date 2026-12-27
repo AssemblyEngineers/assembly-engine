@@ -50,7 +50,7 @@ final class QuerySite {
       new Subject(
           cases("solver-named-by"),
           "fixture.named",
-          "0.2.10",
+          "0.2.16",
           List.of("Entry", "Entry$Stone", "Entry$Solved"));
   private static final String OTHERS = "fixture.others";
   private static final Path STORED =
