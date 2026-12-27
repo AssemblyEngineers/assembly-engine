@@ -320,6 +320,7 @@ class AuthoringApiTest {
     assertThrows(UnsupportedOperationException.class, () -> legacy.peer(kind, kind));
     assertThrows(NullPointerException.class, () -> legacy.peersNear(null, List.of()));
     assertThrows(NullPointerException.class, () -> legacy.peersNear(kind, null));
+    assertThrows(NullPointerException.class, () -> legacy.peersNear(null, kind));
     assertThrows(
         NullPointerException.class, () -> legacy.peersNear(kind, Arrays.asList((Box) null)));
     assertThrows(NullPointerException.class, () -> legacy.peerNames(null));

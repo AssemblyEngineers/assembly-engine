@@ -84,6 +84,7 @@ final class WorkerProblem implements Problem {
   private List<String> solverKinds = List.of();
   private final NamedByQueries namedBy;
   private @Nullable PeerQueries peers;
+  private final Map<String, Element> peerViews = new LinkedHashMap<>();
   private List<ElementArea> areas = List.of();
   private List<ElementAreaPath> areaPaths = List.of();
   private @Nullable List<SolveInputs.Area> areaProjection;
@@ -529,6 +530,23 @@ final class WorkerProblem implements Problem {
   }
 
   @Override
+  public synchronized List<Element> peersNear(Element subject, Name kind) {
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(kind, "kind");
+    // Compare from the engine's own view, whose equality is object identity. A supplied
+    // element cannot grant itself access by claiming a name or overriding equals.
+    var name =
+        peerViews.entrySet().stream()
+            .filter(entry -> entry.getValue().equals(subject))
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("not a peer view from this solve"));
+    return Objects.requireNonNull(peers, "solver not selected").around(name, kind.text()).stream()
+        .map(this::peer)
+        .toList();
+  }
+
+  @Override
   public synchronized List<Name> peerNames(Name kind) {
     Objects.requireNonNull(kind, "kind");
     return Objects.requireNonNull(peers, "solver not selected").names(kind.text()).stream()
@@ -545,13 +563,18 @@ final class WorkerProblem implements Problem {
         .map(this::peer);
   }
 
-  /// The number of direct peer comparisons made before completing this solve.
+  /// The number of peer comparisons made before completing this solve.
   synchronized long peerComparisons() {
     return Objects.requireNonNull(peers, "solver not selected").comparisons();
   }
 
   /// An element as a peer, which reads the solve's settings so that what is read on it is recorded.
   private Element peer(EditorResult.Element found) {
+    return peerViews.computeIfAbsent(found.name(), _ -> peerView(found));
+  }
+
+  /// Adapt the captured member values once, including the target when a neighbor returns it.
+  private Element peerView(EditorResult.Element found) {
     var kind =
         binding.metadata().kinds().stream()
             .filter(candidate ->

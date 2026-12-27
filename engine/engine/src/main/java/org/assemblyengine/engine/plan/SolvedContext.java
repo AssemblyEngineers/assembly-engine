@@ -66,6 +66,8 @@ public final class SolvedContext {
   /// Compares the retained constraints and replays only the captured observations.
   static boolean matches(
       SolvedBinding binding, String element, String member, SolvedData.Envelope stored) {
+    // The comparison count belongs to the replay even when another input is already stale.
+    boolean peersMatch = stored.peersMatch(binding, element);
     if (!stored.worldMatches()) return false;
     var scope = scope(binding, element);
     var own = ownComponents(scope);
@@ -82,7 +84,7 @@ public final class SolvedContext {
         && stored.areaIntersectionsMatch(binding, element)
         && stored.buildersMatch(binding, element)
         && stored.namedByMatches(binding, element)
-        && stored.peersMatch(binding, element);
+        && peersMatch;
   }
 
   /// The scope and the recorded peers, since a default read on a peer is replayed like one read on
