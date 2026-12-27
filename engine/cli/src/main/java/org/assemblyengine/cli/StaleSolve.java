@@ -308,6 +308,7 @@ final class StaleSolve {
             return refuse(events, List.of(refusal));
           }
           run = run.recaptured(next);
+          owned.pipe().forgetCapture();
           noteInterruption();
         }
 
@@ -329,7 +330,7 @@ final class StaleSolve {
             return refuse(events, List.of(finding));
           }
         }
-        var ended = job(owned.pipe(), run, step, done, request);
+        var ended = job(owned.beforeJob(site, inputs), run, step, done, request);
         if (ended.isPresent()) return ended.orElseThrow();
         if (!waiting.marked.isEmpty()) {
           var invalid = waiting.advance(compileProposals(site, done), done.size() - 1);
@@ -337,7 +338,8 @@ final class StaleSolve {
         }
       }
 
-      if (!owned.shared()) workers.close();
+      if (owned.shared()) owned.pipe().releaseCapture(interrupted);
+      else workers.close();
       var projection = pending(run, done, waiting);
       noteInterruption();
       var exit = finish(run, done, projection, previous, waiting);
@@ -417,7 +419,7 @@ final class StaleSolve {
   private Optional<ExitCode> job(
       WorkerPipe pipe, Run run, StaleSchedule.Step step, List<Done> done, JsonObject request)
       throws IOException, InterruptedException {
-    pipe.request(run.site(), request.members());
+    pipe.stale(run.site(), run.checkpoint(), request.members());
     var first = pipe.takeUninterrupted(interrupted);
     if (first.members().get("refused") instanceof JsonString refused) {
       var cause = Cause.valueOf(refused.value().toUpperCase(Locale.ROOT));
@@ -640,7 +642,6 @@ final class StaleSolve {
   /// before it proposed and staged.
   private static Map<String, JsonValue> request(Run run, StaleSchedule.Step step, List<Done> done) {
     var members = new LinkedHashMap<String, JsonValue>();
-    members.put("checkpoint", run.checkpoint());
     members.put(COMPONENT, new JsonString(step.solver().component()));
     members.put(ELEMENT, new JsonString(step.element()));
     members.put(SOLVER, new JsonString(step.solver().name()));
@@ -745,7 +746,7 @@ final class StaleSolve {
   /// Asks a worker for the solvers of the captured generation and the elements in locked libraries.
   private Optional<StaleSchedule.Listing> list(WorkerPipe pipe, Path site, JsonObject checkpoint)
       throws IOException {
-    pipe.request(site, Map.of("checkpoint", checkpoint, "list", JsonNull.NULL));
+    pipe.stale(site, checkpoint, Map.of("list", JsonNull.NULL));
     return StaleSchedule.Listing.read(pipe.takeUninterrupted(interrupted));
   }
 

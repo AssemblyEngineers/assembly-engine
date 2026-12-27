@@ -10,6 +10,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
+import org.assemblyengine.engine.solve.CheckedInputs;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.ToolBinding;
 
@@ -43,9 +44,15 @@ record WorkerSolve(
   static Selection select(
       JsonObject checkpoint, StaleOverlay overlay, String component, Name solver, String target)
       throws IOException {
-    var captured = validate(checkpoint).map(value -> overlaid(value, overlay));
+    var captured = validate(checkpoint);
     if (captured.isEmpty()) return new Selection.Refused(Cause.INCOMPLETE_CAPTURE);
-    var capture = captured.orElseThrow();
+    return select(captured.orElseThrow(), overlay, component, solver, target);
+  }
+
+  /// Applies this job's overlay independently of the input checked for the run.
+  static Selection select(
+      Capture checked, StaleOverlay overlay, String component, Name solver, String target) {
+    var capture = overlaid(checked, overlay);
     var binding = capture.binding();
     var element =
         binding.facts().elements().stream()
@@ -111,24 +118,38 @@ record WorkerSolve(
   /// Reads a retained checkpoint and validates what a solver takes from it; empty when it does not
   /// read.
   static Optional<Checked> read(JsonObject checkpoint) throws IOException {
+    return prepare(checkpoint).map(prepared -> new Checked(prepared.binding(), prepared.fresh()));
+  }
+
+  /// The immutable binding and the checked inputs from which each job gets fresh registrations.
+  record Prepared(ToolBinding binding, Optional<CheckedInputs> inputs) {
+    Optional<Capture> fresh() {
+      return inputs
+          .flatMap(CheckedInputs::fresh)
+          .map(value -> new Capture(binding, value, Optional.empty()));
+    }
+  }
+
+  /// Checks one full checkpoint before allowing any of its authoring code to run.
+  static Optional<Prepared> prepare(JsonObject checkpoint) throws IOException {
     // The recipe, the world check and the solver's world all read the captured snapshot, and a
     // large one costs gigabytes for each decode.
     return Engine.sharingDecodedSnapshots(() -> readShared(checkpoint));
   }
 
   /// Reads a checkpoint while the reads of its snapshot share one decode.
-  private static Optional<Checked> readShared(JsonObject checkpoint) throws IOException {
+  private static Optional<Prepared> readShared(JsonObject checkpoint) throws IOException {
     ToolBinding binding;
     try {
       binding = ToolBinding.read(checkpoint);
     } catch (IllegalArgumentException | IllegalStateException invalid) {
       return Optional.empty();
     }
-    return Optional.of(new Checked(binding, captured(binding)));
+    return Optional.of(new Prepared(binding, captured(binding)));
   }
 
   /// The capture of a binding, empty when it lacks what a solver reads.
-  private static Optional<Capture> captured(ToolBinding binding) throws IOException {
+  private static Optional<CheckedInputs> captured(ToolBinding binding) throws IOException {
     if (!binding.capturedSourcesValid()
         || binding.metadata().isEmpty()
         || binding.facts().load().isEmpty()
@@ -137,13 +158,10 @@ record WorkerSolve(
     if (constraints.isEmpty() || constraints.orElseThrow().world().isEmpty()) {
       return Optional.empty();
     }
-    var inputs =
-        Engine.capturedSolverInputs(
-            binding.facts().load().orElseThrow(),
-            binding.metadata().orElseThrow(),
-            constraints.orElseThrow());
-    if (inputs.isEmpty()) return Optional.empty();
-    return Optional.of(new Capture(binding, inputs.orElseThrow(), Optional.empty()));
+    return CheckedInputs.read(
+        binding.facts().load().orElseThrow(),
+        binding.metadata().orElseThrow(),
+        constraints.orElseThrow());
   }
 
   /// Registers the parts of a validated capture.

@@ -42,9 +42,11 @@ final class StandaloneWorker {
   static int run(InputStream input, OutputStream output, WorkerLog log) throws IOException {
     var reader = new StandaloneInput(input);
     var defaults = Defaults.capture();
+    var captures = new StaleCapture();
     while (true) {
       var request = reader.next();
-      if (request.isEmpty() || !dispatch(reader, output, log, request.orElseThrow())) return 0;
+      if (request.isEmpty() || !dispatch(reader, output, log, request.orElseThrow(), captures))
+        return 0;
       defaults.restore();
     }
   }
@@ -78,13 +80,17 @@ final class StandaloneWorker {
 
   /// A fresh thread also drops the previous part's thread locals and interruption state.
   private static boolean dispatch(
-      StandaloneInput reader, OutputStream output, WorkerLog log, JsonObject request)
+      StandaloneInput reader,
+      OutputStream output,
+      WorkerLog log,
+      JsonObject request,
+      StaleCapture captures)
       throws IOException {
     var task =
         new FutureTask<>(() -> {
           log.isolate();
           ServeChild.authoringOutput(log);
-          return respond(reader, output, log, request);
+          return respond(reader, output, log, request, captures);
         });
     var thread = Thread.ofPlatform().start(task);
     try {
@@ -105,23 +111,50 @@ final class StandaloneWorker {
 
   /// Reads the captured request, then runs only after the owner registers the job.
   private static boolean respond(
-      StandaloneInput reader, OutputStream output, WorkerLog log, JsonObject request)
+      StandaloneInput reader,
+      OutputStream output,
+      WorkerLog log,
+      JsonObject request,
+      StaleCapture captures)
       throws IOException {
-    var checkpoint = (JsonObject) Objects.requireNonNull(request.members().get("checkpoint"));
+    if (request.members().equals(Map.of("releaseCapture", JsonNull.NULL))) {
+      captures.clear();
+      send(output, Map.of("released", JsonNull.NULL));
+      return true;
+    }
     Path site = Path.of(text(request, "site"));
     if (!site.isAbsolute()) throw new IOException("standalone worker needs an absolute site");
     System.setProperty("user.dir", site.toString());
+    var captured = captures.read(site, request);
+    if (captured.isEmpty()) {
+      send(output, Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text())));
+      return false;
+    }
     if (request.members().containsKey("list")) {
-      list(output, checkpoint);
+      send(
+          output,
+          StaleSchedule.Listing.of(WorkerSolve.loadCatalog(captured.orElseThrow())).message());
       return true;
     }
+    return job(reader, output, log, request, site, captured.orElseThrow());
+  }
+
+  /// A fresh registration and an independent binding for the current proposals.
+  private static boolean job(
+      StandaloneInput reader,
+      OutputStream output,
+      WorkerLog log,
+      JsonObject request,
+      Path site,
+      WorkerSolve.Capture captured)
+      throws IOException {
     boolean stale = request.members().containsKey("stale");
     var earlier = new Earlier(staged(site, request), designs(request), stale);
     String component = text(request, "component");
     String element = text(request, "element");
     var selection =
         WorkerSolve.select(
-            checkpoint,
+            captured,
             overlay(site, request),
             component,
             new Name(text(request, "solver")),
@@ -153,11 +186,11 @@ final class StandaloneWorker {
     }
     Reported reported;
     try {
-      reported = result(site, job, checkpoint, selected, element, end, earlier);
+      reported = result(site, job, selected, element, end, earlier);
     } catch (IllegalArgumentException invalid) {
       String summary = invalid.getClass().getName() + ": " + invalid.getMessage();
       var failed = new JobEnd.Failed(summary);
-      reported = result(site, job, checkpoint, selected, element, failed, earlier);
+      reported = result(site, job, selected, element, failed, earlier);
     }
     var result = reported.result();
     // Only the command can finish a guarded offer, once it has checked the whole review.
@@ -251,13 +284,7 @@ final class StandaloneWorker {
 
   /// Constructs the retained result and projects the proposed edit against the saved file.
   private static Reported result(
-      Path site,
-      String job,
-      JsonObject checkpoint,
-      WorkerSolve selected,
-      String element,
-      JobEnd end,
-      Earlier earlier)
+      Path site, String job, WorkerSolve selected, String element, JobEnd end, Earlier earlier)
       throws IOException {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("job", new JsonString(job));
@@ -297,7 +324,7 @@ final class StandaloneWorker {
                       selected.binding().metadata().orElseThrow().kinds().stream()
                           .map(Delivery.Kind::of)
                           .toList(),
-                      Optional.of(checkpoint),
+                      Optional.empty(),
                       0,
                       new Delivery.Current(initialization, List.of()))));
       var base = new LinkedHashMap<>(members);
@@ -348,17 +375,6 @@ final class StandaloneWorker {
                       JsonNull.NULL)));
     }
     return designs;
-  }
-
-  /// Answers a request for the solvers of the captured generation, which a run that solves every
-  /// pending element selects from before any job starts.
-  private static void list(OutputStream output, JsonObject checkpoint) throws IOException {
-    var captured = WorkerSolve.capture(checkpoint);
-    send(
-        output,
-        captured.isEmpty()
-            ? Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text()))
-            : StaleSchedule.Listing.of(captured.orElseThrow()).message());
   }
 
   /// The solved files that earlier jobs of a run proposed, and the member texts their digests are
