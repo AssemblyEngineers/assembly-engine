@@ -163,6 +163,45 @@ class FloatingComponentsTest {
   }
 
   @Test
+  void aSolidColumnReachesGroundWithoutReadingItsSides() {
+    Position top = at(8, 5, 8);
+    var column = new TreeSet<Position>(Coordinates.BOTTOM_UP);
+    for (long y = LOW; y <= top.y(); y++) column.add(at(top.x(), y, top.z()));
+    FloatingComponents.World world =
+        cell -> {
+          if (!column.contains(cell)) throw new AssertionError("read outside column");
+          return Optional.of(STONE);
+        };
+    assertEquals(Set.of(top), FloatingComponents.heldUp(world, LOW, List.of(top), List.of(top)));
+  }
+
+  @Test
+  void aGroundedColumnDoesNotSupportADisconnectedIslandAboveIt() {
+    var base = stone(at(8, 0, 8), at(8, 1, 8));
+    var after = new LinkedHashMap<>(base);
+    after.putAll(stone(at(8, 2, 8), at(8, 4, 8), at(8, 5, 8)));
+    assertEquals(
+        List.of(List.of(at(8, 4, 8), at(8, 5, 8))),
+        newly(base, after, at(8, 2, 8), at(8, 4, 8), at(8, 5, 8)));
+  }
+
+  @Test
+  void unknownBelowAColumnIsJudgedAgainstEveryWrite() {
+    Position top = at(8, 5, 8);
+    Position bottom = at(8, 4, 8);
+    Position unknown = at(8, 3, 8);
+    FloatingComponents.World world =
+        cell -> {
+          if (cell.equals(unknown)) return Optional.empty();
+          return Optional.of(cell.equals(top) || cell.equals(bottom) ? STONE : AIR);
+        };
+    Position far = at(8, unknown.y() + FloatingComponents.MARGIN + 1, 8);
+    Position near = at(8, unknown.y() + FloatingComponents.MARGIN, 8);
+    assertEquals(Set.of(top), FloatingComponents.heldUp(world, LOW, List.of(far), List.of(top)));
+    assertEquals(Set.of(), FloatingComponents.heldUp(world, LOW, List.of(far, near), List.of(top)));
+  }
+
+  @Test
   void aComponentJoinedToGroundOnlySideways() {
     // A component is supported by any of its cells, not only the one under it.
     var after = stone(at(8, 0, 8), at(9, 0, 8), at(9, 1, 8), at(9, 2, 8));
