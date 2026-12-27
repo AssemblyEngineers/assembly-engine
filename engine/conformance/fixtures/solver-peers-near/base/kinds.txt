@@ -1,0 +1,44 @@
+component fixture.near
+kind style
+kind trace
+member at BOX required
+member width INTEGER required
+member note INTEGER optional
+member style ELEMENT optional
+member answer SOLVED optional
+kind fixed
+member at BOX required
+member width INTEGER required
+member note INTEGER optional
+member style ELEMENT optional
+member answer SOLVED optional
+kind covered
+member at BOX required
+member width INTEGER required
+member note INTEGER optional
+member style ELEMENT optional
+member answer SOLVED optional
+kind uncovered
+member at BOX required
+member width INTEGER required
+member note INTEGER optional
+member style ELEMENT optional
+member answer SOLVED optional
+kind shape
+member at BOX required
+member width INTEGER required
+member note INTEGER optional
+member style ELEMENT optional
+member answer SOLVED optional
+kind faulty
+member at BOX required
+member width INTEGER required
+member note INTEGER optional
+member style ELEMENT optional
+member answer SOLVED optional
+kind deck
+member at BOX required
+member width INTEGER required
+member note INTEGER optional
+member style ELEMENT optional
+member answer SOLVED optional

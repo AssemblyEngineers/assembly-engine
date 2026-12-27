@@ -1,0 +1,9 @@
+site yard {
+  language = 1
+  dimension = "minecraft:overworld"
+  bounds = {
+    min = [-32, -8, -32]
+    max = [832, 80, 32]
+  }
+  uses = ["fixture.near"]
+}
