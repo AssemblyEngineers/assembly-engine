@@ -429,6 +429,54 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Peer queries are not supported");
   }
 
+  /// Filters [#peers(Name)] by the cells where an element could matter. The solver supplies
+  /// unexpanded boxes. The engine expands them by the target's reach and each peer's place by its
+  /// own reach. Unknown places count as near everything, even for an empty query.
+  ///
+  /// The engine records the boxes and the returned names and own digests. A changed answer makes
+  /// the solve stale. A solver using a peer's shape must also account for what that shape depends
+  /// on. Ask broadly when the necessary inputs are outside this question.
+  ///
+  /// @param kind the kind registered by the solver's component
+  /// @param boxes the cells where the solver needs an answer
+  /// @return the matching peer views in name order
+  /// @throws NullPointerException for a null argument or box
+  /// @throws IllegalArgumentException for an unregistered kind
+  /// @throws UnsupportedOperationException if the implementation lacks nearby queries
+  default List<Element> peersNear(Name kind, List<Box> boxes) {
+    Objects.requireNonNull(kind, "kind");
+    List.copyOf(boxes);
+    throw new UnsupportedOperationException("Nearby peer queries are not supported");
+  }
+
+  /// Asks which peers of a kind exist, with the scope and proposal restrictions of [#peers(Name)].
+  /// Only the names are recorded. Changing a member alone leaves the answer current.
+  ///
+  /// @param kind the kind registered by the solver's component
+  /// @return the immutable names in code point order
+  /// @throws NullPointerException for a null kind
+  /// @throws IllegalArgumentException for an unregistered kind
+  /// @throws UnsupportedOperationException if the implementation lacks membership queries
+  default List<Name> peerNames(Name kind) {
+    Objects.requireNonNull(kind, "kind");
+    throw new UnsupportedOperationException("Peer membership queries are not supported");
+  }
+
+  /// Looks up a peer by name regardless of distance, with the scope and proposal restrictions of
+  /// [#peers(Name)]. The engine records its own digest or the absence of a match.
+  ///
+  /// @param kind the kind registered by the solver's component
+  /// @param name the name to look up
+  /// @return the restricted peer view, or empty for the target or a name outside the kind
+  /// @throws NullPointerException for a null argument
+  /// @throws IllegalArgumentException for an unregistered kind
+  /// @throws UnsupportedOperationException if the implementation lacks by-name queries
+  default Optional<Element> peer(Name kind, Name name) {
+    Objects.requireNonNull(kind, "kind");
+    Objects.requireNonNull(name, "name");
+    throw new UnsupportedOperationException("Peer lookup is not supported");
+  }
+
   /// Lists the elements that name the target in a member of a name, so that a solver can tell which
   /// elements build with the target though the target names none of them.
   ///

@@ -89,7 +89,7 @@ public final class SolvedContext {
   /// the target. The constraints keep to the scope, which alone decides their groups.
   private static List<Element> withPeers(
       SolvedBinding binding, List<Element> scope, SolvedData.Envelope stored) {
-    var peers = stored.peers().map(saved -> saved.names()).orElse(Set.of());
+    var peers = stored.peerViewNames();
     var read = new ArrayList<>(scope);
     binding.elements().stream()
         .filter(element -> peers.contains(element.name()))

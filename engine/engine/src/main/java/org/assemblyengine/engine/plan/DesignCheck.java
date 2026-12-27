@@ -12,6 +12,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.kit.Kit;
@@ -27,6 +28,7 @@ import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedWorld;
@@ -164,9 +166,31 @@ public final class DesignCheck {
     if (!added.isEmpty()) return first(added, files);
 
     if (edited.boundSite().isEmpty()) return labels() + ": the edited site does not bind";
+    if (request.origin() instanceof DesignRewrite.Origin.Solved solve) {
+      var refused = queriedAddition(solve, captured);
+      if (!refused.isEmpty()) return refused;
+    }
     return request.origin() instanceof DesignRewrite.Origin.Solved solve
         ? stale(solve, edited, data, world)
         : "";
+  }
+
+  /// A new peer can be outside every query box. The proposal rule applies to the whole kind, while
+  /// an existing name of that kind has already been treated as a no-op by the printer.
+  private String queriedAddition(DesignRewrite.Origin.Solved solve, SiteCheck.Inspection captured) {
+    for (var change : request.changes()) {
+      if (!(change instanceof DesignChange.NewElement added)
+          || captured.elements().orElseThrow().stream()
+              .anyMatch(e -> e.name().equals(added.name()))) continue;
+      for (var file : solve.files()) {
+        var observed =
+            SolvedData.read(file.envelope().bytes()).flatMap(SolvedData.Envelope::selections);
+        if (observed.isPresent() && observed.orElseThrow().asked(added.component(), added.kind())) {
+          return added.label(subject()) + ": the solver asked for peers of " + added.kind();
+        }
+      }
+    }
+    return "";
   }
 
   /// Why the edited site would call a proposed solved file stale, or nothing.

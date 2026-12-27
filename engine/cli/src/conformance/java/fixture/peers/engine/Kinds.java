@@ -6,6 +6,7 @@ import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -36,6 +37,11 @@ final class Kinds {
   /// @param height the default height of a pier
   /// @param rise the default of the setting that a pier's `rise` inherits
   static void solved(Registry registry, long height, long rise) {
+    solved(registry, height, rise, false);
+  }
+
+  /// The bounded variant covers only the fixed boxes. References never change their extent.
+  static void solved(Registry registry, long height, long rise, boolean located) {
     var setting = Member.optional(new Name("rise"), Member.Type.INTEGER);
     registry.settings(
         new SettingsDeclaration(
@@ -44,15 +50,26 @@ final class Kinds {
             new MemberPresentation.Kind(
                 List.of(declared(setting, MemberPresentation.builder().defaultValue(rise).build())),
                 List.of())));
-    registry.elementKind(pier(height));
     var on = Member.optional(new Name("on"), Member.Type.ELEMENT);
-    registry.elementKind(
+    var deck =
         new ElementKind(
             new Name("deck"),
             List.of(AT, on, Member.solvedDataFile(ANSWER)),
             List.of(),
             List.of(),
-            new Solved()));
+            new Solved());
+    if (located) {
+      registry.elementKind(
+          pier(height), place(List.of(new Name("next"), new Name("arm"), new Name("arms"))));
+      registry.elementKind(deck, place(List.of(on.name())));
+    } else {
+      registry.elementKind(pier(height));
+      registry.elementKind(deck);
+    }
+  }
+
+  private static PeerPlace place(List<Name> covered) {
+    return new PeerPlace(List.of(AT.name()), 0, 1, 0, List.of(), List.of(), covered);
   }
 
   private static ElementKind pier(long defaultHeight) {
