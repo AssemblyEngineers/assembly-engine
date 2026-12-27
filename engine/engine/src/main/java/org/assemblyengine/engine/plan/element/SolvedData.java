@@ -120,10 +120,20 @@ public final class SolvedData {
       return context.bound().namedBy().map(saved -> saved.matches(binding, target)).orElse(true);
     }
 
+    /// Replay each selection once even if an ordinary peer answer has already changed.
+    public PeerSelections.Replay replayPeers(EditorResult.SolvedBinding binding, String target) {
+      var replay =
+          selections()
+              .map(saved -> saved.replay(binding, target))
+              .orElseGet(() -> new PeerSelections.Replay(true, 0));
+      return peers().map(saved -> saved.matches(binding, target)).orElse(true)
+          ? replay
+          : new PeerSelections.Replay(false, replay.comparisons());
+    }
+
     /// Compares the peers of each kind the solve asked about with the current design.
     public boolean peersMatch(EditorResult.SolvedBinding binding, String target) {
-      return peers().map(saved -> saved.matches(binding, target)).orElse(true)
-          && selections().map(saved -> saved.replay(binding, target).matches()).orElse(true);
+      return replayPeers(binding, target).matches();
     }
 
     /// The recorded nearby, membership and lookup questions, if any.
@@ -134,8 +144,8 @@ public final class SolvedData {
     /// Names of actual returned views. Membership and a failed lookup grant no view.
     public Set<String> peerViewNames() {
       var names = new LinkedHashSet<String>();
+      if (selections().isPresent()) return selections().orElseThrow().viewNames();
       peers().ifPresent(saved -> names.addAll(saved.names()));
-      selections().ifPresent(saved -> names.addAll(saved.viewNames()));
       return java.util.Collections.unmodifiableSet(names);
     }
 
@@ -428,7 +438,7 @@ public final class SolvedData {
   /// Keeps the ordinary list in its original position between the new fields.
   private static PeerFields peerFields(CanonicalStream input, Token tail) throws NotCanonical {
     var direct = new LinkedHashMap<String, JsonValue>();
-    for (String field : List.of("peerByName", "peerNames")) {
+    for (String field : List.of("peerByName", "peerNames", "peerNeighborhoods")) {
       if (tail == Token.KEY && input.string().equals(field)) {
         require(input, Token.START_ARRAY);
         direct.put(field, input.value());
@@ -450,7 +460,10 @@ public final class SolvedData {
         direct.isEmpty()
             ? Optional.<PeerSelections.Saved>empty()
             : Optional.of(
-                PeerSelections.read(direct, peers.map(PeerQueries.Saved::component).orElse("")));
+                PeerSelections.read(
+                    direct,
+                    peers.map(PeerQueries.Saved::component).orElse(""),
+                    peers.map(PeerQueries.Saved::names).orElse(Set.of())));
     return new PeerFields(peers, selections, tail);
   }
 

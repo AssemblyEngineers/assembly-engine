@@ -91,6 +91,53 @@ class PeerSelectionConformanceTest {
   }
 
   @Test
+  void onlyReturnedViewsCanAskAboutTheirOwnNeighborhood() throws Exception {
+    var first = solve(site()).problem();
+    var old = first.peers(PIER).getFirst();
+    var problem = solve(site()).problem();
+    var pier = problem.peersNear(PIER, List.of(AT)).getFirst();
+    var deck = new Name("deck");
+    var invented =
+        (Element)
+            java.lang.reflect.Proxy.newProxyInstance(
+                Element.class.getClassLoader(), new Class<?>[] {Element.class}, (_, _, _) -> true);
+    assertThrows(IllegalArgumentException.class, () -> problem.peersNear(invented, deck));
+    assertThrows(IllegalArgumentException.class, () -> problem.peersNear(old, deck));
+    assertThrows(IllegalArgumentException.class, () -> problem.peersNear(problem.element(), PIER));
+    assertThrows(
+        IllegalArgumentException.class, () -> problem.peersNear(problem.named(NORTH), PIER));
+    assertThrows(
+        IllegalArgumentException.class, () -> problem.peersNear(pier, new Name("missing")));
+    assertThrows(NullPointerException.class, () -> problem.peersNear(pier, null));
+    assertThrows(NullPointerException.class, () -> problem.peersNear(null, PIER));
+    assertEquals(3, problem.peerComparisons());
+    var neighbors = problem.peersNear(pier, deck);
+    assertEquals(List.of(new Name("main")), neighbors.stream().map(Element::name).toList());
+    assertThrows(UnsupportedOperationException.class, neighbors::clear);
+    var main = neighbors.getFirst();
+    assertThrows(IllegalStateException.class, () -> main.dataFile(ANSWER));
+    assertEquals(
+        List.of(NORTH, new Name("south")),
+        problem.peersNear(main, PIER).stream().map(Element::name).toList());
+    problem.peersNear(pier, deck);
+    assertEquals(7, problem.peerComparisons());
+    var envelope = SolvedData.read(saved(problem)).orElseThrow();
+    assertEquals(Set.of("main", "north", "south"), envelope.peerViewNames());
+    assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+  }
+
+  @Test
+  void aBroadViewAndAByNameHitCanEachStartANeighborhood() throws Exception {
+    var broad = solve(site()).problem();
+    broad.peersNear(broad.peers(PIER).getFirst(), PIER);
+    assertEquals(SolveState.CURRENT, state(site(), saved(broad)));
+    var named = solve(site()).problem();
+    named.peersNear(named.peer(PIER, INLAND).orElseThrow(), PIER);
+    assertEquals(SolveState.CURRENT, state(site(), saved(named)));
+    assertEquals(3, named.peerComparisons());
+  }
+
+  @Test
   void aDistantEditOnlyChangesTheLookupAndTheArrivalChangesTheEmptyAnswer() throws Exception {
     var site = site();
     var problem = solve(site).problem();

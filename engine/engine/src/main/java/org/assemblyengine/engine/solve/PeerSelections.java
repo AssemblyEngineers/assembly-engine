@@ -27,6 +27,8 @@ public final class PeerSelections {
   private final String component;
   private final String target;
   private final Map<Near, List<Element>> nearby = new TreeMap<>();
+  private final Map<PeerNeighborhoods.Key, PeerNeighborhoods.Answer> neighborhoods =
+      new TreeMap<>();
   private final Map<String, List<String>> membership = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<Lookup, List<Element>> lookups = new TreeMap<>();
   private long comparisons;
@@ -68,8 +70,8 @@ public final class PeerSelections {
             () -> new IllegalArgumentException(owner + " registers no element kind " + kind));
   }
 
-  private List<Element> candidates(String kind) {
-    var peers = PeerQueries.select(binding, component, kind, target);
+  private List<Element> candidates(String kind, String subject) {
+    var peers = PeerQueries.select(binding, component, kind, subject);
     comparisons += peers.size();
     return peers;
   }
@@ -81,12 +83,39 @@ public final class PeerSelections {
   /// Apply the subject's reach to the raw question and each candidate's reach to its full place.
   private List<Element> select(Near near) {
     var kind = declaration(component, near.kind());
-    var all = candidates(near.kind());
+    var all = candidates(near.kind(), target);
     var subject = binding.elements().stream().filter(e -> e.name().equals(target)).findFirst();
     if (subject.isEmpty()) return all;
     var element = subject.orElseThrow();
     var own = declaration(element.component(), element.kind());
     var question = PeerPlaces.place(binding, own, element).query(near.boxes().subjects());
+    return matching(kind, all, question);
+  }
+
+  /// Resolve the subject by name in this binding, so a replay cannot reuse its old boxes.
+  List<Element> around(String subject, String kind) {
+    return neighborhoods
+        .computeIfAbsent(new PeerNeighborhoods.Key(subject, kind), this::around)
+        .peers();
+  }
+
+  /// Use the current subject's full place and let an unknown place include every candidate.
+  private PeerNeighborhoods.Answer around(PeerNeighborhoods.Key key) {
+    var kind = declaration(component, key.kind());
+    var subject =
+        binding.elements().stream()
+            .filter(e -> e.name().equals(key.subject()) && e.component().equals(component))
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("missing peer " + key.subject()));
+    var place = PeerPlaces.place(binding, declaration(component, subject.kind()), subject);
+    var all = candidates(key.kind(), key.subject());
+    if (place.raw().isEmpty()) return new PeerNeighborhoods.Answer(JsonNull.NULL, all);
+    var boxes = new Query(place.raw().orElseThrow());
+    return new PeerNeighborhoods.Answer(
+        boxes.encodedSubjects(), matching(kind, all, place.query(boxes.subjects())));
+  }
+
+  private List<Element> matching(Kind kind, List<Element> all, PeerPlaces.Query question) {
     return all.stream()
         .filter(peer -> question.meets(PeerPlaces.place(binding, kind, peer)))
         .toList();
@@ -98,7 +127,7 @@ public final class PeerSelections {
         kind,
         key -> {
           declaration(component, key);
-          return candidates(key).stream().map(Element::name).toList();
+          return candidates(key, target).stream().map(Element::name).toList();
         });
   }
 
@@ -128,6 +157,9 @@ public final class PeerSelections {
     var result = new TreeSet<String>(CodePointOrder.INSTANCE);
     nearby.values().forEach(peers -> peers.forEach(peer -> result.add(peer.name())));
     lookups.values().forEach(peer -> peer.forEach(e -> result.add(e.name())));
+    neighborhoods
+        .values()
+        .forEach(answer -> answer.peers().forEach(peer -> result.add(peer.name())));
     return result;
   }
 
@@ -148,6 +180,16 @@ public final class PeerSelections {
                                   entry.getKey().boxes().encodedSubjects(),
                                   PeerQueries.encodePeers(
                                       PeerQueries.recorded(binding, entry.getValue())))))
+                      .toList())));
+    }
+    if (!neighborhoods.isEmpty()) {
+      fields.put(
+          "peerNeighborhoods",
+          PeerQueries.pair(
+              component,
+              new JsonArray(
+                  neighborhoods.entrySet().stream()
+                      .<JsonValue>map(entry -> entry.getValue().encode(binding, entry.getKey()))
                       .toList())));
     }
     if (!membership.isEmpty()) {
@@ -195,18 +237,21 @@ public final class PeerSelections {
     private final String component;
     private final Map<String, JsonValue> fields;
     private final List<Near> near;
+    private final List<PeerNeighborhoods.Key> neighborhoods;
     private final List<String> membership;
     private final List<Lookup> lookups;
     private final Set<String> views;
 
-    /// Read the three optional fields together so a mismatched component is never accepted.
-    private Saved(String component, Map<String, JsonValue> fields) {
+    /// The ordinary list can also supply the first view for a neighborhood.
+    private Saved(String component, Map<String, JsonValue> fields, Set<String> ordinary) {
       this.component = component;
       this.fields = Map.copyOf(fields);
       var names = new TreeSet<String>(CodePointOrder.INSTANCE);
       near = readNear(rows("peersNear"), names);
       membership = readNames(rows("peerNames"));
       lookups = readLookups(rows("peerByName"), names);
+      names.addAll(ordinary);
+      neighborhoods = PeerNeighborhoods.read(rows("peerNeighborhoods"), names);
       views = Collections.unmodifiableSet(names);
     }
 
@@ -231,6 +276,7 @@ public final class PeerSelections {
       return component.equals(owner)
           && (membership.contains(kind)
               || near.stream().anyMatch(q -> q.kind().equals(kind))
+              || neighborhoods.stream().anyMatch(q -> q.kind().equals(kind))
               || lookups.stream().anyMatch(q -> q.kind().equals(kind)));
     }
 
@@ -242,6 +288,7 @@ public final class PeerSelections {
         near.forEach(q -> current.near(q.kind(), q.boxes()));
         membership.forEach(current::names);
         lookups.forEach(q -> current.lookup(q.kind(), q.name()));
+        neighborhoods.forEach(q -> current.around(q.subject(), q.kind()));
         return new Replay(fields.equals(current.observations()), current.comparisons());
       } catch (IllegalArgumentException missing) {
         return new Replay(false, current.comparisons());
@@ -249,13 +296,15 @@ public final class PeerSelections {
     }
   }
 
-  /// Reads a nonempty set of direct peer fields. The caller checks the ordinary peer component.
-  public static Saved read(Map<String, JsonValue> fields, String ordinary) {
+  /// Reads the optional selection fields with the ordinary component and view names, if any.
+  public static Saved read(Map<String, JsonValue> fields, String ordinary, Set<String> roots) {
     var pair = PeerQueries.items(fields.values().iterator().next());
     String component = ((JsonString) pair.getFirst()).value();
     if (!Forms.COMPONENT_ID.matcher(component).matches()
-        || (!ordinary.isEmpty() && !ordinary.equals(component))) throw SolveInputs.invalid();
-    return new Saved(component, fields);
+        || (!ordinary.isEmpty() && !ordinary.equals(component))) {
+      throw SolveInputs.invalid();
+    }
+    return new Saved(component, fields, roots);
   }
 
   /// Reject out-of-order questions, duplicate boxes and malformed peer rows.
