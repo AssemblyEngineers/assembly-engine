@@ -65,7 +65,7 @@ public final class PeerAreaIntersections {
       return Integer.compare(subjects.size(), other.subjects.size());
     }
 
-    private JsonArray encodedSubjects() {
+    JsonArray encodedSubjects() {
       return new JsonArray(subjects.stream().<JsonValue>map(SolveInputs::encodeBox).toList());
     }
   }
@@ -116,7 +116,11 @@ public final class PeerAreaIntersections {
   /// A writer must have removed duplicates and sorted the subject before storing the query.
   private static Query readQuery(CanonicalStream input) throws NotCanonical {
     SolveInputs.require(input, Token.START_ARRAY);
-    var raw = (JsonArray) input.value();
+    return canonical((JsonArray) input.value());
+  }
+
+  /// Saved boxes must already be sorted, distinct and in ascending corner order.
+  static Query canonical(JsonArray raw) {
     var subjects = raw.elements().stream().map(SolveInputs::readBox).toList();
     var query = new Query(subjects);
     if (!subjects.equals(query.subjects())) throw SolveInputs.invalid();
