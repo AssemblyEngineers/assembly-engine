@@ -3,8 +3,8 @@ package org.assemblyengine.authoring.api;
 import java.util.Objects;
 import org.assemblyengine.extension.api.Name;
 
-/// A written key that narrows a creation condition. A local name is compared as a word within this
-/// question only.
+/// A written key that narrows a creation condition or review report. A local name is compared as a
+/// word within this question only.
 ///
 /// @param member the name of an INTEGER or local NAME member
 /// @param value the integer or word the member must hold

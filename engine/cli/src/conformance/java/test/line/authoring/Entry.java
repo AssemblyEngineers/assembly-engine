@@ -50,7 +50,12 @@ public final class Entry implements Authoring {
           "exhausted",
           "collision",
           "probe",
-          "watch");
+          "watch",
+          "fresh",
+          "exact",
+          "report",
+          "review",
+          "manual");
 
   @Override
   public void register(AuthoringRegistry registry) {
@@ -105,9 +110,48 @@ public final class Entry implements Authoring {
       var manual = sleeve(new Name("manual"), "main", false);
       return solved(problem, List.of(manual), "Added another cover", "");
     }
+    if (name.equals("rack")) return pins(problem, mode);
     if (name.equals("main")) return gaps(problem, mode);
     if (name.equals("under")) return crossing(problem);
     return solved(problem, List.of(), "Checked line", "");
+  }
+
+  /// Propose each pin once. A report of an earlier pin never authorizes another edit.
+  private static Solution pins(Problem problem, String mode) {
+    var rack = problem.element();
+    var history = new Name("history");
+    boolean review = mode.equals("review") || mode.equals("report");
+    if (review) {
+      var link = new DesignLink(rack, "test.line", new Name("pin"), ON, List.of());
+      problem.reportPrevious(
+          link, new Name("old"), new DesignKey(SLOT, new DesignValue.Word(new Name("side"))));
+    }
+    var additions = new ArrayList<DesignEdit>();
+    String names = review ? "old" : "";
+    if (rack.has(history)) {
+      names = StandardCharsets.UTF_8.decode(rack.dataFile(history)).toString();
+    } else if (!mode.equals("review")) {
+      var name = new Name("new");
+      if (mode.equals("exact")) problem.requireUnusedOrExact(name);
+      else if (!mode.equals("manual")) problem.requireUnused(name);
+      additions.add(
+          new DesignEdit.NewElement(
+              "test.line",
+              new Name("pin"),
+              name,
+              List.of(Edit.word(ON, rack.name()), Edit.word(SLOT, new Name("top"))),
+              Optional.of("covers.ae")));
+      names = review ? "old,new" : "new";
+    }
+    var data = StandardCharsets.UTF_8.encode(names);
+    return new Solution(
+        new Name("answer"),
+        data,
+        "Checked pins",
+        List.of(),
+        List.of(new StoreFile(new StoreName(Optional.of(rack.name()), "intervals"), data)),
+        additions,
+        List.of(new SolvedMember(history, data)));
   }
 
   private static DesignLink link(Element subject, String kind) {

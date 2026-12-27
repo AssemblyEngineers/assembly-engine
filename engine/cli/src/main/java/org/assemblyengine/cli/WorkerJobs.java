@@ -436,6 +436,7 @@ final class WorkerJobs implements Worker.Jobs {
         channel,
         job,
         end,
+        List.of(),
         ended ->
             ended instanceof JobEnd.Proposed(var proposal)
                 ? Optional.of(SurveyOffer.stage(site, job, ready, file, proposal, texts))
@@ -571,10 +572,12 @@ final class WorkerJobs implements Worker.Jobs {
               WorkerSolveTarget.orderedMembers(admitted.members()));
     }
     var texts = ToolText.texts(start.retained().load().orElseThrow().current());
+    var reports = pinned.reports();
     finish(
         channel,
         job,
         end,
+        reports,
         ended -> {
           if (!(ended instanceof JobEnd.Done done)) return Optional.empty();
           var offered =
@@ -587,19 +590,23 @@ final class WorkerJobs implements Worker.Jobs {
                   pinned,
                   done.solution(),
                   texts);
-          return Optional.of(retainGuard(job, start.binding(), offered, done));
+          return Optional.of(retainGuard(job, start.binding(), offered, done, reports));
         });
   }
 
   /// A served result has no final edit until its take supplies the open document versions. Keep the
   /// immutable facts in the job so a replacement worker can project the same proof.
   private JsonObject retainGuard(
-      String job, ToolBinding binding, WorkerResult.Done offered, JobEnd.Done end)
+      String job,
+      ToolBinding binding,
+      WorkerResult.Done offered,
+      JobEnd.Done end,
+      List<String> reports)
       throws IOException {
     var acceptance = offered.acceptance();
     if (!acceptance.members().containsKey("links")) return acceptance;
     var files = WorkerResult.files(site, job, WorkerResult.Retention.LIVE);
-    var result = base(job, end, files);
+    var result = base(job, end, files, reports);
     var proof = SolveReview.retain(site, result, SolveInputsProof.draft(binding, offered));
     var members = new LinkedHashMap<>(acceptance.members());
     members.put("guard", new JsonString(proof.text()));
@@ -664,7 +671,8 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// Retains the end before releasing waiting requests and the front's job barrier.
-  private synchronized void finish(ChildChannel channel, String job, JobEnd end, Staging staging)
+  private synchronized void finish(
+      ChildChannel channel, String job, JobEnd end, List<String> reports, Staging staging)
       throws IOException {
     Running active = Objects.requireNonNull(running.get(job));
     if (!active.cancels().isEmpty()) end = new JobEnd.Ended();
@@ -684,7 +692,7 @@ final class WorkerJobs implements Worker.Jobs {
       files = WorkerResult.files(site, job, WorkerResult.Retention.LIVE);
     }
 
-    var members = new LinkedHashMap<>(base(job, end, files).members());
+    var members = new LinkedHashMap<>(base(job, end, files, reports).members());
     acceptance.ifPresent(value -> members.put("acceptance", value));
     var record = new JsonObject(members);
     channel.jobEnded(job, record);
@@ -717,7 +725,7 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// The immutable report and artifact listing of a completed served job.
-  private static JsonObject base(String job, JobEnd end, JsonArray files) {
+  private static JsonObject base(String job, JobEnd end, JsonArray files, List<String> reports) {
     return new JsonObject(
         Map.of(
             "job",
@@ -727,7 +735,7 @@ final class WorkerJobs implements Worker.Jobs {
             "files",
             files,
             "report",
-            JobReport.wire(end),
+            JobReport.wire(end, reports),
             "edit",
             JsonNull.NULL));
   }

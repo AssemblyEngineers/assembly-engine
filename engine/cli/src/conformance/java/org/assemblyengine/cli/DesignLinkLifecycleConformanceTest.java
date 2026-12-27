@@ -37,6 +37,49 @@ class DesignLinkLifecycleConformanceTest {
   @TempDir Path temporary;
 
   @Test
+  void reviewsAnEarlierPinAlongsideANewOneAndSettlesAfterDeletion() throws Exception {
+    var site = temporary.resolve("pins");
+    LinkSite.lay(
+        site,
+        "line alpha {}\nline rack { mode = report }\n",
+        "pin moved { on = rack slot = side }\n");
+    var results = stale(site, "alpha", "rack");
+    var rack = results.getLast();
+    assertEquals(
+        "Checked pins\nold renamed to moved", rack.path("report").path("summary").asString());
+    assertEquals(List.of("covers.ae"), designFiles(rack));
+    accept(site, results);
+    assertEquals("old,new", Files.readString(site.resolve("data/stores/test.line/rack/intervals")));
+    var history = Files.readAllBytes(site.resolve("data/solved/rack.history"));
+    assertFalse(context(history).has("links"));
+    assertEquals(List.of(), stale(site));
+    Files.delete(site.resolve("covers.ae"));
+    Files.writeString(site.resolve("other.ae"), "pin old { slot = side }\n");
+    assertEquals(SolveState.CURRENT, state(site, "rack"));
+    assertEquals(List.of(), stale(site));
+    var repeat = single(site, "rack");
+    assertEquals("Checked pins\nold detached", repeat.path("report").path("summary").asString());
+    assertEquals(List.of(), designFiles(repeat));
+    accept(site, List.of(repeat));
+    assertArrayEquals(history, Files.readAllBytes(site.resolve("data/solved/rack.history")));
+    assertFalse(Files.exists(site.resolve("covers.ae")));
+  }
+
+  @Test
+  void reportOnlyKeepsTheCapturedSummaryWhenThePinChangesBeforeAcceptance() throws Exception {
+    var site = temporary.resolve("review");
+    LinkSite.lay(site, "line rack { mode = review }\n", "pin old { on = rack slot = side }\n");
+    var result = single(site, "rack");
+    assertEquals("Checked pins\nold present", result.path("report").path("summary").asString());
+    assertFalse(result.toString().contains("solveGuard"));
+    var detached = "pin old { slot = side }\n";
+    Files.writeString(site.resolve("other.ae"), detached);
+    accept(site, List.of(result));
+    assertEquals(detached, Files.readString(site.resolve("other.ae")));
+    assertEquals(List.of(), stale(site));
+  }
+
+  @Test
   void fillsOnlyTheUncoveredGapAndSettlesAfterTheCoversSolve() throws Exception {
     Path site = temporary.resolve("gaps");
     LinkSite.lay(site);

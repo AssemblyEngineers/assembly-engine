@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.solve;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -10,14 +11,15 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
-import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.DesignChange;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.schema.Forms;
+import org.assemblyengine.engine.solve.DesignLinks.CreationCondition;
 import org.jspecify.annotations.Nullable;
 
 /// Conditions for one guarded job. The evidence keeps the answers the solver used and the additions
@@ -37,23 +39,80 @@ record LinkEvidence(
     additions = List.copyOf(additions);
   }
 
-  /// A solver identifies additions by name. The design printer and binder supply their values.
-  record Addition(String component, String kind, String name) {
-    static Addition of(DesignChange.NewElement edit) {
-      return new Addition(edit.component(), edit.kind(), edit.name());
+  /// The printer verifies an existing match against the proposed members. Retain the bound written
+  /// values for acceptance, where only the exact edits and the two bindings are available.
+  record Creation(CreationCondition condition, Optional<JsonObject> expected) {}
+
+  /// The proposed element's identity and any creation condition attached to it.
+  record Addition(String component, String kind, String name, Optional<Creation> creation) {
+    /// Match the solver's conditions to the actual additions in its solution.
+    static Addition of(DesignChange.NewElement edit, Map<String, CreationCondition> conditions) {
+      var condition =
+          Optional.ofNullable(conditions.get(edit.name()))
+              .map(exact -> new Creation(exact, Optional.empty()));
+      return new Addition(edit.component(), edit.kind(), edit.name(), condition);
     }
 
-    JsonArray wire() {
-      return SolveInputs.encodeKinds(List.of(component, kind, name));
+    boolean allowExact() {
+      return creation.map(Creation::condition).orElse(null) == CreationCondition.UNUSED_OR_EXACT;
+    }
+
+    /// A kernel block or an element of another component cannot match by name alone.
+    Optional<JsonObject> written(SolvedBinding binding) {
+      return binding.elements().stream()
+          .filter(element -> element.name().equals(name))
+          .filter(element -> element.component().equals(component) && element.kind().equals(kind))
+          .map(Addition::members)
+          .findFirst();
+    }
+
+    private static JsonObject members(EditorResult.Element element) {
+      var values = new LinkedHashMap<String, JsonValue>();
+      element.members().forEach((member, value) -> values.put(member, value.value()));
+      return new JsonObject(values);
+    }
+
+    /// Retain written values only for a guarded name. A replay must reproduce them exactly.
+    JsonArray wire(SolvedBinding after) {
+      if (creation.isEmpty()) return SolveInputs.encodeKinds(List.of(component, kind, name));
+      var values =
+          written(after)
+              .orElseThrow(() -> new IllegalArgumentException("missing proposed element " + name));
+      if (creation
+          .orElseThrow()
+          .expected()
+          .filter(expected -> !expected.equals(values))
+          .isPresent()) throw new IllegalArgumentException("changed proposed element " + name);
+      return new JsonArray(
+          List.of(
+              new JsonString(component),
+              new JsonString(kind),
+              new JsonString(name),
+              new JsonString(allowExact() ? "unused or exact" : "unused"),
+              values));
     }
 
     /// The same name can be a different kind in another component.
     static Addition read(JsonValue value) {
-      var parts = LinkDeclaration.exact(value, 3);
+      var parts = LinkDeclaration.array(value);
+      if (parts.size() != 3 && parts.size() != 5) throw SolveInputs.invalid();
       String component = LinkDeclaration.text(parts.getFirst());
       if (!Forms.COMPONENT_ID.matcher(component).matches()) throw SolveInputs.invalid();
+      Optional<Creation> condition = Optional.empty();
+      if (parts.size() == 5) {
+        var mode =
+            switch (LinkDeclaration.text(parts.get(3))) {
+              case "unused" -> CreationCondition.UNUSED;
+              case "unused or exact" -> CreationCondition.UNUSED_OR_EXACT;
+              default -> throw SolveInputs.invalid();
+            };
+        condition = Optional.of(new Creation(mode, Optional.of((JsonObject) parts.getLast())));
+      }
       return new Addition(
-          component, LinkDeclaration.word(parts.get(1)), LinkDeclaration.word(parts.getLast()));
+          component,
+          LinkDeclaration.word(parts.get(1)),
+          LinkDeclaration.word(parts.get(2)),
+          condition);
     }
   }
 
@@ -90,20 +149,7 @@ record LinkEvidence(
         if (additions.size() != 1 || !question.question().members().equals(List.of(key.member()))) {
           throw new IllegalArgumentException("a keyed condition needs one key and one addition");
         }
-        var declaration =
-            question.declarations().stream()
-                .filter(member -> member.name().equals(key.member()))
-                .findFirst()
-                .orElseThrow(SolveInputs::invalid);
-        if (!Set.of("INTEGER", "NAME").contains(declaration.type())) {
-          throw new IllegalArgumentException(
-              key.member() + " is neither an integer nor a local name");
-        }
-        if (declaration.type().equals("INTEGER") != (key.value() instanceof JsonInteger)) {
-          throw new IllegalArgumentException(
-              "the key for " + key.member() + " must be of type " + declaration.type());
-        }
-        declaration.validate(key.value());
+        question.validateKey(key);
       } else if (!question.question().members().isEmpty() || additions.isEmpty()) {
         throw new IllegalArgumentException(
             "an absence condition needs additions and no projection");
@@ -226,7 +272,7 @@ record LinkEvidence(
         checked.isEmpty()
             ? Optional.<JsonArray>empty()
             : Optional.of(DesignLinks.observation(solver, checked));
-    return new DesignLinks.Checked(wire(checked), observation);
+    return new DesignLinks.Checked(wire(checked, after), observation);
   }
 
   /// Refuse a lost precondition even if a taken name prevents the edited design from binding.
@@ -279,7 +325,7 @@ record LinkEvidence(
 
   /// Check every selection in order. When there are reservations, even an unreserved addition must
   /// be new. Otherwise the ordinary same-kind no-op remains available outside predictions.
-  private Set<String> checkNames(SolvedBinding before) {
+  Set<String> checkNames(SolvedBinding before) {
     var reserved = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (var choice : selections) {
       var current = Selection.choose(choice.candidates(), before.names(), reserved, target);
@@ -302,6 +348,15 @@ record LinkEvidence(
         if (!selections.isEmpty()) {
           throw new IllegalArgumentException(
               target + " cannot add " + added.name() + " because the name is taken");
+        }
+        if (added.creation().isPresent()) {
+          var held = added.written(before);
+          var expected = added.creation().orElseThrow().expected();
+          if (!added.allowExact()
+              || held.isEmpty()
+              || (expected.isPresent() && !held.equals(expected)))
+            throw new IllegalArgumentException(
+                target + " cannot add " + added.name() + ", " + added.name() + " occupied");
         }
         continue;
       }
@@ -327,7 +382,7 @@ record LinkEvidence(
   }
 
   /// Keep the original and checked answers together in the retained proposal.
-  private JsonObject wire(List<LinkQuestion.Answer> checked) {
+  private JsonObject wire(List<LinkQuestion.Answer> checked, SolvedBinding after) {
     var answers = new ArrayList<JsonValue>();
     for (int i = 0; i < claims.size(); i++) answers.add(claims.get(i).wire(checked.get(i)));
     return new JsonObject(
@@ -340,7 +395,8 @@ record LinkEvidence(
             "selections",
                 new JsonArray(selections.stream().<JsonValue>map(Selection::wire).toList()),
             "additions",
-                new JsonArray(additions.stream().<JsonValue>map(Addition::wire).toList())));
+                new JsonArray(
+                    additions.stream().<JsonValue>map(added -> added.wire(after)).toList())));
   }
 
   static String target(JsonObject evidence) {
@@ -387,7 +443,10 @@ record LinkEvidence(
         LinkDeclaration.array(Objects.requireNonNull(fields.get("additions"))).stream()
             .map(Addition::read)
             .toList();
-    if (claims.isEmpty() && assertions.isEmpty() && selections.isEmpty())
+    if (claims.isEmpty()
+        && assertions.isEmpty()
+        && selections.isEmpty()
+        && additions.stream().noneMatch(added -> added.creation().isPresent()))
       throw SolveInputs.invalid();
     return new LinkEvidence(solver, target, claims, assertions, selections, additions);
   }

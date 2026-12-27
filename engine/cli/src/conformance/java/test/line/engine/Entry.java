@@ -36,7 +36,18 @@ public final class Entry implements Component, Lowerer {
                 "exhausted",
                 "collision",
                 "probe",
-                "watch"));
+                "watch",
+                "fresh",
+                "exact",
+                "report",
+                "review",
+                "manual"));
+    registry.elementKind(
+        ElementKind.dataOnly(
+            new Name("pin"),
+            List.of(
+                Member.optional(new Name("on"), Member.Type.ELEMENT),
+                Member.optional(Member.openName(new Name("slot"), new Name("slots"))))));
     registry.elementKind(
         new ElementKind(
             new Name("line"),

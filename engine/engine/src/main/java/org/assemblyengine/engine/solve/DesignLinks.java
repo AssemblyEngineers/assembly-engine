@@ -38,6 +38,7 @@ public final class DesignLinks {
   private final Map<LinkQuestion, List<String>> predictions = new LinkedHashMap<>();
   private final List<LinkEvidence.Assertion> assertions = new ArrayList<>();
   private final List<LinkEvidence.Selection> selections = new ArrayList<>();
+  private final Map<String, CreationCondition> creations = new LinkedHashMap<>();
   private final Set<String> reserved = new TreeSet<>(CodePointOrder.INSTANCE);
   private @Nullable String selectionFailure;
 
@@ -262,6 +263,76 @@ public final class DesignLinks {
     assertions.add(assertion);
   }
 
+  /// Review the captured design without recording an observation or returning a row to the solver.
+  public String reportPrevious(
+      EditorResult.Element subject,
+      String component,
+      String kind,
+      String reference,
+      String oldName) {
+    return report(subject, component, kind, reference, oldName, null);
+  }
+
+  /// Include a written key so a unique replacement or detachment can be distinguished.
+  public String reportPrevious(
+      EditorResult.Element subject,
+      String component,
+      String kind,
+      String reference,
+      String oldName,
+      Key key) {
+    return report(subject, component, kind, reference, oldName, Objects.requireNonNull(key));
+  }
+
+  /// Name reuse and ambiguous matches take precedence over a claim of presence or detachment.
+  private String report(
+      EditorResult.Element subject,
+      String component,
+      String kind,
+      String reference,
+      String oldName,
+      @Nullable Key key) {
+    var members = key == null ? List.<String>of() : List.of(key.member());
+    var question = question(subject, component, kind, reference, members);
+    var answer = question.answer(binding, solver, target);
+    if (key != null) answer.validateKey(key);
+    var matches = key == null ? answer.names() : answer.matching(key);
+    if (!binding.names().contains(oldName)) {
+      if (matches.isEmpty()) return oldName + " missing";
+      if (key != null && matches.size() == 1) return oldName + " renamed to " + matches.getFirst();
+    } else if (matches.equals(List.of(oldName))) {
+      return oldName + " present";
+    } else if (matches.isEmpty() && key != null && detached(question, oldName, key)) {
+      return oldName + " detached";
+    }
+    return oldName + " unverified";
+  }
+
+  /// An omitted reference with a default still names someone. An omitted key proves nothing.
+  private boolean detached(LinkQuestion question, String oldName, Key key) {
+    var declared = question.declaration(binding, solver);
+    return binding.elements().stream()
+        .filter(element -> element.name().equals(oldName))
+        .filter(element -> element.component().equals(question.component()))
+        .filter(element -> element.kind().equals(question.kind()))
+        .filter(element -> !element.name().equals(question.subject().name()))
+        .filter(element -> declared.named(element, question.reference()).isEmpty())
+        .flatMap(element -> Optional.ofNullable(element.members().get(key.member())).stream())
+        .anyMatch(value -> key.value().equals(value.value()));
+  }
+
+  /// What a proposed addition requires of the name in the captured site.
+  public enum CreationCondition {
+    UNUSED,
+    UNUSED_OR_EXACT
+  }
+
+  /// Require a matching NewElement even if a solver returns an otherwise empty proposal.
+  public void requireName(String name, CreationCondition condition) {
+    if (creations.putIfAbsent(name, Objects.requireNonNull(condition)) != null)
+      throw new IllegalArgumentException(target + " gives two conditions for " + name);
+  }
+
   /// Reserves a name against the entire captured namespace and this job's earlier selections.
   public String firstUnused(List<String> candidates) {
     LinkEvidence.Selection choice;
@@ -280,18 +351,23 @@ public final class DesignLinks {
   /// additions come from binding the printed design, where the same rules judge every edit.
   public Optional<Proposal> proposal(List<DesignChange.NewElement> additions) {
     if (selectionFailure != null) throw new IllegalArgumentException(selectionFailure);
-    if (asked.isEmpty() && selections.isEmpty() && assertions.isEmpty()) return Optional.empty();
+    if (asked.isEmpty() && selections.isEmpty() && assertions.isEmpty() && creations.isEmpty())
+      return Optional.empty();
     var claims =
         asked.values().stream()
             .map(answer ->
                 new LinkEvidence.Claim(
                     answer, predictions.getOrDefault(answer.question(), List.of())))
             .toList();
-    var proposed = additions.stream().map(LinkEvidence.Addition::of).toList();
-    return Optional.of(
-        new Proposal(
-            new LinkEvidence(solver, target, claims, assertions, selections, proposed),
-            Set.copyOf(conditions)));
+    var proposed =
+        additions.stream().map(edit -> LinkEvidence.Addition.of(edit, creations)).toList();
+    for (var name : creations.keySet()) {
+      if (proposed.stream().noneMatch(added -> added.name().equals(name)))
+        throw new IllegalArgumentException(target + " needs a new element named " + name);
+    }
+    var evidence = new LinkEvidence(solver, target, claims, assertions, selections, proposed);
+    if (!creations.isEmpty()) evidence.checkNames(binding);
+    return Optional.of(new Proposal(evidence, Set.copyOf(conditions)));
   }
 
   /// A frozen set of claims that can be checked only against bound designs.
@@ -307,8 +383,15 @@ public final class DesignLinks {
     /// A plain outgoing read alone contributes only a continuing observation.
     public boolean guarded() {
       return !conditions.isEmpty()
+          || evidence.additions().stream().anyMatch(added -> added.creation().isPresent())
           || !evidence.selections().isEmpty()
           || !evidence.assertions().isEmpty();
+    }
+
+    /// Only these same-kind no-ops need the printer to validate the proposed written values.
+    public boolean requiresExact(String name) {
+      return evidence.additions().stream()
+          .anyMatch(added -> added.name().equals(name) && added.allowExact());
     }
 
     /// Compares the captured and edited answers, deriving new rows only for real additions.

@@ -612,6 +612,53 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Design conditions are not supported");
   }
 
+  /// Requires a [DesignEdit.NewElement] in this solution to take a name unused anywhere in the
+  /// captured site. The engine checks the condition again at acceptance.
+  ///
+  /// @param name the name of the proposed element
+  /// @throws UnsupportedOperationException if the implementation lacks name conditions
+  default void requireUnused(Name name) {
+    Objects.requireNonNull(name);
+    throw new UnsupportedOperationException("Name conditions are not supported");
+  }
+
+  /// Like [#requireUnused], but permits a no-op if the component, kind and all written members
+  /// match the proposal exactly, including omissions. The match grants no ownership.
+  ///
+  /// @param name the name of the proposed element
+  /// @throws UnsupportedOperationException if the implementation lacks name conditions
+  default void requireUnusedOrExact(Name name) {
+    Objects.requireNonNull(name);
+    throw new UnsupportedOperationException("Name conditions are not supported");
+  }
+
+  /// Requests a review of an earlier proposal in the design before this job's edits. The summary
+  /// reports the old name as present, missing or unverified. The solver receives no answer and the
+  /// report creates no dependency or condition on acceptance.
+  ///
+  /// @param link the reference to the target or a returned peer, with an empty member list
+  /// @param oldName the name previously proposed
+  /// @throws UnsupportedOperationException if the implementation lacks review reports
+  default void reportPrevious(DesignLink link, Name oldName) {
+    Objects.requireNonNull(link);
+    Objects.requireNonNull(oldName);
+    throw new UnsupportedOperationException("Review reports are not supported");
+  }
+
+  /// Like [#reportPrevious(DesignLink, Name)], with a written key that can also distinguish a
+  /// detached element or a possible rename. The report describes evidence, not authorship.
+  ///
+  /// @param link the reference to the target or a returned peer, with an empty member list
+  /// @param oldName the name previously proposed
+  /// @param key a written integer or local name
+  /// @throws UnsupportedOperationException if the implementation lacks review reports
+  default void reportPrevious(DesignLink link, Name oldName, DesignKey key) {
+    Objects.requireNonNull(link);
+    Objects.requireNonNull(oldName);
+    Objects.requireNonNull(key);
+    throw new UnsupportedOperationException("Review reports are not supported");
+  }
+
   /// Reserves the first unused name for a new element in this proposal. The engine includes the
   /// whole design, libraries, earlier jobs and earlier selections in this solve. It checks the
   /// choice again at acceptance and refuses any occupied addition in the job.

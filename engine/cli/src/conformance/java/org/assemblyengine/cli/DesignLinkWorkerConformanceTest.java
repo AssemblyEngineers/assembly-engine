@@ -104,6 +104,77 @@ class DesignLinkWorkerConformanceTest {
   }
 
   @Test
+  void reportsMatchCapturedEvidenceWithoutChangingTheSolvedContext() throws Exception {
+    var cases =
+        Path.of(System.getProperty("assembly.fixtureRoot"), "solve-conditions", "cases.jsonl");
+    for (var line : Files.readAllLines(cases)) {
+      var row = JSON.readTree(line);
+      if (!row.has("report") || row.has("defaultOn")) continue;
+      var site = temporary.resolve(row.path("id").asString());
+      var pins = new StringBuilder();
+      for (var pin : row.path("pins")) {
+        pins.append("pin ").append(pin.get(0).asString()).append(" { ");
+        if (!pin.get(1).isNull()) pins.append("on = ").append(pin.get(1).asString()).append(" ");
+        if (!pin.get(2).isNull()) pins.append("slot = ").append(pin.get(2).asString());
+        pins.append(" }\n");
+      }
+      LinkSite.lay(site, "line rack {}\nline aside {}\n", pins.toString());
+      var problem = solve(site, "rack").problem();
+      var before = solved(problem);
+      var question = new DesignLink(problem.element(), SOLVER, new Name("pin"), ON, List.of());
+      var old = new Name("old");
+      if (row.path("key").isNull()) problem.reportPrevious(question, old);
+      else
+        problem.reportPrevious(
+            question, old, new DesignKey(new Name("slot"), new DesignValue.Word(new Name("side"))));
+      problem.prepareLinks(List.of());
+      assertEquals(List.of(row.path("report").asString()), problem.reports(), line);
+      assertTrue(problem.linkEvidence().isEmpty());
+      var after = solved(problem);
+      before.forEach((path, bytes) ->
+          org.junit.jupiter.api.Assertions.assertArrayEquals(bytes, after.get(path)));
+    }
+  }
+
+  @Test
+  void reportsKeepRequestOrderAndUseEffectiveReferencesAndWrittenKeys() throws Exception {
+    var site = temporary.resolve("reports");
+    LinkSite.lay(
+        site, "line main {}\nline under {}\n", "lining old {}\ncap oak { on = main width = 9 }\n");
+    var main = solve(site, "main").problem();
+    var under = solve(site, "under").problem();
+    var old = new Name("old");
+    main.reportPrevious(link(main.element(), "lining"), old);
+    under.reportPrevious(link(under.element(), "lining"), old);
+    var key = new DesignKey(new Name("width"), new DesignValue.IntegerValue(9));
+    main.reportPrevious(link(main.element(), "cap"), old, key);
+    main.reportPrevious(link(main.element(), "cap"), new Name("oak"), key);
+    assertEquals(List.of("old present", "old unverified", "oak present"), main.reports());
+    assertEquals(List.of("old unverified"), under.reports());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> main.reportPrevious(link(under.element(), "cap"), old));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> main.reportPrevious(link(main.element(), "cap", "width"), old));
+  }
+
+  @Test
+  void anEffectiveDefaultCannotStandInForARequestedWrittenMember() throws Exception {
+    var site = temporary.resolve("omission");
+    LinkSite.lay(site, "line main {}\n", "lining hidden {}\n");
+    var solve = solve(site, "main");
+    var name = new Name("hidden");
+    solve.problem().requireUnusedOrExact(name);
+    var addition =
+        new DesignEdit.NewElement(
+            COVER, new Name("lining"), name, List.of(Edit.word(ON, new Name("main"))));
+    var refusal =
+        assertThrows(IllegalArgumentException.class, () -> propose(site, solve, List.of(addition)));
+    assertTrue(refusal.getMessage().contains("hidden occupied"), refusal::getMessage);
+  }
+
+  @Test
   void creationKeysRejectTheWrongValueTypeByMemberName() throws Exception {
     var site = temporary.resolve("keys");
     LinkSite.lay(site);
@@ -168,6 +239,18 @@ class DesignLinkWorkerConformanceTest {
             IllegalArgumentException.class,
             () -> DesignLinks.checkBefore(evidence, DesignLinks.binding(changed)));
     assertTrue(refusal.getMessage().contains("two"), refusal::getMessage);
+    for (var occupied : words("b", "two")) {
+      var guarded = solve(site, "main");
+      guarded.problem().requireUnused(occupied);
+      var addition =
+          new DesignEdit.NewElement(
+              COVER, new Name("clips"), occupied, List.of(new Edit(ON, "[main]")));
+      var conflict =
+          assertThrows(
+              IllegalArgumentException.class, () -> propose(site, guarded, List.of(addition)));
+      assertTrue(
+          conflict.getMessage().contains(occupied.text() + " occupied"), conflict::getMessage);
+    }
   }
 
   @Test
