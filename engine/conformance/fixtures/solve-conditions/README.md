@@ -27,36 +27,45 @@ entire set on a difference, a missing check or an answer that cannot be verified
 solved file, history or store changes. An intervening edit stays. Unrelated elements may still
 be pending under [R-SOLVEEDIT-18](../solve-design-edits/README.md).
 
-R-SOLVECHECK-3. A guarded offer carries exactly one final `documentChanges` entry.
+R-SOLVECHECK-3. Asking a link question, applying a current input mark or requiring either
+name condition guards the offer. This includes an empty answer, a marked optional reference
+left out and a creation with no continuing question. Reports alone need no guard.
+If any job needs a guard, every offer in its review set is guarded, including ordinary jobs
+before and after it. A guarded offer carries exactly one final `documentChanges` entry.
 
 ```json
 {"kind":"solveGuard","version":1,"job":"<result.job>","fingerprint":"sha256:<64 lowercase hex digits>"}
 ```
 
 The fingerprint identifies the complete retained evidence, including the job, capture, conditions
-and exact proposed changes. The host must verify completeness, including the review order, and
-refuse unknown, missing or mismatched evidence. Older clients refuse the new kind under
-R-SOLVEEDIT-14. A supporting host must revalidate at acceptance even after a successful preview.
+and exact proposed changes. For a set, bind every guard to the same ordered list of job IDs and
+their proposed changes. Exclude the guard entries themselves from the fingerprint input.
+The host must verify completeness and refuse unknown, missing or mismatched evidence. Older
+clients refuse the new kind under R-SOLVEEDIT-14. Revalidate even after a successful preview.
 This applies to both CLI review sets and served jobs. Studio needs support before it can accept
 such an offer. A client that cannot protect the checked inputs through commit refuses it.
 Release notes must name the first supporting Studio version when available and warn that older
 versions may report a generic invalid result. If none supports it yet, say so.
 
-`ae solve <element>` and `ae solve --stale` produce offers. Neither accepts them. The same
-check travels in the saved result, JSON output and `ae/job/result` for a served job. Retrieving
-one of these, opening a review or previewing it is insufficient for acceptance. A client
-accepting one job or a review set must use R-SOLVECHECK-2. Any command that accepts an offer
-must do the same. A job in a set cannot be accepted separately.
+`ae solve <element>` and `ae solve --stale` produce offers. Neither accepts them. Each
+offer carries the same check in the saved `result.json`, CLI JSON stream and `ae/job/result`
+where applicable. Finalize the entire set before exposing any offer. A progress event offers
+nothing. Retrieving one of these, opening a review or previewing it is insufficient for
+acceptance. A client accepting one job or a review set must use R-SOLVECHECK-2. Any command
+that accepts an offer must do the same. A job in a set cannot be accepted separately.
 
 R-SOLVECHECK-4. Additions are opt-in. Existing binaries and unguarded offers keep their behavior.
 Each new continuing question has its own optional canonical part in each solved file the job
 writes. Omit unused parts. The reader refuses malformed, duplicated or unknown parts as
-`AE3005 invalid`. A supporting host refuses to replace an unreadable solved file on every
-path, including a served solve. An older Engine refuses the new files in planning and CLI solves.
-Release notes must identify affected files and explain that going back requires removing them
-and solving again.
-Warn against accepting an old served solve over an unreadable file. A served job has separate
-admission under [R-SOLVEADMIT-5](../solve-admission/README.md).
+`AE3005 invalid`. A guarded review must refuse to replace an unreadable solved file on any
+path, including served jobs and ordinary members of a guarded set. Ordinary unguarded jobs
+retain [R-SOLVEADMIT-5](../solve-admission/README.md).
+
+Release notes must identify affected files. Back them up before downgrading. Restore compatible
+copies or remove the affected files and solve again. At Engine `f2224567`, `ae plan` can exit
+0 with a plan blocked by `AE3005 invalid`. Both CLI solve modes refuse. A served solver that
+ignores its history can still offer a replacement with `previousFingerprint` matching the
+unreadable bytes. Never accept an older served job over an unreadable file.
 
 ## Elements that name the target (ASS-496)
 
@@ -103,14 +112,16 @@ detachment of a reported element alone leaves the proposer's geometry current.
 R-NAME-3. A solver can request a report on an earlier name, giving the component, kind,
 reference to the target and optionally a written INTEGER or local NAME key. Compare a local
 name as a word within this question only (R-NAMES-11). Use the scope of R-LINK-1 and the design
-before this job's edits. A reused name, conflicting matches or insufficient evidence gives
+before this job's edits. Resolve references as in R-LINK-2, including defaults. A default naming
+the target counts as present. An old name with a reference to another target, including by
+default, is unverified. A reused name, conflicting matches or insufficient evidence gives
 `unverified` first. Otherwise use these rules.
 
 | Status | Evidence |
 |---|---|
 | `present` | The old name matches the kind, reference and any supplied key. |
 | `renamed` | The old name is absent and exactly one other name matches the reference and supplied key. |
-| `detached` | The old name matches the kind and supplied key, and the reference was left out. |
+| `detached` | The old name matches the kind and supplied key, and the reference is absent with no default. |
 | `missing` | The old name is absent and no element matches the reference and any supplied key. |
 
 Without a key, another name alone cannot establish a rename, and losing a reference alone
@@ -120,7 +131,8 @@ proves authorship or what happened between captures.
 R-NAME-4. Give the reviewer the old name, status and any replacement name in request order in
 the job's `report.summary`, including in the CLI and Studio batch review. Reports give the solver
 no answer, add no dependency, authorize no edit and change no solved bytes. A report can stand
-beside a proposal of a different name.
+beside a proposal of a different name. A report describes the capture even if the site later
+changes. It is never a condition to recheck at acceptance.
 
 ## Current inputs (ASS-493)
 
