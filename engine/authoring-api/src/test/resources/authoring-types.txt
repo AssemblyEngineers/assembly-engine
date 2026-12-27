@@ -80,6 +80,10 @@ biome `String biome(int x, int y, int z)`
 ### Peers
 | `Problem` | interface | `List<Element> peers(Name kind)`, `List<Element> peersNear(Name kind, List<Box> boxes)`, `List<Element> peersNear(Element subject, Name kind)`, `List<Name> peerNames(Name kind)`, `Optional<Element> peer(Name kind, Name name)`, `List<Name> namedBy(Name member)`, `List<DesignRow> incoming(DesignLink link)`, `List<DesignRow> outgoing(DesignLink link)`, `void requireOutgoing(DesignLink link)`, `void predictLinks(DesignLink link, List<Name> additions)`, `void requireUnlinked(DesignLink link, List<Name> additions)`, `void requireUnlinked(DesignLink link, DesignKey key, Name addition)`, `void requireUnused(Name name)`, `void requireUnusedOrExact(Name name)`, `void reportPrevious(DesignLink link, Name oldName)`, `void reportPrevious(DesignLink link, Name oldName, DesignKey key)`, `Name firstUnused(List<Name> candidates)` |
 
+### Proposed members
+| `Problem` | interface | `ProposedView proposed(DesignEdit.Members edit)` |
+| `ProposedView` | interface | `Element element()`, `List<Element> peersNear(Name kind)`, `List<Element> peersNear(Name kind, List<Box> boxes)`, `List<Element> peersNear(Element subject, Name kind)`, `List<DesignRow> incoming(DesignLink link)`, `List<DesignRow> outgoing(DesignLink link)` |
+
 ### Design questions
 | `DesignLink` | record | `Element subject`, `String component`, `Name kind`, `Name reference`, `List<Name> members` |
 | `DesignRow` | record | `String component`, `Name kind`, `Name name`, `Name reference`, `List<Name> referenced`, `boolean defaulted`, `Map<Name, DesignValue> written` |

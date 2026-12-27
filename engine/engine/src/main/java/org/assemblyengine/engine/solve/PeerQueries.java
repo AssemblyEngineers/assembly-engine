@@ -57,6 +57,11 @@ public final class PeerQueries {
     return selections.near(kind, boxes);
   }
 
+  /// The full declared place of the target is the root of a proposed view.
+  public List<EditorResult.Element> nearTarget(String kind) {
+    return neighborhood(target, kind);
+  }
+
   /// Queries the full place of a returned peer. Only the subject is excluded from the answer.
   public List<EditorResult.Element> around(String subject, String kind) {
     if (!viewNames().contains(subject)) throw new IllegalArgumentException("not a returned peer");

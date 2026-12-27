@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.solve;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,11 +9,46 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 
 /// Pins what a recorded peer query asks of the site besides its peers.
 class PeerQueriesTest {
+  @Test
+  void aValidationPassSharesOneQuestionEvenAcrossManyProjectedSubjects() {
+    var initial = binding(List.of("solver.comp"));
+    var at = new Place.Position("site.ae", 1, 1);
+    var candidates =
+        List.of("one", "two").stream()
+            .map(name ->
+                new EditorResult.Element(
+                    name,
+                    "tower",
+                    "solver.comp",
+                    at,
+                    at,
+                    at,
+                    at,
+                    Optional.empty(),
+                    Optional.empty()))
+            .toList();
+    var before =
+        new EditorResult.SolvedBinding(
+            initial.metadata(), initial.uses(), initial.constraints(), candidates, List.of());
+    var origin = new PeerOrigin("peersNear", "tower", new JsonArray(List.of()));
+    var first = new PeerOrigin.Replay(before, "solver.comp", "main");
+    for (int i = 0; i < 100; i++) {
+      assertTrue(first.returns(origin, "one"));
+      assertTrue(first.returns(origin, "two"));
+    }
+    assertEquals(2, first.comparisons());
+    var after = new PeerOrigin.Replay(initial, "solver.comp", "main");
+    assertFalse(after.returns(origin, "one"));
+    assertEquals(0, after.comparisons());
+  }
+
   /// The conformance sites cannot separate this from the settings groups, which change too when a
   /// component that declares one stops being used.
   @Test

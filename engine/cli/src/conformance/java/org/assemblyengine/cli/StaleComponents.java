@@ -37,6 +37,9 @@ final class StaleComponents {
   /// control files.
   static final String DESIGNS = "designs";
 
+  /// Requests the newer authoring API and projects each member edit before returning it.
+  static final String PROJECTED = "projected";
+
   /// Has a component's authoring part ask for the API that has `kitTakes`, for a case whose survey
   /// asks it with a `takes` or `require` step.
   private static final String KIT_QUERY = "kit_query";
@@ -171,7 +174,8 @@ final class StaleComponents {
                     id.equals(owner) ? parsed : List.of(),
                     refusal,
                     asked(asked, SETTINGS, id))));
-    boolean designs = asked.contains(DESIGNS);
+    boolean projected = asked.contains(PROJECTED);
+    boolean designs = asked.contains(DESIGNS) || projected;
     boolean several = several(parsed);
     var surveys = asked(asked, SURVEY, id);
     var tools = asked(asked, TOOL, id);
@@ -189,7 +193,7 @@ final class StaleComponents {
     part(sources, authoringName, "Solving");
     if (!surveys.isEmpty()) part(sources, authoringName, "Surveying");
     if (!tools.isEmpty()) part(sources, authoringName, "Idling");
-    if (designs) part(sources, authoringName, "Designing");
+    if (designs) designPart(sources, authoringName, projected);
     if (several) part(sources, authoringName, "Several");
     Path authoring = compile(sources);
     try {
@@ -214,11 +218,7 @@ final class StaleComponents {
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
-              // Surveys need the newer API, `Several` a newer one, what `Designing` calls a newer
-              // one still, and `kitTakes` the newest.
-              + (asked.contains(KIT_QUERY)
-                  ? "0.2.11"
-                  : designs ? "0.2.10" : several ? "0.2.6" : surveys.isEmpty() ? "0.2.1" : "0.2.5")
+              + authoringApi(asked, several, !surveys.isEmpty())
               + "\",\"entry\":\""
               + authoringName
               + ".Entry\",\"exports\":[]}}";
@@ -235,6 +235,23 @@ final class StaleComponents {
       CaseFiles.delete(engine);
       CaseFiles.delete(authoring);
     }
+  }
+
+  /// Request the first API level supporting the calls this fixture makes.
+  private static String authoringApi(List<String> asked, boolean several, boolean surveys) {
+    if (asked.contains(PROJECTED)) return "0.2.13";
+    if (asked.contains(KIT_QUERY)) return "0.2.11";
+    if (asked.contains(DESIGNS)) return "0.2.10";
+    if (several) return "0.2.6";
+    return surveys ? "0.2.5" : "0.2.1";
+  }
+
+  /// Only a projected fixture can call the newer method on its design edits.
+  private static void designPart(Map<String, String> sources, String pack, boolean projected)
+      throws IOException {
+    var path = pack.replace('.', '/') + "/Designing.java";
+    var code = template("Designing").replace("@PACKAGE@", pack);
+    sources.put(path, code.replace("@PROPOSE@", projected ? "problem.proposed(edit);" : ""));
   }
 
   /// Whether some kind has several solved members, which `Several.java.txt` answers for.
@@ -299,7 +316,15 @@ final class StaleComponents {
         case "solved" -> solved.add(words[1]);
         case "hangs" -> span = Optional.of(words.length > 1 ? words[1] : "cell");
         case "sets" -> cells.add(line);
-        case UNPAIRED, ANNOUNCE, DESIGNS, KIT_QUERY, "survey", "tool", "settings", "families" -> {}
+        case UNPAIRED,
+            ANNOUNCE,
+            DESIGNS,
+            PROJECTED,
+            KIT_QUERY,
+            "survey",
+            "tool",
+            "settings",
+            "families" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }

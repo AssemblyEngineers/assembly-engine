@@ -20,7 +20,6 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignChange;
-import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.syntax.BlockEdit;
@@ -29,6 +28,7 @@ import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Utf8;
+import org.assemblyengine.engine.solve.DesignRewrite;
 
 /// Prints the changes a solve or a survey proposes into the captured design files. A block that
 /// exists is rewritten where it stands and a new one goes to the end of its file, so the text that

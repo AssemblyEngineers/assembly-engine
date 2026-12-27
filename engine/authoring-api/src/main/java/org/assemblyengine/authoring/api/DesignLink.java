@@ -10,7 +10,8 @@ import org.assemblyengine.extension.api.Name;
 /// A question about the design around a target or a returned peer. The engine checks the subject's
 /// identity when the solver asks the question.
 ///
-/// @param subject the element from [Problem#element()] or a peer this solve was given
+/// @param subject the target or a peer from the same view as the question. Use [Problem#element()]
+///   for the captured design and [ProposedView#element()] for the edited design.
 /// @param component the component that declares the related kind
 /// @param kind the related kind
 /// @param reference the top-level member of type `ELEMENT` or `ELEMENTS` that connects them

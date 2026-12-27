@@ -94,7 +94,7 @@ final class SolveInputsProof {
 
   /// Compare only the peers supplied to this job. A later narrower peer query can use the same
   /// check without treating the entire kind as part of the answer.
-  private static void checkPeers(
+  static void checkPeers(
       EditorResult.Metadata metadata, List<EditorResult.Element> elements, JsonObject peers) {
     var remaining = new LinkedHashMap<>(peers.members());
     for (var element : elements) {

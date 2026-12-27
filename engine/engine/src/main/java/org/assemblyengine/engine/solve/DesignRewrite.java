@@ -1,11 +1,12 @@
-package org.assemblyengine.engine.editor;
+package org.assemblyengine.engine.solve;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import org.assemblyengine.engine.solve.DesignLinks;
+import org.assemblyengine.engine.editor.DesignChange;
+import org.assemblyengine.engine.editor.EditorResult;
 
 /// The design files that the changes of a solve or a survey rewrite, or why they are refused.
 public sealed interface DesignRewrite {
