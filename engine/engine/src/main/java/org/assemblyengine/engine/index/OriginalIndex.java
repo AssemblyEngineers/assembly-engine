@@ -23,6 +23,7 @@ public final class OriginalIndex {
   private final Map<Spot, List<IndexRecord>> live = new LinkedHashMap<>();
   private final Map<Integer, Set<Spot>> holders = new LinkedHashMap<>();
   private final Set<Span> retired = new LinkedHashSet<>();
+  private final Set<Span> accepted = new LinkedHashSet<>();
   private final Map<String, Map<Spot, Delta>> applied = new LinkedHashMap<>();
   private final Map<Span, Content> contents = new LinkedHashMap<>();
   private final Set<Chunk> uncertain = new LinkedHashSet<>();
@@ -198,7 +199,13 @@ public final class OriginalIndex {
     if (changes == null || !(receipt.status() instanceof StoredReceipt.Status.Done))
       throw invalid();
     changes.forEach((spot, delta) -> {
-      if (!delta.after().equals(live.getOrDefault(spot, List.of()))) throw invalid();
+      // A live rollback can follow drift acceptance. Only the exact shares retired by that
+      // acceptance may be missing from the post-merge records.
+      var surviving =
+          delta.after().stream()
+              .filter(record -> !accepted.contains(new Span(spot, record)))
+              .toList();
+      if (!surviving.equals(live.getOrDefault(spot, List.of()))) throw invalid();
       delta.ended().forEach(record -> retired.remove(new Span(spot, record)));
       replace(spot, delta.before());
     });
@@ -213,6 +220,7 @@ public final class OriginalIndex {
       var records = new ArrayList<>(live.getOrDefault(spot, List.of()));
       if (!records.remove(record) || !entry.expected().equals(contents.get(new Span(spot, record))))
         throw invalid();
+      accepted.add(new Span(spot, record));
       replace(spot, records);
     }
   }

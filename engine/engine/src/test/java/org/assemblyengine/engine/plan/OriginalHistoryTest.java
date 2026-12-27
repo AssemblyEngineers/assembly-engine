@@ -353,6 +353,11 @@ class OriginalHistoryTest {
     if (fixture.containsKey("later")) {
       append(built, at, array(fixture.get("later")));
       var now = history(site, at, fixture.get("now"), TICK);
+      if (id.equals("accepted-drift-replay-after-undo")) {
+        assertEquals(OriginalBlocks.Unknown.INSTANCE, now.answer(at), id);
+        assertEquals(history.answer(NEIGHBOR), now.answer(NEIGHBOR), id);
+        assertEquals(1, now.prefix().orElseThrow().acceptances(), id);
+      }
       boolean current =
           saved.matches(now)
               && (!fixture.containsKey("read") || fixture.get("world").equals(fixture.get("now")));
