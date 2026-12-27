@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -65,7 +66,6 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.distribution.ComponentAdder;
 import org.assemblyengine.engine.distribution.ComponentVersion;
 import org.assemblyengine.engine.editor.DesignRecipe;
-import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorCapture;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorQuery;
@@ -120,9 +120,12 @@ import org.assemblyengine.engine.render.scene.DesignCellsRequest;
 import org.assemblyengine.engine.render.scene.ScenePruner;
 import org.assemblyengine.engine.render.scene.SceneStore;
 import org.assemblyengine.engine.render.scene.TilesRequest;
+import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedKits;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.DesignLinks;
+import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.store.BoxReader;
 import org.assemblyengine.engine.store.DecodedSnapshots;
@@ -297,6 +300,37 @@ public final class Engine {
     return CapturedRegistration.parts(load, metadata);
   }
 
+  /// Builds the binding used to recheck a guarded proposal. The capture's actual declarations and
+  /// requirements must agree with the retained registration before it can supply answers.
+  public static EditorResult.SolvedBinding guardedBinding(EditorResult result)
+      throws EngineIoException {
+    var missing = "the guarded design cannot be bound";
+    var bound = result.bound().orElseThrow(() -> new IllegalArgumentException(missing));
+    var metadata = result.metadata().orElseThrow(() -> new IllegalArgumentException(missing));
+    var load = bound.registeredLoad().orElseThrow(() -> new IllegalArgumentException(missing));
+    var authoring = bound.authoring().orElseThrow(() -> new IllegalArgumentException(missing));
+    var parts =
+        capturedRegistration(load, metadata)
+            .orElseThrow(() -> new IllegalArgumentException(missing));
+    return new EditorResult.SolvedBinding(
+        metadata,
+        load.uses(),
+        authoring.constraints().orElseThrow(() -> new IllegalArgumentException(missing)),
+        bound.elements(),
+        bound.settings(),
+        name -> Objects.requireNonNull(authoring.own().get(name), name).bytes(),
+        DesignLinks.requirements(parts),
+        blockNames(result.sources()),
+        name -> Objects.requireNonNull(authoring.named().get(name), name).bytes());
+  }
+
+  /// Recover the world from the same capture before comparing the three ownership answers.
+  public static void verifyOwnership(
+      Path site, EditorResult.SolvedBinding binding, String target, JsonObject evidence) {
+    var world = capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
+    BuilderQueries.verify(site, world, binding, target, evidence);
+  }
+
   /// Reconstructs one generation and its captured world and physics operation.
   public static Optional<CapturedSolverInputs> capturedSolverInputs(
       EditorResult.RegisteredLoad load,
@@ -314,6 +348,13 @@ public final class Engine {
   public static DesignRewrite rewriteDesign(Path site, DesignRewrite.Request request)
       throws EngineIoException {
     return DesignCheck.check(site, request);
+  }
+
+  /// Binds a single member edit using the same printer and site checks as a solve proposal. The
+  /// proposed solution and its other changes are checked only after the solver returns.
+  public static EditorResult.SolvedBinding projectMembers(Path site, DesignRewrite.Request request)
+      throws EngineIoException {
+    return DesignCheck.projectMembers(site, request);
   }
 
   /// The names that the named blocks of captured design files hold, which no new block takes.
@@ -404,6 +445,14 @@ public final class Engine {
   /// Frames a solver's payload with the context retained for its solve.
   public static byte[] solvedEnvelope(byte[] context, byte[] payload) {
     return SolvedData.write(context, payload);
+  }
+
+  /// A guarded job must still see its original peer answers before applying its own edits.
+  public static boolean originalPeersMatch(
+      byte[] bytes, EditorResult.SolvedBinding binding, String target) {
+    return SolvedData.read(bytes)
+        .filter(envelope -> envelope.originalPeers(binding, target).matches())
+        .isPresent();
   }
 
   /// The digest that `digestOf` gives for an element whose data file members hold the given bytes,

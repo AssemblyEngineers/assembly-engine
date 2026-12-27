@@ -672,6 +672,23 @@ public interface Problem extends ProblemWorld {
     List.copyOf(candidates);
     throw new UnsupportedOperationException("Name reservations are not supported");
   }
+
+  /// Opens a view of the captured design with exactly these member assignments applied to the
+  /// target. Return the same assignments in one [DesignEdit.Members] in the solution. Their order
+  /// may differ. An offer using this view requires a solve guard, even for an empty answer.
+  /// Questions on this problem continue to use the original design.
+  ///
+  /// @param edit the member assignments to propose
+  /// @return the edited design questions for this solve
+  /// @throws NullPointerException when the edit is null
+  /// @throws IllegalArgumentException when the edit cannot be applied or differs from the one
+  ///   already used for a proposed view
+  /// @throws UnsupportedOperationException if the implementation lacks proposed views
+  /// @since 0.2.13
+  default ProposedView proposed(DesignEdit.Members edit) {
+    Objects.requireNonNull(edit);
+    throw new UnsupportedOperationException("Proposed views are not supported");
+  }
 }
 
 /// Keeps the rule-world descriptor available to authoring parts compiled against it.

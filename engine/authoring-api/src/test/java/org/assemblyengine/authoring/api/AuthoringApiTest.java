@@ -64,6 +64,9 @@ class AuthoringApiTest {
     addPeerAreas(rows, section(text, "### Peer areas"));
     addBuilders(rows, section(text, "### Builders"));
     addPeers(rows, section(text, "### Peers"));
+    var proposed = section(text, "### Proposed members");
+    addPeers(rows, proposed);
+    rows.put("ProposedView", rows(proposed).get("ProposedView"));
     rows.putAll(rows(section(text, "### Design questions")));
     rows.putAll(rows(section(text, "### Stop subjects")));
     return rows;
@@ -333,6 +336,9 @@ class AuthoringApiTest {
     assertThrows(NullPointerException.class, () -> legacy.peer(kind, null));
     assertThrows(UnsupportedOperationException.class, () -> legacy.namedBy(new Name("fits")));
     assertThrows(NullPointerException.class, () -> legacy.namedBy(null));
+    assertThrows(NullPointerException.class, () -> legacy.proposed(null));
+    var edit = new DesignEdit.Members(List.of(new Edit(kind, "1")));
+    assertThrows(UnsupportedOperationException.class, () -> legacy.proposed(edit));
   }
 
   /// A component built against 0.2.9 calls the constructors without further names, which have to
@@ -777,6 +783,7 @@ class AuthoringApiTest {
   }
 
   private static String simple(Type type) {
+    if (type == DesignEdit.Members.class) return "DesignEdit.Members";
     if (type instanceof ParameterizedType parameterized) {
       return simple(parameterized.getRawType())
           + Arrays.stream(parameterized.getActualTypeArguments())

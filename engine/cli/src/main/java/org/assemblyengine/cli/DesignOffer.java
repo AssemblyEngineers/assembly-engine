@@ -19,8 +19,8 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.DesignChange;
-import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.lsp.ToolProjection;
 import org.assemblyengine.serve.ToolBinding;
@@ -122,7 +122,7 @@ record DesignOffer(
         added.file());
   }
 
-  private static Map<String, String> values(List<Edit> edits) {
+  static Map<String, String> values(List<Edit> edits) {
     var values = new LinkedHashMap<String, String>();
     edits.forEach(edit -> values.put(edit.member().text(), edit.text()));
     return values;

@@ -18,8 +18,6 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
@@ -67,29 +65,6 @@ public final class DesignLinks {
         throw new IllegalArgumentException("a creation key needs an integer or a local name");
       }
     }
-  }
-
-  /// Builds the binding used to recheck a guarded proposal. The capture's actual declarations and
-  /// requirements must agree with the retained registration before it can supply answers.
-  public static SolvedBinding binding(EditorResult result) throws EngineIoException {
-    var missing = "the guarded design cannot be bound";
-    var bound = result.bound().orElseThrow(() -> new IllegalArgumentException(missing));
-    var metadata = result.metadata().orElseThrow(() -> new IllegalArgumentException(missing));
-    var load = bound.registeredLoad().orElseThrow(() -> new IllegalArgumentException(missing));
-    var authoring = bound.authoring().orElseThrow(() -> new IllegalArgumentException(missing));
-    var parts =
-        Engine.capturedRegistration(load, metadata)
-            .orElseThrow(() -> new IllegalArgumentException(missing));
-    return new SolvedBinding(
-        metadata,
-        load.uses(),
-        authoring.constraints().orElseThrow(() -> new IllegalArgumentException(missing)),
-        bound.elements(),
-        bound.settings(),
-        name -> Objects.requireNonNull(authoring.own().get(name), name).bytes(),
-        requirements(parts),
-        Engine.blockNames(result.sources()),
-        name -> Objects.requireNonNull(authoring.named().get(name), name).bytes());
   }
 
   /// The same component closure as the worker uses to judge a new element.
@@ -416,6 +391,13 @@ public final class DesignLinks {
     LinkEvidence.read(evidence).checkFinal(finalBinding);
   }
 
+  /// A proposed view has no predictions. Retain exactly the rows it supplied.
+  public Optional<JsonArray> observed() {
+    return asked.isEmpty()
+        ? Optional.empty()
+        : Optional.of(observation(solver, List.copyOf(asked.values())));
+  }
+
   /// The continuing questions in a solved file, in their canonical order.
   public static final class Saved {
     private final String solver;
@@ -424,6 +406,11 @@ public final class DesignLinks {
     private Saved(String solver, List<LinkQuestion.Answer> answers) {
       this.solver = solver;
       this.answers = List.copyOf(answers);
+    }
+
+    /// The component that asked these questions, even if every answer was empty.
+    public String solver() {
+      return solver;
     }
 
     /// A peer must have been returned by the exact parent query saved beside this one.
@@ -448,12 +435,17 @@ public final class DesignLinks {
 
   /// Reads a links observation after its opening array has been consumed.
   public static Saved read(CanonicalStream input) throws NotCanonical {
-    var pair = LinkDeclaration.exact(input.value(), 2);
+    return read(input.value());
+  }
+
+  /// A proposed view carries its links inside a separate object.
+  static Saved read(JsonValue value) {
+    var pair = LinkDeclaration.exact(value, 2);
     String solver = LinkDeclaration.text(pair.getFirst());
     if (!Forms.COMPONENT_ID.matcher(solver).matches()) throw SolveInputs.invalid();
     var answers = new ArrayList<LinkQuestion.Answer>();
-    for (var value : LinkDeclaration.array(pair.getLast())) {
-      var answer = LinkQuestion.read(value, solver);
+    for (var row : LinkDeclaration.array(pair.getLast())) {
+      var answer = LinkQuestion.read(row, solver);
       if (!answers.isEmpty() && answers.getLast().question().compareTo(answer.question()) >= 0)
         throw SolveInputs.invalid();
       answers.add(answer);

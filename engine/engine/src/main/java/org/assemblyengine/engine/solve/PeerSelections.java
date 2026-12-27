@@ -105,10 +105,13 @@ public final class PeerSelections {
     var kind = declaration(component, key.kind());
     var subject =
         binding.elements().stream()
-            .filter(e -> e.name().equals(key.subject()) && e.component().equals(component))
+            .filter(e ->
+                e.name().equals(key.subject())
+                    && (e.name().equals(target) || e.component().equals(component)))
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("missing peer " + key.subject()));
-    var place = PeerPlaces.place(binding, declaration(component, subject.kind()), subject);
+    var place =
+        PeerPlaces.place(binding, declaration(subject.component(), subject.kind()), subject);
     var all = candidates(key.kind(), key.subject());
     if (place.raw().isEmpty()) return new PeerNeighborhoods.Answer(JsonNull.NULL, all);
     var boxes = new Query(place.raw().orElseThrow());
@@ -265,6 +268,11 @@ public final class PeerSelections {
         throw SolveInputs.invalid();
       }
       return items;
+    }
+
+    /// Even an empty answer identifies the solver's component.
+    public String component() {
+      return component;
     }
 
     /// Returns the actual views, excluding membership answers and misses.

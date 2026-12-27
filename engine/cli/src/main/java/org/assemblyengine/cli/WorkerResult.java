@@ -28,9 +28,9 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
-import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.ToolBinding;
@@ -217,11 +217,15 @@ final class WorkerResult {
       proposed = proposed(name, problem, solution);
     }
     var current = problem.currentInputs();
-    if (current.isPresent() || links.isPresent()) refuseUnreadable(name, facts, proposed);
+    var view = problem.proposedEvidence();
+    if (current.isPresent() || links.isPresent() || view.isPresent()) {
+      refuseUnreadable(name, facts, proposed);
+    }
     List<Companion> staged = stage(site, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
     links.ifPresent(evidence -> accepted.put("links", evidence));
+    view.ifPresent(evidence -> accepted.put("proposed", evidence));
     current.ifPresent(evidence -> accepted.put("currentInputs", evidence));
     accepted.put("element", new JsonString(name));
     accepted.put("path", new JsonString(element.start().path()));

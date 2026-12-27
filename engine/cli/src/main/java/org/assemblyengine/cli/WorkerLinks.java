@@ -57,7 +57,23 @@ final class WorkerLinks {
     this.target = target.name();
     this.sources = sources;
     this.parts = parts;
-    subjects.put(target.name(), List.of(new Subject(view, new DesignLinks.View(target))));
+    var direct = new ArrayList<Subject>();
+    direct.add(new Subject(view, new DesignLinks.View(target)));
+    subjects.put(target.name(), direct);
+  }
+
+  /// The proposed binding already has the complete namespace and component requirements.
+  WorkerLinks(
+      EditorResult.SolvedBinding projected,
+      String solver,
+      EditorResult.Element target,
+      Element view) {
+    this(projected, solver, target, view, Map.of(), List.of());
+    questions = new DesignLinks(projected, solver, target.name());
+  }
+
+  DesignLinks observed() {
+    return questions();
   }
 
   /// The engine holds the exact returned object and its query-bound authority together.
@@ -109,20 +125,25 @@ final class WorkerLinks {
                 link.kind().text(),
                 link.reference().text(),
                 words(link.members()));
-    return rows(link, rows);
+    var kind = related(link);
+    return rows.stream().map(row -> row(link, kind, row, names(row.effective()))).toList();
   }
 
   /// Project the names on this subject in their written order.
   List<DesignRow> outgoing(DesignLink link) {
-    return rows(
-        link,
+    var rows =
         questions()
             .outgoing(
                 subject(link),
                 link.component(),
                 link.kind().text(),
                 link.reference().text(),
-                words(link.members())));
+                words(link.members()));
+    var kind = related(link);
+    if (rows.isEmpty()) return List.of();
+    // Every outgoing row carries the same complete reference, including repeated names.
+    var names = List.copyOf(names(rows.getFirst().effective()));
+    return rows.stream().map(row -> row(link, kind, row, names)).toList();
   }
 
   /// Only a previously returned projection can guard the offer.
@@ -137,14 +158,11 @@ final class WorkerLinks {
   }
 
   /// Both directions project the members of the selected kind.
-  private List<DesignRow> rows(DesignLink link, List<DesignLinks.Row> rows) {
-    var kind =
-        binding.metadata().kinds().stream()
-            .filter(
-                k -> k.component().equals(link.component()) && k.name().equals(link.kind().text()))
-            .findFirst()
-            .orElseThrow();
-    return rows.stream().map(row -> row(link, kind, row)).toList();
+  private EditorResult.Kind related(DesignLink link) {
+    return binding.metadata().kinds().stream()
+        .filter(k -> k.component().equals(link.component()) && k.name().equals(link.kind().text()))
+        .findFirst()
+        .orElseThrow();
   }
 
   /// Tie each predicted addition to the exact projection the solver read.
@@ -240,7 +258,8 @@ final class WorkerLinks {
   /// For a solution without edits the original binding is also the proposed one. Otherwise the
   /// design printer will supply the two bindings after checking the ordinary observations.
   void prepare(List<DesignEdit> edits) {
-    if (questions == null) return;
+    var capturedQuestions = questions;
+    if (capturedQuestions == null) return;
     var additions =
         edits.stream()
             .filter(DesignEdit.NewElement.class::isInstance)
@@ -248,10 +267,11 @@ final class WorkerLinks {
             .map(DesignOffer::added)
             .map(DesignChange.NewElement.class::cast)
             .toList();
-    proposal = questions.proposal(additions).orElse(null);
-    if (proposal != null && edits.isEmpty()) {
+    var prepared = capturedQuestions.proposal(additions).orElse(null);
+    proposal = prepared;
+    if (prepared != null && edits.isEmpty()) {
       var before = Objects.requireNonNull(captured);
-      checked = proposal.check(before, before);
+      checked = prepared.check(before, before);
     }
   }
 
@@ -273,12 +293,14 @@ final class WorkerLinks {
   }
 
   Optional<JsonArray> observation() {
-    return Optional.ofNullable(checked).flatMap(DesignLinks.Checked::observation);
+    var result = checked;
+    return result == null ? Optional.empty() : result.observation();
   }
 
   /// Only written values reach the solver. A reference's source and effective names are separate so
   /// an explicit default stays distinguishable from an omitted member.
-  private static DesignRow row(DesignLink link, EditorResult.Kind kind, DesignLinks.Row row) {
+  private static DesignRow row(
+      DesignLink link, EditorResult.Kind kind, DesignLinks.Row row, List<Name> names) {
     var values = new LinkedHashMap<Name, DesignValue>();
     row.written()
         .forEach((member, value) ->
@@ -288,16 +310,20 @@ final class WorkerLinks {
                     Objects.requireNonNull(kind.members().get(member)),
                     kind.fields().getOrDefault(member, List.of()),
                     value)));
-    var reference = row.effective();
-    var names = reference instanceof JsonArray list ? list.elements() : List.of(reference);
     return new DesignRow(
         link.component(),
         link.kind(),
         new Name(row.name()),
         link.reference(),
-        names.stream().map(WorkerLinks::word).toList(),
+        names,
         row.defaulted(),
         values);
+  }
+
+  /// Preserve the effective order and repetitions of a reference.
+  private static List<Name> names(JsonValue reference) {
+    var values = reference instanceof JsonArray list ? list.elements() : List.of(reference);
+    return values.stream().map(WorkerLinks::word).toList();
   }
 
   /// Read each bound value by its declaration, retaining the order of lists and records.

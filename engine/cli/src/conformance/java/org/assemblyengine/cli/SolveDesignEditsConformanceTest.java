@@ -96,6 +96,37 @@ class SolveDesignEditsConformanceTest {
     }
   }
 
+  /// The projected edit first names a kit that is broken on disk but repaired in the editor.
+  @Test
+  void aProposedKitUsesThePinnedOpenTextAndTheReviewUsesTheCurrentText() throws Exception {
+    var fixture = StaleCase.read(ROOT.resolve("served-kits"));
+    var site = temp.resolve("projected");
+    var kinds = fixture.kinds().replace(StaleComponents.DESIGNS, StaleComponents.PROJECTED);
+    StaleCase.install(site, kinds, fixture.design(), fixture.solvers(), true, List.of(), Map.of());
+    copy(fixture, site, relative -> relative.startsWith("data"));
+    var control = Files.createDirectories(site.resolve(StaleCase.CONTROL));
+    Files.write(
+        control.resolve("edits.mended"),
+        Files.readAllLines(fixture.directory().resolve("edits.txt")).stream()
+            .filter(line -> line.startsWith("mended "))
+            .map(line -> line.substring(7))
+            .toList());
+    String path = "data/draft.aekit";
+    String text = Files.readString(fixture.directory().resolve("open").resolve(path));
+    try (var session = serve(site)) {
+      open(session, site.resolve(path), 1, text);
+      session.status();
+      var result = session.request("ae/job/result", start(session, site, "mended"));
+      assertEquals("done", result.path("outcome").asString(), result::toString);
+      SolveGuardConformanceTest.guard(result);
+      var buffers = JSON.createObjectNode();
+      buffers.putObject(path).put("version", 1).put("text", text);
+      SolveGuardConformanceTest.check(site, List.of(result), buffers, true);
+      SolveGuardConformanceTest.check(site, List.of(result), JSON.createObjectNode(), false);
+      session.shutdown();
+    }
+  }
+
   /// A kit that an edit names for the first time is judged by the text the editor shows, as an
   /// editor compile judges it. A document with no file yet is no kit that a member can name, and
   /// the open text of a kit whose file is not UTF-8 does not stand for it.

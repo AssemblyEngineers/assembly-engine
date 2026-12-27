@@ -171,7 +171,8 @@ record LinkEvidence(
     /// Give the reviewer the particular condition that failed.
     private IllegalArgumentException refusal(String target, String reason) {
       var link = question.question();
-      String slot = key == null ? "" : " for " + key.member() + " " + key.value();
+      var selected = key;
+      String slot = selected == null ? "" : " for " + selected.member() + " " + selected.value();
       return new IllegalArgumentException(
           target
               + " cannot add "
@@ -188,10 +189,11 @@ record LinkEvidence(
       var empty =
           new LinkQuestion.Answer(
               question.question(), question.declarations(), List.of(), JsonNull.NULL);
+      var selected = key;
       JsonValue typed =
-          key == null
+          selected == null
               ? JsonNull.NULL
-              : new JsonArray(List.of(new JsonString(key.member()), key.value()));
+              : new JsonArray(List.of(new JsonString(selected.member()), selected.value()));
       return new JsonArray(List.of(empty.wire(), typed, SolveInputs.encodeKinds(additions)));
     }
 
@@ -260,9 +262,10 @@ record LinkEvidence(
       }
     }
     var checked = new ArrayList<LinkQuestion.Answer>();
+    var parents = new PeerOrigin.Replay(after, solver, target);
     for (var claim : claims) {
       var question = claim.before().question();
-      question.subject().checkParent(after, solver, target);
+      question.subject().checkParent(parents);
       var next = question.answer(after, solver, target);
       if (!next.extendsBy(claim.before(), claim.additions())) throw changed(question);
       checked.add(next);
@@ -279,9 +282,10 @@ record LinkEvidence(
   Set<String> checkBefore(SolvedBinding before) {
     requireComplete(before);
     var newNames = checkNames(before);
+    var parents = new PeerOrigin.Replay(before, solver, target);
     for (var claim : claims) {
       var question = claim.before().question();
-      question.subject().checkParent(before, solver, target);
+      question.subject().checkParent(parents);
       if (!question.answer(before, solver, target).equals(claim.before())) throw changed(question);
       requireFresh(newNames, claim.additions());
     }

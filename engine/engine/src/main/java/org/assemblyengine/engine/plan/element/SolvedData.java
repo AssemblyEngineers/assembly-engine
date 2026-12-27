@@ -39,6 +39,7 @@ import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.PeerOrigin;
 import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.PeerSelections;
+import org.assemblyengine.engine.solve.ProposedAnswers;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.AreaObservation;
 import org.assemblyengine.engine.solve.StrandedQueries;
@@ -129,15 +130,26 @@ public final class SolvedData {
       return context.bound().namedBy().map(saved -> saved.matches(binding, target)).orElse(true);
     }
 
-    /// Replay each selection once even if an ordinary peer answer has already changed.
-    public PeerSelections.Replay replayPeers(EditorResult.SolvedBinding binding, String target) {
+    /// Guarded acceptance checks original reads on the staged input before the job's own edits.
+    public PeerSelections.Replay originalPeers(EditorResult.SolvedBinding binding, String target) {
       var replay =
           selections()
               .map(saved -> saved.replay(binding, target))
               .orElseGet(() -> new PeerSelections.Replay(true, 0));
-      return peers().map(saved -> saved.matches(binding, target)).orElse(true)
-          ? replay
-          : new PeerSelections.Replay(false, replay.comparisons());
+      boolean matches =
+          replay.matches() && peers().map(saved -> saved.matches(binding, target)).orElse(true);
+      return new PeerSelections.Replay(matches, replay.comparisons());
+    }
+
+    /// Replay each selection once even if an ordinary peer answer has already changed.
+    public PeerSelections.Replay replayPeers(EditorResult.SolvedBinding binding, String target) {
+      var replay = originalPeers(binding, target);
+      var edited =
+          proposed()
+              .map(saved -> saved.replay(binding, target))
+              .orElseGet(() -> new PeerSelections.Replay(true, 0));
+      boolean matches = replay.matches() && edited.matches();
+      return new PeerSelections.Replay(matches, replay.comparisons() + edited.comparisons());
     }
 
     /// Compares the peers of each kind the solve asked about with the current design.
@@ -150,10 +162,16 @@ public final class SolvedData {
       return context.bound().selections();
     }
 
+    /// Questions on the edited design have their own roots and answers.
+    public Optional<ProposedAnswers> proposed() {
+      return context.bound().proposed();
+    }
+
     /// Names of actual returned views. Membership and a failed lookup grant no view.
     public Set<String> peerViewNames() {
       var names = new LinkedHashSet<String>();
-      if (selections().isPresent()) return selections().orElseThrow().viewNames();
+      selections().ifPresent(saved -> names.addAll(saved.viewNames()));
+      proposed().ifPresent(saved -> names.addAll(saved.viewNames()));
       peers().ifPresent(saved -> names.addAll(saved.names()));
       return java.util.Collections.unmodifiableSet(names);
     }
@@ -228,6 +246,7 @@ public final class SolvedData {
       Optional<NamedByQueries.Saved> namedBy,
       Optional<PeerQueries.Saved> peers,
       Optional<PeerSelections.Saved> selections,
+      Optional<ProposedAnswers> proposed,
       Token tail) {}
 
   /// Releases decoded registry and physical observations after replay, keeping only their verdict.
@@ -438,6 +457,8 @@ public final class SolvedData {
     var queries = peerFields(input, tail);
     tail = queries.tail();
     links.ifPresent(saved -> saved.validateOrigins(queries));
+    var proposed = proposed(input, queries, links.orElse(null));
+    if (proposed.isPresent()) tail = input.next();
     var constraints =
         new LinkedHashMap<String, JsonValue>(
             Map.of("bounds", bounds, "groups", declarations, "member", member));
@@ -462,13 +483,32 @@ public final class SolvedData {
         namedBy,
         queries.peers(),
         queries.selections(),
+        proposed,
         tail);
+  }
+
+  /// A proposed view supplies its own roots and does not inherit the original peer graph.
+  private static Optional<ProposedAnswers> proposed(
+      CanonicalStream input, PeerFields queries, DesignLinks.@Nullable Saved links)
+      throws NotCanonical {
+    if (queries.tail() != Token.KEY || !input.string().equals("proposed")) return Optional.empty();
+    require(input, Token.START_OBJECT);
+    var edited = new ProposedAnswers((JsonObject) input.value());
+    queries.requireSolver(edited);
+    if (links != null) edited.requireSolver(links.solver());
+    return Optional.of(edited);
   }
 
   /// The ordinary list and direct questions have independent optional fields.
   private record PeerFields(
       Optional<PeerQueries.Saved> peers, Optional<PeerSelections.Saved> selections, Token tail)
       implements PeerOrigin.Parents {
+    /// An empty membership, nearby or design answer still binds the solver identity.
+    void requireSolver(ProposedAnswers proposed) {
+      peers.ifPresent(saved -> proposed.requireSolver(saved.component()));
+      selections.ifPresent(saved -> proposed.requireSolver(saved.component()));
+    }
+
     @Override
     public boolean supplied(String solver, PeerOrigin origin, String name) {
       return peers.filter(saved -> saved.supplied(solver, origin, name)).isPresent()

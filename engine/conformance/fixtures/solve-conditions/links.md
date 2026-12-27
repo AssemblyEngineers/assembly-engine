@@ -77,6 +77,27 @@ invalid until supported. The Engine saves the verified post-edit answer. It neve
 accepts a change to a captured row. The original peer and namer observations still replay
 against the edited site. The same answers belong to each solved member the job offers.
 
+## Proposed members
+
+Call `Problem.proposed(members)` once with the member assignments the solution will return.
+The returned `ProposedView` gives access to the edited target through `element()`.
+Use `peersNear(kind)` for its full declared place or `peersNear(kind, boxes)` for explicit
+raw boxes with its edited reach. Follow an actual returned element with
+`peersNear(peer, kind)`. The view's `incoming` and `outgoing` accept subjects from that
+view alone. The same peer in the original design carries separate authority.
+
+A continuing question on the edited design adds a `proposed` object to each solved context.
+Its `solver` and `target` identify the root. The optional `peerNeighborhoods` field uses the
+full-place format with the target as the root of a first query. The optional `peersNear` field
+uses the raw-box format. The optional `links` field uses the design question format above.
+An origin must be present in this same object. A direct request for the edited target adds
+its lowercase own `digest`. Omit the whole object when the view supplied no answers.
+
+The private review retains the exact written assignments even for a no-op edit, together
+with any observed answers and the optional member presence of the supplied views.
+The host binds the edit on each staged input, checks the questions, then checks the complete
+proposal. The accepted design supplies the answers on later compiles.
+
 ## Acceptance evidence
 
 An incoming question, explicit outgoing condition, creation assertion or name selection

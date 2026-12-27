@@ -66,7 +66,9 @@ final class Designing {
       switch (words[0]) {
         case "members" -> {
           members.addAll(values(words, 1));
-          edits.add(new DesignEdit.Members(members));
+          var edit = new DesignEdit.Members(members);
+          @PROPOSE@
+          edits.add(edit);
         }
         case "guard" -> edits.add(guard(words));
         case "remove" -> edits.add(new DesignEdit.RemoveGuard(new Name(words[1])));

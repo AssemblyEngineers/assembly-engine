@@ -1,8 +1,11 @@
 package org.assemblyengine.engine.solve;
 
-import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import org.assemblyengine.canonical.json.CanonicalJson;
+import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
@@ -47,8 +50,20 @@ public record PeerOrigin(String query, String kind, JsonValue argument)
   /// Distinct origins break ties between projections of the same subject and members.
   @Override
   public int compareTo(PeerOrigin other) {
-    return Arrays.compareUnsigned(
-        CanonicalJson.write(wire("")), CanonicalJson.write(other.wire("")));
+    int order = CodePointOrder.INSTANCE.compare(query, other.query);
+    if (order != 0) return order;
+    order = CodePointOrder.INSTANCE.compare(kind, other.kind);
+    if (order != 0) return order;
+    return switch (query) {
+      case "peers" -> 0;
+      case "peersNear" ->
+          PeerAreaIntersections.canonical((JsonArray) argument)
+              .compareTo(PeerAreaIntersections.canonical((JsonArray) other.argument));
+      case "peerNeighborhoods", "peerByName" ->
+          CodePointOrder.INSTANCE.compare(
+              LinkDeclaration.word(argument), LinkDeclaration.word(other.argument));
+      default -> throw SolveInputs.invalid();
+    };
   }
 
   /// The peer reader must check the particular answer, not the union of all returned names.
@@ -57,18 +72,42 @@ public record PeerOrigin(String query, String kind, JsonValue argument)
     boolean supplied(String solver, PeerOrigin origin, String name);
   }
 
-  /// A condition can be rechecked independently of a solved file, using the exact parent scope.
-  boolean returns(SolvedBinding binding, String solver, String target, String name) {
-    var peers = new PeerQueries(binding, solver, target);
-    var answer =
-        switch (query) {
-          case "peers" -> peers.ask(kind);
-          case "peersNear" ->
-              peers.near(kind, PeerAreaIntersections.canonical((JsonArray) argument));
-          case "peerNeighborhoods" -> peers.neighborhood(LinkDeclaration.word(argument), kind);
-          case "peerByName" -> peers.lookup(kind, LinkDeclaration.word(argument)).stream().toList();
-          default -> throw SolveInputs.invalid();
-        };
-    return answer.stream().anyMatch(peer -> peer.name().equals(name));
+  /// A validation pass has one binding. Several projections of one answer share its membership
+  /// index, including a negative answer, but an edit starts a fresh pass.
+  static final class Replay {
+    private final PeerQueries peers;
+    private final Map<PeerOrigin, Set<String>> answers = new LinkedHashMap<>();
+
+    Replay(SolvedBinding binding, String solver, String target) {
+      peers = new PeerQueries(binding, solver, target);
+    }
+
+    boolean returns(PeerOrigin origin, String name) {
+      return answers.computeIfAbsent(origin, this::select).contains(name);
+    }
+
+    /// Count distinct candidate comparisons in this pass, independently of the number of links.
+    long comparisons() {
+      return peers.comparisons();
+    }
+
+    /// Recheck this exact question only once, even if it supplied many subjects.
+    private Set<String> select(PeerOrigin origin) {
+      var argument = origin.argument();
+      var kind = origin.kind();
+      var answer =
+          switch (origin.query()) {
+            case "peers" -> peers.ask(kind);
+            case "peersNear" ->
+                peers.near(kind, PeerAreaIntersections.canonical((JsonArray) argument));
+            case "peerNeighborhoods" -> peers.neighborhood(LinkDeclaration.word(argument), kind);
+            case "peerByName" ->
+                peers.lookup(kind, LinkDeclaration.word(argument)).stream().toList();
+            default -> throw SolveInputs.invalid();
+          };
+      var names = new LinkedHashSet<String>();
+      answer.forEach(peer -> names.add(peer.name()));
+      return names;
+    }
   }
 }

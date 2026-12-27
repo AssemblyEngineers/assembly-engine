@@ -20,8 +20,8 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.registry.PeerPlaceShape;
 import org.assemblyengine.engine.schema.Forms;
+import org.assemblyengine.engine.schema.PeerPlaceShape;
 import org.assemblyengine.extension.api.PeerPlace;
 
 /// A read-only compile for an editor, including the binding checkpoint when binding succeeded.
