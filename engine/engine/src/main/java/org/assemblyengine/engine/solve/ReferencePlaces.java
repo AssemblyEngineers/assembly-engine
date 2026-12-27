@@ -5,6 +5,7 @@ import java.util.concurrent.FutureTask;
 import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.Kind;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
+import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.extension.api.ReferencePlace;
 
 /// Compute a complete place from the current binding. A missing calculation, unreadable path or
@@ -25,7 +26,8 @@ final class ReferencePlaces {
           new ReferenceInputs(binding, kind.component()).project(kind, element, place.inputs());
       // Run on this thread. Isolate arbitrary component failures from errors in the engine's
       // own projection and validation, which must remain visible to the caller.
-      var calculation = new FutureTask<>(() -> place.calculation().calculate(design));
+      var calculation =
+          new FutureTask<>(() -> BoundCalculations.calculate(place, element.members(), design));
       calculation.run();
       if (calculation.state() != FutureTask.State.SUCCESS) return Optional.empty();
       return calculation.resultNow().map(ReferencePlaces::geometry);

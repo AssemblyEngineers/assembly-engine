@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
 import org.assemblyengine.engine.schema.ReferencePlaceShape;
@@ -155,7 +156,7 @@ public record EditorResult(
       Objects.requireNonNull(namedDigests);
       requires = Map.copyOf(copyLists(requires));
       names = Set.copyOf(names);
-      calculations = Map.copyOf(calculations);
+      calculations = Map.copyOf(BoundCalculations.bind(calculations));
     }
 
     /// A binding with no available component calculations.
