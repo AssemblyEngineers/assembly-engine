@@ -272,6 +272,23 @@ public final class PeerSelections {
       return views;
     }
 
+    /// Check the specific answer, including the raw boxes or the neighborhood's subject.
+    public boolean supplied(String solver, PeerOrigin origin, String name) {
+      if (!component.equals(solver) || origin.query().equals("peers")) return false;
+      for (var row : rows(origin.query())) {
+        var items = ((JsonArray) row).elements();
+        boolean neighborhood = origin.query().equals("peerNeighborhoods");
+        if (!word(items.get(neighborhood ? 1 : 0)).equals(origin.kind())
+            || !items.get(neighborhood ? 0 : 1).equals(origin.argument())) continue;
+        if (origin.query().equals("peerByName")) {
+          return word(origin.argument()).equals(name) && items.getLast() != JsonNull.NULL;
+        }
+        return PeerQueries.peers((JsonArray) items.getLast()).stream()
+            .anyMatch(peer -> peer.name().equals(name));
+      }
+      return false;
+    }
+
     /// Tests the proposal restriction even for an empty answer or a distant new peer.
     public boolean asked(String owner, String kind) {
       return component.equals(owner)

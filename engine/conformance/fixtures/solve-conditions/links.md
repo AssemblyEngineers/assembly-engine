@@ -1,9 +1,9 @@
-# Incoming design questions
+# Design questions
 
-The incoming part of R-LINK-1 through R-LINK-6 uses authoring API 0.2.13. A
+The design questions of R-LINK-1 through R-LINK-6 use authoring API 0.2.13. A
 `DesignLink(subject, component, kind, reference, members)` takes the actual target from
-`Problem.element()` or an element returned to this solve by `Problem.peers(kind)`. Use the
-same view when asking twice. A name alone, a direct lookup or a view from another solve
+`Problem.element()` or an element returned to this solve by a peer query. Use the
+same view when asking twice. A name alone, `Problem.named` or a view from another solve
 cannot stand for a returned peer. The member list is distinct and can be empty. The reference
 is always part of the answer, whether or not the list includes it.
 
@@ -12,6 +12,11 @@ is always part of the answer, whether or not the list includes it.
   came from a default, and a map of requested members as written. A missing map entry for
   a requested member means omission. A written empty list has an entry. The map follows
   member name order. There is no file, setting, digest or further lookup in a row.
+* `Problem.outgoing(link)` follows the subject's reference and returns one row per name,
+  in member order with repetitions. Each row gives the subject's effective reference and
+  its source, and the matching element's requested written members. An omitted optional
+  reference without a default returns no rows. Use `Problem.requireOutgoing(link)` after
+  reading an answer to require equality before and after edits under an offer guard.
 * A `DesignValue` is an `IntegerValue`, `NumberValue`, `Word` (including a choice or an element
   name), `Words`, `Integers`, `Positions`, `BoxValue`, `ResourceId` or `Records`. Records keep
   their order and carry written fields by name. Numbers give the exact reduced fraction.
@@ -38,7 +43,10 @@ Only a continuing question adds `links` to a solved context. It is
 ```
 
 The target has a null origin. An ordinary peer has
-`["peers", solverComponent, peerKind]` and must be in that answer. The full question order
+`["peers", solverComponent, peerKind]` and must be in that answer. The other origins append
+the query argument to the same three slots. Use `peersNear` with the canonical raw boxes,
+`peerNeighborhoods` with the neighborhood subject's name, or `peerByName` with the lookup
+name. The corresponding answer must supply this view. The full question order
 is direction, subject name, component, kind, reference and requested names, then origin.
 Compare lists lexicographically in code point order. The requested names are sorted.
 The declarations cover their union with the reference, once each, sorted by member name.
@@ -57,6 +65,12 @@ of a box and records with only their written fields. A requested reference must 
 its source and effective value. A row always names the subject through the reference. A
 matching element occurs once even if it names the subject several times.
 
+An outgoing question uses `outgoing` in the first slot. The declarations start with the
+subject's reference, followed by the related kind's requested members in order. Its last
+slot is `[[source, effective], [[written, ...], ...]]`. A missing reference without a
+default uses `["absent", null]`. An explicit empty list uses `["written", []]`. The
+effective names give the rows' identities and order. Repeated names carry equal values.
+
 The reader rejects malformed or duplicate questions, declarations and rows. A valid answer
 that cannot be replayed, including a lost scope or peer, is stale. Unknown directions are
 invalid until supported. The Engine saves the verified post-edit answer. It never silently
@@ -65,7 +79,8 @@ against the edited site. The same answers belong to each solved member the job o
 
 ## Acceptance evidence
 
-For a job using any of the four operations, the worker retains `links` with the proposal.
+An incoming question, explicit outgoing condition, creation assertion or name selection
+guards the offer. The worker retains `links` with the guarded proposal.
 This evidence is separate from the solved context. It identifies the solver component and
 target, each original question and its predicted additions and checked answer, each absence
 assertion with its optional key and predicted names, each ordered choice and its candidates,

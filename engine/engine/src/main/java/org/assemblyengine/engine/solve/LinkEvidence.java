@@ -139,7 +139,9 @@ record LinkEvidence(
 
     /// Preserve the declaration and expected names without exposing unrelated matches.
     JsonArray wire() {
-      var empty = new LinkQuestion.Answer(question.question(), question.declarations(), List.of());
+      var empty =
+          new LinkQuestion.Answer(
+              question.question(), question.declarations(), List.of(), JsonNull.NULL);
       JsonValue typed =
           key == null
               ? JsonNull.NULL
@@ -151,7 +153,8 @@ record LinkEvidence(
     static Assertion read(JsonValue value, String solver) {
       var parts = LinkDeclaration.exact(value, 3);
       var question = LinkQuestion.read(parts.getFirst(), solver);
-      if (!question.rows().isEmpty()) throw SolveInputs.invalid();
+      if (question.question().direction() != LinkQuestion.Direction.INCOMING
+          || !question.rows().isEmpty()) throw SolveInputs.invalid();
       var key = parts.get(1);
       if (key == JsonNull.NULL) return new Assertion(question, null, sortedNames(parts.getLast()));
       var pair = PeerQueries.items(key);
@@ -213,6 +216,7 @@ record LinkEvidence(
     var checked = new ArrayList<LinkQuestion.Answer>();
     for (var claim : claims) {
       var question = claim.before().question();
+      question.subject().checkParent(after, solver, target);
       var next = question.answer(after, solver, target);
       if (!next.extendsBy(claim.before(), claim.additions())) throw changed(question);
       checked.add(next);
@@ -231,6 +235,7 @@ record LinkEvidence(
     var newNames = checkNames(before);
     for (var claim : claims) {
       var question = claim.before().question();
+      question.subject().checkParent(before, solver, target);
       if (!question.answer(before, solver, target).equals(claim.before())) throw changed(question);
       requireFresh(newNames, claim.additions());
     }
