@@ -22,6 +22,7 @@ import java.util.concurrent.FutureTask;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.SolveJob;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -166,6 +167,14 @@ final class StandaloneWorker {
     }
     var message = new LinkedHashMap<String, JsonValue>();
     message.put("result", result);
+    // Only the text renderer needs the individual lines. The saved summary already includes them.
+    if (stale && done) {
+      var reports = selected.problem().reports();
+      if (!reports.isEmpty()) {
+        message.put(
+            "reports", new JsonArray(reports.stream().<JsonValue>map(JsonString::new).toList()));
+      }
+    }
     reported.evidence().ifPresent(proof -> message.put("evidence", proof));
     // The jobs that follow in the run capture the design with this job's edits applied.
     if (stale && !reported.edited().isEmpty()) {

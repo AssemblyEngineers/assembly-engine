@@ -272,6 +272,7 @@ final class EventSink {
     for (var job : review) {
       String id = ((JsonString) Objects.requireNonNull(job.result().members().get("job"))).value();
       out.print("solved: " + job.element() + ", proposal in .ae/jobs/" + id + "/result.json\n");
+      for (var report : job.reports()) out.print("  " + report + "\n");
     }
     out.print("review set: accept or refuse these proposals together in a client\n");
     if (finished.repeated()) {

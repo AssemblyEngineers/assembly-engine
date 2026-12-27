@@ -160,6 +160,51 @@ class DesignLinkWorkerConformanceTest {
   }
 
   @Test
+  void exactMatchesUseTheSameWrittenValuesAtOfferAndReplay() throws Exception {
+    var site = temporary.resolve("ordered");
+    String bounds = "{ min = [0,64,0] max = [1,65,1] }";
+    String steps = "[{ from = 1 to = 2 }, { from = 3 to = 4 }]";
+    String original = "pin old { bounds = " + bounds + " steps = " + steps + " }\n";
+    String reordered =
+        """
+        pin old {
+          steps = [{ to = 2 from = 1 }, { to = 4 from = 3 }]
+          bounds = { max = [1,65,1] min = [0,64,0] }
+        }
+        """;
+    LinkSite.lay(site, "line main {}\n", reordered);
+    var old = new Name("old");
+    var addition =
+        new DesignEdit.NewElement(
+            SOLVER,
+            new Name("pin"),
+            old,
+            List.of(new Edit(new Name("bounds"), bounds), new Edit(new Name("steps"), steps)));
+    var solve = solve(site, "main");
+    solve.problem().requireUnusedOrExact(old);
+    assertEquals(List.of(), propose(site, solve, List.of(addition)));
+    var evidence = solve.problem().linkEvidence().orElseThrow();
+    var file = site.resolve("other.ae");
+    Files.writeString(file, original);
+    var engine = new Engine(site);
+    var inputs = LinkSite.inputs(site);
+    var current = DesignLinks.binding(engine.compileForEditor(inputs, Map.of()));
+    DesignLinks.check(evidence, current, current);
+    for (var changed :
+        List.of(
+            original.replace(steps, "[{ from = 3 to = 4 }, { from = 1 to = 2 }]"),
+            original.replace("to = 2", ""),
+            original.replace("[1,65,1]", "[1,65,2]"))) {
+      Files.writeString(file, changed);
+      var before = DesignLinks.binding(engine.compileForEditor(inputs, Map.of()));
+      assertThrows(IllegalArgumentException.class, () -> DesignLinks.checkBefore(evidence, before));
+      var other = solve(site, "main");
+      other.problem().requireUnusedOrExact(old);
+      assertThrows(IllegalArgumentException.class, () -> propose(site, other, List.of(addition)));
+    }
+  }
+
+  @Test
   void anEffectiveDefaultCannotStandInForARequestedWrittenMember() throws Exception {
     var site = temporary.resolve("omission");
     LinkSite.lay(site, "line main {}\n", "lining hidden {}\n");

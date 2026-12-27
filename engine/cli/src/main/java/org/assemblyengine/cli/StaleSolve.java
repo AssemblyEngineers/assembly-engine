@@ -62,6 +62,7 @@ final class StaleSolve {
       Optional<JsonObject> evidence,
       Map<String, String> solved,
       List<String> store,
+      List<String> reports,
       Map<String, String> designs) {
     String directory() {
       return JOBS + job;
@@ -318,6 +319,12 @@ final class StaleSolve {
         : OptionalLong.empty();
   }
 
+  /// The worker supplies only the requested reports separately from the solver's own summary.
+  private static List<String> reports(JsonObject message) {
+    if (!(message.members().get("reports") instanceof JsonArray reports)) return List.of();
+    return reports.elements().stream().map(JsonString.class::cast).map(JsonString::value).toList();
+  }
+
   /// The design texts a worker sends with the result of a job whose offer edits the design.
   private static Map<String, String> edited(JsonObject message) {
     var designs = new LinkedHashMap<String, String>();
@@ -343,7 +350,14 @@ final class StaleSolve {
           Optional.ofNullable(message.members().get("evidence")).map(JsonObject.class::cast);
       done.add(
           new Done(
-              step, job, result, evidence, solved(result), store(result, job), edited(message)));
+              step,
+              job,
+              result,
+              evidence,
+              solved(result),
+              store(result, job),
+              reports(message),
+              edited(message)));
       return Optional.empty();
     }
 
@@ -406,7 +420,8 @@ final class StaleSolve {
       Path directory = run.site().resolve(job.directory());
       Files.write(directory.resolve("result.json"), lined(result));
       Files.write(directory.resolve("review.json"), review);
-      reviewed.add(new Event.StaleSolveFinished.Reviewed(job.step().element(), result));
+      reviewed.add(
+          new Event.StaleSolveFinished.Reviewed(job.step().element(), result, job.reports()));
     }
 
     run.ledger().retain();

@@ -12,6 +12,8 @@ import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
@@ -126,6 +128,26 @@ public final class Binder {
       if (entry.requiredSpelling().isEmpty()) unclaimed.put(entry.path(), entry.regular());
       else findings.add(entry.spellingFinding());
     }
+  }
+
+  /// Project one block's written members through the same checks as a bound site. References need
+  /// no lookup here, since exactness compares their written names, including omissions.
+  static Optional<JsonObject> written(
+      Parsed file,
+      Block block,
+      Map<String, Kinds.Declared> declared,
+      Kinds kinds,
+      Predicate<String> dataFile) {
+    var binder = new Binder(kinds, dataFile, List.of());
+    var members =
+        binder.checkMembers(file.source(), block.body(), fields(declared), block.type().offset());
+    if (!binder.findings.isEmpty()) return Optional.empty();
+    var values = new LinkedHashMap<String, JsonValue>();
+    for (var member : Shapes.members(block.body())) {
+      String name = member.name().text();
+      values.put(name, BindingProjection.value(members.get(name).value(), member.value()));
+    }
+    return Optional.of(new JsonObject(values));
   }
 
   /// Binds a site's files, which all parsed without a finding, against the element kinds of its

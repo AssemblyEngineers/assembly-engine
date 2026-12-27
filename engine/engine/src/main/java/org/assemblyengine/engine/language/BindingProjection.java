@@ -87,7 +87,7 @@ final class BindingProjection {
   }
 
   /// Projects a value in the shape its accepted type gives it.
-  private static JsonValue value(Site.MemberValue accepted, Syntax.Value syntax) {
+  static JsonValue value(Site.MemberValue accepted, Syntax.Value syntax) {
     return switch (accepted) {
       case Site.MemberValue.IntegerValue integer -> new JsonInteger(integer.value());
       case Site.MemberValue.NumberValue _ -> new JsonString(number(syntax));
