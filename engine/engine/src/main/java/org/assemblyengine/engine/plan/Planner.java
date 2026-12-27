@@ -882,16 +882,17 @@ public final class Planner {
       Site site,
       Loaded components) {
     return new SolvedBinding(
-        metadata,
-        inspection.uses().orElseThrow(),
-        solvedConstraints(site),
-        inspection.elements().orElseThrow().stream()
-            .map(element -> EditorProjection.element(element, Map.of(), Map.of()))
-            .toList(),
-        inspection.settings(),
-        new Digests(site.extensions(), Map.of())::own,
-        components.requires(),
-        Set.of());
+            metadata,
+            inspection.uses().orElseThrow(),
+            solvedConstraints(site),
+            inspection.elements().orElseThrow().stream()
+                .map(element -> EditorProjection.element(element, Map.of(), Map.of()))
+                .toList(),
+            inspection.settings(),
+            new Digests(site.extensions(), Map.of())::own,
+            components.requires(),
+            Set.of())
+        .withCalculations(components.referencePlaces());
   }
 
   /// Works out the cells of a compiled site and the plan they make.

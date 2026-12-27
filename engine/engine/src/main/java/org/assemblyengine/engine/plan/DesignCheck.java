@@ -275,14 +275,15 @@ public final class DesignCheck {
         Planner.solvedBinding(
             inspection, request.metadata(), inspection.boundSite().orElseThrow(), components);
     return new EditorResult.SolvedBinding(
-        bound.metadata(),
-        bound.uses(),
-        bound.constraints(),
-        bound.elements(),
-        bound.settings(),
-        bound.ownDigests(),
-        bound.requires(),
-        DesignPrinter.names(sources));
+            bound.metadata(),
+            bound.uses(),
+            bound.constraints(),
+            bound.elements(),
+            bound.settings(),
+            bound.ownDigests(),
+            bound.requires(),
+            DesignPrinter.names(sources))
+        .withCalculations(bound.calculations());
   }
 
   /// A new peer can be outside every query box. The proposal rule applies to the whole kind, while

@@ -92,14 +92,15 @@ final class WorkerLinks {
     if (questions == null) {
       captured =
           new EditorResult.SolvedBinding(
-              binding.metadata(),
-              binding.uses(),
-              binding.constraints(),
-              binding.elements(),
-              binding.settings(),
-              binding.ownDigests(),
-              DesignLinks.requirements(parts),
-              Engine.blockNames(sources));
+                  binding.metadata(),
+                  binding.uses(),
+                  binding.constraints(),
+                  binding.elements(),
+                  binding.settings(),
+                  binding.ownDigests(),
+                  DesignLinks.requirements(parts),
+                  Engine.blockNames(sources))
+              .withCalculations(binding.calculations());
       questions = new DesignLinks(captured, solver, target);
     }
     return questions;
