@@ -3,9 +3,13 @@ package org.assemblyengine.cli;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -22,6 +26,48 @@ final class CurrentCheck {
   /// The first prerequisite that failed, and whether an earlier proposal could have made it stale.
   record Blocked(String name, Finding finding, boolean stale) {}
 
+  /// One resolved publisher, independent of other entries of the same reference.
+  record Input(String target, String reference, String publisher, String member) {
+    /// Bind the identities on both sides of the exact proposal that spoiled the input.
+    JsonObject evidence(EditorResult before, EditorResult after, Blocked failure) {
+      return new JsonObject(
+          Map.of(
+              "target",
+              new JsonString(target),
+              "reference",
+              new JsonString(reference),
+              "publisher",
+              new JsonString(publisher),
+              "member",
+              new JsonString(member),
+              "blocked",
+              new JsonString(failure.name()),
+              "before",
+              SolveInputsProof.capture(before, target),
+              "after",
+              SolveInputsProof.capture(after, target)));
+    }
+  }
+
+  /// Each marked input can become current at a different point in the batch.
+  static List<Input> inputs(EditorResult result, String target) {
+    var required =
+        CurrentInputs.requirements(
+            result.metadata().orElseThrow(), result.bound().orElseThrow().elements(), target);
+    var inputs = new ArrayList<Input>();
+    for (var read : required) {
+      for (String name : read.names()) {
+        inputs.add(new Input(target, read.reference(), name, read.member()));
+      }
+    }
+    return List.copyOf(inputs);
+  }
+
+  /// Checks one publisher and the chain of digest reads it relies on.
+  static Optional<Blocked> failure(EditorResult result, Input input) {
+    return check(result, Map.of(input.publisher(), List.of(input.member())));
+  }
+
   static boolean marked(EditorResult.Kind kind) {
     return kind.reads().stream()
         .anyMatch(read -> read.read() == EditorResult.ReadKind.DIGEST && !read.target().isEmpty());
@@ -29,27 +75,16 @@ final class CurrentCheck {
 
   /// Checks only the marked publishers and their prerequisites, in solve order.
   static Optional<Blocked> before(EditorResult result, String target) {
-    var elements = result.bound().orElseThrow().elements();
     var metadata = result.metadata().orElseThrow();
     try {
       if (!marked(SolveInputsProof.kind(metadata, SolveChanges.element(result, target)))) {
         return Optional.empty();
       }
-      var requirements = CurrentInputs.requirements(metadata, elements, target);
       var required = new LinkedHashMap<String, List<String>>();
-      for (var read : requirements) {
-        for (String name : read.names()) {
-          required.computeIfAbsent(name, _ -> new ArrayList<>()).add(read.member());
-        }
+      for (var input : inputs(result, target)) {
+        required.computeIfAbsent(input.publisher(), _ -> new ArrayList<>()).add(input.member());
       }
-      if (required.isEmpty()) return Optional.empty();
-      var graph = StaleOrder.of(elements, metadata);
-      for (String name : graph.prerequisites(required.keySet())) {
-        var element = SolveChanges.element(result, name);
-        var blocked = check(result, element, required.getOrDefault(name, List.of()));
-        if (blocked.isPresent()) return blocked;
-      }
-      return Optional.empty();
+      return check(result, required);
     } catch (IllegalArgumentException invalid) {
       return Optional.of(
           new Blocked(
@@ -58,6 +93,19 @@ final class CurrentCheck {
                   Place.NONE, target, Objects.toString(invalid.getMessage(), "unverified input")),
               false));
     }
+  }
+
+  /// The first failed prerequisite is chosen in solve order across all named publishers.
+  private static Optional<Blocked> check(EditorResult result, Map<String, List<String>> required) {
+    if (required.isEmpty()) return Optional.empty();
+    var graph =
+        StaleOrder.of(result.bound().orElseThrow().elements(), result.metadata().orElseThrow());
+    for (String name : graph.prerequisites(required.keySet())) {
+      var element = SolveChanges.element(result, name);
+      var blocked = check(result, element, required.getOrDefault(name, List.of()));
+      if (blocked.isPresent()) return blocked;
+    }
+    return Optional.empty();
   }
 
   /// A present file can be stale even when the lowerer would otherwise accept its payload.
@@ -91,18 +139,29 @@ final class CurrentCheck {
 
   /// Reproduce the transition at the exact proposal that caused it. A preexisting stale input
   /// cannot justify skipping a reader, even when the final site is still stale.
-  static void verifyDeferred(EditorResult before, EditorResult after, JsonObject deferred) {
-    for (var entry : deferred.members().entrySet()) {
-      String target = entry.getKey();
-      if (!(entry.getValue() instanceof JsonObject inputs)) {
-        throw new IllegalArgumentException("invalid deferred inputs of " + target);
-      }
-      SolveInputsProof.check(before, target, inputs);
-      var failure = before(after, target);
-      if (before(before, target).isPresent()
+  static void verifyDeferred(EditorResult before, EditorResult after, JsonValue deferred) {
+    if (!(deferred instanceof JsonArray rows) || rows.elements().isEmpty()) {
+      throw new IllegalArgumentException("invalid deferred inputs");
+    }
+    for (var row : rows.elements()) {
+      if (!(row instanceof JsonObject proof))
+        throw new IllegalArgumentException("invalid deferral");
+      String target = WorkerResult.text(proof, "target");
+      var input =
+          new Input(
+              target,
+              WorkerResult.text(proof, "reference"),
+              WorkerResult.text(proof, "publisher"),
+              WorkerResult.text(proof, "member"));
+      var failure = failure(after, input);
+      if (!inputs(before, target).contains(input)
+          || !inputs(after, target).contains(input)
+          || failure(before, input).isPresent()
           || failure.isEmpty()
-          || !failure.orElseThrow().stale()) {
-        throw new IllegalArgumentException("changed deferral of " + target);
+          || !failure.orElseThrow().stale()
+          || !proof.equals(input.evidence(before, after, failure.orElseThrow()))) {
+        throw new IllegalArgumentException(
+            "changed deferral of " + target + " on " + input.publisher());
       }
     }
   }

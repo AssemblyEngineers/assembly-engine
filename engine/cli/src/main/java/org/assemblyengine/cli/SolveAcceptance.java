@@ -69,7 +69,8 @@ final class SolveAcceptance {
         var loop = StaleOrder.loopReason(original, edited);
         if (loop.isPresent()) throw new IllegalArgumentException(loop.orElseThrow());
       }
-      if (evidence.acceptance().members().get("deferred") instanceof JsonObject deferred) {
+      var deferred = evidence.acceptance().members().get("deferred");
+      if (deferred != null) {
         CurrentCheck.verifyDeferred(before, after, deferred);
       }
       if (links instanceof JsonObject conditions) {

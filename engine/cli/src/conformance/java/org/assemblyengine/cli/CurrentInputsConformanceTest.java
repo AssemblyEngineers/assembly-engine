@@ -116,6 +116,87 @@ class CurrentInputsConformanceTest {
   }
 
   @Test
+  void firstAdditionsLeaveNewFollowersPendingAndSettleWithoutRepeatingEdits() throws IOException {
+    lay("guide source {}\nplan planner { source = source offset = 1 }\n");
+    side("left");
+    batch(List.of("source", "planner"), List.of("a", "b", "planner", "source"));
+    var design = Files.readString(site.resolve("lines.ae"));
+    batch(List.of("source", "planner", "a", "b"), List.of());
+    assertEquals(design, Files.readString(site.resolve("lines.ae")));
+  }
+
+  @Test
+  void changingOwnershipAloneInvalidatesTheNamedAnswer(@TempDir Path other) throws IOException {
+    var built = BuilderSite.install(other);
+    built.design("lamps base { box = { min = [3, 64, 0] max = [3, 64, 0] } }");
+    built.build(built.snapshot(List.of()));
+    lay("guide guide {}\n" + COPY + "marker base {}\n");
+    var snapshot = LinkSite.inputs(site).snapshot().orElseThrow().digits();
+    Files.delete(site.resolve(".ae/snapshots/" + snapshot + ".json"));
+    new BuilderSite(site)
+        .snapshot(
+            List.of(new BuilderSite.Placed(3, 64, 0, "minecraft:oak_log", Map.of("axis", "y"))));
+    SolveGuardConformanceTest.restoreOwnership(built.root(), site);
+    batch(List.of("guide", "copy"), List.of());
+    var held = offer("copy");
+    SolveGuardConformanceTest.restoreOwnership(site, built.root());
+    refused("copy", "guide");
+    check(site, List.of(held), JSON.createObjectNode(), false);
+  }
+
+  @Test
+  void aListMayBecomeCurrentOnePublisherAtATime() throws IOException {
+    lay(
+        """
+        guide root {}
+        plain a { source = root offset = 0 }
+        guide z {}
+        many many { source = [root, z] offset = 0 }
+        """);
+    side("left");
+    var first = batch(List.of("root", "a", "z"), List.of("a", "many", "root"));
+    assertEquals(
+        JSON.readTree("[{\"element\":\"many\",\"blockedBy\":\"root\"}]"), first.path("deferred"));
+    batch(List.of("root", "a", "many"), List.of());
+  }
+
+  @Test
+  void aDeferredPublisherCannotConcealAMissingIndependentInput() throws IOException {
+    lay(
+        """
+        guide empty {}
+        guide root {}
+        plain a { source = root offset = 0 }
+        copy b { source = root offset = 0 }
+        many many { source = [b, empty] offset = 0 }
+        """);
+    side("left");
+    var events = solve(site, "--stale");
+    var refused = events.getLast();
+    assertEquals("refused", refused.path("event").asString(), refused::toString);
+    assertTrue(refused.toString().contains("empty"), refused::toString);
+    assertEquals(
+        List.of("empty", "root", "a"),
+        events.stream()
+            .filter(event -> event.path("event").asString().equals("job"))
+            .map(event -> event.path("element").asString())
+            .toList());
+    assertFalse(Files.exists(site.resolve("data/solved/empty.note")));
+  }
+
+  @Test
+  void aServedStartNamesThePublisherThatDeclaresNoRequiredMember() throws Exception {
+    lay("marker guide {}\n" + COPY);
+    try (var session =
+        PendingSolveSession.start(site, LinkSite.command(site), site.resolve("err"))) {
+      session.status();
+      var error = session.reply("ae/job/start", startCopy()).path("error");
+      assertTrue(error.toString().contains("guide does not declare solved line"), error::toString);
+      session.shutdown();
+    }
+  }
+
+  @Test
   void aHeldServedJobLosesItsEditWhenTheGuideChanges() throws Exception {
     lay("guide guide {}\n" + COPY + "guide idle {}\n");
     StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", offer("guide"))));

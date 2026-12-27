@@ -2,14 +2,19 @@ package test.current.authoring;
 
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.DesignKey;
+import org.assemblyengine.authoring.api.DesignLink;
+import org.assemblyengine.authoring.api.DesignValue;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
 
 /// The copy solver deliberately trusts the input that the engine admitted.
 public final class Entry implements Authoring {
@@ -42,6 +47,12 @@ public final class Entry implements Authoring {
       value = problem.named(source).dataFile(LINE).get(1);
     }
     if (name.equals("b")) value = 0;
+    return copy(problem, count, value, many);
+  }
+
+  private static Solution copy(Problem problem, int count, int value, boolean many) {
+    var target = problem.element();
+    String name = target.name().text();
     var edits =
         target.integer(OFFSET) == value
             ? List.<Edit>of()
@@ -50,6 +61,9 @@ public final class Entry implements Authoring {
     bytes.put(edits.isEmpty() ? target.digest() : problem.digestWith(edits));
     for (int i = 0; i < count; i++) {
       bytes.put(many ? target.digestOf(SOURCE, i) : target.digestOf(SOURCE));
+    }
+    if (name.equals("planner") && !target.has(LINE)) {
+      return new Solution(LINE, bytes.flip(), name, List.of(), List.of(), followers(problem));
     }
     return new Solution(
         LINE,
@@ -60,10 +74,33 @@ public final class Entry implements Authoring {
         edits.isEmpty() ? List.of() : List.of(new DesignEdit.Members(edits)));
   }
 
+  private static List<DesignEdit> followers(Problem problem) {
+    String component = "test.current";
+    var kind = new Name("copy");
+    var slot = new Name("slot");
+    var link = new DesignLink(problem.element(), component, kind, SOURCE, List.of());
+    var additions = new java.util.ArrayList<DesignEdit>();
+    for (String name : List.of("a", "b")) {
+      var follower = new Name(name);
+      problem.requireUnlinked(link, new DesignKey(slot, new DesignValue.Word(follower)), follower);
+      var members =
+          List.of(
+              Edit.word(SOURCE, problem.element().name()),
+              Edit.word(slot, follower),
+              new Edit(OFFSET, name.equals("a") ? "1" : "0"));
+      additions.add(
+          new DesignEdit.NewElement(component, kind, follower, members, Optional.of("lines.ae")));
+    }
+    return additions;
+  }
+
   private static Solution guide(Problem problem) {
     var target = problem.element();
     int side = problem.setting(new Name("traffic"), new Name("side")).choice();
     problem.world().blockState(3, 64, 0);
+    if (target.name().text().equals("guide") || target.name().text().equals("spare")) {
+      problem.builders(List.of(new Position(3, 64, 0)));
+    }
     if (target.name().text().equals("source")) problem.peers(new Name("copy"));
     if (target.name().text().equals("root")) problem.peers(new Name("plain"));
     if (target.name().text().equals("empty")) {

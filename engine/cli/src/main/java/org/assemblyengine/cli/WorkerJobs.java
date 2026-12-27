@@ -396,9 +396,11 @@ final class WorkerJobs implements Worker.Jobs {
       var open = ToolText.buffers(retained.load().orElseThrow().current());
       var changes = new SolveChanges(site, WorkerResult.selectors(binding), open);
       var current = changes.compile();
-      SolveInputsProof.check(current, binding, name);
       var blocked = CurrentCheck.before(current, name);
-      if (blocked.isEmpty()) return true;
+      if (blocked.isEmpty()) {
+        SolveInputsProof.check(current, binding, name);
+        return true;
+      }
       var finding = blocked.orElseThrow().finding();
       error(
           channel,
