@@ -69,15 +69,29 @@ final class CurrentCheck {
   }
 
   static boolean marked(EditorResult.Kind kind) {
+    return kind.reads().stream().anyMatch(CurrentCheck::marked);
+  }
+
+  private static boolean marked(EditorResult.KindRead read) {
+    return read.read() == EditorResult.ReadKind.DIGEST && !read.target().isEmpty();
+  }
+
+  /// A mark always needs evidence. Only a named publisher needs lowering. Resolve defaults here but
+  /// leave publisher validation to the ordered check, even for an invalid reference.
+  static boolean hasPublishers(EditorResult.Kind kind, EditorResult.Element element) {
     return kind.reads().stream()
-        .anyMatch(read -> read.read() == EditorResult.ReadKind.DIGEST && !read.target().isEmpty());
+        .filter(CurrentCheck::marked)
+        .map(read -> kind.named(element, read.member()))
+        .flatMap(Optional::stream)
+        .anyMatch(value -> !(value instanceof JsonArray list) || !list.elements().isEmpty());
   }
 
   /// Checks only the marked publishers and their prerequisites, in solve order.
   static Optional<Blocked> before(EditorResult result, String target) {
     var metadata = result.metadata().orElseThrow();
     try {
-      if (!marked(SolveInputsProof.kind(metadata, SolveChanges.element(result, target)))) {
+      var element = SolveChanges.element(result, target);
+      if (!hasPublishers(SolveInputsProof.kind(metadata, element), element)) {
         return Optional.empty();
       }
       var required = new LinkedHashMap<String, List<String>>();

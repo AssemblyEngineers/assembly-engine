@@ -390,7 +390,7 @@ final class WorkerJobs implements Worker.Jobs {
       WorkerSolveTarget target)
       throws IOException {
     var kind = WorkerSolveTarget.declaredKind(binding, target.element()).orElseThrow();
-    if (!CurrentCheck.marked(kind)) return true;
+    if (!CurrentCheck.hasPublishers(kind, target.element())) return true;
     String name = target.element().name();
     try {
       var open = ToolText.buffers(retained.load().orElseThrow().current());
