@@ -6,11 +6,11 @@ import org.assemblyengine.authoring.AuthoringParts;
 import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.CheckedInputs;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
-import org.assemblyengine.engine.solve.CheckedInputs;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.ToolBinding;
 
