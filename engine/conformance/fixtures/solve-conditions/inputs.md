@@ -155,7 +155,12 @@ before accepting the `two-followers` set.
 
 Use lines in one component, with zero reach and a `POSITIONS` member. A triple of X coordinates
 gives three points at Y = 1, Z = 0. The target `a` reads a current plan and proposes its
-line and radius together. The radius is an integer design value here. It changes the own
+line and radius together. The kind declares the plan reference covered under R-PEERNEAR-11.
+Only the written line and reach, or those in the explicit proposed view, determine the place.
+The plan alone can never move or enlarge it. Without that declaration the place of `a` is
+unknown and its query includes both `b` and `c` even before the move.
+
+The radius is an integer design value here. It changes the own
 digest even with the same contact. Ask for nearby lines from the full proposed geometry,
 then ask around the returned `b`. Record names and own digests. The target is excluded from
 its own answer and included around `b` when it intersects. A separate line `c` is outside the
