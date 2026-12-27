@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.solve;
 
 import static org.assemblyengine.engine.plan.SolverInputSites.array;
+import static org.assemblyengine.engine.solve.PeerPlaceSites.COMPONENT;
 import static org.assemblyengine.engine.solve.PeerPlaceSites.binding;
 import static org.assemblyengine.engine.solve.PeerPlaceSites.element;
 import static org.assemblyengine.engine.solve.PeerPlaceSites.kind;
@@ -9,13 +10,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -205,5 +209,59 @@ class PeerPlaceNetworkConformanceTest {
     var after = search(row, traces);
     assertEquals(39800, after.comparisons());
     assertEquals(Set.of(97, 98, 99, 100, 101, 102, 103), stale(before, after, 100));
+  }
+
+  /// Count at the query and saved observation boundaries, rather than inferring the number of
+  /// candidates from the size of the answers or from the number of segment pairs.
+  @Test
+  void everyRecordedQuestionCountsEveryOtherTraceOnBothPasses() {
+    var original = row(2);
+    var changed = row(10);
+    long capture = 0;
+    long replay = 0;
+    long replayEdited = 0;
+    var stale = new TreeSet<Integer>();
+    for (int i = 0; i < 200; i++) {
+      String target = "p" + i;
+      var queries = new PeerQueries(original, COMPONENT, target);
+      var point = new EditorResult.Box(4L * i, 0, 0, 4L * i, 0, 0);
+      queries.near("trace", new PeerAreaIntersections.Query(List.of(point, point)));
+      capture += queries.comparisons();
+      var saved = PeerSelections.read(queries.selections(), "", Set.of());
+      var before = saved.replay(original, target);
+      assertEquals(true, before.matches());
+      replay += before.comparisons();
+      var after = saved.replay(changed, target);
+      replayEdited += after.comparisons();
+      if (!after.matches()) stale.add(i);
+    }
+    assertEquals(39800, capture);
+    assertEquals(39800, replay);
+    assertEquals(39800, replayEdited);
+    assertEquals(Set.of(97, 98, 99, 100, 101, 102, 103), stale);
+  }
+
+  /// A distinct own digest reflects both the point and its written reach.
+  private static EditorResult.SolvedBinding row(int middle) {
+    var options =
+        Map.<String, JsonValue>of("distances", new JsonArray(List.of(new JsonString("span"))));
+    var kind = kind(options, "trace");
+    var elements = new ArrayList<EditorResult.Element>();
+    var digests = new LinkedHashMap<String, byte[]>();
+    for (int i = 0; i < 200; i++) {
+      var trace = new Trace(List.of(new Position(4L * i, 0, 0)), i == 100 ? middle : 2);
+      var name = "p" + i;
+      elements.add(element(kind, name, trace.members()));
+      var print = Fingerprint.of(new JsonObject(trace.members()));
+      digests.put(name, HexFormat.of().parseHex(print.digits()));
+    }
+    var base = binding(options, List.of(kind), elements);
+    return new EditorResult.SolvedBinding(
+        base.metadata(),
+        base.uses(),
+        base.constraints(),
+        elements,
+        base.settings(),
+        name -> java.util.Objects.requireNonNull(digests.get(name)));
   }
 }
