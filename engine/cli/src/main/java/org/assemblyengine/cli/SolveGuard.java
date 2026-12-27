@@ -25,6 +25,8 @@ final class SolveGuard {
     return acceptance.members().containsKey("links")
         || acceptance.members().containsKey("proposed")
         || acceptance.members().containsKey("currentInputs")
+        || (acceptance.members().get("ownership") instanceof JsonObject ownership
+            && ownership.members().containsKey("originalBlocks"))
         || acceptance.members().containsKey("deferred");
   }
 

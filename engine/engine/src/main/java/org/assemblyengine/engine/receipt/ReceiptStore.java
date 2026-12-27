@@ -17,7 +17,11 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -866,6 +870,19 @@ public final class ReceiptStore {
     String shown = RECEIPTS + "/" + receipt.id() + "/" + ReceiptFiles.RECEIPT;
     return readFile(
         site.resolve(RECEIPTS).resolve(receipt.id()).resolve(ReceiptFiles.RECEIPT), shown);
+  }
+
+  /// The complete checked receipt for a history prefix. Its original bytes may include supports and
+  /// undo order that the in-memory receipt deliberately omits.
+  public JsonObject prefixReceipt(StoredReceipt receipt) throws EngineIoException {
+    if (!(CanonicalJson.read(receiptBytes(receipt))
+        instanceof ReadResult.Accepted(JsonObject object))) {
+      throw noLongerValid(receipt);
+    }
+    if (!(receipt.status() instanceof StoredReceipt.Status.RolledBack)) return object;
+    var members = new LinkedHashMap<>(object.members());
+    members.put("state", new JsonString("done"));
+    return new JsonObject(members);
   }
 
   /// The id with a sequence number: `r-` and 12 decimal digits.

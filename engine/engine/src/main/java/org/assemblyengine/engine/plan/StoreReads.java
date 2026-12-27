@@ -19,6 +19,7 @@ final class StoreReads implements ElementWrites.Reads {
   private final Path site;
   private @Nullable Outcome<List<StoredReceipt>> checked;
   private @Nullable Part judged;
+  private @Nullable IndexView whole;
 
   /// The index as a saved solve read it, with every chunk file of one dimension.
   private record Part(String dimension, IndexView view) {}
@@ -45,8 +46,16 @@ final class StoreReads implements ElementWrites.Reads {
   }
 
   @Override
+  public Optional<IndexView> whole(Path site, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    if (whole == null) whole = ElementWrites.Reads.super.whole(site, receipts).orElse(null);
+    return Optional.ofNullable(whole);
+  }
+
+  @Override
   public Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
       throws EngineIoException {
+    if (whole != null) return Optional.of(whole);
     if (!(IndexReader.partWithDimension(site, receipts, List.of(), dimension)
         instanceof Reading.Accepted<IndexView>(var view))) {
       return Optional.empty();
@@ -58,6 +67,7 @@ final class StoreReads implements ElementWrites.Reads {
   /// The part of the index that a plan reads, from what a saved solve read where it did.
   Reading<IndexView> forPlan(List<StoredReceipt> receipts, IndexReader.PlanScope scope)
       throws EngineIoException {
+    if (whole != null) return new Reading.Accepted<>(whole);
     var read = judged;
     return read != null && read.dimension().equals(scope.dimension())
         ? IndexReader.extend(site, receipts, read.view(), scope.chunks())

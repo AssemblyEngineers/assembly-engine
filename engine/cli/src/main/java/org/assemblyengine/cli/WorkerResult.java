@@ -218,12 +218,17 @@ final class WorkerResult {
     }
     var current = problem.currentInputs();
     var view = problem.proposedEvidence();
-    if (current.isPresent() || links.isPresent() || view.isPresent()) {
+    var review = problem.reviewAnswers();
+    var ownership = review.members().get("ownership");
+    boolean originals =
+        ownership instanceof JsonObject answers && answers.members().containsKey("originalBlocks");
+    if (current.isPresent() || links.isPresent() || view.isPresent() || originals) {
       refuseUnreadable(name, facts, proposed);
     }
     List<Companion> staged = stage(site, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
+    if (originals) accepted.put("ownership", ownership);
     links.ifPresent(evidence -> accepted.put("links", evidence));
     view.ifPresent(evidence -> accepted.put("proposed", evidence));
     current.ifPresent(evidence -> accepted.put("currentInputs", evidence));
@@ -252,7 +257,7 @@ final class WorkerResult {
       var files = designs.stream().<JsonValue>map(DesignOffer::retained).toList();
       accepted.put(DesignOffer.ACCEPTANCE, new JsonArray(files));
     }
-    return new Done(new JsonObject(accepted), designs, problem.reviewAnswers());
+    return new Done(new JsonObject(accepted), designs, review);
   }
 
   /// A served job may have started on an unreadable previous answer. A guarded replacement must

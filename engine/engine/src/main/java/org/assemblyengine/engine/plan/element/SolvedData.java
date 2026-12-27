@@ -35,6 +35,7 @@ import org.assemblyengine.engine.solve.InheritanceObservations;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
+import org.assemblyengine.engine.solve.OriginalBlocks;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.PeerOrigin;
 import org.assemblyengine.engine.solve.PeerQueries;
@@ -123,6 +124,11 @@ public final class SolvedData {
     /// asked.
     public Optional<FirstBlockQueries.Saved> firstBlocks() {
       return context.bound().firstBlocks();
+    }
+
+    /// The original states, including unknown cells, to replay against the site's history.
+    public Optional<OriginalBlocks.Saved> originalBlocks() {
+      return context.bound().originalBlocks();
     }
 
     /// Compares who names the target in each member the solve asked about with the current design.
@@ -244,6 +250,7 @@ public final class SolvedData {
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
       Optional<NamedByQueries.Saved> namedBy,
+      Optional<OriginalBlocks.Saved> originalBlocks,
       Optional<PeerQueries.Saved> peers,
       Optional<PeerSelections.Saved> selections,
       Optional<ProposedAnswers> proposed,
@@ -448,6 +455,8 @@ public final class SolvedData {
       namedBy = Optional.of(NamedByQueries.read(input));
       tail = input.next();
     }
+    var originals = originalBlocks(input, tail);
+    if (originals.isPresent()) tail = input.next();
     if (tail == Token.KEY && input.string().equals("ownBlocks")) {
       require(input, Token.START_ARRAY);
       var own = BuilderQueries.readOwn(input);
@@ -459,9 +468,7 @@ public final class SolvedData {
     links.ifPresent(saved -> saved.validateOrigins(queries));
     var proposed = proposed(input, queries, links.orElse(null));
     if (proposed.isPresent()) tail = input.next();
-    var constraints =
-        new LinkedHashMap<String, JsonValue>(
-            Map.of("bounds", bounds, "groups", declarations, "member", member));
+    var constraints = constraints(bounds, declarations, member);
     // A solve that never asked for the protections leaves them out.
     if (tail == Token.KEY && input.string().equals("protections")) {
       require(input, Token.START_ARRAY);
@@ -482,6 +489,7 @@ public final class SolvedData {
         loweredBlocks,
         memberDefaults,
         namedBy,
+        originals,
         queries.peers(),
         spatial.selections(),
         proposed,
@@ -500,6 +508,19 @@ public final class SolvedData {
     require(input, Token.START_ARRAY);
     var saved = queries.selections().orElseThrow(SolvedData::invalid);
     return new Spatial(Optional.of(saved.withReferencePlaces(input.value())), input.next());
+  }
+
+  private static Map<String, JsonValue> constraints(
+      JsonValue bounds, JsonValue declarations, JsonValue member) {
+    return new LinkedHashMap<>(Map.of("bounds", bounds, "groups", declarations, "member", member));
+  }
+
+  /// A solve that did not ask for original blocks has no history member.
+  private static Optional<OriginalBlocks.Saved> originalBlocks(CanonicalStream input, Token tail)
+      throws NotCanonical {
+    if (tail != Token.KEY || !input.string().equals("originalBlocks")) return Optional.empty();
+    require(input, Token.START_OBJECT);
+    return Optional.of(OriginalBlocks.read((JsonObject) input.value()));
   }
 
   /// A proposed view supplies its own roots and does not inherit the original peer graph.

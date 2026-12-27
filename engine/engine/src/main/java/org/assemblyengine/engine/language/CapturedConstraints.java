@@ -17,6 +17,26 @@ import org.assemblyengine.extension.api.space.Box;
 public final class CapturedConstraints {
   private CapturedConstraints() {}
 
+  /// A survey names the site's dimension even when the selected snapshot is absent or wrong.
+  public static String dimension(Map<String, EditorResult.Source> sources) {
+    var source = sources.get("site.ae");
+    if (source != null
+        && SourceReader.read("site.ae", source.bytes())
+            instanceof Outcome.Done<Parsed>(var parsed)) {
+      for (var item : parsed.tree().items()) {
+        if (item instanceof Block block && block.type().text().equals("site")) {
+          var member = Shapes.only(block.body(), Language.DIMENSION).orElseThrow();
+          if (MemberChecks.resourceId(parsed.source(), member)
+              instanceof
+              Outcome.Done<Site.MemberValue>(Site.MemberValue.ResourceIdValue(var name))) {
+            return name;
+          }
+        }
+      }
+    }
+    throw new IllegalArgumentException("missing captured site dimension");
+  }
+
   /// Requires exactly the captured site bounds, named protection boxes and allowed names.
   public static boolean match(
       Map<String, EditorResult.Source> sources, EditorResult.SiteConstraints constraints) {

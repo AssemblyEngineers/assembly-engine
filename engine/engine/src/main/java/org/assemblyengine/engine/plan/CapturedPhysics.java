@@ -18,6 +18,7 @@ import org.assemblyengine.engine.editor.EditorResult.RegistrySelection;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.ownership.ElementWrites;
+import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.plan.lower.KitView;
@@ -33,6 +34,7 @@ import org.assemblyengine.engine.solve.CapturedWorld.BlockDefaults;
 import org.assemblyengine.engine.solve.CapturedWorld.KitBlocks;
 import org.assemblyengine.engine.solve.CapturedWorld.State;
 import org.assemblyengine.engine.solve.FormLowering;
+import org.assemblyengine.engine.solve.OriginalBlocks;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -73,11 +75,7 @@ public final class CapturedPhysics {
   /// Adapts a stored snapshot view without composing planned changes.
   public static CapturedWorld world(SnapshotView view) {
     return new World(
-        view::read,
-        view::biomeAt,
-        Optional.empty(),
-        RegistryReads.NONE,
-        Optional.of(view.dimension()));
+        view::read, view::biomeAt, Optional.empty(), RegistryReads.NONE, Optional.of(view));
   }
 
   /// Source inspection can replay registry and snapshot reads independently.
@@ -190,14 +188,30 @@ public final class CapturedPhysics {
       Function<Position, Optional<String>> biomes,
       Optional<PhysicalCheck> physicalCheck,
       RegistryReads registry,
-      Optional<String> dimension)
+      Optional<SnapshotView> snapshot)
       implements CapturedWorld {
     @Override
+    public OriginalBlocks.History originalHistory(Path site, String dimension) {
+      return snapshot
+          .filter(view -> dimension.equals(view.dimension()))
+          .map(view ->
+              OriginalHistory.open(
+                  site, ElementWrites.Reads.of(site), dimension, view.tick(), cells::at))
+          .orElseGet(() -> OriginalHistory.unavailable(dimension));
+    }
+
+    @Override
     public Optional<BuiltCells> builtCells(Path site, Set<String> elements) {
-      return dimension.map(name ->
+      return snapshot.map(view ->
           new StoreCells(
               new ElementWrites(
-                  site, ElementWrites.Reads.of(site), name, cells::at, elements, _ -> true)));
+                  site,
+                  ElementWrites.Reads.of(site),
+                  view.dimension(),
+                  cells::at,
+                  elements,
+                  _ -> true),
+              () -> originalHistory(site, view.dimension())));
     }
 
     @Override
@@ -269,9 +283,7 @@ public final class CapturedPhysics {
     if (snapshot.isEmpty()) return Optional.empty();
     var view = new SnapshotView(snapshot.orElseThrow().snapshot());
     var check = physicalCheck(() -> view, registry, physics(generation.loaded()));
-    var world =
-        new World(
-            view::read, view::biomeAt, Optional.of(check), reads, Optional.of(view.dimension()));
+    var world = new World(view::read, view::biomeAt, Optional.of(check), reads, Optional.of(view));
     return Optional.of(
         new CapturedSolverInputs(
             generation.parts(),

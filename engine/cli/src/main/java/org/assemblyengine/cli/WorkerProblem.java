@@ -52,6 +52,7 @@ import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
+import org.assemblyengine.engine.solve.OriginalBlocks;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.PeerOrigin;
 import org.assemblyengine.engine.solve.PeerQueries;
@@ -84,6 +85,7 @@ final class WorkerProblem implements Problem {
   private @Nullable Path site;
   private @Nullable Writes writes;
   private @Nullable FirstBlockQueries firstQueries;
+  private @Nullable OriginalBlocks originals;
   private CapturedWorld.@Nullable BuiltCells builtCells;
   private EditorResult.SolvedBinding binding;
   private final String target;
@@ -470,9 +472,14 @@ final class WorkerProblem implements Problem {
 
   /// The same rows go to the saved context and the private review, including null answers.
   private Optional<JsonObject> ownership() {
-    if (writes == null && firstQueries == null) return Optional.empty();
+    if (writes == null && firstQueries == null && originals == null) return Optional.empty();
     var writers = writes == null ? new JsonObject(Map.of()) : writes.queries().review();
-    return Optional.of(firstQueries == null ? writers : firstQueries.review(writers));
+    var answers = firstQueries == null ? writers : firstQueries.review(writers);
+    var queries = originals;
+    if (queries == null) return Optional.of(answers);
+    var review = new LinkedHashMap<>(answers.members());
+    review.put("originalBlocks", queries.observation());
+    return Optional.of(new JsonObject(review));
   }
 
   /// Captures the selected component's store before its solver can run, with the files that earlier
@@ -817,6 +824,22 @@ final class WorkerProblem implements Problem {
               observeStates(unasked);
               return cells.firstBlocks(unasked);
             }));
+  }
+
+  @Override
+  public synchronized Map<Position, BlockState> originalBlocks(List<Position> positions) {
+    var asked = askedCells(positions);
+    if (asked.isEmpty()) return Map.of();
+    var queries = originals;
+    if (queries == null) {
+      queries =
+          new OriginalBlocks(
+              retained.originalHistory(
+                  Objects.requireNonNull(site, "solver site not captured"),
+                  Engine.capturedDimension(printing.sources())));
+      originals = queries;
+    }
+    return queries.observe(asked);
   }
 
   /// A position that no snapshot can hold cannot be recorded as a read, so none is asked.
