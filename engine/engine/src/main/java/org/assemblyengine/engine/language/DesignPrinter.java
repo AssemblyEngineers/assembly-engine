@@ -364,7 +364,14 @@ public final class DesignPrinter {
     if (!refused.isEmpty()) return refused;
     var printed = scratch(path, added.name(), kind, added.values());
     if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
-    return texts(existing.block()).equals(texts(block(added.name(), edited.block())))
+    return MemberPrinter.sameWritten(
+            existing.file(),
+            existing.block(),
+            edited.block(),
+            declarations(kind),
+            inputs,
+            request.metadata().libraries(),
+            request.metadata().libraryIds())
         ? ""
         : added.name() + " occupied by a different element";
   }

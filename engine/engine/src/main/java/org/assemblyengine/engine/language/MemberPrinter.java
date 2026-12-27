@@ -216,6 +216,37 @@ public final class MemberPrinter {
         start, Positions.at(file.source(), target.end()), result.block(), result.value());
   }
 
+  /// Compare accepted members as objects, keeping list order and distinguishing omitted fields.
+  static boolean sameWritten(
+      Parsed existing,
+      Syntax.Block held,
+      String proposal,
+      Map<String, MemberEdit.Declaration> members,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
+    var read =
+        SourceReader.read(existing.source().path(), proposal.getBytes(StandardCharsets.UTF_8));
+    if (!(read instanceof Outcome.Done<Parsed> parsed)) return false;
+    var declarations = new java.util.LinkedHashMap<String, Kinds.Declared>();
+    members.forEach((name, member) -> declarations.put(name, declared(member)));
+    var kinds = kinds(libraries, libraryIds);
+    var data =
+        inputs.stream()
+            .filter(input -> input.kind().equals("data") && input.digest().isPresent())
+            .map(EditorResult.Input::path)
+            .toList();
+    var current = Binder.written(existing, held, declarations, kinds, data::contains);
+    var proposed =
+        Binder.written(
+            parsed.value(),
+            parsed.value().blocks().getFirst(),
+            declarations,
+            kinds,
+            data::contains);
+    return current.isPresent() && current.equals(proposed);
+  }
+
   /// What checking a value needs of the load: where each library is, by path and by id.
   private static Kinds kinds(Map<String, List<String>> libraries, Map<String, String> libraryIds) {
     return new Kinds(Map.of(), Map.of(), libraries, Map.of(), libraryIds);
