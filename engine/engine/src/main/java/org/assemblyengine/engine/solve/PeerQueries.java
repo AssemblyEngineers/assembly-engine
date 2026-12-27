@@ -115,7 +115,7 @@ public final class PeerQueries {
     return Optional.of(pair(component, new JsonArray(kinds)));
   }
 
-  /// Only views that the solver received contribute to the scope of a member lookup.
+  /// {@return the names of the peer views returned to the solver}
   public Set<String> viewNames() {
     return names(asked);
   }

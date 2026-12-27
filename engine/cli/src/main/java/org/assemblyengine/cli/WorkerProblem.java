@@ -337,6 +337,7 @@ final class WorkerProblem implements Problem {
     var reads = world.observations();
     var observed = new LinkedHashMap<String, JsonValue>();
     observed.put("settingDefaults", settings.observedDefaults());
+    settings.observedInheritance().ifPresent(value -> observed.put("inheritance", value));
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
     namedBy.observation().ifPresent(value -> observed.put("namedBy", value));
     var queries = peers;
@@ -365,7 +366,12 @@ final class WorkerProblem implements Problem {
       first.observation().ifPresent(value -> observed.put("firstBlocks", value));
     }
     return Engine.solvedContext(
-        binding, target, member.text(), new JsonObject(observed), protectionsRead);
+        binding,
+        target,
+        member.text(),
+        new JsonObject(observed),
+        protectionsRead,
+        peers == null ? Set.of() : peers.viewNames());
   }
 
   @Override
