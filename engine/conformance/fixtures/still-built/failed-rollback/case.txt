@@ -1,0 +1,1 @@
+The rollback of the apply that built the element fails, which leaves its blocks standing, and the element is deleted. A failed rollback changed nothing, so it is no rollback a snapshot has to be later than: the plan gets AE5009 while the blocks stand, and releases the element once they are removed (R-PLAN-402).

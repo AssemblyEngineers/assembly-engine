@@ -1,0 +1,1 @@
+The element shared owns no cell, since a mark covers it, and co-owns the cells under the mark. It then grows over the deleted element old, whose cells are in place. An element that only co-owns cells takes nothing over, so old gets AE5009 (R-PLAN-405).

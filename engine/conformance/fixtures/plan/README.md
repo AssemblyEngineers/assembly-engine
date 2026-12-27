@@ -191,6 +191,12 @@ declares as a choice that has the value (`unknown_take_out_member`). All but the
 once `register` returns. The elements of a component that declares no take-out, and of a component
 the lock no longer loads, are released without a finding.
 
+Two things are the component's to keep, since a record does not say which kind built it and the load
+cannot see what a take-out writes. A component lists a role only when every element kind that writes
+under it declares the member, or a deleted element is told to set a member its kind does not have.
+A block that the take-out leaves on purpose is written under a role that is not listed, or the
+finding never ends.
+
 `R-PLAN-401`. A released element is judged by the live records of the plan's dimension that hold it
 as owner. One that holds none as owner is judged by those that hold it as co-owner, so an element
 of another component that owns no cell and shares cells with an element of a component that
@@ -214,10 +220,14 @@ was applied.
 
 `R-PLAN-403`. Each released element that is still built gets one `AE5009` `blocks_stand`, with no
 place, the findings in code point order of the element names, and the plan blocks. The plan still
-names the element in `releases`. For an element judged by the records it owns, the message goes on
+names the element in `releases`. The finding lists the cells of the records that are still built, at
+most 16 of them in ascending order of y, then z, then x, with the count of those left out. It
+refuses no solve (`R-SOLVEADMIT-7` of the
+[solve admission fixtures](../solve-admission/README.md)). For an element judged by the records it
+owns, the message goes on
 to say how to take it out, with the member and value of the first component, in code point order of
-ids, that has a standing record of it: `put it back, set <member> = <value> and apply the plan, then
-delete it.` A renamed element is a deleted one and a new one, so the old name gets the finding. An
+ids, that has a standing record of it: `to take it out, put it back, set <member> = <value>, solve,
+apply the plan, then delete it.` A renamed element is a deleted one and a new one, so the old name gets the finding. An
 element that was never applied has no record and gets nothing. Each path that compiles a plan gives
 the finding: `ae plan` with and without `--stage`, the editor's compile and `ae serve`. `ae apply`,
 `ae check` and `ae rollback` judge nothing and load no extension code. A solved file that is left
@@ -237,9 +247,14 @@ in any cell of the plan's dimension. The released element's record of that cell 
 as standing, since the block there is one the design still needs: a road that crossed one that was
 taken out keeps the blocks of the crossing. An element that owns no record takes nothing over, so
 the new name of a renamed element does not, and neither does an element that was never built. An
-element that a finding of its own holds out of the plan takes nothing over either. One limit
-follows: a released element every standing block of which other built elements take over is
-released without a finding, although it may not have been taken out.
+element that a finding of its own holds out of the plan takes nothing over either.
+
+Two limits follow. A released element every standing block of which other built elements take over
+is released without a finding, although it may not have been taken out. And a block that another
+element of the design also sets can stay in place when the released element is taken out as it
+should be. If that other element owns no record, as one does not that a later element covered when
+both were built, or one added over blocks already in place, it takes nothing over, so the finding
+comes back although the take-out was applied, and a `downgrade` block releases the element.
 
 ## Cases
 

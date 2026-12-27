@@ -1,5 +1,5 @@
 plan
-AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.
+AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: to take it out, put it back, set remove = yes, solve, apply the plan, then delete it.
 AE3005 absent at design.ae:1:8: The solved data for crossing is absent.
 Planning is waiting for a solve.
 refused

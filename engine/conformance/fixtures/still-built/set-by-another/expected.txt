@@ -3,7 +3,7 @@ AE5007 nothing_written at design.ae:1:6: long wrote nothing: nothing_written.
 blocking false
 releases short
 plan
-AE5009 blocks_stand: short is gone from the design, but blocks it built still stand: put it back, set remove = yes and apply the plan, then delete it.
+AE5009 blocks_stand: short is gone from the design, but blocks it built still stand: to take it out, put it back, set remove = yes, solve, apply the plan, then delete it.
 AE5001 protected at design.ae:1:6: The cells of long cannot be planned: protected.
 blocking true
 releases short

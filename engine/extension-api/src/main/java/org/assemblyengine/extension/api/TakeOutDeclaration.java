@@ -12,6 +12,12 @@ import java.util.Objects;
 /// [Member.Type#CHOICE] with the value, and at least one role, each registered by the component and
 /// listed once.
 ///
+/// Two things are not checked and are the component's to keep. A role is listed only when every
+/// element kind that writes under it declares the member: the Engine does not know which kind built
+/// a block, so it tells the owner of a deleted element to set the member whatever the kind was. A
+/// block that the take-out leaves on purpose is written under a role that is not listed, or the
+/// plan goes on finding it and the finding never ends.
+///
 /// @param member the member a design takes an element out with
 /// @param value the value of the member that takes the element out
 /// @param roles the roles whose blocks count as built, so a role the take-out itself writes under,

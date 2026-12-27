@@ -17,7 +17,8 @@ final class SolveAdmission {
           Code.PHYSICAL_LEAF,
           Code.PHYSICAL_SEAM,
           Code.PHYSICAL_SUPPORT,
-          Code.PLAN_SUPPORT);
+          Code.PLAN_SUPPORT,
+          Code.PLAN_STILL_BUILT);
 
   private SolveAdmission() {}
 
@@ -49,10 +50,11 @@ final class SolveAdmission {
   /// Whether a blocking finding is about the finished plan, which blocks the plan and not a solve.
   /// Each judges what would stand once the plan is applied: a deck that nothing carries, a
   /// component with no support, a block that would fall, a leaf that would decay, a seam with
-  /// nothing to meet, a cell with nothing to lean on or a block whose support the plan writes
-  /// without writing the block. No solver reads that result, and the solve may be what removes the
-  /// finding. `AE4162` judges it too and is not here, since a compile that finds it reports nothing
-  /// else, and what else would refuse the solve is then unknown.
+  /// nothing to meet, a cell with nothing to lean on, a block whose support the plan writes without
+  /// writing the block, or a deleted element whose blocks would stay without a record. No solver
+  /// reads that result, and the solve may be what removes the finding, or what the take-out of the
+  /// deleted element waits for. `AE4162` judges it too and is not here, since a compile that finds
+  /// it reports nothing else, and what else would refuse the solve is then unknown.
   static boolean stopsOnlyThePlan(Finding finding) {
     return PLAN_ONLY.contains(finding.code());
   }

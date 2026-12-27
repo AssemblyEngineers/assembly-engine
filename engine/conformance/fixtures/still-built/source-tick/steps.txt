@@ -1,0 +1,13 @@
+design
+  span old { box = { min = [0, 64, 0] max = [1, 64, 0] } }
+  mark stripe { box = { min = [0, 64, 0] max = [1, 64, 0] } }
+apply
+design
+  downgrade old { code = "AE5009" reason = "The deck stays under its stripe." }
+  mark stripe { box = { min = [0, 64, 0] max = [1, 64, 0] } }
+apply
+design
+set 0 64 0 minecraft:stone
+set 1 64 0 minecraft:stone
+plan tick=1200
+plan tick=1728004

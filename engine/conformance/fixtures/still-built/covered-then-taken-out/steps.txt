@@ -1,0 +1,11 @@
+design
+  span short { box = { min = [0, 64, 0] max = [1, 65, 0] } }
+  span long { box = { min = [0, 64, 0] max = [3, 65, 0] } }
+apply
+design
+  span short { box = { min = [0, 64, 0] max = [1, 65, 0] } }
+  span long { box = { min = [0, 64, 0] max = [3, 65, 0] } remove = yes }
+apply
+design
+  span short { box = { min = [0, 64, 0] max = [1, 65, 0] } }
+plan

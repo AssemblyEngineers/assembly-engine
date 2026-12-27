@@ -42,13 +42,17 @@ leaves the run no order, follows the blocking findings of the compile. `AE4174` 
 component states a span wrongly, and it refuses a solve of either command by `R-SOLVEADMIT-4`.
 
 `R-SOLVEADMIT-7`. `AE4090` `newly_floating`, `AE4160` `falling`, `AE4161` `decaying`, `AE4170`
-`open_seam`, `AE4171` `unmet_support` and `AE5004` `unwritten_dependent` refuse no solve, of
-`ae solve <element>` or of `ae solve --stale`. Findings about the finished plan block the plan, not
-the solve, since a solver reads the world and the design, and its answer may be what removes them,
-as with lamps that are left floating or hanging where their bridge was until they are solved for its
-new place. A run that another finding of the compile refuses still gives these among the blocking
-findings. `AE4162` judges the finished plan too and refuses a solve by `R-SOLVEADMIT-4`: a compile
-that finds it reports no other finding, so nothing says whether another one would refuse the solve.
+`open_seam`, `AE4171` `unmet_support`, `AE5004` `unwritten_dependent` and `AE5009` `blocks_stand`
+refuse no solve, of `ae solve <element>` or of `ae solve --stale`. Findings about the finished plan
+block the plan, not the solve, since a solver reads the world and the design, and its answer may be
+what removes them, as with lamps that are left floating or hanging where their bridge was until they
+are solved for its new place. A deleted element whose blocks still stand is one of these
+(`R-PLAN-403` of the [plan fixtures](../plan/README.md#elements-that-still-stand)): a solve of
+another element changes nothing in its blocks, and the element that replaces it may need its first
+solve before the old one is taken out. A run that another finding of the compile refuses still
+gives these among the blocking findings. `AE4162` judges the finished plan too and refuses a solve
+by `R-SOLVEADMIT-4`: a compile that finds it reports no other finding, so nothing says whether
+another one would refuse the solve.
 
 ## Cases
 
@@ -95,6 +99,7 @@ The generated design declares elements in name order, one per line of the same f
 | `hangs-nowhere` | Lowerer states a span over no cell of the element. |
 | `bridge` | Lowerer sets one cell beside that span and carries the element `deck` over it. Two of them give each other `AE4175`, a warning. |
 | `cut` | Lowerer sets the cell of a `bridge` beside the span to air. Written after a `bridge`, it takes that cell from it, and both get `AE3006`, a warning (`R-TAKEN-1` of the [taken cells fixtures](../taken-cells/README.md)). |
+| `deleted` | No line of the design: a `span` of `fixture.takeout`, the component of the [still-built cases](../still-built/README.md), was applied to the site under the name and then left out, which is `AE5009`. |
 | `cuts-loose` | Lowerer sets the stone under another stone to air, so that one is `AE4090`. |
 | `drops` | Lowerer sets sand in the side of a column, over air, which is `AE4160`. |
 | `decays` | Lowerer sets oak leaves on the floor, where there is no log, which is `AE4161`. |

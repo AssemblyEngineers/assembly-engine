@@ -33,9 +33,16 @@ import tools.jackson.databind.ObjectMapper;
 
 /// A site that uses the builder fixture component, whose plans `ae` applies to a scripted mod, so
 /// its receipts and ownership index are the ones an apply makes.
-record BuilderSite(Path root) {
+///
+/// @param registry the name of the stored registry dump that the site's plans read
+record BuilderSite(Path root, String registry) {
   static final String COMPONENT = "fixture.builders";
   private static final ObjectMapper JSON = new ObjectMapper();
+
+  /// A site over the registry dump of the pending solve cases.
+  BuilderSite(Path root) {
+    this(root, PendingSolveSite.REGISTRY);
+  }
 
   /// A block of a snapshot that is not air, with its payload in base64 when it has one.
   record Placed(
@@ -96,7 +103,7 @@ record BuilderSite(Path root) {
   /// The arguments of a command that reads the snapshot and the registry dump.
   List<String> stored(String snapshot, String... command) {
     var arguments = new ArrayList<>(List.of(command));
-    arguments.addAll(List.of("--snapshot", snapshot, "--registry", PendingSolveSite.REGISTRY));
+    arguments.addAll(List.of("--snapshot", snapshot, "--registry", registry));
     return arguments;
   }
 
@@ -250,6 +257,19 @@ record BuilderSite(Path root) {
     }
   }
 
+  /// Rolls back the last receipt, which applied the plan, against a mod that fails the transaction,
+  /// having changed nothing.
+  void rollbackFails(String planId) throws IOException {
+    long last = receipts();
+    try (var mod = mod()) {
+      mod.on(
+          "POST /v1/transactions",
+          reply(202, failed(planId, last + 1, posted(), written(planId), "[]")));
+      var rolled = against("rollback", "r-%012d".formatted(last));
+      assertNotEquals(0, rolled.status(), rolled::printed);
+    }
+  }
+
   /// Rolls back the last receipt, which applied the plan, in the tick given.
   void rollbackLast(String planId, long finishedTick) throws IOException {
     long last = receipts();
@@ -272,7 +292,7 @@ record BuilderSite(Path root) {
   private ScriptedMod mod() throws IOException {
     var mod = new ScriptedMod();
     mod.on("GET /v1/info", reply(200, info()));
-    mod.on("GET /v1/registry", reply(200, registry()));
+    mod.on("GET /v1/registry", reply(200, registryDump()));
     Files.writeString(
         root.resolve("servers.json"),
         "{\"sandbox\":{\"key\":\"sandbox-key\",\"port\":"
@@ -310,8 +330,8 @@ record BuilderSite(Path root) {
     return Files.readString(PendingSolveSite.FIXTURES.resolve("streamed-fetch/info/response.json"));
   }
 
-  private String registry() throws IOException {
-    return Files.readString(root.resolve(".ae/registry/" + PendingSolveSite.REGISTRY + ".json"));
+  private String registryDump() throws IOException {
+    return Files.readString(root.resolve(".ae/registry/" + registry + ".json"));
   }
 
   /// The state of a transaction that wrote the plan's cells, under the key of the receipt of that

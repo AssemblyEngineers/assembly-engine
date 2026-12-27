@@ -1,0 +1,12 @@
+design
+  span old { box = { min = [0, 64, 0] max = [3, 64, 0] } }
+apply
+design
+  span old { box = { min = [0, 64, 0] max = [3, 64, 0] } }
+  span shared { box = { min = [8, 64, 0] max = [9, 64, 0] } }
+  mark stripe { box = { min = [8, 64, 0] max = [9, 64, 0] } }
+apply
+design
+  span shared { box = { min = [0, 64, 0] max = [9, 64, 0] } }
+  mark stripe { box = { min = [8, 64, 0] max = [9, 64, 0] } }
+plan

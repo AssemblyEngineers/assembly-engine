@@ -270,6 +270,7 @@ class SolveAdmissionConformanceTest {
   /// or `blocked` or `clear` with the number of cell files of a published plan.
   private static void assertPlan(Path site, Stored stored, String disposition, String findings)
       throws Exception {
+    List<String> before = published(site);
     var run =
         CaseFiles.run(
             List.of(
@@ -288,6 +289,18 @@ class SolveAdmissionConformanceTest {
             .toList();
     assertEquals(List.of(findings.split(",", KEEP_EMPTY)), keys);
     assertEquals(disposition, disposition(site, run.status(), terminal), run.out());
+    if (disposition.equals("needs_solve")) {
+      assertEquals(before, published(site), "a refused plan was published");
+    }
+  }
+
+  /// The plan directories of the site, of which a site with a deleted element has one already.
+  private static List<String> published(Path site) throws IOException {
+    Path plans = site.resolve(".ae/plans");
+    if (!Files.isDirectory(plans)) return List.of();
+    try (var listed = Files.list(plans)) {
+      return listed.map(path -> path.getFileName().toString()).sorted().toList();
+    }
   }
 
   /// The findings of a plan without the warning a plan that writes anything gives of an element
@@ -303,10 +316,8 @@ class SolveAdmissionConformanceTest {
   /// `pending` standing to each finding that waits for a solve, or the published plan's blocking
   /// state and cell file count.
   private static String disposition(Path site, int status, JsonNode terminal) throws IOException {
-    Path plans = site.resolve(".ae/plans");
     if (terminal.path("event").asString().equals("refused")) {
       assertEquals(ExitCode.REFUSED.status(), status);
-      assertFalse(Files.exists(plans), "a refused plan was published");
       // A stale root and what waits on it wait for the solve. What judges the planned world does
       // not.
       judged(terminal)
@@ -405,7 +416,13 @@ class SolveAdmissionConformanceTest {
     boolean physical =
         Stream.of(elements.split(";", KEEP_EMPTY))
             .anyMatch(text -> State.of(text.split(":", KEEP_EMPTY)[1]).physical());
-    installComponent(site, physical);
+    List<String> deleted =
+        Stream.of(elements.split(";", KEEP_EMPTY))
+            .map(text -> text.split(":", KEEP_EMPTY))
+            .filter(element -> State.of(element[1]) == State.DELETED)
+            .map(element -> element[0])
+            .toList();
+    installComponent(site, physical, !deleted.isEmpty());
     Path stored = Files.createDirectories(site.resolve(".ae/snapshots"));
     String snapshot = SNAPSHOT;
     if (physical) {
@@ -424,9 +441,18 @@ class SolveAdmissionConformanceTest {
     String registry = Fingerprint.of(Files.readAllBytes(dump)).digits();
     Path registries = Files.createDirectories(site.resolve(".ae/registry"));
     Files.copy(dump, registries.resolve(registry + ".json"));
+    String uses =
+        deleted.isEmpty()
+            ? "\"fixture.solveadmission\""
+            : "\"fixture.solveadmission\", \"fixture.takeout\"";
     Files.writeString(
         site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.solveadmission\"] }\n");
+        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = ["
+            + uses
+            + "] }\n");
+    for (String name : deleted) {
+      buildThenDelete(site, new Stored(snapshot, registry), name);
+    }
 
     Path data = Files.createDirectories(site.resolve("data/solved"));
     var source = new StringBuilder();
@@ -438,9 +464,20 @@ class SolveAdmissionConformanceTest {
     return new Stored(snapshot, registry);
   }
 
-  /// Makes one saved extension block and any frozen data it names.
+  /// Applies a span under the name and takes it out of the design again, which leaves the site with
+  /// the record of blocks that no element of the design sets.
+  private static void buildThenDelete(Path site, Stored stored, String name) throws IOException {
+    Path design = site.resolve("design.ae");
+    Files.writeString(design, "span " + name + " { box = { min = [6, 1, 6] max = [7, 1, 6] } }\n");
+    new BuilderSite(site.toRealPath(), stored.registry()).build(stored.snapshot());
+    Files.delete(design);
+  }
+
+  /// Makes one saved extension block and any frozen data it names, or nothing for a deleted
+  /// element.
   private static String design(Path data, String name, State state, String inputs)
       throws IOException {
+    if (state == State.DELETED) return "";
     var source = new StringBuilder(state.kind).append(' ').append(name);
     source.append(" { mode = ").append(state.mode);
     if (state.envelope) {
@@ -459,6 +496,7 @@ class SolveAdmissionConformanceTest {
                 HANGS_NOWHERE,
                 BRIDGE,
                 CUT,
+                DELETED,
                 CUTS_LOOSE,
                 DROPS,
                 DECAYS,
@@ -523,8 +561,10 @@ class SolveAdmissionConformanceTest {
   }
 
   /// Installs the isolated engine and authoring entry classes in a real locked component jar, and
-  /// locks the vanilla block pack beside it for a site whose states need it.
-  private static void installComponent(Path site, boolean vanilla) throws IOException {
+  /// locks the take-out component and the vanilla block pack beside it for a site whose states need
+  /// them.
+  private static void installComponent(Path site, boolean vanilla, boolean takeOut)
+      throws IOException {
     String descriptor =
         "{\"id\":\"fixture.solveadmission\",\"api\":\"0.5.24\",\"requires\":[],\"exports\":[],"
             + "\"entry\":\"fixture.solveadmission.engine.Entry\",\"authoring\":{\"api\":\"0.2.0\","
@@ -551,11 +591,18 @@ class SolveAdmissionConformanceTest {
       Files.write(components.resolve(locked.digits() + ".jar"), blocks);
       pack = ",\"vanilla_1_20_1\":\"" + locked.text() + "\"";
     }
+    String second =
+        takeOut
+            ? ",\"fixture.takeout\":\""
+                + StillBuiltConformanceTest.installTakeOut(site).text()
+                + "\""
+            : "";
     Files.writeString(
         site.resolve("ae.lock"),
         "{\"components\":{\"fixture.solveadmission\":\""
             + fingerprint.text()
             + "\""
+            + second
             + pack
             + "},\"libraries\":{}}");
   }
@@ -586,6 +633,7 @@ class SolveAdmissionConformanceTest {
     HANGS_NOWHERE(9, false),
     BRIDGE(10, false),
     CUT(11, false),
+    DELETED(0, false),
     CUTS_LOOSE(12, false),
     DROPS(13, false),
     DECAYS(14, false),

@@ -82,11 +82,21 @@ record StillBuilt(
                 Cause.BLOCKS_STAND,
                 new Place.None(),
                 name,
-                FindingCells.NONE,
+                cellsOf(left),
                 element.owned() ? wayOut(left) : ""));
       }
     });
     return findings;
+  }
+
+  /// Where the blocks stand, since the message holds no coordinate and the element's lines, which
+  /// said it, are gone from the design.
+  private static FindingCells cellsOf(List<IndexRecord> left) {
+    return FindingCells.of(
+        left.stream()
+            .map(IndexRecord::position)
+            .map(at -> new FindingCells.Cell(at.x(), at.y(), at.z()))
+            .toList());
   }
 
   /// What each released element is judged by, in the order of the releases.
@@ -149,10 +159,10 @@ record StillBuilt(
                     .anyMatch(role -> role != null && roles.contains(role.id())))
             .findFirst()
             .orElseThrow();
-    return "put it back, set "
+    return "to take it out, put it back, set "
         + takeOut.member().text()
         + " = "
         + takeOut.value()
-        + " and apply the plan, then delete it.";
+        + ", solve, apply the plan, then delete it.";
   }
 }

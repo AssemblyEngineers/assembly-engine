@@ -1,0 +1,5 @@
+plan cells
+AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: to take it out, put it back, set remove = yes, solve, apply the plan, then delete it.
+blocking true
+releases bridge
+cells bridge [[1,64,0],[2,64,0],[3,64,0],[4,64,0],[5,64,0],[6,64,0],[7,64,0],[8,64,0],[9,64,0],[0,65,0],[1,65,0],[2,65,0],[3,65,0],[4,65,0],[5,65,0],[6,65,0]] omitted 3

@@ -75,6 +75,30 @@ class StillBuiltConformanceTest {
     }
   }
 
+  /// Stores the jar of the take-out component among the site's components and gives its
+  /// fingerprint, which the site's lock has to name.
+  static Fingerprint installTakeOut(Path root) throws IOException {
+    String descriptor =
+        "{\"id\":\"fixture.takeout\",\"api\":\"0.5.26\",\"requires\":[],\"exports\":[],"
+            + "\"entry\":\"fixture.takeout.engine.Entry\"}";
+    var entries = new ArrayList<FixtureZip.Entry>();
+    for (String name : List.of("Entry", "Entry$Overlay", "Entry$Span")) {
+      String path = "fixture/takeout/engine/" + name + ".class";
+      try (var input =
+          Objects.requireNonNull(
+              StillBuiltConformanceTest.class.getResourceAsStream("/" + path), path)) {
+        entries.add(new FixtureZip.Entry(path, new FixtureZip.Bytes(input.readAllBytes())));
+      }
+    }
+    entries.add(
+        new FixtureZip.Entry(
+            "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
+    byte[] jar = FixtureZip.write(entries);
+    Fingerprint fingerprint = Fingerprint.of(jar);
+    Files.write(root.resolve(".ae/components/" + fingerprint.digits() + ".jar"), jar);
+    return fingerprint;
+  }
+
   /// One case's site, the blocks of its world and what its plans gave.
   private static final class Case {
     private final BuilderSite site;
@@ -91,7 +115,7 @@ class StillBuiltConformanceTest {
           .path("components")
           .properties()
           .forEach(entry -> lock.put(entry.getKey(), entry.getValue().asString()));
-      install();
+      lock.put(TAKEOUT, installTakeOut(site.root()).text());
       writeSite();
       for (long z = 0; z < 16; z++) {
         for (long x = 0; x < 16; x++) {
@@ -109,6 +133,7 @@ class StillBuiltConformanceTest {
           apply(applied);
         }
         case "rollback" -> site.rollbackLast(applied, Long.parseLong(words.get(1)));
+        case "rollback-failed" -> site.rollbackFails(applied);
         case "apply-unanswered" ->
             apply(site.buildAndLoseTheAnswer(snapshot(1200, Long.MAX_VALUE, Set.of())));
         case "unlock" -> {
@@ -178,6 +203,7 @@ class StillBuiltConformanceTest {
       long chunks = Long.MAX_VALUE;
       var unread = new HashSet<Long>();
       var arguments = new ArrayList<String>();
+      boolean cells = false;
       boolean editor = false;
       for (String option : options) {
         List<String> parts = Arrays.asList(option.split("=", -1));
@@ -186,6 +212,7 @@ class StillBuiltConformanceTest {
           case "chunks" -> chunks = Long.parseLong(parts.get(1));
           case "unread" -> unread.add(Long.parseLong(parts.get(1)));
           case "stage" -> arguments.addAll(List.of("--stage", parts.get(1)));
+          case "cells" -> cells = true;
           case "editor" -> editor = true;
           default -> throw new IllegalArgumentException("not an option: " + option);
         }
@@ -214,6 +241,27 @@ class StillBuiltConformanceTest {
         record(planned.orElseThrow());
       } else {
         outcome.add("refused");
+      }
+      if (cells) {
+        listCells(command);
+      }
+    }
+
+    /// Records the cells each finding of the plan lists, which the text output leaves out.
+    private void listCells(List<String> command) throws IOException {
+      var arguments = new ArrayList<>(List.of("--json"));
+      arguments.addAll(command);
+      var run = CaseFiles.run(arguments, site.root());
+      for (JsonNode found : JSON.readTree(run.out().lines().toList().getLast()).path("findings")) {
+        if (found.has("cells")) {
+          outcome.add(
+              "cells "
+                  + found.path("name").asString()
+                  + " "
+                  + found.path("cells")
+                  + " omitted "
+                  + found.path("cells_omitted").asLong(0));
+        }
       }
     }
 
@@ -256,29 +304,6 @@ class StillBuiltConformanceTest {
       String hash = Fingerprint.of(bytes).digits();
       Files.write(site.root().resolve(".ae/snapshots/" + hash + ".json"), bytes);
       return hash;
-    }
-
-    /// Stores the take-out component and locks it.
-    private void install() throws IOException {
-      String descriptor =
-          "{\"id\":\"fixture.takeout\",\"api\":\"0.5.26\",\"requires\":[],\"exports\":[],"
-              + "\"entry\":\"fixture.takeout.engine.Entry\"}";
-      var entries = new ArrayList<FixtureZip.Entry>();
-      for (String name : List.of("Entry", "Entry$Overlay", "Entry$Span")) {
-        String path = "fixture/takeout/engine/" + name + ".class";
-        try (var input =
-            Objects.requireNonNull(
-                StillBuiltConformanceTest.class.getResourceAsStream("/" + path), path)) {
-          entries.add(new FixtureZip.Entry(path, new FixtureZip.Bytes(input.readAllBytes())));
-        }
-      }
-      entries.add(
-          new FixtureZip.Entry(
-              "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
-      byte[] jar = FixtureZip.write(entries);
-      Fingerprint fingerprint = Fingerprint.of(jar);
-      Files.write(site.root().resolve(".ae/components/" + fingerprint.digits() + ".jar"), jar);
-      lock.put(TAKEOUT, fingerprint.text());
     }
 
     /// Writes `ae.lock` and `site.ae` for the components locked and the dimension.

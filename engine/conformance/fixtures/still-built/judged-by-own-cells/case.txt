@@ -1,0 +1,1 @@
+bridge owns one cell, takes it out, and shares three more under the mark stripe. Both are deleted. bridge is judged by the cell it owns, which its take-out wrote under a role that is not listed, and not by the cells it shares, so only stripe gets AE5009 (R-PLAN-401).

@@ -33,10 +33,11 @@ The world starts as one layer of stone at y 64 in the chunk at the origin, with 
 | `set <x> <y> <z> <block>` | Changes a block of the world by hand, with `[axis=x]` or `[axis=y]` after a log |
 | `apply` | Plans against the world with a snapshot of tick 1200, applies the plan, which ends at tick 1728003, and writes its cells to the world |
 | `apply-unanswered` | The same, with the answer to the transaction lost, which leaves the receipt prepared |
+| `rollback-failed` | Rolls back the last apply against a mod that fails the transaction, which leaves the rollback's receipt failed |
 | `rollback <tick>` | Rolls back the last apply, ending in that tick. It leaves the world of the case as it is, which is then what a snapshot taken before the rollback shows |
 | `unlock <component>` | Takes the component out of `ae.lock` and out of the site |
 | `dimension <id>` | Moves the site to that dimension |
-| `plan` | The plan whose outcome the case records, against the world at tick 1800000. It takes the options `tick=<n>`, `chunks=<n>` for a snapshot of the first n chunks along x, `unread=<cx>` for a chunk the server did not read, `stage=<n>` for `--stage`, and `editor` for the compile an editor makes in place of `ae plan` |
+| `plan` | The plan whose outcome the case records, against the world at tick 1800000. It takes the options `tick=<n>`, `chunks=<n>` for a snapshot of the first n chunks along x, `unread=<cx>` for a chunk the server did not read, `stage=<n>` for `--stage`, `cells` to record the cells each finding lists, which `ae plan --json` gives and its text leaves out, and `editor` for the compile an editor makes in place of `ae plan` |
 
 `findings.txt` lists the plan's findings, each as its code, cause, path and line and column, with
 `-` for a part it has none of. `expected.txt` holds each finding as `ae plan` prints it, then

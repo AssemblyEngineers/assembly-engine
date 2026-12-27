@@ -1,0 +1,7 @@
+plan tick=1200
+AE5009 blocks_stand: stripe is gone from the design, but blocks it built still stand: to take it out, put it back, set remove = yes, solve, apply the plan, then delete it.
+blocking true
+releases stripe
+plan tick=1728004
+blocking false
+releases stripe

@@ -1,0 +1,1 @@
+Two spans are built at once and the later covers the earlier with the same blocks, so the earlier owns no cell. The later is taken out, which leaves what the earlier also sets, and deleted. The earlier owns no record and takes nothing over, so the later still gets AE5009, which is the second limit of R-PLAN-405.

@@ -1,0 +1,1 @@
+A deleted element of twenty blocks, one of which was removed by hand, gets AE5009 with the cells of the nineteen that still stand: the lowest sixteen in order of y, then z, then x, and a count of three left out (R-PLAN-403).

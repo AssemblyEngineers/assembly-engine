@@ -1,0 +1,9 @@
+design
+  span bridge { box = { min = [0, 64, 0] max = [1, 64, 0] } }
+apply
+rollback-failed
+design
+plan
+set 0 64 0 minecraft:stone
+set 1 64 0 minecraft:stone
+plan
