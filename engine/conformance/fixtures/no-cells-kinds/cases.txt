@@ -1,0 +1,8 @@
+absent|R-NOCELLS-2|guide|absent|5|pending|track AE3005 absent,copy AE3003 dependency|-
+accepted|R-NOCELLS-1,R-NOCELLS-2,R-NOCELLS-3,R-NOCELLS-4|guide|accepted|5|published|-|copy 5 64 0 minecraft:stone
+changed-input|R-NOCELLS-2|guide|changed|5|pending|track AE3005 stale,copy AE3003 dependency|-
+checked|R-NOCELLS-1,R-NOCELLS-3|check|-|0|published|-|-
+in-place|R-NOCELLS-3,R-NOCELLS-4|guide|accepted|3|published|copy AE5007 nothing_written|-
+ordinary|R-NOCELLS-4|ordinary|accepted|5|published|track AE5007 sets_no_cells|copy 5 64 0 minecraft:stone
+refused|R-NOCELLS-2|check|-|-1|blocked|track AE3003 refused|-
+unexpected-forms|R-NOCELLS-3|check|-|5|blocked|track AE3003 refused|-
