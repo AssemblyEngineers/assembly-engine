@@ -185,6 +185,35 @@ class CurrentInputsConformanceTest {
   }
 
   @Test
+  void aBatchRefusesAnUndeclaredInputBeforeItsFirstJob() throws IOException {
+    lay("marker guide {}\n" + COPY);
+    undeclaredInput(List.of());
+  }
+
+  @Test
+  void aBatchRefusesAnUndeclaredInputWhileCheckingTheStagedPrefix() throws IOException {
+    lay("guide alpha {}\nmarker guide {}\n" + COPY);
+    undeclaredInput(List.of("alpha"));
+  }
+
+  private void undeclaredInput(List<String> starts) throws IOException {
+    var events = solve(site, "--stale");
+    var refused = events.getLast();
+    assertEquals("refused", refused.path("event").asString(), refused::toString);
+    var finding = refused.path("findings").get(0);
+    assertEquals("copy", finding.path("name").asString());
+    assertTrue(
+        finding.toString().contains("guide does not declare solved line"), finding::toString);
+    assertEquals(
+        starts,
+        events.stream()
+            .filter(event -> event.path("event").asString().equals("job"))
+            .map(event -> event.path("element").asString())
+            .toList());
+    assertFalse(Files.exists(site.resolve("data/solved/alpha.line")));
+  }
+
+  @Test
   void aServedStartNamesThePublisherThatDeclaresNoRequiredMember() throws Exception {
     lay("marker guide {}\n" + COPY);
     try (var session =

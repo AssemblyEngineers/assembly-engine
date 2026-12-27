@@ -86,13 +86,14 @@ final class CurrentCheck {
       }
       return check(result, required);
     } catch (IllegalArgumentException invalid) {
-      return Optional.of(
-          new Blocked(
-              target,
-              Finding.Named.refused(
-                  Place.NONE, target, Objects.toString(invalid.getMessage(), "unverified input")),
-              false));
+      return Optional.of(new Blocked(target, refusal(target, invalid), false));
     }
+  }
+
+  /// Keep the input's name in the reason and the reader's name on the finding.
+  static Finding refusal(String target, IllegalArgumentException invalid) {
+    return Finding.Named.refused(
+        Place.NONE, target, Objects.toString(invalid.getMessage(), "unverified input"));
   }
 
   /// The first failed prerequisite is chosen in solve order across all named publishers.
