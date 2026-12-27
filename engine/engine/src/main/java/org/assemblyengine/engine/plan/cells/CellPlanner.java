@@ -74,7 +74,8 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 /// only as a `confirm` for an adopting `cells` element.
 ///
 /// The `AE5007` warning means a non-adopting element sets no cells (`sets_no_cells`) or all its
-/// cells are already in place (`nothing_written`). Data-only kinds are exempt from the warning.
+/// cells are already in place (`nothing_written`). A kind that declares it sets no cells is exempt
+/// from `sets_no_cells`.
 public final class CellPlanner {
   /// The result of placing and checking a site's cells.
   ///
@@ -724,7 +725,7 @@ public final class CellPlanner {
               claiming.add(extension.name());
             }
 
-            if (inPlace && !set.dataOnly()) {
+            if (inPlace && (!set.cells().isEmpty() || !set.expectsNoCells())) {
               Cause cause = set.cells().isEmpty() ? Cause.SETS_NO_CELLS : Cause.NOTHING_WRITTEN;
               findings.add(nothingWritten(cause, extension.place(), extension.name()));
             }

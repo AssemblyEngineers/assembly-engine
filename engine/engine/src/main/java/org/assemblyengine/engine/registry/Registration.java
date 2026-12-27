@@ -14,7 +14,6 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
-import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.PartLowerer;
@@ -80,23 +79,27 @@ public record Registration(
   ///
   /// @param element the element as the lowerer reads it
   /// @return a copy of the forms the lowerer gave, in its order
-  /// @throws LoweringRefusal when the lowerer refuses the element
+  /// @throws LoweringRefusal when the lowerer refuses the element or gives forms for a kind
+  ///   declared to set no cells
   /// @throws NullPointerException when the lowerer gives null or a list holding null
   public List<Form> lower(Element element) throws LoweringRefusal {
     if (lowers instanceof Lowers.DataOnly) {
       return List.of();
     }
 
-    if (!(lowers instanceof Lowers.Forms(Lowerer lowerer))) {
+    if (!(lowers instanceof Lowers.Forms declaration)) {
       throw new EngineFault("lowered-kind-gives-forms", name + " is a part kind");
     }
 
     List<Form> forms =
         Objects.requireNonNull(
-            lowerer.lower(element), () -> "the lowerer of " + name + " gave null");
+            declaration.lowerer().lower(element), () -> "the lowerer of " + name + " gave null");
     var copy = new ArrayList<Form>(forms.size());
     for (Form form : forms) {
       copy.add(Objects.requireNonNull(form, () -> "the lowerer of " + name + " gave a null"));
+    }
+    if (declaration.requiresEmptyForms() && !copy.isEmpty()) {
+      throw new LoweringRefusal("A kind declared to set no cells returned forms.");
     }
     return copy;
   }
@@ -136,6 +139,11 @@ public record Registration(
   /// cell.
   public boolean isDataOnly() {
     return lowers instanceof Lowers.DataOnly;
+  }
+
+  /// Whether the kind declares that a successful lowering sets no cells.
+  public boolean expectsNoCells() {
+    return isDataOnly() || (lowers instanceof Lowers.Forms forms && forms.requiresEmptyForms());
   }
 
   /// Whether the kind has a member of solved data, which a solver writes from the stored world.

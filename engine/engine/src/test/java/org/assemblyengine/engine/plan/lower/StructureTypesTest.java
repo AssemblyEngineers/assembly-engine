@@ -193,7 +193,7 @@ class StructureTypesTest {
         new TreeSet<>(ofKind(StructureTypes.TYPE).stream().map(Site.Extension::name).toList()));
     for (String type : TYPES) {
       var composed = assertInstanceOf(Lowered.Composed.class, lowered.get(type), type);
-      assertTrue(composed.dataOnly(), type);
+      assertTrue(composed.expectsNoCells(), type);
       assertEquals(Map.of(), composed.cells(), type);
     }
 
