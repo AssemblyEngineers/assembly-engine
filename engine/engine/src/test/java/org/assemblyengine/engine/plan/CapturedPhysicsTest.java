@@ -32,6 +32,8 @@ import org.junit.jupiter.api.Test;
 
 /// Exercises simultaneous edits against independent physical scenarios.
 class CapturedPhysicsTest {
+  private static final int REPLAY_BUDGET = 6;
+  private static final int ONE_ANSWER_BUDGET = 3;
   private static final long WEST_COLUMN = 0;
   private static final long EAST_COLUMN = 1;
   private static final long LOG_COLUMN = 5;
@@ -88,11 +90,11 @@ class CapturedPhysicsTest {
         };
     var current = replay(cleared, List.of(cell));
     var stale = replay(cleared, List.of());
-    var shared = CapturedPhysics.sharedReplay(check);
+    var shared = CapturedPhysics.sharedReplay(check, REPLAY_BUDGET);
     assertTrue(current.test(shared));
     assertFalse(stale.test(shared));
     assertEquals(1, reads.get());
-    assertTrue(current.test(CapturedPhysics.sharedReplay(check)));
+    assertTrue(current.test(CapturedPhysics.sharedReplay(check, REPLAY_BUDGET)));
     assertEquals(2, reads.get());
   }
 
@@ -106,14 +108,39 @@ class CapturedPhysicsTest {
   }
 
   @Test
+  void theSharedBudgetEvictsOldAnswersAndSkipsOversizedResults() {
+    var cell = new Cell(WEST_COLUMN, LOWER_LAYER, WORLD_Z_ORIGIN);
+    var other = new Cell(EAST_COLUMN, LOWER_LAYER, WORLD_Z_ORIGIN);
+    var reads = new AtomicInteger();
+    var shared =
+        CapturedPhysics.sharedReplay(
+            (removed, states) -> {
+              reads.incrementAndGet();
+              return List.of(cell);
+            },
+            ONE_ANSWER_BUDGET);
+    shared.stranded(List.of(cell), Map.of());
+    shared.stranded(List.of(other), Map.of());
+    shared.stranded(List.of(cell), Map.of());
+    assertEquals(3, reads.get());
+    var oversized = List.of(cell, other);
+    assertEquals(List.of(cell), shared.stranded(oversized, Map.of()));
+    assertEquals(List.of(cell), shared.stranded(oversized, Map.of()));
+    shared.stranded(List.of(cell), Map.of());
+    assertEquals(5, reads.get());
+  }
+
+  @Test
   void replacementsAndTheirPropertiesDistinguishEdits() {
     var cell = new Cell(WEST_COLUMN, LOWER_LAYER, WORLD_Z_ORIGIN);
     var reads = new AtomicInteger();
     var shared =
-        CapturedPhysics.sharedReplay((removed, states) -> {
-          reads.incrementAndGet();
-          return List.of();
-        });
+        CapturedPhysics.sharedReplay(
+            (removed, states) -> {
+              reads.incrementAndGet();
+              return List.of();
+            },
+            REPLAY_BUDGET);
     var log = new State(LOG.block(), Map.of("axis", "x"));
     var upright = new State(LOG.block(), Map.of("axis", "y"));
     shared.stranded(List.of(), Map.of(cell, log));
@@ -127,11 +154,13 @@ class CapturedPhysicsTest {
   void aCancelledOrRefusedCheckLeavesNoAnswer() {
     var reads = new AtomicInteger();
     var shared =
-        CapturedPhysics.sharedReplay((removed, states) -> {
-          if (reads.getAndIncrement() == 0) throw new CancellationException();
-          if (reads.get() == 2) throw new IllegalStateException("No stored snapshot");
-          return List.of();
-        });
+        CapturedPhysics.sharedReplay(
+            (removed, states) -> {
+              if (reads.getAndIncrement() == 0) throw new CancellationException();
+              if (reads.get() == 2) throw new IllegalStateException("No stored snapshot");
+              return List.of();
+            },
+            REPLAY_BUDGET);
     assertThrows(CancellationException.class, () -> shared.stranded(List.of(), Map.of()));
     assertThrows(IllegalStateException.class, () -> shared.stranded(List.of(), Map.of()));
     assertEquals(List.of(), shared.stranded(List.of(), Map.of()));
