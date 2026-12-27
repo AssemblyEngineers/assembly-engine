@@ -1,8 +1,9 @@
 # Fixture inputs
 
-Each row starts from a fresh site. All named components are in use. All captures are complete
-and all ordinary guards pass unless the row changes them. Unmentioned design, solved files and
-stores stay byte identical. On refusal compare the whole site to its state just before the
+Each row starts from a fresh site. All named components are in use unless the case says otherwise.
+All captures are complete and all ordinary guards pass unless the row changes them.
+Unmentioned design, solved files and stores stay byte identical. On refusal compare the whole
+site to its state just before the
 attempt, including any intervening change. `starts` lists solver calls, in order. An empty
 list means the target solver was never called. `pending` lists the next stale run's jobs.
 Unless given, a successful offer is accepted. Run single jobs both by name and through
@@ -17,7 +18,8 @@ ELEMENT), projecting `from`, `to` (optional INTEGER), `from_at`, `to_at` (option
 and `across` (optional ELEMENTS). Both kinds have an unrequested integer `width` and a solved
 member. Both read the named line's digest. A cap also reads the digests of the lines in
 `across`. A separate kind `clips` has an ELEMENTS member `on`. The unrelated component
-`test.other` also declares `cap`. An answer under a kind gives rows in the order name, on,
+`test.other` also declares `cap`. In `scope` it has a cap `foreign` with `on = main`. The solver
+cannot query that component. An answer under a kind gives rows in the order name, on,
 from, to, from_at, to_at, across, with null for omitted members.
 
 In `gaps`, `other.ae` holds a hand-written cap `oak` with `on = main`, `from = 2`, `to = 4` and
@@ -58,6 +60,11 @@ history, stores and edits are identical. After acceptance the solver never propo
 For `later-deletion` solve `rack` again explicitly after deleting `new`. Its history still
 contains both names and it proposes neither.
 
+Where `defaultOn` is given, the declaration supplies that reference for an omitted `on`.
+In `report-only` the solver only reports `old`, with no proposal of `new`, and offers its
+unchanged payload. Detach `old` after preview in a separate file. Compare to the same run
+without a report. In `fresh` and `exact` the only condition is on creation.
+
 ## Current inputs
 
 The `guide` kind has a solved member `line`. Its solver writes payload `0100` in hex for the
@@ -79,9 +86,27 @@ For `list-input`, replace `source` with an ELEMENTS member and mark every entry.
 element `spare` lacks its required file. For `default-input` the optional member defaults to
 `guide`, which lacks its file.
 
+For `ownership`, the guide also asks for builders at `[1,1,1]`. The accepted answer names
+the independent element `base` as primary owner. Remove its live index record, keeping the
+stone, snapshot, design and solved bytes unchanged. The new answer is empty.
+For `optional-absent`, make `source` optional without a default. The solver returns its own
+payload without copying or editing anything. For `pending-neighbor`, a separate element
+`idle` asks for peers of kind `note`. Its saved answer is empty. The copy job also proposes
+one `note`. Neither the guide nor the copy depends on `idle`. The note has no solved member.
+
 ## Acceptance and compatibility
 
 Use the guarded `gaps` offer, with a changed solved file, a new design file and a store
 replacement. For a set include the independent earlier `alpha` job. A client must check both
 single offers and sets. The old reader and client are the versions from before the addition.
 Compare an unguarded solve with its result under the same capture on the earlier Engine.
+
+For `mixed-set`, use three independent pending jobs in name order, each offering a solved
+file. Only the named trigger asks for `test.cover` elements of kind `cap` through `on`, with no
+matches and no additions. Its solver requires `test.cover`. Repeat with each trigger
+position. Inspect every saved result and its matching stream entry. Try the entire set and
+each individual job on fresh copies. Compare the final site against the original on refusal.
+For `unreadable`, put an unsupported part in the previous solved file of the named job.
+The solver ignores history. In the mixed set this is the ordinary job preceding the guarded
+job. Check refusal before acceptance even when all ordinary fingerprints match. A CLI solve
+may already refuse at admission. For the unguarded control use a served job alone.
