@@ -1,0 +1,8 @@
+redirect-written|0,0,0|2,0,0|0,0,0|a:unmarked,b:unmarked
+redirect-default|0,0,0|2,0,0|0,0,0|a:unmarked,b:unmarked
+changed-setting|2,0,0|2,0,0|0,0,0|-
+other-setting|2,2,0|2,2,0|0,0,0|-
+unchanged|0,0,0|2,2,2|0,0,0|-
+missing-neighbor|0,0,0|1,1,1|1,0,0|a:reference
+broad|1,0,0|1,0,0|0,0,0|-
+missing-evidence|0,0,0|1,0,0|0,0,0|a:unmarked
