@@ -34,22 +34,22 @@
 {"id":"setting","requirements":["R-CURRENT-1","R-CURRENT-2"],"change":"side = left","target":"copy","starts":[],"first":"guide","offer":false}
 {"id":"terrain","requirements":["R-CURRENT-2"],"change":"cell","target":"copy","starts":[],"first":"guide","offer":false}
 {"id":"ownership","requirements":["R-CURRENT-2"],"change":"remove base ownership record","target":"copy","starts":[],"first":"guide","offer":false}
-{"id":"optional-absent","requirements":["R-CURRENT-1","R-SOLVECHECK-3"],"change":"omit copy.source without default","target":"copy","starts":["copy"],"guard":true,"pending":[]}
+{"id":"optional-absent","requirements":["R-CURRENT-1","R-SOLVECHECK-3"],"change":"omit copy.source without default","target":"copy","starts":["copy"],"copyPrefix":"0100","copyBytes":34,"guard":true,"pending":[]}
 {"id":"pending-neighbor","requirements":["R-CURRENT-3","R-SOLVECHECK-2"],"target":"copy","starts":["copy"],"adds":["note"],"guard":true,"accept":"all","pending":["idle"],"nextStarts":["idle"],"thenPending":[]}
 {"id":"missing-input","requirements":["R-CURRENT-1","R-CURRENT-2"],"change":"remove guide.line","target":"copy","starts":[],"first":"guide","offer":false}
 {"id":"list-input","requirements":["R-CURRENT-1","R-CURRENT-2"],"sources":["guide","spare"],"target":"copy","starts":[],"first":"spare","offer":false}
 {"id":"default-input","requirements":["R-CURRENT-1","R-CURRENT-2"],"change":"omit copy.source and remove guide.line","target":"copy","starts":[],"first":"guide","offer":false}
 {"id":"lowerer-refusal","requirements":["R-CURRENT-2"],"change":"guide lowerer refuses with stale_solution","target":"copy","starts":[],"first":"guide","offer":false}
 {"id":"indirect","requirements":["R-CURRENT-2"],"change":"cell","addCopy":"tip names copy","target":"tip","starts":[],"first":"guide","offer":false}
-{"id":"unrelated","requirements":["R-CURRENT-2"],"change":"add unrelated pending guide idle","target":"copy","starts":["copy"],"payload":"0100","pending":["idle"]}
+{"id":"unrelated","requirements":["R-CURRENT-2"],"change":"add unrelated pending guide idle","target":"copy","starts":["copy"],"copyPrefix":"0100","copyBytes":66,"pending":["idle"]}
 {"id":"history","requirements":["R-CURRENT-2"],"change":"side = left","target":"guide","starts":["guide"],"history":"0100","payload":"0101"}
 {"id":"outside-offer","requirements":["R-CURRENT-3"],"change":"side = left","unaccepted":"guide 0101","target":"copy","starts":[],"first":"guide","offer":false}
-{"id":"staged","requirements":["R-CURRENT-3","R-SOLVECHECK-1"],"change":"side = left","batch":true,"starts":["guide","copy"],"payloads":["0101","0101"],"offset":1,"pending":[]}
+{"id":"staged","requirements":["R-CURRENT-3","R-SOLVECHECK-1"],"change":"side = left","batch":true,"starts":["guide","copy"],"guidePayload":"0101","copyPrefix":"0101","copyBytes":66,"offset":1,"pending":[]}
 {"id":"later-edit","requirements":["R-CURRENT-3","R-SOLVECHECK-2"],"change":"side = left","batch":true,"guideReads":"peers(note)","zAdds":"note","starts":["guide","copy","z"],"result":"refused set","cause":"guide stale","offset":0,"absent":["note"]}
 {"id":"changed-input","requirements":["R-CURRENT-3","R-SOLVECHECK-2"],"target":"copy","starts":["copy"],"intervene":"change observed cell to air","accept":"refused","cause":"guide stale","preserve":["air"]}
 {"id":"rebound","requirements":["R-CURRENT-4"],"change":"copy.source = spare with identical guide bytes","copy":"AE3005 stale"}
 {"id":"new-mark","requirements":["R-CURRENT-4","R-SOLVECHECK-4"],"change":"add mark to old unmarked copy","copy":"AE3005 stale","guide":"current"}
-{"id":"unmarked","requirements":["R-CURRENT-1","R-CURRENT-4","R-SOLVECHECK-4"],"change":"side = left","mark":false,"target":"copy","starts":["copy"],"payload":"0100","guard":false,"bytes":"unchanged from old Engine"}
+{"id":"unmarked","requirements":["R-CURRENT-1","R-CURRENT-4","R-SOLVECHECK-4"],"change":"side = left","mark":false,"target":"copy","starts":["copy"],"copyPrefix":"0100","copyBytes":66,"guard":false,"bytes":"unchanged from old Engine"}
 {"id":"guarded-paths","requirements":["R-SOLVECHECK-2","R-SOLVECHECK-3"],"offerPaths":["ae solve","ae solve --stale","ae/job/result"],"guard":{"kind":"solveGuard","version":1,"job":"<result.job>","fingerprint":"sha256:<64 lowercase hex digits>"},"position":"last","writesAtRetrieval":[],"accept":"all","oldClient":"refused","oldClientWrites":[]}
 {"id":"bad-guard","requirements":["R-SOLVECHECK-2","R-SOLVECHECK-3"],"faultsSeparately":["missing","unknown version","changed proposal","wrong job","swapped set","single member of set","unchecked input","concurrent change before commit"],"accept":"refused","writes":[]}
 {"id":"mixed-set","requirements":["R-SOLVECHECK-2","R-SOLVECHECK-3"],"starts":["alpha","beta","gamma"],"triggersSeparately":["alpha","beta","gamma"],"guarded":["alpha","beta","gamma"],"savedAndStream":"identical guards per job","accept":"all in order","singleMember":"refused","oldClient":"refused","writesOnRefusal":[]}

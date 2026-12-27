@@ -71,11 +71,16 @@ The `guide` kind has a solved member `line`. Its solver writes payload `0100` in
 setting `side = right`, or `0101` for `side = left`, and observes the block at `[1,1,1]`.
 The lowerer accepts the matching payload and refuses a mismatch with `stale_solution`.
 The `copy` kind reads the digest of `source` (ELEMENT) and requires its `line`. Element
-`copy` names `guide`, copies its payload and proposes that last byte as its own integer
-`offset`, initially 0. Its solved file records the digest of the edited element and of the
-source. A `copy` element also declares `line`. Its lowerer checks the saved digests. The initial
-accepted answers are both `0100` with stone at the observed position. Unless named, there
-are no other elements.
+`copy` names `guide` and also declares `line`. Its solver copies only the first two bytes of
+the source payload and proposes the second byte as its own integer `offset`, initially 0.
+This also applies to `tip` when it names `copy`. The initial guide payload and copy prefix
+are both `0100` with stone at the observed position. Unless named, there are no other elements.
+
+The copy payload starts with that two-byte prefix. Append the target's 32-byte digest from
+`Problem.digestWith` using the proposed offset edits, or `Element.digest()` without edits.
+Then append one 32-byte `digestOf` per resolved reference in declaration and list order.
+The lowerer checks the saved digests against the edited design. The unmarked control uses the
+same payload format. An omitted optional reference without a default adds no source digest.
 
 `change` is the only difference from that capture. The cell change replaces stone with air,
 leaving the design, settings and solved bytes unchanged. In a batch `guide` solves before
@@ -90,8 +95,8 @@ For `ownership`, the guide also asks for builders at `[1,1,1]`. The accepted ans
 the independent element `base` as primary owner. Remove its live index record, keeping the
 stone, snapshot, design and solved bytes unchanged. The new answer is empty.
 For `optional-absent`, make `source` optional without a default. The solver returns its own
-payload without copying or editing anything. For `pending-neighbor`, a separate element
-`idle` asks for peers of kind `note`. Its saved answer is empty. The copy job also proposes
+prefix `0100` and its own digest without copying or editing anything. For `pending-neighbor`,
+a separate element `idle` asks for peers of kind `note`. Its saved answer is empty. The copy job also proposes
 one `note`. Neither the guide nor the copy depends on `idle`. The note has no solved member.
 
 ## Acceptance and compatibility
