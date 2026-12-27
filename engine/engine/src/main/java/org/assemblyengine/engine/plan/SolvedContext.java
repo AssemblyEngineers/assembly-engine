@@ -66,7 +66,7 @@ public final class SolvedContext {
     var base = object(binding, ownComponents(scope), member);
     var fields = new LinkedHashMap<>(base.members());
     if (protectionsRead == ProtectionsRead.ASKED) {
-      fields.put("protections", protections(binding.constraints(), element));
+      fields.put("protections", protections(binding.constraints().against(element)));
     }
     fields.putAll(observed.members());
     CurrentInputs.answers(binding, element).ifPresent(value -> fields.put("currentInputs", value));
@@ -102,7 +102,11 @@ public final class SolvedContext {
     var current = new LinkedHashMap<>(object(binding, own, member).members());
     // A context without the rows is from a solve that never asked for them.
     if (stored.constraints().members().containsKey("protections")) {
-      current.put("protections", protections(binding.constraints(), element));
+      current.put("protections", protections(binding.constraints().against(element)));
+    }
+    if (stored.constraints().members().containsKey("protectionsForNewElement")) {
+      current.put(
+          "protectionsForNewElement", protections(binding.constraints().protectionsByName()));
     }
     var read = withPeers(binding, scope, stored.peerViewNames());
     return stored.constraints().equals(new JsonObject(current))
@@ -269,13 +273,11 @@ public final class SolvedContext {
     }
   }
 
-  /// The rows of the protections that hold the element out, which are those its solver is given.
   /// Protection names are part of the context, so equal boxes under different names differ.
-  private static JsonArray protections(EditorResult.SiteConstraints constraints, String element) {
+  public static JsonArray protections(Map<String, EditorResult.Box> ordered) {
     var boxes = new ArrayList<JsonValue>();
-    constraints
-        .against(element)
-        .forEach((name, box) -> boxes.add(new JsonArray(List.of(new JsonString(name), box(box)))));
+    ordered.forEach(
+        (name, box) -> boxes.add(new JsonArray(List.of(new JsonString(name), box(box)))));
     return new JsonArray(boxes);
   }
 

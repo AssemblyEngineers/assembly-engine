@@ -1128,6 +1128,13 @@ public record EditorResult(
       allows = Map.copyOf(copies);
     }
 
+    /// Every box in code point order, including those that let existing elements through.
+    public SortedMap<String, Box> protectionsByName() {
+      var ordered = new TreeMap<String, Box>(CodePointOrder.INSTANCE);
+      ordered.putAll(protections);
+      return Collections.unmodifiableSortedMap(ordered);
+    }
+
     /// The boxes that would hold an element out, by protection name in code point order: those of
     /// every protection whose `allows` does not name it. Planning and a solve must agree on them,
     /// since a solver builds around what it is given.
