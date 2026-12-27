@@ -274,8 +274,8 @@ public final class FloatingComponents {
     return Optional.of(Collections.unmodifiableNavigableSet(cells));
   }
 
-  /// A solid column reaching the floor or a proven cell suffices. A gap, unknown cell or
-  /// coordinate limit leaves the full flood to decide, including support through other faces.
+  /// A solid column reaching the floor or a proven cell suffices. A gap, unknown cell or coordinate
+  /// limit leaves the full flood to decide, including support through other faces.
   private boolean groundedBelow(World world, Set<Position> supported, Position start) {
     Position at = start;
     var column = new ArrayList<Position>();
