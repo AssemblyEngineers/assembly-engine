@@ -42,6 +42,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.BuilderQueries;
+import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
@@ -84,7 +85,7 @@ final class WorkerProblem implements Problem {
   private @Nullable Writes writes;
   private @Nullable FirstBlockQueries firstQueries;
   private CapturedWorld.@Nullable BuiltCells builtCells;
-  private final EditorResult.SolvedBinding binding;
+  private EditorResult.SolvedBinding binding;
   private final String target;
   private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
       new LinkedHashMap<>();
@@ -239,8 +240,20 @@ final class WorkerProblem implements Problem {
   }
 
   /// Keeps the components of the capture, whose closures say what a solver's new element can be.
-  WorkerProblem within(List<LockedComponent> components) {
-    parts = List.copyOf(components);
+  WorkerProblem within(CapturedSolverInputs inputs) {
+    parts = inputs.parts();
+    binding =
+        new EditorResult.SolvedBinding(
+            binding.metadata(),
+            binding.uses(),
+            binding.constraints(),
+            binding.elements(),
+            binding.settings(),
+            binding.ownDigests(),
+            DesignLinks.requirements(parts),
+            binding.names(),
+            binding.namedDigests(),
+            inputs.calculations());
     return this;
   }
 

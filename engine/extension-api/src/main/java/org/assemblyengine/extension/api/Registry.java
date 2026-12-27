@@ -27,6 +27,16 @@ public interface Registry {
     elementKind(kind);
   }
 
+  /// Registers a kind with a bound computed from its design and declared reference paths. A
+  /// registry without this operation registers the kind alone, so its place is unknown.
+  ///
+  /// @throws NullPointerException when the kind or place is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  default void elementKindWithReferencePlace(ElementKind kind, ReferencePlace place) {
+    java.util.Objects.requireNonNull(place, "a reference place is null");
+    elementKind(java.util.Objects.requireNonNull(kind, "an element kind is null"));
+  }
+
   /// Registers a part kind, an element kind whose elements bind to a slot of a sweep.
   ///
   /// @param kind the part kind

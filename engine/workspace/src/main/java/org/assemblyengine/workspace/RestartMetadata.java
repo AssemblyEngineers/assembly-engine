@@ -19,8 +19,10 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.PeerPlace;
+import org.assemblyengine.extension.api.ReferencePlace;
 
 /// The component declarations captured by a bound compile, without component code.
 final class RestartMetadata {
@@ -167,6 +169,15 @@ final class RestartMetadata {
       result.put("peerAreas", new JsonObject(areas));
     }
     kind.peerPlace().ifPresent(place -> result.put("peerPlace", peerPlace(kind, place)));
+    kind.referencePlace()
+        .ifPresent(place ->
+            result.put(
+                "referencePlace",
+                new JsonArray(
+                    List.of(
+                        new JsonString(place.implementation()),
+                        paths(place.inputs()),
+                        strings(place.requires())))));
     if (!kind.kits().isEmpty()) {
       result.put("kits", strings(kind.kits().stream().sorted(CodePointOrder.INSTANCE).toList()));
     }
@@ -249,6 +260,26 @@ final class RestartMetadata {
     return new JsonObject(result);
   }
 
+  /// Preserve the order, target and omission rules of every branch.
+  private static JsonArray paths(List<ReferencePlace.Path> paths) {
+    return new JsonArray(
+        paths.stream()
+            .<JsonValue>map(path ->
+                new JsonArray(
+                    List.of(
+                        new JsonString(path.name()),
+                        new JsonString(path.type().name()),
+                        path.target()
+                            .<JsonValue>map(
+                                target -> strings(List.of(target.component(), target.kind())))
+                            .orElse(JsonNull.NULL),
+                        paths(path.children()),
+                        path.setting() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+                        path.omissionAllowed() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+                        path.emptyAllowed() ? JsonBoolean.TRUE : JsonBoolean.FALSE)))
+            .toList());
+  }
+
   private static JsonArray strings(List<String> values) {
     return new JsonArray(values.stream().<JsonValue>map(JsonString::new).toList());
   }
@@ -265,13 +296,17 @@ final class RestartMetadata {
     if (ids != null) {
       object(ids).members().forEach((id, path) -> libraryIds.put(id, string(path)));
     }
-    return new EditorResult.Metadata(
-        array(member(metadata, "kinds")).stream().map(RestartMetadata::readKind).toList(),
-        libraries,
-        texts(member(metadata, "blocks")),
-        array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList(),
-        EditorResult.BlockStates.NONE,
-        libraryIds);
+    try {
+      return new EditorResult.Metadata(
+          array(member(metadata, "kinds")).stream().map(RestartMetadata::readKind).toList(),
+          libraries,
+          texts(member(metadata, "blocks")),
+          array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList(),
+          EditorResult.BlockStates.NONE,
+          libraryIds);
+    } catch (IllegalArgumentException invalid) {
+      throw refused();
+    }
   }
 
   /// The ordered shape of a kind or group.
@@ -432,7 +467,47 @@ final class RestartMetadata {
         readPresentation(kind, shape),
         shape.names(),
         readKits(kind, shape),
-        readPeerPlace(kind, shape));
+        readPeerPlace(kind, shape),
+        Optional.ofNullable(kind.members().get("referencePlace"))
+            .map(RestartMetadata::readReferencePlace));
+  }
+
+  /// Check the complete tree against the restored kinds and settings in Metadata.
+  private static EditorResult.ReferenceDeclaration readReferencePlace(JsonValue value) {
+    var row = array(value);
+    if (row.size() != 3) throw refused();
+    return new EditorResult.ReferenceDeclaration(
+        string(row.getFirst()), readPaths(row.get(1)), texts(row.getLast()));
+  }
+
+  /// Each row has a target pair or null, followed by the children and three flags.
+  private static List<ReferencePlace.Path> readPaths(JsonValue value) {
+    var result = new ArrayList<ReferencePlace.Path>();
+    for (var item : array(value)) {
+      var row = array(item);
+      if (row.size() != 7) throw refused();
+      Optional<ReferencePlace.Target> target = Optional.empty();
+      if (row.get(2) != JsonNull.NULL) {
+        var pair = texts(row.get(2));
+        if (pair.size() != 2) throw refused();
+        target = Optional.of(new ReferencePlace.Target(pair.getFirst(), pair.getLast()));
+      }
+      result.add(
+          new ReferencePlace.Path(
+              string(row.getFirst()),
+              Member.Type.valueOf(string(row.get(1))),
+              target,
+              readPaths(row.get(3)),
+              flag(row.get(4)),
+              flag(row.get(5)),
+              flag(row.get(6))));
+    }
+    return List.copyOf(result);
+  }
+
+  private static boolean flag(JsonValue value) {
+    if (value != JsonBoolean.FALSE && value != JsonBoolean.TRUE) throw refused();
+    return value == JsonBoolean.TRUE;
   }
 
   /// Older bindings omit the declaration. A present declaration must agree with the kind's shape

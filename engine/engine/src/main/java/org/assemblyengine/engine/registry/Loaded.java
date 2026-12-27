@@ -23,6 +23,7 @@ import org.assemblyengine.extension.api.MemberPresentation.DataFileValue;
 import org.assemblyengine.extension.api.MemberPresentation.ElementValue;
 import org.assemblyengine.extension.api.MemberPresentation.IntegerValue;
 import org.assemblyengine.extension.api.MemberPresentation.NumberValue;
+import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
 
@@ -140,6 +141,17 @@ public record Loaded(
     var copy = new TreeMap<String, V>(CodePointOrder.INSTANCE);
     copy.putAll(map);
     return Collections.unmodifiableSortedMap(copy);
+  }
+
+  /// The current calculations, keyed by the kind whose place they bound.
+  public Map<ReferencePlace.Target, ReferencePlace> referencePlaces() {
+    var places = new LinkedHashMap<ReferencePlace.Target, ReferencePlace>();
+    for (var kind : registrations) {
+      kind.referencePlace()
+          .ifPresent(
+              place -> places.put(new ReferencePlace.Target(kind.component(), kind.name()), place));
+    }
+    return Map.copyOf(places);
   }
 
   /// What binding knows of the load: each locked component, and the members and value types of each

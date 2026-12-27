@@ -324,7 +324,11 @@ final class EditorProjection {
                 throw new EngineFault(
                     "bound-kind-is-registered", component + " registered no " + name);
               }
-              registered.add(kind(members, registration));
+              registered.add(
+                  kind(
+                      members,
+                      registration,
+                      components.requires().getOrDefault(component, List.of())));
             }));
     var groups = new ArrayList<EditorResult.Group>();
     kinds
@@ -360,6 +364,7 @@ final class EditorProjection {
                             List.of(),
                             Map.of(),
                             EditorResult.Presentation.EMPTY,
+                            Optional.empty(),
                             Optional.empty())))));
     var groups = new ArrayList<EditorResult.Group>();
     kinds
@@ -469,7 +474,7 @@ final class EditorProjection {
 
   /// One kind's members with the features, reads and description its registration gives.
   private static EditorResult.Kind kind(
-      Map<String, Kinds.Declared> declared, Registration registration) {
+      Map<String, Kinds.Declared> declared, Registration registration, List<String> requires) {
     List<EditorResult.Feature> features =
         registration.features().stream()
             .map(feature -> new EditorResult.Feature(feature.name().text(), feature.type().name()))
@@ -485,7 +490,12 @@ final class EditorProjection {
             reads,
             peerAreas(registration.members()),
             EditorPresentation.of(registration),
-            registration.peerPlace()));
+            registration.peerPlace(),
+            registration
+                .referencePlace()
+                .map(place ->
+                    new EditorResult.ReferenceDeclaration(
+                        place.implementation(), place.inputs(), requires))));
   }
 
   /// What a registration adds to a kind's declared members.
@@ -494,7 +504,8 @@ final class EditorProjection {
       List<EditorResult.KindRead> reads,
       Map<String, List<String>> peerAreas,
       EditorResult.Presentation presentation,
-      Optional<PeerPlace> peerPlace) {}
+      Optional<PeerPlace> peerPlace,
+      Optional<EditorResult.ReferenceDeclaration> referencePlace) {}
 
   /// One kind's members with the annotations a registration, if any, gives.
   private static EditorResult.Kind kind(
@@ -524,7 +535,8 @@ final class EditorProjection {
         annotations.presentation(),
         shape.names(),
         kits,
-        annotations.peerPlace());
+        annotations.peerPlace(),
+        annotations.referencePlace());
   }
 
   /// Retains only the declarations explicitly marked for other solvers.

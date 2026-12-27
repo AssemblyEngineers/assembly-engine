@@ -13,10 +13,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.schema.ReferencePlaceShape;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.PeerPlace;
+import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.read.Read;
 import org.junit.jupiter.api.Test;
 
@@ -57,6 +59,82 @@ class PeerPlaceRegistrationConformanceTest {
           List.of(SPAN, LIST),
           List.of(LIST),
           List.of(ANCHOR, SUPPORTS));
+
+  @Test
+  void referencePathsShareTheKindNamespaceAndAllowForwardDeclarations() {
+    var recorder = new Recorder("near");
+    var place =
+        new ReferencePlace(
+            "outline_1",
+            List.of(
+                ReferencePlace.Path.reference(
+                    "anchor",
+                    Member.Type.ELEMENT,
+                    "fixture.near",
+                    "style",
+                    List.of(ReferencePlace.Path.value("pad", Member.Type.INTEGER)))),
+            _ -> Optional.empty());
+    assertThrows(
+        NullPointerException.class, () -> recorder.elementKindWithReferencePlace(KIND, null));
+    recorder.elementKindWithReferencePlace(KIND, place);
+    recorder.elementKind(
+        ElementKind.dataOnly(new Name("style"), List.of(new Member(PAD, Member.Type.INTEGER))));
+    recorder.close();
+    assertTrue(recorder.refused().isEmpty());
+    assertEquals(Optional.of(place), recorder.accepted().get("trace").referencePlace());
+    assertTrue(recorder.accepted().get("trace").place().isEmpty());
+    var duplicate = new Recorder("near");
+    duplicate.elementKindWithReferencePlace(KIND, place);
+    duplicate.elementKind(KIND, PLACE);
+    duplicate.close();
+    assertFalse(duplicate.refused().isEmpty());
+  }
+
+  @Test
+  void theCompleteTreeMustFitTheKindsAndScope() {
+    var pad = ReferencePlace.Path.value("pad", Member.Type.INTEGER);
+    var path =
+        ReferencePlace.Path.reference(
+            "anchor", Member.Type.ELEMENT, "fixture.style", "style", List.of(pad));
+    assertTrue(fits(List.of(path), Set.of("fixture.style")));
+    assertFalse(fits(List.of(path), Set.of()));
+    assertFalse(fits(List.of(path, path), Set.of("fixture.style")));
+    assertFalse(
+        fits(
+            List.of(
+                ReferencePlace.Path.reference(
+                    "anchor", Member.Type.ELEMENT, "fixture.style", "style", List.of(pad, pad))),
+            Set.of("fixture.style")));
+    assertFalse(
+        fits(
+            List.of(
+                ReferencePlace.Path.reference(
+                    "anchor",
+                    Member.Type.ELEMENT,
+                    "fixture.style",
+                    "style",
+                    List.of(ReferencePlace.Path.value("pad", Member.Type.BOX)))),
+            Set.of("fixture.style")));
+    assertFalse(fits(List.of(ReferencePlace.Path.value("anchor", Member.Type.ELEMENT)), Set.of()));
+    assertFalse(fits(List.of(path.allowEmpty()), Set.of("fixture.style")));
+  }
+
+  /// Only a style with an integer pad is available outside the root component.
+  private static boolean fits(List<ReferencePlace.Path> paths, Set<String> reach) {
+    var root = new ReferencePlaceShape.Field("anchor", "ELEMENT", true, List.of());
+    var pad = new ReferencePlaceShape.Field("pad", "INTEGER", false, List.of());
+    return ReferencePlaceShape.fits(
+        "fixture.near",
+        "outline_1",
+        paths,
+        reach,
+        List.of(root),
+        target ->
+            target.equals(new ReferencePlace.Target("fixture.style", "style"))
+                ? Optional.of(List.of(pad))
+                : Optional.empty(),
+        _ -> List.of());
+  }
 
   @Test
   void aBoundPreservesReadsAndTheLowerer() {

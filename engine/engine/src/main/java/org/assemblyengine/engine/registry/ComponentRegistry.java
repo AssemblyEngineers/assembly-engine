@@ -32,8 +32,10 @@ import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.registry.ComponentArchives.CaptureMode;
 import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
+import org.assemblyengine.engine.schema.ReferencePlaceShape;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
@@ -586,6 +588,18 @@ public final class ComponentRegistry {
       gather(new Gathering(id, entry.getValue(), known(held, id)), gathered, findings);
     }
 
+    if (findings.isEmpty()) {
+      for (var registration : gathered.registrations) {
+        if (registration.referencePlace().isPresent()
+            && !gathered.fits(registration, closure(held, registration.component()))) {
+          var refusal = new Recorder.Refusal(Cause.INVALID_PEER_PLACE, registration.name());
+          var path = known(held, registration.component()).path();
+          findings.add(
+              new Finding.Named(
+                  refusal.code(), refusal.cause(), new Place.WholeFile(path), refusal.kind()));
+        }
+      }
+    }
     if (!findings.isEmpty()) {
       return refused(findings);
     }
@@ -816,6 +830,40 @@ public final class ComponentRegistry {
     private final SortedMap<String, TakeOutDeclaration> takeOuts =
         new TreeMap<>(CodePointOrder.INSTANCE);
 
+    /// Forward paths are checked only after all components have registered.
+    boolean fits(Registration root, Set<String> reach) {
+      var place = root.referencePlace().orElseThrow();
+      return ReferencePlaceShape.fits(
+          root.component(),
+          place.implementation(),
+          place.inputs(),
+          reach,
+          fields(root.members()),
+          target ->
+              registrations.stream()
+                  .filter(kind ->
+                      kind.component().equals(target.component())
+                          && kind.name().equals(target.kind()))
+                  .map(kind -> fields(kind.members()))
+                  .findFirst(),
+          component ->
+              settings.containsKey(component)
+                  ? fields(known(settings, component).members())
+                  : List.of());
+    }
+
+    /// Keep the field types and optionality needed to check every branch.
+    private static List<ReferencePlaceShape.Field> fields(List<Member> members) {
+      return members.stream()
+          .map(member ->
+              new ReferencePlaceShape.Field(
+                  member.name().text(),
+                  member.type().name(),
+                  member.presence() == Member.Presence.OPTIONAL,
+                  fields(member.fields())))
+          .toList();
+    }
+
     /// Adds everything the recorder of component `id` accepted, which refused nothing.
     void add(String id, Recorder recorder) {
       for (Recorder.Seam seam : recorder.seams()) {
@@ -891,7 +939,8 @@ public final class ComponentRegistry {
                       guarded(kind.lowers()),
                       componentRoles,
                       kind.presentation(),
-                      kind.place())));
+                      kind.place(),
+                      kind.referencePlace())));
     }
 
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.

@@ -258,7 +258,8 @@ public final class CapturedPhysics {
           new CapturedSolverInputs(
               generation.parts(),
               emptyWorld(reads, CapturedPhysics::absent),
-              removed -> absent(removed, Map.of())));
+              removed -> absent(removed, Map.of()),
+              generation.loaded().referencePlaces()));
     }
     if (registry == null) return Optional.empty();
     var selected = (EditorResult.WorldSelection.Selected) constraints.world().orElseThrow();
@@ -273,7 +274,10 @@ public final class CapturedPhysics {
             view::read, view::biomeAt, Optional.of(check), reads, Optional.of(view.dimension()));
     return Optional.of(
         new CapturedSolverInputs(
-            generation.parts(), world, removed -> check.stranded(removed, Map.of())));
+            generation.parts(),
+            world,
+            removed -> check.stranded(removed, Map.of()),
+            generation.loaded().referencePlaces()));
   }
 
   /// The kits of a capture, read under the registry dump captured with it, which is parsed at the
