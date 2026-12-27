@@ -398,12 +398,13 @@ class BatchConformanceTest {
             .add(1, "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,address=" + address);
         var batch = new Batch(directory, command);
         try {
-          batch.observed = listener.accept(args);
-          var prepare = batch.observed.eventRequestManager().createClassPrepareRequest();
+          var vm = listener.accept(args);
+          batch.observed = vm;
+          var prepare = vm.eventRequestManager().createClassPrepareRequest();
           prepare.addClassFilter(EventJson.class.getName());
           prepare.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
           prepare.enable();
-          nextEvent(batch.observed).resume();
+          nextEvent(vm).resume();
           return batch;
         } catch (Exception | AssertionError failure) {
           batch.process.destroyForcibly().onExit().join();
@@ -518,7 +519,8 @@ class BatchConformanceTest {
     @Override
     public void close() throws IOException {
       try {
-        if (observed != null && process.isAlive()) observed.dispose();
+        var vm = observed;
+        if (vm != null && process.isAlive()) vm.dispose();
         process.getOutputStream().close();
         ended();
       } finally {
