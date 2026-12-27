@@ -152,11 +152,15 @@ independent registrations with the same geometry, type and read declarations.
 | Uncovered | Each gives the other three | `far,island,lane,west` |
 | Covered by the declared envelope | `west` gives `lane`, `lane` gives `west`, both others give empty answers | `far` |
 
-Both registrations count twelve comparisons on full replay. The uncovered
-case starts four solves. Only `far` changes payload and only the other three
-change context. The covered case starts one solve with a changed payload
-and unchanged context. All started solves change their complete files.
-Both settle on the next run.
+Both registrations count twelve comparisons on full replay. Replay uses
+`far`'s saved box `[[30,0,0],[34,0,0]]` and gives the same answer for `far`.
+The lowerer detects the changed own digest. The fresh solve records
+`[[34,0,0],[38,0,0]]`, changing `far`'s context in both registrations.
+
+The uncovered case starts four solves. Only `far` changes payload. All four
+contexts change because the other three record `far`'s new digest. The covered
+case starts one solve. Only `far` changes payload and context. All started
+solves change their complete files. Both settle on the next run.
 
 R-PEERNEAR-5, R-PEERNEAR-7, R-PEERNEAR-8 and R-PEERNEAR-15. Start with a trace
 at the origin and no peers. Its empty answer survives a compile. A proposed new
