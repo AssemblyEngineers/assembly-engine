@@ -206,10 +206,7 @@ class WorkerProblemTest {
         new EditorResult.SiteConstraints(
             capturedBox(WORLD_MIN, WORLD_MAX),
             Map.of(
-                "alpha",
-                capturedBox(ALPHA_MIN, ALPHA_MAX),
-                "beta",
-                capturedBox(BETA_MIN, BETA_MAX)),
+                "alpha", capturedBox(BETA_MAX, ALPHA_MAX), "beta", capturedBox(BETA_MIN, BETA_MAX)),
             Optional.empty(),
             Optional.empty(),
             Map.of("alpha", Set.of("target"), "beta", Set.of("named")));
@@ -226,6 +223,16 @@ class WorkerProblemTest {
     assertFalse(context(problem, member).contains("protections"));
     assertEquals(List.of(box(BETA_MIN, BETA_MAX)), problem.protections());
     assertTrue(context(problem, member).contains("\"protections\":[[\"beta\",[[1,1,1],[2,2,2]]]]"));
+    var boxes = problem.protectionsForNewElement();
+    assertEquals(List.of(box(BETA_MAX, ALPHA_MAX), box(BETA_MIN, BETA_MAX)), boxes);
+    assertThrows(UnsupportedOperationException.class, boxes::clear);
+    var both = context(problem, member);
+    assertTrue(
+        both.contains(
+            "\"protectionsForNewElement\":[[\"alpha\",[[2,2,2],[4,4,4]]],"
+                + "[\"beta\",[[1,1,1],[2,2,2]]]]"));
+    problem.protectionsForNewElement();
+    assertEquals(both, context(problem, member));
   }
 
   @Test
@@ -242,9 +249,12 @@ class WorkerProblemTest {
                 (removed, _) -> List.copyOf(removed))
             .orElseThrow();
 
+    var member = new Name("answer");
+    problem.protectionsForNewElement();
+    assertTrue(context(problem, member).contains("\"protectionsForNewElement\":[]"));
+    assertFalse(context(problem, member).contains("\"protections\":"));
     problem.protections();
-
-    assertTrue(context(problem, new Name("answer")).contains("\"protections\":[]"));
+    assertTrue(context(problem, member).contains("\"protections\":[]"));
   }
 
   private static String context(WorkerProblem problem, Name member) {

@@ -111,6 +111,7 @@ final class WorkerProblem implements Problem {
   private @Nullable SolverStore store;
   private boolean storeRead;
   private EditorResult.ProtectionsRead protectionsRead = EditorResult.ProtectionsRead.NOT_ASKED;
+  private boolean newElementProtectionsRead;
   private final Printing printing;
   private final AtomicBoolean digestRead;
   private final List<Set<Edit>> digested = new ArrayList<>();
@@ -513,6 +514,8 @@ final class WorkerProblem implements Problem {
   synchronized byte[] context(Name member) {
     var reads = world.observations();
     var observed = new LinkedHashMap<String, JsonValue>();
+    newElementProtectionEvidence()
+        .ifPresent(rows -> observed.put("protectionsForNewElement", rows));
     observed.put("settingDefaults", settings.observedDefaults());
     settings.observedInheritance().ifPresent(value -> observed.put("inheritance", value));
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
@@ -665,6 +668,20 @@ final class WorkerProblem implements Problem {
     // Whatever the solver does with the answer, its payload may now depend on it.
     protectionsRead = EditorResult.ProtectionsRead.ASKED;
     return protections;
+  }
+
+  @Override
+  public synchronized List<Box> protectionsForNewElement() {
+    newElementProtectionsRead = true;
+    return binding.constraints().protectionsByName().values().stream()
+        .map(WorkerProblem::box)
+        .toList();
+  }
+
+  synchronized Optional<JsonArray> newElementProtectionEvidence() {
+    return newElementProtectionsRead
+        ? Optional.of(Engine.newElementProtectionRows(binding.constraints()))
+        : Optional.empty();
   }
 
   @Override
