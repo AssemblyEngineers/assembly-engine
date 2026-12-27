@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -14,12 +15,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EngineFault;
+import org.jspecify.annotations.Nullable;
 
 /// The canonical messages between a command and its worker process. The worker's output is read on
 /// a thread of its own, so that waiting for a message can be interrupted.
@@ -28,6 +32,8 @@ final class WorkerPipe implements AutoCloseable {
 
   private final Process child;
   private final BlockingQueue<Received> messages = new LinkedBlockingQueue<>();
+  private long serial;
+  private @Nullable JsonObject reference;
 
   /// The worker's next message or a broken pipe.
   private sealed interface Received {
@@ -57,6 +63,36 @@ final class WorkerPipe implements AutoCloseable {
   /// A dead idle worker can be replaced before a request. Never retry a dispatched job.
   boolean alive() {
     return child.isAlive();
+  }
+
+  /// A fresh compile invalidates the old reference even when the design edit leaves identical
+  /// bytes.
+  void forgetCapture() {
+    reference = null;
+  }
+
+  /// Only a listing or a job on this very pipe can establish a reference.
+  void stale(Path site, JsonObject capture, Map<String, JsonValue> members) throws IOException {
+    var frame = new LinkedHashMap<>(members);
+    if (reference == null) {
+      reference =
+          new JsonObject(
+              Map.of(
+                  "serial", new JsonInteger(++serial),
+                  "digest", new JsonString(Fingerprint.of(capture).text())));
+      frame.put("checkpoint", capture);
+    }
+    frame.put("capture", Objects.requireNonNull(reference));
+    request(site, frame);
+  }
+
+  /// A session can leave this process idle for an arbitrary time between commands.
+  void releaseCapture(AtomicBoolean interrupted) throws IOException {
+    forgetCapture();
+    send(Map.of("releaseCapture", JsonNull.NULL));
+    if (!JsonNull.NULL.equals(takeUninterrupted(interrupted).members().get("released"))) {
+      throw new IOException("worker did not release its capture");
+    }
   }
 
   /// Use the physical root pinned before capture, even when the worker started in another site.
@@ -116,6 +152,7 @@ final class WorkerPipe implements AutoCloseable {
   /// Ends the worker and waits for it to be gone.
   @Override
   public void close() {
+    forgetCapture();
     child.destroyForcibly();
     child.onExit().join();
   }
