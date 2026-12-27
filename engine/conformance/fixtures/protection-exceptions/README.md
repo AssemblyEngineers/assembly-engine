@@ -59,6 +59,9 @@ it. The finding is what tells the author that the protection was left behind.
 - A call that the solver catches a failure around, or whose answer it ignores, counts as a call.
   [R-ALLOW-12]
 
+The [new element question](new-element.md) gives every protection of the site, with its own
+recorded answer. [R-ALLOW-14 to R-ALLOW-16]
+
 ## Settings
 
 `ae/workspace/settings` lists the box of every protection, those with `allows` too, with `min` and
