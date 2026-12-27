@@ -24,9 +24,9 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 
-/// Checks the effects of one saved edit. The inventory gives the solver of every element and
-/// optionally a second solver that calculates the same result independently. See
-/// `conformance/fixtures/fresh-solves/README.md` for the command and its report.
+/// An element left out of the stale run must reproduce its saved files and propose no design edits.
+/// Each fresh solve starts from the same accepted inputs so earlier offers cannot hide a missed
+/// dependency. An independent solver can also expose a question both runs forgot to ask.
 public final class FreshSolves {
   private static final Path JOBS = Path.of(".ae/jobs");
   private static final Path SOLVED = Path.of("data/solved");
