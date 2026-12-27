@@ -1,0 +1,290 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.editor.EditorResult.SolveState;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine.Help.Ansi;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+
+/// Exercises a real solver, the guarded review check and the next compile on private copies.
+class DesignLinkLifecycleConformanceTest {
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final String MAIN = "data/solved/main.answer";
+  private static final String HISTORY = "data/solved/main.history";
+  private static final String EAST = "data/solved/east.answer";
+
+  @TempDir Path temporary;
+
+  @Test
+  void fillsOnlyTheUncoveredGapAndSettlesAfterTheCoversSolve() throws Exception {
+    Path site = temporary.resolve("gaps");
+    LinkSite.lay(site);
+    var first = single(site, "main");
+    assertEquals(List.of("covers.ae"), designFiles(first));
+    assertFalse(Files.exists(site.resolve("covers.ae")));
+    assertFalse(Files.exists(site.resolve(MAIN)));
+    accept(site, List.of(first));
+    assertEquals(LinkSite.OAK, Files.readString(site.resolve("other.ae")));
+    var added = Files.readString(site.resolve("covers.ae"));
+    assertTrue(added.contains("sleeve east"), added);
+    assertTrue(added.contains("from_at = [8, 1, 0]"), added);
+    assertTrue(added.contains("to_at = [10, 1, 0]"), added);
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+    assertEquals(SolveState.ABSENT, state(site, "east"));
+    assertEquals(SolveState.ABSENT, state(site, "oak"));
+    var answer = Files.readAllBytes(site.resolve(MAIN));
+    var history = Files.readAllBytes(site.resolve(HISTORY));
+    assertEquals(context(answer).path("links"), context(history).path("links"));
+    assertEquals(
+        "east", context(answer).path("links").get(1).get(1).get(8).get(0).get(0).asString());
+    var covers = stale(site);
+    assertEquals(2, covers.size());
+    assertTrue(covers.stream().allMatch(result -> designFiles(result).isEmpty()));
+    accept(site, covers);
+    assertEquals(List.of(), stale(site));
+    var repeat = single(site, "main");
+    assertEquals(List.of(), designFiles(repeat));
+    accept(site, List.of(repeat));
+    assertArrayEquals(answer, Files.readAllBytes(site.resolve(MAIN)));
+    assertArrayEquals(history, Files.readAllBytes(site.resolve(HISTORY)));
+    assertEquals(added, Files.readString(site.resolve("covers.ae")));
+    assertEquals(List.of(), stale(site));
+
+    Files.delete(site.resolve("covers.ae"));
+    Files.delete(site.resolve(EAST));
+    assertEquals(SolveState.STALE, state(site, "main"));
+    assertEquals(SolveState.CURRENT, state(site, "oak"));
+    // Oak's own file still matches. Its digest read waits on the pending line.
+    var result = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    var pending =
+        result.blocking().findings().stream()
+            .filter(Finding::pending)
+            .map(Finding.Named.class::cast)
+            .map(f -> f.name() + " " + f.cause().text())
+            .distinct()
+            .sorted()
+            .toList();
+    assertEquals(List.of("main stale", "oak dependency"), pending);
+    var savedOak = Files.readAllBytes(site.resolve("data/solved/oak.answer"));
+    var missing = stale(site, "main", "oak");
+    assertEquals(List.of("covers.ae"), designFiles(missing.getFirst()));
+    assertEquals(List.of(), designFiles(missing.getLast()));
+    accept(site, missing);
+    assertEquals(added, Files.readString(site.resolve("covers.ae")));
+    assertArrayEquals(answer, Files.readAllBytes(site.resolve(MAIN)));
+    assertArrayEquals(history, Files.readAllBytes(site.resolve(HISTORY)));
+    assertArrayEquals(savedOak, Files.readAllBytes(site.resolve("data/solved/oak.answer")));
+    assertEquals(LinkSite.OAK, Files.readString(site.resolve("other.ae")));
+    assertEquals("line main {}\n", Files.readString(site.resolve("lines.ae")));
+    accept(site, stale(site, "east"));
+    assertEquals(List.of(), stale(site));
+  }
+
+  @Test
+  void onlyTheRequestedDesignChangesAffectTheLineAndASecondLineDetectsTheMissingCrossing()
+      throws Exception {
+    Path site = temporary.resolve("crossing");
+    LinkSite.lay(site);
+    accept(site, List.of(single(site, "main")));
+    accept(site, stale(site));
+    Files.writeString(site.resolve("other.ae"), LinkSite.OAK.replace("width = 9", "width = 11"));
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+    Files.move(site.resolve("other.ae"), site.resolve("moved.ae"));
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+    Files.writeString(site.resolve("moved.ae"), LinkSite.OAK.replace("to = 4", "to = 3"));
+    assertEquals(SolveState.STALE, state(site, "main"));
+    Files.writeString(site.resolve("moved.ae"), LinkSite.OAK.replace("width = 9", "width = 11"));
+    Files.writeString(site.resolve("under.ae"), "line under {}\n");
+    assertEquals(SolveState.STALE, state(site, "main"));
+    var main = single(site, "main");
+    assertEquals("oak omits under from across", main.path("report").path("summary").asString());
+    assertEquals(List.of(), designFiles(main));
+    accept(site, List.of(main));
+    var under = single(site, "under");
+    assertEquals("oak omits under from across", under.path("report").path("summary").asString());
+    assertEquals(List.of(), designFiles(under));
+    accept(site, List.of(under));
+    var peer =
+        context(Files.readAllBytes(site.resolve("data/solved/under.answer"))).path("links").get(1);
+    assertEquals(2, peer.size());
+    assertEquals("peers", peer.get(0).get(2).get(0).asString());
+    assertEquals(0, peer.get(1).get(8).size());
+    Files.writeString(site.resolve("west.ae"), "cap west { on = under from = 8 to = 10 }\n");
+    assertEquals(SolveState.STALE, state(site, "under"));
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+    assertEquals(List.of(), designFiles(single(site, "main")));
+  }
+
+  @Test
+  void severalNewElementsAreOneCheckedAnswerAndOneReview() throws Exception {
+    for (String mode : List.of("two", "keyed", "unkeyed")) {
+      Path site = temporary.resolve(mode);
+      LinkSite.lay(site, "line main { mode = " + mode + " }\n", "");
+      var offer = single(site, "main");
+      assertEquals(List.of("covers.ae"), designFiles(offer));
+      accept(site, List.of(offer));
+      var rows = context(Files.readAllBytes(site.resolve(MAIN))).path("links").get(1).get(1).get(8);
+      assertEquals(2, rows.size());
+      assertEquals("east", rows.get(0).get(0).asString());
+      assertEquals("west", rows.get(1).get(0).asString());
+      assertEquals(SolveState.CURRENT, state(site, "main"));
+      assertEquals(List.of(), designFiles(single(site, "main")));
+      var next = stale(site);
+      assertEquals(2, next.size());
+      accept(site, next);
+      assertEquals(List.of(), stale(site));
+    }
+  }
+
+  @Test
+  void anUnpredictedMatchAnOldQueryOrANameConflictOffersNothing() throws Exception {
+    for (String mode : List.of("wrong", "legacy", "exhausted", "collision")) {
+      Path site = temporary.resolve(mode);
+      LinkSite.lay(site, "line main { mode = " + mode + " }\n", LinkSite.OAK);
+      var run =
+          CaseFiles.run(
+              LinkSite.command(
+                  site, "--json", "solve", "main", "--component", "test.line", "--solver", "line"),
+              site);
+      assertEquals(1, run.status(), run::printed);
+      var last = JSON.readTree(run.out().lines().toList().getLast());
+      assertEquals("refused", last.path("event").asString(), last::toString);
+      assertTrue(last.path("result").path("edit").isNull(), last::toString);
+      assertFalse(Files.exists(site.resolve("covers.ae")));
+      assertFalse(Files.exists(site.resolve(MAIN)));
+      assertFalse(Files.exists(site.resolve("data/stores/test.line/main/intervals")));
+      assertEquals(LinkSite.OAK, Files.readString(site.resolve("other.ae")));
+    }
+  }
+
+  private static JsonNode context(byte[] bytes) {
+    int length = java.nio.ByteBuffer.wrap(bytes, 9, 4).getInt();
+    return JSON.readTree(java.util.Arrays.copyOfRange(bytes, 13, 13 + length));
+  }
+
+  /// Compile once with the snapshot and once without it. The design question is independent of it.
+  private static SolveState state(Path site, String name) throws Exception {
+    var inputs = LinkSite.inputs(site);
+    var current = state(site, name, inputs);
+    assertEquals(current, state(site, name, new EditorInputs(Optional.empty(), inputs.registry())));
+    return current;
+  }
+
+  private static SolveState state(Path site, String name, EditorInputs inputs) throws Exception {
+    var result = new Engine(site).compileForEditor(inputs, Map.of());
+    return result.bound().orElseThrow().elements().stream()
+        .filter(element -> element.name().equals(name))
+        .findFirst()
+        .orElseThrow()
+        .solved()
+        .get("answer");
+  }
+
+  private static List<String> designFiles(JsonNode result) {
+    var paths = new ArrayList<String>();
+    for (var entry : result.path("edit").path("documentChanges")) {
+      if (entry.path("kind").asString().equals("designFile")) {
+        paths.add(
+            Path.of(java.net.URI.create(entry.path("uri").asString())).getFileName().toString());
+      }
+    }
+    return paths;
+  }
+
+  private static JsonNode single(Path site, String target) throws IOException {
+    return run(site, "solve", target, "--component", "test.line", "--solver", "line")
+        .path("result");
+  }
+
+  private static List<JsonNode> stale(Path site) throws IOException {
+    var offers = new ArrayList<JsonNode>();
+    run(site, "solve", "--stale").path("review").forEach(offers::add);
+    return List.copyOf(offers);
+  }
+
+  /// Compare both the real starts and their corresponding review entries in solve order.
+  private static List<JsonNode> stale(Path site, String... expected) throws IOException {
+    var run = CaseFiles.run(LinkSite.command(site, "--json", "solve", "--stale"), site);
+    assertEquals(0, run.status(), run::printed);
+    var events = run.out().lines().map(JSON::readTree).toList();
+    var jobs = events.stream().filter(e -> e.path("event").asString().equals("job")).toList();
+    assertEquals(List.of(expected), jobs.stream().map(e -> e.path("element").asString()).toList());
+    var offers = new ArrayList<JsonNode>();
+    events.getLast().path("review").forEach(offers::add);
+    assertEquals(
+        jobs.stream().map(e -> e.path("job")).toList(),
+        offers.stream().map(e -> e.path("job")).toList());
+    return List.copyOf(offers);
+  }
+
+  private static JsonNode run(Path site, String... arguments) throws IOException {
+    var command = new ArrayList<>(List.of("--json"));
+    command.addAll(List.of(arguments));
+    var run = CaseFiles.run(LinkSite.command(site, command.toArray(String[]::new)), site);
+    assertEquals(0, run.status(), run::printed);
+    var last = JSON.readTree(run.out().lines().toList().getLast());
+    assertEquals("finished", last.path("event").asString(), last::toString);
+    return last;
+  }
+
+  /// The private test owns the site from approval to commit. Only after approval does it pass the
+  /// checked file changes to the existing fixture writer, which knows no guard entries.
+  private static void accept(Path site, List<JsonNode> results) throws IOException {
+    var first = results.getFirst().path("edit").path("documentChanges");
+    boolean guarded = first.get(first.size() - 1).path("kind").asString().equals("solveGuard");
+    if (guarded) approve(site, results);
+    var offers = new ArrayList<StaleAcceptance.Offer>();
+    for (var result : results) {
+      var copy = result.deepCopy();
+      var edits = (ArrayNode) copy.path("edit").path("documentChanges");
+      if (guarded) {
+        assertEquals("solveGuard", edits.remove(edits.size() - 1).path("kind").asString());
+      }
+      offers.add(new StaleAcceptance.Offer("", copy));
+    }
+    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
+    StaleAcceptance.commit(offers);
+  }
+
+  private static void approve(Path site, List<JsonNode> results) throws IOException {
+    var request = JSON.createObjectNode();
+    request.putObject("open");
+    var entries = request.putArray("offers");
+    results.forEach(entries::add);
+    var output = new ByteArrayOutputStream();
+    var error = new ByteArrayOutputStream();
+    int status =
+        Ae.run(
+            LinkSite.command(site, "--json", "check-solve"),
+            site,
+            new ByteArrayInputStream(JSON.writeValueAsBytes(request)),
+            new Ae.Output(
+                new PrintStream(output, true, StandardCharsets.UTF_8),
+                new PrintStream(error, true, StandardCharsets.UTF_8),
+                Ansi.OFF));
+    var text = output.toString(StandardCharsets.UTF_8);
+    assertEquals(0, status, () -> text + error.toString(StandardCharsets.UTF_8));
+    assertEquals("approved", JSON.readTree(text).path("event").asString(), text);
+  }
+}

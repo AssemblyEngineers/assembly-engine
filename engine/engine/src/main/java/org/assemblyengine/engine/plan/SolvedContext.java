@@ -103,7 +103,8 @@ public final class SolvedContext {
         && stored.areaIntersectionsMatch(binding, element)
         && stored.buildersMatch(binding, element)
         && stored.namedByMatches(binding, element)
-        && peersMatch;
+        && peersMatch
+        && stored.linksMatch(binding, element);
   }
 
   /// The scope and the recorded peers, since a default read on a peer is replayed like one read on

@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.solve;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,8 +24,10 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
@@ -224,6 +227,49 @@ public final class BuilderQueries {
   /// The same for the positions asked about the target's own blocks.
   public Optional<JsonArray> ownObservation() {
     return observation(askedOwn, unjudged, at -> ownWrite(at) ? JsonBoolean.TRUE : JsonNull.NULL);
+  }
+
+  /// Both kinds of question, including cells that returned no owner. A saved solution need not
+  /// depend on the absence of a writer, but a guarded offer must still have the original answers.
+  public JsonObject review() {
+    var answers = new LinkedHashMap<String, JsonValue>();
+    observation().ifPresent(value -> answers.put("builders", value));
+    ownObservation().ifPresent(value -> answers.put("ownBlocks", value));
+    return new JsonObject(answers);
+  }
+
+  /// Replay all three questions immediately before the edit. As during the solve, the two writer
+  /// questions share one judgment, and the first-block question uses the same store.
+  ///
+  /// @param site the current site's receipts and ownership index
+  /// @param binding the pre-edit design, including all earlier proposals
+  /// @param target the element the job solved
+  /// @param evidence the recorded questions and answers
+  /// @throws IllegalArgumentException if any answer changed
+  public static void verify(
+      Path site, EditorResult.SolvedBinding binding, String target, JsonObject evidence) {
+    var world = Engine.capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
+    var cells =
+        world
+            .builtCells(site, extensionElements(binding))
+            .orElseGet(CapturedWorld.BuiltCells::none);
+    var current = new BuilderQueries(binding, target);
+    current.observe(positions(evidence, "builders"), cells::writers);
+    current.observeOwn(positions(evidence, "ownBlocks"), cells::writers);
+    var first = new FirstBlockQueries();
+    first.observe(positions(evidence, "firstBlocks"), cells::firstBlocks);
+    var replay = first.review(current.review());
+    if (!replay.equals(evidence)) {
+      throw new IllegalArgumentException("a builder, own-block or first-block answer changed");
+    }
+  }
+
+  /// The exact cells in one question, including rows with a null answer.
+  private static List<Position> positions(JsonObject review, String question) {
+    var rows = review.members().get(question);
+    if (rows == null) return List.of();
+    return ((JsonArray) rows)
+        .elements().stream().map(row -> position(items(row, ENTRY).getFirst())).toList();
   }
 
   /// The rows of one query, where a cell the store could not judge says so whatever was asked.

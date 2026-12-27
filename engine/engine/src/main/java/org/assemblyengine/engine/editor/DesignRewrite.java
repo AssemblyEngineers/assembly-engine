@@ -5,14 +5,21 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.engine.solve.DesignLinks;
 
 /// The design files that the changes of a solve or a survey rewrite, or why they are refused.
 public sealed interface DesignRewrite {
   /// The files whose text changes, in code point order of path, which may be none.
-  record Written(List<File> files) implements DesignRewrite {
+  record Written(List<File> files, Optional<DesignLinks.Checked> links) implements DesignRewrite {
     /// Copies the files.
     public Written {
       files = List.copyOf(files);
+      Objects.requireNonNull(links);
+    }
+
+    /// A rewrite with no design conditions.
+    public Written(List<File> files) {
+      this(files, Optional.empty());
     }
   }
 
@@ -54,10 +61,19 @@ public sealed interface DesignRewrite {
     ///
     /// @param element the solved element
     /// @param files the solved files the job proposes, one for each member it answers for
-    record Solved(EditorResult.Element element, List<SolvedFile> files) implements Origin {
+    /// @param links the design questions and creation conditions to check before offering
+    record Solved(
+        EditorResult.Element element, List<SolvedFile> files, Optional<DesignLinks.Proposal> links)
+        implements Origin {
       /// Copies the files.
       public Solved {
         files = List.copyOf(files);
+        Objects.requireNonNull(links);
+      }
+
+      /// A solve without design conditions.
+      public Solved(EditorResult.Element element, List<SolvedFile> files) {
+        this(element, files, Optional.empty());
       }
     }
 

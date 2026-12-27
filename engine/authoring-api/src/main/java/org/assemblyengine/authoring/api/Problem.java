@@ -522,6 +522,84 @@ public interface Problem extends ProblemWorld {
     Objects.requireNonNull(member, "member");
     throw new UnsupportedOperationException("Namer queries are not supported");
   }
+
+  /// Reads the requested design members of every other element of the selected kind that names the
+  /// subject through the reference, including defaults and libraries. The solver's component must
+  /// register or require that kind's component, which the site must use.
+  ///
+  /// The answer, including an empty one, guards the proposal and is replayed at compile. Use
+  /// [#predictLinks(DesignLink, List)] to identify additions that will join it.
+  ///
+  /// @param link the question for the target or an actual peer returned to this solve
+  /// @return the immutable rows, once each in name order
+  /// @throws IllegalArgumentException for a foreign subject, an inaccessible kind, a member outside
+  ///   the declaration, a file member or a reference of another type
+  /// @throws UnsupportedOperationException if the implementation lacks these questions
+  /// @since 0.2.13
+  default List<DesignRow> incoming(DesignLink link) {
+    Objects.requireNonNull(link);
+    throw new UnsupportedOperationException("Incoming design questions are not supported");
+  }
+
+  /// Declares which new elements will join the answer to an earlier [#incoming] question. The
+  /// engine derives the new rows from the proposed edits and checks the exact result. Without this
+  /// call the predicted list is empty.
+  ///
+  /// @param link the question already asked
+  /// @param additions the distinct names of all new matches
+  /// @throws IllegalArgumentException if the question was not asked, the prediction is repeated or
+  ///   a name occurs twice
+  /// @throws UnsupportedOperationException if the implementation lacks these questions
+  /// @since 0.2.13
+  default void predictLinks(DesignLink link, List<Name> additions) {
+    Objects.requireNonNull(link);
+    List.copyOf(additions);
+    throw new UnsupportedOperationException("Design predictions are not supported");
+  }
+
+  /// Requires no match before the edits and exactly the specified fresh additions afterward,
+  /// including at acceptance of the whole set. This condition gives no answer and leaves no
+  /// continuing observation in the solved file.
+  ///
+  /// @param link the question with an empty member list
+  /// @param additions the distinct names of the additions
+  /// @throws IllegalArgumentException for an invalid question or list of names
+  /// @throws UnsupportedOperationException if the implementation lacks these conditions
+  /// @since 0.2.13
+  default void requireUnlinked(DesignLink link, List<Name> additions) {
+    Objects.requireNonNull(link);
+    List.copyOf(additions);
+    throw new UnsupportedOperationException("Design conditions are not supported");
+  }
+
+  /// Requires absence and then one fresh addition for a particular written key.
+  ///
+  /// @param link the question with an empty member list
+  /// @param key a written integer or local name that a match must also hold
+  /// @param addition the name of the one addition
+  /// @throws IllegalArgumentException for an invalid question or key
+  /// @throws UnsupportedOperationException if the implementation lacks these conditions
+  /// @since 0.2.13
+  default void requireUnlinked(DesignLink link, DesignKey key, Name addition) {
+    Objects.requireNonNull(link);
+    Objects.requireNonNull(key);
+    Objects.requireNonNull(addition);
+    throw new UnsupportedOperationException("Design conditions are not supported");
+  }
+
+  /// Reserves the first unused name for a new element in this proposal. The engine includes the
+  /// whole design, libraries, earlier jobs and earlier selections in this solve. It checks the
+  /// choice again at acceptance and refuses any occupied addition in the job.
+  ///
+  /// @param candidates the distinct names to try, in order
+  /// @return the first unused name
+  /// @throws IllegalArgumentException for an empty list, a duplicate or exhaustion
+  /// @throws UnsupportedOperationException if the implementation lacks reservations
+  /// @since 0.2.13
+  default Name firstUnused(List<Name> candidates) {
+    List.copyOf(candidates);
+    throw new UnsupportedOperationException("Name reservations are not supported");
+  }
 }
 
 /// Keeps the rule-world descriptor available to authoring parts compiled against it.

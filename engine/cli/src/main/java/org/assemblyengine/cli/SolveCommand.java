@@ -235,7 +235,7 @@ final class SolveCommand implements SiteCommand {
                   .digits();
           ledger.register(job);
           pipe.send(Map.of("job", new JsonString(job)));
-          var exit = await(pipe, ledger, events);
+          var exit = await(pipe, ledger, events, site, inputs);
           if (exit == ExitCode.FINISHED) owned.completed();
           return exit;
         }
@@ -244,7 +244,8 @@ final class SolveCommand implements SiteCommand {
   }
 
   /// Emits progress and commits retention only after receiving a completed result.
-  private ExitCode await(WorkerPipe pipe, JobLedger ledger, EventSink events)
+  private ExitCode await(
+      WorkerPipe pipe, JobLedger ledger, EventSink events, Path site, EditorInputs inputs)
       throws IOException, InterruptedException {
     try {
       while (true) {
@@ -258,6 +259,9 @@ final class SolveCommand implements SiteCommand {
                       ? OptionalLong.of(value.value())
                       : OptionalLong.empty()));
         } else if (message.members().get("result") instanceof JsonObject result) {
+          if (message.members().get("evidence") instanceof JsonObject evidence) {
+            result = guarded(site, inputs, ledger, result, evidence);
+          }
           ledger.retain();
           String outcome =
               ((JsonString) Objects.requireNonNull(result.members().get("outcome"))).value();
@@ -278,6 +282,22 @@ final class SolveCommand implements SiteCommand {
         return ExitCode.ENGINE_FAULT;
       }
       return refuse(events, Cause.CANCELLED);
+    }
+  }
+
+  /// A standalone guard protects the single-job review. Never retain the unguarded draft.
+  private static JsonObject guarded(
+      Path site, EditorInputs inputs, JobLedger ledger, JsonObject result, JsonObject evidence)
+      throws IOException {
+    String id = SolveGuard.id(result);
+    try {
+      var draft = new SolveReview.Draft(result, evidence);
+      var offered = SolveAcceptance.offer(site, inputs, List.of(draft)).getFirst();
+      StandaloneWorker.retain(site.resolve(".ae/jobs").resolve(id), offered);
+      return offered;
+    } catch (IllegalArgumentException invalid) {
+      return SolveAcceptance.failed(
+          site, ledger, id, Objects.toString(invalid.getMessage(), "invalid solve evidence"));
     }
   }
 

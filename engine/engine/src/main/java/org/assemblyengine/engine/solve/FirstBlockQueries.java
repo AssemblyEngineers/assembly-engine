@@ -102,6 +102,15 @@ public final class FirstBlockQueries {
     return BuilderQueries.observation(asked, unjudged, at -> told(first.get(at)));
   }
 
+  /// Include even the empty answers that ordinary replay can leave out of its store check.
+  ///
+  /// @param writers the answers to the writer questions, if any
+  public JsonObject review(JsonObject writers) {
+    var answers = new LinkedHashMap<>(writers.members());
+    observation().ifPresent(value -> answers.put("firstBlocks", value));
+    return new JsonObject(answers);
+  }
+
   private static JsonValue told(@Nullable BlockState state) {
     return state == null
         ? JsonNull.NULL

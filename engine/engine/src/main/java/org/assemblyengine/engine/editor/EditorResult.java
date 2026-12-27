@@ -131,19 +131,36 @@ public record EditorResult(
   ///
   /// @param ownDigests gives the SHA-256 digest of an extension element's own members by its name,
   ///   which a solve that asked for the element as a peer depends on
+  /// @param requires the components each solver can reach through its requirements
+  /// @param names all named blocks in a design capture used to check a creation
   public record SolvedBinding(
       Metadata metadata,
       List<String> uses,
       SiteConstraints constraints,
       List<Element> elements,
       List<Setting> settings,
-      Function<String, byte[]> ownDigests) {
+      Function<String, byte[]> ownDigests,
+      Map<String, List<String>> requires,
+      Set<String> names) {
     /// Copies the lists.
     public SolvedBinding {
       uses = List.copyOf(uses);
       elements = List.copyOf(elements);
       settings = List.copyOf(settings);
       Objects.requireNonNull(ownDigests);
+      requires = Map.copyOf(copyLists(requires));
+      names = Set.copyOf(names);
+    }
+
+    /// A binding for a context that has no design questions.
+    public SolvedBinding(
+        Metadata metadata,
+        List<String> uses,
+        SiteConstraints constraints,
+        List<Element> elements,
+        List<Setting> settings,
+        Function<String, byte[]> ownDigests) {
+      this(metadata, uses, constraints, elements, settings, ownDigests, Map.of(), Set.of());
     }
 
     /// A binding for a context that records no peers, which asks for no digest.

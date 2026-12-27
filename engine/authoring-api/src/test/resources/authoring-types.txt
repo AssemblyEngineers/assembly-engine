@@ -78,7 +78,13 @@ biome `String biome(int x, int y, int z)`
 | `Builder` | record | `Name element`, `boolean followsTarget` |
 
 ### Peers
-| `Problem` | interface | `List<Element> peers(Name kind)`, `List<Element> peersNear(Name kind, List<Box> boxes)`, `List<Element> peersNear(Element subject, Name kind)`, `List<Name> peerNames(Name kind)`, `Optional<Element> peer(Name kind, Name name)`, `List<Name> namedBy(Name member)` |
+| `Problem` | interface | `List<Element> peers(Name kind)`, `List<Element> peersNear(Name kind, List<Box> boxes)`, `List<Element> peersNear(Element subject, Name kind)`, `List<Name> peerNames(Name kind)`, `Optional<Element> peer(Name kind, Name name)`, `List<Name> namedBy(Name member)`, `List<DesignRow> incoming(DesignLink link)`, `void predictLinks(DesignLink link, List<Name> additions)`, `void requireUnlinked(DesignLink link, List<Name> additions)`, `void requireUnlinked(DesignLink link, DesignKey key, Name addition)`, `Name firstUnused(List<Name> candidates)` |
+
+### Design questions
+| `DesignLink` | record | `Element subject`, `String component`, `Name kind`, `Name reference`, `List<Name> members` |
+| `DesignRow` | record | `String component`, `Name kind`, `Name name`, `Name reference`, `List<Name> referenced`, `boolean defaulted`, `Map<Name, DesignValue> written` |
+| `DesignKey` | record | `Name member`, `DesignValue value` |
+| `DesignValue` | sealed interface | permits `IntegerValue`, `NumberValue`, `Word`, `Words`, `Integers`, `Positions`, `BoxValue`, `ResourceId`, `Records` |
 
 ### Stop subjects
 | `Stop` | record | `String reason`, `Box box`, `Optional<StopSubject> subject`; overloads `Stop(String reason, Box box)` and `Stop(String reason, Box box, StopSubject subject)` |

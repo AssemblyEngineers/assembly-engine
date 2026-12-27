@@ -16,6 +16,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.DesignRewrite;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
 
@@ -45,6 +47,7 @@ public final class DesignCheck {
   private final Path site;
   private final DesignRewrite.Request request;
   private final Kinds kinds;
+  private final Loaded components;
   private final FamilyDeclarations families;
   private final @Nullable Registry registry;
 
@@ -53,6 +56,7 @@ public final class DesignCheck {
       Path site, DesignRewrite.Request request, Loaded components, @Nullable Registry registry) {
     this.site = site;
     this.request = request;
+    this.components = components;
     this.kinds = components.kinds();
     this.families = Planner.declarationsOf(components.families());
     this.registry = registry;
@@ -120,7 +124,12 @@ public final class DesignCheck {
   private static DesignRewrite printed(Path site, DesignRewrite.Request request)
       throws EngineIoException {
     DesignRewrite printed = DesignPrinter.print(site, request);
-    if (!(printed instanceof DesignRewrite.Written written) || written.files().isEmpty()) {
+    if (!(printed instanceof DesignRewrite.Written written)) {
+      return printed;
+    }
+    if (written.files().isEmpty()
+        && !(request.origin() instanceof DesignRewrite.Origin.Solved solve
+            && solve.links().isPresent())) {
       return printed;
     }
     var constraints = request.authoring().constraints().orElseThrow();
@@ -136,12 +145,11 @@ public final class DesignCheck {
             request,
             generation.orElseThrow().loaded(),
             CapturedPhysics.capturedRegistry(constraints.registry().orElse(null)));
-    String refusal = check.judge(written.files(), inputs.orElseThrow().world());
-    return refusal.isEmpty() ? written : new DesignRewrite.Refused(refusal);
+    return check.judge(written.files(), inputs.orElseThrow().world());
   }
 
-  /// Why the edited site refuses the changes, or nothing.
-  private String judge(List<DesignRewrite.File> files, CapturedWorld world)
+  /// Checks the printed design and binds its added rows before any artifacts are staged.
+  private DesignRewrite judge(List<DesignRewrite.File> files, CapturedWorld world)
       throws EngineIoException {
     var designs = new LinkedHashMap<String, byte[]>();
     request.sources().forEach((path, source) -> designs.put(path, source.bytes()));
@@ -165,16 +173,55 @@ public final class DesignCheck {
     for (Finding finding : edited.findings()) {
       if (!held.remove(said(finding))) added.add(finding);
     }
-    if (!added.isEmpty()) return first(added, files);
+    if (!added.isEmpty()) return new DesignRewrite.Refused(first(added, files));
 
-    if (edited.boundSite().isEmpty()) return labels() + ": the edited site does not bind";
-    if (request.origin() instanceof DesignRewrite.Origin.Solved solve) {
-      var refused = queriedAddition(solve, captured, data);
-      if (!refused.isEmpty()) return refused;
+    if (edited.boundSite().isEmpty())
+      return new DesignRewrite.Refused(labels() + ": the edited site does not bind");
+    if (!(request.origin() instanceof DesignRewrite.Origin.Solved solve)) {
+      return new DesignRewrite.Written(files);
     }
-    return request.origin() instanceof DesignRewrite.Origin.Solved solve
-        ? stale(solve, edited, data, world)
-        : "";
+    String refusal = queriedAddition(solve, captured, data);
+    if (refusal.isEmpty()) refusal = stale(solve, edited, data, world);
+    if (!refusal.isEmpty()) return new DesignRewrite.Refused(refusal);
+    if (solve.links().isEmpty()) return new DesignRewrite.Written(files);
+    return checkedLinks(files, solve.links().orElseThrow(), captured, edited);
+  }
+
+  /// Compare the captured and edited designs using the same declarations and namespace that the
+  /// printer used. A new row can only come from a printed addition.
+  private DesignRewrite checkedLinks(
+      List<DesignRewrite.File> files,
+      DesignLinks.Proposal proposal,
+      SiteCheck.Inspection captured,
+      SiteCheck.Inspection edited) {
+    if (captured.boundSite().isEmpty())
+      return new DesignRewrite.Refused(subject() + " has no captured design to check");
+    var after = new LinkedHashMap<>(request.sources());
+    files.forEach(file -> after.put(file.path(), file.after()));
+    try {
+      var checked = proposal.check(binding(captured, request.sources()), binding(edited, after));
+      return new DesignRewrite.Written(files, Optional.of(checked));
+    } catch (IllegalArgumentException refused) {
+      return new DesignRewrite.Refused(
+          subject() + " cannot verify design conditions, " + refused.getMessage());
+    }
+  }
+
+  /// Include named kernel blocks and library names in the namespace used by reservations.
+  private EditorResult.SolvedBinding binding(
+      SiteCheck.Inspection inspection, Map<String, EditorResult.Source> sources) {
+    var bound =
+        Planner.solvedBinding(
+            inspection, request.metadata(), inspection.boundSite().orElseThrow(), components);
+    return new EditorResult.SolvedBinding(
+        bound.metadata(),
+        bound.uses(),
+        bound.constraints(),
+        bound.elements(),
+        bound.settings(),
+        bound.ownDigests(),
+        bound.requires(),
+        DesignPrinter.names(sources));
   }
 
   /// A new peer can be outside every query box. The proposal rule applies to the whole kind, while
@@ -212,7 +259,7 @@ public final class DesignCheck {
       CapturedWorld world)
       throws EngineIoException {
     var bound = edited.boundSite().orElseThrow();
-    var binding = Planner.solvedBinding(edited, request.metadata(), bound);
+    var binding = Planner.solvedBinding(edited, request.metadata(), bound, components);
     var facts = SolvedPreflight.editorFacts(bound, data, binding, world);
     var states = facts.getOrDefault(solve.element().name(), Map.of());
     boolean current =

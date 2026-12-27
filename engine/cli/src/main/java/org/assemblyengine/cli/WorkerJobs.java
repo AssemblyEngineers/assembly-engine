@@ -587,8 +587,23 @@ final class WorkerJobs implements Worker.Jobs {
                   pinned,
                   done.solution(),
                   texts);
-          return Optional.of(offered.acceptance());
+          return Optional.of(retainGuard(job, start.binding(), offered, done));
         });
+  }
+
+  /// A served result has no final edit until its take supplies the open document versions. Keep the
+  /// immutable facts in the job so a replacement worker can project the same proof.
+  private JsonObject retainGuard(
+      String job, ToolBinding binding, WorkerResult.Done offered, JobEnd.Done end)
+      throws IOException {
+    var acceptance = offered.acceptance();
+    if (!acceptance.members().containsKey("links")) return acceptance;
+    var files = WorkerResult.files(site, job, WorkerResult.Retention.LIVE);
+    var result = base(job, end, files);
+    var proof = SolveReview.retain(site, result, SolveInputsProof.draft(binding, offered));
+    var members = new LinkedHashMap<>(acceptance.members());
+    members.put("guard", new JsonString(proof.text()));
+    return new JsonObject(members);
   }
 
   /// Keeps registration and directory reuse ordered with discard under the jobs monitor.
@@ -669,20 +684,7 @@ final class WorkerJobs implements Worker.Jobs {
       files = WorkerResult.files(site, job, WorkerResult.Retention.LIVE);
     }
 
-    var base =
-        new JsonObject(
-            Map.of(
-                "job",
-                new JsonString(job),
-                "outcome",
-                new JsonString(JobReport.outcome(end)),
-                "files",
-                files,
-                "report",
-                JobReport.wire(end),
-                "edit",
-                JsonNull.NULL));
-    var members = new LinkedHashMap<>(base.members());
+    var members = new LinkedHashMap<>(base(job, end, files).members());
     acceptance.ifPresent(value -> members.put("acceptance", value));
     var record = new JsonObject(members);
     channel.jobEnded(job, record);
@@ -712,6 +714,22 @@ final class WorkerJobs implements Worker.Jobs {
       }
       result(channel, request, JsonNull.NULL);
     }
+  }
+
+  /// The immutable report and artifact listing of a completed served job.
+  private static JsonObject base(String job, JobEnd end, JsonArray files) {
+    return new JsonObject(
+        Map.of(
+            "job",
+            new JsonString(job),
+            "outcome",
+            new JsonString(JobReport.outcome(end)),
+            "files",
+            files,
+            "report",
+            JobReport.wire(end),
+            "edit",
+            JsonNull.NULL));
   }
 
   /// Publishes progress supplied before cancellation.

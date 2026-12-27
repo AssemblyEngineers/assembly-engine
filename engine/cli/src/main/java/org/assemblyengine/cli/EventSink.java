@@ -160,6 +160,9 @@ final class EventSink {
       case Event.ViewFailed failed -> finding(failed.finding());
       case Event.SolveFinished finished -> result(finished.result());
       case Event.SolveRefused refused -> solveRefused(refused);
+      case Event.SolveApproved approved ->
+          out.print("approved " + approved.fingerprint().text() + "\n");
+      case Event.SolveCheckRefused refused -> out.print("refused " + refused.reason() + "\n");
       case Event.StaleSolveFinished finished -> reviewed(finished);
       case Event.StaleSolveRefused refused -> staleSolveRefused(refused);
       case Event.Refused refused -> findings(refused.findings());

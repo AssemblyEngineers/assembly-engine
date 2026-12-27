@@ -54,7 +54,7 @@ final class ToolText {
   }
 
   /// The accepted buffers by path, each of which has its text and version.
-  private static Map<String, Current> buffers(Delivery.Current current) {
+  static Map<String, Current> buffers(Delivery.Current current) {
     var buffers = new LinkedHashMap<String, Current>();
     for (JsonObject buffer : current.buffers()) {
       if (!(buffer.members().get("path") instanceof JsonString(String name))

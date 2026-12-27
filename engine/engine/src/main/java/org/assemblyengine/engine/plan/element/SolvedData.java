@@ -28,6 +28,7 @@ import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.InheritanceObservations;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
@@ -155,6 +156,11 @@ public final class SolvedData {
       return context.bound().peers();
     }
 
+    /// The subject of each peer question has already been checked through its parent.
+    public boolean linksMatch(EditorResult.SolvedBinding binding, String target) {
+      return context.bound().links().map(saved -> saved.matches(binding, target)).orElse(true);
+    }
+
     /// Compares fallback evidence after the base context has matched.
     public boolean settingDefaultsMatch(EditorResult.Metadata metadata, Set<String> ownComponents) {
       return context.settingDefaults().matches(metadata, ownComponents);
@@ -208,6 +214,7 @@ public final class SolvedData {
       Optional<BuilderQueries.Saved> builders,
       Optional<FirstBlockQueries.Saved> firstBlocks,
       Optional<InheritanceObservations.Replay> inheritance,
+      Optional<DesignLinks.Saved> links,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
       Optional<NamedByQueries.Saved> namedBy,
@@ -381,12 +388,7 @@ public final class SolvedData {
       builders = Optional.of(BuilderQueries.read(input));
       require(input, Token.KEY);
     }
-    Optional<FirstBlockQueries.Saved> firstBlocks = Optional.empty();
-    if (input.string().equals("firstBlocks")) {
-      require(input, Token.START_ARRAY);
-      firstBlocks = Optional.of(FirstBlockQueries.read(input));
-      require(input, Token.KEY);
-    }
+    var firstBlocks = firstBlocks(input);
     field(input, "groups", Token.START_ARRAY);
     JsonValue declarations = input.value();
     groups(declarations, candidates);
@@ -397,6 +399,7 @@ public final class SolvedData {
       inheritance = Optional.of(InheritanceObservations.read(input));
       require(input, Token.KEY);
     }
+    var links = links(input);
     Optional<Predicate<CapturedWorld>> loweredBlocks = Optional.empty();
     if (input.string().equals("loweredBlocks")) {
       loweredBlocks = Optional.of(LoweredBlockObservations.read(input));
@@ -425,6 +428,9 @@ public final class SolvedData {
     }
     var queries = peerFields(input, tail);
     tail = queries.tail();
+    if (links.isPresent() && links.orElseThrow().hasPeerSubjects()) {
+      links.orElseThrow().validateOrigins(queries.peers().orElseThrow(SolvedData::invalid));
+    }
     var constraints =
         new LinkedHashMap<String, JsonValue>(
             Map.of("bounds", bounds, "groups", declarations, "member", member));
@@ -442,6 +448,7 @@ public final class SolvedData {
         builders,
         firstBlocks,
         inheritance,
+        links,
         loweredBlocks,
         memberDefaults,
         namedBy,
@@ -484,6 +491,25 @@ public final class SolvedData {
                     peers.map(PeerQueries.Saved::component).orElse(""),
                     peers.map(PeerQueries.Saved::names).orElse(Set.of())));
     return new PeerFields(peers, selections, tail);
+  }
+
+  /// Leave the next key in place when the solve asked about no first blocks.
+  private static Optional<FirstBlockQueries.Saved> firstBlocks(CanonicalStream input)
+      throws NotCanonical {
+    if (!input.string().equals("firstBlocks")) return Optional.empty();
+    require(input, Token.START_ARRAY);
+    var saved = FirstBlockQueries.read(input);
+    require(input, Token.KEY);
+    return Optional.of(saved);
+  }
+
+  /// Consume the following key only when a design question was present.
+  private static Optional<DesignLinks.Saved> links(CanonicalStream input) throws NotCanonical {
+    if (!input.string().equals("links")) return Optional.empty();
+    require(input, Token.START_ARRAY);
+    var saved = DesignLinks.read(input);
+    require(input, Token.KEY);
+    return Optional.of(saved);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

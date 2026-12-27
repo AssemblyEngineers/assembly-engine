@@ -50,6 +50,55 @@ public final class ToolProjection {
     return new JsonObject(Map.of("range", range, "newText", new JsonString(newText)));
   }
 
+  /// Replays the ordered UTF-16 splices of a solve offer on the original text. A position outside
+  /// the text must fail rather than taking the editor's usual shortcut of clamping it to a line.
+  ///
+  /// @param source the original design text, empty for a new file
+  /// @param edits the ascending, non-overlapping edits against that same text
+  /// @return the text after every splice
+  /// @throws IllegalArgumentException when an edit is out of order or a position is invalid
+  public static String rewritten(String source, JsonArray edits) {
+    var positions = new SourcePositions(source, Encoding.UTF16);
+    var result = new StringBuilder();
+    int previous = 0;
+    for (var change : edits.elements()) {
+      if (!(change instanceof JsonObject edit)
+          || !(edit.members().get("range") instanceof JsonObject range)
+          || !(edit.members().get("newText") instanceof JsonString replacement)) {
+        throw new IllegalArgumentException("invalid design edit");
+      }
+      int start = offset(positions, range, "start");
+      int end = offset(positions, range, "end");
+      if (start < previous || end < start) {
+        throw new IllegalArgumentException("overlapping or reversed design edits");
+      }
+      result.append(source, previous, start);
+      result.append(replacement.value());
+      previous = end;
+    }
+    return result.append(source, previous, source.length()).toString();
+  }
+
+  /// An exact round trip catches a character beyond the end of the line.
+  private static int offset(SourcePositions positions, JsonObject range, String name) {
+    if (!(range.members().get(name) instanceof JsonObject point)
+        || !(point.members().get("line") instanceof JsonInteger line)
+        || !(point.members().get("character") instanceof JsonInteger character)) {
+      throw new IllegalArgumentException("invalid design position");
+    }
+    var at =
+        new SourcePositions.Position(
+            Math.toIntExact(line.value()), Math.toIntExact(character.value()));
+    int offset =
+        positions
+            .offsetAt(at)
+            .orElseThrow(() -> new IllegalArgumentException("invalid design position"));
+    if (!positions.atOffset(offset).orElseThrow().equals(at)) {
+      throw new IllegalArgumentException("design position outside the line");
+    }
+    return offset;
+  }
+
   /// The workspace edit for a canonical block replacement and the current document version.
   public JsonObject edit(MemberEdit.Edited changed, byte[] source, JsonValue version) {
     var start = position(source, changed.start()).orElseThrow();

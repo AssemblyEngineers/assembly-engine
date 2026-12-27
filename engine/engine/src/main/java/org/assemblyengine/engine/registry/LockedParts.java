@@ -131,10 +131,7 @@ public final class LockedParts {
                 id,
                 jar.path(),
                 List.copyOf(jar.packages()),
-                List.copyOf(
-                    Closure.of(
-                        id,
-                        member -> ComponentRegistry.known(held, member).descriptor().requires())),
+                List.copyOf(ComponentRegistry.closure(held, id)),
                 Optional.ofNullable(parts.get(id)),
                 ComponentRegistry.known(loaders, id))));
     return new Outcome.Done<>(List.copyOf(components));
