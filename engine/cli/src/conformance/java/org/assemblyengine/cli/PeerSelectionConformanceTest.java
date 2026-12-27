@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.DesignLink;
+import org.assemblyengine.authoring.api.DesignValue;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.DesignRewrite;
@@ -88,6 +91,94 @@ class PeerSelectionConformanceTest {
     assertEquals(Set.of("north", "inland"), envelope.peerViewNames());
     assertTrue(envelope.peers().isEmpty());
     assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+  }
+
+  @Test
+  void projectionsKeepTheirExactViewEvenWhenAnotherQueryReturnsTheSamePeer() throws Exception {
+    var problem = solve(site()).problem();
+    var direct = problem.named(NORTH);
+    var nearby = problem.peersNear(PIER, List.of(AT)).getFirst();
+    var lookup = problem.peer(PIER, NORTH).orElseThrow();
+    var nearLink = projection(nearby);
+    assertThrows(IllegalArgumentException.class, () -> problem.requireOutgoing(nearLink));
+    var rows = problem.outgoing(nearLink);
+    assertEquals(new Name("south"), rows.getFirst().name());
+    assertTrue(rows.getFirst().written().isEmpty());
+    assertEquals(rows, problem.outgoing(projection(lookup)));
+    assertEquals(rows, problem.outgoing(nearLink));
+    assertThrows(IllegalArgumentException.class, () -> problem.outgoing(projection(direct)));
+    var invented =
+        (Element)
+            java.lang.reflect.Proxy.newProxyInstance(
+                Element.class.getClassLoader(),
+                new Class<?>[] {Element.class},
+                (_, method, _) -> method.getName().equals("name") ? NORTH : true);
+    assertThrows(IllegalArgumentException.class, () -> problem.outgoing(projection(invented)));
+    var foreign = solve(site()).problem().peersNear(PIER, List.of(AT)).getFirst();
+    assertThrows(IllegalArgumentException.class, () -> problem.outgoing(projection(foreign)));
+    for (var member : List.of("notes", "gauge", "answer", "digest")) {
+      var invalid =
+          new DesignLink(nearby, COMPONENT, PIER, new Name("next"), List.of(new Name(member)));
+      assertThrows(IllegalArgumentException.class, () -> problem.outgoing(invalid));
+    }
+    var target =
+        new DesignLink(
+            problem.element(), COMPONENT, PIER, new Name("on"), List.of(new Name("height")));
+    assertEquals(
+        new DesignValue.IntegerValue(7),
+        problem.outgoing(target).getFirst().written().get(new Name("height")));
+    problem.prepareLinks(List.of());
+    assertFalse(problem.linkEvidence().isPresent());
+    var envelope = SolvedData.read(saved(problem)).orElseThrow();
+    assertEquals(Set.of("north"), envelope.peerViewNames());
+    assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+    var wire = JSON.readTree(problem.context(ANSWER)).path("links").get(1);
+    assertEquals(3, wire.size());
+    assertEquals("peerByName", wire.get(1).get(2).get(0).asString());
+    assertEquals("peersNear", wire.get(2).get(2).get(0).asString());
+  }
+
+  @Test
+  void requiringAProjectionGuardsOnlyTheAskedView() throws Exception {
+    var problem = solve(site()).problem();
+    var nearby = problem.peersNear(PIER, List.of(AT)).getFirst();
+    var question = projection(nearby);
+    problem.outgoing(question);
+    var byName = projection(problem.peer(PIER, NORTH).orElseThrow());
+    assertThrows(IllegalArgumentException.class, () -> problem.requireOutgoing(byName));
+    problem.requireOutgoing(question);
+    problem.prepareLinks(List.of());
+    assertTrue(problem.linkEvidence().isPresent());
+    assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+  }
+
+  @Test
+  void aMissingParentCannotBeSubstitutedByAnotherAnswerWithTheSameName() throws Exception {
+    var problem = solve(site()).problem();
+    var nearby = problem.peersNear(PIER, List.of(AT)).getFirst();
+    assertTrue(problem.peer(PIER, NORTH).isPresent());
+    problem.outgoing(projection(nearby));
+    problem.prepareLinks(List.of());
+    var fields = (tools.jackson.databind.node.ObjectNode) JSON.readTree(problem.context(ANSWER));
+    fields.remove("peersNear");
+    var damaged = Engine.solvedEnvelope(JSON.writeValueAsBytes(fields), new byte[0]);
+    assertTrue(SolvedData.read(damaged).isEmpty());
+  }
+
+  private static DesignLink projection(Element peer) {
+    return new DesignLink(peer, COMPONENT, PIER, new Name("next"), List.of(new Name("height")));
+  }
+
+  @Test
+  void anIncomingQuestionCanUseAViewSuppliedOnlyByNearby() throws Exception {
+    var problem = solve(site()).problem();
+    var peer = problem.peersNear(PIER, List.of(AT)).getFirst();
+    var link = new DesignLink(peer, COMPONENT, new Name("deck"), new Name("on"), List.of());
+    assertEquals("main", problem.incoming(link).getFirst().name().text());
+    problem.prepareLinks(List.of());
+    assertTrue(problem.linkEvidence().isPresent());
+    assertEquals(SolveState.CURRENT, state(site(), saved(problem)));
+    assertTrue(SolvedData.read(saved(problem)).orElseThrow().peers().isEmpty());
   }
 
   @Test

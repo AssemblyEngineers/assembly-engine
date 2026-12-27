@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.PeerOrigin;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -35,7 +37,7 @@ final class WorkerLinks {
   private final String target;
   private final Map<String, EditorResult.Source> sources;
   private final List<LockedComponent> parts;
-  private final Map<String, Subject> subjects = new LinkedHashMap<>();
+  private final Map<String, List<Subject>> subjects = new LinkedHashMap<>();
   private @Nullable DesignLinks questions;
   private EditorResult.@Nullable SolvedBinding captured;
   private DesignLinks.@Nullable Proposal proposal;
@@ -54,15 +56,18 @@ final class WorkerLinks {
     this.target = target.name();
     this.sources = sources;
     this.parts = parts;
-    subjects.put(target.name(), new Subject(target, view));
+    subjects.put(target.name(), List.of(new Subject(view, new DesignLinks.View(target))));
   }
 
-  /// The captured element and the actual worker view given to this solver.
-  private record Subject(EditorResult.Element element, Element view) {}
+  /// The engine holds the exact returned object and its query-bound authority together.
+  private record Subject(Element view, DesignLinks.View authority) {}
 
-  /// Repeated peer queries return the same view, so identity checks need one entry per peer.
-  Element peer(EditorResult.Element peer, Element view) {
-    return subjects.computeIfAbsent(peer.name(), _ -> new Subject(peer, view)).view();
+  /// Only the view itself carries the authority of the query that returned it.
+  Element peer(EditorResult.Element peer, Element view, PeerOrigin origin) {
+    subjects
+        .computeIfAbsent(peer.name(), _ -> new ArrayList<>())
+        .add(new Subject(view, new DesignLinks.View(peer, origin)));
+    return view;
   }
 
   /// Build the namespace only when a solver actually uses a design question.
@@ -84,14 +89,13 @@ final class WorkerLinks {
   }
 
   /// Only the actual view can name the subject. Another element with the same name is refused.
-  private EditorResult.Element subject(DesignLink link) {
-    var subject = subjects.get(link.subject().name().text());
-    // The worker's final element view uses object identity. Never call equals on a supplied view.
-    if (subject == null || !subject.view().equals(link.subject())) {
-      throw new IllegalArgumentException(
-          target + " needs its own element or a peer returned to this solve");
+  private DesignLinks.View subject(DesignLink link) {
+    for (var subject : subjects.getOrDefault(link.subject().name().text(), List.of())) {
+      // Only the engine's final view compares by identity. Never call equals on a supplied view.
+      if (subject.view().equals(link.subject())) return subject.authority();
     }
-    return subject.element();
+    throw new IllegalArgumentException(
+        target + " needs its own element or a peer returned to this solve");
   }
 
   /// Convert only the declared projection to values the authoring API exposes.
@@ -104,6 +108,35 @@ final class WorkerLinks {
                 link.kind().text(),
                 link.reference().text(),
                 words(link.members()));
+    return rows(link, rows);
+  }
+
+  /// Project the names on this subject in their written order.
+  List<DesignRow> outgoing(DesignLink link) {
+    return rows(
+        link,
+        questions()
+            .outgoing(
+                subject(link),
+                link.component(),
+                link.kind().text(),
+                link.reference().text(),
+                words(link.members())));
+  }
+
+  /// Only a previously returned projection can guard the offer.
+  void requireOutgoing(DesignLink link) {
+    questions()
+        .requireOutgoing(
+            subject(link),
+            link.component(),
+            link.kind().text(),
+            link.reference().text(),
+            words(link.members()));
+  }
+
+  /// Both directions project the members of the selected kind.
+  private List<DesignRow> rows(DesignLink link, List<DesignLinks.Row> rows) {
     var kind =
         binding.metadata().kinds().stream()
             .filter(
@@ -202,10 +235,13 @@ final class WorkerLinks {
     checked = result;
   }
 
+  /// Only guarded proposals carry acceptance evidence.
   Optional<JsonObject> evidence() {
     if (proposal != null && checked == null)
       throw new IllegalStateException("unchecked design conditions");
-    return Optional.ofNullable(checked).map(DesignLinks.Checked::evidence);
+    return proposal != null && proposal.guarded()
+        ? Optional.of(Objects.requireNonNull(checked).evidence())
+        : Optional.empty();
   }
 
   Optional<JsonArray> observation() {

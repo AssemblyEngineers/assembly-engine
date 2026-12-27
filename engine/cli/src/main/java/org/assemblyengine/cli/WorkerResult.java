@@ -212,11 +212,11 @@ final class WorkerResult {
     var designs =
         DesignOffer.of(site, binding, problem, name, component, proposed, solution.edits(), open);
     var links = problem.linkEvidence();
-    if (links.isPresent()) {
+    if (problem.linkProposal().isPresent()) {
       // Binding the printed additions determines the continuing answer for every solved member.
       proposed = proposed(name, problem, solution);
-      refuseUnreadable(name, facts, proposed);
     }
+    if (links.isPresent()) refuseUnreadable(name, facts, proposed);
     List<Companion> staged = stage(site, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();

@@ -60,6 +60,11 @@ public final class PeerQueries {
   /// Queries the full place of a returned peer. Only the subject is excluded from the answer.
   public List<EditorResult.Element> around(String subject, String kind) {
     if (!viewNames().contains(subject)) throw new IllegalArgumentException("not a returned peer");
+    return neighborhood(subject, kind);
+  }
+
+  /// Replay of a recorded origin already has its subject's authority from the saved query graph.
+  List<EditorResult.Element> neighborhood(String subject, String kind) {
     return selections.around(subject, kind);
   }
 
@@ -235,6 +240,14 @@ public final class PeerQueries {
     /// The names of the peers of every kind.
     public Set<String> names() {
       return PeerQueries.names(kinds);
+    }
+
+    /// Ordinary peers are identified by the solver's component and the requested kind.
+    public boolean supplied(String solver, PeerOrigin origin, String name) {
+      return origin.query().equals("peers")
+          && component.equals(solver)
+          && kinds.getOrDefault(origin.kind(), List.of()).stream()
+              .anyMatch(peer -> peer.name().equals(name));
     }
   }
 }

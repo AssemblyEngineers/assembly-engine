@@ -541,6 +541,31 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Incoming design questions are not supported");
   }
 
+  /// Follows a reference on the target or a returned peer. The solver must register or require the
+  /// selected kind's component. Only the requested written values are exposed. An absent reference
+  /// without a default returns an empty list. The answer is replayed at compile.
+  ///
+  /// @param link the reference on the subject and the members to project on each match
+  /// @return immutable rows in reference order, including repetitions
+  /// @throws IllegalArgumentException for an invalid subject, reference, kind or projection
+  /// @throws UnsupportedOperationException if the implementation lacks these questions
+  /// @since 0.2.13
+  default List<DesignRow> outgoing(DesignLink link) {
+    Objects.requireNonNull(link);
+    throw new UnsupportedOperationException("Outgoing design questions are not supported");
+  }
+
+  /// Guards the offer with equality of a previously read outgoing answer before and after edits.
+  ///
+  /// @param link the question already asked
+  /// @throws IllegalArgumentException if the question was not asked
+  /// @throws UnsupportedOperationException if the implementation lacks these conditions
+  /// @since 0.2.13
+  default void requireOutgoing(DesignLink link) {
+    Objects.requireNonNull(link);
+    throw new UnsupportedOperationException("Outgoing design conditions are not supported");
+  }
+
   /// Declares which new elements will join the answer to an earlier [#incoming] question. The
   /// engine derives the new rows from the proposed edits and checks the exact result. Without this
   /// call the predicted list is empty.
