@@ -21,7 +21,7 @@
 {"id":"mask-at-snapshot","requirements":["R-BUILDER-19"],"history":[["stone","log:x","grade","mask-axis"]],"world":"log:z","answer":[1,"stone"]}
 {"id":"exact-original-properties","requirements":["R-BUILDER-19"],"history":[["log:x","air",null,"mask-axis"]],"live":"log:z","world":"air","answer":[1,"log:x"]}
 {"id":"transition-preserves-recorded-input","requirements":["R-BUILDER-19"],"history":[["dirt","air",null,"mask-transition"]],"live":"grass_block","world":"air","answer":[1,"dirt"]}
-{"id":"ambiguous-masked-no-op","requirements":["R-BUILDER-19"],"history":[["log:x","log:z","grade","mask-axis"]],"world":"log:z","answer":false}
+{"id":"ambiguous-predicted-pair","requirements":["R-BUILDER-19"],"history":[["predicted-pair","straight","outer_left"]],"positions":[[0,64,0],[8,64,0]],"written":1,"world":["outer_left","outer_left"],"answer":[false,false]}
 {"id":"collateral-change","requirements":["R-BUILDER-17","R-BUILDER-19"],"history":[["neighbor","stone","air"]],"world":"dirt","answer":[null,"dirt"]}
 {"id":"payload-at-start","requirements":["R-BUILDER-19"],"history":[["chest+","air",null]],"world":"air","answer":false}
 {"id":"payload-in-chain","requirements":["R-BUILDER-19"],"history":[["stone","chest+","grade"],["chest+","air",null]],"world":"air","answer":false}
