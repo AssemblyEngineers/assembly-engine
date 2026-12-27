@@ -54,6 +54,94 @@ class SolveGuardConformanceTest {
     check(site, offers, JSON.createObjectNode(), true);
   }
 
+  @Test
+  void refusesAnOccupiedNameBeforeOfferingAnyPartOfTheBatch() throws Exception {
+    for (var mode : List.of("fresh", "exact")) {
+      var site = temp.resolve(mode);
+      var held = "pin new { on = alpha slot = top }\n";
+      LinkSite.lay(site, "line alpha {}\nline rack { mode = " + mode + " }\n", held);
+      var events = solve(site, "--stale");
+      var last = events.getLast();
+      assertEquals("refused", last.path("event").asString(), events::toString);
+      assertTrue(
+          last.path("result").path("report").path("summary").asString().contains("new occupied"),
+          last::toString);
+      assertTrue(last.path("review").isMissingNode());
+      assertEquals(held, Files.readString(site.resolve("other.ae")));
+      assertFalse(Files.exists(site.resolve("data/solved/rack.history")));
+      assertFalse(Files.exists(site.resolve("data/solved/alpha.answer")));
+      assertFalse(Files.exists(site.resolve("data/stores/test.line/rack/intervals")));
+    }
+  }
+
+  @Test
+  void acceptsOnlyAnExactWrittenMatchAndRechecksItBeforeCommit() throws Exception {
+    var held = "pin new { slot = top on = rack }\n";
+    for (var mode : List.of("exact", "fresh", "manual")) {
+      var site = temp.resolve(mode);
+      var written = mode.equals("manual") ? "pin new { slot = side }\n" : held;
+      LinkSite.lay(site, "line rack { mode = " + mode + " }\n", written);
+      var last = solve(site, "rack", "--component", "test.line", "--solver", "line").getLast();
+      if (mode.equals("fresh")) {
+        assertEquals("refused", last.path("event").asString(), last::toString);
+        continue;
+      }
+      var result = last.path("result");
+      assertFalse(result.toString().contains("designFile"), result::toString);
+      if (mode.equals("manual")) {
+        assertFalse(result.toString().contains("solveGuard"));
+        var offers = List.of(new StaleAcceptance.Offer("rack", result));
+        assertTrue(StaleAcceptance.refusal(site, offers).isEmpty());
+        StaleAcceptance.commit(offers);
+        assertEquals(written, Files.readString(site.resolve("other.ae")));
+        continue;
+      }
+      guard(result);
+      var empty = JSON.createObjectNode();
+      check(site, List.of(result), empty, true);
+      Files.writeString(site.resolve("other.ae"), "pin new { slot = top }\n");
+      check(site, List.of(result), empty, false);
+      assertEquals(
+          "refused",
+          solve(site, "rack", "--component", "test.line", "--solver", "line")
+              .getLast()
+              .path("event")
+              .asString());
+    }
+  }
+
+  @Test
+  void refusesALateNameCollisionAcrossFilesAndOpenBuffersWithoutWritingHistory() throws Exception {
+    var site = temp.resolve("name-race");
+    LinkSite.lay(site, "line alpha {}\nline rack { mode = fresh }\n", "");
+    var review = solve(site, "--stale").getLast().path("review");
+    var results = List.of(review.get(0), review.get(1));
+    results.forEach(SolveGuardConformanceTest::guard);
+    var empty = JSON.createObjectNode();
+    check(site, results, empty, true);
+    var taken = "pin new { on = alpha slot = top }\n";
+    var refused = check(site, results, open("late.ae", 1, taken), false);
+    assertTrue(refused.path("reason").asString().contains("new occupied"), refused::toString);
+    Files.writeString(site.resolve("late.ae"), taken);
+    check(site, results, empty, false);
+    assertEquals(taken, Files.readString(site.resolve("late.ae")));
+    assertFalse(Files.exists(site.resolve("data/solved/rack.history")));
+  }
+
+  @Test
+  void servedReviewCarriesTheSameReportIntoTheGuardedResult() throws Exception {
+    var site = temp.resolve("served-report");
+    LinkSite.lay(site, "line rack { mode = report }\n", "pin old { slot = side }\n");
+    try (var session =
+        PendingSolveSession.start(site, selectors(site), temp.resolve("serve.err"))) {
+      session.status();
+      var result = served(session, "rack");
+      assertEquals("Checked pins\nold detached", result.path("report").path("summary").asString());
+      guard(result);
+      check(site, List.of(result), JSON.createObjectNode(), true);
+    }
+  }
+
   /// Every job is guarded when even the last job asked a question with an empty answer.
   @Test
   void bindsEveryJobInTheReviewAndRejectsPartialSets() throws Exception {

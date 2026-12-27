@@ -39,6 +39,11 @@ final class JobReport {
 
   /// Encodes the summary and accepted stops of the job.
   static JsonObject wire(JobEnd end) {
+    return wire(end, List.of());
+  }
+
+  /// Append review facts only to a successful solve, in the order requested.
+  static JsonObject wire(JobEnd end, List<String> reports) {
     String summary =
         switch (end) {
           case JobEnd.Done done -> done.solution().summary();
@@ -47,6 +52,9 @@ final class JobReport {
           case JobEnd.Failed failed -> failed.summary();
           case JobEnd.Ended _ -> "";
         };
+    if (end instanceof JobEnd.Done && !reports.isEmpty()) {
+      summary = (summary.isEmpty() ? "" : summary + "\n") + String.join("\n", reports);
+    }
     return new JsonObject(
         Map.of(
             "summary",

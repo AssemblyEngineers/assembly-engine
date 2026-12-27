@@ -38,6 +38,7 @@ final class WorkerLinks {
   private final Map<String, EditorResult.Source> sources;
   private final List<LockedComponent> parts;
   private final Map<String, List<Subject>> subjects = new LinkedHashMap<>();
+  private final List<String> reports = new ArrayList<>();
   private @Nullable DesignLinks questions;
   private EditorResult.@Nullable SolvedBinding captured;
   private DesignLinks.@Nullable Proposal proposal;
@@ -173,6 +174,18 @@ final class WorkerLinks {
   /// A keyed condition compares only a written integer or local name.
   void requireUnlinked(DesignLink link, DesignKey key, Name addition) {
     requireEmptyProjection(link);
+    questions()
+        .requireUnlinked(
+            subject(link),
+            link.component(),
+            link.kind().text(),
+            link.reference().text(),
+            key(key),
+            addition.text());
+  }
+
+  /// Translate the key once for both creation conditions and review reports.
+  private static DesignLinks.Key key(DesignKey key) {
     JsonValue value =
         switch (key.value()) {
           case DesignValue.IntegerValue integer -> new JsonInteger(integer.value());
@@ -186,19 +199,34 @@ final class WorkerLinks {
               DesignValue.Records _ ->
               throw new IllegalArgumentException("invalid creation key " + key.member().text());
         };
-    questions()
-        .requireUnlinked(
-            subject(link),
-            link.component(),
-            link.kind().text(),
-            link.reference().text(),
-            new DesignLinks.Key(key.member().text(), value),
-            addition.text());
+    return new DesignLinks.Key(key.member().text(), value);
+  }
+
+  void requireName(Name name, DesignLinks.CreationCondition condition) {
+    questions().requireName(name.text(), condition);
+  }
+
+  /// Keep the report on the worker side of the authoring boundary.
+  void reportPrevious(DesignLink link, Name oldName, @Nullable DesignKey key) {
+    requireEmptyProjection(link);
+    var subject = subject(link);
+    var kind = link.kind().text();
+    var reference = link.reference().text();
+    var name = oldName.text();
+    reports.add(
+        key == null
+            ? questions().reportPrevious(subject, link.component(), kind, reference, name)
+            : questions()
+                .reportPrevious(subject, link.component(), kind, reference, name, key(key)));
+  }
+
+  List<String> reports() {
+    return List.copyOf(reports);
   }
 
   private static void requireEmptyProjection(DesignLink link) {
     if (!link.members().isEmpty())
-      throw new IllegalArgumentException("a creation condition takes no projection");
+      throw new IllegalArgumentException("a creation condition or report takes no projection");
   }
 
   Name firstUnused(List<Name> candidates) {

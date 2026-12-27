@@ -358,6 +358,30 @@ final class WorkerProblem implements Problem {
   }
 
   @Override
+  public synchronized void requireUnused(Name name) {
+    links().requireName(name, DesignLinks.CreationCondition.UNUSED);
+  }
+
+  @Override
+  public synchronized void requireUnusedOrExact(Name name) {
+    links().requireName(name, DesignLinks.CreationCondition.UNUSED_OR_EXACT);
+  }
+
+  @Override
+  public synchronized void reportPrevious(DesignLink link, Name oldName) {
+    links().reportPrevious(link, oldName, null);
+  }
+
+  @Override
+  public synchronized void reportPrevious(DesignLink link, Name oldName, DesignKey key) {
+    links().reportPrevious(link, oldName, Objects.requireNonNull(key));
+  }
+
+  synchronized List<String> reports() {
+    return links().reports();
+  }
+
+  @Override
   public synchronized Name firstUnused(List<Name> candidates) {
     return links().firstUnused(candidates);
   }
