@@ -21,9 +21,13 @@ final class ReferencePlaces {
         || !declaration.implementation().equals(place.implementation())
         || !declaration.inputs().equals(place.inputs())) return Optional.empty();
     try {
-      var design =
-          new ReferenceInputs(binding, kind.component()).project(kind, element, place.inputs());
-      return BoundCalculations.calculate(place, element.members(), design)
+      return BoundCalculations.calculate(
+              place,
+              element.name(),
+              element.members(),
+              () ->
+                  new ReferenceInputs(binding, kind.component())
+                      .project(kind, element, place.inputs()))
           .map(ReferencePlaces::geometry);
     } catch (IllegalArgumentException
         | ArithmeticException

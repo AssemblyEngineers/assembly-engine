@@ -204,6 +204,33 @@ class ReferencePlaceGeometryConformanceTest {
   }
 
   @Test
+  void onlyVerifiedCalculationsReuseACompletedProjectionWithinOneBinding() {
+    var calls = new AtomicInteger();
+    var original = place(List.of(STYLE));
+    var reference = counted(original, calls);
+    var binding = site("{}", "{\"style\":\"t\"}", "{\"span\":9}", reference);
+    var element = binding.elements().getFirst();
+    var registered = binding.calculations().get(TRACE);
+    var kind = binding.metadata().kinds().getFirst();
+    var projections = new AtomicInteger();
+    for (var calculation : List.of(registered, registered, original, original)) {
+      var result =
+          BoundCalculations.calculate(
+              calculation,
+              element.name(),
+              element.members(),
+              () -> {
+                projections.incrementAndGet();
+                return new ReferenceInputs(binding, COMPONENT)
+                    .project(kind, element, original.inputs());
+              });
+      assertTrue(result.isPresent());
+    }
+    assertEquals(3, projections.get());
+    assertEquals(1, calls.get());
+  }
+
+  @Test
   void aChangedReferenceInTheSameCommandNeedsAFreshCalculation() {
     var calls = new AtomicInteger();
     var trace = "{\"style\":\"t\"}";
