@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -12,6 +13,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
@@ -33,6 +35,7 @@ import org.assemblyengine.world.Coordinates;
 /// @param roles every role the component registered, by its full name, which the kind's parts may
 ///   name
 /// @param presentation facts for the kind's writable declarations
+/// @param peerPlace the conservative bound for nearby peer questions, if given
 public record Registration(
     String name,
     String component,
@@ -42,15 +45,30 @@ public record Registration(
     List<Read> reads,
     Lowers lowers,
     SortedMap<String, Role> roles,
-    MemberPresentation.Kind presentation) {
+    MemberPresentation.Kind presentation,
+    Optional<PeerPlace> peerPlace) {
   /// Copies the members, the features, the reads and the roles.
   public Registration {
     members = List.copyOf(members);
     features = List.copyOf(features);
     reads = List.copyOf(reads);
+    Objects.requireNonNull(peerPlace);
     var copy = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
     copy.putAll(roles);
     roles = Collections.unmodifiableSortedMap(copy);
+  }
+
+  /// A registration without a declared peer place.
+  public Registration(
+      String name,
+      String component,
+      List<Member> members,
+      List<Member> features,
+      List<Read> reads,
+      Lowers lowers,
+      SortedMap<String, Role> roles,
+      MemberPresentation.Kind presentation) {
+    this(name, component, members, features, reads, lowers, roles, presentation, Optional.empty());
   }
 
   /// A registration without display groups.
