@@ -416,12 +416,7 @@ public final class SolvedData {
     JsonValue bounds = input.value();
     box(bounds);
     require(input, Token.KEY);
-    Optional<BuilderQueries.Saved> builders = Optional.empty();
-    if (input.string().equals("builders")) {
-      require(input, Token.START_ARRAY);
-      builders = Optional.of(BuilderQueries.read(input));
-      require(input, Token.KEY);
-    }
+    var builders = builders(input);
     var currentInputs = currentInputs(input);
     var firstBlocks = firstBlocks(input);
     field(input, "groups", Token.START_ARRAY);
@@ -494,6 +489,15 @@ public final class SolvedData {
         spatial.selections(),
         proposed,
         spatial.tail());
+  }
+
+  /// Read an optional builders array and leave the next key ready for the current inputs.
+  private static Optional<BuilderQueries.Saved> builders(CanonicalStream input) throws NotCanonical {
+    if (!input.string().equals("builders")) return Optional.empty();
+    require(input, Token.START_ARRAY);
+    var result = BuilderQueries.read(input);
+    require(input, Token.KEY);
+    return Optional.of(result);
   }
 
   /// The optional marker follows protections and belongs to the original graph alone.
