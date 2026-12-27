@@ -8,7 +8,10 @@
 # 9e2701fb3b24547c798fd99029c1c7bfe9cc41bef8a224144c86b735acc06d1a. A newer dump replaces it
 # under the same name, and the check then names each block the source has to add or drop.
 #
-# bars         a block of the game's IronBarsBlock class: a glass pane, a stained glass pane or iron bars
+# A block of the dump with a property snowy is not listed: the generator takes those from the dump and
+# gives each one a family whose mask names snowy, which the game sets from the block above.
+#
+# bars        a block of the game's IronBarsBlock class: a glass pane, a stained glass pane or iron bars
 # falls        a block of the game's FallingBlock class that falls when the cell below is free
 # gate         a fence gate, which fences and walls connect to across one axis; its in_wall is masked
 # leaf         a block of the game's LeavesBlock class, which decays far from a log; its distance is masked

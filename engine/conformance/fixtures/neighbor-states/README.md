@@ -336,6 +336,18 @@ The pack does not describe rails, redstone wire, tripwire, mushroom blocks and s
 plants, glow lichen, sculk veins, vines or fire. A design that uses one writes its sides or shape
 out, as in `minecraft:rail[shape=east_west]`.
 
+`R-NEAR-26`. The pack also declares a family for every block of its registry dump with a property
+`snowy`, `grass_block`, `mycelium` and `podzol` in 1.20.1, and the generator takes the list from the
+dump. Its mask names `snowy` under `properties` and lists no `transition`, so dirt and grass stay
+different blocks, and the source does not list these blocks. The game sets `snowy` from the block
+above. A transaction that takes a snow layer off such a block, or lays one on it, changes the
+property before the mod checks the block's cell against its `expect` (`R-SYNC-59`, `R-SYNC-61`), so
+if the property were compared, a plan that also writes that cell could not be applied. A cell that
+differs only in `snowy` is in place, so nothing is written to it, and a write over the same block
+keeps the value the world holds (`R-SYNC-56`, `R-SYNC-58`). A receipt whose request sent this mask
+is read without the property by drift, check and rollback. A receipt keeps the masks its request
+sent, so one made without this mask still compares the property.
+
 ## Cases
 
 The implementation adds the cases below and names here the requirement each one shows.
@@ -384,3 +396,8 @@ The expected states of the corner and wall cases are worked out from `R-NEAR-2`,
 `R-NEAR-20` and from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.
 `:sync-mod-1.20.1:conformance` asks the game's own classes for every row of `wall-posts`, and
 `:engine:test` asks a plan with the vanilla pack for the same rows.
+
+`R-NEAR-26` has no fixture case. `:build-logic:test` shows the families the generator writes,
+`:sync-core:test` the expect check after an earlier unit changes a masked property and a compared
+one, and `:engine:test` the masks and expects of an apply with the vanilla pack and of its
+rollback.

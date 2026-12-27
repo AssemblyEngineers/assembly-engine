@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -49,7 +50,7 @@ class VanillaPackBytesTest {
 
   @Test
   void theZipFileIsStoredDatedAndLaidOutInAFixedOrder() throws IOException {
-    byte[] jar = VanillaPack.jar(VanillaPack.parse(read(VanillaPack.SOURCE)).blocks());
+    byte[] jar = VanillaPack.jar(VanillaPack.parse(read(VanillaPack.SOURCE)).blocks(), snowed());
     Path file = Files.write(temp.resolve("pack.jar"), jar);
 
     var names = new ArrayList<String>();
@@ -71,7 +72,8 @@ class VanillaPackBytesTest {
   @Test
   void theJarIsTheSameUnderAnotherTimeZoneAndLocale() throws IOException {
     var blocks = VanillaPack.parse(read(VanillaPack.SOURCE)).blocks();
-    byte[] here = VanillaPack.jar(blocks);
+    var snowed = snowed();
+    byte[] here = VanillaPack.jar(blocks, snowed);
     TimeZone zone = TimeZone.getDefault();
     Locale locale = Locale.getDefault();
     try {
@@ -80,7 +82,7 @@ class VanillaPackBytesTest {
             List.of(Locale.forLanguageTag("tr-TR"), Locale.forLanguageTag("ar-EG"), Locale.ROOT)) {
           TimeZone.setDefault(TimeZone.getTimeZone(id));
           Locale.setDefault(other);
-          assertArrayEquals(here, VanillaPack.jar(blocks), id + " " + other);
+          assertArrayEquals(here, VanillaPack.jar(blocks, snowed), id + " " + other);
         }
       }
     } finally {
@@ -93,6 +95,10 @@ class VanillaPackBytesTest {
 
   private static String read(String path) throws IOException {
     return Files.readString(REPOSITORY.resolve(path), StandardCharsets.UTF_8);
+  }
+
+  private static Set<String> snowed() throws IOException {
+    return VanillaPack.snowed(Files.readAllBytes(REPOSITORY.resolve(VanillaPack.REGISTRY)));
   }
 
   private static String sha256(byte[] bytes) {

@@ -16,10 +16,13 @@ import java.util.Map;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Parsed;
+import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
@@ -29,7 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Pins block-pack data loading and the family masks sent with an apply.
+/// Pins block-pack data loading and the family masks sent with an apply and with its rollback.
 class ApplyBlockPackTest {
   @TempDir Path site;
 
@@ -100,9 +103,8 @@ class ApplyBlockPackTest {
 
   private static final Path VANILLA = Path.of("..", "packs", "vanilla-1.20.1");
 
-  // Locks the checked-in vanilla pack, plans a floor of oak stairs facing east over stairs facing
-  // north, and returns the plan's id.
-  private String planTurnedStairs() throws IOException {
+  // Locks the checked-in vanilla pack and returns the blocks of its registry dump.
+  private Map<String, Registry.Family> lockVanilla() throws IOException {
     byte[] jar = Files.readAllBytes(VANILLA.resolve("vanilla-1.20.1.jar"));
     Fingerprint fingerprint = Fingerprint.of(jar);
     Path held = site.resolve(".ae/components/" + fingerprint.digits() + ".jar");
@@ -113,7 +115,14 @@ class ApplyBlockPackTest {
         "{\"components\":{\"vanilla_1_20_1\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
 
     var dump = Registry.read(Files.readAllBytes(VANILLA.resolve("registry-1.20.1.json")));
-    var stairs = ((Parsed.Accepted<Registry>) dump).value().blocks().get("minecraft:oak_stairs");
+
+    return ((Parsed.Accepted<Registry>) dump).value().blocks();
+  }
+
+  // Plans a floor of oak stairs facing east over stairs facing north, with the vanilla pack locked,
+  // and returns the plan's id.
+  private String planTurnedStairs() throws IOException {
+    var stairs = lockVanilla().get("minecraft:oak_stairs");
     var before =
         new Content.Plain(
             "minecraft:oak_stairs",
@@ -150,6 +159,107 @@ class ApplyBlockPackTest {
       Map<String, Mask> masks = sentMasks(sandbox);
       assertEquals(List.of(), masks.get("minecraft:oak_stairs").properties());
       assertEquals(List.of("shape"), masks.get("minecraft:birch_stairs").properties());
+    }
+  }
+
+  private static final Content SNOW_LAYER =
+      new Content.Plain("minecraft:snow", Map.of("layers", "1"));
+  private static final Content DIRT = new Content.Plain("minecraft:dirt", Map.of());
+  private static final Content SNOWED_GRASS =
+      new Content.Plain("minecraft:grass_block", Map.of("snowy", "true"));
+  // Turns the grass block at the origin to dirt and clears the snow layer on it.
+  private static final String SNOWED =
+      """
+      cells floor {
+        box = {
+          min = [0, 0, 0]
+          max = [0, 0, 0]
+        }
+        block = "minecraft:dirt"
+      }
+      cells cleared {
+        box = {
+          min = [0, 1, 0]
+          max = [0, 1, 0]
+        }
+        block = "minecraft:air"
+      }
+      """;
+
+  // Plans SNOWED over a grass block under a snow layer, with the vanilla pack locked, and returns
+  // the plan's id.
+  private String planSnowedGrass() throws IOException {
+    var blocks = lockVanilla();
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0),
+            List.of(SNOWED_GRASS, ApplySnapshots.AIR, SNOW_LAYER),
+            List.of(
+                new SnapshotChunk.Run(0, 1),
+                new SnapshotChunk.Run(1, 255),
+                new SnapshotChunk.Run(2, 1),
+                new SnapshotChunk.Run(1, 256 * 16 - 257)));
+    files.write("floor.ae", SNOWED);
+
+    return plans.publish(
+        new Snapshot(
+            "minecraft:overworld", 1728000, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk)),
+        Map.of(
+            "minecraft:dirt",
+            blocks.get("minecraft:dirt"),
+            "minecraft:grass_block",
+            blocks.get("minecraft:grass_block"),
+            "minecraft:snow",
+            blocks.get("minecraft:snow")));
+  }
+
+  // The cells of a transaction the sandbox was sent, in the order the game writes them, once its
+  // masks are checked to leave `snowy` out of a grass block.
+  private static List<Cell> sentCells(ScriptedMod sandbox, int number) {
+    var request =
+        assertInstanceOf(
+                Parsed.Accepted.class, TransactionRequest.read(sandbox.posted().get(number)))
+            .value();
+    var sent = (TransactionRequest) request;
+
+    assertEquals(
+        new Mask(List.of("snowy"), List.of(), List.of()),
+        sent.masks().get("minecraft:grass_block"));
+
+    return sent.units().stream().flatMap(List::stream).toList();
+  }
+
+  // Taking the layer changes `snowy` under it before the game reaches the grass block, so the
+  // expect of that cell holds only under the mask.
+  @Test
+  void sendsTheSnowyMaskWithAGrassBlockWrittenUnderATakenLayerAndWithItsRollback()
+      throws IOException {
+    planId = planSnowedGrass();
+
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.agreeing(
+          plans.registry,
+          sandbox,
+          live,
+          state(planId + ":" + id(1), 2, 202, 2, new Progress.Done(2)),
+          state(planId + ":" + id(2), 2, 202, 2, new Progress.Done(3)));
+
+      assertInstanceOf(ApplyOutcome.Applied.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+      assertInstanceOf(
+          RollbackOutcome.RolledBack.class,
+          new Rollbacker(site).rollBack(id(1), "servers.json", "sandbox"));
+
+      var snow = new Position(0, 1, 0);
+      var ground = new Position(0, 0, 0);
+      assertEquals(
+          List.of(
+              new Cell(snow, SNOW_LAYER, ApplySnapshots.AIR), new Cell(ground, SNOWED_GRASS, DIRT)),
+          sentCells(sandbox, 0));
+      assertEquals(
+          List.of(
+              new Cell(ground, DIRT, SNOWED_GRASS), new Cell(snow, ApplySnapshots.AIR, SNOW_LAYER)),
+          sentCells(sandbox, 1));
     }
   }
 

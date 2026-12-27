@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.assemblyengine.build.findings.Finding;
 import org.junit.jupiter.api.Test;
@@ -72,11 +73,77 @@ class VanillaPackTest {
   void theGeneratorWritesTheSameBytesEveryTime() throws IOException {
     var blocks = VanillaPack.parse(SOURCE).blocks();
 
-    assertArrayEquals(VanillaPack.jar(blocks), VanillaPack.jar(blocks));
+    assertArrayEquals(VanillaPack.jar(blocks, snowed()), VanillaPack.jar(blocks, snowed()));
     assertArrayEquals(
         Files.readAllBytes(REPOSITORY.resolve(VanillaPack.JAR)),
-        VanillaPack.jar(
-            VanillaPack.parse(Files.readString(REPOSITORY.resolve(VanillaPack.SOURCE))).blocks()));
+        VanillaPack.jar(VanillaPack.parse(read(VanillaPack.SOURCE)).blocks(), snowed()));
+  }
+
+  @Test
+  void theSnowedBlocksAreTheBlocksOfTheDumpWithTheProperty() {
+    String dump =
+        """
+        {"blocks":{
+          "minecraft:b":{"states":{"properties":{"snowy":["false","true"]}}},
+          "minecraft:c":{"states":{"properties":{"lit":["false","true"]}}},
+          "minecraft:a":{"states":{"properties":{"axis":["x"],"snowy":["false","true"]}}}}}
+        """;
+
+    assertEquals(
+        List.of("minecraft:a", "minecraft:b"),
+        List.copyOf(VanillaPack.snowed(dump.getBytes(StandardCharsets.UTF_8))));
+  }
+
+  @Test
+  void aBlockOfTheDumpWithSnowyGetsAFamilyThatOnlyMasksItInCodePointOrder() throws IOException {
+    assertEquals(
+        List.of("minecraft:grass_block", "minecraft:mycelium", "minecraft:podzol"),
+        List.copyOf(snowed()));
+
+    JsonNode families =
+        JSON.readTree(VanillaPack.familiesJson(VanillaPack.parse(SOURCE).blocks(), snowed()));
+
+    var ids = new ArrayList<String>();
+    families.propertyNames().forEach(ids::add);
+    assertEquals(
+        List.of(
+            "minecraft:cobblestone_wall",
+            "minecraft:glass_pane",
+            "minecraft:grass_block",
+            "minecraft:iron_bars",
+            "minecraft:mycelium",
+            "minecraft:nether_brick_fence",
+            "minecraft:oak_fence",
+            "minecraft:oak_fence_gate",
+            "minecraft:podzol",
+            "minecraft:spruce_fence"),
+        ids);
+    for (String id : snowed()) {
+      assertEquals(
+          "{\"mask\":{\"fields\":[],\"properties\":[\"snowy\"],\"transition\":[]}}",
+          families.path(id).toString(),
+          id);
+    }
+  }
+
+  @Test
+  void aListedBlockWithSnowyIsReportedAtItsLine() throws IOException {
+    String source = read(VanillaPack.SOURCE);
+    String mutated =
+        source.replace(
+            "falls minecraft:gravel\n", "falls minecraft:grass_block\nfalls minecraft:gravel\n");
+    assertEquals(source.lines().count() + 1, mutated.lines().count());
+    Path site = repository(mutated, read(VanillaPack.REGISTRY));
+
+    assertEquals(
+        List.of(
+            VanillaPack.SOURCE
+                + ":"
+                + line(mutated, "falls minecraft:grass_block")
+                + ": minecraft:grass_block has `snowy` in "
+                + VanillaPack.REGISTRY
+                + ", so the generator gives it its family and the source does not list it"),
+        VanillaPack.check(site).stream().map(Finding::toString).toList());
   }
 
   @Test
@@ -653,8 +720,13 @@ class VanillaPackTest {
     return index + 1;
   }
 
+  // The families of the source's own blocks, without the ones the dump adds.
   private static JsonNode families(String source) {
-    return JSON.readTree(VanillaPack.familiesJson(VanillaPack.parse(source).blocks()));
+    return JSON.readTree(VanillaPack.familiesJson(VanillaPack.parse(source).blocks(), Set.of()));
+  }
+
+  private static Set<String> snowed() throws IOException {
+    return VanillaPack.snowed(Files.readAllBytes(REPOSITORY.resolve(VanillaPack.REGISTRY)));
   }
 
   // The neighbor entries of the one fence gate of SOURCE across a side, in the order of the rule.

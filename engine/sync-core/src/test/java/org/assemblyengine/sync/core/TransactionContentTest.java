@@ -76,6 +76,58 @@ class TransactionContentTest {
     }
   }
 
+  /// The game sets a grass block's `snowy` from the block above, so a unit that takes the cover off
+  /// changes the grass block before the unit that writes it is checked. Stone stands for the snow.
+  @Test
+  void anExpectHoldsAfterAnEarlierUnitChangedOnlyAMaskedProperty() {
+    TransactionRequest request =
+        takingTheCover(Map.of("minecraft:grass_block", TxFixtures.masking("snowy")));
+    var game = covered(request);
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      assertInstanceOf(Progress.Done.class, mod.state(KEY).progress());
+      assertEquals(TxFixtures.AIR, game.memoryAt(TxFixtures.WORLD, 1, 6, 5));
+      assertEquals(TxFixtures.DIRT, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+    }
+  }
+
+  @Test
+  void anExpectFailsAfterAnEarlierUnitChangedAComparedProperty() {
+    TransactionRequest request = takingTheCover(Map.of());
+    var game = covered(request);
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      var failed = assertInstanceOf(Progress.Failed.class, mod.state(KEY).progress());
+      assertEquals(FailureCode.EXPECTATION_FAILED, failed.failure().code());
+    }
+  }
+
+  private static TransactionRequest takingTheCover(Map<String, Mask> masks) {
+    return TxFixtures.request(
+        KEY,
+        masks,
+        List.of(
+            unit(TxFixtures.cell(1, 6, 5, TxFixtures.STONE, TxFixtures.AIR)),
+            unit(TxFixtures.cell(1, 5, 5, TxFixtures.grass("true"), TxFixtures.DIRT))));
+  }
+
+  private static FakeGame covered(TransactionRequest request) {
+    var game =
+        worldFor(request)
+            .reacts(at(1, 6, 5), TxFixtures.AIR, at(1, 5, 5), TxFixtures.grass("false"));
+    game.cell(TxFixtures.WORLD, 1, 6, 5, TxFixtures.STONE);
+    game.cell(TxFixtures.WORLD, 1, 5, 5, TxFixtures.grass("true"));
+    return game;
+  }
+
   /// A predicted property is no difference to `expect`, and it alone calls for a write, which
   /// states it.
   @Test

@@ -31,10 +31,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /// The generator and the gate of the vanilla 1.20.1 block pack. The pack's source is
-/// `engine/packs/vanilla-1.20.1/source.txt`, a list of block ids with their kind, and its jar is a
-/// pure function of that file: the tool writes the jar, and the check fails when the checked-in jar
-/// differs from what the tool writes, or when the source disagrees with the game's registry dump
-/// kept beside it.
+/// `engine/packs/vanilla-1.20.1/source.txt`, a list of block ids with their kind, and the game's
+/// registry dump kept beside it. Its jar is a pure function of those two files: each listed block
+/// gets the family of its kind, and each block of the dump with a property `snowy` gets a family
+/// that only masks it. The tool writes the jar, and the check fails when the checked-in jar differs
+/// from what the tool writes, or when the source disagrees with the dump.
 public final class VanillaPack {
   public static final String DIRECTORY = "engine/packs/vanilla-1.20.1";
   static final String SOURCE = DIRECTORY + "/source.txt";
@@ -50,6 +51,8 @@ public final class VanillaPack {
   private static final Pattern BLOCK_ID = Pattern.compile("minecraft:[a-z0-9_]+");
   private static final List<String> SIDES = List.of("east", "north", "south", "west");
   private static final Set<String> BOOLEANS = Set.of("false", "true");
+  // A block with this property gets a family for its mask alone, whatever else its dump entry says.
+  private static final String SNOWY = "snowy";
   private static final ObjectMapper JSON = new ObjectMapper();
 
   /// The kinds of block the source lists. A connection kind fixes a block's properties in the
@@ -224,10 +227,12 @@ public final class VanillaPack {
     }
 
     Source source = parse(Files.readString(sourceFile, StandardCharsets.UTF_8));
+    byte[] dump = Files.readAllBytes(registryFile);
     findings.addAll(source.findings());
-    findings.addAll(againstRegistry(source.blocks(), Files.readAllBytes(registryFile)));
+    findings.addAll(againstRegistry(source.blocks(), dump));
 
-    if (findings.isEmpty() && !Arrays.equals(jar(source.blocks()), Files.readAllBytes(jarFile))) {
+    if (findings.isEmpty()
+        && !Arrays.equals(jar(source.blocks(), snowed(dump)), Files.readAllBytes(jarFile))) {
       findings.add(
           new Finding(
               JAR,
@@ -244,12 +249,12 @@ public final class VanillaPack {
   /// registry dump gives.
   static List<Finding> generate(Path repository) throws IOException {
     Source source = parse(Files.readString(repository.resolve(SOURCE), StandardCharsets.UTF_8));
+    byte[] dump = Files.readAllBytes(repository.resolve(REGISTRY));
     var findings = new ArrayList<>(source.findings());
-    findings.addAll(
-        againstRegistry(source.blocks(), Files.readAllBytes(repository.resolve(REGISTRY))));
+    findings.addAll(againstRegistry(source.blocks(), dump));
 
     if (findings.isEmpty()) {
-      Files.write(repository.resolve(JAR), jar(source.blocks()));
+      Files.write(repository.resolve(JAR), jar(source.blocks(), snowed(dump)));
     }
 
     return List.copyOf(findings);
@@ -330,6 +335,15 @@ public final class VanillaPack {
                 SOURCE,
                 block.line(),
                 block.id() + " is no block of the registry dump " + REGISTRY));
+      } else if (dumped.properties().containsKey(SNOWY)) {
+        findings.add(
+            new Finding(
+                SOURCE,
+                block.line(),
+                block.id()
+                    + " has `snowy` in "
+                    + REGISTRY
+                    + ", so the generator gives it its family and the source does not list it"));
       } else if (block.kind().shaped() && !dumped.properties().equals(block.kind().properties)) {
         findings.add(
             new Finding(
@@ -345,6 +359,19 @@ public final class VanillaPack {
 
     registry.forEach((id, dumped) -> checkCoverage(id, dumped, listed.get(id), findings));
     return List.copyOf(findings);
+  }
+
+  /// The blocks of the registry dump with a property `snowy`, which the game sets from the block
+  /// above.
+  static Set<String> snowed(byte[] dump) {
+    var snowed = new TreeSet<String>();
+    registryShapes(JSON.readTree(dump).path("blocks"))
+        .forEach((id, dumped) -> {
+          if (dumped.properties().containsKey(SNOWY)) {
+            snowed.add(id);
+          }
+        });
+    return snowed;
   }
 
   private static Map<String, Dumped> registryShapes(JsonNode blocks) {
@@ -406,11 +433,11 @@ public final class VanillaPack {
 
   /// The jar for the blocks: stored entries dated 1980-01-01 00:00:02 in a fixed order. Each
   /// entry's size and checksum are set before it is written and its time is a local date-time, so
-  /// the jar is a function of the source alone, whatever the machine's clock or time zone is.
-  static byte[] jar(List<Block> blocks) {
+  /// the jar is a function of the blocks alone, whatever the machine's clock or time zone is.
+  static byte[] jar(List<Block> blocks, Set<String> snowed) {
     var names =
         List.of("component.json", ENTRY_CLASS.replace('.', '/') + ".class", "families.json");
-    var data = List.of(componentJson(), entryClass(), familiesJson(blocks));
+    var data = List.of(componentJson(), entryClass(), familiesJson(blocks, snowed));
     var jar = new ByteArrayOutputStream();
 
     try (var zip = new ZipOutputStream(jar)) {
@@ -489,9 +516,9 @@ public final class VanillaPack {
                         "register", registerType, ClassFile.ACC_PUBLIC, code -> code.return_()));
   }
 
-  /// The `families.json` of the pack: a family for each block of the source, in code point order of
-  /// block ids, with the members in the order of canonical JSON.
-  static byte[] familiesJson(List<Block> blocks) {
+  /// The `families.json` of the pack: a family for each block of the source and for each snowed
+  /// block, in code point order of block ids, with the members in the order of canonical JSON.
+  static byte[] familiesJson(List<Block> blocks, Set<String> snowed) {
     var byKind = new EnumMap<Kind, List<String>>(Kind.class);
     for (Kind kind : Kind.values()) {
       byKind.put(kind, new ArrayList<>());
@@ -500,22 +527,29 @@ public final class VanillaPack {
     blocks.forEach(block -> byKind.get(block.kind()).add(block.id()));
     byKind.values().forEach(ids -> ids.sort(Comparator.naturalOrder()));
 
-    var families = new TreeMap<String, Block>();
-    blocks.forEach(block -> families.put(block.id(), block));
+    var families = new TreeMap<String, String>();
+    snowed.forEach(id -> families.put(id, "{" + mask(List.of(SNOWY)) + "}"));
+    blocks.forEach(block -> families.put(block.id(), family(block.kind(), byKind)));
 
     var json = new StringBuilder("{");
     boolean first = true;
-    for (Block block : families.values()) {
-      json.append(first ? "" : ",").append('"').append(block.id()).append("\":");
-      family(json, block.kind(), byKind);
+    for (var family : families.entrySet()) {
+      json.append(first ? "" : ",").append('"').append(family.getKey()).append("\":");
+      json.append(family.getValue());
       first = false;
     }
 
     return json.append("}\n").toString().getBytes(StandardCharsets.UTF_8);
   }
 
-  private static void family(StringBuilder json, Kind kind, Map<Kind, List<String>> byKind) {
-    json.append("{");
+  private static String mask(List<String> properties) {
+    return "\"mask\":{\"fields\":[],\"properties\":["
+        + String.join(",", properties.stream().map(property -> "\"" + property + "\"").toList())
+        + "],\"transition\":[]}";
+  }
+
+  private static String family(Kind kind, Map<Kind, List<String>> byKind) {
+    var json = new StringBuilder("{");
 
     // A gate follows no neighbor by a rule: only its mask says that the game owns `in_wall`. A
     // block of a physics kind, one that raises a post or a stair connects to nothing.
@@ -533,10 +567,7 @@ public final class VanillaPack {
               + "\"property\":\"shape\",\"straight\":\"straight\"},");
     }
 
-    json.append("\"mask\":{\"fields\":[],\"properties\":[");
-    json.append(
-        String.join(",", kind.mask().stream().map(property -> "\"" + property + "\"").toList()));
-    json.append("],\"transition\":[]}");
+    json.append(mask(kind.mask()));
 
     kind.physics().ifPresent(physics -> json.append(",\"physics\":").append(physics));
 
@@ -549,7 +580,7 @@ public final class VanillaPack {
       json.append(",\"raises_post\":true");
     }
 
-    json.append("}");
+    return json.append("}").toString();
   }
 
   private static void connections(StringBuilder json, Kind kind, Map<Kind, List<String>> byKind) {
