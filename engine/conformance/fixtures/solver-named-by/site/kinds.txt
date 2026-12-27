@@ -6,6 +6,9 @@ member answer SOLVED optional
 kind fork
 member at BOX required
 member answer SOLVED optional
+kind pad
+member at BOX required
+member answer SOLVED optional
 kind fit
 member at BOX required
 member fits ELEMENT optional

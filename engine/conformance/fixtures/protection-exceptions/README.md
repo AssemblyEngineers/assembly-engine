@@ -83,8 +83,10 @@ case under `plan/`.
 `ProtectionExceptionsConformanceTest` reads [`cases.jsonl`](cases.jsonl). Each row gives the
 protections of a site as `[name, [min, max], allows]`, with `null` for a block without the member,
 and judges a solved file of the element `current` against the `after` protections. A row with
-`asked` also pins the context that a solve of the `before` protections writes. A row without it
-holds the context of a file written when every context had `protections`.
+`asked` also pins the context that a solve of the `before` protections writes. The field says
+whether it asked for the target's boxes. A row with `newElement` set to true also asks for all
+boxes. A row without `asked` holds the context of a file written when every context had
+`protections`.
 
 | Row | Rules | Outcome |
 |---|---|---|
@@ -95,13 +97,17 @@ holds the context of a file written when every context had `protections`.
 | `old-file-unchanged` | `R-ALLOW-10`, `R-ALLOW-11` | Current |
 | `old-file-protection-added-that-allows` | `R-ALLOW-8`, `R-ALLOW-10`, `R-ALLOW-11` | Current |
 | `old-file-protection-now-allows` | `R-ALLOW-8`, `R-ALLOW-10`, `R-ALLOW-11` | Stale |
+| `new-element-empty` | `R-ALLOW-15`, `R-ALLOW-16` | Stale even when the added box allows the target |
+| `new-element-allowance` | `R-ALLOW-14` to `R-ALLOW-16` | Current when only the allowance changes |
+| `both-questions-allowance` | `R-ALLOW-15`, `R-ALLOW-16` | Stale because the target answer changes |
 
 The rest is pinned by module tests, since it needs a running editor, solver or scripted server.
 
 | Test | Rules |
 |---|---|
 | `ElementsEditorTest`, `ProtectionExplanationsTest` | `R-ALLOW-7` |
-| `WorkerProblemTest` | `R-ALLOW-8`, `R-ALLOW-9`, `R-ALLOW-12` |
+| `WorkerProblemTest` | `R-ALLOW-8`, `R-ALLOW-9`, `R-ALLOW-12`, `R-ALLOW-14`, `R-ALLOW-15` |
+| `NewElementProtectionsConformanceTest` | `R-ALLOW-14` to `R-ALLOW-16` |
 | `ApplyAllowedElementTest` | `R-ALLOW-6` |
 | `ProtectionAllowancePlanningTest` | `R-ALLOW-3` for an element an extension composes |
 | `SettingsProtectionsConformanceTest` | `R-ALLOW-10`, `R-ALLOW-13` |
