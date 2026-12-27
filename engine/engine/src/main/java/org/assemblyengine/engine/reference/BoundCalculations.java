@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.FutureTask;
+import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.ReferencePlace.Bound;
@@ -38,23 +39,25 @@ public final class BoundCalculations {
     return result;
   }
 
-  /// The projection includes ordered nested references, effective values and their sources. The
-  /// complete written members also distinguish inputs outside the projection.
-  private record Key(
-      Map<String, Fingerprint> fingerprints, Map<String, ?> members, Projection design) {}
+  /// Each table belongs to one immutable binding and one declaration. Within it the named element's
+  /// written members determine its entire projection, including references and settings.
+  private record Key(Map<String, Fingerprint> fingerprints, String name, Map<String, ?> members) {}
 
   /// A failed calculation has the same spatial meaning as an explicit unknown. Retain only that
   /// immutable answer, so no component exception or loader escapes through the table.
   private record Answer(Optional<Bound> bound) {}
 
-  /// Share the first answer for the complete input, including an unknown.
+  /// Project and calculate once per bound element. A projection failure never enters the table.
   public static Optional<Bound> calculate(
-      ReferencePlace place, Map<String, ?> members, Projection design) {
+      ReferencePlace place, String name, Map<String, ?> members, Supplier<Projection> projection) {
     if (!(place.calculation() instanceof BoundCalculation bound)) {
-      return invoke(place.calculation(), design).bound();
+      return invoke(place.calculation(), projection.get()).bound();
     }
-    var key = new Key(bound.isolated.fingerprints(), members, design);
-    return bound.results.computeIfAbsent(key, _ -> invoke(bound.isolated, design)).bound();
+    var key = new Key(bound.isolated.fingerprints(), name, members);
+    return bound
+        .results
+        .computeIfAbsent(key, _ -> invoke(bound.isolated, projection.get()))
+        .bound();
   }
 
   /// Run on this thread. Keep component failures separate from the engine's projection and
