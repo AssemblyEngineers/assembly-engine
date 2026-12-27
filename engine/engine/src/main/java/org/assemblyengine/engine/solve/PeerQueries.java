@@ -115,6 +115,17 @@ public final class PeerQueries {
     return Optional.of(pair(component, new JsonArray(kinds)));
   }
 
+  /// Only views that the solver received contribute to the scope of a member lookup.
+  public Set<String> viewNames() {
+    return names(asked);
+  }
+
+  private static Set<String> names(SortedMap<String, List<Peer>> kinds) {
+    var names = new TreeSet<String>(CodePointOrder.INSTANCE);
+    kinds.values().forEach(peers -> peers.forEach(peer -> names.add(peer.name())));
+    return Collections.unmodifiableSet(names);
+  }
+
   static JsonArray pair(String name, JsonValue value) {
     return new JsonArray(List.of(new JsonString(name), value));
   }
@@ -228,9 +239,7 @@ public final class PeerQueries {
 
     /// The names of the peers of every kind.
     public Set<String> names() {
-      var names = new TreeSet<String>(CodePointOrder.INSTANCE);
-      kinds.values().forEach(peers -> peers.forEach(peer -> names.add(peer.name())));
-      return Collections.unmodifiableSet(names);
+      return PeerQueries.names(kinds);
     }
   }
 }

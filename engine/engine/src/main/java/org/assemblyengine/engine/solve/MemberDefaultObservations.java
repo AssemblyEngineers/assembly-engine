@@ -209,7 +209,7 @@ public final class MemberDefaultObservations {
   }
 
   /// The rational constructor checks positivity and reduction without changing the stored terms.
-  private static boolean reducedFraction(JsonValue value) {
+  static boolean reducedFraction(JsonValue value) {
     if (!(value instanceof JsonArray(var parts)) || parts.size() != 2) return false;
     if (!(parts.getFirst() instanceof JsonInteger(long numerator))
         || !(parts.getLast() instanceof JsonInteger(long denominator))) return false;
