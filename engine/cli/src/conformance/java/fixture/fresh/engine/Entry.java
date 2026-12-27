@@ -25,6 +25,11 @@ public final class Entry implements Component, Lowerer {
   }
 
   static void register(Registry registry, String inherited) {
+    register(registry, inherited, new Entry());
+  }
+
+  /// Shares the declarations with the fixture that builds a block from the accepted width.
+  static void register(Registry registry, String inherited, Lowerer lowerer) {
     var small = setting("small", 3);
     var large = setting("large", 17);
     registry.settings(
@@ -52,7 +57,7 @@ public final class Entry implements Component, Lowerer {
                 Member.solvedDataFile(new Name("note"))),
             List.of(),
             List.of(new Read.OfDigest(neighbor.name())),
-            new Entry(),
+            lowerer,
             presentation));
     registry.elementKind(
         ElementKind.dataOnly(
