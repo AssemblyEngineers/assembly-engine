@@ -225,6 +225,8 @@ this field is stale once if its scope has such an omission. This conservative
 check covers old reads of written settings, which left no evidence of the
 binding. It excludes written members, unrelated elements and excluded peers.
 Accepting a fresh solve records the evidence and the next stale run settles.
+On a built site with no other changes, this refresh must leave the next plan with no
+block writes. Check this against the previously accepted build and its snapshot.
 
 ## Compatibility
 
@@ -237,7 +239,10 @@ including an empty inheritance list. The CLI can exit successfully and write a
 blocked plan. Neither CLI solve command may replace that file. Never treat an
 unknown field as a missing answer.
 
-R-INHERIT-6. Release notes must tell builders to upgrade the Engine first,
+R-INHERIT-6. Include this notice in the release notes. After upgrading the Engine,
+elements with old solved files and eligible inherited settings may need one more
+solve, even on an unchanged built site. This includes Earthworks Grade, Landscape
+and Terrain. Release notes must tell builders to upgrade the Engine first,
 solve stale elements and accept the results before replacing components that
 change inherited bindings. A legacy file cannot prove a binding that the new
 component has already removed. If both changed together, explicitly solve the
