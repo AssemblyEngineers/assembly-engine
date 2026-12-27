@@ -28,6 +28,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.language.CapturedConstraints;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -250,7 +251,8 @@ public final class BuilderQueries {
       CapturedWorld world,
       EditorResult.SolvedBinding binding,
       String target,
-      JsonObject evidence) {
+      JsonObject evidence,
+      Map<String, EditorResult.Source> sources) {
     var cells =
         world
             .builtCells(site, extensionElements(binding))
@@ -261,8 +263,15 @@ public final class BuilderQueries {
     var first = new FirstBlockQueries();
     first.observe(positions(evidence, "firstBlocks"), cells::firstBlocks);
     var replay = first.review(current.review());
+    if (evidence.members().get("originalBlocks") instanceof JsonObject original) {
+      var history = world.originalHistory(site, CapturedConstraints.dimension(sources));
+      var answers = new LinkedHashMap<>(replay.members());
+      answers.put("originalBlocks", OriginalBlocks.review(original, history));
+      replay = new JsonObject(answers);
+    }
     if (!replay.equals(evidence)) {
-      throw new IllegalArgumentException("a builder, own-block or first-block answer changed");
+      throw new IllegalArgumentException(
+          "a builder, own-block, first-block or original-block answer changed");
     }
   }
 
@@ -352,7 +361,7 @@ public final class BuilderQueries {
   }
 
   /// The cell a recorded position names.
-  private static Position position(JsonValue value) {
+  static Position position(JsonValue value) {
     var coordinates = items(value, COORDINATES);
     return new Position(
         coordinate(coordinates.get(0)),

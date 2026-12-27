@@ -51,6 +51,14 @@ public final class ElementWrites {
     /// The receipts of the store, or empty when they are refused.
     Optional<List<StoredReceipt>> receipts() throws EngineIoException;
 
+    /// Original states need complete coverage, including the files outside the selected dimension.
+    default Optional<IndexView> whole(Path site, List<StoredReceipt> receipts)
+        throws EngineIoException {
+      return IndexReader.whole(site, receipts) instanceof Reading.Accepted<IndexView>(var view)
+          ? Optional.of(view)
+          : Optional.empty();
+    }
+
     /// The index with every chunk file of the dimension, or empty when it is refused.
     Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
         throws EngineIoException;

@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -85,9 +86,19 @@ public interface CapturedWorld {
     return Optional.empty();
   }
 
+  /// The original states of the site's dimension, unknown without a matching snapshot.
+  default OriginalBlocks.History originalHistory(Path site, String dimension) {
+    return OriginalHistory.unavailable(dimension);
+  }
+
   /// What the store of a site says of the cells of the snapshot: which element wrote the block that
   /// each still holds, and what each held before the design built there.
   interface BuiltCells {
+    /// The history shared by saved solves in a planning pass.
+    default OriginalBlocks.History originalHistory() {
+      throw new IllegalStateException("no original block history in this compile");
+    }
+
     /// The element that wrote the block at each position, with no entry for a position that none of
     /// the elements answers for, or empty when the store cannot be judged.
     Optional<Map<Position, String>> writers(Collection<Position> positions);

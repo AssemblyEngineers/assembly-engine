@@ -134,7 +134,7 @@ public final class FirstBlockQueries {
   }
 
   /// A recorded block state: its block and its properties, checked as the protocol checks them.
-  private static BlockState state(JsonValue value) {
+  static BlockState state(JsonValue value) {
     var fields = BuilderQueries.items(value, STATE);
     var properties = new LinkedHashMap<String, String>();
     ((JsonObject) fields.getLast())
