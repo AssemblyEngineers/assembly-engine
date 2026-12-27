@@ -36,6 +36,7 @@ import org.assemblyengine.engine.schema.ReferencePlaceShape;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
@@ -582,7 +583,7 @@ public final class ComponentRegistry {
     var findings = new ArrayList<Finding>();
     SortedMap<String, Constructor<?>> entries = entries(held, loaders, findings);
 
-    var gathered = new Gathered();
+    var gathered = new Gathered(held);
     for (Map.Entry<String, Constructor<?>> entry : entries.entrySet()) {
       String id = entry.getKey();
       gather(new Gathering(id, entry.getValue(), known(held, id)), gathered, findings);
@@ -680,9 +681,7 @@ public final class ComponentRegistry {
   /// Constructs one component's entry, calls its `register`, and adds what it registered to
   /// `gathered`, or its refusals to `findings`.
   private static void gather(Gathering input, Gathered gathered, List<Finding> findings) {
-    var recorder = new Recorder(ComponentArchives.segment(input.id()));
-    register(construct(input.constructor()), recorder);
-    recorder.close();
+    var recorder = record(input.id(), input.constructor());
 
     // A load with any finding gives no registration, so a component with a refusal adds only its
     // findings.
@@ -698,6 +697,40 @@ public final class ComponentRegistry {
     }
 
     gathered.add(input.id(), recorder);
+  }
+
+  /// Each registration gets its own recorder, including an isolated calculation's registration.
+  private static Recorder record(String id, Constructor<?> constructor) {
+    var recorder = new Recorder(ComponentArchives.segment(id));
+    register(construct(constructor), recorder);
+    recorder.close();
+    return recorder;
+  }
+
+  /// Bind only the verified class bytes and the declared input tree. Neither an earlier calculation
+  /// nor the solver can leave mutable component state for this invocation.
+  private record IsolatedCalculation(
+      SortedMap<String, Jar.Held> held,
+      String owner,
+      String kind,
+      String identity,
+      List<ReferencePlace.Path> inputs)
+      implements ReferencePlace.Calculation {
+    /// Recreate just the declaring entry, with a fresh loader for every component it can reach.
+    @Override
+    public Optional<ReferencePlace.Bound> calculate(ReferencePlace.Projection design) {
+      var loader = known(classLoaders(held), owner);
+      var constructor = entry(known(held, owner).descriptor().entry(), loader).orElseThrow();
+      var recorder = record(owner, constructor);
+      if (!recorder.refused().isEmpty() || !recorder.repeatedRoles().isEmpty())
+        return Optional.empty();
+      var registered = recorder.accepted().get(kind);
+      if (registered == null || registered.referencePlace().isEmpty()) return Optional.empty();
+      var place = registered.referencePlace().orElseThrow();
+      if (!identity.equals(place.implementation()) || !inputs.equals(place.inputs()))
+        return Optional.empty();
+      return place.calculation().calculate(design);
+    }
   }
 
   /// Loads a component's entry class without initializing it, and gives its public constructor that
@@ -819,6 +852,7 @@ public final class ComponentRegistry {
 
   /// What the components of one load registered, in the order they ran.
   private static final class Gathered {
+    private final SortedMap<String, Jar.Held> held;
     private final List<Registration> registrations = new ArrayList<>();
     private final List<Conditions.Seam> seams = new ArrayList<>();
     private final List<Conditions.Support> supports = new ArrayList<>();
@@ -830,6 +864,19 @@ public final class ComponentRegistry {
     private final SortedMap<String, TakeOutDeclaration> takeOuts =
         new TreeMap<>(CodePointOrder.INSTANCE);
 
+    Gathered(SortedMap<String, Jar.Held> held) {
+      this.held = held;
+    }
+
+    /// Keep the callback in the component loader private to the registration. Only its fresh
+    /// counterpart can compute a place, including in a worker sharing this generation's parts.
+    private ReferencePlace isolate(String owner, String kind, ReferencePlace place) {
+      return new ReferencePlace(
+          place.implementation(),
+          place.inputs(),
+          new IsolatedCalculation(held, owner, kind, place.implementation(), place.inputs()));
+    }
+
     /// Forward paths are checked only after all components have registered.
     boolean fits(Registration root, Set<String> reach) {
       var place = root.referencePlace().orElseThrow();
@@ -838,18 +885,29 @@ public final class ComponentRegistry {
           place.implementation(),
           place.inputs(),
           reach,
-          fields(root.members()),
+          fields(root),
           target ->
               registrations.stream()
                   .filter(kind ->
                       kind.component().equals(target.component())
                           && kind.name().equals(target.kind()))
-                  .map(kind -> fields(kind.members()))
+                  .map(Gathered::fields)
                   .findFirst(),
           component ->
               settings.containsKey(component)
                   ? fields(known(settings, component).members())
                   : List.of());
+    }
+
+    /// A part's host is an implicit design reference, supplied by the same rule as binding.
+    private static List<ReferencePlaceShape.Field> fields(Registration registration) {
+      var fields = fields(registration.members());
+      if (!registration.isPartKind()) return fields;
+      var effective = new ArrayList<>(fields);
+      effective.add(
+          new ReferencePlaceShape.Field(
+              Lowers.Parts.HOST, Member.Type.ELEMENT.name(), false, List.of()));
+      return List.copyOf(effective);
     }
 
     /// Keep the field types and optionality needed to check every branch.
@@ -940,7 +998,7 @@ public final class ComponentRegistry {
                       componentRoles,
                       kind.presentation(),
                       kind.place(),
-                      kind.referencePlace())));
+                      kind.referencePlace().map(place -> isolate(id, name, place)))));
     }
 
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.
