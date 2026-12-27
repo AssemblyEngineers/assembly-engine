@@ -32,6 +32,27 @@ public final class Entry implements Authoring {
     registry.solver(
         new SolverDeclaration(
             new Name("split"), List.of(new Name("fork")), (problem, _) -> split(problem)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("place"), List.of(new Name("pad")), (problem, _) -> place(problem)));
+  }
+
+  /// A pad can look ahead to a new cell without making a claim on any candidate name.
+  private static Solution place(Problem problem) {
+    var target = problem.element();
+    var name = target.name().text();
+    var boxes = problem.protectionsForNewElement();
+    if (name.equals("both")) problem.protections();
+    if (name.equals("spoil")) {
+      return proposing(problem, new DesignEdit.GuardBox(new Name("added"), target.box(AT)));
+    }
+    if (name.equals("candidate")) {
+      var cell = target.box(AT).max();
+      boolean stopped = boxes.stream().anyMatch(box -> box.max().equals(cell));
+      return new Solution(
+          new Name("answer"), target.digest(), stopped ? "blocked" : "clear", List.of());
+    }
+    return solution(problem);
   }
 
   /// Adds a fit that names the fork, which the answer to its own query could not hold.
