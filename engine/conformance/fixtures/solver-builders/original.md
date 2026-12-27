@@ -1,6 +1,6 @@
 # The first block before the design (ASS-613)
 
-Proposed extension to [solver builders](../README.md). A survey needs the hill that stood before
+Proposed extension to [solver builders](README.md). A survey needs the hill that stood before
 the site cut it. A repair needs the block to put back under the present owner. At (43, -52, 43)
 on the saddle, a cut at Z 36 took stone to air with no owner. A fill at Z 84 put stone there for
 `grade`. The survey gets stone at both steps. `firstBlocks` gets no entry, then air under
@@ -11,22 +11,31 @@ R-BUILDER-11 and R-BUILDER-12. Keep that rule, the current ownership and replace
 **R-BUILDER-17.** Add the opt-in default method `Problem.originalBlocks(List<Position>)` returning
 an unmodifiable `Map<Position, BlockState>`. Unsupported implementations throw
 `UnsupportedOperationException`. Apply R-BUILDER-7 and the coordinate limits of R-BUILDER-14.
-The answer is the exact plain state before the site's first surviving change at each position.
-On a proven untouched cell it is the snapshot state itself. An omitted position means unknown.
-Air is a state. A solver that needs the original must stop on unknown. The snapshot alone could
-show the bottom of an old cut. No answer grants a claim, a
-release, permission to replace a block or a downgrade.
+The answer is the exact plain state recorded in the design snapshot as `from` and sent as
+`expect` for the site's first surviving direct change. See [plan cells](../plan-directory/README.md)
+and R-PLAN-23. Untouched means no surviving direct recorded change at that position. Its answer
+is the current snapshot state. Neighbor updates, settling and other collateral effects may have
+changed it. An omitted position means unknown. Air is a state. A solver that needs the original
+must stop on unknown. The snapshot alone could show the bottom of an old cut. No answer grants
+a claim, a release, permission to replace a block or a downgrade.
 
 ## Evidence
 
 **R-BUILDER-18.** Use one consistent capture of the site, its snapshot, receipt store, plans and
-ownership index. Require the site's world and dimension, readable snapshot coverage and the
-complete receipt sequence from the start of that site. A verified new site with no transactions
-or index changes has empty history. A missing store on a previously used site, an unverified
-starting point or a truncated sequence cannot prove an untouched cell. If the site cannot
-distinguish a new store from a lost one, require a trusted starting point before answering.
-Assume the site's recorded world identity is sound. Identical content replaced between observations
-is indistinguishable.
+ownership index. The minimum assumption is that this capture is authoritative for the site's
+history. Require an independently maintained trusted anchor binding the site to its world and
+the current receipt and acceptance watermarks, including failures and rollbacks. The site name
+and snapshot alone supply no immutable world ID. A known-new site needs that binding, both
+watermarks at zero, empty history, no pending changes and a readable snapshot of its dimension.
+Its first solve can then survey any covered plain cell without a prior apply.
+
+The anchor must advance with each history change and survive loss of the local store. Verify
+both complete sequences against it before answering. A receipt count derived from the directory
+cannot detect a missing last failure. Restoring an earlier index can hide a lost acceptance.
+An unverified empty or legacy store, missing anchor, mismatch, truncation or interrupted update
+leaves the history unknown until independently verified. Never initialize from absence alone.
+Infrastructure and Roadways must agree on the source, storage and initialization of this trust.
+Identical content replaced between observations is indistinguishable.
 
 Check receipt identities, request fingerprints, transaction results, rollback links and the
 manifest, chunks and acceptances against the receipts. Prepared, unmerged, unfinished, pending
@@ -51,9 +60,9 @@ cannot identify individual changes. If a masked comparison permits a no-op and t
 cannot distinguish it from a change of the first state, withhold the answer. At every subsequent
 write require the previous output to match the next `expect` under the previous write's masks.
 A confirmation must match the standing content under the same masks, or exactly before any write.
-A carry or release
-without a write preserves the standing content and its masks. A gap, handover, repeated write,
-staged release or refill preserves the first state only with this continuous evidence. An adoption
+A carry or release without a write preserves the standing content and its masks. A gap,
+handover, repeated write, staged release or refill preserves the first state only with this
+continuous evidence. An adoption
 alone establishes no origin. With no changes, use the verified snapshot, including after a
 matching adoption. An unmatched handover, accepted drift or foreign change breaks the proof even
 if a later downgrade writes the old material back. Never restart at a later `expect`.
@@ -61,7 +70,13 @@ if a later downgrade writes the old material back. Never restart at a later `exp
 Check the last output against the snapshot under its own request masks. Compare full content,
 including payloads, with the protocol's equality rules. Require a plain first state and plain
 current content. A payload in the chain, an unknown cell or a broken link leaves the answer
-unknown. Masks permit continuity only. Return the original properties exactly.
+unknown. Masks permit continuity only. Return the recorded properties exactly.
+
+Under R-SYNC-56, R-SYNC-60 and R-SYNC-61 the mod can accept a live log with axis z for a recorded
+axis x, or grass for dirt under a transition mask. A clear then answers the recorded log with
+axis x or dirt. The receipt proves the design's input, not the exact live bytes at the instant
+of removal. If either consumer requires those bytes, agree instead to withhold the answer when
+the first expectation admits a different live state. Neither choice changes the replacement guard.
 
 **R-BUILDER-20.** Check each rollback against the named apply, its reversed units, masks, result,
 left cells and index unmerge. In receipt order, verify the standing content at undo and the
@@ -95,13 +110,18 @@ without the store cannot certify these rows. Applying or rolling back a plan set
 without compiling a solve. A solve's own cut or refill can preserve its survey, but an explicit
 read of the changing block still goes stale.
 
-**R-BUILDER-23.** The `prefix` is `[count, fingerprint]` of the checked receipt sequence at capture,
-including count zero for a verified new site. Use null only when the store cannot be checked and
-every row is unknown. Bind the fingerprint to the trusted site identity and dimension and the
-canonical receipt records through that count in ID order, including request fingerprints and
-index results. Normalize an apply later marked `rolled_back` to its original `done` record only
-after verifying the linked reversal. On replay check the prefix, including each row's origin at
-that boundary, then the later changes. Reject a shorter, substituted or unverifiable prefix.
+**R-BUILDER-23.** The `prefix` is `[receiptCount, acceptanceCount, fingerprint]`. Use null only
+when the store cannot be checked and every row is unknown. Both counts are nonnegative integers.
+Fingerprint the canonical JSON bytes of `[anchorId, dimension, receipts, acceptances]` with
+R-FINGERPRINT-1. The anchor ID is the trusted site and world binding as a string. The arrays
+hold the complete receipt and acceptance JSON objects through their respective counts, each in
+ascending ID order. Normalize only an apply's `rolled_back` state to `done` after verifying its
+linked reversal. Keep failures, skipped cells and all other fields. The authoritative anchor
+must bind both counts and this fingerprint to the same capture.
+
+On replay verify the current anchor and recompute the saved prefix at both saved counts.
+Check each row's origin at that boundary, then the later changes. Reject a shorter, substituted
+or unverifiable prefix. A later acceptance at the same receipt number is a new event.
 A historical row whose first write was canceled and replaced by another first write is stale even
 when the material agrees. Unrelated appended receipts alone cause no staleness.
 An untouched row records the snapshot state as evidence of its baseline. A later chain must start
@@ -119,9 +139,10 @@ projection may retain one entry per touched cell and surviving change. Report th
 and measure a long history with repeated single-cell calls. Never rescan the store for each
 question or truncate the search into an apparent untouched answer.
 
-The [cases](cases.jsonl) specify independent expected answers. The [build comparisons](builds.md)
-are acceptance checks for the extensions. Agree with Infrastructure and Roadways on the query
-name, untouched baseline, refusal on uncertain history, replay after application and the cost
+The [histories](original-histories.jsonl) specify independent expected answers.
+The [build comparisons](original-builds.md) are acceptance checks for the extensions.
+Agree with Infrastructure and Roadways on the history anchor, the meaning of masked inputs,
+the untouched baseline, refusal on uncertain history, replay after application and the cost
 of a site-wide scan before adopting it. Both must keep their existing evidence for replacement
 and restoration. Only the survey uses this answer.
 
@@ -132,13 +153,24 @@ given explicitly. Names abbreviate `minecraft:` states with empty properties. `l
 mean oak logs with that axis. `chest+` has a payload. `?` is unreadable. Each history entry is a
 checked merged receipt in sequence, numbered from one, with a matching plan, index and snapshot
 after the last transaction unless the case changes that evidence. Use the actual receipt ID for
-the number. Writes are `[expect, write, owner]` with null for no owner. An optional fourth field
+the number. Assume a trusted anchor matching the history unless the case changes that evidence.
+Writes are `[expect, write, owner]` with null for no owner. An optional fourth field
 names a variation. `mask-axis` masks the log axis in that request only. `stage-1` and `stage-2`
 are consecutive stages of the same plan, with a write elsewhere in stage one. `nether` puts the
-whole event in the Nether. An adoption
-confirms the state and gives it to the named owner. A release removes the named owner without a
+whole event in the Nether. An adoption confirms the state and gives it to the named owner.
+Include an unrelated write in each adoption plan, or an eligible release for an index-only
+adoption. Confirmations alone cannot be applied. A release removes the named owner without a
 write. A carry removes just the co-owner. An undo names the apply by number. An acceptance is
-index evidence between receipts and does not consume a receipt number.
+index evidence between receipts and does not consume a receipt number. `scoped` retains the
+preceding share under a later scoped claim. `failed` names a failed transaction with the asked
+cell restored or skipped. `mask-transition` joins dirt and grass_block in the request. `live`
+gives an alternate accepted pre-write state. `watermarks` gives the trusted receipt and acceptance
+counts when they differ from the visible history or when testing an empty store. `laterWatermarks`
+changes those counts only at replay. `missing` describes the lost event. For a lost acceptance,
+restore the earlier index as well. For a failed receipt, use an unmerged failure result with
+the applicable `skipped` list. A `neighbor` write at an adjacent cell changes this cell only
+through settling. The ambiguous masked no-op is a negative input, even if the normal planner
+would already omit that write.
 
 `answer` is the expected row after the position, with the receipt number or null and state, or
 false alone for unknown. Assert the map entry for a state and omission for false. `first` checks
@@ -148,8 +180,25 @@ adding an ordinary state read. An evidence fault applies before the question unl
 `laterFault`. Test each listed fault separately. For all cases also ask twice, including duplicate
 positions, and require identical answers and one recorded row. Repeat with an untouched neighbor
 in a different chunk, a different Y and reversed question order. Check the exact sorted rows,
-proposal acceptance,
-malformed row refusal, the empty call and the old reader's refusal of the new member. For each
-fault also check its scope. A damaged request with unknown coverage invalidates the neighbor too.
+proposal acceptance, malformed row refusal, the empty call and the old reader's refusal of the
+new member. For each fault check its scope. A damaged request with unknown coverage invalidates
+the neighbor too.
 A missing plan whose verified request, confirm chunks and release chunks exclude the neighbor's
 chunk leaves that neighbor's answer intact.
+
+## Exact prefix cases
+
+Use the synthetic anchor ID `site-and-world-1` and dimension `minecraft:overworld`. For the
+first receipt use `receipt/applied-adopted/receipts/r-000000000001/receipt.json` from the fixture
+root. For the first acceptance use `index/drift-accepted/index/accepted/a-000000000001.json`.
+The prefix fingerprints in order are
+
+| Receipts | Acceptances | Fingerprint |
+|---|---|---|
+| 0 | 0 | `sha256:a02ca07807557b44affb8954aab1330cd3d61d004ff0819a02535222b5b170d7` |
+| 1 | 0 | `sha256:29d0bb8ca76e8a66992daf6d34071d7460b9b2f01c16c0a7e92063bfaf9e1b36` |
+| 1 | 1 | `sha256:5de161e7ef2cf20f1372bfe40078213987155364d04c01b963e44a44872b3643` |
+
+After a verified reversal of the first receipt, the prefix at counts (1, 0) must still match.
+Changing a request fingerprint, skipped cell, acceptance record, dimension or anchor ID must
+break the corresponding match. Reject a missing, inconsistent or malformed prefix on replay.
