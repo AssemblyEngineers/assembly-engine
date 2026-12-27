@@ -268,7 +268,8 @@ public final class MemberPresentationFixtures {
       var accepted = assertInstanceOf(Recorder.Kind.class, recorder.accepted().get(name), name);
       Lowers guarded =
           switch (accepted.lowers()) {
-            case Lowers.Forms forms -> new Lowers.Forms(TestGuards.lowerer(forms.lowerer()));
+            case Lowers.Forms forms ->
+                new Lowers.Forms(TestGuards.lowerer(forms.lowerer()), forms.requiresEmptyForms());
             case Lowers.Parts parts -> new Lowers.Parts(TestGuards.partLowerer(parts.lowerer()));
             case Lowers.DataOnly dataOnly -> dataOnly;
           };

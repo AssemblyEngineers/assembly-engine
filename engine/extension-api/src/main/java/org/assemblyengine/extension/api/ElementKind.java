@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// The declaration of an element kind for [Registry#elementKind(ElementKind)].
@@ -43,9 +44,19 @@ public record ElementKind(
     }
   }
 
+  /// Carries the promise through a change of presentation or a reconstruction from the record's
+  /// components. The engine checks the forms after taking its own copy.
+  private record NoCellsLowerer(Lowerer delegate) implements Lowerer {
+    @Override
+    public List<Form> lower(Element element) throws LoweringRefusal {
+      return delegate.lower(element);
+    }
+  }
+
   /// Takes unmodifiable copies of the declaration lists in the supplied order.
   ///
   /// @throws NullPointerException if any argument or list entry is null
+  /// @throws IllegalArgumentException if a lowerer from [#noCells] is paired with features
   public ElementKind {
     Objects.requireNonNull(name, "an element kind needs a name");
     members = List.copyOf(Objects.requireNonNull(members, "an element kind needs its members"));
@@ -53,6 +64,9 @@ public record ElementKind(
     reads = List.copyOf(Objects.requireNonNull(reads, "an element kind needs its reads"));
     Objects.requireNonNull(lowerer, "an element kind needs a lowerer");
     Objects.requireNonNull(presentation, "kind presentation");
+    if (lowerer instanceof NoCellsLowerer && !features.isEmpty()) {
+      throw new IllegalArgumentException("a kind that gives no forms cannot publish features");
+    }
   }
 
   /// Declares a kind with no presentation facts or display groups.
@@ -63,6 +77,7 @@ public record ElementKind(
   /// @param reads declared reads through the kind's element references
   /// @param lowerer the operation that turns an element into forms
   /// @throws NullPointerException if any argument or list entry is null
+  /// @throws IllegalArgumentException if a lowerer from [#noCells] is paired with features
   public ElementKind(
       Name name, List<Member> members, List<Member> features, List<Read> reads, Lowerer lowerer) {
     this(
@@ -103,5 +118,32 @@ public record ElementKind(
   /// @return true if the kind uses the lowerer supplied by [#dataOnly(Name, List)]
   public boolean dataOnly() {
     return lowerer == DataOnlyLowerer.INSTANCE;
+  }
+
+  /// Declares a kind that checks an element and sets no cells. The engine calls its lowerer with
+  /// the declared reads, just as for an ordinary kind. A successful lowerer must return an empty
+  /// list. The engine refuses a nonempty result and gives no warning for a successful empty one. A
+  /// component that uses this declaration requires extension API 0.5.28 or later.
+  ///
+  /// @param name the block type used in a design file
+  /// @param members writable declarations in declaration order
+  /// @param reads declared reads through the kind's element references
+  /// @param lowerer the check, which may refuse the element
+  /// @return the kind, which publishes no features and requires an empty list of forms
+  /// @throws NullPointerException if any argument or list entry is null
+  /// @throws IllegalArgumentException if given the lowerer of a data-only kind
+  public static ElementKind noCells(
+      Name name, List<Member> members, List<Read> reads, Lowerer lowerer) {
+    Objects.requireNonNull(lowerer, "a kind that sets no cells needs a lowerer");
+    if (lowerer == DataOnlyLowerer.INSTANCE) {
+      throw new IllegalArgumentException("a kind that sets no cells needs a lowerer to run");
+    }
+    Lowerer marked = lowerer instanceof NoCellsLowerer ? lowerer : new NoCellsLowerer(lowerer);
+    return new ElementKind(name, members, List.of(), reads, marked);
+  }
+
+  /// Whether a successful lowering must give an empty list of forms under [#noCells].
+  public boolean requiresEmptyForms() {
+    return lowerer instanceof NoCellsLowerer;
   }
 }

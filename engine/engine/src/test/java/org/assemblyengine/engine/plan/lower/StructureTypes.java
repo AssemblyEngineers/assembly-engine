@@ -167,7 +167,10 @@ final class StructureTypes {
   }
 
   private static Registration registration(ElementKind kind, Map<String, Role> roles) {
-    Lowers lowers = kind.dataOnly() ? new Lowers.DataOnly() : new Lowers.Forms(kind.lowerer());
+    Lowers lowers =
+        kind.dataOnly()
+            ? new Lowers.DataOnly()
+            : new Lowers.Forms(kind.lowerer(), kind.requiresEmptyForms());
     return new Registration(
         kind.name().text(),
         COMPONENT,
