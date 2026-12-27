@@ -3,9 +3,11 @@ package org.assemblyengine.authoring;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.InheritanceObservations.Slot;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -19,10 +21,11 @@ final class WorkerRecord implements RecordValue {
   private final JsonValue record;
   private final Map<String, JsonObject> presentation;
   private final @Nullable WorkerElement owner;
+  private final int index;
 
   /// A record of the member, as an object with one member for each field.
   WorkerRecord(Member member, JsonValue record, Map<String, JsonObject> presentation) {
-    this(member, record, presentation, null);
+    this(member, record, presentation, null, 0);
   }
 
   /// A record of an element member that may inherit a setting of its component.
@@ -30,11 +33,13 @@ final class WorkerRecord implements RecordValue {
       Member member,
       JsonValue record,
       Map<String, JsonObject> presentation,
-      @Nullable WorkerElement owner) {
+      @Nullable WorkerElement owner,
+      int index) {
     this.member = member;
     this.record = record;
     this.presentation = presentation;
     this.owner = owner;
+    this.index = index;
   }
 
   @Override
@@ -55,27 +60,34 @@ final class WorkerRecord implements RecordValue {
   @Override
   public long integerOrSetting(Member field) {
     JsonValue written = written(field, Member.Type.INTEGER);
-    return written == null ? inherited(field).integerOrDefault() : Values.integer(field, written);
+    return written == null
+        ? inherited(field, WorkerSetting::integerOrDefault)
+        : Values.integer(field, written);
   }
 
   @Override
   public Rational numberOrSetting(Member field) {
     JsonValue written = written(field, Member.Type.NUMBER);
-    return written == null ? inherited(field).numberOrDefault() : Values.number(field, written);
+    return written == null
+        ? inherited(field, WorkerSetting::numberOrDefault)
+        : Values.number(field, written);
   }
 
   @Override
   public int choiceOrSetting(Member field) {
     JsonValue written = written(field, Member.Type.CHOICE);
     return written == null
-        ? field.choices().indexOf(inherited(field).choiceWordOrDefault())
+        ? inherited(field, setting -> field.choices().indexOf(setting.choiceWordOrDefault()))
         : Values.choice(field, written);
   }
 
-  private WorkerSetting inherited(Member field) {
-    if (owner == null)
+  /// Only a record of an element can inherit a setting, through that element's component.
+  private <T> T inherited(Member field, Function<WorkerSetting, T> read) {
+    var element = owner;
+    if (element == null)
       throw new IllegalArgumentException(field.name().text() + " inherits no setting");
-    return owner.inherited(field, facts(field));
+    var slot = new Slot(element.name().text(), member.name().text(), index, field.name().text());
+    return element.inherited(field, slot, facts(field), read);
   }
 
   /// Selects a written field or a fallback from this records member's presentation.

@@ -5,10 +5,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.assemblyengine.authoring.kernel.KernelElement;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.solve.InheritanceObservations;
+import org.assemblyengine.engine.solve.InheritanceObservations.Source;
 import org.assemblyengine.engine.solve.MemberDefaultObservations.Slot;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
@@ -135,14 +141,18 @@ final class WorkerElement implements KernelElement {
   public long integerOrSetting(Member member) {
     Values.checkDeclaration(values.members(), member, Member.Type.INTEGER);
     JsonValue written = values.values().get(member.name().text());
-    return written == null ? inherited(member).integerOrDefault() : Values.integer(member, written);
+    return written == null
+        ? inherited(member, WorkerSetting::integerOrDefault)
+        : Values.integer(member, written);
   }
 
   @Override
   public Rational numberOrSetting(Member member) {
     Values.checkDeclaration(values.members(), member, Member.Type.NUMBER);
     JsonValue written = values.values().get(member.name().text());
-    return written == null ? inherited(member).numberOrDefault() : Values.number(member, written);
+    return written == null
+        ? inherited(member, WorkerSetting::numberOrDefault)
+        : Values.number(member, written);
   }
 
   @Override
@@ -150,17 +160,48 @@ final class WorkerElement implements KernelElement {
     Values.checkDeclaration(values.members(), member, Member.Type.CHOICE);
     JsonValue written = values.values().get(member.name().text());
     return written == null
-        ? member.choices().indexOf(inherited(member).choiceWordOrDefault())
+        ? inherited(member, setting -> member.choices().indexOf(setting.choiceWordOrDefault()))
         : Values.choice(member, written);
   }
 
-  private WorkerSetting inherited(Member member) {
-    return inherited(member, values.presentation().member(member.name().text()).facts());
+  /// The member path stops at its name, unlike a field path in a records member.
+  private <T> T inherited(Member member, Function<WorkerSetting, T> read) {
+    String name = member.name().text();
+    var slot = new InheritanceObservations.Slot(values.name().text(), name);
+    return inherited(member, slot, values.presentation().member(name).facts(), read);
   }
 
-  /// Reads the component's own setting named in one captured field or member.
-  WorkerSetting inherited(Member member, JsonObject facts) {
-    return settings.ownSetting(values.component(), Values.inheritedName(member, facts));
+  /// Observe the result even if the solver catches a refusal. The source becomes known before the
+  /// typed read, so an absent setting stays distinct from a member that inherits nothing.
+  <T> T inherited(
+      Member member,
+      InheritanceObservations.Slot slot,
+      JsonObject facts,
+      Function<WorkerSetting, T> read) {
+    Optional<Source> source = Optional.empty();
+    JsonValue value = JsonNull.NULL;
+    try {
+      var setting = settings.ownSetting(values.component(), Values.inheritedName(member, facts));
+      source = Optional.of(setting.source(values.component()));
+      T result = read.apply(setting);
+      value = encode(result);
+      return result;
+    } finally {
+      settings.observeInheritance(
+          slot, new InheritanceObservations.Answer(member.type(), source, value));
+    }
+  }
+
+  /// The answer has the member's choice order and the exact fraction returned to the solver.
+  private static JsonValue encode(Object value) {
+    return switch (value) {
+      case Long integer -> new JsonInteger(integer);
+      case Integer choice -> new JsonInteger(choice);
+      case Rational number ->
+          new JsonArray(
+              List.of(new JsonInteger(number.numerator()), new JsonInteger(number.denominator())));
+      default -> throw new IllegalArgumentException("unsupported inherited value");
+    };
   }
 
   /// Selects a written value or a fallback from the kind in the retained binding.
@@ -264,7 +305,7 @@ final class WorkerElement implements KernelElement {
     List<JsonValue> records = Values.array(declared, held(declared));
     var fields = values.presentation().member(member.text()).fields();
     return new WorkerRecord(
-        declared, records.get(Values.index(index, records.size())), fields, this);
+        declared, records.get(Values.index(index, records.size())), fields, this, index);
   }
 
   @Override

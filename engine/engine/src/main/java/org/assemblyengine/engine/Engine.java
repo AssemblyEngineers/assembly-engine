@@ -383,6 +383,14 @@ public final class Engine {
 
   /// Encodes a solve that also received peer views. Their names extend the scope of scalar
   /// evidence, including the decision to record an empty list of inheritance lookups.
+  ///
+  /// @param binding the captured design and settings
+  /// @param element the target of the solve
+  /// @param member the solved member the context accompanies
+  /// @param observed inputs the solver read
+  /// @param protectionsRead whether the solver asked about protections
+  /// @param peerViews names of the elements the solver received as peer views
+  /// @return the canonical context bytes
   public static byte[] solvedContext(
       EditorResult.SolvedBinding binding,
       String element,

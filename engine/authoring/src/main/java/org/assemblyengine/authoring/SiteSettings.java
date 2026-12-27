@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.solve.InheritanceObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
@@ -43,6 +44,7 @@ public final class SiteSettings {
   private final Map<DefaultRead, JsonValue> observed =
       new ConcurrentSkipListMap<>(DefaultRead.ORDER);
   private final @Nullable MemberDefaultObservations memberDefaults;
+  private final @Nullable InheritanceObservations inheritance;
 
   /// A locked component as the settings see it.
   ///
@@ -71,6 +73,7 @@ public final class SiteSettings {
     this.components = ordered(components);
     this.blocks = Map.copyOf(blocks);
     this.memberDefaults = null;
+    this.inheritance = null;
   }
 
   /// The settings and fallback recorder shared by all elements of a solve.
@@ -81,10 +84,23 @@ public final class SiteSettings {
     this.components = ordered(components);
     this.blocks = Map.copyOf(blocks);
     this.memberDefaults = Objects.requireNonNull(memberDefaults);
+    this.inheritance = new InheritanceObservations();
   }
 
   Optional<MemberDefaultObservations> memberDefaults() {
     return Optional.ofNullable(memberDefaults);
+  }
+
+  /// {@return the inheritance rows from this solve, empty when it made no omitted scalar lookup}
+  public Optional<JsonArray> observedInheritance() {
+    var recorder = inheritance;
+    return recorder == null ? Optional.empty() : recorder.observation();
+  }
+
+  /// An omitted member can inherit an absent setting, or have no inheritance declaration at all.
+  void observeInheritance(
+      InheritanceObservations.Slot slot, InheritanceObservations.Answer answer) {
+    if (inheritance != null) inheritance.observe(slot, answer);
   }
 
   private static List<Component> ordered(List<Component> components) {
