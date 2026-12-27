@@ -606,7 +606,20 @@ public final class ComponentRegistry {
             checked.jarBytes(),
             Optional.of(checked.fingerprints()),
             libraryCaptures,
-            gathered.takeOuts));
+            gathered.takeOuts,
+            requirements(held)));
+  }
+
+  /// Keep only the reach of each component for replay. A solver can ask about another component's
+  /// design only when its own requirements lead there.
+  private static Map<String, List<String>> requirements(SortedMap<String, Jar.Held> held) {
+    var result = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
+    held.forEach((id, _) -> result.put(id, List.copyOf(closure(held, id))));
+    return result;
+  }
+
+  static Set<String> closure(SortedMap<String, Jar.Held> held, String id) {
+    return Closure.of(id, member -> known(held, member).descriptor().requires());
   }
 
   /// Gives each component a class loader over its jar, and lets it see the packages that the
@@ -619,7 +632,7 @@ public final class ComponentRegistry {
     held.forEach((id, jar) -> {
       ComponentClassLoader loader = known(loaders, id);
       // The lock holds only ids it names by this point, so every step finds its component.
-      for (String reached : Closure.of(id, member -> known(held, member).descriptor().requires())) {
+      for (String reached : closure(held, id)) {
         ComponentClassLoader exporter = known(loaders, reached);
         for (String pkg : known(held, reached).descriptor().exports()) {
           loader.exportedBy(pkg, exporter);

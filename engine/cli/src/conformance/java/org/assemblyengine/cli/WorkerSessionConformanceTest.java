@@ -183,6 +183,29 @@ class WorkerSessionConformanceTest {
     assertFalse(children.last().isAlive());
   }
 
+  /// Both jobs finish in the child. Only the host sees the last proposal invalidate the first.
+  @Test
+  void aRefusedReviewDiscardsTheWorkerBeforeTheNextBatch() throws IOException {
+    var expected = SolveGuardConformanceTest.row("worker-after-refusal");
+    var rejected = temp.resolve("collision");
+    LinkSite.lay(rejected, "line main { mode = assert }\nline z { mode = duplicate }\n", "");
+    var next = temp.resolve("next");
+    LinkSite.lay(next, "line alpha {}\n", "");
+    var children = new Children();
+    try (var workers = new StandaloneWorkers(children, StandaloneWorkers.Retention.SESSION)) {
+      var refusal = execute(rejected, "batch", workers, children);
+      assertEquals(expected.path("exits").get(0).asInt(), refusal.status(), refusal.out());
+      assertTrue(refusal.out().contains("main"), refusal.out());
+      assertEquals(expected.path("workers").get(0).asInt(), children.number());
+      assertFalse(children.last().isAlive());
+      var success = execute(next, "batch", workers, children);
+      assertEquals(expected.path("exits").get(1).asInt(), success.status(), success.out());
+      assertEquals(expected.path("workers").get(1).asInt(), children.number());
+      assertTrue(children.last().isAlive());
+    }
+    assertFalse(children.last().isAlive());
+  }
+
   /// Give a fresh standalone command the same interruption as a cancellation in a batch.
   static CaseFiles.Run interruptedSolve(Path site, String mode) throws IOException {
     var children = new Children();

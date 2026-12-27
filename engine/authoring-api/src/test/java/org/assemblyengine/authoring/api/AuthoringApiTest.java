@@ -64,6 +64,7 @@ class AuthoringApiTest {
     addPeerAreas(rows, section(text, "### Peer areas"));
     addBuilders(rows, section(text, "### Builders"));
     addPeers(rows, section(text, "### Peers"));
+    rows.putAll(rows(section(text, "### Design questions")));
     rows.putAll(rows(section(text, "### Stop subjects")));
     return rows;
   }
@@ -217,6 +218,10 @@ class AuthoringApiTest {
     assertThrows(UnsupportedOperationException.class, () -> legacy.lower(List.of()));
     assertThrows(NullPointerException.class, () -> legacy.lower(null));
     assertThrows(NullPointerException.class, () -> legacy.lower(Arrays.asList((Form) null)));
+    assertThrows(NullPointerException.class, () -> legacy.incoming(null));
+    assertThrows(NullPointerException.class, () -> legacy.firstUnused(null));
+    assertThrows(
+        UnsupportedOperationException.class, () -> legacy.firstUnused(List.of(new Name("a"))));
   }
 
   @Test

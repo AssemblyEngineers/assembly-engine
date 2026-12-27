@@ -1,6 +1,7 @@
 package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -16,6 +17,28 @@ import org.junit.jupiter.api.Test;
 
 /// Tool edits use the same initialization and position conversion as the editor.
 class ToolProjectionTest {
+  /// The first replacement changes the length of the text before the next splice.
+  @Test
+  void replaysSolveEditsAgainstTheUnchangedUtf16Positions() {
+    String text = "😀first\r\nsecond\n";
+    var first = ToolProjection.textEdit(text, 2, 7, "longer first");
+    var second = ToolProjection.textEdit(text, 9, 15, "new");
+    assertEquals(
+        "😀longer first\r\nnew\n",
+        ToolProjection.rewritten(text, new JsonArray(List.of(first, second))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ToolProjection.rewritten(text, new JsonArray(List.of(second, first))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ToolProjection.rewritten("x", new JsonArray(List.of(first))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            ToolProjection.rewritten(
+                "😀first", new JsonArray(List.of(ToolProjection.textEdit("x", 1, 1, "bad")))));
+  }
+
   @Test
   void convertsPositionsWithTheNegotiatedEncodingAndProjectsTheEdit() {
     var params =

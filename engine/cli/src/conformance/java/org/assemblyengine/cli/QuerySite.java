@@ -208,7 +208,7 @@ final class QuerySite {
     }
   }
 
-  private static Fingerprint library(Path root, Map<String, byte[]> files) throws IOException {
+  static Fingerprint library(Path root, Map<String, byte[]> files) throws IOException {
     var pairs = new ArrayList<JsonValue>();
     files.forEach((path, bytes) ->
         pairs.add(

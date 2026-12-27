@@ -1,0 +1,15 @@
+{"id":"single","site":"guarded-paths","paths":["standalone","served"],"accept":"approved","exit":0,"writes":[]}
+{"id":"batch","site":"mixed-set","triggers":["alpha","beta","gamma"],"accept":"approved","exit":0,"writes":[]}
+{"id":"partial","site":"mixed-set","faults":["first only","middle only","last only","remove first","remove last","duplicate first","reverse","replace middle"],"accept":"refused","exit":1,"writes":[]}
+{"id":"guard","site":"guarded-paths","faults":["remove","duplicate","move to front","change version","change kind","wrong job","wrong fingerprint","extra field"],"accept":"refused","exit":1,"writes":[]}
+{"id":"evidence","site":"mixed-set","faults":["missing evidence","changed evidence","wrong set","missing solution","changed solution","changed companion","changed destination","changed store","changed report","changed files"],"accept":"refused","exit":1,"writes":[]}
+{"id":"recomputed","site":"mixed-set","faults":["remove last and recompute","change edit and recompute","change design text and recompute"],"accept":"refused","exit":1,"writes":[]}
+{"id":"buffers","site":"gaps","faults":["new matching file","open changed match","unsaved name collision","changed target version","open destination to create","changed kit"],"accept":"refused","exit":1,"writes":[]}
+{"id":"selectors","site":"guarded-paths","faults":["missing snapshot","missing registry","different snapshot","different registry","unusable selector","unexpected selection"],"accept":"refused","exit":1,"writes":[]}
+{"id":"changed-input","site":"guarded-paths","faults":["replacement component","changed setting","changed directly named file","changed ownership answer","changed peer","changed digest read through named element","explicit element default","explicit element default on returned peer","empty builder answer now names owner","blocked solved ancestor without store"],"accept":"refused","exit":1,"writes":[]}
+{"id":"malformed","site":"guarded-paths","faults":["empty","extra field","missing open","empty offers","duplicate key","two values","unknown operation","path escape","noninteger version"],"accept":"refused","exit":1,"writes":[]}
+{"id":"unreadable","site":"unreadable","faults":["served target","ordinary member of guarded set"],"stage":"offer","offer":false,"writes":[]}
+{"id":"first-block","site":"mixed-set","starts":["first","zeta"],"ordinary":"first","guarded":"zeta","cell":[3,64,0],"before":null,"change":"restore receipts and index without changing the snapshot","accept":"refused","exit":1,"writes":[]}
+{"id":"later-collision","site":"late-collision","stage":"offer","offer":false,"writes":[]}
+{"id":"worker-after-refusal","site":"late-collision","requests":["guarded batch","ordinary batch"],"workers":[1,2],"exits":[1,0],"offers":[false,true]}
+{"id":"ordinary","site":"guarded-paths","change":"omit all conditions","guard":false,"evidence":false,"bytes":"unchanged","accept":"refused","exit":1,"writes":[]}

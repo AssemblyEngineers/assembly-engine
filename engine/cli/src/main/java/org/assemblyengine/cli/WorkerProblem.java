@@ -20,6 +20,9 @@ import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.DesignKey;
+import org.assemblyengine.authoring.api.DesignLink;
+import org.assemblyengine.authoring.api.DesignRow;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
@@ -41,6 +44,7 @@ import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
@@ -85,6 +89,8 @@ final class WorkerProblem implements Problem {
   private final NamedByQueries namedBy;
   private @Nullable PeerQueries peers;
   private final Map<String, Element> peerViews = new LinkedHashMap<>();
+  private final Map<String, JsonValue> returnedPeers = new LinkedHashMap<>();
+  private @Nullable WorkerLinks links;
   private List<ElementArea> areas = List.of();
   private List<ElementAreaPath> areaPaths = List.of();
   private @Nullable List<SolveInputs.Area> areaProjection;
@@ -272,8 +278,7 @@ final class WorkerProblem implements Problem {
 
   /// Lists the names in direct element members, written or by default, without traversing unrelated
   /// elements.
-  private static Optional<List<String>> directNames(
-      EditorResult.Kind kind, EditorResult.Element target) {
+  static Optional<List<String>> directNames(EditorResult.Kind kind, EditorResult.Element target) {
     var names = new ArrayList<String>();
     for (var member : kind.members().entrySet()) {
       if (!member.getValue().equals("ELEMENT") && !member.getValue().equals("ELEMENTS")) continue;
@@ -307,7 +312,74 @@ final class WorkerProblem implements Problem {
             .sorted(CodePointOrder.INSTANCE)
             .toList();
     peers = new PeerQueries(binding, solver.component(), target);
+    links =
+        new WorkerLinks(
+            binding, solver.component(), printing.target(), element, printing.sources(), parts);
     return this;
+  }
+
+  private WorkerLinks links() {
+    return Objects.requireNonNull(links, "solver not selected");
+  }
+
+  @Override
+  public synchronized List<DesignRow> incoming(DesignLink link) {
+    return links().incoming(link);
+  }
+
+  @Override
+  public synchronized void predictLinks(DesignLink link, List<Name> additions) {
+    links().predict(link, additions);
+  }
+
+  @Override
+  public synchronized void requireUnlinked(DesignLink link, List<Name> additions) {
+    links().requireUnlinked(link, additions);
+  }
+
+  @Override
+  public synchronized void requireUnlinked(DesignLink link, DesignKey key, Name addition) {
+    links().requireUnlinked(link, key, addition);
+  }
+
+  @Override
+  public synchronized Name firstUnused(List<Name> candidates) {
+    return links().firstUnused(candidates);
+  }
+
+  /// Freeze the solver's claims before the ordinary context and design edits are checked.
+  synchronized void prepareLinks(List<DesignEdit> edits) {
+    if (links != null) links.prepare(edits);
+  }
+
+  /// The claims to compare with the proposed design before staging any files.
+  synchronized Optional<DesignLinks.Proposal> linkProposal() {
+    return links == null ? Optional.empty() : links.proposal();
+  }
+
+  /// The checked answers can now contribute to every solved member.
+  synchronized void checkedLinks(DesignLinks.Checked checked) {
+    links().checked(checked);
+  }
+
+  /// The retained conditions exist only after the exact proposal has been checked.
+  synchronized Optional<JsonObject> linkEvidence() {
+    return links == null ? Optional.empty() : links.evidence();
+  }
+
+  /// Keep the questions that need a pre-edit check even on an ordinary job in a guarded batch.
+  synchronized JsonObject reviewAnswers() {
+    var answers = new LinkedHashMap<String, JsonValue>();
+    ownership().ifPresent(value -> answers.put("ownership", value));
+    if (!returnedPeers.isEmpty()) answers.put("peerPresence", new JsonObject(returnedPeers));
+    return new JsonObject(answers);
+  }
+
+  /// The same rows go to the saved context and the private review, including null answers.
+  private Optional<JsonObject> ownership() {
+    if (writes == null && firstQueries == null) return Optional.empty();
+    var writers = writes == null ? new JsonObject(Map.of()) : writes.queries().review();
+    return Optional.of(firstQueries == null ? writers : firstQueries.review(writers));
   }
 
   /// Captures the selected component's store before its solver can run, with the files that earlier
@@ -340,6 +412,7 @@ final class WorkerProblem implements Problem {
     settings.observedInheritance().ifPresent(value -> observed.put("inheritance", value));
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
     namedBy.observation().ifPresent(value -> observed.put("namedBy", value));
+    if (links != null) links.observation().ifPresent(value -> observed.put("links", value));
     var queries = peers;
     if (queries != null) {
       queries.observation().ifPresent(value -> observed.put("peers", value));
@@ -356,15 +429,7 @@ final class WorkerProblem implements Problem {
           "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
     }
     strandedQueries.observation().ifPresent(value -> observed.put("strandedQueries", value));
-    var asked = writes;
-    if (asked != null) {
-      asked.queries().observation().ifPresent(value -> observed.put("builders", value));
-      asked.queries().ownObservation().ifPresent(value -> observed.put("ownBlocks", value));
-    }
-    var first = firstQueries;
-    if (first != null) {
-      first.observation().ifPresent(value -> observed.put("firstBlocks", value));
-    }
+    ownership().ifPresent(answers -> observed.putAll(answers.members()));
     return Engine.solvedContext(
         binding,
         target,
@@ -588,7 +653,11 @@ final class WorkerProblem implements Problem {
                     && candidate.name().equals(found.kind()))
             .findFirst()
             .orElseThrow();
-    return WorkerBinding.peer(kind, found, binding.ownDigests().apply(found.name())).peer(settings);
+    var view =
+        WorkerBinding.peer(kind, found, binding.ownDigests().apply(found.name())).peer(settings);
+    // Record only peers actually supplied by a query, at the point where the view is built.
+    returnedPeers.put(found.name(), WorkerBinding.peerPresence(kind, found));
+    return found.name().equals(target) ? view : links().peer(found, view);
   }
 
   /// The queries of this solve and who wrote the cells, which reads the site's receipts and index

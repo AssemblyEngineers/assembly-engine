@@ -6,11 +6,13 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
 
@@ -66,6 +68,15 @@ interface StoreDirectory extends Closeable {
 
   /// Reads attributes of the entry itself, not of a link target.
   BasicFileAttributes attributes(Path name) throws IOException;
+
+  /// Only an absent directory entry is empty. A dangling link still has its own attributes.
+  default Optional<BasicFileAttributes> entry(Path name) throws IOException {
+    try {
+      return Optional.of(attributes(name));
+    } catch (NoSuchFileException _) {
+      return Optional.empty();
+    }
+  }
 
   /// Opens a file with the caller's no-follow read or create-new write options.
   SeekableByteChannel channel(Path name, Set<OpenOption> options) throws IOException;

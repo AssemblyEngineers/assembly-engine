@@ -1,9 +1,11 @@
 package org.assemblyengine.build.fixtures;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -50,6 +52,108 @@ class ServeJobSchemaTest {
       }
     }
   }
+
+  @Test
+  void bothTransportsRequireOneRecognizedGuardWhenOneIsPresent() throws Exception {
+    Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
+    var schemas = new OfferSchemas(repository);
+    for (boolean standalone : new boolean[] {false, true}) {
+      String refused = standalone ? ",\"refused\":null" : "";
+      assertTrue(schemas.accepts(result("done", guarded(GUARD), refused), standalone));
+      for (String invalid :
+          new String[] {
+            GUARD + "," + GUARD,
+            GUARD.replace("version\":1", "version\":2"),
+            GUARD.replace(JOB, "wrong"),
+            GUARD.replace("sha256:", ""),
+            GUARD.replace("solveGuard", "unknown"),
+            GUARD.replace("version", "extra")
+          }) {
+        assertFalse(schemas.accepts(result("done", guarded(invalid), refused), standalone));
+      }
+    }
+  }
+
+  @Test
+  void sharedOfferDefinitionsMatchTheServedJob() throws Exception {
+    Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
+    var served =
+        ContractSchemas.load(repository, "serve-job.schema.json")
+            .loaded()
+            .orElseThrow()
+            .document()
+            .path("$defs");
+    var check =
+        ContractSchemas.load(repository, "check-solve.schema.json")
+            .loaded()
+            .orElseThrow()
+            .document()
+            .path("$defs");
+    for (var name :
+        List.of(
+            "job",
+            "point",
+            "stopSubject",
+            "designName",
+            "solvedFile",
+            "solverStore",
+            "solveGuard",
+            "designFile",
+            "textEdit",
+            "textPosition",
+            "localFileUri",
+            "storeFingerprint")) {
+      assertEquals(served.path(name), check.path(name), name);
+    }
+  }
+
+  @Test
+  void theCheckRequiresAnOrderedReviewAndAnExplicitBufferMap() throws Exception {
+    Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
+    var loaded = ContractSchemas.load(repository, "check-solve.schema.json");
+    assertTrue(loaded.findings().isEmpty(), loaded.findings().toString());
+    var schema = loaded.loaded().orElseThrow().schema();
+    var request = JSON.createObjectNode();
+    request.putObject("open").putObject("site.ae").put("version", 7).put("text", "open");
+    var offers = request.putArray("offers");
+    assertFalse(schema.validate(request).isEmpty());
+    offers.add(result("done", EDIT, ""));
+    assertFalse(schema.validate(request).isEmpty());
+    offers.removeAll();
+    offers.add(result("done", guarded(GUARD), ""));
+    assertTrue(schema.validate(request).isEmpty());
+    offers.removeAll();
+    offers.add(result("done", guarded(GUARD).replace("file:///site/", "file:///a@site/"), ""));
+    assertTrue(schema.validate(request).isEmpty());
+    for (String invalid :
+        List.of("null", "{}", "{\"kind\":\"solvedFile\"}", "{\"kind\":\"unknown\"}")) {
+      offers.removeAll();
+      offers.add(result("done", "{\"documentChanges\":[" + invalid + "," + GUARD + "]}", ""));
+      assertFalse(schema.validate(request).isEmpty(), invalid);
+    }
+    offers.removeAll();
+    offers.add(result("done", guarded(GUARD), ""));
+    request.remove("open");
+    assertFalse(schema.validate(request).isEmpty());
+    var approved = JSON.createObjectNode().put("event", "approved");
+    assertFalse(schema.validate(approved).isEmpty());
+    approved.put("fingerprint", "sha256:" + JOB);
+    assertTrue(schema.validate(approved).isEmpty());
+    var refused = JSON.createObjectNode().put("event", "refused").put("reason", "");
+    assertFalse(schema.validate(refused).isEmpty());
+    refused.put("reason", "a changed");
+    assertTrue(schema.validate(refused).isEmpty());
+  }
+
+  private static String guarded(String guard) {
+    return EDIT.replace("]}", "," + guard + "]}");
+  }
+
+  private static final String GUARD =
+      """
+      {"kind":"solveGuard","version":1,"job":"%s","fingerprint":"sha256:%s"}
+      """
+          .formatted(JOB, "d".repeat(64));
 
   private static final String EDIT =
       """

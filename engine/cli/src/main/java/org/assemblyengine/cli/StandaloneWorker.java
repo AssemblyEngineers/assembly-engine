@@ -115,7 +115,7 @@ final class StandaloneWorker {
       return true;
     }
     boolean stale = request.members().containsKey("stale");
-    var earlier = new Earlier(staged(site, request), designs(request));
+    var earlier = new Earlier(staged(site, request), designs(request), stale);
     String component = text(request, "component");
     String element = text(request, "element");
     var selection =
@@ -159,13 +159,14 @@ final class StandaloneWorker {
       reported = result(site, job, checkpoint, selected, element, failed, earlier);
     }
     var result = reported.result();
-    // A run that solves every pending element saves its successful results together at the end.
+    // Only the command can finish a guarded offer, once it has checked the whole review.
     boolean done = new JsonString("done").equals(result.members().get("outcome"));
-    if (!stale || !done) {
+    if ((!stale && reported.evidence().isEmpty()) || !done) {
       retain(directory, result);
     }
     var message = new LinkedHashMap<String, JsonValue>();
     message.put("result", result);
+    reported.evidence().ifPresent(proof -> message.put("evidence", proof));
     // The jobs that follow in the run capture the design with this job's edits applied.
     if (stale && !reported.edited().isEmpty()) {
       message.put("design", new JsonObject(reported.edited()));
@@ -175,10 +176,12 @@ final class StandaloneWorker {
   }
 
   /// What the earlier jobs of a run stand in place of: store files and design texts.
-  private record Earlier(Map<String, byte[]> store, Map<String, ToolText.Current> designs) {}
+  private record Earlier(
+      Map<String, byte[]> store, Map<String, ToolText.Current> designs, boolean stale) {}
 
   /// A job's result with the text of each design file its offer edits.
-  private record Reported(JsonObject result, Map<String, JsonValue> edited) {}
+  private record Reported(
+      JsonObject result, Map<String, JsonValue> edited, Optional<JsonObject> evidence) {}
 
   /// Runs the selected solver with its declared outputs and the registered job's log.
   private static JobEnd solve(
@@ -211,7 +214,7 @@ final class StandaloneWorker {
   }
 
   /// Refuses an existing result file so the worker cannot overwrite it.
-  private static void retain(Path directory, JsonObject result) throws IOException {
+  static void retain(Path directory, JsonObject result) throws IOException {
     byte[] bytes = CanonicalJson.write(result);
     Path path = directory.resolve("result.json");
     Files.write(path, bytes, StandardOpenOption.CREATE_NEW);
@@ -250,6 +253,7 @@ final class StandaloneWorker {
     members.put("edit", JsonNull.NULL);
     members.put("refused", JsonNull.NULL);
     var edited = new LinkedHashMap<String, JsonValue>();
+    Optional<JsonObject> evidence = Optional.empty();
     if (end instanceof JobEnd.Done done) {
       var offered =
           WorkerResult.done(
@@ -295,8 +299,16 @@ final class StandaloneWorker {
               earlier.designs());
       members.put("edit", projected.members().get("edit"));
       if (projected.members().get("refused") instanceof JsonObject refusal) {
+        if (offered.acceptance().members().containsKey("links")) {
+          throw new IllegalArgumentException(
+              element + " cannot offer changed inputs " + WorkerResult.text(refusal, "reason"));
+        }
         members.put("refused", refusal.members().get("reason"));
       } else {
+        // Even an ordinary job in a run needs its original capture if a later job asks for a guard.
+        if (earlier.stale() || offered.acceptance().members().containsKey("links")) {
+          evidence = Optional.of(SolveInputsProof.draft(selected.binding(), offered));
+        }
         offered
             .designs()
             .forEach(file ->
@@ -306,7 +318,7 @@ final class StandaloneWorker {
       }
     }
     members.put("files", WorkerResult.files(site, job, WorkerResult.Retention.SAVED));
-    return new Reported(new JsonObject(members), edited);
+    return new Reported(new JsonObject(members), edited, evidence);
   }
 
   /// The design texts that earlier jobs of a run leave, which this job's offer applies to.

@@ -45,6 +45,7 @@ import picocli.CommandLine.Option;
       ComponentCommand.class,
       ExplainCommand.class,
       SolveCommand.class,
+      CheckSolveCommand.class,
       LspCommand.class,
       ServeCommand.class,
       BatchCommand.class

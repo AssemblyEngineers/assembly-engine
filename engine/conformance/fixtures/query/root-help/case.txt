@@ -5,5 +5,5 @@ The help of ae lists info and query among its commands with the lines the contra
 == exit
 0
 == line
-  info       Lists the dimensions of a server.
-  query      Prints the cells of a box from a stored snapshot.
+  info         Lists the dimensions of a server.
+  query        Prints the cells of a box from a stored snapshot.

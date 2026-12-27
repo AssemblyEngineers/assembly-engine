@@ -288,6 +288,12 @@ sealed interface Event {
     }
   }
 
+  /// The ordered review and all its conditions hold for the supplied inputs.
+  record SolveApproved(Fingerprint fingerprint) implements Event {}
+
+  /// A guarded review failed its first named condition or could not be verified.
+  record SolveCheckRefused(String reason) implements Event {}
+
   /// A run that solves every pending element began.
   record StaleSolveStarted() implements Event {}
 

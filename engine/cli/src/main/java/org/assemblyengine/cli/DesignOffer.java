@@ -73,14 +73,16 @@ record DesignOffer(
             facts.load().orElseThrow(),
             facts.authoring().orElseThrow(),
             facts.inputs().orElse(List.of()),
-            new DesignRewrite.Origin.Solved(target, solved),
+            new DesignRewrite.Origin.Solved(target, solved, problem.linkProposal()),
             problem.reach(component),
             designEdits.stream().map(edit -> change(edit, problem)).toList(),
             open);
     return switch (Engine.rewriteDesign(site, request)) {
       case DesignRewrite.Refused refusal -> throw refused(refusal.reason());
-      case DesignRewrite.Written written ->
-          written.files().stream().map(DesignOffer::offer).toList();
+      case DesignRewrite.Written written -> {
+        written.links().ifPresent(problem::checkedLinks);
+        yield written.files().stream().map(DesignOffer::offer).toList();
+      }
     };
   }
 
