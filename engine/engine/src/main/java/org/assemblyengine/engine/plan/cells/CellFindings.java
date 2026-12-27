@@ -62,7 +62,7 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 /// is not the design's, and the warning `AE4091` otherwise. An element a falling block with nothing
 /// under it is attributed to gets `AE4160`, and one a leaf too far from a log is attributed to gets
 /// `AE4161`, by the roles the block pack families give. The conditions and the rules the components
-/// declared give findings of `AE4170`, `AE4171` and `AE4360`.
+/// declared give findings of `AE4170`, `AE4171`, `AE4360` and `AE4361`.
 ///
 /// The world each rule reads is the one the plan writes: the stored snapshot with every write cell
 /// laid over it.
@@ -526,10 +526,10 @@ final class CellFindings {
   /// The findings of the rules the components registered: the plan calls each rule once for each
   /// lowered element of its kind that is in the plan and sets a cell, in place or not, elements in
   /// code point order of their names and then the element's rules in code point order of their
-  /// names, and every text a rule returns is a finding of `AE4360` placed at the element, about the
-  /// cells of its problem when the rule is a `PositionedRule`. The world is the one the plan
-  /// writes, as for the conditions. An element held out of the plan, and one that sets no cell, is
-  /// not passed to a rule.
+  /// names, and every text a rule returns is a finding of `AE4360` or `AE4361` at the element,
+  /// about the cells of its problem when the rule is a `PositionedRule`. The world is the one the
+  /// plan writes, as for the conditions. An element held out of the plan, and one that sets no
+  /// cell, is not passed to a rule.
   ///
   /// @throws RuntimeException what a rule throws, unchanged
   /// @throws NullPointerException when a rule returns null or a list holding null
@@ -571,20 +571,32 @@ final class CellFindings {
                 rules.data(),
                 rules.settings().reads(element.element(), refusals),
                 rule.presentation());
-        var seen = new RuleView(world, element.cells().keySet(), rule.margin());
+        WorldView seen =
+            rule.finished()
+                ? new ColumnView(world, element.cells().keySet(), rule.margin())
+                : new RuleView(world, element.cells().keySet(), rule.margin());
+        var place = Objects.requireNonNull(places.get(element.element().name()));
+        String prefix = rule.component() + "/" + rule.name() + ": ";
 
         for (PositionedRule.Problem problem : problemsUnlessRefused(rule, given, seen, element)) {
           checkText(rule, problem.text());
 
           findings.add(
               new Finding.Named(
-                  Code.RULE_EXTENSION,
+                  rule.finished() ? Code.RULE_FINISHED : Code.RULE_EXTENSION,
                   Cause.FAILED,
-                  Objects.requireNonNull(
-                      places.get(element.element().name()),
-                      "the place of " + element.element().name()),
-                  rule.component() + "/" + rule.name() + ": " + problem.text(),
+                  place,
+                  prefix + problem.text(),
                   cellsOf(problem.positions())));
+        }
+        if (seen instanceof ColumnView columns && !columns.unknown().isEmpty()) {
+          findings.add(
+              new Finding.Named(
+                  Code.RULE_FINISHED,
+                  Cause.UNKNOWN_CONTENT,
+                  place,
+                  prefix + "the snapshot does not cover every cell read",
+                  cellsOf(columns.unknown())));
         }
       }
     }

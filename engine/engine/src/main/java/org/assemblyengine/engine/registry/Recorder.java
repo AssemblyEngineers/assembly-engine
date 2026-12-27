@@ -23,6 +23,7 @@ import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
 import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.FinishedRuleDeclaration;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.PartKind;
@@ -558,16 +559,37 @@ final class Recorder implements Registry {
   public void rule(RuleDeclaration declaration) {
     open();
     Objects.requireNonNull(declaration, "a rule is null");
-    String kind = declaration.kind().text();
-    String name = declaration.name().text();
+    registerRule(
+        new Declared(
+            declaration.kind().text(),
+            declaration.name().text(),
+            declaration.margin(),
+            declaration.rule()));
+  }
+
+  @Override
+  public void finishedRule(FinishedRuleDeclaration declaration) {
+    open();
+    Objects.requireNonNull(declaration, "a finished rule is null");
+    registerRule(
+        new Declared(
+            declaration.kind().text(),
+            declaration.name().text(),
+            declaration.height(),
+            declaration.rule(),
+            true));
+  }
+
+  /// Both sorts of rule share one name space and one call order.
+  private void registerRule(Declared declaration) {
+    String kind = declaration.kind();
     if (!registered.getOrDefault(kind, false)) {
       refused.add(new Refusal(Cause.UNKNOWN_KIND, kind));
       return;
     }
 
     var byName = rules.computeIfAbsent(kind, _ -> new TreeMap<>(CodePointOrder.INSTANCE));
-    if (byName.putIfAbsent(name, new Declared(kind, name, declaration.margin(), declaration.rule()))
-        != null) {
+    if (byName.putIfAbsent(declaration.name(), declaration) != null) {
       refused.add(new Refusal(Cause.DUPLICATE_RULE, kind));
     }
   }
@@ -576,9 +598,14 @@ final class Recorder implements Registry {
   ///
   /// @param kind the element kind's name
   /// @param name the rule's name among the rules of the kind
-  /// @param margin the face steps from the cells of an element that the rule may read
+  /// @param margin the face steps or upward distance from the cells of an element
   /// @param rule what checks each element of the kind
-  record Declared(String kind, String name, int margin, Rule rule) {}
+  /// @param finished whether this is a finished-plan check
+  record Declared(String kind, String name, int margin, Rule rule, boolean finished) {
+    Declared(String kind, String name, int margin, Rule rule) {
+      this(kind, name, margin, rule, false);
+    }
+  }
 
   /// The rules this component declared, by element kind and then by name, each in code point order.
   List<Declared> rules() {

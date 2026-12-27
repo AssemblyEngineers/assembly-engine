@@ -17,6 +17,7 @@ final class SolveAdmission {
           Code.PHYSICAL_LEAF,
           Code.PHYSICAL_SEAM,
           Code.PHYSICAL_SUPPORT,
+          Code.RULE_FINISHED,
           Code.PLAN_SUPPORT,
           Code.PLAN_STILL_BUILT);
 

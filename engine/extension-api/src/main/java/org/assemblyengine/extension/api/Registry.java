@@ -65,6 +65,17 @@ public interface Registry {
   /// @throws IllegalStateException when the component's `register` has returned
   void rule(RuleDeclaration rule);
 
+  /// Registers a finished-plan check. A problem blocks the plan and refuses no solve.
+  ///
+  /// @param rule the check, with a name distinct from every other rule of its kind
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  /// @throws UnsupportedOperationException when this registry cannot register finished rules
+  default void finishedRule(FinishedRuleDeclaration rule) {
+    java.util.Objects.requireNonNull(rule);
+    throw new UnsupportedOperationException("this registry cannot register finished rules");
+  }
+
   /// Registers a report contributor for the elements of an element kind of the component.
   ///
   /// @param report the report contributor

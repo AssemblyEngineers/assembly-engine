@@ -1,3 +1,4 @@
+finished-beside-stale|road
 falling-beside-stale|road
 decaying-beside-stale|road
 gaping-beside-stale|road

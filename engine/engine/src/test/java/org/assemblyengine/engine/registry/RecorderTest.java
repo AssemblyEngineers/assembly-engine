@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.FinishedRuleDeclaration;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.PartKind;
@@ -282,6 +283,21 @@ class RecorderTest {
         recorder.supports());
     assertEquals(
         Set.of(refusal(Cause.EMPTY_SEAM, "arch"), refusal(Cause.EMPTY_SUPPORT, "arch")),
+        recorder.refused());
+  }
+
+  @Test
+  void finishedRulesShareNamesAndRegistrationOrderWithOrdinaryRules() {
+    var recorder = new Recorder("shapes");
+    var name = new Name("clear");
+    recorder.finishedRule(new FinishedRuleDeclaration(ARCH, name, 64, CHECK));
+    recorder.elementKind(new ElementKind(BEAM));
+    recorder.finishedRule(new FinishedRuleDeclaration(BEAM, name, 64, CHECK));
+    recorder.rule(new RuleDeclaration(BEAM, name, 1, OTHER));
+    assertEquals(
+        List.of(new Recorder.Declared("beam", "clear", 64, CHECK, true)), recorder.rules());
+    assertEquals(
+        Set.of(refusal(Cause.UNKNOWN_KIND, "arch"), refusal(Cause.DUPLICATE_RULE, "beam")),
         recorder.refused());
   }
 

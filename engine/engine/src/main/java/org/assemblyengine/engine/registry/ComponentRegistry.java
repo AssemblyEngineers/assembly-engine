@@ -848,7 +848,8 @@ public final class ComponentRegistry {
                 guardedRule(rule.rule()),
                 kind.members(),
                 kind.reads(),
-                kind.presentation().members()));
+                kind.presentation().members(),
+                rule.finished()));
       }
 
       // A contributor is declared for a kind the component registered with a lowerer, as a rule

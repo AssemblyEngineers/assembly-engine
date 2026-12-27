@@ -37,7 +37,8 @@ public record Rules(List<Registered> registered, ElementData data, GroupSettings
   /// components declared, empty when they declared neither.
   public OptionalInt margin(Conditions conditions) {
     return IntStream.concat(
-            conditions.margin().stream(), registered.stream().mapToInt(Registered::margin))
+            conditions.margin().stream(),
+            registered.stream().filter(rule -> !rule.finished()).mapToInt(Registered::margin))
         .max();
   }
 
@@ -46,11 +47,12 @@ public record Rules(List<Registered> registered, ElementData data, GroupSettings
   /// @param component the id of the component that registered it
   /// @param kind the element kind's name
   /// @param name the rule's name among the rules of the kind
-  /// @param margin the face steps from the cells of an element that the rule may read, 1 to 16
+  /// @param margin the face steps of an ordinary rule or the upward distance of a finished rule
   /// @param rule what checks each element of the kind
   /// @param members the members the kind declares, which an element hands the rule
   /// @param reads the reads the kind declares, of which an element answers the digest reads
   /// @param presentation the kind's registered member and field presentation
+  /// @param finished whether this is a finished-plan check
   public record Registered(
       String component,
       String kind,
@@ -59,7 +61,21 @@ public record Rules(List<Registered> registered, ElementData data, GroupSettings
       Rule rule,
       List<Member> members,
       List<Read> reads,
-      List<MemberPresentation.Declaration> presentation) {
+      List<MemberPresentation.Declaration> presentation,
+      boolean finished) {
+    /// An ordinary rule with a face-step margin.
+    public Registered(
+        String component,
+        String kind,
+        String name,
+        int margin,
+        Rule rule,
+        List<Member> members,
+        List<Read> reads,
+        List<MemberPresentation.Declaration> presentation) {
+      this(component, kind, name, margin, rule, members, reads, presentation, false);
+    }
+
     /// Copies the members and the reads.
     public Registered {
       members = List.copyOf(members);

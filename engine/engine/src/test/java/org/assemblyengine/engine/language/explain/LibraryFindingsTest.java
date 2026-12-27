@@ -77,6 +77,7 @@ class LibraryFindingsTest {
           Code.PHYSICAL_EMPTY_SPAN,
           Code.PHYSICAL_SHARED_STRETCH,
           Code.RULE_EXTENSION,
+          Code.RULE_FINISHED,
           Code.PLAN_CELLS,
           Code.PLAN_SUPPORT,
           Code.PLAN_UNCHANGED,
