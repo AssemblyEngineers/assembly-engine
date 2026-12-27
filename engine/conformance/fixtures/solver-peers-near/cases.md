@@ -115,6 +115,16 @@ role and constant back. Reopening a binding without a declaration gives unknown.
 
 ## Canonical observations
 
+The direct queries are default methods on `Problem`. An implementation lacking a
+query refuses it with `UnsupportedOperationException` after checking null arguments.
+The engine counts one candidate per distinct nearby or membership question and one
+lookup per distinct kind and name. Repeated calls return the recorded result. Only
+returned views extend the scope of reads. A membership answer or a miss grants none.
+
+In a file with several peer observations, all component IDs must agree. A mismatch
+is invalid. A new element of a queried kind is refused even if it would fall outside
+every saved box. Repeating an existing element and kind remains a no-op.
+
 Let `p` be the single cell at the origin, `q` the cell at X = 1 and `r` the cell at
 Y = 1. Set the target's reach to zero. Traces `a` and `b` stand at `q` and `p`,
 with own digests `A` and `B` of 64 lowercase `a` and `b` characters respectively.
