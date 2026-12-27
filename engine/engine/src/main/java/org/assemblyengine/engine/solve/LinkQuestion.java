@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -149,7 +150,7 @@ record LinkQuestion(
   }
 
   /// Both the solver and the selected component must be in use, with a path between them.
-  private EditorResult.Kind declaration(EditorResult.SolvedBinding binding, String solver) {
+  EditorResult.Kind declaration(EditorResult.SolvedBinding binding, String solver) {
     var reach = binding.requires().get(solver);
     if (reach == null
         || !binding.uses().contains(solver)
@@ -257,6 +258,24 @@ record LinkQuestion(
         if (!added.remove(row.name())) unchanged.add(row);
       }
       return added.isEmpty() && unchanged.equals(before.rows());
+    }
+
+    /// A key has a local meaning only within this question.
+    void validateKey(DesignLinks.Key key) {
+      var declaration =
+          declarations.stream()
+              .filter(member -> member.name().equals(key.member()))
+              .findFirst()
+              .orElseThrow(SolveInputs::invalid);
+      if (!Set.of("INTEGER", "NAME").contains(declaration.type())) {
+        throw new IllegalArgumentException(
+            key.member() + " is neither an integer nor a local name");
+      }
+      if (declaration.type().equals("INTEGER") != (key.value() instanceof JsonInteger)) {
+        throw new IllegalArgumentException(
+            "the key for " + key.member() + " must be of type " + declaration.type());
+      }
+      declaration.validate(key.value());
     }
 
     /// A keyed absence applies only to a written value. No fallback can claim an omitted key.

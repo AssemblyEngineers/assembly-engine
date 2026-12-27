@@ -249,7 +249,7 @@ final class StandaloneWorker {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("job", new JsonString(job));
     members.put("outcome", new JsonString(JobReport.outcome(end)));
-    members.put("report", JobReport.wire(end));
+    members.put("report", JobReport.wire(end, selected.problem().reports()));
     members.put("edit", JsonNull.NULL);
     members.put("refused", JsonNull.NULL);
     var edited = new LinkedHashMap<String, JsonValue>();

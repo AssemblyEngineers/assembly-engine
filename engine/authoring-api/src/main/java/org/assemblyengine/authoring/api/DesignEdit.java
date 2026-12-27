@@ -52,7 +52,8 @@ public sealed interface DesignEdit {
   ///
   /// When the site has an element with this name and kind, the edit does nothing, whatever its
   /// members are, since it may have been changed by hand. When the name belongs to anything else,
-  /// the solution is refused. A new element with a solved member waits for a solve of its own.
+  /// the solution is refused. A new element with a solved member waits for a solve of its own. A
+  /// solver can instead require [Problem#requireUnused] or [Problem#requireUnusedOrExact].
   ///
   /// @param component the id of the component that registers the kind
   /// @param kind the kind of the element

@@ -338,6 +338,11 @@ public final class DesignPrinter {
       // A solve runs again over what it added before, and a survey does not.
       boolean again =
           request.origin() instanceof DesignRewrite.Origin.Solved && held.equals(added.kind());
+      if (again
+          && request.origin() instanceof DesignRewrite.Origin.Solved solve
+          && solve.links().filter(proposal -> proposal.requiresExact(added.name())).isPresent()) {
+        return exact(existing, added, kind.orElseThrow());
+      }
       return again ? "" : "the name belongs to a " + held + " block";
     }
 
@@ -350,6 +355,18 @@ public final class DesignPrinter {
     if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
     append(file, edited.block().stripTrailing());
     return "";
+  }
+
+  /// Compare the proposal as printed, ignoring comments and member order but preserving omissions.
+  private String exact(Found existing, DesignChange.NewElement added, EditorResult.Kind kind) {
+    String path = existing.path();
+    String refused = refusedValues(path, added.name(), kind, added.values());
+    if (!refused.isEmpty()) return refused;
+    var printed = scratch(path, added.name(), kind, added.values());
+    if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
+    return texts(existing.block()).equals(texts(block(added.name(), edited.block())))
+        ? ""
+        : added.name() + " occupied by a different element";
   }
 
   /// Sets the box of a protection that lets the solved element through, or appends a new one.
