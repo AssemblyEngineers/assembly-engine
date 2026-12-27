@@ -436,6 +436,15 @@ independently of width. For `legacy-omission` accept the new solve and
 compare against `inherited-only` if the solver reads width, or
 `empty-evidence` if it does not. Each settles on the next run.
 
+R-INHERIT-4 and R-INHERIT-6. Build a site with the old Engine and a solved
+element with an omitted inherited width. Use a lowerer that writes a block
+and retain the completed build, its ownership and the resulting snapshot.
+Keep the design, settings, component, registry and snapshot fixed. Upgrade
+only the Engine. Require one stale job for the old file. Accept the new
+answer and check that its payload is identical and its context records
+the binding. The next stale run starts zero jobs. Plan against the built
+site and require a successful plan with zero block writes, including clears.
+
 R-INHERIT-4 and R-INHERIT-5. Repeat migration with the omission on a named
 element, on a recorded peer and on a field of one existing record. Each
 is stale once. A file with only written fields, an empty list, a distant
