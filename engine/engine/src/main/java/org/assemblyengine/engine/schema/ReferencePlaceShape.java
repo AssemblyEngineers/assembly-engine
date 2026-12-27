@@ -66,13 +66,7 @@ public final class ReferencePlaceShape {
           || (path.omissionAllowed() && !field.optional())
           || (path.emptyAllowed() && !list(type))) return false;
       if (type == Member.Type.ELEMENT || type == Member.Type.ELEMENTS) {
-        if (path.setting() || path.target().isEmpty()) return false;
-        var target = path.target().orElseThrow();
-        if (!target.component().equals(owner) && !reach.contains(target.component())) return false;
-        var members = kinds.apply(target);
-        return members.isPresent()
-            && matches(
-                target.component(), members.orElseThrow(), path.children(), Location.ELEMENT);
+        return reference(path);
       }
       if (path.target().isPresent()) return false;
       if (type == Member.Type.RECORDS) {
@@ -81,6 +75,16 @@ public final class ReferencePlaceShape {
             && matches(component, field.fields(), path.children(), Location.RECORD);
       }
       return path.children().isEmpty();
+    }
+
+    /// A reference can reach only a declared kind in the owner's closure.
+    private boolean reference(Path path) {
+      if (path.setting() || path.target().isEmpty()) return false;
+      var target = path.target().orElseThrow();
+      if (!target.component().equals(owner) && !reach.contains(target.component())) return false;
+      var members = kinds.apply(target);
+      return members.isPresent()
+          && matches(target.component(), members.orElseThrow(), path.children(), Location.ELEMENT);
     }
   }
 
