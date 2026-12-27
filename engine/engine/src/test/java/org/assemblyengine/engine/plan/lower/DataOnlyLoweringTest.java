@@ -20,8 +20,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
-/// An element of a data-only kind lowers to no cell and is marked data-only, without any component
-/// code being called, while an element whose lowerer gives no forms sets no cell and is not.
+/// The expectation of no cells is a declaration, independent of what the lowerer happens to give.
 class DataOnlyLoweringTest {
   private static final String COMPONENT = "fixture.data";
   private static final Box BOUNDS = new Box(new Position(0, 0, 0), new Position(7, 7, 7));
@@ -44,22 +43,22 @@ class DataOnlyLoweringTest {
   }
 
   @Test
-  void anElementOfADataOnlyKindSetsNoCellAndIsMarkedDataOnly() {
+  void aDataOnlyKindDeclaresThatItSetsNoCells() {
     var composed =
         assertInstanceOf(Lowered.Composed.class, lowered("landform", new Lowers.DataOnly()));
 
     assertEquals(Map.of(), composed.cells());
-    assertTrue(composed.dataOnly());
+    assertTrue(composed.expectsNoCells());
   }
 
   @Test
-  void anElementWhoseLowererGivesNoFormsSetsNoCellAndIsNotMarkedDataOnly() {
+  void anOrdinaryLowererCanGiveNoFormsWithoutDeclaringIt() {
     Lowerer none = _ -> List.of();
     var composed =
         assertInstanceOf(Lowered.Composed.class, lowered("slab", new Lowers.Forms(none)));
 
     assertEquals(Map.of(), composed.cells());
-    assertFalse(composed.dataOnly());
+    assertFalse(composed.expectsNoCells());
   }
 
   @Test

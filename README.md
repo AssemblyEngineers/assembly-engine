@@ -88,14 +88,20 @@ served jobs too, since an older client can offer to replace a newer file.
 
 ## Building an extension
 
-Use `org.assemblyengine:extension-api:0.5.26` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.13` for tools and solvers. Both are
-available from GitHub Packages. Keep the API dependencies on the compile classpath.
+Use `org.assemblyengine:extension-api:0.5.27` to register kinds and lower elements,
+and `org.assemblyengine:authoring-api:0.2.13` for tools and solvers. Published versions
+are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.26 accepts components declaring 0.5.26 and earlier 0.5
+that carries extension API 0.5.27 accepts components declaring 0.5.27 and earlier 0.5
 patches. The version of `ae` shares the first two numbers of that level and counts its own
 patches.
+
+To validate a solution without setting cells, register
+`ElementKind.noCells(name, members, reads, lowerer)` and require extension API `0.5.27`.
+The lowerer still runs and may refuse the element. Return an empty list on success.
+The Engine accepts it without `AE5007 sets_no_cells` and refuses any forms it returns.
+Use `ElementKind.dataOnly` for a kind that only holds design data and needs no lowerer.
 
 To present a ground outline, attach `MemberPresentation.builder().footprint().build()`
 to a `POSITIONS` member on an element or part kind and declare that the component

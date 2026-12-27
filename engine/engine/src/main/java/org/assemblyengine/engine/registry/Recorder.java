@@ -226,7 +226,10 @@ final class Recorder implements Registry {
       return;
     }
 
-    Lowers lowers = kind.dataOnly() ? new Lowers.DataOnly() : new Lowers.Forms(kind.lowerer());
+    Lowers lowers =
+        kind.dataOnly()
+            ? new Lowers.DataOnly()
+            : new Lowers.Forms(kind.lowerer(), kind.requiresEmptyForms());
     accepted.put(
         name, new Kind(kind.members(), features, reads, lowers, kind.presentation(), place));
   }

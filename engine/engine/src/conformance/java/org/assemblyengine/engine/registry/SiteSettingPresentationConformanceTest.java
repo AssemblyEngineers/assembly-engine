@@ -200,8 +200,8 @@ class SiteSettingPresentationConformanceTest {
   }
 
   private static Lowers guarded(Lowers lowers) {
-    return lowers instanceof Lowers.Forms(var lowerer)
-        ? new Lowers.Forms(TestGuards.lowerer(lowerer))
+    return lowers instanceof Lowers.Forms forms
+        ? new Lowers.Forms(TestGuards.lowerer(forms.lowerer()), forms.requiresEmptyForms())
         : lowers;
   }
 

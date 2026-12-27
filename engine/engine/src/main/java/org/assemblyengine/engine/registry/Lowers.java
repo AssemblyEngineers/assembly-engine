@@ -9,7 +9,13 @@ public sealed interface Lowers {
   /// The lowerer of a kind that is not a part kind.
   ///
   /// @param lowerer the lowerer
-  record Forms(Lowerer lowerer) implements Lowers {}
+  /// @param requiresEmptyForms whether any form breaks the kind's declaration
+  record Forms(Lowerer lowerer, boolean requiresEmptyForms) implements Lowers {
+    /// An ordinary lowerer.
+    public Forms(Lowerer lowerer) {
+      this(lowerer, false);
+    }
+  }
 
   /// What a kind declared data-only has in place of a lowerer: no code to call, since its elements
   /// set no cell.
