@@ -28,6 +28,7 @@ public record FindingCells(List<Cell> listed, long omitted) implements Comparabl
           Code.PLAN_STILL_BUILT,
           Code.TAKEN_FROM_SOLVED,
           Code.RULE_EXTENSION,
+          Code.RULE_FINISHED,
           Code.APPLY_NOT_PUT_BACK);
 
   /// A finding about no cell.

@@ -113,6 +113,7 @@ The generated design declares elements in name order, one per line of the same f
 | `unlisted` | Lowerer sets a block that the registry dump does not list, which is `AE5001`. |
 | `edged` | Lowerer sets a wall on the edge of the stored snapshot, so that its post cannot be told, which is `AE5270`. |
 | `ruled` | An element of a kind with a rule that faults it, which is `AE4360`. Its finding is named by the rule's text. |
+| `finished` | A finished rule that faults its element, giving `AE4361` with the rule's text. The cell is distinct from the ordinary rule's cell. |
 
 A case with one of the last ten states runs on a site of its own kind: it locks the vanilla block
 pack, which says what falls and what decays, it stores the vanilla registry dump, which says what

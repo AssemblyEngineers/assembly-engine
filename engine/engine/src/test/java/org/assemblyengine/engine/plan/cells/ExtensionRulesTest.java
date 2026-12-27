@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -113,6 +114,98 @@ class ExtensionRulesTest {
         .filter(named -> named.code() == Code.RULE_EXTENSION)
         .map(named -> named.cause().text() + " " + named.name())
         .toList();
+  }
+
+  @Test
+  void aFinishedRuleReadsOnlyItsColumnsAndDoesNotChangeTheFaceMargin() {
+    var starts = Set.of(new Position(0, 65, 0), new Position(2, 70, 0));
+    var view = new ColumnView(at -> Optional.of(PlanData.STONE), starts, 64);
+    for (var at :
+        List.of(new Position(0, 65, 0), new Position(0, 129, 0), new Position(2, 134, 0))) {
+      assertEquals("minecraft:stone", view.block((int) at.x(), (int) at.y(), (int) at.z()));
+    }
+    for (var at :
+        List.of(
+            new Position(1, 66, 0),
+            new Position(0, 64, 0),
+            new Position(0, 130, 0),
+            new Position(2, 69, 0))) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> view.block((int) at.x(), (int) at.y(), (int) at.z()));
+    }
+    var end =
+        new ColumnView(
+            at -> Optional.of(PlanData.AIR), Set.of(new Position(0, Integer.MAX_VALUE, 0)), 64);
+    assertThrows(IllegalArgumentException.class, () -> end.block(0, Integer.MIN_VALUE, 0));
+    var finished = finished(64, (element, world) -> List.of());
+    assertEquals(OptionalInt.empty(), rules(finished).margin(Conditions.NONE));
+    assertEquals(
+        OptionalInt.of(3),
+        rules(finished, registered("lane", "ordinary", 3, (element, world) -> List.of()))
+            .margin(Conditions.NONE));
+  }
+
+  private static Rules.Registered finished(int height, Rule rule) {
+    return new Rules.Registered(
+        COMPONENT, "lane", "clear", height, rule, List.of(), List.of(), List.of(), true);
+  }
+
+  @Test
+  void finishedRulesShareTheFinalPassAndPositionCap() {
+    var calls = new ArrayList<String>();
+    var positions = new ArrayList<Position>();
+    for (int x = 16; x >= 0; x--) positions.add(new Position(x, 1, 5));
+    positions.add(positions.getFirst());
+    PositionedRule positioned =
+        (element, view) -> {
+          calls.add("finished");
+          assertEquals("minecraft:stone", view.block(3, 0, 5));
+          return List.of(new PositionedRule.Problem("occupied", positions));
+        };
+    Rule ordinary =
+        (element, view) -> {
+          calls.add("ordinary");
+          return List.of("ordinary");
+        };
+    var result =
+        plan(
+            rules(registered("lane", "later", 1, ordinary), finished(64, positioned)),
+            element(
+                extension("built", COMPONENT, "lane", Map.of()),
+                "minecraft:stone",
+                new Position(3, 0, 5)),
+            element("empty", "lane"),
+            element(
+                extension("held", COMPONENT, "lane", Map.of()), UNLISTED, new Position(2, 1, 5)));
+    assertEquals(List.of("finished", "ordinary"), calls);
+    assertEquals(List.of("failed fixture.rules/later: ordinary"), messages(result));
+    var finding =
+        result.findings().stream()
+            .filter(f -> f.code() == Code.RULE_FINISHED)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(16, finding.cells().listed().size());
+    assertEquals(1, finding.cells().omitted());
+    assertEquals(new FindingCells.Cell(0, 1, 5), finding.cells().listed().getFirst());
+  }
+
+  @Test
+  void missingContentBlocksEvenWhenTheRuleAcceptsTheFallback() {
+    var check =
+        finished(
+            64,
+            (element, world) -> {
+              assertEquals(RuleView.AIR, world.block(1, 16, 1));
+              assertEquals(RuleView.AIR, world.block(1, 16, 1));
+              return List.of();
+            });
+    var result = plan(rules(check), element("a", "lane", new Position(1, 1, 1)));
+    var finding = assertInstanceOf(Finding.Named.class, result.findings().getFirst());
+    assertEquals(Code.RULE_FINISHED, finding.code());
+    assertEquals("unknown_content", finding.cause().text());
+    assertEquals(FindingCells.of(List.of(new FindingCells.Cell(1, 16, 1))), finding.cells());
+    assertEquals(1, result.cells().size());
   }
 
   @Test

@@ -5,6 +5,7 @@ import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.FinishedRuleDeclaration;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
@@ -52,6 +53,10 @@ public final class Entry implements Component, Lowerer, Rule {
     Name kind = new Name("judged");
     registry.elementKind(new ElementKind(kind, members(digest, omitted), List.of(), reads, this));
     registry.rule(new RuleDeclaration(kind, new Name("sound"), 1, this));
+    Name finished = new Name("finished");
+    registry.elementKind(
+        new ElementKind(finished, members(digest, omitted), List.of(), reads, this));
+    registry.finishedRule(new FinishedRuleDeclaration(finished, new Name("clear"), 64, this));
   }
 
   @Override
@@ -134,6 +139,7 @@ public final class Entry implements Component, Lowerer, Rule {
       case 19 -> cell(6, 1, 1, "minecraft:nonsuch");
       case 20 -> cell(0, 1, 5, "minecraft:cobblestone_wall");
       case 21 -> cell(4, 1, 7, "minecraft:stone");
+      case 22 -> cell(4, 1, 6, "minecraft:stone");
       default -> List.of();
     };
   }

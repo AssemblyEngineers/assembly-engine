@@ -232,6 +232,7 @@ final class CodeCauses {
     define(definitions, Code.PHYSICAL_EMPTY_SPAN, Cause.NO_CELLS);
     define(definitions, Code.PHYSICAL_SHARED_STRETCH, Cause.SHARED_STRETCH);
     define(definitions, Code.RULE_EXTENSION, Cause.FAILED);
+    define(definitions, Code.RULE_FINISHED, Cause.FAILED, Cause.UNKNOWN_CONTENT);
   }
 
   /// The plan and the ownership index describe the changes the engine may send.

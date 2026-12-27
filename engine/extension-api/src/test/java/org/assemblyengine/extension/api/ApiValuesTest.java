@@ -476,6 +476,23 @@ class ApiValuesTest {
   }
 
   @Test
+  void finishedRuleHeightsAndNulls() {
+    assertThrows(
+        NullPointerException.class, () -> new FinishedRuleDeclaration(null, AREA, 1, PASSES));
+    assertThrows(
+        NullPointerException.class, () -> new FinishedRuleDeclaration(BEAM, null, 1, PASSES));
+    assertThrows(
+        NullPointerException.class, () -> new FinishedRuleDeclaration(BEAM, AREA, 1, null));
+    for (int height : List.of(-1, 0, 65, Integer.MAX_VALUE)) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> new FinishedRuleDeclaration(BEAM, AREA, height, PASSES));
+    }
+    assertEquals(1, new FinishedRuleDeclaration(BEAM, AREA, 1, PASSES).height());
+    assertEquals(64, new FinishedRuleDeclaration(BEAM, AREA, 64, PASSES).height());
+  }
+
+  @Test
   void aRuleDeclarationRefusesANullAndAMarginOutsideOneToSixteen() {
     assertThrows(NullPointerException.class, () -> new RuleDeclaration(null, AREA, 1, PASSES));
     assertThrows(NullPointerException.class, () -> new RuleDeclaration(BEAM, null, 1, PASSES));

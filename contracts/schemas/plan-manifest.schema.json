@@ -70,7 +70,7 @@
       }
     },
     "rule_margin": {
-      "description": "The largest margin, in face steps, an extension rule declares. Absent when no extension rule declares one.",
+      "description": "The largest face-step margin of ordinary rules and conditions. A finished rule's vertical distance does not count.",
       "type": "integer",
       "minimum": 1,
       "maximum": 16

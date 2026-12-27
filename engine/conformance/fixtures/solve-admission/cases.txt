@@ -1,4 +1,6 @@
 clean|R-SOLVEADMIT-3|road|road:fresh:-|start
+finished-beside-stale|R-SOLVEADMIT-3,R-SOLVEADMIT-7|road|deck:finished:-;road:stale:-|start|needs_solve|AE4361:failed:fixture.solveadmission/clear: the deck is unsound,AE3005:stale:road
+finished-and-ordinary|R-SOLVEADMIT-4,R-SOLVEADMIT-7|road|deck:finished:-;gate:ruled:-;road:stale:-|AE4361:failed:fixture.solveadmission/clear: the deck is unsound,AE4360:failed:fixture.solveadmission/sound: the gate is unsound,AE3005:stale:road
 target-envelope|R-SOLVEADMIT-3|grade|grade:stale:-|start
 target-declared|R-SOLVEADMIT-1,R-SOLVEADMIT-3|grade|grade:declared:-;wall:fresh:+grade|start|needs_solve|AE3005:stale:grade,AE3003:dependency:wall
 target-legacy|R-SOLVEADMIT-2,R-SOLVEADMIT-3|grade|grade:legacy:-|start
