@@ -3,13 +3,24 @@ package org.assemblyengine.engine.solve;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import org.assemblyengine.extension.api.ReferencePlace;
 
 /// One generation's authoring parts and the captured world and physical check it reads.
 public record CapturedSolverInputs(
-    List<LockedComponent> parts, CapturedWorld world, Function<List<Cell>, List<Cell>> stranded) {
+    List<LockedComponent> parts,
+    CapturedWorld world,
+    Function<List<Cell>, List<Cell>> stranded,
+    Map<ReferencePlace.Target, ReferencePlace> calculations) {
   /// Copies the retained part list.
   public CapturedSolverInputs {
     parts = List.copyOf(parts);
+    calculations = Map.copyOf(calculations);
+  }
+
+  /// A capture with no reference places.
+  public CapturedSolverInputs(
+      List<LockedComponent> parts, CapturedWorld world, Function<List<Cell>, List<Cell>> stranded) {
+    this(parts, world, stranded, Map.of());
   }
 
   /// A legacy capture can still answer its original check without the inputs for replacements.

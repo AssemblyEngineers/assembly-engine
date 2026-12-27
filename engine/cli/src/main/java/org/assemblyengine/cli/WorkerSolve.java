@@ -187,6 +187,6 @@ record WorkerSolve(
   static Optional<WorkerProblem> problem(Capture capture, EditorResult.Element target) {
     var inputs = capture.inputs();
     return WorkerProblem.create(capture.binding(), target, inputs.world(), inputs.physicalCheck())
-        .map(problem -> problem.within(inputs.parts()));
+        .map(problem -> problem.within(inputs));
   }
 }

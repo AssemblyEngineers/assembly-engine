@@ -22,7 +22,9 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
+import org.assemblyengine.engine.schema.ReferencePlaceShape;
 import org.assemblyengine.extension.api.PeerPlace;
+import org.assemblyengine.extension.api.ReferencePlace;
 
 /// A read-only compile for an editor, including the binding checkpoint when binding succeeded.
 ///
@@ -142,7 +144,8 @@ public record EditorResult(
       Function<String, byte[]> ownDigests,
       Map<String, List<String>> requires,
       Set<String> names,
-      Function<String, byte[]> namedDigests) {
+      Function<String, byte[]> namedDigests,
+      Map<ReferencePlace.Target, ReferencePlace> calculations) {
     /// Copies the lists.
     public SolvedBinding {
       uses = List.copyOf(uses);
@@ -152,6 +155,46 @@ public record EditorResult(
       Objects.requireNonNull(namedDigests);
       requires = Map.copyOf(copyLists(requires));
       names = Set.copyOf(names);
+      calculations = Map.copyOf(calculations);
+    }
+
+    /// A binding with no available component calculations.
+    public SolvedBinding(
+        Metadata metadata,
+        List<String> uses,
+        SiteConstraints constraints,
+        List<Element> elements,
+        List<Setting> settings,
+        Function<String, byte[]> ownDigests,
+        Map<String, List<String>> requires,
+        Set<String> names,
+        Function<String, byte[]> namedDigests) {
+      this(
+          metadata,
+          uses,
+          constraints,
+          elements,
+          settings,
+          ownDigests,
+          requires,
+          names,
+          namedDigests,
+          Map.of());
+    }
+
+    /// Attach the calculations from the same registration as the captured declarations.
+    public SolvedBinding withCalculations(Map<ReferencePlace.Target, ReferencePlace> available) {
+      return new SolvedBinding(
+          metadata,
+          uses,
+          constraints,
+          elements,
+          settings,
+          ownDigests,
+          requires,
+          names,
+          namedDigests,
+          available);
     }
 
     /// A binding without the data files needed for named digests.
@@ -181,7 +224,16 @@ public record EditorResult(
     /// Adds the named digests from the same capture as the binding.
     public SolvedBinding withNamedDigests(Function<String, byte[]> digests) {
       return new SolvedBinding(
-          metadata, uses, constraints, elements, settings, ownDigests, requires, names, digests);
+          metadata,
+          uses,
+          constraints,
+          elements,
+          settings,
+          ownDigests,
+          requires,
+          names,
+          digests,
+          calculations);
     }
 
     /// A binding for a context that has no design questions.
@@ -298,6 +350,13 @@ public record EditorResult(
       libraries = Map.copyOf(copy);
       blockIds = List.copyOf(blockIds);
       groups = List.copyOf(groups);
+      for (var kind : kinds) {
+        if (kind.referencePlace().isPresent()
+            && !kind.referencePlace().orElseThrow().fits(kind, kinds, groups)) {
+          throw new IllegalArgumentException(
+              "reference place does not match the captured declarations");
+        }
+      }
     }
 
     /// Metadata of components that declared no group of settings.
@@ -383,6 +442,60 @@ public record EditorResult(
     }
   }
 
+  /// The retained input tree and the owner's requirements, without the component's code.
+  public record ReferenceDeclaration(
+      String implementation, List<ReferencePlace.Path> inputs, List<String> requires) {
+    /// Copies the inputs and the captured requirement closure.
+    public ReferenceDeclaration {
+      Objects.requireNonNull(implementation);
+      inputs = List.copyOf(inputs);
+      requires = List.copyOf(requires);
+    }
+
+    /// A retained path must still name the declared fields in the owner's scope.
+    private boolean fits(Kind root, List<Kind> kinds, List<Group> groups) {
+      if (Set.copyOf(requires).size() != requires.size()
+          || requires.contains(root.component())
+          || requires.stream().anyMatch(id -> !Forms.COMPONENT_ID.matcher(id).matches()))
+        return false;
+      return ReferencePlaceShape.fits(
+          root.component(),
+          implementation,
+          inputs,
+          Set.copyOf(requires),
+          shape(root.members(), root.optional(), root.fields()),
+          target ->
+              kinds.stream()
+                  .filter(k ->
+                      k.component().equals(target.component()) && k.name().equals(target.kind()))
+                  .map(k -> shape(k.members(), k.optional(), k.fields()))
+                  .findFirst(),
+          component ->
+              groups.stream()
+                  .filter(g -> g.component().equals(component))
+                  .map(g -> shape(g.members(), g.optional(), g.fields()))
+                  .findFirst()
+                  .orElse(List.of()));
+    }
+
+    /// Both kinds and settings supply ordered fields with omission rules.
+    private static List<ReferencePlaceShape.Field> shape(
+        Map<String, String> members, Set<String> optional, Map<String, List<Field>> fields) {
+      return members.entrySet().stream()
+          .map(entry ->
+              new ReferencePlaceShape.Field(
+                  entry.getKey(),
+                  entry.getValue(),
+                  optional.contains(entry.getKey()),
+                  fields.getOrDefault(entry.getKey(), List.of()).stream()
+                      .map(field ->
+                          new ReferencePlaceShape.Field(
+                              field.name(), field.type(), field.optional(), List.of()))
+                      .toList()))
+          .toList();
+    }
+  }
+
   /// One component's kind: its member types in declaration order, the features it publishes, the
   /// reads its lowerer makes, and what its component says about it, if anything.
   ///
@@ -410,7 +523,8 @@ public record EditorResult(
       Presentation presentation,
       Map<String, LocalNames> names,
       Set<String> kits,
-      Optional<PeerPlace> peerPlace) {
+      Optional<PeerPlace> peerPlace,
+      Optional<ReferenceDeclaration> referencePlace) {
     /// Copies the parts, keeping the members in declaration order.
     public Kind {
       members = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(members));
@@ -425,10 +539,49 @@ public record EditorResult(
       peerAreas = Map.copyOf(copyLists(peerAreas));
       names = Map.copyOf(names);
       kits = Set.copyOf(kits);
+      if (peerPlace.isPresent() && referencePlace.isPresent()) {
+        throw new IllegalArgumentException("a kind has only one place");
+      }
       if (peerPlace.isPresent()
           && !PeerPlaceShape.fits(peerPlace.orElseThrow(), members, optional)) {
         throw new IllegalArgumentException("peer place does not match the kind");
       }
+    }
+
+    /// A kind without a reference place.
+    public Kind(
+        String component,
+        String name,
+        Map<String, String> members,
+        List<Feature> features,
+        List<KindRead> reads,
+        Optional<KindDocs> docs,
+        Set<String> optional,
+        Map<String, List<String>> choices,
+        Map<String, List<Field>> fields,
+        Optional<Set<String>> solved,
+        Map<String, List<String>> peerAreas,
+        Presentation presentation,
+        Map<String, LocalNames> names,
+        Set<String> kits,
+        Optional<PeerPlace> peerPlace) {
+      this(
+          component,
+          name,
+          members,
+          features,
+          reads,
+          docs,
+          optional,
+          choices,
+          fields,
+          solved,
+          peerAreas,
+          presentation,
+          names,
+          kits,
+          peerPlace,
+          Optional.empty());
     }
 
     /// A kind with no declared peer place.
@@ -462,6 +615,7 @@ public record EditorResult(
           presentation,
           names,
           kits,
+          Optional.empty(),
           Optional.empty());
     }
 
@@ -495,6 +649,7 @@ public record EditorResult(
           presentation,
           names,
           Set.of(),
+          Optional.empty(),
           Optional.empty());
     }
 
@@ -527,6 +682,7 @@ public record EditorResult(
           presentation,
           Map.of(),
           Set.of(),
+          Optional.empty(),
           Optional.empty());
     }
 
@@ -558,6 +714,7 @@ public record EditorResult(
           Presentation.EMPTY,
           Map.of(),
           Set.of(),
+          Optional.empty(),
           Optional.empty());
     }
 
@@ -616,6 +773,7 @@ public record EditorResult(
           Presentation.EMPTY,
           Map.of(),
           Set.of(),
+          Optional.empty(),
           Optional.empty());
     }
 
@@ -645,6 +803,7 @@ public record EditorResult(
           Presentation.EMPTY,
           Map.of(),
           Set.of(),
+          Optional.empty(),
           Optional.empty());
     }
   }

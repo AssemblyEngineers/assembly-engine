@@ -14,6 +14,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.PeerPlace;
+import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
@@ -45,16 +46,44 @@ public record Registration(
     Lowers lowers,
     SortedMap<String, Role> roles,
     MemberPresentation.Kind presentation,
-    Optional<PeerPlace> peerPlace) {
+    Optional<PeerPlace> peerPlace,
+    Optional<ReferencePlace> referencePlace) {
   /// Copies the members, the features, the reads and the roles.
   public Registration {
     members = List.copyOf(members);
     features = List.copyOf(features);
     reads = List.copyOf(reads);
     Objects.requireNonNull(peerPlace);
+    if (referencePlace.isPresent() && peerPlace.isPresent()) {
+      throw new IllegalArgumentException("a kind has only one place");
+    }
     var copy = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
     copy.putAll(roles);
     roles = Collections.unmodifiableSortedMap(copy);
+  }
+
+  /// A registration with an ordinary peer place.
+  public Registration(
+      String name,
+      String component,
+      List<Member> members,
+      List<Member> features,
+      List<Read> reads,
+      Lowers lowers,
+      SortedMap<String, Role> roles,
+      MemberPresentation.Kind presentation,
+      Optional<PeerPlace> peerPlace) {
+    this(
+        name,
+        component,
+        members,
+        features,
+        reads,
+        lowers,
+        roles,
+        presentation,
+        peerPlace,
+        Optional.empty());
   }
 
   /// A registration without a declared peer place.

@@ -309,8 +309,8 @@ public final class Engine {
     var metadata = result.metadata().orElseThrow(() -> new IllegalArgumentException(missing));
     var load = bound.registeredLoad().orElseThrow(() -> new IllegalArgumentException(missing));
     var authoring = bound.authoring().orElseThrow(() -> new IllegalArgumentException(missing));
-    var parts =
-        capturedRegistration(load, metadata)
+    var generation =
+        CapturedRegistration.generation(load, metadata)
             .orElseThrow(() -> new IllegalArgumentException(missing));
     return new EditorResult.SolvedBinding(
         metadata,
@@ -319,9 +319,10 @@ public final class Engine {
         bound.elements(),
         bound.settings(),
         name -> Objects.requireNonNull(authoring.own().get(name), name).bytes(),
-        DesignLinks.requirements(parts),
+        DesignLinks.requirements(generation.parts()),
         blockNames(result.sources()),
-        name -> Objects.requireNonNull(authoring.named().get(name), name).bytes());
+        name -> Objects.requireNonNull(authoring.named().get(name), name).bytes(),
+        generation.loaded().referencePlaces());
   }
 
   /// Recover the world from the same capture before comparing the three ownership answers.

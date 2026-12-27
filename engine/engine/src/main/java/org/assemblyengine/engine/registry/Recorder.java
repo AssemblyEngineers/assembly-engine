@@ -28,6 +28,7 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.PartKind;
 import org.assemblyengine.extension.api.PeerPlace;
+import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.ReportDeclaration;
 import org.assemblyengine.extension.api.Role;
@@ -97,7 +98,8 @@ final class Recorder implements Registry {
       List<Read> reads,
       Lowers lowers,
       MemberPresentation.Kind presentation,
-      Optional<PeerPlace> place) {}
+      Optional<PeerPlace> place,
+      Optional<ReferencePlace> referencePlace) {}
 
   /// A registration the recorder refused: the code, the cause, and the name of the element kind or
   /// the group of settings it is for, which the finding names.
@@ -189,18 +191,26 @@ final class Recorder implements Registry {
   @Override
   public void elementKind(ElementKind kind) {
     open();
-    register(kind, null);
+    register(kind, null, null);
   }
 
   /// Applies the same registration checks and then validates the declared place.
   @Override
   public void elementKind(ElementKind kind, PeerPlace place) {
     open();
-    register(kind, Objects.requireNonNull(place, "a peer place is null"));
+    register(kind, Objects.requireNonNull(place, "a peer place is null"), null);
+  }
+
+  /// Reference paths can name kinds registered later or by another component.
+  @Override
+  public void elementKindWithReferencePlace(ElementKind kind, ReferencePlace place) {
+    open();
+    register(kind, null, Objects.requireNonNull(place, "a reference place is null"));
   }
 
   /// An ordinary kind and one with a place share the same namespace and refusal order.
-  private void register(ElementKind kind, @Nullable PeerPlace bound) {
+  private void register(
+      ElementKind kind, @Nullable PeerPlace bound, @Nullable ReferencePlace reference) {
     Objects.requireNonNull(kind, "an element kind is null");
     var place = Optional.ofNullable(bound);
     String name = kind.name().text();
@@ -233,7 +243,15 @@ final class Recorder implements Registry {
             ? new Lowers.DataOnly()
             : new Lowers.Forms(kind.lowerer(), kind.requiresEmptyForms());
     accepted.put(
-        name, new Kind(kind.members(), features, reads, lowers, kind.presentation(), place));
+        name,
+        new Kind(
+            kind.members(),
+            features,
+            reads,
+            lowers,
+            kind.presentation(),
+            place,
+            Optional.ofNullable(reference)));
   }
 
   /// Registers a part kind, or refuses it for the first rule it breaks: a kernel name, a name
@@ -264,6 +282,7 @@ final class Recorder implements Registry {
             List.of(),
             new Lowers.Parts(kind.lowerer()),
             kind.presentation(),
+            Optional.empty(),
             Optional.empty()));
   }
 
