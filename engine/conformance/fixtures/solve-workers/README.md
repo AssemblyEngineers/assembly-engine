@@ -7,6 +7,8 @@ one solve and one result. The worker's process identity never enters a result.
 R-SOLVE-38. A stale run with jobs starts one worker for the listing and all its
 elements. The worker serves at most one job at a time. A new request supplies the
 absolute site, checkpoint, component, solver, element and any earlier proposals.
+Within one stale command a job can supply the [checked capture reference](stale-capture.md)
+instead of repeating the checkpoint.
 Use the site's own paths, including for the ledger, store, logs and staged files.
 Every job loads the captured parts afresh, including their classes and static fields.
 Only the earlier proposals that the request supplies carry forward. A run with no
