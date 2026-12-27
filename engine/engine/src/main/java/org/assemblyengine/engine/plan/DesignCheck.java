@@ -18,6 +18,7 @@ import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
+import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.DesignPrinter;
@@ -36,6 +37,7 @@ import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.DesignLinks;
+import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
 
@@ -180,8 +182,24 @@ public final class DesignCheck {
     if (!(request.origin() instanceof DesignRewrite.Origin.Solved solve)) {
       return new DesignRewrite.Written(files);
     }
+    if (captured.boundSite().isEmpty())
+      return new DesignRewrite.Refused(subject() + " has no captured design to check");
+    var original =
+        Planner.solvedBinding(
+            captured, request.metadata(), captured.boundSite().orElseThrow(), components);
+    var binding =
+        Planner.solvedBinding(
+            edited, request.metadata(), edited.boundSite().orElseThrow(), components);
+    var before = StaleOrder.of(original.elements(), original.metadata());
+    var after = StaleOrder.of(binding.elements(), binding.metadata());
+    var loops = after.newLoops(before);
+    if (!loops.isEmpty()) {
+      var reasons =
+          loops.stream().map(loop -> "digest loop among " + String.join(", ", loop)).toList();
+      return new DesignRewrite.Refused(labels() + ": " + String.join(" and ", reasons));
+    }
     String refusal = queriedAddition(solve, captured, data);
-    if (refusal.isEmpty()) refusal = stale(solve, edited, data, world);
+    if (refusal.isEmpty()) refusal = stale(solve, edited, binding, data, world);
     if (!refusal.isEmpty()) return new DesignRewrite.Refused(refusal);
     if (solve.links().isEmpty()) return new DesignRewrite.Written(files);
     return checkedLinks(files, solve.links().orElseThrow(), captured, edited);
@@ -255,11 +273,11 @@ public final class DesignCheck {
   private String stale(
       DesignRewrite.Origin.Solved solve,
       SiteCheck.Inspection edited,
+      SolvedBinding binding,
       Map<String, byte[]> data,
       CapturedWorld world)
       throws EngineIoException {
     var bound = edited.boundSite().orElseThrow();
-    var binding = Planner.solvedBinding(edited, request.metadata(), bound, components);
     var facts = SolvedPreflight.editorFacts(bound, data, binding, world);
     var states = facts.getOrDefault(solve.element().name(), Map.of());
     boolean current =

@@ -305,7 +305,9 @@ sealed interface Event {
   ///
   /// @param pending the elements that still need a solve once the set is accepted, in code point
   ///   order
-  record StaleSolveFinished(List<Reviewed> review, List<String> pending) implements Event {
+  /// @param repeated whether the previous review left the same pending list on this capture
+  record StaleSolveFinished(List<Reviewed> review, List<String> pending, boolean repeated)
+      implements Event {
     /// Copies the lists.
     public StaleSolveFinished {
       review = List.copyOf(review);

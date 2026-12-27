@@ -56,6 +56,15 @@ record LinuxStoreDirectory(StoreDescriptor descriptor) implements StoreDirectory
   }
 
   @Override
+  public void replace(Path source, Path destination) throws IOException {
+    Path parent = descriptor.alias();
+    Files.move(
+        parent.resolve(StoreDirectory.name(source)),
+        parent.resolve(StoreDirectory.name(destination)),
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+  }
+
+  @Override
   public void deleteDirectory(Path name) throws IOException {
     Files.delete(descriptor.alias().resolve(StoreDirectory.name(name)));
   }

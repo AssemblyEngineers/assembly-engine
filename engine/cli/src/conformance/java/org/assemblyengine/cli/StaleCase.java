@@ -264,6 +264,20 @@ record StaleCase(
       List<String> locked,
       Map<String, byte[]> solved)
       throws IOException {
+    install(root, kinds, design, solvers, stored, locked, solved, CHAIN);
+  }
+
+  /// Installs the fixture kinds under the component that owns them in this case.
+  static void install(
+      Path root,
+      String kinds,
+      String design,
+      Map<String, List<String>> solvers,
+      boolean stored,
+      List<String> locked,
+      Map<String, byte[]> solved,
+      String owner)
+      throws IOException {
     Files.createDirectories(root);
     String member =
         kinds
@@ -273,14 +287,14 @@ record StaleCase(
             .orElseThrow()
             .substring("solved ".length());
     var ids = new TreeSet<String>(CodePointOrder.INSTANCE);
-    ids.add(CHAIN);
+    ids.add(owner);
     ids.addAll(solvers.keySet());
 
     var lock = new StringBuilder("{\"components\":{");
     Path components = Files.createDirectories(root.resolve(".ae/components"));
     String separator = "";
     for (String id : ids) {
-      byte[] jar = StaleComponents.jar(id, kinds, solvers.getOrDefault(id, List.of()));
+      byte[] jar = StaleComponents.jar(id, kinds, solvers.getOrDefault(id, List.of()), owner);
       Fingerprint fingerprint = Fingerprint.of(jar);
       Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
       lock.append(separator).append('"').append(id).append("\":\"").append(fingerprint.text());
