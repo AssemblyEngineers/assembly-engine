@@ -88,6 +88,59 @@ Use the following replacements. Each gives `AE3005 invalid` before any replay.
 | Peers | Repeat `a`, reverse `a,b`, use name `"2"`, or replace `A` with 63 lowercase `a` or 64 uppercase `A` |
 | Neighborhoods | Add a row for `c` with no path from a direct answer, or repeat the row for `a` in `around-a` |
 
+## Distant peers and a vacated place
+
+R-PEERNEAR-16 and R-PEERNEAR-17. The target `b` is a trace. The library gives
+trace `a` and the design gives trace `z`, both far away. The design also gives
+mark `m` and a trace `outside` of another component. Ask for trace names twice,
+then look up `a`, `b`, `m`, `outside` and `lost` as traces. Only `a` returns a
+view. Its file, kit and digest through a reference are unavailable as for
+`peers`. Asking around that view is allowed. A name alone grants no such view.
+With `A` as above, save
+
+~~~text
+peerNames = ["fixture.near",[["trace",["a","z"]]]]
+peerByName = ["fixture.near",[["trace","a",A],["trace","b",null],["trace","lost",null],["trace","m",null],["trace","outside",null]]]
+~~~
+
+Count two membership comparisons and five lookups at capture and replay.
+Moving `z` or changing its digest leaves both questions current. Changing
+`a`'s digest stales only the lookup. Removing `a`, renaming it or changing
+its kind stales both. Adding trace `lost` stales both. With only the target
+present, save an empty membership answer and a null lookup for `lost`.
+Adding `lost` stales each observation independently. Null arguments and
+unknown or foreign kinds give the same refusals as R-PEERNEAR-1. In each
+saved field, repeat a row. Reverse the membership names `a,z` or add a
+digest to a membership name. In the lookup reverse the rows or replace
+a digest with an empty string. Each is invalid.
+An empty membership or a failed lookup for `lost` still forbids a new trace,
+including a new trace of a different name. A new mark is allowed.
+
+Use a separate design with active traces `a` and `b`. The original at P
+`[0,64,0]` is dirt. The accepted catalog has `a` as keeper and writer of
+stone there. Move `a` to Q `[100,64,0]` while `b` stays at X = 200. Accept
+the first solve of `a`, then move `b` to P.
+Use zero reach and the same stone witness at P throughout the unapplied
+handover. Ask for trace names, for the recorded keeper or writer by name,
+and around the current and vacated footprints. Each query excludes its
+target. The history checks and decisions belong to the fixture solver.
+
+| Step | Expected evidence and decision |
+|---|---|
+| Solve `a` after the move | No peer at Q or old P. Retain the original and record a pending restoration to dirt. The keeper is `a` and there is no current writer at P. |
+| Solve `b` before applying the restoration | No nearby `a`. Membership and the lookup still find `a` at Q. Check the stone witness, put brick at P and keep dirt as original. Keeper `a`, writer `b`. Only the keeper claims the original. |
+| Solve `a` again and repeat both | The empty answer at P now finds `b` and makes `a` stale. Withdraw the restoration and hold the dirt claim. Only `b` writes at P. Repeating with the same inputs keeps that decision and the same keeper and writer. |
+| Move `b` away instead | The query at P is empty. A lookup of the recorded writer still finds `b` with a new digest. Keep the earlier target until `b` solves and its accepted footprint proves withdrawal. Then solve `a` to restore dirt. Deleting the active writer instead stops the check. |
+| Delete active `a` instead | Membership loses `a` and its lookup becomes empty. The history check stops and names the missing keeper. A distant but present `a` never gives this stop. |
+| Withdraw `a` by its removal flag, with `b` still at P | Keep `a` present through the handover. Both choose the accepted winner `b` as successor. Transfer the dirt claim to `b`, which remains the sole writer. After withdrawal and settlement, drop `a` only with an empty footprint and no outstanding keeper, writer or successor duty. |
+| Withdraw the last writer | With P vacant, the keeper restores dirt once. Repeating the settled withdrawal gives no second restoration. |
+
+Run the move, withdrawal and deletion alternatives from separate copies. A store
+change alone need not start a new solve. Explicitly repeat the keeper's solve
+after the writer's accepted change. A solver that needs a whole type digest
+to verify a historical row must ask for it, even when a partial projection
+would suffice for geometry.
+
 ## A neighbor's shape
 
 R-PEERNEAR-13, R-PEERNEAR-14 and R-PEERNEAR-15. Three traces have zero reach and
@@ -132,6 +185,109 @@ reference instead. Its neighborhood now records null boxes and both other traces
 With a fourth trace at X = 50, that row includes the fourth trace too. Ask around
 returned `c` for trace, then around `b` again. The row around `c` holds `b`
 alone and the repeated row adds no work. No query creates a solve cycle.
+
+## Real taper and vertical extent
+
+R-PEERNEAR-2, R-PEERNEAR-9, R-PEERNEAR-13 and R-PEERNEAR-14. Use three
+straight single-strip decks at Y = 64. B runs from X = 0 to 100 at Z = 0,
+width 9. C continues from X = 100 to 140, width 3. A crosses at X = 70
+from Z = -9 to 9, width 3. Use the full width plus two cells of horizontal
+margin for each trace. A sees only B. Around B, A sees A and C. The taper
+on B starts at the meeting with C and reaches full width 80 stations inward.
+At A's crossing the inward distance is 30. Interpolate the half-width,
+rounding to nearest with halves up.
+
+| C width | Half-width at the meeting | B half-width at X = 70 | B offsets there |
+|---|---|---|---|
+| 3 | 1 | 2 | -2 through 2 |
+| 5 | 2 | 3 | -3 through 3 |
+
+Change only C's width to 5. A's first answer remains B. Its second answer
+changes C's digest and makes A stale. The full search and the narrow solve
+both find the two extra edge columns. Tapering narrows the bare deck, so
+the declared width still covers it. An acute curve whose departure from
+the segments has no proven bound uses `unbounded-curve`, even with a
+radius list. The author must account for the swept band and rounding.
+
+For the vertical control, a deck at Y = 64 can affect cells from 62 through
+72, including a raised strip, a step and a rail at 72. Declare down 2 and
+up 8. Ask with a point on the deck for a different kind with zero reach.
+At the same X and Z, candidates at Y = 62 and 72 match, while 61 and 73
+do not. An up distance of four for clearance alone would miss the rail.
+If the author cannot guarantee the full range, leave the place unknown.
+
+## Projection through a peer
+
+R-PEERNEAR-11 and R-PEERNEAR-18. Use ASS-591 `solve-conditions`
+R-LINK-1, R-LINK-2 and R-LINK-4 with its `peer-type` case. The returned
+peer `under` has an optional style reference defaulting to `low`. Its
+style kind has no place. The solver of `main` projects only the style's
+`height`, the strip's rise. The ordinary outgoing question has no guard.
+Cover the style reference by a bound that accounts for every legal rise.
+
+At a shared column, `under` has deck Y = 64 and `main` has deck Y = 69.
+Four empty cells are required. With `low.height` zero, the empty cells
+are 65 through 68 and 69 suffices. Change only `low.height` to one.
+The lower surface now reaches 65. The upper deck must reach 70 to leave
+66 through 69 empty. Both line digests and the nearby answer stay fixed.
+The projection makes `main` stale. A distant third line uses `spare`
+and stays current. Changing only `spare.height` from 7 to 8 leaves
+`main` current. Writing the default reference explicitly changes its
+source. Repeat with a meeting's type reference and a projected corner
+size instead of height. The meeting can remain broad while the style
+read stays narrow.
+
+For the history check, use an explicit `under.style = low`. Read the name
+from the returned peer and call `peer(profile, low)` in the same component.
+Compare the returned type's own digest with the accepted row's type digest.
+They agree initially. After the rise changes to one, the comparison fails
+and the lookup makes the reader stale. Changing only a different written
+member of `low` leaves the height projection current but changes the
+lookup. The only type observation from this lookup names `low`. Changing
+`spare` alone leaves it current. File and kit reads and a digest through
+another reference are refused on the returned type.
+
+For the ambiguous meeting control use a point at X = 0 and two approaches
+that share X = 0 through 80. The type can extend the outline from X = 80
+to X = 84. A line at X = 83 meets the extended outline only. The meeting's
+approach and type references are uncovered. Its answer includes the line
+both times, and the projected type edit makes the reader stale. A point
+alone would miss the line. Leave the meeting unknown until a bound covers
+the whole connected contact and all permitted extensions.
+
+## Questions about a proposed move
+
+R-PEERNEAR-8, R-PEERNEAR-13, R-PEERNEAR-14 and R-PEERNEAR-19. Use
+ASS-591 `solve-conditions` R-VIEW-1 and R-VIEW-2 with its
+`moved-contact`, `new-contact` and `different-edit` cases. Each line
+has three X coordinates at Y = 1, Z = 0 and zero reach. The initial
+lines are `a` at 0, 2, 4, `b` at 3, 4, 5 and `c` at 7, 8, 9.
+The proposed Members edit copies a line and changes the radius from
+zero to one. Here radius is a scalar in the own digest. Ask around
+the proposed `a`, then around returned `b`.
+
+| Case | Raw X intervals of proposed `a` | First answer | Around `b` |
+|---|---|---|---|
+| `moved-contact` | 0 through 3, 3 through 5 | `b` | `a` with edited digest |
+| `new-contact` | 0 through 4, 4 through 7 | `b,c` | `a` with edited digest |
+
+The original query gives only `b` and the original neighborhood of
+`b` includes the old digest of `a`. Both proposed cases count four
+comparisons in each pass. Check the proposed raw boxes, answers and
+edited digest at offer, acceptance and replay. The exact edit passes
+and replay is current. In `different-edit` change the radius to two
+or omit the edit. Each fails before an offer. Moving `c` to 8, 9, 10
+between offer and acceptance of `new-contact` refuses the set.
+
+For a reach control, keep the proposed line of `moved-contact` and
+declare radius as a horizontal distance for the kind. Give `b` and
+`c` radius zero. Place `c` at 6, 7, 8. With the proposed raw boxes
+0 through 3 and 3 through 5, the edited reach of one brings in `c`.
+The old reach of zero would miss it. A reference that can replace the
+line stays uncovered until the component can prove the edited place.
+An unknown place gives the broad answer.
+An ordinary query followed by `digestWith` cannot silently replace
+the original answer with either proposed one.
 
 ## Solving and replay
 
@@ -263,7 +419,7 @@ case must give the exact [standalone envelope](../solve/envelope.hex).
 The old reader is the version 1 reader before these additions. Both readers
 use the same binding and compatible component. The target is `a`, of kind
 `mark`, with a solved member `route`. It stands at the origin. The trace
-kind is registered and empty. In `around-a` the target is `current` and
+kind is registered and empty. In `around-a` and `named-peer` the target is `current` and
 the only trace is `a` at the origin, with the stated digest.
 
 Where the group is present, `a` has optional integer width inheriting

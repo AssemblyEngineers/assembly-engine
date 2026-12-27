@@ -66,8 +66,10 @@ R-PEERNEAR-8. Queries add no solve order or cycle. A solve cannot propose a new
 element of a queried kind, even after an empty answer or outside the boxes
 (R-SOLVEEDIT-9). Repeating an existing name and kind still adds nothing.
 `digestWith` does not change an observed query. A proposed edit that changes an
-answer fails before an offer. An accepted change to a peer's own members can make
-other solves stale. Solving that peer alone leaves its own digest intact.
+answer observed on the original design fails before an offer. For a question
+asked on proposed members see R-PEERNEAR-19. An accepted change to a peer's
+own members can make other solves stale. Solving that peer alone leaves its
+own digest intact.
 
 R-PEERNEAR-9. Add each declared `INTEGER` distance in full to the constant
 horizontal reach. Use its written value, registered default or inherited setting
@@ -120,7 +122,7 @@ Use the same raw boxes and answer encoding as R-PEERNEAR-5. Use null for an
 unknown subject and include every candidate except that subject. Repeated questions
 have one row. Replay derives the subject's full boxes again. A changed box list,
 missing subject or changed answer makes the solve stale. Each subject must be
-reachable from a recorded direct peer answer, following recorded answers in turn.
+reachable from a recorded direct peer view, following recorded answers in turn.
 Reject unrooted rows and duplicate subject and kind pairs as invalid. A repeated
 visit adds no solve edge. A query on behalf of a peer has the same proposal rule.
 
@@ -131,6 +133,52 @@ unknowns and empty answers. Repeated boxes, segment pairs and equivalent calls
 add no comparisons. A shared file checked for two targets counts both checks.
 These counts stay outside the solved file and plan. Report started solves,
 unchanged payloads and unchanged complete files alongside them.
+
+## Distant peers and referenced values
+
+R-PEERNEAR-16. `Problem.peerNames(Name kind)` gives the immutable names in
+`peers(kind)` order and scope, including library names and excluding the target.
+It grants no element view. Record `peerNames` as
+`[component, [[kind, [name, ...]], ...]]`, including an empty answer. Replay
+membership by component, kind and name. A change to a member, file or own
+digest alone leaves this question current. A removed name, arrival, rename or
+change of kind changes the answer. Count one comparison per candidate as in
+R-PEERNEAR-15.
+
+R-PEERNEAR-17. `Problem.peer(Name kind, Name name)` looks up one peer in the
+same scope, regardless of distance. A solver can use a keeper's or writer's
+name from its own history. Return the restricted view of R-PEERNEAR-1 or an
+empty optional for absence, including the target or a name of another kind
+or component. Record `peerByName` as
+`[component, [[kind, name, digestOrNull], ...]]`. Replay the identity and
+own digest, including absence. A different result makes the solve stale.
+Count one lookup per distinct pair, including a miss. Never charge or record
+the other candidates' digests.
+
+Both questions use the null and kind checks of R-PEERNEAR-1, the canonical
+order and deduplication of R-PEERNEAR-5 by kind then name, and R-PEERNEAR-6
+through R-PEERNEAR-8 for validation, replay and proposal restrictions.
+An empty answer still forbids adding the queried kind. Only a successful
+lookup under R-PEERNEAR-17 supplies a peer view for further questions.
+
+R-PEERNEAR-18. A place declaration describes possible coverage. It supplies
+no values from a referenced element. When a peer's shape needs such values,
+use the outgoing design projection of ASS-591, `solve-conditions` R-LINK-1,
+R-LINK-2 and R-LINK-4. Ask for the actual returned peer's reference and the
+members needed. This plain read carries no proposal guard. The incoming and
+creation rules belong to ASS-591. If a history check needs the whole own
+design digest of a type in the solver's component, read its name on the
+peer and look up just that type under R-PEERNEAR-17. Its view gives no
+solved data or digests through references. Use a broader question when
+the required input is outside these reads.
+
+R-PEERNEAR-19. For a solver copying a line or other members, use the proposed
+view of ASS-591, `solve-conditions` R-VIEW-1 and R-VIEW-2. The first query
+uses the edited target's raw boxes and reach. A neighborhood that includes
+the target uses its edited own digest. Check both observations at offer and
+acceptance and replay them on the accepted design. This use requires the
+ASS-591 guard. Basic geometry can ship independently. An ordinary question
+and `digestWith` keep their original meaning under R-PEERNEAR-8.
 
 ## Inherited settings
 
@@ -167,7 +215,8 @@ stale. Existing settings and default checks still apply. A direct or peer read
 of an omitted field and an own read use the same rules.
 
 R-INHERIT-4. A scope consists of the target, its bound direct references and the
-peers in the recorded answers. The writer checks this scope for eligible omissions.
+peer views in the recorded answers. A name alone adds no view. The writer checks
+this scope for eligible omissions.
 An eligible omission is an optional scalar with an inheritance declaration
 and no written value, or such a field omitted in at least one existing record.
 An absent or empty records list supplies no field.
@@ -209,8 +258,15 @@ checked arithmetic, unknown fallback, canonical raw queries, replay, proposal
 rules and full search. Replace its blanket rule for digest reads with explicit
 coverage. A reference supplying a line can move an element. A type supplying only
 styles can be covered if every legal style fits. A meeting point can be fixed
-while its approaches and type still change its footprint. Add integer triples,
-list distances, questions around a returned peer and comparison counts.
+while its approaches and type still change its footprint. Keep ambiguous
+junctions broad in this step. Read needed type values through the reference.
+Add integer triples, list distances, questions around a returned peer and
+comparison counts.
+
+ASS-604 can later consider a declared bound computed from referenced geometry
+and type values. Recompute it on each replay with the same raw boxes and compare
+the same ordered answers. A new declaration can therefore reuse the query
+encoding. A shape that uses the referenced values still needs R-PEERNEAR-18.
 
 The extension must prove the envelope for each geometry it uses. A list of radii
 can contribute their sum only where that sum bounds every curve's departure from
