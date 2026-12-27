@@ -716,18 +716,42 @@ final class WorkerProblem implements Problem {
   public synchronized List<Element> peersNear(Element subject, Name kind) {
     Objects.requireNonNull(subject, "subject");
     Objects.requireNonNull(kind, "kind");
-    // Compare from the engine's own view, whose equality is object identity. A supplied
-    // element cannot grant itself access by claiming a name or overriding equals.
-    var name =
-        peerViews.entrySet().stream()
-            .filter(entry -> entry.getValue().equals(subject))
-            .map(entry -> entry.getKey().name())
-            .findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("not a peer view from this solve"));
+    var name = peerSubject(subject).name();
     var origin = new PeerOrigin("peerNeighborhoods", kind.text(), new JsonString(name));
     return Objects.requireNonNull(peers, "solver not selected").around(name, kind.text()).stream()
         .map(found -> peer(found, origin))
         .toList();
+  }
+
+  /// Keep the original supplying query when several views share a name.
+  private PeerView peerSubject(Element subject) {
+    // Compare from the engine's own view, whose equality is object identity. A supplied
+    // element cannot grant itself access by claiming a name or overriding equals.
+    return peerViews.entrySet().stream()
+        .filter(entry -> entry.getValue().equals(subject))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("not a peer view from this solve"));
+  }
+
+  @Override
+  public synchronized List<Element> peersAtEnds(Name member) {
+    Objects.requireNonNull(member, "member");
+    return endViews(Objects.requireNonNull(peers, "solver not selected").atEnds(member.text()));
+  }
+
+  @Override
+  public synchronized List<Element> peersAtEnds(Element subject, Name member) {
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(member, "member");
+    var view = peerSubject(subject);
+    return endViews(
+        Objects.requireNonNull(peers, "solver not selected")
+            .atEnds(view.name(), member.text(), view.origin()));
+  }
+
+  private List<Element> endViews(PeerQueries.EndAnswer answer) {
+    return answer.peers().stream().map(found -> peer(found, answer.origin())).toList();
   }
 
   @Override

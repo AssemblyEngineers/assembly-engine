@@ -32,10 +32,11 @@ public final class ProposedAnswers {
     if (digest != null && !digest.matches("[0-9a-f]{64}")) throw SolveInputs.invalid();
     var saved = Optional.ofNullable(fields.remove("links")).map(DesignLinks::read).orElse(null);
     links = saved;
-    if (!Set.of("peersNear", "peerNeighborhoods", "referencePlaces").containsAll(fields.keySet())) {
+    if (!Set.of("peersNear", "peerNeighborhoods", "referencePlaces", "peerEnds")
+        .containsAll(fields.keySet())) {
       throw SolveInputs.invalid();
     }
-    peers = fields.isEmpty() ? null : PeerSelections.read(fields, solver, Set.of(target));
+    peers = fields.isEmpty() ? null : PeerSelections.proposed(fields, solver, target);
     if (saved != null) {
       if (!saved.solver().equals(solver)) throw SolveInputs.invalid();
       saved.validateOrigins(

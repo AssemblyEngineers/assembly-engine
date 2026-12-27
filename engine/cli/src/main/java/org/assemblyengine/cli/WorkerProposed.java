@@ -153,14 +153,35 @@ final class WorkerProposed implements ProposedView {
   @Override
   public synchronized List<Element> peersNear(Element subject, Name kind) {
     Objects.requireNonNull(subject);
-    var name =
-        views.entrySet().stream()
-            .filter(entry -> entry.getValue().equals(subject))
-            .map(entry -> entry.getKey().name())
-            .findFirst()
-            .orElseThrow(
-                () -> new IllegalArgumentException("not a peer returned by this proposed view"));
+    var name = peerSubject(subject).name();
     return neighborhood(name, kind, peers.around(name, kind.text()));
+  }
+
+  /// A peer from the original binding cannot authorize a question on the proposed binding.
+  private PeerView peerSubject(Element subject) {
+    return views.entrySet().stream()
+        .filter(entry -> entry.getValue().equals(subject))
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElseThrow(
+            () -> new IllegalArgumentException("not a peer returned by this proposed view"));
+  }
+
+  @Override
+  public synchronized List<Element> peersAtEnds(Name member) {
+    return endViews(peers.atEnds(Objects.requireNonNull(member).text()));
+  }
+
+  @Override
+  public synchronized List<Element> peersAtEnds(Element subject, Name member) {
+    Objects.requireNonNull(subject);
+    Objects.requireNonNull(member);
+    var view = peerSubject(subject);
+    return endViews(peers.atEnds(view.name(), member.text(), view.origin()));
+  }
+
+  private List<Element> endViews(PeerQueries.EndAnswer answer) {
+    return answer.peers().stream().map(found -> peer(found, answer.origin())).toList();
   }
 
   private List<Element> neighborhood(String name, Name kind, List<EditorResult.Element> answer) {
