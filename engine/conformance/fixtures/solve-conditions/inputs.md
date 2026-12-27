@@ -43,6 +43,19 @@ case first accepts the solution with `oak.on` omitted. In `old-query-bans` the e
 alongside the two normal questions. For the peer query the solver belongs to `test.cover` and
 solves `main` without asking for line peers. Both alternatives attempt the same addition.
 
+In `peer-cover`, solve `under` after it arrives. Its line peer query returns `main`. Ask for
+caps through `on` for both subjects. The cap `oak` names only `main` and omits `under` from
+`across`. Check the crossing against both answers. In `either-host`, `clips` element `pair`
+has `on = [main, under, main]`. In `two-additions`, start with neither gap covered and propose
+two sleeves on `main`, `west` from 2 to 4 and `east` from 8 to 10, using integer endpoints.
+
+In `peer-type`, `main` asks about its returned line peer `under`. Follow its `style` to
+`test.line` kind `profile` and project only `height`. The optional ELEMENT defaults to
+`low`. The other profile is `spare`. Neither is a line. In `outgoing-list` and `outgoing-empty`
+use an ELEMENTS member instead, with no default. The rows give profile names in reference
+order. These fixtures ask only the indicated outgoing question and the peer query that
+supplies its subject.
+
 ## Names and reports
 
 The solver of `test.frame` element `rack` can add `pin` elements of its own component. A pin has
@@ -64,6 +77,20 @@ Where `defaultOn` is given, the declaration supplies that reference for an omitt
 In `report-only` the solver only reports `old`, with no proposal of `new`, and offers its
 unchanged payload. Detach `old` after preview in a separate file. Compare to the same run
 without a report. In `fresh` and `exact` the only condition is on creation.
+
+For `unused-names` and `exhausted`, a locked library holds `one`, a kernel block holds `two`,
+and the earlier job `alpha` adds `three`. The rack asks in the given order and adds a pin for
+each selection. For the races, use only the listed names in an ordinary file and change it
+after preview.
+
+The `two-requests` cases start with `rack` asking for slots `side` and `top`. In one job
+it proposes pins `left` and `right` with those keys and `on = rack`, clears its requests,
+records both names in its history and replaces its store. The only conditions are the two
+keyed assertions. In the collision case `alpha` has already staged its own store and solved
+file. A separate file gains `pin manual` with `on = rack` and `slot = top` after preview.
+In `late-collision` the independent job `z` stages that pin after `rack` instead.
+For `integer-key` use an INTEGER slot and a request for 3. For `unkeyed` require absence
+of all pins through `on`, with both additions predicted together.
 
 ## Current inputs
 
@@ -96,8 +123,44 @@ the independent element `base` as primary owner. Remove its live index record, k
 stone, snapshot, design and solved bytes unchanged. The new answer is empty.
 For `optional-absent`, make `source` optional without a default. The solver returns its own
 prefix `0100` and its own digest without copying or editing anything. For `pending-neighbor`,
-a separate element `idle` asks for peers of kind `note`. Its saved answer is empty. The copy job also proposes
-one `note`. Neither the guide nor the copy depends on `idle`. The note has no solved member.
+a separate element `idle` asks for peers of kind `note`. Its saved answer is empty. The copy
+job also proposes one `note`. Neither the guide nor the copy depends on `idle`. The note has
+no solved member. For `preexisting-block` use the `list-input` site. The pending `spare` job
+supplies a second solved member, leaving `line` absent. It was never current.
+
+## Two followers
+
+The `source` solver reads all its line peers as written, including `a` and `b`. Its own
+integer `offset` changes from 0 to 1. Its lowerer checks its saved own digest and refuses
+the old answer with `stale_solution`. The `owner` solver reads the digest of `source` and
+publishes offsets 1 and 0 for `a` and `b` respectively. The owner's declared digest read
+leaves it pending when `source` is stale. Each follower has `on = owner` with its own name
+as a local NAME key and requires the current owner's plan through that digest read.
+Initially both followers have offset 0. The independent `z`
+is pending. The `tail` job requires `b` and is pending through it. Each lowerer checks its
+declared digests. The owner and followers save the digests of their inputs even if their
+geometry is unchanged. The initial plan has offsets 0 and 0. The change to `source` leaves
+both followers pending through the owner. The owner is current in the staged site just before
+`a` runs. Each follower takes its offset from the corresponding plan entry.
+
+After `source` and `owner` solve, `a` copies 1. This changes the peer answer of `source`
+and leaves `owner` waiting. `b` cannot use the old owner. On the next run the offset of
+`source` still gives the same plan. Neither follower needs a member edit. For `first-additions`
+start with no followers. The owner also creates `a` and `b` with offsets 1 and 0 under the
+two keyed conditions on `owner`, with keys `a` and `b`, once only. Omit `tail` and `z` in
+this variant. In `external-change` change the snapshot the source observed after preview,
+before accepting the `two-followers` set.
+
+## Proposed members
+
+Use lines in one component, with zero reach and a `POSITIONS` member. A triple of X coordinates
+gives three points at Y = 1, Z = 0. The target `a` reads a current plan and proposes its
+line and radius together. The radius is an integer design value here. It changes the own
+digest even with the same contact. Ask for nearby lines from the full proposed geometry,
+then ask around the returned `b`. Record names and own digests. The target is excluded from
+its own answer and included around `b` when it intersects. A separate line `c` is outside the
+old target's boxes. In `different-edit`, use the `new-contact` view but change the proposed
+radius or omit the member edits. Both attempts fail before an offer.
 
 ## Acceptance and compatibility
 
