@@ -25,9 +25,13 @@ final class StandaloneWorkers implements AutoCloseable {
 
   /// The command owns its lease exclusively until it has finished with the worker.
   Lease acquire(Path site, EditorInputs inputs) throws IOException {
+    return new Lease(worker(site, inputs));
+  }
+
+  private WorkerPipe worker(Path site, EditorInputs inputs) throws IOException {
     if (active != null && !active.alive()) close();
     if (active == null) active = new WorkerPipe(start.start(site, inputs));
-    return new Lease(active);
+    return active;
   }
 
   @Override
@@ -40,7 +44,7 @@ final class StandaloneWorkers implements AutoCloseable {
 
   /// Close a failed or abandoned request while its job directories are still protected.
   final class Lease implements AutoCloseable {
-    private final WorkerPipe pipe;
+    private WorkerPipe pipe;
     private boolean completed;
 
     private Lease(WorkerPipe pipe) {
@@ -48,6 +52,12 @@ final class StandaloneWorkers implements AutoCloseable {
     }
 
     WorkerPipe pipe() {
+      return pipe;
+    }
+
+    /// Only check for replacement before dispatch. A broken pipe during a job ends the run.
+    WorkerPipe beforeJob(Path site, EditorInputs inputs) throws IOException {
+      pipe = worker(site, inputs);
       return pipe;
     }
 
