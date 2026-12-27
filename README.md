@@ -99,10 +99,18 @@ The client must hold the checked inputs through commit and run `ae check-solve` 
 at acceptance. Studio needs guarded acceptance support (ASS-598) before an extension
 producing such offers ships. Older clients may report a generic invalid result.
 
+### Release note for new element protections
+
+Authoring API 0.2.16 adds `Problem.protectionsForNewElement()`. Upgrade the Engine before
+installing solvers that use it. The question requires guarded acceptance, including when
+the list is empty. Older Engines report `AE3005 invalid` for solved files that record the
+answer. Back up these files before downgrading and restore compatible components and files
+before solving again.
+
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.28` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.15` for tools and solvers. Published versions
+and `org.assemblyengine:authoring-api:0.2.16` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
