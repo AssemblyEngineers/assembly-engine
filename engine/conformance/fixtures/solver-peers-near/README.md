@@ -144,17 +144,23 @@ or a member default retains its existing evidence. The Engine replays geometric
 bounds independently and never exposes an excluded candidate through this record.
 
 R-INHERIT-2. The optional `inheritance` field is a list of
-`[path, type, source, value]` rows. Use the `memberDefaults` path and value rules
-in [jobs](../jobs/README.md). The path is `[element, member]` or
-`[element, records, field]`. All rows of a records member share one declaration.
-Sort by path in code point order and record each once. The source is
-`[component, group, setting]` or null for no binding. The value is the integer,
+`[path, type, source, value]` rows. A path is `[element, member]` or
+`[element, records, index, field]`. The zero-based index is a JSON integer
+from 0 through 2147483647. Sort by element and member, then by numeric index
+and field for record paths. Compare names in code point order. A shorter
+path precedes its extensions. Record each observed slot once. The separate
+`memberDefaults` paths in [jobs](../jobs/README.md) keep their existing format.
+The source is `[component, group, setting]` or null for no binding. The type
+is `INTEGER`, `NUMBER` or `CHOICE`. The value is the signed 64-bit integer,
 the reduced pair for a number, the index of the supplied word in the member's
 choice order, or null for no value. A null source requires a null value.
 Reject bad paths, sources, types, values, ordering and duplicates as invalid.
 
 R-INHERIT-3. Replay the lookup against the current declaration of the element
-in its current scope. Compare both the source and the typed answer. A redirect
+in its current scope. For a record field, check the exact index and field before
+resolving the binding. A missing record, including an index now outside the list,
+or a field written at that index makes the solve stale even if another record
+still omits the field. Compare both the source and the typed answer. A redirect
 between equal values, removal of a binding, changed choice index, newly available
 value, lost declaration, written replacement or loss of scope makes the solve
 stale. Existing settings and default checks still apply. A direct or peer read
@@ -163,8 +169,8 @@ of an omitted field and an own read use the same rules.
 R-INHERIT-4. A scope consists of the target, its bound direct references and the
 peers in the recorded answers. The writer checks this scope for eligible omissions.
 An eligible omission is an optional scalar with an inheritance declaration
-and no written value, or such a field omitted in at
-least one existing record. An absent or empty records list supplies no field.
+and no written value, or such a field omitted in at least one existing record.
+An absent or empty records list supplies no field.
 If the scope has an eligible omission, write `inheritance: []` when no lookup
 was made. Otherwise omit the field when there are no rows. A legacy file without
 this field is stale once if its scope has such an omission. This conservative
@@ -178,9 +184,10 @@ R-INHERIT-5. Keep the version 1 envelope and canonical context. Omit unused
 fields. An old file without an eligible omission retains its existing freshness
 checks. A solve that uses neither new question and has no inheritance evidence
 keeps its bytes. A component using a new query requires an Engine that supports
-it. An earlier Engine reports `AE3005 invalid` when planning with
-any new field, including an empty inheritance list. Neither CLI solve command
-may replace that file. Never treat an unknown field as a missing answer.
+it. An earlier Engine reports `AE3005 invalid` when planning with any new field,
+including an empty inheritance list. The CLI can exit successfully and write a
+blocked plan. Neither CLI solve command may replace that file. Never treat an
+unknown field as a missing answer.
 
 R-INHERIT-6. Release notes must tell builders to upgrade the Engine first,
 solve stale elements and accept the results before replacing components that
@@ -190,8 +197,10 @@ affected elements and readers on the new registration before planning. To go
 back, keep a backup, restore compatible components and remove the affected
 newer solved files before solving with the earlier Engine. Deleting a file
 loses its reviewed answer. This applies to served clients too. An older
-`ae/job/start` uses its own admission rules (R-SOLVEADMIT-5). Never rely on
-the CLI refusal to protect a newer file from a served job.
+`ae/job/start` uses its own admission rules (R-SOLVEADMIT-5). A solver that
+ignores history can offer to replace the newer file with a matching
+`previousFingerprint`. Never rely on the CLI refusal to protect a newer file
+from a served job.
 
 ## What changes from the trial
 
