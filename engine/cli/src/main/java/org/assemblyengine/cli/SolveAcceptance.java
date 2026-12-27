@@ -16,6 +16,7 @@ import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.DesignLinks;
+import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.serve.JobLedger;
 
 /// Replays the same conditions before a guarded offer and again at acceptance. The caller supplies
@@ -62,8 +63,13 @@ final class SolveAcceptance {
       }
       changes.stage(entry, before);
       var after = changes.compile();
+      var edited = DesignLinks.binding(after);
+      if (!evidence.after().members().isEmpty()) {
+        var loop = StaleOrder.loopReason(original, edited);
+        if (loop.isPresent()) throw new IllegalArgumentException(loop.orElseThrow());
+      }
       if (links instanceof JsonObject conditions) {
-        DesignLinks.check(conditions, original, DesignLinks.binding(after));
+        DesignLinks.check(conditions, original, edited);
       }
       var members = SolveChanges.element(after, target).solved();
       for (var file : WorkerResult.members(evidence.acceptance())) {

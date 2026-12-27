@@ -411,11 +411,15 @@ final class StaleSolve {
 
     run.ledger().retain();
     var pending = projection.pending();
-    LastStale.save(run.site(), reviewed, projection);
+    // A done job can have its edit refused after an intervening change. The review is
+    // retained, but the client cannot accept that set, so it supplies no comparison.
+    boolean applicable =
+        reviewed.stream().allMatch(job -> job.result().members().get("edit") instanceof JsonObject);
+    if (applicable) LastStale.save(run.site(), reviewed, projection);
     run.events()
         .emit(
             new Event.StaleSolveFinished(
-                reviewed, pending, !pending.isEmpty() && pending.equals(previous)));
+                reviewed, pending, applicable && !pending.isEmpty() && pending.equals(previous)));
     return ExitCode.FINISHED;
   }
 

@@ -11,6 +11,7 @@ import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.read.Read;
 
 /// A line has two solved members. Both must describe the same solve and carry its observations.
 public final class Entry implements Component, Lowerer {
@@ -48,6 +49,13 @@ public final class Entry implements Component, Lowerer {
             List.of(),
             this));
     var source = Member.optional(new Name("source"), Member.Type.ELEMENT);
+    registry.elementKind(
+        new ElementKind(
+            new Name("relay"),
+            List.of(source, Member.solvedDataFile(ANSWER), Member.solvedDataFile(HISTORY)),
+            List.of(),
+            List.of(new Read.OfDigest(source.name())),
+            this));
     var fallback = MemberPresentation.builder().defaultElement(new Name("alpha")).build();
     var declaration = new MemberPresentation.Declaration(source, fallback, List.of());
     var note = Member.optional(new Name("note"), Member.Type.DATA_FILE);

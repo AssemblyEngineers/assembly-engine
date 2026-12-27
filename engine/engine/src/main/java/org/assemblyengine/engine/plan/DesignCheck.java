@@ -190,14 +190,8 @@ public final class DesignCheck {
     var binding =
         Planner.solvedBinding(
             edited, request.metadata(), edited.boundSite().orElseThrow(), components);
-    var before = StaleOrder.of(original.elements(), original.metadata());
-    var after = StaleOrder.of(binding.elements(), binding.metadata());
-    var loops = after.newLoops(before);
-    if (!loops.isEmpty()) {
-      var reasons =
-          loops.stream().map(loop -> "digest loop among " + String.join(", ", loop)).toList();
-      return new DesignRewrite.Refused(labels() + ": " + String.join(" and ", reasons));
-    }
+    var loop = StaleOrder.loopReason(original, binding);
+    if (loop.isPresent()) return new DesignRewrite.Refused(labels() + ": " + loop.orElseThrow());
     String refusal = queriedAddition(solve, captured, data);
     if (refusal.isEmpty()) refusal = stale(solve, edited, binding, data, world);
     if (!refusal.isEmpty()) return new DesignRewrite.Refused(refusal);
