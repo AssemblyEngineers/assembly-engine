@@ -345,8 +345,10 @@ property before the mod checks the block's cell against its `expect` (`R-SYNC-59
 if the property were compared, a plan that also writes that cell could not be applied. A cell that
 differs only in `snowy` is in place, so nothing is written to it, and a write over the same block
 keeps the value the world holds (`R-SYNC-56`, `R-SYNC-58`). A receipt whose request sent this mask
-is read without the property by drift, check and rollback. A receipt keeps the masks its request
-sent, so one made without this mask still compares the property.
+is read without the property by drift, check and rollback. A cell that a receipt only adopted, and
+that no earlier receipt of the site wrote, is still compared exactly, so snow that comes or thaws
+there is drift. A receipt keeps the masks its request sent, so one made without this mask still
+compares the property.
 
 ## Cases
 
