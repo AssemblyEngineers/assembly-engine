@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -83,6 +84,43 @@ class WorkerLogTest {
     } catch (InterruptedException failure) {
       throw new IllegalStateException(failure);
     }
+  }
+
+  @Test
+  void outputFromAnEarlierRequestCannotEnterANewLog() throws Exception {
+    var error = new ByteArrayOutputStream();
+    var log = new WorkerLog(error);
+    var release = new CountDownLatch(1);
+    log.isolate();
+    log.begin(site);
+    var old =
+        Thread.ofPlatform()
+            .start(() -> {
+              try {
+                release.await();
+              } catch (InterruptedException interrupted) {
+                throw new IllegalStateException(interrupted);
+              }
+              print(log, "late\n");
+              try {
+                log.close();
+              } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+              }
+            });
+    log.end();
+    log.isolate();
+    log.begin(site);
+    try {
+      release.countDown();
+      join(old);
+      join(Thread.ofPlatform().start(() -> print(log, "current\n")));
+    } finally {
+      release.countDown();
+      log.close();
+    }
+    assertEquals("late\n", error.toString(StandardCharsets.US_ASCII));
+    assertEquals("current\n", Files.readString(site.resolve("worker.log")));
   }
 
   @Test

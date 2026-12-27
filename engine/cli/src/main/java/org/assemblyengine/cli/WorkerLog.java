@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /// Routes authoring output to standard error or a bounded log during a solver call.
 final class WorkerLog extends OutputStream {
@@ -16,6 +17,8 @@ final class WorkerLog extends OutputStream {
   // Set on a thread that works beside the jobs and inherited by the threads it starts, so that what
   // they print stays out of the log of whichever job happens to be running.
   private final InheritableThreadLocal<Boolean> apart = new InheritableThreadLocal<>();
+  private static final InheritableThreadLocal<Object> ORIGIN = new InheritableThreadLocal<>();
+  private @Nullable Object current;
   private Destination destination = new Destination.Outside();
   private Status status = new Status.Healthy();
 
@@ -47,6 +50,19 @@ final class WorkerLog extends OutputStream {
     apart.set(Boolean.TRUE);
   }
 
+  /// A standalone request and its threads share one identity. A thread left behind by a previous
+  /// request can still print, but its output belongs outside the next job's log.
+  synchronized void isolate() {
+    current = new Object();
+    ORIGIN.set(current);
+  }
+
+  private boolean outside() {
+    // Common-pool threads can have no inherited identity. Joined work still belongs to the job.
+    var origin = ORIGIN.get();
+    return apart.get() != null || (current != null && origin != null && !origin.equals(current));
+  }
+
   /// Opens a fresh log only after the front has acknowledged the job's registration.
   synchronized void begin(Path directory) throws IOException {
     if (status instanceof Status.Failed failed) throw failed.cause();
@@ -74,7 +90,7 @@ final class WorkerLog extends OutputStream {
   public synchronized void write(byte[] bytes, int offset, int length) throws IOException {
     Objects.checkFromIndexSize(offset, length, bytes.length);
     // Written past the status, which speaks for the job's log alone.
-    if (apart.get() != null) {
+    if (outside()) {
       error.write(bytes, offset, length);
       return;
     }
@@ -99,7 +115,7 @@ final class WorkerLog extends OutputStream {
 
   @Override
   public synchronized void flush() throws IOException {
-    if (apart.get() != null) {
+    if (outside()) {
       error.flush();
       return;
     }
@@ -116,7 +132,8 @@ final class WorkerLog extends OutputStream {
   }
 
   @Override
-  public void close() throws IOException {
-    end();
+  public synchronized void close() throws IOException {
+    // Closing a writer inherited from an old job must not close the current job's log.
+    if (!outside()) end();
   }
 }

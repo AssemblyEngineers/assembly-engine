@@ -32,9 +32,7 @@ public final class ServeChild {
     var pipe = new BufferedOutputStream(new FileOutputStream(FileDescriptor.out));
     var err = new PrintStream(System.err, true, StandardCharsets.UTF_8);
     var log = new WorkerLog(err);
-    var authoringOutput = new PrintStream(log, true, StandardCharsets.UTF_8);
-    System.setOut(authoringOutput);
-    System.setErr(authoringOutput);
+    authoringOutput(log);
     Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
 
     if (List.of(arguments).equals(List.of("standalone"))) {
@@ -45,7 +43,7 @@ public final class ServeChild {
         System.exit(ExitCode.IO.status());
       }
     }
-    // Only now: the child of one solve runs once and exits in order, as such a command does.
+    // Only the serve session uses the session-wide fault handler.
     UncaughtFaults.serveASession();
     var channel = new ChildChannel(new BufferedInputStream(System.in), pipe);
     try {
@@ -54,6 +52,15 @@ public final class ServeChild {
       err.print(Lines.fault(Faults.of(failure)) + "\n");
       System.exit(ExitCode.IO.status());
     }
+  }
+
+  /// Direct authoring output to the bounded log, separate from the protocol stream. An encoder can
+  /// hold a partial character, and the part can close the stream, so a standalone request installs
+  /// a fresh pair before loading its parts.
+  static void authoringOutput(WorkerLog log) {
+    var output = new PrintStream(log, true, StandardCharsets.UTF_8);
+    System.setOut(output);
+    System.setErr(output);
   }
 
   /// Runs the child the arguments name on the channel and returns its status.

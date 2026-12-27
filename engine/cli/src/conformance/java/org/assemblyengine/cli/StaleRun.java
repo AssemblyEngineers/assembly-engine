@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -11,7 +12,6 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 
@@ -22,9 +22,9 @@ final class StaleRun {
 
   private StaleRun() {}
 
-  /// When a run is interrupted: before anything, when the worker of the numbered start ends, or
-  /// when a solver says it waits.
-  record Interruption(boolean before, int afterWorker, boolean onWaiting) {
+  /// When a run is interrupted: before anything, after the numbered job ends, or when a solver says
+  /// it waits.
+  record Interruption(boolean before, int afterJob, boolean onWaiting) {
     static final Interruption NONE = new Interruption(false, 0, false);
   }
 
@@ -87,17 +87,16 @@ final class StaleRun {
       Interruption interruption,
       Change afterCompile)
       throws Exception {
-    var starts = new AtomicInteger();
     var command =
         new SolveCommand((root, selected) -> {
-          int number = starts.incrementAndGet();
-          if (number == 1) afterCompile.apply(root);
+          afterCompile.apply(root);
           Process process =
               Files.exists(root.resolve(StaleCase.CONTROL).resolve("incomplete"))
                   ? refusingWorker()
                   : new ChildLauncher(root, selected).startStandalone();
-          boolean last = number == interruption.afterWorker();
-          return new EndingProcess(process, last ? Thread.currentThread() : null);
+          return interruption.afterJob() == 0
+              ? process
+              : new EndingProcess(process, interruption.afterJob());
         });
     command.stale = true;
     command.snapshot = inputs.snapshot().orElse(null);
@@ -150,20 +149,35 @@ final class StaleRun {
     }
   }
 
-  /// A worker that interrupts the thread that starts its end, so that the interruption comes when
-  /// no job runs.
+  /// Interrupt the command after a completed job and before it can start another. The next request
+  /// or the end of the process marks that boundary, even when several jobs use the same worker.
   private static final class EndingProcess extends Process {
     private final Process process;
-    private final Thread interrupted;
+    private final int afterJob;
+    private int started;
 
-    EndingProcess(Process process, Thread interrupted) {
+    EndingProcess(Process process, int afterJob) {
       this.process = process;
-      this.interrupted = interrupted;
+      this.afterJob = afterJob;
     }
 
     @Override
     public OutputStream getOutputStream() {
-      return process.getOutputStream();
+      return new FilterOutputStream(process.getOutputStream()) {
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+          String frame = new String(bytes, offset, length, StandardCharsets.UTF_8);
+          if (frame.contains("\"stale\":true")) {
+            interruptIfDue();
+            started++;
+          }
+          out.write(bytes, offset, length);
+        }
+      };
+    }
+
+    private void interruptIfDue() {
+      if (started == afterJob) Thread.currentThread().interrupt();
     }
 
     @Override
@@ -194,7 +208,7 @@ final class StaleRun {
     @Override
     public Process destroyForcibly() {
       process.destroyForcibly();
-      if (interrupted != null) interrupted.interrupt();
+      interruptIfDue();
       return this;
     }
 

@@ -1,9 +1,7 @@
 package org.assemblyengine.cli;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -12,35 +10,110 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Properties;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.SolveJob;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
 
-/// Runs one captured standalone job in a child process.
+/// Runs captured standalone jobs in order, with a new binding and new part loaders for each.
 final class StandaloneWorker {
   private StandaloneWorker() {}
 
-  /// Reads the captured request, then runs only after the owner registers the job.
+  /// Only a successful request can leave this worker available for another.
   static int run(InputStream input, OutputStream output, WorkerLog log) throws IOException {
-    var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
-    var request = read(reader);
+    var reader = new StandaloneInput(input);
+    var defaults = Defaults.capture();
+    while (true) {
+      var request = reader.next();
+      if (request.isEmpty() || !dispatch(reader, output, log, request.orElseThrow())) return 0;
+      defaults.restore();
+    }
+  }
+
+  /// Parts can change these settings in registration, listing or a solve. Keep the launch values,
+  /// including a locale that differs by category, outside every request.
+  private record Defaults(
+      Properties properties, Locale locale, Locale display, Locale format, TimeZone zone) {
+    /// Read the default zone first because it can initialize user.timezone.
+    static Defaults capture() {
+      var zone = TimeZone.getDefault();
+      return new Defaults(
+          (Properties) System.getProperties().clone(),
+          Locale.getDefault(),
+          Locale.getDefault(Locale.Category.DISPLAY),
+          Locale.getDefault(Locale.Category.FORMAT),
+          zone);
+    }
+
+    /// Restore the general locale first as it also resets both category defaults.
+    void restore() {
+      System.setProperties((Properties) properties.clone());
+      if (!locale.equals(Locale.getDefault())) Locale.setDefault(locale);
+      if (!display.equals(Locale.getDefault(Locale.Category.DISPLAY)))
+        Locale.setDefault(Locale.Category.DISPLAY, display);
+      if (!format.equals(Locale.getDefault(Locale.Category.FORMAT)))
+        Locale.setDefault(Locale.Category.FORMAT, format);
+      TimeZone.setDefault(zone);
+    }
+  }
+
+  /// A fresh thread also drops the previous part's thread locals and interruption state.
+  private static boolean dispatch(
+      StandaloneInput reader, OutputStream output, WorkerLog log, JsonObject request)
+      throws IOException {
+    var task =
+        new FutureTask<>(() -> {
+          log.isolate();
+          ServeChild.authoringOutput(log);
+          return respond(reader, output, log, request);
+        });
+    var thread = Thread.ofPlatform().start(task);
+    try {
+      thread.join();
+      return task.get();
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IOException("standalone worker interrupted", interrupted);
+    } catch (ExecutionException failure) {
+      switch (Objects.requireNonNullElse(failure.getCause(), failure)) {
+        case IOException io -> throw io;
+        case RuntimeException fault -> throw fault;
+        case Error fault -> throw fault;
+        default -> throw new IllegalStateException("standalone worker failed", failure);
+      }
+    }
+  }
+
+  /// Reads the captured request, then runs only after the owner registers the job.
+  private static boolean respond(
+      StandaloneInput reader, OutputStream output, WorkerLog log, JsonObject request)
+      throws IOException {
     var checkpoint = (JsonObject) Objects.requireNonNull(request.members().get("checkpoint"));
-    Path site = Path.of(".").toAbsolutePath().normalize();
-    if (request.members().containsKey("list")) return list(output, checkpoint);
+    Path site = Path.of(text(request, "site"));
+    if (!site.isAbsolute()) throw new IOException("standalone worker needs an absolute site");
+    System.setProperty("user.dir", site.toString());
+    if (request.members().containsKey("list")) {
+      list(output, checkpoint);
+      return true;
+    }
     boolean stale = request.members().containsKey("stale");
     var earlier = new Earlier(staged(site, request), designs(request));
     String component = text(request, "component");
@@ -54,21 +127,28 @@ final class StandaloneWorker {
             element);
     if (selection instanceof WorkerSolve.Selection.Refused refused) {
       send(output, Map.of("refused", new JsonString(refused.cause().text())));
-      return 0;
+      return false;
     }
     var selected = ((WorkerSolve.Selection.Ready) selection).solve();
     send(output, Map.of("ready", new JsonString(selected.binding().id())));
-    String job = text(read(reader), "job");
+    var acknowledged = reader.next();
+    if (acknowledged.isEmpty()) return false;
+    String job = text(acknowledged.orElseThrow(), "job");
     Path directory = site.resolve(".ae/jobs").resolve(job);
     Files.createDirectory(directory);
     if (stale) send(output, Map.of("directory", new JsonString(job)));
 
     var solve = new SolveJob(selected.catalog(), (done, total) -> progress(output, done, total));
-    Thread.ofPlatform().daemon().start(() -> cancel(reader, solve));
-    var end = solve(site, directory, log, selected, element, earlier.store(), solve);
+    JobEnd end;
+    reader.begin(solve);
+    try {
+      end = solve(site, directory, log, selected, element, earlier.store(), solve);
+    } finally {
+      reader.end();
+    }
     if (end instanceof JobEnd.Ended) {
       send(output, Map.of("cancelled", JsonNull.NULL));
-      return 0;
+      return false;
     }
     Reported reported;
     try {
@@ -80,7 +160,8 @@ final class StandaloneWorker {
     }
     var result = reported.result();
     // A run that solves every pending element saves its successful results together at the end.
-    if (!stale || !new JsonString("done").equals(result.members().get("outcome"))) {
+    boolean done = new JsonString("done").equals(result.members().get("outcome"));
+    if (!stale || !done) {
       retain(directory, result);
     }
     var message = new LinkedHashMap<String, JsonValue>();
@@ -90,7 +171,7 @@ final class StandaloneWorker {
       message.put("design", new JsonObject(reported.edited()));
     }
     send(output, message);
-    return 0;
+    return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
   }
 
   /// What the earlier jobs of a run stand in place of: store files and design texts.
@@ -246,14 +327,13 @@ final class StandaloneWorker {
 
   /// Answers a request for the solvers of the captured generation, which a run that solves every
   /// pending element selects from before any job starts.
-  private static int list(OutputStream output, JsonObject checkpoint) throws IOException {
+  private static void list(OutputStream output, JsonObject checkpoint) throws IOException {
     var captured = WorkerSolve.capture(checkpoint);
     send(
         output,
         captured.isEmpty()
             ? Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text()))
             : StaleSchedule.Listing.of(captured.orElseThrow()).message());
-    return 0;
   }
 
   /// The solved files that earlier jobs of a run proposed, and the member texts their digests are
@@ -291,25 +371,6 @@ final class StandaloneWorker {
       }
     }
     return staged;
-  }
-
-  /// Gives the solver the owner's cancellation request while it runs.
-  private static void cancel(BufferedReader reader, SolveJob solve) {
-    try {
-      if (reader.readLine() != null) solve.cancel();
-    } catch (IOException _) {
-      solve.cancel();
-    }
-  }
-
-  /// Reads one canonical message from the owner.
-  private static JsonObject read(BufferedReader reader) throws IOException {
-    String line = reader.readLine();
-    if (line == null) throw new IOException("standalone worker input ended");
-    var parsed = CanonicalJson.read(line.getBytes(StandardCharsets.UTF_8));
-    if (parsed instanceof ReadResult.Accepted accepted
-        && accepted.value() instanceof JsonObject object) return object;
-    throw new IOException("invalid standalone worker input");
   }
 
   private static String text(JsonObject value, String member) {

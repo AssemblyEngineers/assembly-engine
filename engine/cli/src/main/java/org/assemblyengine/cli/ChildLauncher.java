@@ -36,7 +36,7 @@ final class ChildLauncher implements Launcher {
         .start();
   }
 
-  /// Starts the worker that runs one standalone solve from a captured checkpoint.
+  /// Starts a standalone worker. Every request carries the site and its captured checkpoint.
   Process startStandalone() throws IOException {
     var command = new ArrayList<>(java(Role.WORKER));
     command.add("standalone");

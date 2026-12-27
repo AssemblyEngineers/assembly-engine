@@ -4,6 +4,8 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletionException;
@@ -14,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EngineFault;
@@ -49,6 +52,18 @@ final class WorkerPipe implements AutoCloseable {
   WorkerPipe(Process child) {
     this.child = child;
     Thread.ofPlatform().daemon().start(this::receive);
+  }
+
+  /// A dead idle worker can be replaced before a request. Never retry a dispatched job.
+  boolean alive() {
+    return child.isAlive();
+  }
+
+  /// Use the physical root pinned before capture, even when the worker started in another site.
+  void request(Path site, Map<String, JsonValue> members) throws IOException {
+    var frame = new LinkedHashMap<>(members);
+    frame.put("site", new JsonString(site.toString()));
+    send(frame);
   }
 
   /// Writes one complete canonical request to the worker.

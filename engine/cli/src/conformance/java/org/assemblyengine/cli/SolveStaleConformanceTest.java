@@ -309,7 +309,7 @@ class SolveStaleConformanceTest {
     if (!c.interrupts().isEmpty()) {
       return jobs == 0
           ? new StaleRun.Interruption(true, 0, false)
-          : new StaleRun.Interruption(false, jobs + 1, false);
+          : new StaleRun.Interruption(false, jobs, false);
     }
     return c.outcomes().containsValue("cancelled")
         ? new StaleRun.Interruption(false, 0, true)

@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.ExecutionException;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -112,10 +113,26 @@ final class SolveCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
+    try (var workers = new StandaloneWorkers(childStart, StandaloneWorkers.Retention.COMMAND)) {
+      return run(site, events, workers);
+    }
+  }
+
+  /// Allows a sequential caller to retain a successful child across commands.
+  ExitCode run(Path site, EventSink events, StandaloneWorkers workers) {
+    var exit = execute(site, events, workers);
+    if (exit != ExitCode.FINISHED) workers.close();
+    return exit;
+  }
+
+  /// Report failures from admission as well as those from a running worker.
+  private ExitCode execute(Path site, EventSink events, StandaloneWorkers workers) {
     try {
       var inputs = new EditorInputs(Optional.ofNullable(snapshot), Optional.ofNullable(registry));
-      if (stale) return new StaleSolve(childStart, inputs).run(site, events);
-      return solveOne(site, events, inputs);
+      // Pin the root before reading any sources. A retargeted alias must never mix two sites.
+      Path root = site.toRealPath();
+      if (stale) return new StaleSolve(workers, inputs).run(root, events);
+      return solveOne(root, events, inputs, workers);
     } catch (IOException failure) {
       events.emit(
           new Event.Failed(
@@ -139,7 +156,8 @@ final class SolveCommand implements SiteCommand {
   }
 
   /// Runs the one solve the line names.
-  private ExitCode solveOne(Path site, EventSink events, EditorInputs inputs)
+  private ExitCode solveOne(
+      Path site, EventSink events, EditorInputs inputs, StandaloneWorkers workers)
       throws IOException, ExecutionException, InterruptedException {
     events.emit(new Event.SolveStarted(element, component, solver));
     var captured = StandaloneCapture.compile(site, inputs);
@@ -158,6 +176,7 @@ final class SolveCommand implements SiteCommand {
         site,
         events,
         inputs,
+        workers,
         captured.checkpoint().orElseThrow(),
         captured.result().bound().orElseThrow().elements());
   }
@@ -167,13 +186,17 @@ final class SolveCommand implements SiteCommand {
       Path site,
       EventSink events,
       EditorInputs inputs,
+      StandaloneWorkers workers,
       JsonObject checkpoint,
       List<EditorResult.Element> elements)
       throws IOException, InterruptedException {
-    Process child = childStart.start(site, inputs);
-    try (var pipe = new WorkerPipe(child)) {
-      pipe.send(
+    try (var lease = workers.acquire(site, inputs)) {
+      var pipe = lease.pipe();
+      pipe.request(
+          site,
           Map.of(
+              "reuse",
+              lease.shared() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
               "checkpoint",
               checkpoint,
               "component",
@@ -194,7 +217,7 @@ final class SolveCommand implements SiteCommand {
 
       try (var ledger = JobLedger.open(site)) {
         // The worker is reaped before the ownership lock is released.
-        try (var reaped = pipe) {
+        try (var owned = lease) {
           String job =
               Fingerprint.of(
                       new JsonObject(
@@ -212,7 +235,9 @@ final class SolveCommand implements SiteCommand {
                   .digits();
           ledger.register(job);
           pipe.send(Map.of("job", new JsonString(job)));
-          return await(reaped, ledger, events);
+          var exit = await(pipe, ledger, events);
+          if (exit == ExitCode.FINISHED) owned.completed();
+          return exit;
         }
       }
     }
