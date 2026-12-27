@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
@@ -38,32 +37,31 @@ public final class LockedParts {
   /// @throws EngineIoException when reading a jar fails other than by its bytes
   public static Outcome<List<LockedComponent>> read(
       Path site, SortedMap<String, Fingerprint> locked) throws EngineIoException {
-    return read(locked, (id, fingerprint) -> Jar.inspect(site, id, fingerprint, locked.keySet()));
+    return loaded(
+        inspect(locked, (id, fingerprint) -> Jar.inspect(site, id, fingerprint, locked.keySet())));
   }
 
   /// Reads only retained jar bytes, refusing a missing capture without consulting the site.
   static Outcome<List<LockedComponent>> read(
       SortedMap<String, Fingerprint> locked, Map<Fingerprint, byte[]> jars)
       throws EngineIoException {
-    return read(locked, jars, ComponentRegistry::classLoaders);
+    return loaded(checked(locked, jars));
   }
 
-  /// Builds authoring entries with the loaders already used by a registered generation.
-  static Outcome<List<LockedComponent>> read(
-      SortedMap<String, Fingerprint> locked,
-      Map<Fingerprint, byte[]> jars,
-      SortedMap<String, ComponentClassLoader> loaders)
-      throws EngineIoException {
-    return read(locked, jars, _ -> loaders);
+  /// A standalone part load owns its own engine loaders.
+  private static Outcome<List<LockedComponent>> loaded(Outcome<Parts> inspected) {
+    return switch (inspected) {
+      case Outcome.Refused<Parts> refused -> ComponentRegistry.refused(refused.findings());
+      case Outcome.Done<Parts>(var parts) ->
+          new Outcome.Done<>(parts.bind(ComponentRegistry.classLoaders(parts.held())));
+    };
   }
 
-  /// Checks the retained jars before creating their authoring entries.
-  private static Outcome<List<LockedComponent>> read(
-      SortedMap<String, Fingerprint> locked,
-      Map<Fingerprint, byte[]> jars,
-      Function<SortedMap<String, Jar.Held>, SortedMap<String, ComponentClassLoader>> loaders)
+  /// Checks retained jars once, leaving the choice of loaders to each registration.
+  static Outcome<Parts> checked(
+      SortedMap<String, Fingerprint> locked, Map<Fingerprint, byte[]> jars)
       throws EngineIoException {
-    return read(
+    return inspect(
         locked,
         (id, fingerprint) -> {
           byte[] bytes = jars.get(fingerprint);
@@ -73,8 +71,7 @@ public final class LockedParts {
                   Jar.path(fingerprint),
                   Optional.empty())
               : Jar.inspect(bytes, id, fingerprint, locked.keySet());
-        },
-        loaders);
+        });
   }
 
   /// Supplies a checked jar from the selected source.
@@ -83,17 +80,8 @@ public final class LockedParts {
     Jar.Inspection inspect(String id, Fingerprint fingerprint) throws EngineIoException;
   }
 
-  /// Builds the parts and their loaders after every selected jar passes its checks.
-  private static Outcome<List<LockedComponent>> read(
-      SortedMap<String, Fingerprint> locked, Inspector inspector) throws EngineIoException {
-    return read(locked, inspector, ComponentRegistry::classLoaders);
-  }
-
-  /// Uses an existing generation's loaders or creates loaders for a standalone part load.
-  private static Outcome<List<LockedComponent>> read(
-      SortedMap<String, Fingerprint> locked,
-      Inspector inspector,
-      Function<SortedMap<String, Jar.Held>, SortedMap<String, ComponentClassLoader>> loaderFactory)
+  /// Reads the authoring entries before any part runs.
+  private static Outcome<Parts> inspect(SortedMap<String, Fingerprint> locked, Inspector inspector)
       throws EngineIoException {
     var findings = new ArrayList<Finding>();
     var held = new TreeMap<String, Jar.Held>(CodePointOrder.INSTANCE);
@@ -123,18 +111,25 @@ public final class LockedParts {
       return ComponentRegistry.refused(findings);
     }
 
-    SortedMap<String, ComponentClassLoader> loaders = loaderFactory.apply(held);
-    var components = new ArrayList<LockedComponent>();
-    held.forEach((id, jar) ->
-        components.add(
-            new LockedComponent(
-                id,
-                jar.path(),
-                List.copyOf(jar.packages()),
-                List.copyOf(ComponentRegistry.closure(held, id)),
-                Optional.ofNullable(parts.get(id)),
-                ComponentRegistry.known(loaders, id))));
-    return new Outcome.Done<>(List.copyOf(components));
+    return new Outcome.Done<>(new Parts(held, parts));
+  }
+
+  /// Only the checked archives and immutable authoring bytes survive a registration.
+  record Parts(SortedMap<String, Jar.Held> held, Map<String, LockedComponent.AuthoringPart> parts) {
+    /// Match each part with its engine loader in the current registration.
+    List<LockedComponent> bind(SortedMap<String, ComponentClassLoader> loaders) {
+      var components = new ArrayList<LockedComponent>();
+      held.forEach((id, jar) ->
+          components.add(
+              new LockedComponent(
+                  id,
+                  jar.path(),
+                  List.copyOf(jar.packages()),
+                  List.copyOf(ComponentRegistry.closure(held, id)),
+                  Optional.ofNullable(parts.get(id)),
+                  ComponentRegistry.known(loaders, id))));
+      return List.copyOf(components);
+    }
   }
 
   /// The `authoring` member of a jar and its part's data read as a jar. A declared part is always

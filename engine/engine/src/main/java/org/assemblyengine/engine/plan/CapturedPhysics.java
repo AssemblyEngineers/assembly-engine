@@ -264,14 +264,20 @@ public final class CapturedPhysics {
   public static Optional<CapturedSolverInputs> prepare(
       ComponentRegistry.CapturedGeneration generation, EditorResult.SiteConstraints constraints)
       throws EngineIoException {
+    return checked(constraints).map(world -> world.apply(generation));
+  }
+
+  /// Shares the selected registry and read-only snapshot index. The lowering, physics callbacks and
+  /// store readers belong to the registration that asks for them.
+  public static Optional<Function<ComponentRegistry.CapturedGeneration, CapturedSolverInputs>>
+      checked(EditorResult.SiteConstraints constraints) throws EngineIoException {
     if (constraints.world().isEmpty()) return Optional.empty();
     var registry = capturedRegistry(constraints.registry().orElse(null));
-    var reads = RegistryReads.of(registry, generation.loaded());
     if (constraints.world().orElseThrow() instanceof EditorResult.WorldSelection.Absent) {
-      return Optional.of(
+      return Optional.of(generation ->
           new CapturedSolverInputs(
               generation.parts(),
-              emptyWorld(reads, CapturedPhysics::absent),
+              emptyWorld(RegistryReads.of(registry, generation.loaded()), CapturedPhysics::absent),
               removed -> absent(removed, Map.of()),
               generation.loaded().referencePlaces()));
     }
@@ -282,14 +288,20 @@ public final class CapturedPhysics {
     var snapshot = SnapshotLoad.restore(selected.path(), files);
     if (snapshot.isEmpty()) return Optional.empty();
     var view = new SnapshotView(snapshot.orElseThrow().snapshot());
+    return Optional.of(generation -> selectedWorld(generation, registry, view));
+  }
+
+  /// Each generation supplies its own executable physics and lowering rules.
+  private static CapturedSolverInputs selectedWorld(
+      ComponentRegistry.CapturedGeneration generation, Registry registry, SnapshotView view) {
+    var reads = RegistryReads.of(registry, generation.loaded());
     var check = physicalCheck(() -> view, registry, physics(generation.loaded()));
     var world = new World(view::read, view::biomeAt, Optional.of(check), reads, Optional.of(view));
-    return Optional.of(
-        new CapturedSolverInputs(
-            generation.parts(),
-            world,
-            removed -> check.stranded(removed, Map.of()),
-            generation.loaded().referencePlaces()));
+    return new CapturedSolverInputs(
+        generation.parts(),
+        world,
+        removed -> check.stranded(removed, Map.of()),
+        generation.loaded().referencePlaces());
   }
 
   /// The kits of a capture, read under the registry dump captured with it, which is parsed at the

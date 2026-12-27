@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
@@ -109,6 +110,14 @@ public final class ComponentRegistry {
   public static Optional<CapturedGeneration> capturedGeneration(
       EditorResult.RegisteredLoad capture, Map<String, List<String>> libraries)
       throws EngineIoException {
+    return checkedGeneration(capture, libraries).flatMap(Supplier::get);
+  }
+
+  /// Checks the archive inputs once. Each invocation builds a new loader graph and runs the engine
+  /// registrations in it, since a lowerer and its static fields can carry state.
+  public static Optional<Supplier<Optional<CapturedGeneration>>> checkedGeneration(
+      EditorResult.RegisteredLoad capture, Map<String, List<String>> libraries)
+      throws EngineIoException {
     Optional<RetainedInputs> verified = RetainedInputs.verify(capture, libraries);
     if (verified.isEmpty()) return Optional.empty();
     RetainedInputs inputs = verified.orElseThrow();
@@ -127,12 +136,14 @@ public final class ComponentRegistry {
             components.bytes(),
             components.absent(),
             lock.components());
-    var loaders = classLoaders(components.held());
-    if (!(run(checked, packs.value(), libraries, capture.libraries().orElseThrow(), loaders)
-        instanceof Outcome.Done<Loaded> loaded)) return Optional.empty();
-    if (!(LockedParts.read(lock.components(), inputs.jars(), loaders)
-        instanceof Outcome.Done<List<LockedComponent>> parts)) return Optional.empty();
-    return Optional.of(new CapturedGeneration(loaded.value(), parts.value()));
+    if (!(LockedParts.checked(lock.components(), inputs.jars())
+        instanceof Outcome.Done<LockedParts.Parts> parts)) return Optional.empty();
+    return Optional.of(() -> {
+      var loaders = classLoaders(checked.held());
+      if (!(run(checked, packs.value(), libraries, capture.libraries().orElseThrow(), loaders)
+          instanceof Outcome.Done<Loaded> loaded)) return Optional.empty();
+      return Optional.of(new CapturedGeneration(loaded.value(), parts.value().bind(loaders)));
+    });
   }
 
   /// The retained archive bytes are used only when the lock and capture describe the same inputs.
