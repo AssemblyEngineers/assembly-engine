@@ -1,0 +1,55 @@
+# Running water in owned air
+
+The fourth argument of `RoleDeclaration`, `runningWater`, defaults to false. The plan and
+index manifests record it as `running_water` on the role, present only as true. A reader
+refuses false or any other value. Older engines refuse a manifest with this field.
+
+When the primary owner's role admits running water, a cell set to `minecraft:air` is in
+place if it holds air or `minecraft:water` with a present, nonzero `level`. Falling water
+counts. Source water, a solid block and water without a level differ. A cell that sets
+another block, a cell with no owner and a cell under an ordinary role use the usual
+comparison. A co-owner's role cannot change the result. A cell the design no longer sets
+can be restored to its original block even when water runs through it.
+
+Planning and the editor use the composed source. A checkpoint keeps `running_water` on
+the sparse air cells of that role, including ones already in place. The editor reconstructs
+the same result from the checkpoint. The solver sees the actual world and the same
+ownership evidence as before.
+
+An apply rechecks a confirmation of such air against the air it adopts. The running water
+may have changed level, arrived or drained since the plan. A check uses the role in the
+applied plan. Index diff and the judgments of which blocks still stand use the role in
+the index. A merge takes the value in the plan for each role it declares, including an
+omitted value, and keeps the role's id. A different class or scope still refuses the merge.
+
+The cases use a component that sets air under `channel:flow` or `channel:dry` over a
+stone floor. Each row gives the role, the block observed after the apply, the number
+of writes when planned again, the check verdict and the number of drifted records.
+Water is given by its level. The cases use the same snapshot for all three judgments.
+
+## Rollback
+
+Each receipt can list `running_water`, the zero-based ordinals of its own request's
+air writes under such a role, counting cells in unit order. The list is strictly
+ascending and absent when empty. A reader refuses an empty list, a repeated or
+descending ordinal, one outside the request or one naming a write other than air.
+Older engines refuse a receipt with this field.
+
+The apply receipt alone authorizes a rollback to expect running water at a listed
+cell. A later change to the role cannot authorize it retroactively. The rollback
+reads those cells before sending, using the live rollback's existing read when
+applicable. It expects the water at the level it read, or air when dry. The original
+expectation stays in force for a source or a solid, so the sandbox transaction fails
+and a live rollback leaves the unit. A sandbox rollback with no listed cell adds
+no read. Every inverse write must still equal the apply's expectation.
+
+A unit checks its expectations again in the tick that writes it. If the water
+drains or changes level before then, the transaction can fail with
+`expectation_failed` and restore its earlier writes. An apply that writes over
+water still expects the snapshot's level.
+
+The rollback receipt lists only sent air writes for which the plan and index
+prove that the undo restores an earlier owner under a role that admits running
+water. The list serves only to compare the restored cells against a later snapshot.
+Unowned air and air without proof of that ownership are compared exactly. Water
+still draining there counts as a difference until a later snapshot shows air.

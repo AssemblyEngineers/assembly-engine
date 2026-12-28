@@ -5,6 +5,9 @@ the stored snapshot and registry dump it is planned against and the plan directo
 writes for it. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion
 for the directory.
 
+Older engines refuse a plan with a role's `running_water` field. The
+[running water cases](../running-water/README.md) exercise that field.
+
 ## Layout
 
 A case is a directory that stands for a site directory, and holds:

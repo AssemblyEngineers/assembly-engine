@@ -6,6 +6,9 @@ file here is exact
 bytes, so
 `.gitattributes` turns off line-ending conversion for the directory.
 
+Older engines refuse a receipt with `running_water`. The
+[running water cases](../running-water/README.md) exercise that field.
+
 ## Layout
 
 A case is a directory that stands for a site directory, and holds only its `receipts/`: one

@@ -1,0 +1,8 @@
+flow 1 0 landed 0
+flow 7 0 landed 0
+flow 8 0 landed 0
+flow 15 0 landed 0
+flow air 0 landed 0
+flow 0 1 differs 1
+flow stone 1 differs 1
+dry 3 1 differs 1

@@ -7,6 +7,9 @@ snapshot the exact output of `ae index diff` and `ae index accept-drift` and the
 acceptance of drift leaves. Every file here is exact bytes, so `.gitattributes` turns off
 line-ending conversion for the directory.
 
+Older engines refuse an index with a role's `running_water` field. The
+[running water cases](../running-water/README.md) exercise that field.
+
 ## Layout
 
 A case is a directory holding:

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Plan manifest",
-  "description": "The manifest.json of a plan directory.",
+  "description": "The manifest.json of a plan directory. Older engines refuse a manifest with running_water.",
   "type": "object",
   "required": ["blocking", "dimension", "elements", "files", "info", "model", "plan_id", "roles"],
   "additionalProperties": false,
@@ -133,13 +133,17 @@
       "pattern": "^(\\.ae/libraries/[0-9a-f]{64}/)?data/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*$"
     },
     "RoleDeclaration": {
-      "description": "What a role declares: its spatial class and whether it is scoped.",
+      "description": "What a role declares: its spatial class, whether it is scoped and whether its air admits running water.",
       "type": "object",
       "required": ["class", "scoped"],
       "additionalProperties": false,
       "properties": {
         "class": {
           "enum": ["earth", "envelope", "body", "surface", "overlay", "edge", "fixture"]
+        },
+        "running_water": {
+          "description": "An owned cell set to minecraft:air also counts as in place when it holds minecraft:water with a nonzero level. Omit for false.",
+          "const": true
         },
         "scoped": {
           "type": "boolean"

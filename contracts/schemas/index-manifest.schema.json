@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Ownership index manifest",
-  "description": "The index/manifest.json of a site: the element and role tables, their id counters, the fingerprint of every chunk file, and the receipt that last changed the index.",
+  "description": "The index/manifest.json of a site: the element and role tables, their id counters, the fingerprint of every chunk file, and the receipt that last changed the index. Older engines refuse a manifest with running_water.",
   "type": "object",
   "required": ["elements", "files", "next_element", "next_role", "receipt", "roles"],
   "additionalProperties": false,
@@ -17,7 +17,7 @@
       }
     },
     "roles": {
-      "description": "The id, class and scoped flag of each role a merge gave one, by the role's name.",
+      "description": "The role table by name. A merge keeps each existing id, class and scoped flag and takes the plan's running_water setting for every role it declares.",
       "type": "object",
       "propertyNames": {
         "$ref": "#/$defs/ResourceId"
@@ -75,7 +75,7 @@
       "maxLength": 256
     },
     "Role": {
-      "description": "A role's id and what the plan that added it declared for it.",
+      "description": "A role's id and its latest declaration.",
       "type": "object",
       "required": ["class", "id", "scoped"],
       "additionalProperties": false,
@@ -85,6 +85,10 @@
         },
         "id": {
           "$ref": "#/$defs/Id"
+        },
+        "running_water": {
+          "description": "An owned cell recorded as minecraft:air also counts as held when it holds minecraft:water with a nonzero level. Omit for false.",
+          "const": true
         },
         "scoped": {
           "type": "boolean"

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Receipt",
-  "description": "The receipt.json of a receipt directory: the durable record of one transaction, its state, and the mod's answer once it ended.",
+  "description": "The receipt.json of a receipt directory: the durable record of one transaction, its state, and the mod's answer once it ended. Older engines refuse a receipt with running_water.",
   "type": "object",
   "required": ["kind", "plan_id", "receipt_id", "server", "state"],
   "additionalProperties": false,
@@ -85,6 +85,16 @@
       },
       "uniqueItems": true
     },
+    "running_water": {
+      "description": "Zero-based ordinals of writes of minecraft:air under a role that admits running water, strictly ascending in this receipt's request, counting cells across units. Omit when empty. On an apply these permit running water as the rollback expectation. On a rollback these identify proven restored ownership for later comparisons only.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
     "left": {
       "description": "The cells of the named receipt's request that a rollback receipt does not write back, once each, ascending by y, then z, then x.",
       "type": "array",
@@ -135,6 +145,7 @@
           "stage": false,
           "supports": false,
           "rollback_order": false,
+          "running_water": false,
           "state": {
             "enum": ["prepared", "done", "rolled_back"]
           }
