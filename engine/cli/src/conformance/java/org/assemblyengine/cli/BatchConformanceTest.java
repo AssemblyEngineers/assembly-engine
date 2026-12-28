@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.jdi.Bootstrap;
+import com.sun.jdi.VirtualMachine;
+import com.sun.jdi.event.BreakpointEvent;
+import com.sun.jdi.event.ClassPrepareEvent;
+import com.sun.jdi.event.EventSet;
+import com.sun.jdi.request.EventRequest;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -18,6 +24,7 @@ import java.util.Objects;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.assemblyengine.engine.store.LockHolder;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -205,7 +212,7 @@ class BatchConformanceTest {
 
   @Test
   void cancellationAndTimeoutOnlyEndTheNamedSolve() throws Exception {
-    try (var batch = new Batch(temp)) {
+    try (var batch = Batch.observingProgress(temp)) {
       for (String mode : List.of("cancelled", "timeout")) {
         var site = WorkerReuseConformanceTest.install(temp.resolve(mode), mode);
         var freshRun =
@@ -215,8 +222,10 @@ class BatchConformanceTest {
         var expectedFiles = CaseFiles.read(site);
         CaseFiles.delete(site);
         WorkerReuseConformanceTest.install(site, mode);
+        batch.armProgress();
         var id = batch.next(site, solve(site, false));
-        var worker = batch.waitForJob(site);
+        batch.awaitProgress();
+        var worker = batch.process.children().findFirst().orElseThrow();
         batch.send("{\"cancel\":\"other\"}");
         batch.send(JSON.writeValueAsString(Map.of("cancel", id)));
         var result = batch.reply();
@@ -351,6 +360,7 @@ class BatchConformanceTest {
     private final Process process;
     private final BufferedReader replies;
     private final Path error;
+    private @Nullable VirtualMachine observed;
     private int count;
 
     Batch(Path directory) throws IOException {
@@ -367,6 +377,75 @@ class BatchConformanceTest {
       replies =
           new BufferedReader(
               new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+    }
+
+    /// The batch reply holds the command's output until it ends. Observe the CLI over loopback so
+    /// the test can cancel once the command has begun rendering its progress event.
+    static Batch observingProgress(Path directory) throws Exception {
+      var listener =
+          Bootstrap.virtualMachineManager().listeningConnectors().stream()
+              .filter(connector -> connector.name().equals("com.sun.jdi.SocketListen"))
+              .findFirst()
+              .orElseThrow();
+      var args = listener.defaultArguments();
+      args.get("localAddress").setValue("127.0.0.1");
+      args.get("timeout").setValue("30000");
+      var address = listener.startListening(args);
+      try {
+        var command = launch(directory, List.of("batch"));
+        command
+            .command()
+            .add(1, "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,address=" + address);
+        var batch = new Batch(directory, command);
+        try {
+          var vm = listener.accept(args);
+          batch.observed = vm;
+          var prepare = vm.eventRequestManager().createClassPrepareRequest();
+          prepare.addClassFilter(EventJson.class.getName());
+          prepare.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+          prepare.enable();
+          nextEvent(vm).resume();
+          return batch;
+        } catch (Exception | AssertionError failure) {
+          batch.process.destroyForcibly().onExit().join();
+          throw failure;
+        }
+      } finally {
+        listener.stopListening(args);
+      }
+    }
+
+    private static EventSet nextEvent(VirtualMachine vm) throws InterruptedException {
+      var events = vm.eventQueue().remove(30000);
+      if (events == null) throw new AssertionError("no batch event");
+      return events;
+    }
+
+    void armProgress() {
+      var requests = Objects.requireNonNull(observed).eventRequestManager();
+      for (var progress : requests.breakpointRequests()) progress.enable();
+    }
+
+    /// A worker can flush progress while the command is still waiting to dequeue it. A breakpoint
+    /// in the encoder signals that the command has taken the message and will finish writing it
+    /// before its next interruptible wait. Ignore progress from the intervening successful solves.
+    void awaitProgress() throws InterruptedException {
+      var vm = Objects.requireNonNull(observed);
+      var events = nextEvent(vm);
+      if (events.iterator().next() instanceof ClassPrepareEvent prepared) {
+        try {
+          var method = prepared.referenceType().methodsByName("solveProgress").getFirst();
+          var progress = vm.eventRequestManager().createBreakpointRequest(method.location());
+          progress.setSuspendPolicy(EventRequest.SUSPEND_NONE);
+          progress.enable();
+        } finally {
+          events.resume();
+        }
+        events = nextEvent(vm);
+      }
+      if (!(events.iterator().next() instanceof BreakpointEvent progress))
+        throw new AssertionError("no solve progress");
+      progress.request().disable();
     }
 
     /// Wait for the observed lock call, not a fixed delay after sending the command.
@@ -440,6 +519,8 @@ class BatchConformanceTest {
     @Override
     public void close() throws IOException {
       try {
+        var vm = observed;
+        if (vm != null && process.isAlive()) vm.dispose();
         process.getOutputStream().close();
         ended();
       } finally {
