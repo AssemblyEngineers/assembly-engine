@@ -190,6 +190,25 @@ class FloatingComponentsTest {
   }
 
   @Test
+  void aTallColumnReachesTheFloorUntilAWriteCutsItOff() {
+    Position top = at(LOW, MAX_TEST_DESCENT, LOW);
+    Position cut = at(LOW, LOW + 1, LOW);
+    FloatingComponents.World column =
+        cell ->
+            Optional.of(
+                cell.x() == top.x() && cell.z() == top.z() && cell.y() <= top.y() ? STONE : AIR);
+    FloatingComponents.World severed =
+        cell -> cell.equals(cut) ? Optional.of(AIR) : column.at(cell);
+
+    assertEquals(Set.of(top), FloatingComponents.heldUp(column, LOW, List.of(top), List.of(top)));
+    var floating = FloatingComponents.newlyFloating(column, severed, LOW, List.of(cut));
+    assertEquals(1, floating.size());
+    assertEquals(at(LOW, cut.y() + 1, LOW), floating.getFirst().first());
+    assertEquals(top, floating.getFirst().last());
+    assertEquals(top.y() - cut.y(), floating.getFirst().size());
+  }
+
+  @Test
   void aGroundedColumnDoesNotSupportADisconnectedIslandAboveIt() {
     var base = stone(at(8, 0, 8), at(8, 1, 8));
     var after = new LinkedHashMap<>(base);
