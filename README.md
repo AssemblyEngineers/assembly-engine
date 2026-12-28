@@ -107,7 +107,8 @@ files and solve again. Refuse older served replacements over unreadable evidence
 Proposed views require guarded acceptance of the entire review, including empty answers.
 The client must hold the checked inputs through commit and run `ae check-solve` again
 at acceptance. Studio needs guarded acceptance support (ASS-598) before an extension
-producing such offers ships. Older clients may report a generic invalid result.
+producing such offers ships. Studio at `7300f797` cannot read `solveGuard` and leaves
+the job at “Solving”. Other older clients may report a generic invalid result.
 
 ### Release note for new element protections
 
