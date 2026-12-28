@@ -17,7 +17,6 @@ import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
-import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
@@ -655,8 +654,7 @@ final class CellPrediction {
 
   /// Compares as the planner does when it decides which cells are in place.
   boolean inPlace(Position at, Content held, Content planned) {
-    return ContentEquality.holds(
-        equality, held, planned, runningWater.test(at) ? Air.RUNNING_WATER : Air.EXACT);
+    return ContentEquality.holds(equality, held, planned, () -> runningWater.test(at));
   }
 
   /// Whether a content covers a side of the cell below it: an arm at the same side, or a full

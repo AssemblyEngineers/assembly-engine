@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.core;
 
+import java.util.function.BooleanSupplier;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.sync.protocol.Content;
@@ -23,8 +24,14 @@ public final class ContentEquality {
   /// Whether the found content holds what the primary owner set. The exception is directional: an
   /// air write can admit water, but a water write still needs its own state.
   public static boolean holds(Equality equality, Content found, Content wanted, Air air) {
-    return (air == Air.RUNNING_WATER && admitsWater(found, wanted))
-        || equal(equality, found, wanted);
+    return holds(equality, found, wanted, () -> air == Air.RUNNING_WATER);
+  }
+
+  /// Resolve a composed role only for an otherwise unequal pair that can admit running water.
+  public static boolean holds(
+      Equality equality, Content found, Content wanted, BooleanSupplier runningWater) {
+    return equal(equality, found, wanted)
+        || (admitsWater(found, wanted) && runningWater.getAsBoolean());
   }
 
   /// The only substitution a rollback may make for a marked air write.
