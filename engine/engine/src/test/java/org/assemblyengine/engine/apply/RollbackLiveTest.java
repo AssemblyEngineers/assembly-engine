@@ -67,6 +67,59 @@ class RollbackLiveTest {
   }
 
   @Test
+  void runningWaterIsReadOnceAndOnlyTheUnchangedUnitIsSent() throws IOException {
+    var store = new ReceiptStore(site);
+    var inputs =
+        new ReceiptStore.ApplyInputs(
+            PLAN, "sandbox", List.of(), List.of(), List.of(), Optional.empty(), at -> at.x() != 1);
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    var applied =
+        store.prepare(
+            inputs,
+            id ->
+                new TransactionRequest(
+                    keyOf(id),
+                    "minecraft:overworld",
+                    1728600,
+                    Map.of(),
+                    List.of(
+                        List.of(
+                            new Cell(new Position(0, 0, 0), stone, air),
+                            new Cell(new Position(1, 0, 0), stone, air)),
+                        List.of(new Cell(new Position(2, 0, 0), stone, air)))));
+    var completed = store.complete(applied, RollbackReceipts.done(applied, 1728003));
+    IndexSites.merge(site, completed, IndexSites.plan(PLAN, store.request(completed), "floor"));
+    siteFiles.liveRecord();
+    String running = "{\"block\":\"minecraft:water\",\"properties\":{\"level\":\"12\"}}";
+    try (var live = siteFiles.liveMod()) {
+      live.on(SNAPSHOT, snapshot(running, running, running));
+      live.on(POST, queued(keyOf(SECOND), 1));
+      live.on(lookupRoute(keyOf(SECOND)), done(keyOf(SECOND), 1));
+      var outcome = assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
+      assertEquals(
+          List.of(new LeftCell(0, 0, 0, LeftCause.UNIT), new LeftCell(1, 0, 0, LeftCause.CHANGED)),
+          outcome.left());
+      assertEquals(
+          List.of(SNAPSHOT, INFO, POST, lookupRoute(keyOf(SECOND))),
+          live.requests().stream().map(RollbackLiveTest::route).toList());
+      var request =
+          assertInstanceOf(
+              Parsed.Accepted.class, TransactionRequest.read(live.posted().getFirst()));
+      var sent = assertInstanceOf(TransactionRequest.class, request.value());
+      assertEquals(
+          List.of(
+              List.of(
+                  new Cell(
+                      new Position(2, 0, 0),
+                      new Content.Plain("minecraft:water", Map.of("level", "12")),
+                      stone))),
+          sent.units());
+      assertInstanceOf(org.assemblyengine.engine.reader.Reading.Accepted.class, store.read());
+    }
+  }
+
+  @Test
   void leavesTheUnitOfAChangedCellAndWritesBackTheOther() throws IOException {
     receiptFiles.appliedReceipt();
     siteFiles.liveRecord();

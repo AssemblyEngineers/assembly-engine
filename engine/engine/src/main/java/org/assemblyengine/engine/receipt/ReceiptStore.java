@@ -16,6 +16,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.RollbackOutcome;
@@ -29,6 +30,7 @@ import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.CellSource;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
@@ -87,13 +89,26 @@ public final class ReceiptStore {
   /// @param left the cells of the named request it does not write back, ascending by y, then z,
   ///   then x, which are whole units
   /// @param review the record the gate read
-  public record RollbackExtras(List<RollbackOutcome.LeftCell> left, Review review) {
+  /// @param expectations running water found at marked writes
+  /// @param restored cells whose earlier owner admits running water
+  public record RollbackExtras(
+      List<RollbackOutcome.LeftCell> left,
+      Review review,
+      Map<Position, Content> expectations,
+      Set<Position> restored) {
+    /// A rollback with ordinary expectations and restoration checks.
+    public RollbackExtras(List<RollbackOutcome.LeftCell> left, Review review) {
+      this(left, review, Map.of(), Set.of());
+    }
+
     private static final RollbackExtras NONE =
         new RollbackExtras(List.of(), new Review(Optional.empty()));
 
     /// Copies the cells left.
     public RollbackExtras {
       left = List.copyOf(left);
+      expectations = Map.copyOf(expectations);
+      restored = Set.copyOf(restored);
     }
 
     /// The positions of the cells left.
@@ -116,6 +131,7 @@ public final class ReceiptStore {
       String planId,
       String server,
       Review review,
+      Predicate<Position> runningWater,
       RequestBuilder builder) {
     private SentPreparation {
       supports = List.copyOf(supports);
@@ -348,13 +364,26 @@ public final class ReceiptStore {
   ///
   /// @param rollbackOrder the zero-based request unit indices in undo order. An empty value selects
   ///   plain reverse order, suitable for requests without liquids.
+  /// @param runningWater whether the owner of a position admits running water
   public record ApplyInputs(
       String planId,
       String server,
       List<StoredReceipt.ConfirmChunk> confirmChunks,
       List<StoredReceipt.ConfirmChunk> releaseChunks,
       List<Position> supports,
-      Optional<List<Integer>> rollbackOrder) {
+      Optional<List<Integer>> rollbackOrder,
+      Predicate<Position> runningWater) {
+    /// An apply without marked air writes.
+    public ApplyInputs(
+        String planId,
+        String server,
+        List<StoredReceipt.ConfirmChunk> confirmChunks,
+        List<StoredReceipt.ConfirmChunk> releaseChunks,
+        List<Position> supports,
+        Optional<List<Integer>> rollbackOrder) {
+      this(planId, server, confirmChunks, releaseChunks, supports, rollbackOrder, _ -> false);
+    }
+
     /// Copies the chunks, the supports and the order.
     public ApplyInputs {
       confirmChunks = List.copyOf(confirmChunks);
@@ -391,6 +420,7 @@ public final class ReceiptStore {
             inputs.planId(),
             inputs.server(),
             new Review(Optional.empty()),
+            inputs.runningWater(),
             builder));
   }
 
@@ -410,6 +440,7 @@ public final class ReceiptStore {
             inputs.planId(),
             inputs.server(),
             review,
+            inputs.runningWater(),
             builder));
   }
 
@@ -427,6 +458,7 @@ public final class ReceiptStore {
             inputs.planId(),
             inputs.server(),
             new Review(Optional.of(review)),
+            inputs.runningWater(),
             builder));
   }
 
@@ -509,6 +541,7 @@ public final class ReceiptStore {
             applied.planId(),
             server,
             extras.review(),
+            extras.restored()::contains,
             id ->
                 RollbackRequest.of(
                     new RollbackRequest.Input(
@@ -520,6 +553,7 @@ public final class ReceiptStore {
                         corners,
                         form,
                         left,
+                        extras.expectations(),
                         order))));
   }
 
@@ -586,7 +620,10 @@ public final class ReceiptStore {
             preparation.kind(),
             preparation.planId(),
             preparation.server(),
-            StoredReceipt.Request.Sent.of(request, ReceiptFiles.fingerprint(requestBytes)),
+            StoredReceipt.Request.Sent.of(
+                request,
+                ReceiptFiles.fingerprint(requestBytes),
+                WaterWrites.of(request.units(), preparation.runningWater())),
             new StoredReceipt.Status.Prepared(),
             Optional.empty());
 

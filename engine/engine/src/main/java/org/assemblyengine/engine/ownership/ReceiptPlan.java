@@ -11,9 +11,11 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.receipt.WaterWrites;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Mask;
@@ -36,6 +38,15 @@ public record ReceiptPlan(PlanReading.Request request, Equality equality) {
     }
 
     PlanReading.Request request = selected.get();
+    if (!receipt.indexOnly()
+        && !receipt
+            .sentRequest()
+            .runningWater()
+            .equals(
+                WaterWrites.of(
+                    request.cells().units(), at -> request.cells().air(at) == Air.RUNNING_WATER))) {
+      return Optional.empty();
+    }
     return requestMasks(store, receipt, request.dimension(), request.cells().units())
         .filter(_ -> Set.copyOf(apply.confirmChunks()).equals(Set.copyOf(confirmChunks(request))))
         .map(masks -> new ReceiptPlan(request, new Equality(masks)));

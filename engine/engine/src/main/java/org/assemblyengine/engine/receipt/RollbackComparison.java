@@ -18,6 +18,7 @@ import org.assemblyengine.engine.editor.RestorationComparison.Query;
 import org.assemblyengine.engine.editor.RestorationComparison.Reason;
 import org.assemblyengine.engine.editor.RestorationComparison.Unavailable;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.receipt.ReceiptStore.ReversalHeader;
@@ -204,7 +205,11 @@ public final class RollbackComparison {
         }
         comparison.dimension(request.dimension());
         var equality = new Equality(request.masks());
-        source.walk(cell -> comparison.write(cell, equality));
+        WaterWrites writes = receipt.sentRequest().runningWater();
+        int[] ordinal = {0};
+        source.walk(cell ->
+            comparison.write(
+                cell, equality, writes.contains(ordinal[0]++) ? Air.RUNNING_WATER : Air.EXACT));
       }
     }
 
@@ -255,13 +260,13 @@ public final class RollbackComparison {
     }
 
     /// Accounts for unknown cells separately so a difference cannot hide incomplete coverage.
-    private void write(Cell cell, Equality equality) {
+    private void write(Cell cell, Equality equality, Air air) {
       Position at = Coordinates.fromSync(cell.at());
       claim(at);
       Optional<Content> held = view.read(at);
       if (held.isEmpty()) {
         uncovered = true;
-      } else if (!ContentEquality.equal(equality, state(held.get()), state(cell.write()))) {
+      } else if (!ContentEquality.holds(equality, state(held.get()), state(cell.write()), air)) {
         different++;
         if (examples.size() < Compared.MAX_EXAMPLES) {
           examples.add(new At((int) at.x(), (int) at.y(), (int) at.z()));

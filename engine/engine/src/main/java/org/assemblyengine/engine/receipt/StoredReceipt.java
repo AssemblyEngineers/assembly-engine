@@ -89,16 +89,19 @@ public record StoredReceipt(
     /// @param notAfterTick the last game time at which the mod may accept the request, which
     ///   reconciliation compares with the tick of the expiry info
     /// @param fingerprint the fingerprint of the bytes of `request.json`
-    record Sent(String key, long cellCount, long notAfterTick, String fingerprint)
+    /// @param runningWater the marked air writes in request order
+    record Sent(
+        String key, long cellCount, long notAfterTick, String fingerprint, WaterWrites runningWater)
         implements Request {
-      /// What the receipt keeps of the request.
-      static Sent of(TransactionRequest request, String fingerprint) {
-        return new Sent(request.key(), request.cellCount(), request.notAfterTick(), fingerprint);
+      /// A request without marked writes.
+      public Sent(String key, long cellCount, long notAfterTick, String fingerprint) {
+        this(key, cellCount, notAfterTick, fingerprint, WaterWrites.NONE);
       }
 
-      /// What the receipt keeps of a request read without its cells.
-      static Sent of(TransactionRequest.Outline request, String fingerprint) {
-        return new Sent(request.key(), request.cellCount(), request.notAfterTick(), fingerprint);
+      /// What the receipt keeps of the request.
+      static Sent of(TransactionRequest request, String fingerprint, WaterWrites runningWater) {
+        return new Sent(
+            request.key(), request.cellCount(), request.notAfterTick(), fingerprint, runningWater);
       }
     }
 

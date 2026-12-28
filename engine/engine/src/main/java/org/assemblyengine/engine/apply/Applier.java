@@ -34,6 +34,7 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.ProtectionsFile;
 import org.assemblyengine.engine.plan.RollbackOrder;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -649,7 +650,8 @@ public final class Applier {
             ReceiptPlan.confirmChunks(request),
             released,
             transaction.supports(),
-            Optional.of(order));
+            Optional.of(order),
+            at -> request.cells().air(at) == Air.RUNNING_WATER);
 
     if (request.stageNumber().isPresent()) {
       return store.prepareStage(

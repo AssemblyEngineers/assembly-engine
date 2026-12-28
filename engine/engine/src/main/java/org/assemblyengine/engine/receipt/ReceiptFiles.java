@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.receipt;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -51,6 +52,7 @@ final class ReceiptFiles {
   private static final String RESULT = "result";
   private static final String ROLLBACK_ORDER = "rollback_order";
   private static final String ROLLS_BACK = "rolls_back";
+  private static final String RUNNING_WATER = "running_water";
   private static final String STAGE = "stage";
   private static final String SUPPORTS = "supports";
   private static final List<String> REQUIRED =
@@ -66,12 +68,13 @@ final class ReceiptFiles {
           RESULT,
           ROLLBACK_ORDER,
           ROLLS_BACK,
+          RUNNING_WATER,
           STAGE,
           SUPPORTS);
   // The members only a receipt that sends a transaction has, and the members only an apply receipt
   // has, each in the order the reader refuses them.
   private static final List<String> ONLY_WITH_A_REQUEST =
-      List.of(RESULT, STAGE, SUPPORTS, ROLLBACK_ORDER);
+      List.of(RESULT, STAGE, SUPPORTS, ROLLBACK_ORDER, RUNNING_WATER);
   private static final List<String> ONLY_ON_AN_APPLY =
       List.of(STAGE, CONFIRM_CHUNKS, RELEASE_CHUNKS, SUPPORTS, ROLLBACK_ORDER);
   private static final String AT = "at";
@@ -87,7 +90,7 @@ final class ReceiptFiles {
   ///
   /// @param outline the request the file holds, without its cells
   /// @param fingerprint the fingerprint of the file's bytes
-  private record RequestFile(TransactionRequest.Outline outline, String fingerprint) {}
+  private record RequestFile(TransactionRequest.Outline outline, String fingerprint, BitSet air) {}
 
   /// The `kind` a receipt names, which decides the members it may have.
   private enum Kind {
@@ -149,8 +152,10 @@ final class ReceiptFiles {
     members.put("receipt_id", new JsonString(receipt.id()));
 
     switch (receipt.request()) {
-      case StoredReceipt.Request.Sent sent ->
-          members.put("request", new JsonString(sent.fingerprint()));
+      case StoredReceipt.Request.Sent sent -> {
+        members.put("request", new JsonString(sent.fingerprint()));
+        if (!sent.runningWater().isEmpty()) members.put(RUNNING_WATER, sent.runningWater().json());
+      }
       case StoredReceipt.Request.Unsent unsent ->
           members.put("dimension", new JsonString(unsent.dimension()));
     }
@@ -316,13 +321,21 @@ final class ReceiptFiles {
     }
 
     byte[] bytes = requestBytes.bytes().get();
-    return new RequestFile(outline(bytes, context), fingerprint(bytes));
+    var air = new BitSet();
+    return new RequestFile(outline(bytes, context, air), fingerprint(bytes), air);
   }
 
   /// Reads the request outline. Noncanonical JSON takes precedence over a request schema failure
   /// even when the noncanonical bytes occur later in the file.
-  private static TransactionRequest.Outline outline(byte[] bytes, ReceiptReading.Context context) {
-    return switch (TransactionRequest.scan(bytes, _ -> {})) {
+  private static TransactionRequest.Outline outline(
+      byte[] bytes, ReceiptReading.Context context, BitSet air) {
+    int[] ordinal = {0};
+    return switch (TransactionRequest.scan(
+        bytes,
+        cell -> {
+          if (cell.write().block().equals("minecraft:air")) air.set(ordinal[0]);
+          ordinal[0]++;
+        })) {
       case Parsed.Accepted<TransactionRequest.Outline> accepted -> accepted.value();
       case Parsed.Invalid<TransactionRequest.Outline> invalid ->
           throw invalid.refusal().code() == RefusalCode.INVALID_JSON
@@ -377,7 +390,14 @@ final class ReceiptFiles {
                 Cause.WRONG_FILES,
                 "the directory holds a " + REQUEST + ", but " + RECEIPT + " names no request"));
 
-    return StoredReceipt.Request.Sent.of(requestFile.outline(), sentFingerprint(root, request));
+    var outline = requestFile.outline();
+    String fingerprint = sentFingerprint(root, request);
+    WaterWrites runningWater =
+        root.optional(RUNNING_WATER)
+            .map(node -> WaterWrites.read(node, outline.cellCount(), requestFile.air()))
+            .orElse(WaterWrites.NONE);
+    return new StoredReceipt.Request.Sent(
+        outline.key(), outline.cellCount(), outline.notAfterTick(), fingerprint, runningWater);
   }
 
   /// The fingerprint a sent receipt declares. Its request already supplies the dimension, and

@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.CellSource;
@@ -28,12 +30,19 @@ final class CellIndex {
   private final long[] positions;
   private final int[] expects;
   private final int[] writes;
+  private final WaterWrites runningWater;
   private final Set<String> overThemselves = new LinkedHashSet<>();
   private int held;
 
-  /// Reads the cells of the request of the receipt, which the reader counted `cellCount` cells in.
+  /// Indexes a request with ordinary expectations.
   CellIndex(String receipt, CellSource request, long cellCount) {
+    this(receipt, request, cellCount, WaterWrites.NONE);
+  }
+
+  /// Reads the cells of the request of the receipt, which the reader counted `cellCount` cells in.
+  CellIndex(String receipt, CellSource request, long cellCount, WaterWrites runningWater) {
     this.receipt = receipt;
+    this.runningWater = runningWater;
     // A request of more cells than an array holds is not one that a file of bytes holds.
     int capacity = Math.toIntExact(cellCount);
     positions = new long[3 * capacity];
@@ -318,7 +327,10 @@ final class CellIndex {
         return;
       }
 
-      boolean expectDiffers = !isContent(cell.expect(), writes[named]);
+      boolean expectDiffers =
+          !isContent(cell.expect(), writes[named])
+              && !(runningWater.contains(named)
+                  && ContentEquality.admitsWater(cell.expect(), WriteCell.AIR));
       if (expectDiffers || !isContent(cell.write(), expects[named])) {
         contentBroken = true;
         expectBroken = expectDiffers;

@@ -26,6 +26,10 @@ The cases use a component that sets air under `channel:flow` or `channel:dry` ov
 stone floor. Each row gives the role, the block observed after the apply, the number
 of writes when planned again, the check verdict and the number of drifted records.
 Water is given by its level. The cases use the same snapshot for all three judgments.
+The mixed plan and index use `roles.json` and `index-roles.json` as the exact role
+tables. The old role is applied with a three-argument declaration, then upgraded
+and downgraded while its id stays fixed. The taken cell exercises each winner
+in turn. Moving the channel writes stone where the water ran and opens the new bed.
 
 ## Rollback
 
@@ -53,3 +57,10 @@ prove that the undo restores an earlier owner under a role that admits running
 water. The list serves only to compare the restored cells against a later snapshot.
 Unowned air and air without proof of that ownership are compared exactly. Water
 still draining there counts as a difference until a later snapshot shows air.
+
+The scripted sandbox reads level 11 at a cell cleared from stone, after no
+snapshot held that level. A second case reads air. The live server reads level
+12 at three cells in two units. The ordinary cell in the first unit leaves both
+cells of that unit behind. Only the remaining cell gets a fresh expectation.
+The inverse of a stone cover restores a channel's air under its earlier owner.
+The same cover over unowned air gives no such evidence.

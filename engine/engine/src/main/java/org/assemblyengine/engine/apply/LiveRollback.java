@@ -2,6 +2,7 @@ package org.assemblyengine.engine.apply;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +15,9 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.receipt.WaterWrites;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Cell;
@@ -38,10 +41,14 @@ final class LiveRollback {
 
   private LiveRollback() {}
 
+  /// The units a live rollback leaves and the exact running water the server saw.
+  record Readback(List<LeftCell> left, Map<Position, Content> expectations) {}
+
   /// What the reads found: the cells that hold other content than the apply wrote, and whether a
   /// cell has no content the server can vouch for.
   private static final class Reads {
     private final Set<Position> changed = new LinkedHashSet<>();
+    private final Map<Position, Content> expectations = new LinkedHashMap<>();
     private boolean unknown;
   }
 
@@ -52,12 +59,42 @@ final class LiveRollback {
   /// @param request that receipt's request
   /// @param masks the masks the rollback's request sends
   /// @param places the cells the mod named in a `support_removed` failure of this run
-  static Outcome<List<LeftCell>> left(
+  static Outcome<Readback> left(
       Servers.Server target,
       StoredReceipt applied,
       TransactionRequest request,
       Map<String, Mask> masks,
       Set<Position> places)
+      throws EngineIoException {
+    return read(
+        target,
+        applied,
+        request,
+        masks,
+        cells(request),
+        places,
+        marked(request, applied.sentRequest().runningWater()));
+  }
+
+  /// A sandbox needs only the marked cells. Other cells keep the original expectation, and the
+  /// server still checks the entire request.
+  static Outcome<Readback> sandbox(
+      Servers.Server target, StoredReceipt applied, TransactionRequest request)
+      throws EngineIoException {
+    var marked = marked(request, applied.sentRequest().runningWater());
+    var selected = cells(request).stream().filter(cell -> marked.contains(cell.at())).toList();
+    return read(target, applied, request, request.masks(), selected, Set.of(), marked);
+  }
+
+  /// Both paths use the same reading for comparison and for the expectation sent to the server.
+  private static Outcome<Readback> read(
+      Servers.Server target,
+      StoredReceipt applied,
+      TransactionRequest request,
+      Map<String, Mask> masks,
+      List<Cell> cells,
+      Set<Position> places,
+      Set<Position> marked)
       throws EngineIoException {
     var equality = new Equality(masks);
     var reads = new Reads();
@@ -65,9 +102,9 @@ final class LiveRollback {
         RegionReads.read(
             target,
             request.dimension(),
-            cells(request),
+            cells,
             Cell::at,
-            (cells, answer) -> compare(cells, answer, equality, reads));
+            (region, answer) -> compare(region, answer, equality, reads, marked));
 
     if (!unusable.isEmpty()) {
       return new Outcome.Refused<>(unusable);
@@ -78,7 +115,21 @@ final class LiveRollback {
       return new Outcome.Refused<>(declined.findings());
     }
 
-    return new Outcome.Done<>(leftUnits(request, reads.changed, places));
+    return new Outcome.Done<>(
+        new Readback(leftUnits(request, reads.changed, places), reads.expectations));
+  }
+
+  /// Region reads reorder the cells, so bind receipt ordinals to positions before grouping.
+  private static Set<Position> marked(TransactionRequest request, WaterWrites writes) {
+    if (writes.isEmpty()) return Set.of();
+    var marked = new LinkedHashSet<Position>();
+    int ordinal = 0;
+    for (List<Cell> unit : request.units()) {
+      for (Cell cell : unit) {
+        if (writes.contains(ordinal++)) marked.add(cell.at());
+      }
+    }
+    return marked;
   }
 
   /// Whether a place is beside, above or below a cell the request sends once the cells left are out
@@ -106,14 +157,21 @@ final class LiveRollback {
 
   /// Marks each cell whose content in the answer is not equal to its `write` under the masks, and
   /// whether the answer gives one no content.
-  private static void compare(List<Cell> cells, SnapshotView view, Equality equality, Reads reads) {
+  private static void compare(
+      List<Cell> cells, SnapshotView view, Equality equality, Reads reads, Set<Position> marked) {
     for (Cell cell : cells) {
       var at = Coordinates.fromSync(cell.at());
       Optional<Content> held = view.knows(new Box(at, at)) ? view.contentAt(at) : Optional.empty();
       if (held.isEmpty()) {
         reads.unknown = true;
-      } else if (!ContentEquality.equal(equality, held.get(), cell.write())) {
-        reads.changed.add(cell.at());
+      } else {
+        Air air = marked.contains(cell.at()) ? Air.RUNNING_WATER : Air.EXACT;
+        if (!ContentEquality.holds(equality, held.get(), cell.write(), air)) {
+          reads.changed.add(cell.at());
+        } else if (air == Air.RUNNING_WATER
+            && ContentEquality.admitsWater(held.get(), cell.write())) {
+          reads.expectations.put(cell.at(), held.get());
+        }
       }
     }
   }

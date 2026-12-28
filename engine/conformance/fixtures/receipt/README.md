@@ -189,6 +189,9 @@ Use the case files to verify a saved store.
 - a rollback receipt's request is computed from the receipt it names, which is an earlier apply
   receipt that is done (`R-RCPT-28` to `R-RCPT-36`), and the state of every receipt agrees with
   the rollback receipts that name it (`R-RCPT-38` to `R-RCPT-40`);
+- the rollback exchanges the two contents of each cell exactly, except that the apply's
+  `running_water` ordinals allow an expectation of running water for a marked air write.
+  The rollback's own ordinals serve only for later comparisons of restored air;
 - a case's store keeps every receipt of the case it follows, with the same request and members,
   and with a valid state transition (`R-RCPT-41` to `R-RCPT-44`);
 - the store breaks exactly the requirement its row gives, and no other.

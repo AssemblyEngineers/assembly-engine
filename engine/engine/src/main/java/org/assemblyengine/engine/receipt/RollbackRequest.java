@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -36,6 +37,7 @@ final class RollbackRequest {
       Map<String, String> corners,
       RequestMasks.Form form,
       Set<Position> left,
+      Map<Position, Content> expectations,
       List<Integer> order) {}
 
   /// The positions of `units` units in reverse order, the order a rollback sends the units of an
@@ -63,7 +65,11 @@ final class RollbackRequest {
 
       var cells = new ArrayList<Cell>();
       for (Cell cell : unit.reversed()) {
-        cells.add(new Cell(cell.at(), cell.write(), cell.expect()));
+        cells.add(
+            new Cell(
+                cell.at(),
+                input.expectations().getOrDefault(cell.at(), cell.write()),
+                cell.expect()));
       }
 
       units.add(cells);

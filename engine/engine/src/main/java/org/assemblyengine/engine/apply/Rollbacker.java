@@ -30,6 +30,7 @@ import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.ownership.RestoredWater;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.RequestMasks;
@@ -94,9 +95,8 @@ public final class Rollbacker {
     }
   }
 
-  /// The apply receipt being undone and its cells, and whether an acceptance of drift holds a
-  /// record it merged, which only a rollback on a sandbox refuses.
-  private record Undo(StoredReceipt applied, Cells cells, boolean accepted) {}
+  /// The apply receipt being undone, its cells and the index covering them before unmerge.
+  private record Undo(StoredReceipt applied, Cells cells, IndexView view) {}
 
   /// The server a rollback is sent to, the post property and the corner property of each block that
   /// has one, by block id, which the rollback's masks may add, and the bytes of the record the gate
@@ -217,7 +217,7 @@ public final class Rollbacker {
       case Check.Stop stop -> {
         return stop.outcome();
       }
-      case Check.Clear clear -> undo = new Undo(applied, clear.cells(), clear.accepted());
+      case Check.Clear clear -> undo = new Undo(applied, clear.cells(), clear.view());
     }
 
     return execute(run, held, undo, rest);
@@ -267,8 +267,8 @@ public final class Rollbacker {
 
     /// No decision holds the receipt back on every server.
     ///
-    /// @param accepted whether an acceptance of drift retired a record the receipt merged
-    record Clear(Cells cells, boolean accepted) implements Check {}
+    /// @param view the accepted index covering the undo
+    record Clear(Cells cells, IndexView view) implements Check {}
   }
 
   /// Checks receipt kind, status and stage first. A successful index read can establish `claimed`
@@ -308,7 +308,7 @@ public final class Rollbacker {
               || RollbackDependents.releasedCellsTouchedByStore(
                   index.value(), held.store(), held.receipts(), applied, cells) ->
           new Check.Stop(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.TOUCHED));
-      case Reading.Accepted<IndexView> index -> new Check.Clear(cells, index.value().accepted(id));
+      case Reading.Accepted<IndexView> index -> new Check.Clear(cells, index.value());
     };
   }
 
@@ -470,7 +470,7 @@ public final class Rollbacker {
       return Optional.of(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.LIVE_APPLY));
     }
 
-    return undo.accepted()
+    return undo.view().accepted(id)
         ? Optional.of(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.ACCEPTED))
         : Optional.empty();
   }
@@ -488,6 +488,15 @@ public final class Rollbacker {
   /// `done` result allows the original apply to be marked rolled back and unmerged.
   private Step sendSandbox(Held held, Undo undo, Target target) throws EngineIoException {
     ReceiptStore store = held.store();
+    var readback = new LiveRollback.Readback(List.of(), Map.of());
+    if (!undo.applied().sentRequest().runningWater().isEmpty()) {
+      var result =
+          LiveRollback.sandbox(target.server(), undo.applied(), store.request(undo.applied()));
+      if (result instanceof Outcome.Refused<LiveRollback.Readback> refused) {
+        return new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
+      }
+      readback = ((Outcome.Done<LiveRollback.Readback>) result).value();
+    }
     return switch (Answers.info(target.server())) {
       case Outcome.Refused<Info> refused ->
           new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
@@ -500,7 +509,7 @@ public final class Rollbacker {
                 target.posts(),
                 target.corners(),
                 RequestMasks.Form.of(read.value()),
-                target.extras(List.of()));
+                extras(held, undo, target, readback));
 
         yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
           case Submission.Result.Open open ->
@@ -568,31 +577,32 @@ public final class Rollbacker {
     Target target = run.target();
     return switch (LiveRollback.left(
         target.server(), run.undo().applied(), run.request(), run.masks(), from.places())) {
-      case Outcome.Refused<List<RollbackOutcome.LeftCell>> refused -> stopped(refused.findings());
-      case Outcome.Done<List<RollbackOutcome.LeftCell>> left
-          when from.failed().filter(failed -> left.value().size() <= failed.left()).isPresent() ->
+      case Outcome.Refused<LiveRollback.Readback> refused -> stopped(refused.findings());
+      case Outcome.Done<LiveRollback.Readback> read
+          when from.failed()
+              .filter(failed -> read.value().left().size() <= failed.left())
+              .isPresent() ->
           stopped(from.failed().orElseThrow().findings());
-      case Outcome.Done<List<RollbackOutcome.LeftCell>> left
-          when left.value().size() == run.request().cellCount() ->
-          new Attempt.Ended(unsent(from.held(), run.undo(), target, left.value()));
-      case Outcome.Done<List<RollbackOutcome.LeftCell>> left -> expiring(from, run, left.value());
+      case Outcome.Done<LiveRollback.Readback> read
+          when read.value().left().size() == run.request().cellCount() ->
+          new Attempt.Ended(unsent(from.held(), run.undo(), target, read.value().left()));
+      case Outcome.Done<LiveRollback.Readback> read -> expiring(from, run, read.value());
     };
   }
 
   /// Takes the server's info after the reads, since a request expires 600 ticks after the tick it
   /// answers and the reads of a large rollback can take longer than that.
-  private Attempt expiring(Attempt.Again from, LiveRun run, List<RollbackOutcome.LeftCell> left)
+  private Attempt expiring(Attempt.Again from, LiveRun run, LiveRollback.Readback readback)
       throws EngineIoException {
     return switch (Answers.info(run.target().server())) {
       case Outcome.Refused<Info> refused -> stopped(refused.findings());
-      case Outcome.Done<Info> read -> submit(from, run, read.value(), left);
+      case Outcome.Done<Info> read -> submit(from, run, read.value(), readback);
     };
   }
 
   /// Prepares the rollback receipt of an attempt, for the server that answered `info`, and follows
   /// its transaction.
-  private Attempt submit(
-      Attempt.Again from, LiveRun run, Info info, List<RollbackOutcome.LeftCell> left)
+  private Attempt submit(Attempt.Again from, LiveRun run, Info info, LiveRollback.Readback readback)
       throws EngineIoException {
     Target target = run.target();
     ReceiptStore store = from.held().store();
@@ -604,13 +614,38 @@ public final class Rollbacker {
             target.posts(),
             target.corners(),
             RequestMasks.Form.of(info),
-            target.extras(left));
+            extras(from.held(), run.undo(), target, readback));
 
     return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
       case Submission.Result.Open open -> stopped(open.findings());
       case Submission.Result.Ended ended ->
-          ended(from, run, left, store.complete(prepared, ended.status()), ended.findings());
+          ended(
+              from,
+              run,
+              readback.left(),
+              store.complete(prepared, ended.status()),
+              ended.findings());
     };
+  }
+
+  /// Keep the observations of this attempt and the earlier ownership evidence separate. Only the
+  /// latter can authorize running water in a later comparison of the restored writes.
+  private ReceiptStore.RollbackExtras extras(
+      Held held, Undo undo, Target target, LiveRollback.Readback readback) {
+    var restored =
+        RestoredWater.positions(
+            site,
+            held.store(),
+            held.receipts(),
+            undo.view(),
+            undo.applied(),
+            undo.cells().dimension(),
+            undo.cells().positions());
+    return new ReceiptStore.RollbackExtras(
+        readback.left(),
+        new ReceiptStore.Review(target.review()),
+        readback.expectations(),
+        restored);
   }
 
   /// Retries a support failure only if a reported position borders a cell sent in this attempt.
@@ -766,7 +801,7 @@ public final class Rollbacker {
     return switch (check(current, next)) {
       case Check.Stop stop -> new Step.Stopped(stop.outcome());
       case Check.Clear clear -> {
-        var undo = new Undo(next, clear.cells(), clear.accepted());
+        var undo = new Undo(next, clear.cells(), clear.view());
         Optional<RollbackOutcome.Stopped> refused =
             onServer(current, undo, target.name(), target.server());
 

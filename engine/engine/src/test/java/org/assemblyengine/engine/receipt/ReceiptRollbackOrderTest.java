@@ -71,6 +71,49 @@ class ReceiptRollbackOrderTest {
   }
 
   @Test
+  void validatesWaterOrdinalsAgainstTheActualAirWrites() throws IOException {
+    var store = new ReceiptStore(site);
+    var inputs =
+        new ReceiptStore.ApplyInputs(
+            PLAN, SERVER, List.of(), List.of(), List.of(), Optional.empty(), at -> true);
+    var receipt =
+        store.prepare(
+            inputs,
+            id ->
+                new TransactionRequest(
+                    PLAN + ":" + id,
+                    "minecraft:overworld",
+                    1728600,
+                    Map.of(),
+                    List.of(
+                        List.of(
+                            new Cell(new Position(0, 0, 0), STONE, AIR),
+                            new Cell(new Position(1, 0, 0), AIR, STONE)),
+                        List.of(new Cell(new Position(2, 0, 0), STONE, AIR)))));
+    String field = "\"running_water\":[0,2]";
+    assertTrue(receiptOf(receipt.id()).contains(field));
+    for (String invalid : List.of("[]", "[0,0]", "[2,0]", "[1]", "[3]", "[-1]", "[true]")) {
+      String changed = "\"running_water\":" + invalid;
+      editReceipt(site, receipt.id(), field, changed);
+      assertInstanceOf(Reading.Refused.class, store.read(), invalid);
+      editReceipt(site, receipt.id(), changed, field);
+    }
+    assertInstanceOf(Reading.Accepted.class, store.read());
+  }
+
+  @Test
+  void refusesWaterOrdinalsWithoutARequest() throws IOException {
+    var store = new ReceiptStore(site);
+    var receipt =
+        store.prepareIndexOnly(
+            new ReceiptStore.IndexOnlyInputs(
+                PLAN, SERVER, "minecraft:overworld", List.of(), List.of()),
+            new ReceiptStore.Review(Optional.empty()));
+    editReceipt(site, receipt.id(), "\"server\"", "\"running_water\":[0],\"server\"");
+    assertEquals(Cause.INVALID_MEMBERS, refusal(store).cause());
+  }
+
+  @Test
   void anApplyReceiptKeepsTheOrderItWasGivenThroughCompletionAndTheReaderAcceptsIt()
       throws IOException {
     var store = new ReceiptStore(site);

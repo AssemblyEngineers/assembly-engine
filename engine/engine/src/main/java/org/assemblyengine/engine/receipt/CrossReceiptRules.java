@@ -106,7 +106,12 @@ final class CrossReceiptRules {
     }
     // The named request goes into the index and is let go before the rollback's is loaded, so
     // the two requests' files are never held together.
-    var index = new CellIndex(named.id(), requests.of(named), named.request().cellCount());
+    var index =
+        new CellIndex(
+            named.id(),
+            requests.of(named),
+            named.request().cellCount(),
+            named.sentRequest().runningWater());
     Optional<Refusal> brokenLeft = index.checkLeft(rollback.id(), left);
     if (brokenLeft.isPresent()) {
       return brokenLeft;
