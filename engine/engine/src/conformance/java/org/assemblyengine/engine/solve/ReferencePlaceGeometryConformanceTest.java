@@ -231,6 +231,37 @@ class ReferencePlaceGeometryConformanceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
+  void malformedProviderResultsAreCachedAsUnknown() {
+    // Simulate a provider that bypasses the generic types at either boundary.
+    var foreign = new AtomicInteger();
+    var boxes = (List<Box>) (List<?>) List.of(new Box(ZERO, ZERO), foreign);
+    var malformed = new Bound(boxes, 0, 0, 0);
+    for (var payload : List.of(foreign, malformed)) {
+      var calls = new AtomicInteger();
+      var place =
+          new ReferencePlace(
+              "pad_1", List.of(STYLE), _ -> (Optional<Bound>) (Optional<?>) Optional.of(payload));
+      var binding = site("{}", "{\"style\":\"t\"}", "{\"span\":9}", counted(place, calls));
+      var element = binding.elements().getFirst();
+      var registered = binding.calculations().get(TRACE);
+      for (int attempt = 0; attempt < 2; attempt++) {
+        var result =
+            BoundCalculations.calculate(
+                registered,
+                element.name(),
+                element.members(),
+                () ->
+                    new ReferenceInputs(binding, COMPONENT)
+                        .project(binding.metadata().kinds().getFirst(), element, place.inputs()));
+        assertTrue(result.isEmpty());
+      }
+      unknown(binding);
+      assertEquals(1, calls.get());
+    }
+  }
+
+  @Test
   void aChangedReferenceInTheSameCommandNeedsAFreshCalculation() {
     var calls = new AtomicInteger();
     var trace = "{\"style\":\"t\"}";
