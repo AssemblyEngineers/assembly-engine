@@ -42,11 +42,13 @@ leaves the run no order, follows the blocking findings of the compile. `AE4174` 
 component states a span wrongly, and it refuses a solve of either command by `R-SOLVEADMIT-4`.
 
 `R-SOLVEADMIT-7`. `AE4090` `newly_floating`, `AE4160` `falling`, `AE4161` `decaying`, `AE4170`
-`open_seam`, `AE4171` `unmet_support`, `AE5004` `unwritten_dependent` and `AE5009` `blocks_stand`
-refuse no solve, of `ae solve <element>` or of `ae solve --stale`. Findings about the finished plan
-block the plan, not the solve, since a solver reads the world and the design, and its answer may be
-what removes them, as with lamps that are left floating or hanging where their bridge was until they
-are solved for its new place. A deleted element whose blocks still stand is one of these
+`open_seam`, `AE4171` `unmet_support`, `AE5004` `unwritten_dependent`, `AE5009` `blocks_stand` and
+`AE5270` of any cause refuse no solve, of `ae solve <element>` or of `ae solve --stale`. Findings
+about the finished plan block the plan, not the solve, since a solver reads the world and the
+design, and its answer may be what removes them, as with lamps that are left floating or hanging
+where their bridge was until they are solved for its new place, or that stand over the raised
+bridge's parapet, where they leave the posts of its walls untold. A deleted element whose blocks
+still stand is one of these
 (`R-PLAN-403` of the [plan fixtures](../plan/README.md#elements-that-still-stand)): a solve of
 another element changes nothing in its blocks, and the element that replaces it may need its first
 solve before the old one is taken out. A run that another finding of the compile refuses still

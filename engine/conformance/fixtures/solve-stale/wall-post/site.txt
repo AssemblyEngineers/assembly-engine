@@ -1,0 +1,4 @@
+solver test.chain lay bridge lamp
+accepted arch
+accepted lamps
+vanilla

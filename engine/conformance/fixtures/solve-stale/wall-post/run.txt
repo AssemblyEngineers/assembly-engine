@@ -1,0 +1,8 @@
+writes .ae/jobs/serve-1
+job lamps test.chain lay
+capture arch.solved accepted
+outcome lamps done
+saves lamps
+review lamps
+accept lamps
+exit 0

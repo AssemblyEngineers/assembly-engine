@@ -36,6 +36,7 @@ record StaleCase(
     Optional<String> spelling,
     Optional<String> dimension,
     Optional<String> registry,
+    boolean vanilla,
     List<String> misplaced,
     List<List<String>> owners,
     Map<String, List<String>> stages,
@@ -51,6 +52,7 @@ record StaleCase(
   static final String LIBRARY = "test.halls";
   static final String CONTROL = ".ae/chain-control";
   private static final String CHAIN = "test.chain";
+  private static final Path VANILLA = Path.of("..", "packs", "vanilla-1.20.1");
   private static final Pattern ELEMENT = Pattern.compile("\"element\":\"([^\"]+)\"");
 
   /// Reads the files of a case directory.
@@ -69,6 +71,7 @@ record StaleCase(
     String spelling = null;
     String dimension = null;
     String registry = null;
+    boolean vanilla = false;
 
     for (String line : lines(directory, "site.txt")) {
       String[] words = line.split(" ", -1);
@@ -87,6 +90,7 @@ record StaleCase(
         case "spelling" -> spelling = words[1];
         case "dimension" -> dimension = words[1];
         case "registry" -> registry = words[1];
+        case "vanilla" -> vanilla = true;
         case "misplaced" -> misplaced.add(words[1]);
         case "owner" -> owners.add(List.of(words[1], words[2]));
         case "stages" -> stages.computeIfAbsent(words[1], _ -> new ArrayList<>()).add(words[2]);
@@ -108,6 +112,7 @@ record StaleCase(
         Optional.ofNullable(spelling),
         Optional.ofNullable(dimension),
         Optional.ofNullable(registry),
+        vanilla,
         misplaced,
         owners,
         stages,
@@ -166,6 +171,7 @@ record StaleCase(
     install(root, kinds, design, installed, true, locked, solved);
     if (world.isPresent()) replaceStored(root, world.orElseThrow());
     if (registry.isPresent()) replaceDump(root, ROOT.resolveSibling(registry.orElseThrow()));
+    if (vanilla) lockVanilla(root);
 
     // A component that another requires is loaded though the `site` block does not list it.
     for (String id : unlisted) {
@@ -196,7 +202,24 @@ record StaleCase(
     try (var listed = Files.list(registries)) {
       for (Path common : listed.toList()) Files.delete(common);
     }
-    Files.copy(dump, registries.resolve(dump.getFileName()));
+    String digits = Fingerprint.of(Files.readAllBytes(dump)).digits();
+    Files.copy(dump, registries.resolve(digits + ".json"));
+  }
+
+  /// Locks the vanilla block pack beside the site's components and stores the vanilla registry dump
+  /// in place of the common one.
+  private static void lockVanilla(Path root) throws IOException {
+    byte[] pack = Files.readAllBytes(VANILLA.resolve("vanilla-1.20.1.jar"));
+    Fingerprint locked = Fingerprint.of(pack);
+    Files.write(root.resolve(".ae/components").resolve(locked.digits() + ".jar"), pack);
+    Path lock = root.resolve("ae.lock");
+    Files.writeString(
+        lock,
+        Files.readString(lock)
+            .replace(
+                "},\"libraries\":",
+                ",\"vanilla_1_20_1\":\"" + locked.text() + "\"},\"libraries\":"));
+    replaceDump(root, VANILLA.resolve("registry-1.20.1.json"));
   }
 
   /// Puts the site in the state of its solver stores, solvers and interruptions the case gives. An
