@@ -11,6 +11,7 @@ import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.ReferencePlace.Bound;
 import org.assemblyengine.extension.api.ReferencePlace.Projection;
 import org.assemblyengine.extension.api.ReferencePlace.Target;
+import org.assemblyengine.extension.api.space.Box;
 
 /// Only verified registrations can supply reusable results. Each checked binding gets its own
 /// table, even when it inherits the calculations of an earlier binding.
@@ -65,10 +66,16 @@ public final class BoundCalculations {
   private static Answer invoke(ReferencePlace.Calculation calculation, Projection design) {
     var task = new FutureTask<>(() -> calculation.calculate(design));
     task.run();
-    if (task.state() != FutureTask.State.SUCCESS || task.resultNow() == null) {
+    if (task.state() != FutureTask.State.SUCCESS) return new Answer(Optional.empty());
+    // A provider can bypass generic types. Inspect both containers before retaining their contents.
+    Optional<?> result = task.resultNow();
+    if (result == null || !(result.orElse(null) instanceof Bound bound)) {
       return new Answer(Optional.empty());
     }
-    return new Answer(task.resultNow());
+    for (Object box : bound.boxes()) {
+      if (!(box instanceof Box)) return new Answer(Optional.empty());
+    }
+    return new Answer(Optional.of(bound));
   }
 
   /// The table belongs to one kind in one binding and holds only immutable answers.
