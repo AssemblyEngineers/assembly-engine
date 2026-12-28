@@ -68,6 +68,14 @@ final class SettingElements {
     return setterAt(at).map(Composition.Setter::content);
   }
 
+  /// Whether the composed source at this position admits running water.
+  boolean runningWater(Position at) {
+    return setterAt(at)
+        .flatMap(Composition.Setter::owner)
+        .filter(owner -> owner.role().runningWater())
+        .isPresent();
+  }
+
   /// Who sets a cell and how: its one setter, or the source of a cell several elements set. A cell
   /// in conflict has neither.
   private Optional<Composition.Setter> setterAt(Position at) {

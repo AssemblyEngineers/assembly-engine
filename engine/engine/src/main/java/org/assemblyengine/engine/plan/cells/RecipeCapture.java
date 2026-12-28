@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan.cells;
 import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
@@ -11,6 +12,7 @@ import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Outcome;
 import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -39,8 +41,18 @@ final class RecipeCapture {
     var sparse = new ArrayList<RecipeData.SparseElement>();
     for (Lowered.Composed element : composed) {
       var cells = new TreeMap<Position, Content>(BOTTOM_UP);
-      element.cells().forEach((at, set) -> cells.put(at, composition.composed(set)));
-      sparse.add(new RecipeData.SparseElement(element.element().name(), cells));
+      var runningWater = new LinkedHashSet<Position>();
+      element
+          .cells()
+          .forEach((at, set) -> {
+            Content content = composition.composed(set);
+            cells.put(at, content);
+            if (content.equals(WriteCell.AIR)
+                && set.owner().filter(owner -> owner.role().runningWater()).isPresent()) {
+              runningWater.add(at);
+            }
+          });
+      sparse.add(new RecipeData.SparseElement(element.element().name(), cells, runningWater));
     }
 
     var shared = new TreeMap<Position, RecipeData.Shared>(BOTTOM_UP);

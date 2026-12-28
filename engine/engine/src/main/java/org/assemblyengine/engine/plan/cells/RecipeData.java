@@ -107,8 +107,15 @@ record RecipeData(
   }
 
   /// A lowered element's already composed sparse cells.
-  record SparseElement(String name, SortedMap<Position, Content> cells) {
+  record SparseElement(
+      String name, SortedMap<Position, Content> cells, Set<Position> runningWater) {
+    SparseElement(String name, SortedMap<Position, Content> cells) {
+      this(name, cells, Set.of());
+    }
+
+    /// Keeps the cells ordered and the flags independent of the captured input.
     SparseElement {
+      runningWater = Set.copyOf(runningWater);
       var ordered = new TreeMap<Position, Content>(BOTTOM_UP);
       ordered.putAll(cells);
       cells = Collections.unmodifiableSortedMap(ordered);

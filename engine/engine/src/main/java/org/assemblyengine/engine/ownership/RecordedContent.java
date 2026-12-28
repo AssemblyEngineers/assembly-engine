@@ -21,6 +21,7 @@ import org.assemblyengine.engine.ownership.OwnershipHistory.Confirmed;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Written;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -80,7 +81,8 @@ public final class RecordedContent {
           Position at = record.position();
           Optional<Content> found = cells.contentAt(Coordinates.fromSync(at));
           if (found
-              .filter(content -> !drifted(want, content, at, accounted.adoptionMasks()))
+              .filter(content ->
+                  !drifted(want, content, at, accounted.adoptionMasks(), accounted.air(record)))
               .isPresent()) {
             held.add(at);
           }
@@ -139,7 +141,8 @@ public final class RecordedContent {
           if (!early
               && cells
                   .read(Coordinates.fromSync(at))
-                  .filter(content -> drifted(want, content, at, accounted.adoptionMasks()))
+                  .filter(content ->
+                      drifted(want, content, at, accounted.adoptionMasks(), accounted.air(record)))
                   .isPresent()) {
             gone.add(record);
           }
@@ -181,7 +184,12 @@ public final class RecordedContent {
   private record Accounted(
       Map<IndexRecord, Expected> expected,
       Map<Long, Map<Position, Equality>> adoptionMasks,
-      NavigableMap<Long, StoredReceipt> byNumber) {}
+      Set<Integer> runningWater,
+      NavigableMap<Long, StoredReceipt> byNumber) {
+    Air air(IndexRecord record) {
+      return runningWater.contains(record.role()) ? Air.RUNNING_WATER : Air.EXACT;
+    }
+  }
 
   /// Traces each record to the receipt that established what its cell holds, leaving out those the
   /// receipts and plans do not account for.
@@ -199,7 +207,7 @@ public final class RecordedContent {
     Map<IndexRecord, Expected> expected = history.established(records);
     var adoptionMasks =
         confirmationMasks(store::walk, byNumber, confirmationPositions(expected), dimension);
-    return new Accounted(expected, adoptionMasks, byNumber);
+    return new Accounted(expected, adoptionMasks, view.runningWaterRoles(), byNumber);
   }
 
   /// The records that no later scoped claim retains, which are those that say what a cell holds.
@@ -238,12 +246,22 @@ public final class RecordedContent {
     return positions;
   }
 
-  /// A written share's equality is already established. Only an adoption uses historical masks.
+  /// Solver evidence uses the actual written block, even when the role admits running water.
   public static boolean drifted(
       Expected expected,
       Content found,
       Position at,
       Map<Long, Map<Position, Equality>> adoptionMasks) {
+    return drifted(expected, found, at, adoptionMasks, Air.EXACT);
+  }
+
+  /// A written share's equality is already established. Only an adoption uses historical masks.
+  public static boolean drifted(
+      Expected expected,
+      Content found,
+      Position at,
+      Map<Long, Map<Position, Equality>> adoptionMasks,
+      Air air) {
     Equality equality =
         switch (expected) {
           case Written written -> written.equality();
@@ -252,7 +270,11 @@ public final class RecordedContent {
                   .getOrDefault(confirmed.source().number(), Map.of())
                   .getOrDefault(at, EXACT);
         };
-    return !ContentEquality.equal(equality, found, expected.content());
+    Content wanted =
+        expected instanceof Confirmed
+            ? ContentEquality.adopted(expected.content(), air)
+            : expected.content();
+    return !ContentEquality.holds(equality, found, wanted, air);
   }
 
   /// Walks the cells of the request of a receipt, as [ReceiptStore#walk] does.

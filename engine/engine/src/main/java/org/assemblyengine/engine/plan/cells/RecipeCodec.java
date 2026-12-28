@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CanonicalStream;
 import org.assemblyengine.canonical.json.CanonicalStream.Token;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -32,6 +33,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.plan.compose.Composition;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.space.Boxes;
@@ -124,12 +126,17 @@ public final class RecipeCodec {
             "name",
             string(element.name()),
             "cells",
-            array(
-                element.cells().entrySet(),
-                cell ->
-                    new JsonObject(
-                        Map.of(
-                            "at", position(cell.getKey()), "content", content(cell.getValue()))))));
+            array(element.cells().entrySet(), cell -> sparseCell(cell, element.runningWater()))));
+  }
+
+  /// The checkpoint needs the flag even when an in-place cell has no entry in a plan.
+  private static JsonObject sparseCell(
+      Map.Entry<Position, Content> cell, Set<Position> runningWater) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("at", position(cell.getKey()));
+    members.put("content", content(cell.getValue()));
+    if (runningWater.contains(cell.getKey())) members.put("running_water", JsonBoolean.TRUE);
+    return new JsonObject(members);
   }
 
   /// Writes the distinct outcomes at a shared cell.
@@ -373,14 +380,19 @@ public final class RecipeCodec {
   private static RecipeData.SparseElement readSparse(Tree node) {
     node.object(List.of("name", "cells"), List.of());
     var cells = new TreeMap<Position, Content>();
+    var runningWater = new LinkedHashSet<Position>();
     for (Tree cell : node.member("cells").array()) {
-      cell.object(List.of("at", "content"), List.of());
-      if (cells.putIfAbsent(
-              RecipeJson.readPosition(cell.member("at")), readContent(cell.member("content")))
-          != null) throw cell.mismatch("repeats a position");
+      cell.object(List.of("at", "content"), List.of("running_water"));
+      Position at = RecipeJson.readPosition(cell.member("at"));
+      Content set = readContent(cell.member("content"));
+      if (cells.putIfAbsent(at, set) != null) throw cell.mismatch("repeats a position");
+      if (cell.flag("running_water")) {
+        if (!set.equals(WriteCell.AIR)) throw cell.mismatch("admits running water only in air");
+        runningWater.add(at);
+      }
     }
 
-    return new RecipeData.SparseElement(node.member("name").nonEmptyString(), cells);
+    return new RecipeData.SparseElement(node.member("name").nonEmptyString(), cells, runningWater);
   }
 
   /// Refuses repeated positions and unknown outcome references.

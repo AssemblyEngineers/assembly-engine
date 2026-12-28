@@ -13,6 +13,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.sync.Servers;
@@ -57,7 +58,7 @@ final class ConfirmRead {
             request.dimension(),
             request.cells().confirms(),
             PlanReading.Confirm::at,
-            (cells, answer) -> compare(cells, answer, equality, elements));
+            (cells, answer) -> compare(cells, answer, equality, elements, request.cells()));
 
     return unusable.isEmpty() ? findings(request.planId(), elements) : unusable;
   }
@@ -65,16 +66,25 @@ final class ConfirmRead {
   /// Marks the element of each cell whose content in the answer is not equal to its `from` under
   /// the masks, and of each the answer gives no content.
   private static void compare(
-      List<PlanReading.Confirm> cells, SnapshotView view, Equality equality, Elements elements) {
+      List<PlanReading.Confirm> cells,
+      SnapshotView view,
+      Equality equality,
+      Elements elements,
+      PlanReading.Cells plan) {
     for (PlanReading.Confirm cell : cells) {
       var at = Coordinates.fromSync(cell.at());
       Optional<Content> held = view.knows(new Box(at, at)) ? view.contentAt(at) : Optional.empty();
       if (held.isEmpty()) {
         elements.unknown().add(cell.element());
-      } else if (!ContentEquality.equal(equality, held.get(), cell.from())) {
+      } else if (!holds(equality, held.get(), cell.from(), plan.air(cell.at()))) {
         elements.differing().add(cell.element());
       }
     }
+  }
+
+  /// Compare against the content being adopted rather than the particular running level observed.
+  private static boolean holds(Equality equality, Content found, Content from, Air air) {
+    return ContentEquality.holds(equality, found, ContentEquality.adopted(from, air), air);
   }
 
   /// One finding for each element and cause, in code point order of the elements and with an

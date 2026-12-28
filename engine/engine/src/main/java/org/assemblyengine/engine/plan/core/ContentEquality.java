@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.core;
 
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Nbt;
@@ -12,10 +13,42 @@ import org.assemblyengine.sync.protocol.Nbt;
 public final class ContentEquality {
   private ContentEquality() {}
 
+  /// The comparison the primary owner permits for air.
+  public enum Air {
+    /// Only air holds air.
+    EXACT,
+    /// Running water also holds air.
+    RUNNING_WATER
+  }
+
   /// Whether the two contents are equal under the masks of `equality`, a payload that is not NBT
   /// counting as none.
   public static boolean equal(Equality equality, Content a, Content b) {
     return equality.matches(formed(a), formed(b));
+  }
+
+  /// Whether the found content holds what the primary owner set. The exception is directional: an
+  /// air write can admit water, but a water write still needs its own state.
+  public static boolean holds(Equality equality, Content found, Content wanted, Air air) {
+    return (air == Air.RUNNING_WATER && admitsWater(found, wanted))
+        || equal(equality, found, wanted);
+  }
+
+  /// The only substitution a rollback may make for a marked air write.
+  public static boolean admitsWater(Content found, Content wanted) {
+    if (!wanted.block().equals("minecraft:air") || !found.block().equals("minecraft:water")) {
+      return false;
+    }
+    String level = found.properties().get("level");
+    return level != null && !level.equals("0");
+  }
+
+  /// A confirmation records the observed state. Under an opt-in role a running level is evidence of
+  /// the air it adopts, even after the level changes or the cell dries.
+  public static Content adopted(Content observed, Air air) {
+    return air == Air.RUNNING_WATER && admitsWater(observed, WriteCell.AIR)
+        ? WriteCell.AIR
+        : observed;
   }
 
   /// The content, without its payload when the payload is not NBT.

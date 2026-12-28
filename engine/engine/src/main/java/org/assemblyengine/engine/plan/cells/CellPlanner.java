@@ -39,6 +39,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
@@ -913,7 +914,10 @@ public final class CellPlanner {
     Content from = prediction.known(at);
     Outcome outcome = composition.shared().get(at);
     if (outcome instanceof Outcome.Won won && !won.source().name().equals(element.name())) {
-      return inPlace(from, prediction.planned(at, won.source().content()));
+      return inPlace(
+          from,
+          prediction.planned(at, won.source().content()),
+          won.source().owner().map(PlanCell.Owner::air).orElse(Air.EXACT));
     }
     if (outcome instanceof Outcome.Conflict) {
       // An element that conflicts is held, so it is never planned here.
@@ -921,7 +925,7 @@ public final class CellPlanner {
     }
 
     Content to = prediction.planned(at, set);
-    if (!inPlace(from, to)) {
+    if (!inPlace(from, to, owner.air())) {
       cells.add(new WriteCell(at, from, to, Optional.of(owner), List.of()));
       return false;
     }
@@ -963,7 +967,7 @@ public final class CellPlanner {
       Content from = prediction.known(at);
       Content to = prediction.planned(at, source.content());
 
-      if (inPlace(from, to)) {
+      if (inPlace(from, to, source.owner().map(PlanCell.Owner::air).orElse(Air.EXACT))) {
         continue;
       }
 
@@ -980,8 +984,8 @@ public final class CellPlanner {
 
   /// Uses the same comparison as apply and check. Family masks allow reciprocal block transitions
   /// and omit the properties and payload fields managed by the game.
-  private boolean inPlace(Content from, Content to) {
-    return ContentEquality.equal(equality, from, to);
+  private boolean inPlace(Content from, Content to, Air air) {
+    return ContentEquality.holds(equality, from, to, air);
   }
 
   /// A finding of `AE5007`, which does not block the plan.

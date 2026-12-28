@@ -367,7 +367,8 @@ public final class Verifier {
             sameDimension && view.knows(new Box(at, at)) ? view.contentAt(at) : Optional.empty();
         if (held.isEmpty()) {
           unread++;
-        } else if (!ContentEquality.equal(equality, held.get(), cell.write())) {
+        } else if (!ContentEquality.holds(
+            equality, held.get(), cell.write(), request.cells().air(cell.at()))) {
           differing++;
         }
       }

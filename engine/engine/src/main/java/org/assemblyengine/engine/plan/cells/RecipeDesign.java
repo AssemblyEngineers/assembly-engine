@@ -12,7 +12,6 @@ import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
-import org.assemblyengine.sync.protocol.Equality;
 
 /// Reconstructs a design solely from the captured data.
 final class RecipeDesign {
@@ -34,10 +33,20 @@ final class RecipeDesign {
             recipe.registry(),
             recipe.families(),
             WorldFaults.view(recipe.snapshot()),
-            at -> contentAt(recipe.shared(), boxes, sparse, names, at));
-    return new DesignRuns(
-            recipe, prediction, new Equality(recipe.families().masks()), recipe.held())
-        .of();
+            at -> contentAt(recipe.shared(), boxes, sparse, names, at),
+            at -> runningWater(recipe.shared(), sparse, at));
+    return new DesignRuns(recipe, prediction, recipe.held()).of();
+  }
+
+  /// A losing contribution cannot admit water on behalf of the source.
+  private static boolean runningWater(
+      Map<Position, RecipeData.Shared> shared, List<RecipeData.SparseElement> sparse, Position at) {
+    if (shared.get(at) instanceof RecipeData.Shared.Won won) {
+      return sparse.stream()
+          .anyMatch(element ->
+              element.name().equals(won.source()) && element.runningWater().contains(at));
+    }
+    return sparse.stream().anyMatch(element -> element.runningWater().contains(at));
   }
 
   /// Finds the content visible to prediction after composition.

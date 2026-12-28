@@ -8,11 +8,9 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.plan.cells.RecipeData.Shared;
-import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
-import org.assemblyengine.sync.protocol.Equality;
 
 /// Reconstructs the design from the planner's box and sparse cell contributions. Each cell belongs
 /// to its composed source or to a conflict. The design includes held cells and cells already in
@@ -31,15 +29,13 @@ final class DesignRuns {
 
   private final RecipeData recipe;
   private final CellPrediction prediction;
-  private final Equality equality;
   private final Set<String> held;
 
   /// Design cells against the composition, the prediction and the equality of the plan, with the
   /// names of the elements held out of it.
-  DesignRuns(RecipeData recipe, CellPrediction prediction, Equality equality, Set<String> held) {
+  DesignRuns(RecipeData recipe, CellPrediction prediction, Set<String> held) {
     this.recipe = recipe;
     this.prediction = prediction;
-    this.equality = equality;
     this.held = held;
   }
 
@@ -127,7 +123,7 @@ final class DesignRuns {
         !isHeld
             && prediction
                 .snapshotContent(at)
-                .filter(stored -> ContentEquality.equal(equality, stored, planned))
+                .filter(stored -> prediction.inPlace(at, stored, planned))
                 .isPresent();
     boolean clear = AIR.equals(planned.block());
 

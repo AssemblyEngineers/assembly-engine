@@ -12,12 +12,14 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.extension.api.space.Box;
@@ -123,6 +125,7 @@ final class CellPrediction {
   private final Set<String> raisers;
   private final SnapshotView view;
   private final Function<Position, Optional<Content>> setting;
+  private final Predicate<Position> runningWater;
   private final CornerRule corners;
   private final Equality equality;
 
@@ -142,7 +145,7 @@ final class CellPrediction {
   /// families and the cells the elements set.
   CellPrediction(
       Registry registry, FamilyDeclarations families, SnapshotView view, SettingElements setting) {
-    this(registry, families, view, setting::contentAt);
+    this(registry, families, view, setting::contentAt, setting::runningWater);
   }
 
   /// A prediction whose setting lookup is supplied by captured design data.
@@ -151,6 +154,16 @@ final class CellPrediction {
       FamilyDeclarations families,
       SnapshotView view,
       Function<Position, Optional<Content>> setting) {
+    this(registry, families, view, setting, _ -> false);
+  }
+
+  /// The source of a set cell also determines whether its air can hold running water.
+  CellPrediction(
+      Registry registry,
+      FamilyDeclarations families,
+      SnapshotView view,
+      Function<Position, Optional<Content>> setting,
+      Predicate<Position> runningWater) {
     this.registry = registry;
     this.connections = families.connections();
     this.physics = families.physics();
@@ -158,6 +171,7 @@ final class CellPrediction {
     this.raisers = families.raisers();
     this.view = view;
     this.setting = setting;
+    this.runningWater = runningWater;
     this.equality = new Equality(families.masks());
     this.corners =
         new CornerRule(
@@ -576,7 +590,7 @@ final class CellPrediction {
     Content planned = planned(at, set);
     Optional<Content> kept =
         snapshotContent(at)
-            .filter(held -> held.block().equals(planned.block()) && inPlace(held, planned));
+            .filter(held -> held.block().equals(planned.block()) && inPlace(at, held, planned));
     if (kept.isEmpty() || !armed(planned.block())) {
       return planned;
     }
@@ -631,7 +645,7 @@ final class CellPrediction {
       known =
           setting
               .apply(at)
-              .flatMap(set -> snapshotContent(at).map(held -> !inPlace(held, planned(at, set))))
+              .flatMap(set -> snapshotContent(at).map(held -> !inPlace(at, held, planned(at, set))))
               .orElse(false);
       writes.put(at, known);
     }
@@ -640,8 +654,9 @@ final class CellPrediction {
   }
 
   /// Compares as the planner does when it decides which cells are in place.
-  private boolean inPlace(Content held, Content planned) {
-    return ContentEquality.equal(equality, held, planned);
+  boolean inPlace(Position at, Content held, Content planned) {
+    return ContentEquality.holds(
+        equality, held, planned, runningWater.test(at) ? Air.RUNNING_WATER : Air.EXACT);
   }
 
   /// Whether a content covers a side of the cell below it: an arm at the same side, or a full

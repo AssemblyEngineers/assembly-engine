@@ -37,6 +37,7 @@ import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.ownership.ScopedClaims;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -294,7 +295,13 @@ public final class DriftJudge {
                 loaded.digest(),
                 loaded.path(),
                 snapshot,
-                differences(coverage.read(), cells, byNumber, expected, adoptionMasks),
+                differences(
+                    coverage.read(),
+                    cells,
+                    byNumber,
+                    expected,
+                    adoptionMasks,
+                    view.runningWaterRoles()),
                 coverage.read().size(),
                 coverage.unread()));
       }
@@ -374,13 +381,15 @@ public final class DriftJudge {
       SnapshotView cells,
       Map<Long, StoredReceipt> receipts,
       Map<IndexRecord, Expected> expected,
-      Map<Long, Map<Position, Equality>> adoptionMasks) {
+      Map<Long, Map<Position, Equality>> adoptionMasks,
+      Set<Integer> runningWater) {
     var differences = new ArrayList<Drift>();
     for (Read each : read) {
       IndexRecord record = each.record();
       Expected want = Objects.requireNonNull(expected.get(record), "each read record's content");
       Content found = cells.contentAt(Coordinates.fromSync(record.position())).orElseThrow();
-      if (RecordedContent.drifted(want, found, record.position(), adoptionMasks)) {
+      Air air = runningWater.contains(record.role()) ? Air.RUNNING_WATER : Air.EXACT;
+      if (RecordedContent.drifted(want, found, record.position(), adoptionMasks, air)) {
         differences.add(
             new Drift(each, receipt(receipts, record.since()).id(), want.content(), found));
       }

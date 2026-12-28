@@ -28,6 +28,22 @@ class ContentEqualityTest {
   }
 
   @Test
+  void runningWaterOnlyHoldsAirInOneDirection() {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var water = new Content.Plain("minecraft:water", Map.of("level", "8"));
+    var source = new Content.Plain("minecraft:water", Map.of("level", "0"));
+    var unknown = new Content.Plain("minecraft:water", Map.of());
+    var lava = new Content.Plain("minecraft:lava", Map.of("level", "8"));
+    var rule = ContentEquality.Air.RUNNING_WATER;
+    assertTrue(ContentEquality.holds(NO_MASKS, water, air, rule));
+    assertFalse(ContentEquality.holds(NO_MASKS, air, water, rule));
+    assertFalse(ContentEquality.holds(NO_MASKS, water, source, rule));
+    assertFalse(ContentEquality.holds(NO_MASKS, unknown, air, rule));
+    assertFalse(ContentEquality.holds(NO_MASKS, lava, air, rule));
+    assertFalse(ContentEquality.holds(NO_MASKS, water, air, ContentEquality.Air.EXACT));
+  }
+
+  @Test
   void aPayloadThatIsNotNbtDiffersFromOneThatIs() {
     assertFalse(ContentEquality.equal(NO_MASKS, chest(NOT_NBT), chest(EMPTY_ITEMS)));
     assertFalse(ContentEquality.equal(NO_MASKS, chest(EMPTY_ITEMS), chest(NOT_NBT)));

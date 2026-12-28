@@ -16,6 +16,7 @@ import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
@@ -222,6 +223,12 @@ public final class PlanReading {
       conflicts = List.copyOf(conflicts);
       owners = Map.copyOf(owners);
       coOwners = Map.copyOf(coOwners);
+    }
+
+    /// Whether the cell's primary owner admits running water.
+    public Air air(Position at) {
+      PlanCell.Owner owner = owners.get(at);
+      return owner == null ? Air.EXACT : owner.air();
     }
 
     /// The roles of incoming scoped writes by position. Those writes retain other roles when
