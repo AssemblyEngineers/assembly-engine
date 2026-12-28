@@ -263,7 +263,11 @@ final class OriginalSite {
   void accept(Position at, Content expected, Content found) throws IOException {
     var chunk = Chunk.of(DIMENSION, org.assemblyengine.world.Coordinates.toSync(at));
     var record =
-        index.records(chunk).stream().filter(IndexRecord::isLive).findFirst().orElseThrow();
+        index.records(chunk).stream()
+            .filter(IndexRecord::isLive)
+            .filter(share -> share.position().equals(org.assemblyengine.world.Coordinates.toSync(at)))
+            .findFirst()
+            .orElseThrow();
     var retired = new TreeMap<String, List<IndexRecord>>();
     retired.put(chunk.path(), List.of(record));
     var change = IndexChange.accept(index, retired);
@@ -275,7 +279,7 @@ final class OriginalSite {
             expected,
             found,
             PlanCell.Role.BASE.name(),
-            receipts.getFirst().id());
+            receipts.get(Math.toIntExact(record.since()) - 1).id());
     var acceptance =
         new IndexAcceptance(
             Fingerprint.of(change.manifest().bytes()).text(),

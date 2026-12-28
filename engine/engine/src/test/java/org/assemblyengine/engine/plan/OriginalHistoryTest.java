@@ -93,6 +93,56 @@ class OriginalHistoryTest {
   }
 
   @Test
+  void acceptanceAfterRestoredFailureExtendsTheSavedPrefix() throws IOException {
+    var site = new OriginalSite(root);
+    append(site, AT, array(parse("""
+        [["stone","dirt","grade"],["failed","restored"]]
+        """)));
+    var saved = savedOriginals();
+    site.accept(AT, PlanData.DIRT, state("grass_block"));
+    assertTrue(saved.matches(history(root, AT, new JsonString("grass_block"), TICK)));
+  }
+
+  @Test
+  void undoOfScopedReleaseDoesNotRestoreAnAcceptedBase() throws IOException {
+    var site = new OriginalSite(root);
+    append(site, AT, array(parse("""
+        [["stone","dirt","grade"],["dirt","grass_block","road","scoped"],["release","road"]]
+        """)));
+    var saved = savedOriginals();
+    site.accept(AT, PlanData.DIRT, state("grass_block"));
+    site.undo(3, List.of());
+    assertTrue(saved.matches(history(root, AT, new JsonString("grass_block"), TICK)));
+  }
+
+  @Test
+  void scopedWriteWithCoOwnerReleaseCarriesTheBaseContent() throws IOException {
+    var site = new OriginalSite(root);
+    append(site, AT, array(parse("""
+        [["stone","dirt","grade","co-owner road"]]
+        """)));
+    var saved = savedOriginals();
+    var scoped = write(AT, array(parse("""
+        ["dirt","grass_block","surface","scoped"]
+        """)));
+    var plan = site.plan(DIMENSION, List.of(scoped), List.of(), List.of("road"), 0);
+    site.apply(plan.request(java.util.OptionalInt.empty()).orElseThrow(), Map.of(), 1);
+    append(site, AT, array(parse("""
+        [["release","surface"]]
+        """)));
+    site.accept(AT, PlanData.DIRT, state("grass_block"));
+    assertTrue(saved.matches(history(root, AT, new JsonString("grass_block"), TICK)));
+  }
+
+  private OriginalBlocks.Saved savedOriginals() {
+    var originals = new OriginalBlocks(history(root, AT, new JsonString("dirt"), TICK));
+    assertEquals(
+        Map.of(AT, new BlockState("minecraft:stone", Map.of()), NEIGHBOR, new BlockState("minecraft:stone", Map.of())),
+        originals.observe(List.of(AT, NEIGHBOR)));
+    return OriginalBlocks.read(originals.observation());
+  }
+
+  @Test
   void invalidOriginalMembersRefuseTheWholeEnvelope() {
     var prefix = "[0,0,\"" + ZERO + "\"]";
     var row = "[[0,64,0],false]";
