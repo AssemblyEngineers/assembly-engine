@@ -2,6 +2,7 @@ package org.assemblyengine.engine.receipt;
 
 import java.util.BitSet;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -35,18 +36,33 @@ public final class WaterWrites {
     return new WaterWrites(marks);
   }
 
-  /// The request scan supplies its air writes without keeping any cells.
+  /// Check the list's shape even when the comparison scope cannot open the competing request.
+  static void checkShape(Tree node) {
+    scan(node, _ -> {});
+  }
+
+  /// Only the full reader can establish the request bounds and the contents of the marked cells.
   static WaterWrites read(Tree node, long count, BitSet air) {
     var marks = new BitSet();
-    int previous = -1;
+    scan(
+        node,
+        entry -> {
+          int ordinal = Math.toIntExact(entry.integerBetween(0, count - 1));
+          if (!air.get(ordinal)) throw entry.mismatch("must name a write of minecraft:air");
+          marks.set(ordinal);
+        });
+    return new WaterWrites(marks);
+  }
+
+  /// Check strictly ascending nonnegative ordinals before applying any request-specific checks.
+  private static void scan(Tree node, Consumer<Tree> check) {
+    long previous = -1;
     for (Tree entry : node.array(1)) {
-      int ordinal = Math.toIntExact(entry.integerBetween(0, count - 1));
+      long ordinal = entry.integerBetween(0, Long.MAX_VALUE);
       if (ordinal <= previous) throw entry.mismatch("must strictly increase");
-      if (!air.get(ordinal)) throw entry.mismatch("must name a write of minecraft:air");
-      marks.set(ordinal);
+      check.accept(entry);
       previous = ordinal;
     }
-    return new WaterWrites(marks);
   }
 
   /// Whether this request has any marked writes.

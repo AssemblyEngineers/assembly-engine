@@ -227,7 +227,9 @@ class ScopedRollbackComparisonTest {
         List.of(
             "{\"dimension\":\"minecraft:overworld\"," + saved.substring(1),
             saved.replace("\"server\":\"sandbox\",", "\"server\":\"sandbox\",\"stage\":0,"),
-            saved.replace("\"kind\":\"rollback\",", "\"kind\":\"rollback\",\"left\":[],"))) {
+            saved.replace("\"kind\":\"rollback\",", "\"kind\":\"rollback\",\"left\":[],"),
+            saved.replace("\"server\":", "\"running_water\":[],\"server\":"),
+            saved.replace("\"server\":", "\"running_water\":[1,0],\"server\":"))) {
       assertNotEquals(saved, invalid);
       Files.writeString(file, invalid);
       assertEquals(Cause.INVALID_MEMBERS, ReceiptStoreTestSupport.refusal(store).cause());

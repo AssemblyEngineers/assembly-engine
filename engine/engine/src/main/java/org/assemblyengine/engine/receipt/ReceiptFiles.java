@@ -300,6 +300,7 @@ final class ReceiptFiles {
     String id = root.member("receipt_id").string();
     String planId = root.member("plan_id").string(PLAN_ID, "must be a plan id");
     String fingerprint = sentFingerprint(root, root.member("request"));
+    root.optional(RUNNING_WATER).ifPresent(WaterWrites::checkShape);
     root.member("server").string(Servers.NAME, "must be a server name");
     rollback(root);
 
