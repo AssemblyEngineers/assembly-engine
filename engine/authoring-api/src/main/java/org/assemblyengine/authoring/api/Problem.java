@@ -593,8 +593,10 @@ public interface Problem extends ProblemWorld {
   }
 
   /// Reads the requested design members of every other element of the selected kind that names the
-  /// subject through the reference, including defaults and libraries. The solver's component must
-  /// register or require that kind's component, which the site must use.
+  /// subject through the reference, including defaults and libraries. The site must use the
+  /// solver's component. The kind must belong to that component or one it requires, directly or
+  /// transitively, excluding the kernel. A library can supply matches even when the site omits the
+  /// required component. To add an element of that kind, the site must list its component.
   ///
   /// The answer, including an empty one, guards the proposal and is replayed at compile. Use
   /// [#predictLinks(DesignLink, List)] to identify additions that will join it.
@@ -610,9 +612,9 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Incoming design questions are not supported");
   }
 
-  /// Follows a reference on the target or a returned peer. The solver must register or require the
-  /// selected kind's component. Only the requested written values are exposed. An absent reference
-  /// without a default returns an empty list. The answer is replayed at compile.
+  /// Follows a reference on the target or a returned peer. The same component scope as [#incoming]
+  /// applies, including library elements. Only the requested written values are exposed. An absent
+  /// reference without a default returns an empty list. The answer is replayed at compile.
   ///
   /// @param link the reference on the subject and the members to project on each match
   /// @return immutable rows in reference order, including repetitions

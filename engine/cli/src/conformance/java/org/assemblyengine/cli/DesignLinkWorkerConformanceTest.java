@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.DesignKey;
 import org.assemblyengine.authoring.api.DesignLink;
@@ -238,6 +237,33 @@ class DesignLinkWorkerConformanceTest {
   }
 
   @Test
+  void outgoingQuestionsFollowLibraryReferencesAndGuardTheProjectedValues() throws Exception {
+    var site = temporary.resolve("outgoing");
+    LinkSite.lay(site, "line main { source = oak }\n", "");
+    LinkSite.useCover(site, false);
+    var lock = site.resolve("ae.lock");
+    var original = LinkSite.coverLibrary(site, LinkSite.OAK);
+    var changed = LinkSite.coverLibrary(site, LinkSite.OAK.replace("width = 9", "width = 8"));
+    Files.writeString(lock, original);
+    var solve = solve(site, "main");
+    var problem = solve.problem();
+    var question =
+        new DesignLink(
+            problem.element(), COVER, new Name("cap"), new Name("source"), words("width"));
+    assertEquals(new Name("oak"), problem.outgoing(question).getFirst().name());
+    problem.requireOutgoing(question);
+    propose(site, solve, List.of());
+    var evidence = problem.linkEvidence().orElseThrow();
+    var engine = new Engine(site);
+    var inputs = LinkSite.inputs(site);
+    var before = Engine.guardedBinding(engine.compileForEditor(inputs, Map.of()));
+    DesignLinks.check(evidence, before, before);
+    Files.writeString(lock, changed);
+    var after = Engine.guardedBinding(engine.compileForEditor(inputs, Map.of()));
+    assertThrows(IllegalArgumentException.class, () -> DesignLinks.checkBefore(evidence, after));
+  }
+
+  @Test
   void reservationsIncludeLibraryAndKernelBlocksAndReplayTheirAvailability() throws Exception {
     var site = temporary.resolve("namespace");
     LinkSite.lay(
@@ -248,16 +274,8 @@ class DesignLinkWorkerConformanceTest {
         clips a { on = [main] }
         protection two { box = { min = [2,64,2] max = [2,64,2] } }
         """);
-    var files = new TreeMap<String, byte[]>();
-    files.put("library.json", "{\"uses\":[\"test.cover\"]}".getBytes(StandardCharsets.UTF_8));
-    files.put("lib.ae", "clips b { on = [main] }\n".getBytes(StandardCharsets.UTF_8));
-    var library = QuerySite.library(site, files);
-    var lock = site.resolve("ae.lock");
     Files.writeString(
-        lock,
-        Files.readString(lock)
-            .replace(
-                "\"libraries\":{}", "\"libraries\":{\"test.library\":\"" + library.text() + "\"}"));
+        site.resolve("ae.lock"), LinkSite.coverLibrary(site, "clips b { on = [main] }\n"));
     var solve = solve(site, "main");
     var problem = solve.problem();
     var rows = problem.incoming(link(problem.element(), "clips"));

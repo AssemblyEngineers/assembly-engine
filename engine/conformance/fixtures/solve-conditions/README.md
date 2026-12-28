@@ -83,8 +83,10 @@ unreadable bytes. Never accept an older served job over an unreadable file.
 R-LINK-1. The subject is the target or an actual peer returned to this job by a recorded peer
 query. Reject another name, even if the design contains it. The solver asks for one component,
 kind, top-level `ELEMENT` or `ELEMENTS` member and an explicit list of distinct design members
-to inspect. The kind must belong to the solver's component or one it requires directly or
-transitively, in the site's `uses` (R-SOLVEEDIT-2).
+to inspect. The site must list the solver's component in `uses`. The kind must be registered
+by that component or one it requires directly or transitively, excluding the kernel. The site
+may omit the required component. Each library uses its own list. Site files and printed
+additions still need the component in the site's `uses`, including at acceptance (R-SOLVEEDIT-2).
 Reject unknown or inaccessible declarations and requests for data files, kits, solved members or digests.
 An incoming question selects elements of that kind whose member names the subject. An outgoing
 question follows that member on the subject to elements of that kind. Reject a referenced
@@ -117,7 +119,8 @@ Record each question once, even for an empty answer. Replay on every compile, wi
 snapshot. A change of scope, membership, identity, declaration or projected value gives
 `AE3005 stale`. File layout, unrequested values and the matching element's own solution have no
 effect on this question. Record only participating declarations and answers. A change to
-an unreferenced element of the projected kind has no effect. An explicit condition on an
+an unreferenced element of the projected kind has no effect. Listing a required component in
+the site's `uses` without changing the answer has no effect on this question. An explicit condition on an
 outgoing answer requires equality before and after the edit under R-SOLVECHECK-2.
 The original `peers` and `namedBy` proposal restrictions still apply.
 
