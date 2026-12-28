@@ -281,15 +281,17 @@ public final class FloatingComponents {
   /// limit leaves the full flood to decide, including support through other faces.
   private boolean groundedBelow(World world, Set<Position> supported, Position start) {
     Position at = start;
-    var column = new ArrayList<Position>();
+    int steps = 0;
     while (at.y() != floorY && !supported.contains(at)) {
-      if (column.size() == MAX_COLUMN_STEPS || at.y() == Long.MIN_VALUE) return false;
-      column.add(at);
+      if (steps == MAX_COLUMN_STEPS || at.y() == Long.MIN_VALUE) return false;
+      steps++;
       at = new Position(at.x(), at.y() - 1, at.z());
       var content = world.at(at);
       if (content.isEmpty() || air(content.get())) return false;
     }
-    supported.addAll(column);
+    // The intermediate cells only prove support for the seed. Keep the seed so a higher
+    // seed in the same column can stop here without retaining every cell down to the floor.
+    supported.add(start);
     return true;
   }
 
