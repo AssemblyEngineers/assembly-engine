@@ -23,6 +23,7 @@ import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PartPayloads;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
@@ -30,6 +31,7 @@ import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.RegistryFixtures;
@@ -62,6 +64,33 @@ class DesignRecipeTest {
     assertEquals(List.of(expected), restored.get().runs());
     assertEquals(List.of(expected), original.get().runs());
     assertSame(restored.get(), restored.get());
+  }
+
+  @Test
+  void onlyTheWinningSparseContributionAdmitsWaterAfterReopening() {
+    var first = new Position(0, 0, 0);
+    var second = new Position(1, 0, 0);
+    var cells = new TreeMap<>(Map.of(first, WriteCell.AIR, second, WriteCell.AIR));
+    var flow = new RecipeData.SparseElement("flow", cells, Set.of(first, second));
+    var dry = new RecipeData.SparseElement("dry", cells);
+    var shared = new TreeMap<Position, RecipeData.Shared>();
+    shared.put(first, new RecipeData.Shared.Won("flow", WriteCell.AIR));
+    shared.put(second, new RecipeData.Shared.Won("dry", WriteCell.AIR));
+    var water = new Content.Plain("minecraft:water", Map.of("level", "6"));
+    var recipe =
+        new RecipeData(
+            List.of(),
+            List.of(flow, dry),
+            shared,
+            List.of(),
+            List.of("flow", "dry"),
+            Set.of(),
+            CellPlannerFixtures.holding(Map.of(first, water, second, water)),
+            PlanData.supported(),
+            FamilyDeclarations.NONE);
+    var runs = roundTrip(recipe).get().runs();
+    assertTrue(((DesignCells.Owned) runs.getFirst()).inPlace());
+    assertFalse(((DesignCells.Owned) runs.getLast()).inPlace());
   }
 
   @Test

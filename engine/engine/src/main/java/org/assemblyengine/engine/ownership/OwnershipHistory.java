@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.ownership;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -22,6 +23,8 @@ import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
@@ -304,11 +307,76 @@ public final class OwnershipHistory {
   /// Preserve the plan reader's finding when a receipt needs plan evidence. Only then rescan the
   /// fingerprinted request, since direct writes can supply content without a plan directory.
   private Outcome<AppliedPlan> readPlan(StoredReceipt since) throws EngineIoException {
-    return switch (PlanReader.read(site, since.planId())) {
+    return project(since, PlanReader.read(site, since.planId()));
+  }
+
+  /// Select only the stage that this receipt applied.
+  private Outcome<AppliedPlan> project(StoredReceipt since, Reading<PlanReading.Accepted> reading)
+      throws EngineIoException {
+    return switch (reading) {
       case Reading.Refused(var refused) ->
           new Outcome.Refused<>(List.of(PlanReader.unreadable(since.planId(), refused.cause())));
       case Reading.Accepted(var whole) -> appliedRequest(since, whole);
     };
+  }
+
+  /// The archived plan reader used to prove the ownership that a rollback will restore.
+  @FunctionalInterface
+  interface Archive {
+    /// Reads one archived plan by id, including every stage.
+    Reading<PlanReading.Accepted> read(String id) throws EngineIoException;
+  }
+
+  /// Resolve the batch of candidate records under the index's running-water roles, even for direct
+  /// writes. Each plan is read once, including when several stages carry earlier shares forward.
+  Set<Position> restoredAir(List<IndexRecord> records, Archive archive) throws EngineIoException {
+    covering(records);
+    var grouped = new LinkedHashMap<String, List<StoredReceipt>>();
+    for (long number : wanted.keySet()) {
+      StoredReceipt source = receipt(receipts, number);
+      grouped.computeIfAbsent(source.planId(), _ -> new ArrayList<>()).add(source);
+    }
+    for (var group : grouped.entrySet()) {
+      projectStages(archive.read(group.getKey()), group.getValue());
+    }
+
+    var positions = new LinkedHashSet<Position>();
+    for (var record : records) {
+      if (resolve(record) instanceof Outcome.Done<Expected>(var evidence)
+          && restoredAir(record, evidence)) {
+        positions.add(record.position());
+      }
+    }
+    return positions;
+  }
+
+  /// Retain only the requested cells of the matched stages, so no full plan survives this call.
+  private void projectStages(Reading<PlanReading.Accepted> reading, List<StoredReceipt> sources)
+      throws EngineIoException {
+    for (StoredReceipt source : sources) {
+      plans.put(source.number(), project(source, reading));
+    }
+  }
+
+  /// Only an adoption can record a running level as evidence of air. An actual water write keeps
+  /// its own state. A direct write also needs a matching owner in the archived stage.
+  private boolean restoredAir(IndexRecord record, Expected evidence) {
+    if (!(plans.get(evidence.source().number()) instanceof Outcome.Done<AppliedPlan>(var stage))) {
+      return false;
+    }
+    PlannedCell cell = stage.cells().get(record.position());
+    if (cell == null || cell.owner().isEmpty()) return false;
+    PlanCell.Owner owner = cell.owner().orElseThrow();
+    IndexManifest manifest = index.manifest();
+    if (!owner.role().runningWater()
+        || !ownsRole(owner, record, manifest)
+        || !Integer.valueOf(record.element()).equals(manifest.elements().get(owner.element()))) {
+      return false;
+    }
+    Content content = evidence instanceof Confirmed
+        ? ContentEquality.adopted(evidence.content(), owner.air())
+        : evidence.content();
+    return WriteCell.AIR.equals(content);
   }
 
   /// A later stage's writes and a first stage's releases belong only to their respective receipts.

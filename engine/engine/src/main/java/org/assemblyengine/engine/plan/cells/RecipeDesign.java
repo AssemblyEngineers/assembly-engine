@@ -27,6 +27,7 @@ final class RecipeDesign {
     var sparse = recipe.settingSparse().stream().map(bySparseName::get).toList();
     var names = new LinkedHashSet<>(recipe.settingBoxes());
     names.addAll(recipe.settingSparse());
+    var runningWater = runningWater(recipe.shared(), sparse);
 
     var prediction =
         new CellPrediction(
@@ -34,19 +35,24 @@ final class RecipeDesign {
             recipe.families(),
             WorldFaults.view(recipe.snapshot()),
             at -> contentAt(recipe.shared(), boxes, sparse, names, at),
-            at -> runningWater(recipe.shared(), sparse, at));
+            runningWater::contains);
     return new DesignRuns(recipe, prediction, recipe.held()).of();
   }
 
-  /// A losing contribution cannot admit water on behalf of the source.
-  private static boolean runningWater(
-      Map<Position, RecipeData.Shared> shared, List<RecipeData.SparseElement> sparse, Position at) {
-    if (shared.get(at) instanceof RecipeData.Shared.Won won) {
-      return sparse.stream()
-          .anyMatch(element ->
-              element.name().equals(won.source()) && element.runningWater().contains(at));
+  /// Visit only marked cells once. A losing contribution cannot admit water for the source.
+  private static Set<Position> runningWater(
+      Map<Position, RecipeData.Shared> shared, List<RecipeData.SparseElement> sparse) {
+    var positions = new LinkedHashSet<Position>();
+    for (var element : sparse) {
+      for (Position at : element.runningWater()) {
+        var outcome = shared.get(at);
+        if (outcome == null
+            || (outcome instanceof RecipeData.Shared.Won won && won.source().equals(element.name()))) {
+          positions.add(at);
+        }
+      }
     }
-    return sparse.stream().anyMatch(element -> element.runningWater().contains(at));
+    return positions;
   }
 
   /// Finds the content visible to prediction after composition.

@@ -273,7 +273,22 @@ class RunningWaterConformanceTest {
     site.design(
         channel("flow", "bed", 1),
         channel("flow", "ground", 0).replace("box =", "fill = stone box ="));
-    assertEquals(2, site.writes(site.laterSnapshot(List.of(block("2").getFirst(), stone(1)))));
+    String plan = site.build(site.laterSnapshot(List.of(block("2").getFirst(), stone(1))));
+    var cells = json(work.resolve("receipts/" + SECOND + "/request.json")).path("units");
+    var writes = new ArrayList<JsonNode>();
+    for (JsonNode unit : cells) {
+      unit.forEach(writes::add);
+    }
+    assertEquals(2, writes.size(), plan);
+    var restored =
+        writes.stream()
+            .filter(cell -> cell.path("at").toString().equals("[0,64,0]"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals("2", restored.path("expect").path("properties").path("level").asString());
+    assertEquals(
+        "{\"block\":\"minecraft:stone\",\"properties\":{}}",
+        restored.path("write").toString());
   }
 
   private void assertRoles(String expected, String manifest) throws IOException {

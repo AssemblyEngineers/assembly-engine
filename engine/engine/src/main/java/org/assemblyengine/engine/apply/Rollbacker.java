@@ -478,15 +478,26 @@ public final class Rollbacker {
   /// Sends the rollback of the receipt: as it is on a sandbox, and on a live server without the
   /// cells that changed since the apply.
   private Step send(Held held, Undo undo, Target target) throws EngineIoException {
+    // Resolve local ownership once, before reading the server or starting the expiry window.
+    var restored =
+        RestoredWater.positions(
+            site,
+            held.store(),
+            held.receipts(),
+            undo.view(),
+            undo.applied(),
+            undo.cells().dimension(),
+            undo.cells().positions());
     return target.review().isPresent()
-        ? sendLive(held, undo, target)
-        : sendSandbox(held, undo, target);
+        ? sendLive(held, undo, target, restored)
+        : sendSandbox(held, undo, target, restored);
   }
 
   /// Uses the server's info tick to set the request's 600-tick expiry. Once the receipt is
   /// prepared, an unknown outcome leaves it `prepared` for reconciliation by key. Only a known
   /// `done` result allows the original apply to be marked rolled back and unmerged.
-  private Step sendSandbox(Held held, Undo undo, Target target) throws EngineIoException {
+  private Step sendSandbox(Held held, Undo undo, Target target, Set<Position> restored)
+      throws EngineIoException {
     ReceiptStore store = held.store();
     var readback = new LiveRollback.Readback(List.of(), Map.of());
     if (!undo.applied().sentRequest().runningWater().isEmpty()) {
@@ -509,7 +520,7 @@ public final class Rollbacker {
                 target.posts(),
                 target.corners(),
                 RequestMasks.Form.of(read.value()),
-                extras(held, undo, target, readback));
+                extras(target, readback, restored));
 
         yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
           case Submission.Result.Open open ->
@@ -550,16 +561,19 @@ public final class Rollbacker {
   ///
   /// @param request the request of the apply receipt being undone
   /// @param masks the masks the changed cells are found by ([ReceiptStore#judgingMasks])
+  /// @param restored the earlier ownership proven before the first read
   private record LiveRun(
-      Undo undo, Target target, TransactionRequest request, Map<String, Mask> masks) {}
+      Undo undo, Target target, TransactionRequest request, Map<String, Mask> masks,
+      Set<Position> restored) {}
 
   /// Sends the rollback of the receipt to a live server, one attempt after another. An attempt is
   /// sent after a failure only when it leaves more cells than the failed attempt before it, so the
   /// units of the request bound the attempts.
-  private Step sendLive(Held held, Undo undo, Target target) throws EngineIoException {
+  private Step sendLive(Held held, Undo undo, Target target, Set<Position> restored)
+      throws EngineIoException {
     TransactionRequest request = held.store().request(undo.applied());
     var run =
-        new LiveRun(undo, target, request, ReceiptStore.judgingMasks(request, target.posts()));
+        new LiveRun(undo, target, request, ReceiptStore.judgingMasks(request, target.posts()), restored);
 
     Attempt attempt = attempt(new Attempt.Again(held, Set.of(), Optional.empty()), run);
     while (attempt instanceof Attempt.Again again) {
@@ -614,7 +628,7 @@ public final class Rollbacker {
             target.posts(),
             target.corners(),
             RequestMasks.Form.of(info),
-            extras(from.held(), run.undo(), target, readback));
+            extras(target, readback, run.restored()));
 
     return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
       case Submission.Result.Open open -> stopped(open.findings());
@@ -630,17 +644,8 @@ public final class Rollbacker {
 
   /// Keep the observations of this attempt and the earlier ownership evidence separate. Only the
   /// latter can authorize running water in a later comparison of the restored writes.
-  private ReceiptStore.RollbackExtras extras(
-      Held held, Undo undo, Target target, LiveRollback.Readback readback) {
-    var restored =
-        RestoredWater.positions(
-            site,
-            held.store(),
-            held.receipts(),
-            undo.view(),
-            undo.applied(),
-            undo.cells().dimension(),
-            undo.cells().positions());
+  private static ReceiptStore.RollbackExtras extras(
+      Target target, LiveRollback.Readback readback, Set<Position> restored) {
     return new ReceiptStore.RollbackExtras(
         readback.left(),
         new ReceiptStore.Review(target.review()),
