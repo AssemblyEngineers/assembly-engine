@@ -265,7 +265,8 @@ final class OriginalSite {
     var record =
         index.records(chunk).stream()
             .filter(IndexRecord::isLive)
-            .filter(share -> share.position().equals(org.assemblyengine.world.Coordinates.toSync(at)))
+            .filter(
+                share -> share.position().equals(org.assemblyengine.world.Coordinates.toSync(at)))
             .findFirst()
             .orElseThrow();
     var retired = new TreeMap<String, List<IndexRecord>>();
