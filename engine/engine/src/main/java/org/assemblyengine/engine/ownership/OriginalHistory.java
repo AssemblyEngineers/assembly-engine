@@ -48,7 +48,8 @@ public final class OriginalHistory implements History {
   private final Function<Position, Optional<Content>> snapshot;
   private final List<JsonValue> receipts = new ArrayList<>();
   private final List<JsonValue> acceptances = new ArrayList<>();
-  private final List<Long> acceptanceReceipts = new ArrayList<>();
+  private final List<Integer> indexedThrough = new ArrayList<>();
+  private final List<Integer> acceptanceReceipts = new ArrayList<>();
   private final Set<String> reversible = new LinkedHashSet<>();
   private final Map<Boundary, Prefix> prefixes = new LinkedHashMap<>();
   private final Map<Position, Changes> cells = new LinkedHashMap<>();
@@ -117,12 +118,13 @@ public final class OriginalHistory implements History {
         && prefix.equals(prefix(new Boundary(prefix.receipts(), prefix.acceptances())));
   }
 
-  /// An acceptance may appear at the saved receipt number, but cannot precede that receipt or be
-  /// absent after a later merge.
+  /// Failures count toward the prefix but leave the index pointer at the last merge. An acceptance
+  /// at that pointer may follow the saved prefix, even after intervening failures.
   private boolean consistent(Prefix prefix) {
     int count = prefix.acceptances();
-    if (count > 0 && acceptanceReceipts.get(count - 1) > prefix.receipts()) return false;
-    return count == acceptanceReceipts.size() || acceptanceReceipts.get(count) >= prefix.receipts();
+    int indexed = prefix.receipts() == 0 ? 0 : indexedThrough.get(prefix.receipts() - 1);
+    if (count > 0 && acceptanceReceipts.get(count - 1) > indexed) return false;
+    return count == acceptanceReceipts.size() || acceptanceReceipts.get(count) >= indexed;
   }
 
   /// A prefix includes failures, rollbacks and the complete acceptance objects.
@@ -207,6 +209,7 @@ public final class OriginalHistory implements History {
     var accepted = index.acceptances().iterator();
     var next = accepted.hasNext() ? accepted.next() : null;
     String lastMerged = null;
+    int indexed = 0;
     for (var receipt : history) {
       requireMerged(receipt);
       receipts.add(store.prefixReceipt(receipt));
@@ -217,6 +220,7 @@ public final class OriginalHistory implements History {
         throw invalid();
       if (receipt.status() instanceof StoredReceipt.Status.Failed) failed(receipt, request, walked);
       if (receipt.indexAfter().isPresent()) {
+        indexed = receipts.size();
         lastMerged = receipt.id();
         var transaction = new Transaction(receipt, request, walked, result);
         merge(site, store, transaction, proof, plans, applies);
@@ -225,6 +229,7 @@ public final class OriginalHistory implements History {
           next = accepted.hasNext() ? accepted.next() : null;
         }
       }
+      indexedThrough.add(indexed);
     }
     if (next != null || !index.manifest().writtenBy().equals(Optional.ofNullable(lastMerged)))
       throw invalid();
@@ -242,7 +247,7 @@ public final class OriginalHistory implements History {
     if (next.dimension().equals(dimension) && next.tick() > tick) throw invalid();
     proof.accept(next);
     acceptances.add(acceptance(next));
-    acceptanceReceipts.add(Long.parseLong(next.receipt().substring(2)));
+    acceptanceReceipts.add(receipts.size());
   }
 
   /// All the cells of one checked request and the result that identifies its writes.

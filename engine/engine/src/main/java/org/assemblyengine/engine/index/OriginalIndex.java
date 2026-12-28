@@ -111,7 +111,7 @@ public final class OriginalIndex {
       if (old.equals(next)) continue;
       var ended = changed.stream().filter(record -> !record.isLive()).toList();
       delta.put(spot, new Delta(old, next, ended));
-      remember(spot, receipt, write, ended, next);
+      remember(spot, receipt, write, merge.scopedWrites().get(spot.at()), ended, next);
       replace(spot, next);
     }
   }
@@ -157,12 +157,14 @@ public final class OriginalIndex {
       Spot spot,
       StoredReceipt receipt,
       @Nullable Content write,
+      @Nullable Integer scopedRole,
       List<IndexRecord> ended,
       List<IndexRecord> next) {
     for (var record : ended) retired.add(new Span(spot, record));
     for (var record : next) {
       if (record.since() != receipt.number()) continue;
-      var source = write;
+      // A simultaneous co-owner release can carry another role through a scoped write.
+      var source = scopedRole == null || scopedRole == record.role() ? write : null;
       if (source == null) {
         for (var prior : ended) {
           if (prior.role() == record.role())
@@ -199,16 +201,16 @@ public final class OriginalIndex {
     if (changes == null || !(receipt.status() instanceof StoredReceipt.Status.Done))
       throw invalid();
     changes.forEach((spot, delta) -> {
-      // A live rollback can follow drift acceptance. Only the exact shares retired by that
-      // acceptance may be missing from the post-merge records.
-      var surviving =
-          delta.after().stream()
-              .filter(record -> !accepted.contains(new Span(spot, record)))
-              .toList();
+      var surviving = surviving(spot, delta.after());
       if (!surviving.equals(live.getOrDefault(spot, List.of()))) throw invalid();
       delta.ended().forEach(record -> retired.remove(new Span(spot, record)));
-      replace(spot, delta.before());
+      replace(spot, surviving(spot, delta.before()));
     });
+  }
+
+  /// Acceptance removes a share independently of the merge, even if the merge retained it.
+  private List<IndexRecord> surviving(Spot spot, List<IndexRecord> records) {
+    return records.stream().filter(record -> !accepted.contains(new Span(spot, record))).toList();
   }
 
   /// Acceptance retires the exact indexed share and names the content it was expected to hold.
