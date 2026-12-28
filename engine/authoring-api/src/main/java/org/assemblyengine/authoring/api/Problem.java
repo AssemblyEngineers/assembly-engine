@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -27,6 +28,25 @@ public interface Problem extends ProblemWorld {
   ///
   /// @return the captured element, of a kind listed in the solver's declaration
   Element element();
+
+  /// Gives the target's kit reference for [Edit#string(Name, String)] in a proposed design.
+  /// A site's file is named below `data/`, regardless of the design file's directory. A library's
+  /// file keeps its library id and colon. The engine checks the proposal as usual.
+  ///
+  /// A changed answer makes the solution stale, even for files with identical bytes. The question
+  /// alone requires no guarded review.
+  ///
+  /// @param member the exact kit member declaration of the target's kind
+  /// @return the unquoted reference, including the default when omitted, or empty when the target
+  ///   leaves it out and the member has no default
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalArgumentException when the declaration does not match or names no kit
+  /// @throws UnsupportedOperationException if this implementation does not support kit references
+  /// @since 0.2.17
+  default Optional<String> kitReference(Member member) {
+    Objects.requireNonNull(member, "a kit reference needs its declaration");
+    throw new UnsupportedOperationException("Kit references are not supported");
+  }
 
   /// Gives what [Element#digest()] of the target will be once member edits are accepted. A solver
   /// that saves that digest and proposes a [DesignEdit.Members] calls this with the same edits and

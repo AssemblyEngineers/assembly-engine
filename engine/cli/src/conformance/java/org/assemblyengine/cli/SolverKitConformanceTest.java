@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,20 +18,24 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /// Solves the walls of the `solver-kits` cases in the worker, whose solver builds each wall from
@@ -55,6 +61,108 @@ class SolverKitConformanceTest {
           "shared/Walls$Painter");
 
   @TempDir Path site;
+
+  private static final String LIBRARY = "fixture.walls:kits/wall.aekit";
+  private static final String LOCAL = "kits/copy.aekit";
+
+  @Test
+  void repeatsALibraryKitAcrossDesignFiles() throws Exception {
+    repeat(LIBRARY, LOCAL, "copy");
+  }
+
+  @Test
+  void repeatsASiteKitAcrossDesignFiles() throws Exception {
+    repeat(LOCAL, LIBRARY, "copy");
+  }
+
+  @Test
+  void guardedAcceptanceRechecksTheReference() throws Exception {
+    repeat(LOCAL, LIBRARY, "guarded");
+  }
+
+  /// Changes the reference without changing the file contents after accepting both solves.
+  private void repeat(String original, String other, String solver) throws Exception {
+    lay("kit-solve-library");
+    Path source = site.resolve("walls.ae");
+    String walls = Files.readString(source);
+    String first = walls.substring(0, walls.indexOf("\n\n") + 1).replace(LIBRARY, original);
+    Files.writeString(source, first);
+    try (var files = Files.walk(site.resolve(".ae/libraries"))) {
+      var kit = files.filter(path -> path.endsWith("kits/wall.aekit")).findFirst().orElseThrow();
+      Files.copy(kit, Files.createDirectories(site.resolve("data/kits")).resolve("copy.aekit"));
+    }
+    var offer = done("eastward", solver);
+    var changes = offer.path("edit").path("documentChanges");
+    if (solver.equals("guarded")) {
+      assertEquals("solveGuard", changes.get(changes.size() - 1).path("kind").asString());
+      var parsed = (ReadResult.Accepted) CanonicalJson.readValue(JSON.writeValueAsBytes(offer));
+      var review = new SolveReviewRequest(List.of((JsonObject) parsed.value()), Map.of());
+      var inputs =
+          new EditorInputs(
+              Optional.of(new DigestPrefix(digits("snapshots"))),
+              Optional.of(new DigestPrefix(digits("registry"))));
+      SolveAcceptance.check(site, inputs, review);
+      Files.writeString(source, first.replace(original, other));
+      assertThrows(IllegalArgumentException.class, () -> SolveAcceptance.check(site, inputs, review));
+      Files.writeString(source, first);
+      ((ArrayNode) changes).remove(changes.size() - 1);
+    } else {
+      assertEquals(2, changes.size());
+    }
+    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("eastward", offer)));
+    assertEquals(first, Files.readString(source));
+    assertTrue(Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + original + "\""));
+    assertEquals(List.of(List.of("kit", original)), references("eastward"));
+    assertSecondWall();
+
+    // Both names still resolve to exactly the same bytes.
+    Files.writeString(source, first.replace(original, other));
+    assertEquals(List.of("eastward"), stale(digits("registry")));
+  }
+
+  @Test
+  void repeatsTheDefaultAndRecordsTheAbsentKit() throws Exception {
+    lay("kit-solve-library");
+    Path source = site.resolve("walls.ae");
+    String sample = "sample first { from = { min = [1, 0, 2] max = [1, 0, 2] } }\n";
+    Files.writeString(source, sample);
+    var offer = done("first", "sample");
+    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("first", offer)));
+    assertTrue(Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + LIBRARY + "\""));
+    assertEquals(List.of(List.of("extra", ""), List.of("kit", LIBRARY)), references("first"));
+    assertSecondWall();
+
+    String explicit = sample.replace("from", "kit = \"" + LIBRARY + "\" from");
+    Files.writeString(source, explicit);
+    assertEquals(List.of(), stale(digits("registry")));
+    Files.writeString(source, explicit.replace("from", "extra = \"" + LIBRARY + "\" from"));
+    assertEquals(List.of("first"), stale(digits("registry")));
+  }
+
+  /// The new wall stands six blocks farther along z than the first wall.
+  private void assertSecondWall() throws Exception {
+    var expected =
+        expected("kit-solve-library", "eastward.txt").lines()
+            .map(line -> {
+              var cell = line.split(" ", 4);
+              return cell[0] + " " + cell[1] + " " + (Integer.parseInt(cell[2]) + 6) + " " + cell[3];
+            }).toList();
+    assertEquals(expected, solved("second").lines().toList());
+    accept("second", "cells");
+    assertEquals(List.of(), stale(digits("registry")));
+  }
+
+  /// Reads the context by its framing, independently of the engine's replay.
+  private List<List<String>> references(String element) throws IOException {
+    var bytes = Files.readAllBytes(site.resolve("data/solved/" + element + ".answer"));
+    int length = ByteBuffer.wrap(bytes).getInt(9);
+    var context = JSON.readTree(new String(bytes, 13, length, StandardCharsets.UTF_8));
+    var rows = new ArrayList<List<String>>();
+    for (var row : context.path("kitReferences")) {
+      rows.add(List.of(row.get(0).asString(), row.get(1).isNull() ? "" : row.get(1).asString()));
+    }
+    return rows;
+  }
 
   @Test
   void theSolverAndTheLowererGetOneKit() throws Exception {
@@ -305,7 +413,7 @@ class SolverKitConformanceTest {
     var descriptor =
         """
         {"id":"fixture.kitsolve","api":"0.5.24","entry":"fixture.kitsolve.engine.Entry",
-         "requires":[],"exports":[],"authoring":{"api":"0.2.4",
+         "requires":[],"exports":[],"authoring":{"api":"0.2.17",
          "entry":"fixture.kitsolve.authoring.Entry","exports":[]}}
         """;
     var entries = new ArrayList<>(entries(ENGINE));

@@ -7,6 +7,7 @@ import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.RoleDeclaration;
@@ -43,6 +44,20 @@ public final class Entry implements Component {
             Member.solvedDataFile(new Name("answer")));
     registry.elementKind(
         new ElementKind(new Name("pair"), pair, List.of(), List.of(), new Probe()));
+    var kit = Member.optional(Member.kitFile(new Name("kit")));
+    var extra = Member.optional(Member.kitFile(new Name("extra")));
+    var fallback =
+        MemberPresentation.builder().defaultDataFile("fixture.walls:kits/wall.aekit").build();
+    registry.elementKind(
+        new ElementKind(
+            new Name("sample"),
+            List.of(kit, extra, new Member(new Name("from"), Member.Type.BOX),
+                Member.solvedDataFile(new Name("answer"))),
+            List.of(),
+            List.of(),
+            new Probe(),
+            new MemberPresentation.Kind(
+                List.of(new MemberPresentation.Declaration(kit, fallback, List.of())), List.of())));
   }
 
   /// Stands stone at the element's `from`.

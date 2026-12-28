@@ -5,9 +5,12 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.LoweringRefused;
@@ -15,6 +18,7 @@ import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Position;
@@ -31,6 +35,15 @@ public final class Entry implements Authoring {
   public void register(AuthoringRegistry registry) {
     registry.solver(
         new SolverDeclaration(
+            new Name("copy"), List.of(new Name("wall")), (problem, _) -> copy(problem, false)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("guarded"), List.of(new Name("wall")), (problem, _) -> copy(problem, true)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("sample"), List.of(new Name("sample")), (problem, _) -> sample(problem)));
+    registry.solver(
+        new SolverDeclaration(
             new Name("cells"),
             List.of(new Name("wall"), new Name("probe")),
             (problem, _) -> solution(answer(problem))));
@@ -45,6 +58,46 @@ public final class Entry implements Authoring {
             List.of(new Name("pair")),
             (problem, _) ->
                 solution(turned(problem.named(problem.element().element(new Name("beside")))))));
+  }
+
+  /// Reads the original wall's reference before proposing a second wall.
+  private static Solution copy(Problem problem, boolean guarded) {
+    if (guarded) problem.requireUnused(new Name("second"));
+    String reference = problem.kitReference(Member.kitFile(new Name("kit"))).orElseThrow();
+    return repeat(reference, answer(problem));
+  }
+
+  /// Reads an omitted member twice and a second one with no default.
+  private static Solution sample(Problem problem) {
+    var kit = Member.optional(Member.kitFile(new Name("kit")));
+    var extra = Member.optional(Member.kitFile(new Name("extra")));
+    String reference = problem.kitReference(kit).orElseThrow();
+    if (problem.kitReference(extra).isPresent()) throw new IllegalStateException("extra kit");
+    if (!problem.kitReference(kit).orElseThrow().equals(reference)) {
+      throw new IllegalStateException("different kit");
+    }
+    return repeat(reference, problem.element().kitOrDefault(kit).name().text());
+  }
+
+  /// The second wall uses the same kit in a different directory.
+  private static Solution repeat(String reference, String answer) {
+    var wall =
+        new DesignEdit.NewElement(
+            "fixture.kitsolve",
+            new Name("wall"),
+            new Name("second"),
+            List.of(
+                Edit.string(new Name("kit"), reference),
+                new Edit(new Name("from"), "{ min = [1, 0, 8] max = [1, 0, 8] }"),
+                new Edit(new Name("to"), "{ min = [5, 0, 8] max = [5, 0, 8] }")),
+            Optional.of("more/walls.ae"));
+    return new Solution(
+        new Name("answer"),
+        ByteBuffer.wrap(answer.getBytes(StandardCharsets.UTF_8)),
+        "Built",
+        List.of(),
+        List.of(),
+        List.of(wall));
   }
 
   private static Solution solution(String answer) {

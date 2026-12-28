@@ -40,3 +40,32 @@ under `.ae/libraries/` and the `libraries` of its lock in `libraries.json`:
 | `kit-solve-unturnable` | A wall that runs south with a block that cannot be turned: the solver catches the kit's refusal and saves its message. The solved file goes stale when the dump changes so that the block turns | `R-KIT-33`, `R-KIT-35` |
 | `kit-solve-record` | A `probe` solved with `turns` and a `pair` solved with `beside`, which reads the kit of a `wall` it names: both solved files go stale when the dump changes a turned block, and stay current when it changes a block no kit names | `R-KIT-35` |
 | `kit-solve-broken` | A kit with a finding: the run reports the kit's findings and no solver starts | `R-KIT-26` |
+
+## Repeating a kit reference
+
+`R-KIT-36`. A solver can ask `Problem.kitReference` for a kit member of its target. Supply
+the exact declaration, including whether it is optional. A different declaration or one that
+does not name a kit throws `IllegalArgumentException`. A null declaration throws
+`NullPointerException`. The answer is the string a design can use for the same file, without
+quotes. It is the written string, the registered default when omitted, or empty when the
+member has neither. A site path starts below the site's `data/` in every editable design file.
+A library path keeps its id and colon. Use `Edit.string` to assign the answer. The usual design
+checks apply to the assignment and its destination.
+
+`R-KIT-37`. A solved context records only the questions asked, in `kitReferences` between
+`inheritance` and `links`. The field is absent for no questions. Otherwise it is a nonempty
+array of `[member, reference]` pairs, once per member in code point order. The reference is a
+valid kit path or null for an empty answer. A malformed field makes the envelope invalid.
+Replay against the target's current kit declarations and effective references. A missing kit
+declaration or a changed answer makes the solve stale, even when both files have identical
+bytes. Writing out the same default preserves the answer. A proposal that would change an
+answer fails the edited design check. A guarded review repeats that check. This question alone
+requires no guard. It changes no digest or earlier solution.
+
+For the `copy` solver, start with `kit-solve-library` and keep only `eastward`. Use the original
+library reference, or copy the library file below the site's `data/` and name that copy.
+The offer writes a second wall to `more/walls.ae`. Accept the offer and solve the new wall
+with `cells`. Its cells are those of `eastward` shifted 6 blocks along z. Change the original
+reference to the other file and check that only the original solve is stale. For `sample`,
+leave out the optional members `kit` and `extra`. Only `kit` has a default, the library file.
+The new wall must name it explicitly. Check the missing answer for `extra` and its replay.
