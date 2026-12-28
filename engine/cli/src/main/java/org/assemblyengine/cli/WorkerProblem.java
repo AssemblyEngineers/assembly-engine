@@ -49,6 +49,7 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.CurrentInputs;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.FirstBlockQueries;
+import org.assemblyengine.engine.solve.KitReferences;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
@@ -59,6 +60,7 @@ import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -74,6 +76,7 @@ final class WorkerProblem implements Problem {
   private final Map<String, Element> named;
   private final SiteSettings settings;
   private final MemberDefaultObservations memberDefaults;
+  private final KitReferences kitReferences = new KitReferences();
   private final WorkerSnapshot world;
   private final BlockDefaultObservations blockDefaults;
   private final WorkerLowering lowering;
@@ -519,6 +522,7 @@ final class WorkerProblem implements Problem {
     observed.put("settingDefaults", settings.observedDefaults());
     settings.observedInheritance().ifPresent(value -> observed.put("inheritance", value));
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
+    kitReferences.observation().ifPresent(value -> observed.put("kitReferences", value));
     namedBy.observation().ifPresent(value -> observed.put("namedBy", value));
     if (links != null) links.observation().ifPresent(value -> observed.put("links", value));
     if (proposed != null)
@@ -555,6 +559,15 @@ final class WorkerProblem implements Problem {
   @Override
   public Element element() {
     return element;
+  }
+
+  @Override
+  public synchronized Optional<String> kitReference(Member member) {
+    var kind = printing.kind();
+    if (member.dataFileKind() != Member.DataFileKind.KIT || !WorkerBinding.members(kind).contains(member)) {
+      throw new IllegalArgumentException(member.name().text() + " is not a declared kit member");
+    }
+    return kitReferences.ask(kind, printing.target(), member.name().text());
   }
 
   @Override

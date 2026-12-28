@@ -109,7 +109,9 @@ public final class SolvedContext {
           "protectionsForNewElement", protections(binding.constraints().protectionsByName()));
     }
     var read = withPeers(binding, scope, stored.peerViewNames());
+    var target = scope.getFirst();
     return stored.constraints().equals(new JsonObject(current))
+        && stored.kitReferencesMatch(kindOf(binding, target.component(), target.kind()), target)
         && stored.inheritanceMatches(binding, read)
         && stored.memberDefaultsMatch(binding.metadata(), read)
         && stored.settingDefaultsMatch(binding.metadata(), ownComponents(read))

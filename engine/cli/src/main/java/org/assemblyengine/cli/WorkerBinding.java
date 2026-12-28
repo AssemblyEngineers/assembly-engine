@@ -232,7 +232,7 @@ final class WorkerBinding {
   }
 
   /// The kind's member declarations, in the order declared.
-  private static List<Member> members(EditorResult.Kind kind) {
+  static List<Member> members(EditorResult.Kind kind) {
     return members(
         kind.members(),
         kind.optional(),

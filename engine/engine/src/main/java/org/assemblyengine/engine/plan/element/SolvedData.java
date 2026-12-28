@@ -32,6 +32,7 @@ import org.assemblyengine.engine.solve.CurrentInputs;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.FirstBlockQueries;
 import org.assemblyengine.engine.solve.InheritanceObservations;
+import org.assemblyengine.engine.solve.KitReferences;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.NamedByQueries;
@@ -98,6 +99,11 @@ public final class SolvedData {
     /// The marked reads saved together with this member, including an absent optional reference.
     public Optional<JsonArray> currentInputs() {
       return context.bound().currentInputs();
+    }
+
+    /// Checks only the kit references this solver requested.
+    public boolean kitReferencesMatch(EditorResult.Kind kind, EditorResult.Element target) {
+      return context.bound().kitReferences().map(saved -> saved.matches(kind, target)).orElse(true);
     }
 
     /// Returns the observed area scope and projection, including an observed empty projection.
@@ -246,6 +252,7 @@ public final class SolvedData {
       Optional<JsonArray> currentInputs,
       Optional<FirstBlockQueries.Saved> firstBlocks,
       Optional<InheritanceObservations.Replay> inheritance,
+      Optional<KitReferences> kitReferences,
       Optional<DesignLinks.Saved> links,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<MemberDefaultObservations.Replay> memberDefaults,
@@ -429,6 +436,11 @@ public final class SolvedData {
       inheritance = Optional.of(InheritanceObservations.read(input));
       require(input, Token.KEY);
     }
+    Optional<KitReferences> kitReferences = Optional.empty();
+    if (input.string().equals("kitReferences")) {
+      kitReferences = Optional.of(KitReferences.read(input));
+      require(input, Token.KEY);
+    }
     var links = links(input);
     Optional<Predicate<CapturedWorld>> loweredBlocks = Optional.empty();
     if (input.string().equals("loweredBlocks")) {
@@ -473,6 +485,7 @@ public final class SolvedData {
         currentInputs,
         firstBlocks,
         inheritance,
+        kitReferences,
         links,
         loweredBlocks,
         memberDefaults,
