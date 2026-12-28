@@ -319,7 +319,7 @@ record BuilderSite(Path root, String registry) {
     return JSON.readTree(run.out().lines().toList().getLast()).path("plan_id").asString();
   }
 
-  private ScriptedMod mod() throws IOException {
+  ScriptedMod mod() throws IOException {
     var mod = new ScriptedMod();
     mod.on("GET /v1/info", reply(200, info()));
     mod.on("GET /v1/registry", reply(200, registryDump()));
@@ -334,13 +334,13 @@ record BuilderSite(Path root, String registry) {
   }
 
   /// Runs a command against the sandbox that `servers.json` names, which is the last mod made.
-  private CaseFiles.Run against(String command, String argument) throws IOException {
+  CaseFiles.Run against(String command, String argument) throws IOException {
     return CaseFiles.run(
         List.of("--json", command, argument, "--server", "sandbox", "--servers", "servers.json"),
         root);
   }
 
-  private long receipts() throws IOException {
+  long receipts() throws IOException {
     Path receipts = root.resolve("receipts");
     if (!Files.isDirectory(receipts)) return 0;
     try (var listed = Files.list(receipts)) {
@@ -371,7 +371,7 @@ record BuilderSite(Path root, String registry) {
   }
 
   /// The same, of a transaction of that many cells.
-  private static String done(String planId, long receipt, String request, long cells) {
+  static String done(String planId, long receipt, String request, long cells) {
     String key = "%s:r-%012d".formatted(planId, receipt);
     return "{\"cells\":%d,\"finished_tick\":1728003,\"id\":\"tx-%s\",\"key\":\"%s\",\"request\":\"%s\",\"state\":\"done\",\"written\":%d}"
         .formatted(cells, sha256(key), key, request, cells);

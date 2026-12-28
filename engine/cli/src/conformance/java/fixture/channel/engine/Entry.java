@@ -1,0 +1,67 @@
+package fixture.channel.engine;
+
+import java.util.List;
+import java.util.Map;
+import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Registry;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleDeclaration;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Lowerer;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
+
+/// Sets air under either role, or stone under the same role when the channel moves.
+public final class Entry implements Component {
+  private static final Name BOX = new Name("box");
+  private static final Name FILL = new Name("fill");
+
+  @Override
+  public void register(Registry registry) {
+    register(registry, "flow", true);
+    register(registry, "dry", false);
+  }
+
+  /// Declares the same role without the opt-in, for a site upgraded between applies.
+  public static final class Legacy implements Component {
+    @Override
+    public void register(Registry registry) {
+      Entry.register(registry, "flow", false);
+    }
+  }
+
+  private static void register(Registry registry, String name, boolean runningWater) {
+    var declaration = runningWater
+        ? new RoleDeclaration(new Name(name), SpatialClass.BODY, Scope.UNSCOPED, true)
+        : new RoleDeclaration(new Name(name), SpatialClass.BODY, Scope.UNSCOPED);
+    Role role = registry.role(declaration);
+    registry.elementKind(
+        new ElementKind(
+            new Name(name),
+            List.of(new Member(BOX, Member.Type.BOX), Member.optional(Member.choice(FILL, "air", "stone"))),
+            List.of(),
+            List.of(),
+            new Channel(role)));
+  }
+
+  /// Sets the chosen block under the kind's role.
+  private static final class Channel implements Lowerer {
+    private final Role role;
+
+    Channel(Role role) {
+      this.role = role;
+    }
+
+    @Override
+    public List<Form> lower(Element element) {
+      String block = element.has(FILL) && element.choice(FILL) == 1 ? "minecraft:stone" : "minecraft:air";
+      return List.of(new Form.Solid(element.box(BOX), Part.of(role, "bed", new BlockState(block, Map.of()))));
+    }
+  }
+}
