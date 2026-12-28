@@ -39,6 +39,7 @@ import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Families;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.ServersFile;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Mask;
@@ -499,14 +500,14 @@ public final class Rollbacker {
   private Step sendSandbox(Held held, Undo undo, Target target, Set<Position> restored)
       throws EngineIoException {
     ReceiptStore store = held.store();
-    var readback = new LiveRollback.Readback(List.of(), Map.of());
+    Map<Position, Content> expectations = Map.of();
     if (!undo.applied().sentRequest().runningWater().isEmpty()) {
       var result =
           LiveRollback.sandbox(target.server(), undo.applied(), store.request(undo.applied()));
-      if (result instanceof Outcome.Refused<LiveRollback.Readback> refused) {
+      if (result instanceof Outcome.Refused<Map<Position, Content>> refused) {
         return new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
       }
-      readback = ((Outcome.Done<LiveRollback.Readback>) result).value();
+      expectations = ((Outcome.Done<Map<Position, Content>>) result).value();
     }
     return switch (Answers.info(target.server())) {
       case Outcome.Refused<Info> refused ->
@@ -520,7 +521,8 @@ public final class Rollbacker {
                 target.posts(),
                 target.corners(),
                 RequestMasks.Form.of(read.value()),
-                extras(target, readback, restored));
+                new ReceiptStore.RollbackExtras(
+                    List.of(), new ReceiptStore.Review(target.review()), expectations, restored));
 
         yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
           case Submission.Result.Open open ->

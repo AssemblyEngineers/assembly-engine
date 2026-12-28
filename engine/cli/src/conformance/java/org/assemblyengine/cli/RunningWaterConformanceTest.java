@@ -121,6 +121,113 @@ class RunningWaterConformanceTest {
   }
 
   @Test
+  void sandboxSendsBothUnitsWhenTheMarkedCellHoldsASource() throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("flow", "bed", 0), channel("dry", "tunnel", 1));
+    String plan = site.build(site.snapshot(List.of(stone(0), stone(1))));
+    failedThenRetried(site, plan, "0", "11", 2);
+  }
+
+  @Test
+  void sandboxSendsTheOnlyUnitWhenTheMarkedCellHoldsStone() throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("flow", "bed", 0));
+    String plan = site.build(site.snapshot(block("stone")));
+    failedThenRetried(site, plan, "stone", "air", 1);
+  }
+
+  /// A failed expectation leaves the apply and its index available for another rollback.
+  private void failedThenRetried(
+      BuilderSite site, String plan, String changed, String recovered, int count)
+      throws IOException {
+    var failed = BuilderSite.failed(plan, 2, ScriptedMod.LAST_POSTED, count, "[]");
+    var first = sandbox(site, block(changed), failed);
+    assertTrue(first.printed().contains("expectation_failed"), first::printed);
+    assertEquals("failed", receipt(SECOND).path("state").asString());
+    assertFalse(receipt(SECOND).has("left"));
+    assertEquals("done", receipt(FIRST).path("state").asString());
+    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    JsonNode units = requestUnits(SECOND);
+    assertEquals(count, units.size());
+    for (int x = 0; x < count; x++) {
+      JsonNode unit = units.get(count - 1 - x);
+      assertEquals(1, unit.size());
+      JsonNode cell = unit.get(0);
+      assertEquals("[" + x + ",64,0]", cell.path("at").toString());
+      assertEquals("minecraft:air", cell.path("expect").path("block").asString());
+      assertEquals("minecraft:stone", cell.path("write").path("block").asString());
+    }
+
+    var done = BuilderSite.done(plan, 3, ScriptedMod.LAST_POSTED, count);
+    var retry = sandbox(site, block(recovered), done);
+    assertEquals(0, retry.status(), retry::printed);
+    assertEquals("rolled_back", receipt(FIRST).path("state").asString());
+    assertEquals("done", receipt(THIRD).path("state").asString());
+    JsonNode retried = requestUnits(THIRD);
+    assertEquals(count, retried.size());
+    JsonNode expect = retried.get(count - 1).get(0).path("expect");
+    if (recovered.equals("air")) {
+      assertEquals("minecraft:air", expect.path("block").asString());
+    } else {
+      assertEquals("minecraft:water", expect.path("block").asString());
+      assertEquals(recovered, expect.path("properties").path("level").asString());
+    }
+    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+  }
+
+  @Test
+  void sandboxSendsBothHalvesOfOneUnitWithOnlyOneMarkedCell() throws IOException {
+    // The two halves of the original tall grass join the clears into a single unit.
+    String registry = "f72c60b95293c7c0705cbe2d9f1736ea09d4cfe7ee43a266e03c3eed5e3b37aa";
+    Path dump = Path.of(".ae/registry", registry + ".json");
+    site(work);
+    Files.copy(
+        PendingSolveSite.FIXTURES.resolve("plan-directory/door-removed").resolve(dump),
+        work.resolve(dump));
+    var site = new BuilderSite(work, registry);
+    site.design(channel("flow", "bed", 0, 65), channel("dry", "tunnel", 0, 66));
+    var lower = new BuilderSite.Placed(0, 65, 0, "minecraft:tall_grass", Map.of("half", "lower"));
+    var upper = new BuilderSite.Placed(0, 66, 0, "minecraft:tall_grass", Map.of("half", "upper"));
+    String plan = site.build(site.snapshot(List.of(stone(0), lower, upper)));
+    assertEquals("[0]", receipt(FIRST).path("running_water").toString());
+    var water = new BuilderSite.Placed(0, 65, 0, "minecraft:water", Map.of("level", "12"));
+    var rolled =
+        sandbox(site, List.of(stone(0), water), BuilderSite.done(plan, 2, ScriptedMod.LAST_POSTED, 2));
+    assertEquals(0, rolled.status(), rolled::printed);
+    var units = requestUnits(SECOND);
+    assertEquals(1, units.size());
+    var unit = units.get(0);
+    assertEquals(2, unit.size());
+    assertEquals("[0,66,0]", unit.get(0).path("at").toString());
+    assertEquals("minecraft:air", unit.get(0).path("expect").path("block").asString());
+    assertEquals("[0,65,0]", unit.get(1).path("at").toString());
+    assertEquals("12", unit.get(1).path("expect").path("properties").path("level").asString());
+    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+  }
+
+  /// Answers a fresh read and the inverse transaction for the first apply.
+  private CaseFiles.Run sandbox(BuilderSite site, List<BuilderSite.Placed> blocks, String reply)
+      throws IOException {
+    String snapshot = site.laterSnapshot(blocks);
+    try (var mod = site.mod()) {
+      mod.on(
+          "GET /v1/snapshot",
+          new ScriptedMod.Reply(
+              200, Files.readString(work.resolve(".ae/snapshots/" + snapshot + ".json"))));
+      mod.on("POST /v1/transactions", new ScriptedMod.Reply(202, reply));
+      var result = site.against("rollback", FIRST);
+      assertEquals(1, mod.requests().stream().filter(r -> r.startsWith("GET /v1/snapshot")).count());
+      assertEquals(
+          1, mod.requests().stream().filter(r -> r.startsWith("POST /v1/transactions")).count());
+      return result;
+    }
+  }
+
+  private JsonNode requestUnits(String id) throws IOException {
+    return json(work.resolve("receipts/" + id + "/request.json")).path("units");
+  }
+
+  @Test
   void restoredAirIsComparedUnderTheRevivedOwner() throws IOException {
     BuilderSite site = site(work);
     site.design(channel("flow", "bed", 0));
@@ -343,7 +450,12 @@ class RunningWaterConformanceTest {
   }
 
   private static String channel(String kind, String name, int x) {
-    return "%s %s { box = { min = [%d, 64, 0] max = [%d, 64, 0] } }".formatted(kind, name, x, x);
+    return channel(kind, name, x, 64);
+  }
+
+  private static String channel(String kind, String name, int x, int y) {
+    return "%s %s { box = { min = [%d, %d, 0] max = [%d, %d, 0] } }"
+        .formatted(kind, name, x, y, x, y);
   }
 
   private static BuilderSite.Placed stone(int x) {

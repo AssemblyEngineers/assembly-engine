@@ -67,33 +67,33 @@ final class LiveRollback {
       Set<Position> places)
       throws EngineIoException {
     return read(
-        target,
-        applied,
-        request,
-        masks,
-        cells(request),
-        places,
-        marked(request, applied.sentRequest().runningWater()));
+            target,
+            applied,
+            request,
+            masks,
+            cells(request),
+            marked(request, applied.sentRequest().runningWater()))
+        .map(reads -> new Readback(leftUnits(request, reads.changed, places), reads.expectations));
   }
 
   /// A sandbox needs only the marked cells. Other cells keep the original expectation, and the
   /// server still checks the entire request.
-  static Outcome<Readback> sandbox(
+  static Outcome<Map<Position, Content>> sandbox(
       Servers.Server target, StoredReceipt applied, TransactionRequest request)
       throws EngineIoException {
     var marked = marked(request, applied.sentRequest().runningWater());
     var selected = cells(request).stream().filter(cell -> marked.contains(cell.at())).toList();
-    return read(target, applied, request, request.masks(), selected, Set.of(), marked);
+    return read(target, applied, request, request.masks(), selected, marked)
+        .map(reads -> reads.expectations);
   }
 
   /// Both paths use the same reading for comparison and for the expectation sent to the server.
-  private static Outcome<Readback> read(
+  private static Outcome<Reads> read(
       Servers.Server target,
       StoredReceipt applied,
       TransactionRequest request,
       Map<String, Mask> masks,
       List<Cell> cells,
-      Set<Position> places,
       Set<Position> marked)
       throws EngineIoException {
     var equality = new Equality(masks);
@@ -115,8 +115,7 @@ final class LiveRollback {
       return new Outcome.Refused<>(declined.findings());
     }
 
-    return new Outcome.Done<>(
-        new Readback(leftUnits(request, reads.changed, places), reads.expectations));
+    return new Outcome.Done<>(reads);
   }
 
   /// Region reads reorder the cells, so bind receipt ordinals to positions before grouping.
