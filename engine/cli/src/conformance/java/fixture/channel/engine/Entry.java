@@ -24,27 +24,28 @@ public final class Entry implements Component {
 
   @Override
   public void register(Registry registry) {
-    register(registry, "flow", true);
-    register(registry, "dry", false);
+    register(
+        registry, new RoleDeclaration(new Name("flow"), SpatialClass.BODY, Scope.UNSCOPED, true));
+    register(registry, new RoleDeclaration(new Name("dry"), SpatialClass.BODY, Scope.UNSCOPED));
   }
 
   /// Declares the same role without the opt-in, for a site upgraded between applies.
   public static final class Legacy implements Component {
     @Override
     public void register(Registry registry) {
-      Entry.register(registry, "flow", false);
+      Entry.register(
+          registry, new RoleDeclaration(new Name("flow"), SpatialClass.BODY, Scope.UNSCOPED));
     }
   }
 
-  private static void register(Registry registry, String name, boolean runningWater) {
-    var declaration = runningWater
-        ? new RoleDeclaration(new Name(name), SpatialClass.BODY, Scope.UNSCOPED, true)
-        : new RoleDeclaration(new Name(name), SpatialClass.BODY, Scope.UNSCOPED);
+  private static void register(Registry registry, RoleDeclaration declaration) {
     Role role = registry.role(declaration);
     registry.elementKind(
         new ElementKind(
-            new Name(name),
-            List.of(new Member(BOX, Member.Type.BOX), Member.optional(Member.choice(FILL, "air", "stone"))),
+            declaration.name(),
+            List.of(
+                new Member(BOX, Member.Type.BOX),
+                Member.optional(Member.choice(FILL, "air", "stone"))),
             List.of(),
             List.of(),
             new Channel(role)));
@@ -60,8 +61,10 @@ public final class Entry implements Component {
 
     @Override
     public List<Form> lower(Element element) {
-      String block = element.has(FILL) && element.choice(FILL) == 1 ? "minecraft:stone" : "minecraft:air";
-      return List.of(new Form.Solid(element.box(BOX), Part.of(role, "bed", new BlockState(block, Map.of()))));
+      String block =
+          element.has(FILL) && element.choice(FILL) == 1 ? "minecraft:stone" : "minecraft:air";
+      return List.of(
+          new Form.Solid(element.box(BOX), Part.of(role, "bed", new BlockState(block, Map.of()))));
     }
   }
 }

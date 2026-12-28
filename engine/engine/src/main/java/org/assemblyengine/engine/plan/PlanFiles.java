@@ -251,7 +251,7 @@ final class PlanFiles {
     return new JsonObject(Map.of(PlanPaths.FLOATING_ENTRIES, new JsonArray(listed)));
   }
 
-  /// Each role a cell's owner names, with the spatial class and scoped flag it declares.
+  /// Each role a cell's owner names, with the spatial class and flags it declares.
   private static JsonValue roles(List<PlanCell> cells) {
     var roles = new LinkedHashMap<String, JsonValue>();
     for (PlanCell cell : cells) {
@@ -261,6 +261,9 @@ final class PlanFiles {
             var declared = new LinkedHashMap<String, JsonValue>();
             declared.put("class", new JsonString(role.spatialClass()));
             declared.put("scoped", role.scoped() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+            if (role.runningWater()) {
+              declared.put("running_water", JsonBoolean.TRUE);
+            }
 
             roles.put(role.name(), new JsonObject(declared));
           });

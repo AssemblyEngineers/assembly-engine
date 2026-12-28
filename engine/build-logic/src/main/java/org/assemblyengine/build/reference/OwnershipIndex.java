@@ -103,8 +103,13 @@ public final class OwnershipIndex {
     }
   }
 
-  /// A stable role id with its declared spatial class and scope.
-  public record Role(String spatialClass, int id, boolean scoped) {}
+  /// A stable role id with its declared spatial class and flags.
+  public record Role(String spatialClass, int id, boolean scoped, boolean runningWater) {
+    /// A role with ordinary air.
+    public Role(String spatialClass, int id, boolean scoped) {
+      this(spatialClass, id, scoped, false);
+    }
+  }
 
   /// The manifest of the index.
   public record Manifest(
@@ -134,12 +139,15 @@ public final class OwnershipIndex {
       files.forEach(filesNode::put);
       root.put("next_element", nextElement).put("next_role", nextRole).put("receipt", receipt);
       ObjectNode rolesNode = root.putObject("roles");
-      roles.forEach((name, role) ->
-          rolesNode
-              .putObject(name)
-              .put("class", role.spatialClass())
-              .put("id", role.id())
-              .put("scoped", role.scoped()));
+      roles.forEach((name, role) -> {
+        var entry =
+            rolesNode
+                .putObject(name)
+                .put("class", role.spatialClass())
+                .put("id", role.id())
+                .put("scoped", role.scoped());
+        if (role.runningWater()) entry.put("running_water", true);
+      });
 
       try {
         return ReferenceJson.write(ReferenceJson.parse(JSON.writeValueAsBytes(root)));
@@ -511,7 +519,8 @@ public final class OwnershipIndex {
                 new Role(
                     e.getValue().path("class").asString(),
                     e.getValue().path("id").asInt(),
-                    e.getValue().path("scoped").asBoolean())));
+                    e.getValue().path("scoped").asBoolean(),
+                    e.getValue().path("running_water").asBoolean())));
     var listed = new TreeMap<String, String>(ReferenceJson::compareCodePoints);
     root.path("files").properties().forEach(e -> listed.put(e.getKey(), e.getValue().asString()));
     var manifest =
@@ -686,9 +695,15 @@ public final class OwnershipIndex {
     }
 
     int nextRole = before.manifest().nextRole();
+    declared.forEach((name, role) ->
+        roles.computeIfPresent(
+            name,
+            (_, held) ->
+                new Role(held.spatialClass(), held.id(), held.scoped(), role.runningWater())));
     for (String name : newRoles) {
       Role role = declared.get(name);
-      roles.put(name, new Role(role.spatialClass(), nextRole++, role.scoped()));
+      roles.put(
+          name, new Role(role.spatialClass(), nextRole++, role.scoped(), role.runningWater()));
     }
 
     var chunks = new TreeMap<String, List<Record>>(ReferenceJson::compareCodePoints);

@@ -26,7 +26,7 @@ import org.assemblyengine.extension.api.SpatialClass;
 /// `schemas/index-manifest.schema.json`.
 ///
 /// @param elements the id of each element, by its name
-/// @param roles the id, class and scoped flag of each role, by its name
+/// @param roles the id, class and flags of each role, by its name
 /// @param nextElement the id the next element is given
 /// @param nextRole the id the next role is given
 /// @param files the fingerprint of each chunk file's bytes, by its path
@@ -58,7 +58,13 @@ public record IndexManifest(
   /// @param spatialClass its spatial class, such as `body`
   /// @param id the id records name it by
   /// @param scoped whether it is scoped
-  public record Role(String spatialClass, int id, boolean scoped) {}
+  /// @param runningWater whether owned air admits running water
+  public record Role(String spatialClass, int id, boolean scoped, boolean runningWater) {
+    /// A role whose air must stay clear of water.
+    public Role(String spatialClass, int id, boolean scoped) {
+      this(spatialClass, id, scoped, false);
+    }
+  }
 
   /// A manifest written by a receipt.
   public IndexManifest(
@@ -127,6 +133,9 @@ public record IndexManifest(
       entry.put("class", new JsonString(role.spatialClass()));
       entry.put("id", new JsonInteger(role.id()));
       entry.put("scoped", role.scoped() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+      if (role.runningWater()) {
+        entry.put("running_water", JsonBoolean.TRUE);
+      }
 
       roleEntries.put(name, new JsonObject(entry));
     });
@@ -180,14 +189,14 @@ public record IndexManifest(
     return table(listed.resourceIdEntries(), entry -> role(entry.getValue()));
   }
 
-  /// A role's entry: its class, then its id, then whether it is scoped.
+  /// A role's entry: its class, then its id, then its flags.
   private static Role role(Tree node) {
-    Tree declared = node.object(List.of("class", "id", "scoped"), List.of());
+    Tree declared = node.object(List.of("class", "id", "scoped"), List.of("running_water"));
     SpatialClass spatialClass = spatialClass(declared.member("class"));
     int id = id(declared.member("id"));
     boolean scoped = declared.member("scoped").bool();
 
-    return new Role(spatialClass.text(), id, scoped);
+    return new Role(spatialClass.text(), id, scoped, declared.flag("running_water"));
   }
 
   /// The spatial class a string names.

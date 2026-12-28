@@ -461,7 +461,7 @@ public final class PlanReader {
   private static Map<String, PlanCell.Role> roles(Tree listed) {
     var roles = new LinkedHashMap<String, PlanCell.Role>();
     for (Map.Entry<String, Tree> role : listed.resourceIdEntries().entrySet()) {
-      Tree declared = role.getValue().object(List.of("class", "scoped"), List.of());
+      Tree declared = role.getValue().object(List.of("class", "scoped"), List.of("running_water"));
       Tree spatialClass = declared.member("class");
       if (!SPATIAL_CLASSES.contains(spatialClass.string())) {
         throw spatialClass.mismatch("must be a spatial class");
@@ -470,7 +470,10 @@ public final class PlanReader {
       roles.put(
           role.getKey(),
           new PlanCell.Role(
-              role.getKey(), spatialClass.string(), declared.member("scoped").bool()));
+              role.getKey(),
+              spatialClass.string(),
+              declared.member("scoped").bool(),
+              declared.flag("running_water")));
     }
 
     return roles;

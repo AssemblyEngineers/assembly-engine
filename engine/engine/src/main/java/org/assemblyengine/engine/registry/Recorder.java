@@ -469,7 +469,10 @@ final class Recorder implements Registry {
     String name = declaration.name().text();
     var role =
         new Role(
-            new RoleName(segment + ":" + name), declaration.spatialClass(), declaration.scope());
+            new RoleName(segment + ":" + name),
+            declaration.spatialClass(),
+            declaration.scope(),
+            declaration.runningWater());
     if (roles.putIfAbsent(name, role) != null) {
       repeatedRoles.add(name);
     }

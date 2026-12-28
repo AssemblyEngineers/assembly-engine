@@ -170,6 +170,15 @@ public record IndexView(
     return List.copyOf(found);
   }
 
+  /// The ids of roles that admit running water, including declarations updated by a later merge.
+  public Set<Integer> runningWaterRoles() {
+    var ids = new TreeSet<Integer>();
+    for (IndexManifest.Role role : manifest.roles().values()) {
+      if (role.runningWater()) ids.add(role.id());
+    }
+    return Collections.unmodifiableSet(ids);
+  }
+
   /// The ids of the roles of the manifest whose `scoped` is true.
   public Set<Integer> scopedRoles() {
     var scoped = new TreeSet<Integer>();

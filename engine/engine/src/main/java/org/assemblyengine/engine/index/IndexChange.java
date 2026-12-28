@@ -133,13 +133,27 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     }
 
     long nextRole = before.nextRole();
+    // The setting belongs to the role table, including shares in chunks this merge never touches.
+    request
+        .declared()
+        .roles()
+        .forEach((name, declared) ->
+            roles.computeIfPresent(
+                name,
+                (_, held) ->
+                    new IndexManifest.Role(
+                        held.spatialClass(), held.id(), held.scoped(), declared.runningWater())));
     for (String name : newRoles) {
       PlanCell.Role declared =
           Objects.requireNonNull(
               request.declared().roles().get(name), "an owner's role is declared");
       roles.put(
           name,
-          new IndexManifest.Role(declared.spatialClass(), counted(nextRole++), declared.scoped()));
+          new IndexManifest.Role(
+              declared.spatialClass(),
+              counted(nextRole++),
+              declared.scoped(),
+              declared.runningWater()));
     }
 
     return new OwnershipIds(elements, roles, counted(nextElement), counted(nextRole));

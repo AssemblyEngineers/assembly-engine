@@ -3,6 +3,7 @@ package org.assemblyengine.engine.index;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -60,6 +61,16 @@ class IndexManifestTest {
 
   private static String rolesOf(String role) {
     return "{\"core:base\":" + role + "}";
+  }
+
+  @Test
+  void refusesNoncanonicalRunningWater() {
+    for (String value : List.of("false", "1", "null")) {
+      String roles =
+          rolesOf("{\"class\":\"body\",\"id\":1,\"running_water\":" + value + ",\"scoped\":false}");
+      String reason = reasonOf(json(ELEMENTS, FILES, COUNTER, COUNTER, RECEIPT, roles));
+      assertTrue(reason.contains("/roles/core:base/running_water"), reason);
+    }
   }
 
   @Test

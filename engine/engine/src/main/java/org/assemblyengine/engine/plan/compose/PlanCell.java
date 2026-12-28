@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan.compose;
 
 import java.util.Comparator;
 import java.util.Optional;
+import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 
@@ -29,14 +30,25 @@ public sealed interface PlanCell permits WriteCell, ConfirmCell, ConflictCell {
   ///
   /// @param element the element's name
   /// @param role the role
-  record Owner(String element, Role role) {}
+  record Owner(String element, Role role) {
+    /// Whether this cell's primary owner admits running water.
+    public Air air() {
+      return role.runningWater() ? Air.RUNNING_WATER : Air.EXACT;
+    }
+  }
 
-  /// A role: its name `<last id segment>:<name>`, its spatial class and its scoped flag.
+  /// A role: its name `<last id segment>:<name>`, its spatial class and its flags.
   ///
   /// @param name the role's name
   /// @param spatialClass the spatial class it declares, such as `body`
   /// @param scoped whether it is scoped
-  record Role(String name, String spatialClass, boolean scoped) {
+  /// @param runningWater whether owned air admits running water
+  record Role(String name, String spatialClass, boolean scoped, boolean runningWater) {
+    /// A role whose air must stay clear of water.
+    public Role(String name, String spatialClass, boolean scoped) {
+      this(name, spatialClass, scoped, false);
+    }
+
     /// The kernel's one role, which a `cells` element owns its cells under.
     public static final Role BASE = new Role("core:base", "body", false);
   }

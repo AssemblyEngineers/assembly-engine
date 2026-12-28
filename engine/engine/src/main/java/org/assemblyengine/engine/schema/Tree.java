@@ -249,6 +249,14 @@ public final class Tree {
     return (int) integerBetween(Integer.MIN_VALUE, Integer.MAX_VALUE);
   }
 
+  /// A flag whose canonical representation omits false.
+  public boolean flag(String name) {
+    if (!has(name)) return false;
+    Tree value = member(name);
+    if (!value.bool()) throw value.mismatch("must be true when present");
+    return true;
+  }
+
   /// A boolean.
   public boolean bool() {
     if (!(value instanceof JsonBoolean flag)) {

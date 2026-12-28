@@ -149,7 +149,8 @@ final class Resolver {
                     new PlanCell.Role(
                         role.name().text(),
                         role.spatialClass().text(),
-                        role.scope() == Scope.SCOPED)));
+                        role.scope() == Scope.SCOPED,
+                        role.runningWater())));
 
     return new SetCell(
         content.block(), content.properties(), owner, standing(part), part.payload());
