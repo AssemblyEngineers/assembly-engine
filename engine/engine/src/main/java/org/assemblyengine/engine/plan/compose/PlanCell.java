@@ -2,7 +2,6 @@ package org.assemblyengine.engine.plan.compose;
 
 import java.util.Comparator;
 import java.util.Optional;
-import org.assemblyengine.engine.plan.core.ContentEquality.Air;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 
@@ -24,6 +23,14 @@ public sealed interface PlanCell permits WriteCell, ConfirmCell, ConflictCell {
       case ConfirmCell confirm -> Optional.of(confirm.owner());
       case ConflictCell _ -> Optional.empty();
     };
+  }
+
+  /// The comparison the primary owner permits for air.
+  enum Air {
+    /// Only air holds air.
+    EXACT,
+    /// Running water also holds air.
+    RUNNING_WATER
   }
 
   /// The element that owns a cell and the role it owns it under.

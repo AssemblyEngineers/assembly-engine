@@ -11,7 +11,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexView;
-import org.assemblyengine.engine.plan.core.ContentEquality.Air;
+import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;

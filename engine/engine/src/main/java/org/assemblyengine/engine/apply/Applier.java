@@ -34,7 +34,7 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.ProtectionsFile;
 import org.assemblyengine.engine.plan.RollbackOrder;
-import org.assemblyengine.engine.plan.core.ContentEquality.Air;
+import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;

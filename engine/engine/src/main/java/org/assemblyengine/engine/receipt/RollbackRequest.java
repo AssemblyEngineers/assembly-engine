@@ -17,13 +17,14 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// corner properties of the site's block pack data: the same dimension, the apply's masks in the
 /// form [#masks] gives the server, the units in the order the apply receipt records with each
 /// unit's cells in reverse order, without the units a live rollback leaves, and each cell writing
-/// what the apply found and expecting what the apply wrote.
+/// what the apply found and expecting what the apply wrote or the running water read in its place.
 final class RollbackRequest {
   private RollbackRequest() {}
 
   /// The inputs for the request of a rollback receipt.
   ///
   /// @param left the positions of the cells the rollback does not write back, which are whole units
+  /// @param expectations running water observed at marked air writes
   /// @param order the positions of the units of `request`, counted from 0, in the order the
   ///   rollback sends them: the `rollback_order` of `applied`, or plain reverse order for a receipt
   ///   that has none

@@ -57,8 +57,8 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// before selecting the rollback server, applying its gate and reading block packs for a rollback
 /// that sends a request. Each of these checks can stop the run before submission.
 ///
-/// A sent sandbox rollback uses the full inverse request and relies on the server's expectation
-/// checks. [LiveRollback] reads the cells first and omits whole units with observed changes. Server
+/// A sent sandbox rollback uses the full inverse request and reads only marked air writes for fresh
+/// expectations. [LiveRollback] reads all cells and omits whole units with observed changes. Server
 /// checks still apply to the submitted units. A support failure can lead to a new attempt that
 /// leaves more units in place.
 ///

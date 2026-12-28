@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.core;
 
+import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
@@ -12,14 +13,6 @@ import org.assemblyengine.sync.protocol.Nbt;
 /// broken invariant, so a payload that is not NBT equals no payload here.
 public final class ContentEquality {
   private ContentEquality() {}
-
-  /// The comparison the primary owner permits for air.
-  public enum Air {
-    /// Only air holds air.
-    EXACT,
-    /// Running water also holds air.
-    RUNNING_WATER
-  }
 
   /// Whether the two contents are equal under the masks of `equality`, a payload that is not NBT
   /// counting as none.

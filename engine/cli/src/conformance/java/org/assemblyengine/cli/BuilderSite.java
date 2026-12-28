@@ -378,8 +378,7 @@ record BuilderSite(Path root, String registry) {
   }
 
   /// The state of a transaction that failed and put its cells back, but for the skipped ones.
-  static String failed(
-      String planId, long receipt, String request, long cells, String skipped) {
+  static String failed(String planId, long receipt, String request, long cells, String skipped) {
     String key = "%s:r-%012d".formatted(planId, receipt);
     return ("{\"cells\":%d,\"failure\":{\"code\":\"expectation_failed\",\"message\":\"A cell does not"
             + " hold the content the transaction expects.\",\"places\":[{\"cell\":[0,64,0]}],"

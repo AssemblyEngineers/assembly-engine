@@ -171,12 +171,13 @@ final class CellIndex {
   /// or none: that it has a cell to send, its dimension, its masks, which may add the properties
   /// that [RollbackRequest#follow] takes (they need block pack data a reader lacks), its units and
   /// the positions of its cells, and then its first cell whose `expect` or `write` is not the
-  /// other's swapped. The units are those of the request in the order given, which is the order a
-  /// rollback sends them, each with its cells in reverse order. The cells of the rollback are
-  /// checked as they come, each against the next cell of the request of this index in that order
-  /// that `left` does not hold, and none is kept. `checkLeft` has accepted `left`, and `order` is
-  /// every position of the request's units once. A refusal is found at the rollback receipt and
-  /// names the receipt of this index.
+  /// other's swapped, allowing running water as the expectation for a marked air write. The units
+  /// are those of the request in the order given, which is the order a rollback sends them, each
+  /// with its cells in reverse order. The cells of the rollback are checked as they come, each
+  /// against the next cell of the request of this index in that order that `left` does not hold,
+  /// and none is kept. `checkLeft` has accepted `left`, and `order` is every position of the
+  /// request's units once. A refusal is found at the rollback receipt and names the receipt of this
+  /// index.
   Optional<Refusal> check(
       String rollbackReceipt,
       CellSource rollback,

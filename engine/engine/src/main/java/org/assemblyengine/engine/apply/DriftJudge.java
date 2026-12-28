@@ -37,7 +37,7 @@ import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.ownership.ScopedClaims;
-import org.assemblyengine.engine.plan.core.ContentEquality.Air;
+import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;

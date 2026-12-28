@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Mask;
@@ -34,13 +35,13 @@ class ContentEqualityTest {
     var source = new Content.Plain("minecraft:water", Map.of("level", "0"));
     var unknown = new Content.Plain("minecraft:water", Map.of());
     var lava = new Content.Plain("minecraft:lava", Map.of("level", "8"));
-    var rule = ContentEquality.Air.RUNNING_WATER;
+    var rule = Air.RUNNING_WATER;
     assertTrue(ContentEquality.holds(NO_MASKS, water, air, rule));
     assertFalse(ContentEquality.holds(NO_MASKS, air, water, rule));
     assertFalse(ContentEquality.holds(NO_MASKS, water, source, rule));
     assertFalse(ContentEquality.holds(NO_MASKS, unknown, air, rule));
     assertFalse(ContentEquality.holds(NO_MASKS, lava, air, rule));
-    assertFalse(ContentEquality.holds(NO_MASKS, water, air, ContentEquality.Air.EXACT));
+    assertFalse(ContentEquality.holds(NO_MASKS, water, air, Air.EXACT));
   }
 
   @Test

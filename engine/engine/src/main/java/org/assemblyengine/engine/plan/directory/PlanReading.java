@@ -16,7 +16,7 @@ import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.plan.compose.PlanCell;
-import org.assemblyengine.engine.plan.core.ContentEquality.Air;
+import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
