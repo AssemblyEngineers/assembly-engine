@@ -287,8 +287,7 @@ class RunningWaterConformanceTest {
             .orElseThrow();
     assertEquals("2", restored.path("expect").path("properties").path("level").asString());
     assertEquals(
-        "{\"block\":\"minecraft:stone\",\"properties\":{}}",
-        restored.path("write").toString());
+        "{\"block\":\"minecraft:stone\",\"properties\":{}}", restored.path("write").toString());
   }
 
   private void assertRoles(String expected, String manifest) throws IOException {

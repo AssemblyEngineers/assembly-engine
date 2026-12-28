@@ -563,7 +563,10 @@ public final class Rollbacker {
   /// @param masks the masks the changed cells are found by ([ReceiptStore#judgingMasks])
   /// @param restored the earlier ownership proven before the first read
   private record LiveRun(
-      Undo undo, Target target, TransactionRequest request, Map<String, Mask> masks,
+      Undo undo,
+      Target target,
+      TransactionRequest request,
+      Map<String, Mask> masks,
       Set<Position> restored) {}
 
   /// Sends the rollback of the receipt to a live server, one attempt after another. An attempt is
@@ -573,7 +576,8 @@ public final class Rollbacker {
       throws EngineIoException {
     TransactionRequest request = held.store().request(undo.applied());
     var run =
-        new LiveRun(undo, target, request, ReceiptStore.judgingMasks(request, target.posts()), restored);
+        new LiveRun(
+            undo, target, request, ReceiptStore.judgingMasks(request, target.posts()), restored);
 
     Attempt attempt = attempt(new Attempt.Again(held, Set.of(), Optional.empty()), run);
     while (attempt instanceof Attempt.Again again) {

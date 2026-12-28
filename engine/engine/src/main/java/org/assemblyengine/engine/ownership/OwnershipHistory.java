@@ -373,9 +373,10 @@ public final class OwnershipHistory {
         || !Integer.valueOf(record.element()).equals(manifest.elements().get(owner.element()))) {
       return false;
     }
-    Content content = evidence instanceof Confirmed
-        ? ContentEquality.adopted(evidence.content(), owner.air())
-        : evidence.content();
+    Content content =
+        evidence instanceof Confirmed
+            ? ContentEquality.adopted(evidence.content(), owner.air())
+            : evidence.content();
     return WriteCell.AIR.equals(content);
   }
 

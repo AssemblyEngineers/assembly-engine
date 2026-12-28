@@ -47,7 +47,8 @@ final class RecipeDesign {
       for (Position at : element.runningWater()) {
         var outcome = shared.get(at);
         if (outcome == null
-            || (outcome instanceof RecipeData.Shared.Won won && won.source().equals(element.name()))) {
+            || (outcome instanceof RecipeData.Shared.Won won
+                && won.source().equals(element.name()))) {
           positions.add(at);
         }
       }

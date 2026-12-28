@@ -60,54 +60,84 @@ class RestoredWaterTest {
             IndexRecord.live(ADOPTED, 1, 1, 1),
             IndexRecord.live(SOURCE, 1, 1, 1),
             IndexRecord.live(WATER, 1, 1, 2));
-    var manifest = new IndexManifest(
-        new TreeMap<>(Map.of("bed", 1)),
-        new TreeMap<>(Map.of(FLOW.name(), new IndexManifest.Role("body", 1, false, true))),
-        2, 2, new TreeMap<>(), second.id());
+    var manifest =
+        new IndexManifest(
+            new TreeMap<>(Map.of("bed", 1)),
+            new TreeMap<>(Map.of(FLOW.name(), new IndexManifest.Role("body", 1, false, true))),
+            2,
+            2,
+            new TreeMap<>(),
+            second.id());
     var chunks = new TreeMap<>(Map.of(Chunk.of(DIMENSION, FIRST).path(), records));
     var view = new IndexView(true, manifest, chunks, List.of());
     var history = new OwnershipHistory(site, store, view, Map.of(1L, first, 2L, second), DIMENSION);
     var reads = new ArrayList<String>();
-    var restored = history.restoredAir(records, id -> {
-      reads.add(id);
-      return new Reading.Accepted<>(plan);
-    });
+    var restored =
+        history.restoredAir(
+            records,
+            id -> {
+              reads.add(id);
+              return new Reading.Accepted<>(plan);
+            });
     assertEquals(List.of(PLAN), reads);
     assertEquals(Set.of(FIRST, SECOND, ADOPTED), restored);
   }
 
   /// The first stage adopts running water and a source. The second also writes water directly.
   private static PlanReading.Accepted plan() {
-    var units = List.of(
-        List.of(new Cell(FIRST, STONE, WriteCell.AIR)),
-        List.of(new Cell(SECOND, STONE, WriteCell.AIR), new Cell(WATER, STONE, RUNNING)));
-    var confirms = List.of(
-        new PlanReading.Confirm(ADOPTED, RUNNING, "bed"),
-        new PlanReading.Confirm(SOURCE, new Content.Plain("minecraft:water", Map.of("level", "0")), "bed"));
+    var units =
+        List.of(
+            List.of(new Cell(FIRST, STONE, WriteCell.AIR)),
+            List.of(new Cell(SECOND, STONE, WriteCell.AIR), new Cell(WATER, STONE, RUNNING)));
+    var confirms =
+        List.of(
+            new PlanReading.Confirm(ADOPTED, RUNNING, "bed"),
+            new PlanReading.Confirm(
+                SOURCE, new Content.Plain("minecraft:water", Map.of("level", "0")), "bed"));
     var owners = Map.of(FIRST, OWNER, SECOND, OWNER, ADOPTED, OWNER, SOURCE, OWNER, WATER, OWNER);
     return new PlanReading.Accepted(
-        PLAN, DIMENSION, new PlanReading.Origin("", ""), false,
+        PLAN,
+        DIMENSION,
+        new PlanReading.Origin("", ""),
+        false,
         new PlanReading.Cells(units, confirms, List.of(), owners, Map.of()),
-        new PlanReading.Declared(new TreeSet<>(List.of("bed")), new TreeMap<>(Map.of(FLOW.name(), FLOW))),
+        new PlanReading.Declared(
+            new TreeSet<>(List.of("bed")), new TreeMap<>(Map.of(FLOW.name(), FLOW))),
         new PlanReading.Supports(List.of(), List.of(List.of(), List.of())),
         Optional.of(new Staging(2, List.of(1, 1))),
-        new PlanReading.Releases(List.of(), 0), Set.of(),
+        new PlanReading.Releases(List.of(), 0),
+        Set.of(),
         new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
   /// Persist each request so the same fingerprint and stage checks run as during rollback.
   private static StoredReceipt stage(ReceiptStore store, PlanReading.Request request)
       throws IOException {
-    var inputs = new ReceiptStore.ApplyInputs(
-        PLAN, "sandbox", ReceiptPlan.confirmChunks(request), List.of(), List.of(),
-        Optional.empty(), _ -> true);
-    var prepared = store.prepareStage(
-        inputs, request.stageNumber().orElseThrow(), new ReceiptStore.Review(Optional.empty()),
-        id -> new TransactionRequest(PLAN + ":" + id, DIMENSION, 1728600, Map.of(), request.cells().units()));
+    var inputs =
+        new ReceiptStore.ApplyInputs(
+            PLAN,
+            "sandbox",
+            ReceiptPlan.confirmChunks(request),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            _ -> true);
+    var prepared =
+        store.prepareStage(
+            inputs,
+            request.stageNumber().orElseThrow(),
+            new ReceiptStore.Review(Optional.empty()),
+            id ->
+                new TransactionRequest(
+                    PLAN + ":" + id, DIMENSION, 1728600, Map.of(), request.cells().units()));
     long count = prepared.request().cellCount();
-    var result = new TransactionState(
-        prepared.sentRequest().key(), new TransactionState.Request.Recorded(prepared.requestFingerprint()),
-        count, count, new Progress.Done(1728003));
+    var result =
+        new TransactionState(
+            prepared.sentRequest().key(),
+            new TransactionState.Request.Recorded(prepared.requestFingerprint()),
+            count,
+            count,
+            new Progress.Done(1728003));
     return store.complete(prepared, new StoredReceipt.Status.Done(result));
   }
 }
