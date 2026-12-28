@@ -108,7 +108,7 @@ The lowerer still runs and may refuse the element. Return an empty list on succe
 The Engine accepts it without `AE5007 sets_no_cells` and refuses any forms it returns.
 Use `ElementKind.dataOnly` for a kind that only holds design data and needs no lowerer.
 
-Finished-plan rules require extension API `0.5.27` for `Registry.finishedRule`.
+Finished-plan rules require extension API `0.5.28` for `Registry.finishedRule`.
 Declare that level in the component descriptor. For example, a rule can test the
 cell immediately above a member's position using the composed block.
 
