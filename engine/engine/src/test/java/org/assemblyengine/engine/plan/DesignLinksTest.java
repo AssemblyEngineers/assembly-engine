@@ -391,8 +391,32 @@ class DesignLinksTest {
   }
 
   @Test
+  void aSolverOutsideSiteUseCannotAskEvenAboutItsOwnKind() {
+    var before = binding(List.of(MAIN, OAK));
+    var unlisted =
+        new SolvedBinding(
+            before.metadata(),
+            List.of(COVER),
+            before.constraints(),
+            before.elements(),
+            before.settings(),
+            before.ownDigests(),
+            before.requires(),
+            before.names());
+    var links = new DesignLinks(unlisted, SOLVER, "main");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> links.incoming(MAIN, SOLVER, "line", "source", List.of()));
+    assertThrows(
+        IllegalArgumentException.class, () -> links.incoming(MAIN, COVER, "cap", "on", List.of()));
+  }
+
+  @Test
   void inaccessibleKindsAndNonDesignMembersAreRefusedBeforeReading() {
     var links = new DesignLinks(binding(List.of(MAIN, OAK)), SOLVER, "main");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> links.incoming(MAIN, "kernel", "cap", "on", List.of()));
     assertThrows(
         IllegalArgumentException.class,
         () -> links.incoming(MAIN, "test.other", "cap", "on", List.of()));
@@ -552,7 +576,7 @@ class DesignLinksTest {
     names.add("two");
     var kinds =
         List.of(
-            kind(SOLVER, "line", Map.of(), false),
+            kind(SOLVER, "line", Map.of("source", "ELEMENT"), false),
             kind(
                 COVER,
                 "cap",

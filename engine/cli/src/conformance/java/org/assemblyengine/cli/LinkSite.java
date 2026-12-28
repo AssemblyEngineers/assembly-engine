@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.editor.EditorInputs;
 
@@ -50,6 +51,24 @@ final class LinkSite {
 
   static EditorInputs inputs(Path site) throws IOException {
     return StaleRun.inputs(site);
+  }
+
+  static void useCover(Path site, boolean listed) throws IOException {
+    var file = site.resolve("site.ae");
+    var line = "\"test.line\"";
+    var both = line + ", \"test.cover\"";
+    Files.writeString(
+        file, Files.readString(file).replace(listed ? line : both, listed ? both : line));
+  }
+
+  static String coverLibrary(Path site, String design) throws IOException {
+    var files = new TreeMap<String, byte[]>();
+    files.put("library.json", "{\"uses\":[\"test.cover\"]}".getBytes(StandardCharsets.UTF_8));
+    files.put("lib.ae", design.getBytes(StandardCharsets.UTF_8));
+    var library = QuerySite.library(site, files);
+    var lock = site.resolve("ae.lock");
+    return Files.readString(lock)
+        .replace("\"libraries\":{}", "\"libraries\":{\"test.library\":\"" + library.text() + "\"}");
   }
 
   /// Select the stored world without depending on any live site or registry.

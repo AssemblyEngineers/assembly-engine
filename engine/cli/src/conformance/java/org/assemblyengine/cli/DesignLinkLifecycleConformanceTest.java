@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
@@ -104,6 +105,72 @@ class DesignLinkLifecycleConformanceTest {
   }
 
   @Test
+  void aRequiredKindInALibraryChangesTheAnswerEvenWithoutSiteUse() throws Exception {
+    var site = temporary.resolve("library");
+    LinkSite.lay(site, "line main { mode = inspect }\n", "");
+    LinkSite.useCover(site, false);
+    var empty = single(site, "main");
+    accept(site, List.of(empty));
+    var saved = Files.readAllBytes(site.resolve(MAIN));
+    assertEquals(0, context(saved).path("links").get(1).get(0).get(8).size());
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+
+    var lock = site.resolve("ae.lock");
+    var original = Files.readString(lock);
+    Files.writeString(lock, LinkSite.coverLibrary(site, LinkSite.OAK));
+    assertEquals(SolveState.STALE, state(site, "main"));
+    var refusal =
+        SolveGuardConformanceTest.check(site, List.of(empty), JSON.createObjectNode(), false);
+    assertTrue(refusal.path("reason").asString().contains("cap"), refusal::toString);
+    accept(site, List.of(single(site, "main")));
+    var rows = context(Files.readAllBytes(site.resolve(MAIN))).path("links").get(1).get(0).get(8);
+    assertEquals("oak", rows.get(0).get(0).asString());
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+    Files.writeString(lock, original);
+    assertEquals(SolveState.STALE, state(site, "main"));
+  }
+
+  @Test
+  void listingARequiredComponentDoesNotChangeAnEmptyAnswerButASiteMatchDoes() throws Exception {
+    var site = temporary.resolve("site");
+    LinkSite.lay(site, "line main { mode = inspect }\n", "");
+    LinkSite.useCover(site, false);
+    accept(site, List.of(single(site, "main")));
+    var saved = Files.readAllBytes(site.resolve(MAIN));
+    LinkSite.useCover(site, true);
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+    accept(site, List.of(single(site, "main")));
+    assertArrayEquals(saved, Files.readAllBytes(site.resolve(MAIN)));
+    Files.writeString(site.resolve("other.ae"), LinkSite.OAK);
+    assertEquals(SolveState.STALE, state(site, "main"));
+    LinkSite.useCover(site, false);
+    assertTrue(
+        new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of()).bound().isEmpty());
+  }
+
+  @Test
+  void predictingAnAdditionStillRequiresSiteUseAtOfferAndAcceptance() throws Exception {
+    var site = temporary.resolve("addition");
+    LinkSite.lay(site, "line main { mode = unkeyed }\n", "");
+    LinkSite.useCover(site, false);
+    var refused =
+        CaseFiles.run(
+            LinkSite.command(
+                site, "--json", "solve", "main", "--component", "test.line", "--solver", "line"),
+            site);
+    assertEquals(1, refused.status(), refused::printed);
+    assertTrue(refused.printed().contains("uses"), refused::printed);
+    LinkSite.useCover(site, true);
+    var offer = single(site, "main");
+    assertEquals(List.of("covers.ae"), designFiles(offer));
+    LinkSite.useCover(site, false);
+    SolveGuardConformanceTest.check(site, List.of(offer), JSON.createObjectNode(), false);
+    LinkSite.useCover(site, true);
+    accept(site, List.of(offer));
+    assertEquals(SolveState.CURRENT, state(site, "main"));
+  }
+
+  @Test
   void fillsOnlyTheUncoveredGapAndSettlesAfterTheCoversSolve() throws Exception {
     Path site = temporary.resolve("gaps");
     LinkSite.lay(site);
@@ -122,6 +189,11 @@ class DesignLinkLifecycleConformanceTest {
     assertEquals(SolveState.ABSENT, state(site, "oak"));
     var answer = Files.readAllBytes(site.resolve(MAIN));
     var history = Files.readAllBytes(site.resolve(HISTORY));
+    assertEquals(
+        List.of(
+            "sha256:9da861d2dccff54a029ddb023ad2ec9a134a703a1af12427fba87e49784096ab",
+            "sha256:d63a2262015d926504ebcc9d281b9bc0b972888104cd6ce4782cdd70e6315419"),
+        List.of(Fingerprint.of(answer).text(), Fingerprint.of(history).text()));
     assertEquals(context(answer).path("links"), context(history).path("links"));
     assertEquals(
         "east", context(answer).path("links").get(1).get(1).get(8).get(0).get(0).asString());

@@ -151,12 +151,11 @@ record LinkQuestion(
     }
   }
 
-  /// Both the solver and the selected component must be in use, with a path between them.
+  /// The solver must be in use. A required kind can supply matches through a library's own uses.
   EditorResult.Kind declaration(EditorResult.SolvedBinding binding, String solver) {
     var reach = binding.requires().get(solver);
     if (reach == null
         || !binding.uses().contains(solver)
-        || !binding.uses().contains(component)
         || (!component.equals(solver) && !reach.contains(component))
         || component.equals("kernel")) {
       throw new IllegalArgumentException(solver + " cannot ask about " + component + " " + kind);
