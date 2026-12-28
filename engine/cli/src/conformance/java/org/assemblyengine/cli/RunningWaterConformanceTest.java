@@ -192,7 +192,8 @@ class RunningWaterConformanceTest {
     assertEquals("[0]", receipt(FIRST).path("running_water").toString());
     var water = new BuilderSite.Placed(0, 65, 0, "minecraft:water", Map.of("level", "12"));
     var rolled =
-        sandbox(site, List.of(stone(0), water), BuilderSite.done(plan, 2, ScriptedMod.LAST_POSTED, 2));
+        sandbox(
+            site, List.of(stone(0), water), BuilderSite.done(plan, 2, ScriptedMod.LAST_POSTED, 2));
     assertEquals(0, rolled.status(), rolled::printed);
     var units = requestUnits(SECOND);
     assertEquals(1, units.size());
@@ -216,7 +217,8 @@ class RunningWaterConformanceTest {
               200, Files.readString(work.resolve(".ae/snapshots/" + snapshot + ".json"))));
       mod.on("POST /v1/transactions", new ScriptedMod.Reply(202, reply));
       var result = site.against("rollback", FIRST);
-      assertEquals(1, mod.requests().stream().filter(r -> r.startsWith("GET /v1/snapshot")).count());
+      assertEquals(
+          1, mod.requests().stream().filter(r -> r.startsWith("GET /v1/snapshot")).count());
       assertEquals(
           1, mod.requests().stream().filter(r -> r.startsWith("POST /v1/transactions")).count());
       return result;
