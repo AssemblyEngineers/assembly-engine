@@ -134,6 +134,21 @@ class RunningWaterConformanceTest {
   }
 
   @Test
+  void missingEarlierPlanLeavesRestoredAirExact() throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("flow", "bed", 0));
+    String earlier = site.build(site.snapshot(block("stone")));
+    site.design(channel("dry", "cover", 0).replace("box =", "fill = stone box ="));
+    String plan = site.build(site.laterSnapshot(block("air")));
+    Files.move(work.resolve(".ae/plans").resolve(earlier), work.resolve("archived-plan"));
+
+    rollback(site, plan, SECOND, "stone");
+    assertFalse(receipt(THIRD).has("running_water"));
+    assertEquals(1, compare(site, plan, SECOND, THIRD, "5"));
+    assertEquals(0, compare(site, plan, SECOND, THIRD, "air"));
+  }
+
+  @Test
   void unownedAirIsComparedExactlyAfterUndo() throws IOException {
     BuilderSite site = site(work);
     site.design(channel("flow", "bed", 0).replace("box =", "fill = stone box ="));

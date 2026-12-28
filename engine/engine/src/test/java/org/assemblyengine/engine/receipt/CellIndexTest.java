@@ -146,6 +146,36 @@ class CellIndexTest {
   }
 
   @Test
+  void onlyMarkedAirAllowsRunningWaterAsTheInverseExpectation() {
+    var at = new Position(0, 0, 0);
+    var apply =
+        new TransactionRequest(
+            PLAN + ":" + NAMED,
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(List.of(new Cell(at, STONE, AIR))));
+    var marked = new CellIndex(NAMED, apply, 1, WaterWrites.of(apply.units(), _ -> true));
+    var ordinary = new CellIndex(NAMED, apply, 1);
+    var running = new Content.Plain("minecraft:water", Map.of("level", "8"));
+    var source = new Content.Plain("minecraft:water", Map.of("level", "0"));
+    var inverse = withUnits(List.of(List.of(new Cell(at, running, STONE))));
+    var sourceInverse = withUnits(List.of(List.of(new Cell(at, source, STONE))));
+    var wrongWrite = withUnits(List.of(List.of(new Cell(at, running, DIRT))));
+
+    assertEquals(Optional.empty(), marked.check(ROLLBACK, inverse, List.of(), List.of(0)));
+    assertEquals(
+        "R-RCPT-35",
+        ruleOf(ordinary.check(ROLLBACK, inverse, List.of(), List.of(0)).orElseThrow()));
+    assertEquals(
+        "R-RCPT-35",
+        ruleOf(marked.check(ROLLBACK, sourceInverse, List.of(), List.of(0)).orElseThrow()));
+    assertEquals(
+        "R-RCPT-36",
+        ruleOf(marked.check(ROLLBACK, wrongWrite, List.of(), List.of(0)).orElseThrow()));
+  }
+
+  @Test
   void acceptsTheReversalOfTheRequest() {
     assertEquals(Optional.empty(), broken(withUnits(reversed(applied()))));
   }
