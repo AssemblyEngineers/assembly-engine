@@ -507,7 +507,8 @@ class TransactionRestorationTest {
     var retains = new AtomicInteger();
     game.onRetain(retains::incrementAndGet);
 
-    try (var held = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+    var loopback = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+    try (var held = new ServerSocket(0, 1, loopback)) {
       var config =
           new SyncConfig(
               Fixtures.KEY,

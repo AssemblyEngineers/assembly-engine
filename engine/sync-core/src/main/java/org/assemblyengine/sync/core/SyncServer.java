@@ -15,13 +15,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import org.assemblyengine.sync.core.game.GameAccess;
 
-/// The sync mod's HTTP server: it listens on a loopback address only and answers with [SyncRoutes].
-/// Plain HTTP is deliberate, because nothing but a process on the same machine can reach it.
+/// The sync mod's HTTP server: it listens on 127.0.0.1 only and answers with [SyncRoutes]. Plain
+/// HTTP is deliberate, because nothing but a process on the same machine can reach it.
 ///
 /// Starting it restores every transaction that a stop left unfinished, before the port is bound, so
 /// the mod accepts no request while the world holds writes of a transaction that has not been
 /// restored.
 public final class SyncServer implements AutoCloseable {
+  // 127.0.0.1, the address a client calls. The loopback address Java gives is ::1 on many servers,
+  // because Fabric's launcher tells Java to prefer the addresses the system prefers.
+  private static final byte[] LOOPBACK = {127, 0, 0, 1};
   private static final int REQUEST_THREADS = 4;
   private static final int SYSTEM_BACKLOG = 0;
   private static final String AUTHORIZATION = "Authorization";
@@ -89,7 +92,7 @@ public final class SyncServer implements AutoCloseable {
       throws IOException {
     Transactions transactions = Transactions.open(game, config, Transactions.STALL, Journal::force);
     try {
-      var address = new InetSocketAddress(InetAddress.getLoopbackAddress(), config.port());
+      var address = new InetSocketAddress(InetAddress.getByAddress(LOOPBACK), config.port());
       HttpServer http = HttpServer.create(address, SYSTEM_BACKLOG);
       ExecutorService requests = Executors.newFixedThreadPool(REQUEST_THREADS, SyncServer::daemon);
       var streaming =

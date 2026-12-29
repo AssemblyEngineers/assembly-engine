@@ -22,8 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/// Pins the transport of the contract over a real socket: the mod listens on a loopback address
-/// only, needs the Bearer key on every request and writes canonical JSON.
+/// Pins the transport of the contract over a real socket: the mod listens on 127.0.0.1 only, needs
+/// the Bearer key on every request and writes canonical JSON.
 class SyncServerTest {
   private static HttpResponse<String> get(SyncServer server, String target, String authorization)
       throws IOException, InterruptedException {
@@ -67,7 +67,8 @@ class SyncServerTest {
   /// picks no source address or port at connect time, and the source port cannot be the server's.
   private static Reply connectFromLoopback(InetAddress target, int port) throws IOException {
     try (var socket = new Socket()) {
-      socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+      var loopback = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+      socket.bind(new InetSocketAddress(loopback, 0));
       return connect(socket, target, port);
     }
   }
@@ -83,12 +84,13 @@ class SyncServerTest {
     }
   }
 
+  /// The build starts these tests with the setting that Fabric's server launcher makes, under which
+  /// Java's loopback address is ::1 on a machine that has IPv6.
   @Test
-  void listensOnALoopbackAddress() throws IOException {
+  void listensOnTheAddressAClientCalls() throws IOException {
     try (SyncServer server = SyncServer.start(new FakeGame(), Fixtures.config())) {
-      InetAddress bound = server.address().getAddress();
-
-      assertTrue(bound.isLoopbackAddress(), "listening on " + bound);
+      assertEquals("system", System.getProperty("java.net.preferIPv6Addresses"));
+      assertEquals("127.0.0.1", server.address().getAddress().getHostAddress());
     }
   }
 

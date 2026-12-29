@@ -33,7 +33,8 @@ info:
 
     ## Transport
 
-    - The mod MUST listen on a loopback address only. [R-SYNC-1]
+    - The mod MUST listen on the loopback address 127.0.0.1 only, whatever address its Java
+      prefers. A client calls no other. [R-SYNC-1]
     - A client MUST send `Authorization: Bearer <key>`, with the server's configured key, on
       every request. [R-SYNC-2]
     - The mod MUST answer a request that does not carry the configured key with 401

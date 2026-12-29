@@ -8,7 +8,6 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetAddress;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.URI;
@@ -68,7 +67,7 @@ class StreamServerTest {
 
   /// Sends a request on a socket of its own and gives the socket back with nothing read.
   private static Socket send(SyncServer server, byte[] body) throws IOException {
-    var socket = new Socket(InetAddress.getLoopbackAddress(), server.address().getPort());
+    var socket = new Socket(server.address().getAddress(), server.address().getPort());
     // A small window makes the server's writes block after little data.
     socket.setReceiveBufferSize(4096);
     String head =

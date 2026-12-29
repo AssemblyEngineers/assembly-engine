@@ -13,8 +13,13 @@ version = providers.gradleProperty("releaseVersion").get()
 // The name a server owner sees in the mods folder.
 base { archivesName = "assembly-sync-mc1.20.1" }
 
+// The oldest loader a server can run the mod on. The mod compiles against it because the loader
+// brings Mixin, whose annotations change shape between versions: an older loader cannot read what
+// was compiled against a newer one, while a newer loader reads both.
+val oldestLoader = "0.16.10"
+
 tasks.processResources {
-    val release = mapOf("version" to project.version.toString())
+    val release = mapOf("version" to project.version.toString(), "loader" to oldestLoader)
     inputs.properties(release)
     filesMatching("fabric.mod.json") { expand(release) }
 }
@@ -29,7 +34,7 @@ loom {
 dependencies {
     minecraft("com.mojang:minecraft:1.20.1")
     mappings(loom.officialMojangMappings())
-    modImplementation("net.fabricmc:fabric-loader:0.20.0")
+    modImplementation("net.fabricmc:fabric-loader:$oldestLoader")
     implementation(project(":sync-core"))
     implementation(project(":canonical-json"))
 
