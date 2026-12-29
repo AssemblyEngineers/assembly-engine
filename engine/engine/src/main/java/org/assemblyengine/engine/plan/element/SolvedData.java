@@ -23,6 +23,8 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.language.Formatter;
+import org.assemblyengine.engine.language.LibraryPath;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.BuilderQueries;
@@ -438,7 +440,7 @@ public final class SolvedData {
     }
     Optional<KitReferences> kitReferences = Optional.empty();
     if (input.string().equals("kitReferences")) {
-      kitReferences = Optional.of(KitReferences.read(input));
+      kitReferences = Optional.of(KitReferences.read(input, SolvedData::validKitReference));
       require(input, Token.KEY);
     }
     var links = links(input);
@@ -495,6 +497,15 @@ public final class SolvedData {
         spatial.selections(),
         proposed,
         spatial.tail());
+  }
+
+  /// Both namespaces take the same kit suffix. Component stores are private to solvers.
+  private static boolean validKitReference(String reference) {
+    if (!Formatter.isKit(reference)) return false;
+    if (LibraryPath.meant(reference)) {
+      return LibraryPath.read(reference).filter(path -> !path.reserved()).isPresent();
+    }
+    return Forms.DATA_PATH.matcher(reference).matches() && !reference.startsWith("stores/");
   }
 
   /// Read an optional builders array and leave the next key ready for the current inputs.
