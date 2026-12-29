@@ -8,12 +8,14 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import org.assemblyengine.sync.core.game.GameAccess;
+import org.assemblyengine.sync.protocol.Info;
 
 /// The sync mod's HTTP server: it listens on 127.0.0.1 only and answers with [SyncRoutes]. Plain
 /// HTTP is deliberate, because nothing but a process on the same machine can reach it.
@@ -172,7 +174,8 @@ public final class SyncServer implements AutoCloseable {
               uri.getRawPath(),
               query,
               authorization == null ? "" : authorization,
-              ByteBuffer.wrap(body));
+              ByteBuffer.wrap(body),
+              exchange.getRequestHeaders().getOrDefault(Info.PROTOCOL_HEADER, List.of()));
 
       Reply reply = routes.handle(request);
       if (reply.stream().isPresent()) {

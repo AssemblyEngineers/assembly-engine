@@ -25,7 +25,6 @@ import org.assemblyengine.sync.protocol.Route;
 /// reading the whole info against this engine's version would call an old mod's info invalid, which
 /// does not tell its owner to update the mod. The mod's own version is not read, only its protocol.
 public final class ModProtocol {
-  private static final String INFO_PATH = "/v1/info";
   private static final Pattern VERSION =
       Pattern.compile("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)");
 
@@ -46,7 +45,7 @@ public final class ModProtocol {
   /// go on, or the one finding that refuses it. A body that is not canonical JSON has no protocol
   /// to read, so it is not accepted whatever protocol it would have held.
   static Outcome<Info> info(Servers.Server server) throws EngineIoException {
-    SyncAnswer answer = SyncClient.get(server, INFO_PATH, "");
+    SyncAnswer answer = SyncClient.info(server);
     if (answer.statusCode() != HttpURLConnection.HTTP_OK) {
       return refusal(SyncRefusals.of(answer, Route.INFO));
     }

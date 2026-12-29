@@ -4,6 +4,12 @@ These conformance fixtures cover the sync protocol. Each case is one request
 and the mod's answer to it. Every file here is exact bytes, so `.gitattributes` turns off
 line-ending conversion for the directory.
 
+The `info`, `transaction-water-unknown` and `state-inverse-unavailable` cases send
+`Assembly-Protocol: 0.4.0`. All other cases omit the header. With no header or an
+explicit 0.3.0 the `info` answer has `protocol` 0.3.0 and all other bytes match.
+The two inverse cases then receive 400 `invalid_members` for the unsupported cell
+member or query parameter respectively. [R-SYNC-317, R-SYNC-319]
+
 ## Layout
 
 A case is a directory holding:

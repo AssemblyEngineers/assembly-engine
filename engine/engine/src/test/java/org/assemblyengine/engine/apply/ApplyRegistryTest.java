@@ -65,6 +65,8 @@ class ApplyRegistryTest {
               "POST /v1/transactions Bearer sandbox-key"),
           sandbox.requests());
       assertEquals(List.of("GET /v1/info Bearer live-key"), live.requests());
+      assertEquals(List.of(List.of("0.4.0")), live.protocols());
+      assertEquals(List.of(List.of("0.4.0"), List.of(), List.of(), List.of()), sandbox.protocols());
     }
   }
 

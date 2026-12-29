@@ -52,6 +52,11 @@ drains or changes level before then, the transaction can fail with
 `expectation_failed` and restore its earlier writes. An apply that writes over
 water still expects the snapshot's level.
 
+The engine requests 0.4.0 with `Assembly-Protocol` on each info read. The mod
+defaults to 0.3.0 for older clients. The engine repeats the header on the inverse
+lookup and submission only when the returned info supports them. A replacement
+0.3.0 mod refuses the unfamiliar query or cell member before any write.
+
 On protocol 0.4.0, rollback can expect air or running water in every inverse cell
 whose apply wrote either, including air outside the listed cells. The engine looks
 up the apply with `inverse=true` and checks the request fingerprint before sending.

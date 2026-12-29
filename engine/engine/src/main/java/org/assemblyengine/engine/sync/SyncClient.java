@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.sync.protocol.Info;
 
 /// Sends requests to a sync mod: the snapshot store's reads and the apply client's reads,
 /// protection lists and transaction submissions. It talks to 127.0.0.1 only, sends the server's key
@@ -27,6 +28,22 @@ public final class SyncClient {
 
   private SyncClient() {}
 
+  /// Requests the current profile. The answer's protocol governs the caller's next request.
+  public static SyncAnswer info(Servers.Server server) throws EngineIoException {
+    return info(server, RESPONSE_TIMEOUT);
+  }
+
+  /// The same exchange with a caller's deadline.
+  public static SyncAnswer info(Servers.Server server, Duration timeout) throws EngineIoException {
+    return get(server, "/v1/info", "", timeout, Info.Profile.CURRENT);
+  }
+
+  /// Checks a completed transaction after the server reported support for running water.
+  public static SyncAnswer inverse(Servers.Server server, String id) throws EngineIoException {
+    return get(
+        server, "/v1/transactions/" + id, "?inverse=true", RESPONSE_TIMEOUT, Info.Profile.CURRENT);
+  }
+
   /// Sends `GET` for a route's path and its query, which is empty or starts with `?`, to a server
   /// and returns its answer, whose body is exactly as sent. A failure names the address without the
   /// query.
@@ -39,26 +56,44 @@ public final class SyncClient {
   /// answered in full within `timeout`.
   public static SyncAnswer get(Servers.Server server, String path, String query, Duration timeout)
       throws EngineIoException {
+    return get(server, path, query, timeout, Info.Profile.LEGACY);
+  }
+
+  /// Only info and inverse lookups request the current profile.
+  private static SyncAnswer get(
+      Servers.Server server, String path, String query, Duration timeout, Info.Profile profile)
+      throws EngineIoException {
     String shown = LOOPBACK + server.port() + path;
-    return send(server, shown, HttpRequest.newBuilder(URI.create(shown + query)).GET(), timeout);
+    var request = HttpRequest.newBuilder(URI.create(shown + query)).GET();
+    if (profile == Info.Profile.CURRENT) {
+      request.header(Info.PROTOCOL_HEADER, Info.PROTOCOL);
+    }
+    return send(server, shown, request, timeout);
   }
 
   /// Sends `POST` of a canonical JSON body to a route's path and returns the server's answer, whose
   /// body is exactly as sent.
   public static SyncAnswer post(Servers.Server server, String path, byte[] body)
       throws EngineIoException {
-    return sendBody(server, "POST", path, body);
+    return sendBody(server, "POST", path, body, Info.Profile.LEGACY);
+  }
+
+  /// Submits the verified inverse with the same profile as its lookup.
+  public static SyncAnswer postInverse(Servers.Server server, byte[] body)
+      throws EngineIoException {
+    return sendBody(server, "POST", "/v1/transactions", body, Info.Profile.CURRENT);
   }
 
   /// Sends `PUT` of a canonical JSON body to a route's path and returns the server's answer, whose
   /// body is exactly as sent.
   public static SyncAnswer put(Servers.Server server, String path, byte[] body)
       throws EngineIoException {
-    return sendBody(server, "PUT", path, body);
+    return sendBody(server, "PUT", path, body, Info.Profile.LEGACY);
   }
 
   /// Sends a request of a method that carries a canonical JSON body.
-  private static SyncAnswer sendBody(Servers.Server server, String method, String path, byte[] body)
+  private static SyncAnswer sendBody(
+      Servers.Server server, String method, String path, byte[] body, Info.Profile profile)
       throws EngineIoException {
     String shown = LOOPBACK + server.port() + path;
 
@@ -67,6 +102,9 @@ public final class SyncClient {
             .header("Content-Type", "application/json")
             .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
 
+    if (profile == Info.Profile.CURRENT) {
+      request.header(Info.PROTOCOL_HEADER, Info.PROTOCOL);
+    }
     return send(server, shown, request, RESPONSE_TIMEOUT);
   }
 

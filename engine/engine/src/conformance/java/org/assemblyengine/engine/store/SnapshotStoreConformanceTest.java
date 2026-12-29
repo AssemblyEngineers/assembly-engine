@@ -294,7 +294,7 @@ class SnapshotStoreConformanceTest {
 
     assertEquals(
         List.of(
-            "GET /v1/info\nAuthorization: Bearer " + KEY,
+            "GET /v1/info\nAuthorization: Bearer " + KEY + "\nAssembly-Protocol: 0.4.0",
             "GET " + target + "\nAuthorization: Bearer " + KEY),
         server.requests());
   }

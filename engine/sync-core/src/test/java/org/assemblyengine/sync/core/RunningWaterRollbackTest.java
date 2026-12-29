@@ -9,8 +9,10 @@ import static org.assemblyengine.sync.core.TxFixtures.STONE;
 import static org.assemblyengine.sync.core.TxFixtures.WORLD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,8 +29,10 @@ import org.assemblyengine.sync.protocol.Place;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.ProtectionList;
+import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.RegistryFixtures;
+import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
 import org.junit.jupiter.api.Test;
@@ -87,13 +91,51 @@ class RunningWaterRollbackTest {
   }
 
   @Test
+  void legacyRequestsCannotUseEitherExtension() {
+    var apply = twoCells();
+    try (var mod = Harness.over(world(apply))) {
+      assertEquals(202, mod.post(apply).status());
+      runToEnd(mod);
+      String path = "/v1/transactions/" + Harness.idOf(KEY);
+      var body = ByteBuffer.wrap(withWater(inverse(apply)).toBytes());
+      String key = "Bearer " + Fixtures.KEY;
+      for (List<String> headers : List.of(List.<String>of(), List.of("0.3.0"))) {
+        var lookup = new Request("GET", path, "inverse=true", key, ByteBuffer.allocate(0), headers);
+        var answer = mod.routes.handle(lookup);
+        assertEquals(400, answer.status());
+        assertEquals(
+            List.of(new Place.Parameter("inverse")),
+            Fixtures.refusal(answer, Route.GET_TRANSACTION).places());
+        var post = new Request("POST", "/v1/transactions", "", key, body, headers);
+        var refusal = mod.routes.handle(post);
+        assertEquals(400, refusal.status());
+        assertEquals(
+            List.of(new Place.Member("/units/0/0/running_water_of")),
+            Fixtures.refusal(refusal, Route.CREATE_TRANSACTION).places());
+      }
+      var repeated =
+          new Request("POST", "/v1/transactions", "", key, body, List.of("0.4.0", "0.4.0"));
+      assertEquals(400, mod.routes.handle(repeated).status());
+      assertEquals(404, mod.get(Harness.idOf(UNDO)).status());
+      assertEquals(202, mod.postInverse(withWater(inverse(apply))).status());
+    }
+  }
+
+  @Test
   void aLostOrReplacedJournalLineCannotAuthorizeAnInverse() throws IOException {
     var apply = twoCells();
     try (var mod = Harness.over(world(apply))) {
       assertEquals(202, mod.post(apply).status());
       runToEnd(mod);
       String id = Harness.idOf(KEY);
-      var lookup = Fixtures.get("/v1/transactions/" + id + "?inverse=true");
+      var lookup =
+          new Request(
+              "GET",
+              "/v1/transactions/" + id,
+              "inverse=true",
+              "Bearer " + Fixtures.KEY,
+              ByteBuffer.allocate(0),
+              List.of("0.4.0"));
       assertEquals(200, mod.routes.handle(lookup).status());
       var path = mod.game.journalDirectory().resolve(JournalLines.fileOf(id));
       Files.delete(path);
@@ -101,7 +143,7 @@ class RunningWaterRollbackTest {
       assertEquals(200, mod.get(id).status());
       Files.writeString(path, "{}\n");
       assertEquals(409, mod.routes.handle(lookup).status());
-      assertEquals(422, mod.post(withWater(inverse(apply))).status());
+      assertEquals(422, mod.postInverse(withWater(inverse(apply))).status());
       assertEquals(202, mod.post(inverse(apply)).status());
       mod.game.tickUntil(() -> ended(mod.state(UNDO)));
       assertInstanceOf(Progress.Done.class, mod.state(UNDO).progress());
@@ -117,8 +159,16 @@ class RunningWaterRollbackTest {
       runToEnd(mod);
       assertInstanceOf(Progress.Done.class, mod.state(KEY).progress(), mod.state(KEY).toString());
       game.change(WORLD, 0, 6, 0, water(11));
-      assertEquals(202, mod.post(withWater(inverse(apply))).status());
+      assertEquals(202, mod.postInverse(withWater(inverse(apply))).status());
       game.tickUntil(() -> mod.state(UNDO).written() == 4096);
+      var info = mod.routes.handle(Fixtures.get("/v1/info"));
+      assertTrue(info.body().contains("\"protocol\":\"0.3.0\""), info.body());
+      var competing = TxFixtures.request("site-b:apply:0001", apply.units());
+      var busy = mod.post(competing);
+      assertEquals(409, busy.status());
+      assertEquals(
+          RefusalCode.TRANSACTION_ACTIVE, Fixtures.refusal(busy, Route.CREATE_TRANSACTION).code());
+      assertEquals(404, mod.get(Harness.idOf(competing.key())).status());
       game.change(WORLD, 0, 6, 0, AIR);
       game.tickUntil(() -> ended(mod.state(UNDO)));
       assertInstanceOf(Progress.Done.class, mod.state(UNDO).progress());
@@ -151,7 +201,7 @@ class RunningWaterRollbackTest {
     assertEquals(202, mod.post(apply).status());
     runToEnd(mod);
     game.change(WORLD, 0, 5, 0, water(12));
-    assertEquals(202, mod.post(withWater(inverse(apply))).status());
+    assertEquals(202, mod.postInverse(withWater(inverse(apply))).status());
     game.tickUntil(() -> mod.state(UNDO).written() == 1);
     return game;
   }
@@ -197,9 +247,9 @@ class RunningWaterRollbackTest {
           FailureCode.STOPPED, TransactionTestSupport.failureOf(restarted.state(UNDO)).code());
       assertEquals(water(12), game.memoryAt(WORLD, 0, 5, 0));
       assertEquals(water(3), game.memoryAt(WORLD, 1, 5, 0));
-      assertEquals(409, restarted.post(withWater(inverse(apply))).status());
+      assertEquals(409, restarted.postInverse(withWater(inverse(apply))).status());
       var retry = TxFixtures.request("site-a:rollback:0003", inverse(apply).units());
-      assertEquals(202, restarted.post(withWater(retry)).status());
+      assertEquals(202, restarted.postInverse(withWater(retry)).status());
       game.tickUntil(() -> ended(restarted.state(retry.key())));
       assertInstanceOf(Progress.Done.class, restarted.state(retry.key()).progress());
       assertEquals(STONE, game.memoryAt(WORLD, 0, 5, 0));
@@ -213,7 +263,7 @@ class RunningWaterRollbackTest {
     FakeGame game = world(apply);
     try (var mod = Harness.over(game)) {
       var inverse = withWater(inverse(apply));
-      assertEquals(422, mod.post(inverse).status());
+      assertEquals(422, mod.postInverse(inverse).status());
       assertEquals(202, mod.post(apply).status());
       runToEnd(mod);
       int writes = game.writes().size();
@@ -226,10 +276,11 @@ class RunningWaterRollbackTest {
               new Cell(position, STONE, AIR, id),
               new Cell(position, water(8), STONE, id),
               new Cell(position, AIR, STONE, Optional.of(TransactionState.idOf("other"))))) {
-        assertEquals(422, mod.post(TxFixtures.request(UNDO, List.of(List.of(cell)))).status());
+        assertEquals(
+            422, mod.postInverse(TxFixtures.request(UNDO, List.of(List.of(cell)))).status());
       }
       assertEquals(writes, game.writes().size());
-      assertEquals(202, mod.post(inverse).status());
+      assertEquals(202, mod.postInverse(inverse).status());
       game.tickUntil(() -> ended(mod.state(UNDO)));
       assertInstanceOf(Progress.Done.class, mod.state(UNDO).progress());
     }
@@ -245,7 +296,7 @@ class RunningWaterRollbackTest {
       var at = new Position(0, 5, 0);
       var protection = new ProtectionList("harbor", List.of(new Box(WORLD, at, at)), 1);
       assertEquals(200, mod.put(protection).status());
-      var reply = mod.post(withWater(inverse(apply)));
+      var reply = mod.postInverse(withWater(inverse(apply)));
       assertEquals(422, reply.status());
       assertEquals(AIR, game.memoryAt(WORLD, 0, 5, 0));
       assertEquals(water(7), game.memoryAt(WORLD, 1, 5, 0));
@@ -263,7 +314,7 @@ class RunningWaterRollbackTest {
       game.change(WORLD, 1, 5, 0, water(0));
       var masks = Map.of("minecraft:water", TxFixtures.masking("level"));
       var inverse = TxFixtures.request(UNDO, masks, withWater(inverse(apply)).units());
-      assertEquals(202, mod.post(inverse).status());
+      assertEquals(202, mod.postInverse(inverse).status());
       game.tickUntil(() -> ended(mod.state(UNDO)));
       assertEquals(
           FailureCode.EXPECTATION_FAILED, TransactionTestSupport.failureOf(mod.state(UNDO)).code());
@@ -278,7 +329,7 @@ class RunningWaterRollbackTest {
     try (var mod = Harness.over(world(apply))) {
       assertEquals(202, mod.post(apply).status());
       runToEnd(mod);
-      assertEquals(422, mod.post(withWater(inverse(apply))).status());
+      assertEquals(422, mod.postInverse(withWater(inverse(apply))).status());
       assertEquals(water(0), mod.game.memoryAt(WORLD, 0, 5, 0));
     }
   }

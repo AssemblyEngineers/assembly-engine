@@ -40,7 +40,11 @@ final class FakeServer implements AutoCloseable {
                         ? ""
                         : "?" + exchange.getRequestURI().getRawQuery())
                     + "\nAuthorization: "
-                    + exchange.getRequestHeaders().getFirst("Authorization"));
+                    + exchange.getRequestHeaders().getFirst("Authorization")
+                    + (exchange.getRequestHeaders().containsKey("Assembly-Protocol")
+                        ? "\nAssembly-Protocol: "
+                            + exchange.getRequestHeaders().getFirst("Assembly-Protocol")
+                        : ""));
           }
 
           boolean asksForInfo = exchange.getRequestURI().getRawPath().equals("/v1/info");

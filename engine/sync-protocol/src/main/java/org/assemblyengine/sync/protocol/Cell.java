@@ -54,7 +54,12 @@ public record Cell(Position at, Content expect, Content write, Optional<String> 
 
   /// Reads a cell from its object.
   static Cell read(Node node) {
-    node.object(MEMBERS, List.of(RUNNING_WATER_OF));
+    return read(node, Info.Profile.CURRENT);
+  }
+
+  /// The legacy schema rejects the extra member before any transaction checks.
+  static Cell read(Node node, Info.Profile profile) {
+    node.object(MEMBERS, profile == Info.Profile.CURRENT ? List.of(RUNNING_WATER_OF) : List.of());
     Optional<String> original =
         node.has(RUNNING_WATER_OF)
             ? Optional.of(node.member(RUNNING_WATER_OF).string())

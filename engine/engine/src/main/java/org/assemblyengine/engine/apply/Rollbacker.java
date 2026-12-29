@@ -568,7 +568,8 @@ public final class Rollbacker {
         water.warn(undo, warned);
         StoredReceipt prepared = candidate.orElseThrow().publish();
 
-        yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
+        yield switch (Submission.run(
+            target.server(), prepared, store.requestBytes(prepared), water.profile())) {
           case Submission.Result.Open open ->
               new Step.Stopped(new RollbackOutcome.Refused(open.findings()));
           case Submission.Result.Ended ended -> {
@@ -735,7 +736,8 @@ public final class Rollbacker {
     }
     water.warn(run.undo(), warned);
     StoredReceipt prepared = candidate.orElseThrow().publish();
-    return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
+    return switch (Submission.run(
+        target.server(), prepared, store.requestBytes(prepared), water.profile())) {
       case Submission.Result.Open open -> stopped(open.findings());
       case Submission.Result.Ended ended -> {
         var completed = store.complete(prepared, ended.status());

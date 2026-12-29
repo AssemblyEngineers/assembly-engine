@@ -125,6 +125,9 @@ class ApplyReconciliationTest {
               "PUT /v1/protections Bearer sandbox-key",
               "POST /v1/transactions Bearer sandbox-key"),
           since(sandbox, before));
+      assertEquals(
+          List.of(List.of("0.4.0"), List.of("0.4.0"), List.of(), List.of(), List.of(), List.of()),
+          sandbox.protocols().subList(before, sandbox.protocols().size()));
       assertTrue(files.receipt(id(1)).contains("\"finished_tick\":3"));
       assertTrue(files.receipt(id(1)).contains("\"index\":{\"after\":\"sha256:"));
       // The expiry info is the last the target answered.

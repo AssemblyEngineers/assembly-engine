@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 import org.assemblyengine.sync.protocol.Biomes;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
@@ -161,7 +163,9 @@ class ReadRoutesConformanceTest {
             "GET",
             question < 0 ? target : target.substring(0, question),
             question < 0 ? "" : target.substring(question + 1),
-            fixture.withKey() ? "Bearer " + ConformanceFixtures.KEY : "");
+            fixture.withKey() ? "Bearer " + ConformanceFixtures.KEY : "",
+            ByteBuffer.allocate(0),
+            fixture.name().equals("info") ? List.of(Info.PROTOCOL) : List.of());
 
     Reply reply = mod.routes().handle(request);
 

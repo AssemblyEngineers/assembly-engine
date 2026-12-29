@@ -32,6 +32,9 @@ public record Info(
     ScratchBox scratchBox,
     Settings settings,
     String protocol) {
+  /// The request header selecting the protocol for one exchange.
+  public static final String PROTOCOL_HEADER = "Assembly-Protocol";
+
   /// The version of the sync protocol this module implements.
   public static final String PROTOCOL = "0.4.0";
 
@@ -40,6 +43,12 @@ public record Info(
 
   /// The earlier version a client takes too, whose mod refuses a mask with `predicted`.
   public static final String PROTOCOL_WITHOUT_PREDICTED = "0.2.0";
+
+  /// The two profiles a mod of this version serves. Only CURRENT enables inverse requests.
+  public enum Profile {
+    LEGACY,
+    CURRENT
+  }
 
   private static final List<String> TAKEN =
       List.of(PROTOCOL_WITHOUT_PREDICTED, PROTOCOL_WITHOUT_RUNNING_WATER, PROTOCOL);

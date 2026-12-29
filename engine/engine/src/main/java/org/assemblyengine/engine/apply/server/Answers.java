@@ -34,7 +34,6 @@ import org.assemblyengine.sync.protocol.Snapshot;
 /// It keeps the read side of the sync protocol in one place for apply, rollback, reconciliation and
 /// fidelity sampling.
 public final class Answers {
-  private static final String INFO_PATH = "/v1/info";
   private static final String REGISTRY_PATH = "/v1/registry";
   private static final String SNAPSHOT_PATH = "/v1/snapshot";
 
@@ -48,12 +47,12 @@ public final class Answers {
   /// Asks a server for its info, placing a finding at `place`: reconciliation places one at the
   /// receipt it asks for, and a fidelity sample at the family's record path.
   public static Outcome<Info> info(Servers.Server server, Place place) throws EngineIoException {
-    return infoOf(SyncClient.get(server, INFO_PATH, ""), place);
+    return infoOf(SyncClient.info(server), place);
   }
 
   /// Asks a server for its info and fails when it has not answered in full within `timeout`.
   static Outcome<Info> info(Servers.Server server, Duration timeout) throws EngineIoException {
-    return infoOf(SyncClient.get(server, INFO_PATH, "", timeout), Place.NONE);
+    return infoOf(SyncClient.info(server, timeout), Place.NONE);
   }
 
   /// The info a server's answer holds, or the finding for a status or a body that is not one,

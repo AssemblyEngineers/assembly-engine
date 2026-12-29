@@ -48,6 +48,7 @@ public final class ScriptedMod implements AutoCloseable {
   private final HttpServer server;
   private final Map<String, Deque<Reply>> replies = new LinkedHashMap<>();
   private final List<String> requests = new ArrayList<>();
+  private final List<List<String>> protocols = new ArrayList<>();
   private final List<byte[]> posted = new ArrayList<>();
   private final List<byte[]> puts = new ArrayList<>();
   private final Map<String, Runnable> actions = new LinkedHashMap<>();
@@ -74,6 +75,9 @@ public final class ScriptedMod implements AutoCloseable {
           String text;
           synchronized (this) {
             requests.add(target + " " + exchange.getRequestHeaders().getFirst("Authorization"));
+            protocols.add(
+                List.copyOf(
+                    exchange.getRequestHeaders().getOrDefault("Assembly-Protocol", List.of())));
             boolean put = exchange.getRequestMethod().equals("PUT");
             if (exchange.getRequestMethod().equals("POST")) {
               posted.add(sent);
@@ -148,6 +152,11 @@ public final class ScriptedMod implements AutoCloseable {
   /// header.
   public synchronized List<String> requests() {
     return List.copyOf(requests);
+  }
+
+  /// All version headers for each request, in the same order as [#requests].
+  public synchronized List<List<String>> protocols() {
+    return List.copyOf(protocols);
   }
 
   /// The body of each POST received, byte for byte.

@@ -23,12 +23,22 @@ info:
 
     ## Versions
 
-    This document is protocol 0.4.0, and `Info` gives the version a mod serves. 0.3.0 adds the
-    `predicted` of a `Mask`. 0.4.0 adds `running_water_of` to a rollback cell. Earlier mods
-    refuse members they do not know (`R-SYNC-7`). Clients of 0.2.0 and 0.3.0 refuse 0.4.0
-    as `AE6018` `too_new` on fetch and info. Older apply and rollback paths that read
-    the info directly report `AE6005` `invalid_members` instead. Update `ae` to use a mod
-    serving 0.4.0.
+    This document is protocol 0.4.0. 0.3.0 adds the `predicted` of a `Mask`. 0.4.0 adds
+    `running_water_of` to a rollback cell. Earlier mods ignore the version header and
+    refuse members and query parameters they do not know (`R-SYNC-7`).
+
+    - A client of 0.4.0 MUST send `Assembly-Protocol: 0.4.0` on every `GET /v1/info`.
+      The mod MUST report 0.4.0 for that request and 0.3.0 for an absent header or a
+      single `0.3.0` value. A client MUST use the returned `protocol`, independent of
+      the mod build. Each request selects its own version. [R-SYNC-317]
+    - After authorization, the mod MUST refuse a repeated header or any other value
+      with 400 `invalid_members` before processing the request. [R-SYNC-318]
+    - A client MUST send `inverse=true` and `running_water_of` only after receiving
+      0.4.0 from that server and MUST repeat the 0.4.0 header on both requests.
+      Without that header the mod MUST refuse either extension with 400
+      `invalid_members`. Ordinary transactions and lookups keep their existing
+      semantics, including exact expectations and identity by request body.
+      [R-SYNC-319]
 
     - A client MUST take a server whose `Info` gives protocol 0.2.0, 0.3.0 or 0.4.0, and MUST refuse a
       server that gives any other. [R-SYNC-309]
@@ -84,6 +94,8 @@ paths:
   /v1/info:
     get:
       operationId: getInfo
+      parameters:
+        - $ref: '#/components/parameters/AssemblyProtocol'
       summary: Report the server's versions, dimensions and settings.
       description: |
         `ae apply` reads it before any lock, to compare a sandbox's protocol version and settings
@@ -411,6 +423,8 @@ paths:
   /v1/transactions:
     post:
       operationId: createTransaction
+      parameters:
+        - $ref: '#/components/parameters/AssemblyProtocol'
       summary: Submit a transaction.
       description: |
         A transaction writes cells in one dimension. The mod validates the whole request, answers
@@ -584,6 +598,7 @@ paths:
           schema:
             type: string
             const: 'true'
+        - $ref: '#/components/parameters/AssemblyProtocol'
       responses:
         '200':
           description: The transaction's state.
@@ -683,6 +698,15 @@ paths:
         '500':
           $ref: '#/components/responses/Fault'
 components:
+  parameters:
+    AssemblyProtocol:
+      name: Assembly-Protocol
+      in: header
+      required: false
+      description: Selects the version for this request alone. Defaults to 0.3.0.
+      schema:
+        type: string
+        enum: [0.3.0, 0.4.0]
   securitySchemes:
     bearerKey:
       type: http
@@ -812,8 +836,8 @@ components:
       additionalProperties: false
       properties:
         protocol:
-          description: The version of this document the mod serves. A client takes 0.2.0 and 0.3.0 too (`R-SYNC-309`).
-          const: 0.4.0
+          description: The version selected for this request. A client takes 0.2.0 too (`R-SYNC-309`).
+          enum: [0.3.0, 0.4.0]
         protection_version:
           description: The greatest version among the protection lists the server holds, 0 before any is published.
           type: integer

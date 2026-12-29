@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -222,12 +223,17 @@ class TransactionRoutesConformanceTest {
   }
 
   private static Request postOf(byte[] body, boolean withKey) {
+    return postOf(body, withKey, List.of());
+  }
+
+  private static Request postOf(byte[] body, boolean withKey, List<String> protocols) {
     return new Request(
         "POST",
         "/v1/transactions",
         "",
         withKey ? "Bearer " + ConformanceFixtures.KEY : "",
-        ByteBuffer.wrap(body));
+        ByteBuffer.wrap(body),
+        protocols);
   }
 
   @TestFactory
@@ -259,7 +265,11 @@ class TransactionRoutesConformanceTest {
         mod.routes()
             .handle(
                 postOf(
-                    ConformanceFixtures.file(fixture.name(), "request.json"), fixture.withKey()));
+                    ConformanceFixtures.file(fixture.name(), "request.json"),
+                    fixture.withKey(),
+                    fixture.name().equals("transaction-water-unknown")
+                        ? List.of(Info.PROTOCOL)
+                        : List.of()));
 
     assertAnswer(expected, reply, Route.CREATE_TRANSACTION);
     mod.transactions().close();
@@ -372,7 +382,11 @@ class TransactionRoutesConformanceTest {
                     method,
                     path,
                     fixture.name().equals("state-inverse-unavailable") ? "inverse=true" : "",
-                    fixture.withKey() ? "Bearer " + ConformanceFixtures.KEY : ""));
+                    fixture.withKey() ? "Bearer " + ConformanceFixtures.KEY : "",
+                    ByteBuffer.allocate(0),
+                    fixture.name().equals("state-inverse-unavailable")
+                        ? List.of(Info.PROTOCOL)
+                        : List.of()));
 
     assertAnswer(ConformanceFixtures.file(fixture.name(), "response.json"), reply, route);
     mod.transactions().close();

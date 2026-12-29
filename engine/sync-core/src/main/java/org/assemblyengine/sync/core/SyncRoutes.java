@@ -86,6 +86,9 @@ final class SyncRoutes {
     if (!carriesKey(request)) {
       return Refusals.unauthorized();
     }
+    if (!request.validProtocol()) {
+      return Refusals.of(RefusalCode.INVALID_MEMBERS, "Invalid Assembly-Protocol header.");
+    }
     try {
       return route(request);
     } catch (IllegalArgumentException | IllegalStateException | UncheckedIOException e) {
@@ -109,7 +112,7 @@ final class SyncRoutes {
   private Reply route(Request request) {
     Query query = Query.parse(request.query());
     return switch (request.method()) {
-      case "GET" -> get(request.path(), query);
+      case "GET" -> get(request, query);
       case "POST" -> post(request, query);
       case "PUT" -> put(request, query);
       default -> noSuchRoute();
@@ -124,14 +127,16 @@ final class SyncRoutes {
 
   /// Answers a `GET` of a path, which is one of the read routes, a transaction's state or nothing
   /// the server serves.
-  private Reply get(String path, Query query) {
+  private Reply get(Request request, Query query) {
+    String path = request.path();
     return switch (path) {
-      case "/v1/info" -> info(query);
+      case "/v1/info" -> info(query, request.profile());
       case "/v1/registry" -> registry(query);
       case "/v1/snapshot" -> snapshot(query);
       default ->
           path.startsWith(TRANSACTION_PREFIX)
-              ? transactions.read(path.substring(TRANSACTION_PREFIX.length()), query)
+              ? transactions.read(
+                  path.substring(TRANSACTION_PREFIX.length()), query, request.profile())
               : noSuchRoute();
     };
   }
@@ -164,14 +169,18 @@ final class SyncRoutes {
         RefusalCode.INVALID_MEMBERS, "The server does not serve this method and path.");
   }
 
-  private Reply info(Query query) {
+  /// Report the protocol of this request alongside the settings of one tick.
+  private Reply info(Query query, Info.Profile profile) {
     Optional<Reply> mismatch = query.mismatch(Map.of());
-    return mismatch.orElseGet(() -> Reply.ok(game.onServerThread(this::currentInfo).toBytes()));
+    String protocol =
+        profile == Info.Profile.CURRENT ? Info.PROTOCOL : Info.PROTOCOL_WITHOUT_RUNNING_WATER;
+    return mismatch.orElseGet(
+        () -> Reply.ok(game.onServerThread(() -> currentInfo(protocol)).toBytes()));
   }
 
   /// The info of one tick: the game time and the settings are read together, with the greatest
   /// version among the protection lists held then and the configured scratch box.
-  private Info currentInfo() {
+  private Info currentInfo(String protocol) {
     long tick = game.gameTime();
     var dimensions = new ArrayList<>(game.dimensions());
     dimensions.sort(BY_ID);
@@ -200,7 +209,8 @@ final class SyncRoutes {
         dimensions,
         protections.held().version(),
         config.scratchBox(),
-        settings);
+        settings,
+        protocol);
   }
 
   private Reply registry(Query query) {

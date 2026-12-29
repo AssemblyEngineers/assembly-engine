@@ -25,10 +25,14 @@ import org.junit.jupiter.api.Test;
 /// Pins the transport of the contract over a real socket: the mod listens on 127.0.0.1 only, needs
 /// the Bearer key on every request and writes canonical JSON.
 class SyncServerTest {
-  private static HttpResponse<String> get(SyncServer server, String target, String authorization)
+  private static HttpResponse<String> get(
+      SyncServer server, String target, String authorization, String... protocols)
       throws IOException, InterruptedException {
     var uri = URI.create("http://127.0.0.1:" + server.address().getPort() + target);
     var builder = HttpRequest.newBuilder(uri).GET();
+    for (String protocol : protocols) {
+      builder.header("Assembly-Protocol", protocol);
+    }
     if (!authorization.isEmpty()) {
       builder.header("Authorization", authorization);
     }
@@ -121,6 +125,25 @@ class SyncServerTest {
       assertEquals("application/json", response.headers().firstValue("Content-Type").orElse(""));
       assertEquals(
           new String(Fixtures.registry().toBytes(), StandardCharsets.UTF_8), response.body());
+    }
+  }
+
+  @Test
+  void selectsTheProtocolForEachRequestAfterAuthorization() throws Exception {
+    try (SyncServer server = SyncServer.start(new FakeGame(), Fixtures.config())) {
+      String key = "Bearer " + Fixtures.KEY;
+      String legacy = get(server, "/v1/info", key).body();
+      assertTrue(legacy.contains("\"protocol\":\"0.3.0\""), legacy);
+      assertTrue(get(server, "/v1/info", key, "0.3.0").body().contains("\"protocol\":\"0.3.0\""));
+      assertTrue(get(server, "/v1/info", key, "0.4.0").body().contains("\"protocol\":\"0.4.0\""));
+      assertTrue(get(server, "/v1/info", key).body().contains("\"protocol\":\"0.3.0\""));
+      for (String bad : List.of("", "0.2.0", "0.5.0", "0.4", "0.4.0, 0.4.0")) {
+        var reply = get(server, "/v1/info", key, bad);
+        assertEquals(400, reply.statusCode(), bad);
+        assertTrue(reply.body().contains("\"code\":\"invalid_members\""), reply.body());
+      }
+      assertEquals(400, get(server, "/v1/info", key, "0.4.0", "0.4.0").statusCode());
+      assertEquals(401, get(server, "/v1/info", "", "0.4.0", "0.3.0").statusCode());
     }
   }
 

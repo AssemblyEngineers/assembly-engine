@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.ProtectionList;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -79,6 +80,18 @@ final class Harness implements AutoCloseable {
   /// Sends `POST /v1/transactions` with the request as the body.
   Reply post(TransactionRequest request) {
     return post(request.toBytes());
+  }
+
+  /// Sends an inverse with the explicit running water profile.
+  Reply postInverse(TransactionRequest request) {
+    return routes.handle(
+        new Request(
+            "POST",
+            "/v1/transactions",
+            "",
+            "Bearer " + Fixtures.KEY,
+            ByteBuffer.wrap(request.toBytes()),
+            List.of("0.4.0")));
   }
 
   /// Sends `POST /v1/transactions` with a body.

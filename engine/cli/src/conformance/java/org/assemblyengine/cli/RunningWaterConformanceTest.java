@@ -183,6 +183,82 @@ class RunningWaterConformanceTest {
   }
 
   @Test
+  void anOlderServerIgnoresThePreferenceAndGetsAnExactTransaction() throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("dry", "bed", 0));
+    String plan = site.build(site.snapshot(block("stone")));
+    try (var mod = site.mod()) {
+      String info =
+          Files.readString(PendingSolveSite.FIXTURES.resolve("sync-protocol/info/response.json"));
+      mod.on("GET /v1/info", new ScriptedMod.Reply(200, info.replace("0.4.0", "0.3.0")));
+      mod.on(
+          "POST /v1/transactions",
+          new ScriptedMod.Reply(202, BuilderSite.done(plan, 2, ScriptedMod.LAST_POSTED, 1)));
+      var result = site.against("rollback", FIRST);
+      assertEquals(0, result.status(), result::printed);
+      assertEquals(List.of(List.of("0.4.0"), List.of()), mod.protocols());
+      assertFalse(requestUnits(SECOND).get(0).get(0).has("running_water_of"));
+    }
+  }
+
+  @Test
+  void aReplacementModRefusingTheLookupStopsBeforePreparation() throws IOException {
+    replacement(false);
+  }
+
+  @Test
+  void aReplacementModRefusingTheCellMemberEndsTheReceiptWithoutRetry() throws IOException {
+    replacement(true);
+  }
+
+  /// The refusals are the 0.3.0 mod's wire answers, with the single cell's pointer.
+  private void replacement(boolean afterLookup) throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("dry", "bed", 0));
+    site.build(site.snapshot(block("stone")));
+    var done = receipt(FIRST).path("result");
+    try (var mod = site.mod()) {
+      String info =
+          Files.readString(PendingSolveSite.FIXTURES.resolve("sync-protocol/info/response.json"));
+      mod.on("GET /v1/info", new ScriptedMod.Reply(200, info));
+      String lookup = "GET /v1/transactions/" + done.path("id").asString();
+      if (afterLookup) {
+        mod.on(lookup, new ScriptedMod.Reply(200, done.toString()));
+        mod.on(
+            "POST /v1/transactions",
+            new ScriptedMod.Reply(
+                400,
+                """
+                {"code":"invalid_members","message":"A member does not match the schema: it is not a member the schema has.","places":[{"member":"/units/0/0/running_water_of"}],"unlisted":0}\
+                """));
+      } else {
+        mod.on(
+            lookup,
+            new ScriptedMod.Reply(
+                400,
+                """
+                {"code":"invalid_members","message":"The operation takes no such parameter.","places":[{"parameter":"inverse"}],"unlisted":0}\
+                """));
+      }
+      var result = site.against("rollback", FIRST);
+      assertTrue(result.printed().contains("invalid_members"), result::printed);
+      assertEquals("done", receipt(FIRST).path("state").asString());
+      assertTrue(mod.requests().get(1).contains("?inverse=true"));
+      assertEquals(afterLookup ? 3 : 2, mod.requests().size());
+      for (var protocols : mod.protocols()) {
+        assertEquals(List.of("0.4.0"), protocols);
+      }
+      if (afterLookup) {
+        assertTrue(requestUnits(SECOND).get(0).get(0).has("running_water_of"));
+        assertEquals("failed", receipt(SECOND).path("state").asString());
+      } else {
+        assertEquals(1, site.receipts());
+      }
+      assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    }
+  }
+
+  @Test
   void anUnavailableJournalWarnsEvenWhenTheExactRollbackSucceeds() throws IOException {
     BuilderSite site = site(work);
     site.design(channel("dry", "bed", 0));
@@ -205,6 +281,7 @@ class RunningWaterConformanceTest {
       assertEquals(0, result.status(), result::printed);
       assertFallbackWarning(result);
       assertEquals(3, mod.requests().size());
+      assertEquals(List.of(List.of("0.4.0"), List.of("0.4.0"), List.of()), mod.protocols());
       assertTrue(mod.requests().get(1).contains("?inverse=true"));
       assertFalse(requestUnits(SECOND).get(0).get(0).has("running_water_of"));
       assertEquals("rolled_back", receipt(FIRST).path("state").asString());

@@ -186,7 +186,13 @@ public record TransactionRequest(
   /// Reads the bytes of a request body, answering what the mod answers a body that is not canonical
   /// JSON: 400 `invalid_json`.
   public static Parsed<TransactionRequest> read(byte[] body) {
-    return Node.parse(body, TransactionRequest::read);
+    return readSubmission(body, Info.Profile.CURRENT);
+  }
+
+  /// Reads a wire submission under the selected protocol. Stored receipts and journal lines always
+  /// use the full reader, independent of the version of any later request.
+  public static Parsed<TransactionRequest> readSubmission(byte[] body, Info.Profile profile) {
+    return Node.parse(body, node -> read(node, profile));
   }
 
   /// Reads the bytes of a request body without holding its cells: each cell is given to the
@@ -214,11 +220,11 @@ public record TransactionRequest(
   /// Reads the value of a request body, answering what the mod answers a value that is not one: 400
   /// `invalid_members` for a value that breaks a rule.
   static Parsed<TransactionRequest> fromJson(JsonValue body) {
-    return Node.parse(body, TransactionRequest::read);
+    return Node.parse(body, node -> read(node, Info.Profile.CURRENT));
   }
 
   /// Reads a request from its object.
-  private static TransactionRequest read(Node node) {
+  private static TransactionRequest read(Node node, Info.Profile profile) {
     node.object(MEMBERS, OPTIONAL_MEMBERS);
 
     String key = node.member("key").string();
@@ -235,7 +241,7 @@ public record TransactionRequest(
     for (Node unit : node.member("units").array()) {
       var cells = new ArrayList<Cell>();
       for (Node cell : unit.array()) {
-        cells.add(Cell.read(cell));
+        cells.add(Cell.read(cell, profile));
       }
       units.add(cells);
     }

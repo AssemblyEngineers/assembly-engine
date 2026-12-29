@@ -9,6 +9,7 @@ import java.util.concurrent.TimeoutException;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.Cleanup;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Place;
 import org.assemblyengine.sync.protocol.Position;
@@ -55,7 +56,7 @@ final class TransactionRoutes {
     }
 
     byte[] body = request.bodyBytes();
-    Parsed<TransactionRequest> parsed = TransactionRequest.read(body);
+    Parsed<TransactionRequest> parsed = TransactionRequest.readSubmission(body, request.profile());
     if (parsed instanceof Parsed.Invalid<TransactionRequest> invalid) {
       Refusal refusal = invalid.refusal();
       return Refusals.of(refusal.code(), refusal.message(), refusal.places());
@@ -112,8 +113,8 @@ final class TransactionRoutes {
   }
 
   /// Answers a lookup of a transaction's state.
-  Reply read(String id, Query query) {
-    boolean inverse = query.has("inverse");
+  Reply read(String id, Query query, Info.Profile profile) {
+    boolean inverse = profile == Info.Profile.CURRENT && query.has("inverse");
     Optional<Reply> mismatch =
         query.mismatch(inverse ? Map.of("inverse", "true"::equals) : Map.of());
     if (mismatch.isPresent()) {

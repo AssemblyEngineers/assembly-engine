@@ -16,6 +16,7 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncAnswer;
 import org.assemblyengine.engine.sync.SyncClient;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Refusal;
@@ -66,8 +67,18 @@ public final class Submission {
   /// transaction to its end.
   public static Result run(Servers.Server server, StoredReceipt receipt, byte[] requestBytes)
       throws EngineIoException {
+    return run(server, receipt, requestBytes, Info.Profile.LEGACY);
+  }
+
+  /// A verified inverse needs the same profile on its submission as on its lookup.
+  public static Result run(
+      Servers.Server server, StoredReceipt receipt, byte[] requestBytes, Info.Profile profile)
+      throws EngineIoException {
     Place place = new Place.WholeFile("receipts/" + receipt.id());
-    SyncAnswer answer = SyncClient.post(server, TRANSACTIONS, requestBytes);
+    SyncAnswer answer =
+        profile == Info.Profile.CURRENT
+            ? SyncClient.postInverse(server, requestBytes)
+            : SyncClient.post(server, TRANSACTIONS, requestBytes);
     if (answer.statusCode() == HttpURLConnection.HTTP_ACCEPTED) {
       return accepted(server, receipt, answer.body(), place);
     }

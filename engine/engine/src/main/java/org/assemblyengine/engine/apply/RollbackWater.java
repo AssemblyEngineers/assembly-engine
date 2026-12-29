@@ -34,6 +34,11 @@ enum RollbackWater {
   TOO_LARGE,
   AVAILABLE;
 
+  /// Only the proven inverse needs the version preference on submission.
+  Info.Profile profile() {
+    return this == AVAILABLE ? Info.Profile.CURRENT : Info.Profile.LEGACY;
+  }
+
   /// A server with a different journal may know the same key from another site.
   static Outcome<RollbackWater> check(Servers.Server server, Info info, Rollbacker.Undo undo)
       throws EngineIoException {
@@ -46,7 +51,7 @@ enum RollbackWater {
     StoredReceipt applied = undo.applied();
     String key = applied.sentRequest().key();
     String id = TransactionState.idOf(key);
-    var answer = SyncClient.get(server, "/v1/transactions/" + id, "?inverse=true");
+    var answer = SyncClient.inverse(server, id);
     var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + applied.id());
     if (Reconciler.unknown(answer)
         || (answer.statusCode() == HttpURLConnection.HTTP_CONFLICT
