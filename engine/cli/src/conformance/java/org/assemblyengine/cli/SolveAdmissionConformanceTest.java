@@ -84,10 +84,12 @@ class SolveAdmissionConformanceTest {
       for (var finding : findings) {
         assertEquals("AE2342", finding.path("code").asString());
         String message = finding.path("message").asString();
-        assertTrue(message.contains("restore its original declaration and all its files"), message);
-        assertTrue(message.contains("Keep its private store"), message);
-        assertTrue(message.contains("verify removal before deleting"), message);
-        assertTrue(message.contains("Only if it was never built"), message);
+        assertTrue(
+            message.startsWith("Nothing declares the solved file data/solved/item."), message);
+        assertTrue(
+            message.endsWith(
+                "If its element may already be built, put the declaration back before you delete anything."),
+            message);
       }
     }
     assertEquals(plans, published(site));

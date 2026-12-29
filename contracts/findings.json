@@ -152,9 +152,9 @@
     "severity": "error",
     "downgradable": false,
     "causes": ["not_accepted"],
-    "message": "Orphan solved file {name}. For a locked library, contact its author. For a local file, if the element may have been built, restore its original declaration and all its files. Keep its private store. To remove it, use the kind's take-out if available (often remove = yes, but the component sets the member and value). Solve, plan, apply and verify removal before deleting the element and its records. If there is no take-out, keep the files and ask the component author for help. Only if it was never built may you rename it back or delete the orphan file directly.",
-    "remedy": "If the element may have been built, restore its original declaration and all its files. Keep its private store. To remove it, use the kind's take-out if available (often remove = yes, but the component sets the member and value). Solve, plan, apply and verify removal before deleting the element and its records. If there is no take-out, keep the files and ask the component author for help. Only if it was never built may you rename it back or delete the orphan file directly.",
-    "explanation": "The reserved solved directory contains only regular files for declared solved members in the owning design root. A rename can leave a result behind even though the world already reflects it. The path alone cannot establish the original kind or whether the element was built. Binding refuses before the plan checks for standing blocks. Releasing an element writes nothing, and the solver may need the original binding and its private store to recover what was there before the build.",
+    "message": "Nothing declares the solved file {name}. If its element may already be built, put the declaration back before you delete anything.",
+    "remedy": "Put the declaration and its files back. If built, take the element out or let go of it as its kind describes. To take it out, mark it for removal (often remove = yes), then solve, plan and apply. Delete the files after the documented steps, or if the element was never built.",
+    "explanation": "The path alone cannot tell the Engine which kind the element had or whether it was built. A rename can leave a solved file behind. Restore the original name and keep the private store, since the solver may need it to recover what was there before the build. Binding refuses before the plan checks for standing blocks. A take-out restores blocks. Some kinds let go of blocks and leave them standing on purpose. Follow the kind's instructions and verify the result before deleting its records. If neither procedure is available, keep the files and ask the component author for help.",
     "example": "sample renamed {\n}\n"
   },
   "AE2343": {
@@ -1297,10 +1297,10 @@
     "severity": "error",
     "downgradable": false,
     "causes": ["not_accepted"],
-    "message": "Orphan solver store {name}: rename the element back or deliberately delete the directory.",
-    "remedy": "Rename the element back, or deliberately delete the named directory.",
-    "explanation": "The selected solver component has an owned store directory with no matching bound element. The finding names the site-relative directory and has no place. Planning does not inspect solver stores.",
-    "example": "ae solve hill --component example.solver --solver grade\n"
+    "message": "No element owns the solver store {name}. If the element may already be built, put the declaration back before you delete anything.",
+    "remedy": "Put the declaration and its files back. If built, take the element out or let go of it as its kind describes. To take it out, mark it for removal (often remove = yes), then solve, plan and apply. Delete the directory after the documented steps, or if the element was never built.",
+    "explanation": "The selected component has a store directory with no matching element. The directory alone cannot tell the Engine what kind the element had or whether it was built. A rename can leave the old directory behind. Restore the original name and keep the private store, since the solver may need it to recover what was there before the build. Some kinds let go of blocks and leave them standing on purpose. Follow the kind's instructions and verify the result before deleting its records. If neither procedure is available, keep the files and ask the component author for help. Planning does not inspect solver stores.",
+    "example": "ae solve item --component example.solver --solver place\n"
   },
   "AE8029": {
     "name": "environment.stale_solve",

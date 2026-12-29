@@ -32,13 +32,8 @@ public enum Code {
       "Remove the {member} member from the design. Its solved file is found by element name."),
   ORPHAN_SOLVED_FILE(
       "AE2342",
-      "Orphan solved file {name}. For a locked library, contact its author. For a local file,"
-          + " if the element may have been built, restore its original declaration and all its"
-          + " files. Keep its private store. To remove it, use the kind's take-out if available"
-          + " (often remove = yes, but the component sets the member and value). Solve, plan,"
-          + " apply and verify removal before deleting the element and its records. If there is no"
-          + " take-out, keep the files and ask the component author for help. Only if it was never"
-          + " built may you rename it back or delete the orphan file directly."),
+      "Nothing declares the solved file {name}. If its element may already be built, put the"
+          + " declaration back before you delete anything."),
   RESERVED_PATH_SPELLING("AE2343", "Reserved path spelling is invalid: {name}."),
   MEMBER_DEFAULT(
       "AE2344", "The default {name} of a member this element leaves out cannot be used: {cause}."),
@@ -176,7 +171,8 @@ public enum Code {
   MISPLACED_SOLVER_STORE("AE8027", "Move .ae/stores/{name}/ to data/stores/{name}/ by hand."),
   ORPHAN_SOLVER_STORE(
       "AE8028",
-      "Orphan solver store {name}: rename the element back or deliberately delete the directory."),
+      "No element owns the solver store {name}. If the element may already be built, put the"
+          + " declaration back before you delete anything."),
   STALE_SOLVE("AE8029", "The pending solves cannot run: {cause} for {name}.");
 
   private final String text;

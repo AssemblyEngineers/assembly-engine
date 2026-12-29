@@ -432,13 +432,10 @@ class LibraryFindingsCompileTest {
         Map.of(
             "data/solved/mine.path.json",
             List.of(
-                "If the element may have been built, restore its original declaration and all its"
-                    + " files. Keep its private store. To remove it, use the kind's take-out if"
-                    + " available (often remove = yes, but the component sets the member and"
-                    + " value). Solve, plan, apply and verify removal before deleting the element"
-                    + " and its records. If there is no take-out, keep the files and ask the"
-                    + " component author for help. Only if it was never built may you rename it"
-                    + " back or delete the orphan file directly."),
+                "Put the declaration and its files back. If built, take the element out or let go"
+                    + " of it as its kind describes. To take it out, mark it for removal (often"
+                    + " remove = yes), then solve, plan and apply. Delete the files after the"
+                    + " documented steps, or if the element was never built."),
             LIBRARY + "/data/solved/theirs.path.json",
             List.of(AUTHOR)),
         stepsByName("AE2342"));
@@ -451,9 +448,10 @@ class LibraryFindingsCompileTest {
     write("data/solved/item.solved", "{}");
     // The lamp kind declares this solved member but its component declares no take-out.
     String advice = stepsByName("AE2342").get("data/solved/item.solved").getFirst();
-    assertTrue(advice.contains("if available"), advice);
-    assertTrue(advice.contains("the component sets the member and value"), advice);
-    assertTrue(advice.contains("If there is no take-out, keep the files"), advice);
+    assertTrue(advice.contains("as its kind describes"), advice);
+    assertTrue(advice.contains("often remove = yes"), advice);
+    assertTrue(
+        advice.contains("after the documented steps, or if the element was never built"), advice);
   }
 
   @Test
