@@ -210,21 +210,13 @@ final class EventSink {
   private void solveRefused(Event.SolveRefused refused) {
     refused.result().ifPresent(this::result);
     findings(refused.findings());
+    refused.result().ifPresent(result -> out.print(JobLines.ended(refused.findings(), result)));
   }
 
   /// A choice of solver the run cannot make is followed by the commands that make each.
   private void staleSolveRefused(Event.StaleSolveRefused refused) {
     findings(refused.findings());
-    refused
-        .result()
-        .ifPresent(result -> {
-          if (result.members().get("report") instanceof JsonObject report
-              && report.members().get("summary") instanceof JsonString text) {
-            String summary = text.value();
-            if (summary.startsWith("java.lang.IllegalArgumentException: refused design edit, ")
-                && summary.contains(": digest loop among ")) out.print(summary + "\n");
-          }
-        });
+    refused.result().ifPresent(result -> out.print(JobLines.ended(refused.findings(), result)));
     refused.alone().forEach(step -> out.print("step: " + step.command() + "\n"));
   }
 

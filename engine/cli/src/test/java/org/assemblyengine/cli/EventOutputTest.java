@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCause;
@@ -90,6 +92,55 @@ class EventOutputTest {
         new Output("result: {\"job\":\"route-job\"}\n" + text, ""),
         emit(Rendering.TEXT, List.of(standalone)));
     assertEquals(new Output(text, ""), emit(Rendering.TEXT, List.of(stale)));
+  }
+
+  @Test
+  void aFailedJobNamesItsResultAndRepeatsItsWholeReasonInText() {
+    var subject =
+        new JsonObject(
+            Map.of(
+                "element", new JsonString("lattice_a"),
+                "member", new JsonString("guides"),
+                "row", new JsonInteger(2),
+                "field", new JsonString("width")));
+    var box = new JsonObject(Map.of("min", position(-1, 0, 2), "max", position(3, 4, 5)));
+    var stop =
+        new JsonObject(
+            Map.of("box", box, "reason", new JsonString("too narrow"), "subject", subject));
+    var result =
+        new JsonObject(
+            Map.of(
+                "job",
+                new JsonString("j1"),
+                "outcome",
+                new JsonString("failed"),
+                "report",
+                new JsonObject(
+                    Map.of(
+                        "summary",
+                        new JsonString("first line\nsecond\tline\n"),
+                        "stops",
+                        new JsonArray(List.of(stop))))));
+    var finding = new Finding.Named(Code.SOLVE, Cause.SOLVER_FAILED, Place.NONE, "lattice_a");
+
+    assertEquals(
+        new Output(
+            """
+            AE8026 solver_failed: The solve for lattice_a cannot finish: solver_failed.
+            failed: lattice_a, job j1, result in .ae/jobs/j1/result.json
+              first line
+              second\\tline
+              too narrow at -1 0 2 to 3 4 5, in lattice_a.guides row 2 field width
+            """,
+            ""),
+        emit(
+            Rendering.TEXT,
+            List.of(
+                new Event.StaleSolveRefused(List.of(finding), Optional.of(result), List.of()))));
+  }
+
+  private static JsonArray position(long x, long y, long z) {
+    return new JsonArray(List.of(new JsonInteger(x), new JsonInteger(y), new JsonInteger(z)));
   }
 
   /// The separately captured command streams, including their line endings.

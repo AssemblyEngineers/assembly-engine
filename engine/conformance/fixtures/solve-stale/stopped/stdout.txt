@@ -1,1 +1,3 @@
 AE8026 stopped: The solve for bridge cannot finish: stopped.
+stopped: bridge, job ac00e59d6d42ccbf9e4dc22b4cf0b73a2d1efaab6e6080f4aabae4e2cdbc2b4b, result in .ae/jobs/ac00e59d6d42ccbf9e4dc22b4cf0b73a2d1efaab6e6080f4aabae4e2cdbc2b4b/result.json
+  no fit

@@ -8,7 +8,11 @@ import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SchemaRegistryConfig;
 import com.networknt.schema.dialect.Dialects;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,8 +29,13 @@ import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -70,6 +79,26 @@ class SolveConformanceTest {
   }
 
   @Test
+  void stoppedTextMatchesFixture() throws IOException {
+    var line = Files.readString(FIXTURE.resolve("stopped.json")).strip();
+    var read = CanonicalJson.read(line.getBytes(StandardCharsets.UTF_8));
+    var event = (JsonObject) ((ReadResult.Accepted) read).value();
+    var result = (JsonObject) event.members().get("result");
+    var finding = new Finding.Named(Code.SOLVE, Cause.STOPPED, Place.NONE, "route3");
+    var out = new ByteArrayOutputStream();
+    var sink =
+        new EventSink(
+            Rendering.TEXT,
+            InputStream.nullInputStream(),
+            new PrintStream(out, true, StandardCharsets.UTF_8),
+            new PrintStream(OutputStream.nullOutputStream()));
+    sink.emit(new Event.SolveRefused(List.of(finding), Optional.of(result)));
+    assertEquals(
+        Files.readString(FIXTURE.resolve("stopped-human.txt")),
+        out.toString(StandardCharsets.UTF_8));
+  }
+
+  @Test
   void helpMatchesFixture() throws IOException {
     var run = CaseFiles.run(List.of("solve", "--help"), site);
     assertEquals(0, run.status());
@@ -88,11 +117,15 @@ class SolveConformanceTest {
     assertEquals(1, run.status());
     assertEquals("", run.err());
     var lines = run.out().lines().toList();
-    assertEquals(2, lines.size());
     assertTrue(lines.getFirst().startsWith("result: "));
-    assertEquals("AE8026 stopped: The solve for track cannot finish: stopped.", lines.getLast());
+    assertEquals("AE8026 stopped: The solve for track cannot finish: stopped.", lines.get(1));
     String result = lines.getFirst().substring("result: ".length());
     String job = JSON.readTree(result).path("job").stringValue();
+    String kept = ".ae/jobs/" + job + "/result.json";
+    assertEquals("stopped: track, job " + job + ", result in " + kept, lines.get(2));
+    String summary = JSON.readTree(result).path("report").path("summary").stringValue();
+    assertEquals("  " + summary, lines.get(3));
+    assertTrue(Files.exists(site.resolve(kept)));
     assertEquals(
         result + "\n",
         Files.readString(site.resolve(".ae/jobs").resolve(job).resolve("result.json")));
