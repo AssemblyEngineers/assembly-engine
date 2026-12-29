@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -131,6 +132,13 @@ class EngineBuildTest {
 
     assertEquals(EngineBuild.of(entries), EngineBuild.current());
     assertNotEquals(EngineBuild.of(List.of()), EngineBuild.current());
+  }
+
+  /// Every read makes a new string, so getting the same one twice shows that nothing was read
+  /// again.
+  @Test
+  void theBuildOfThisJvmIsReadOnce() throws IOException {
+    assertSame(EngineBuild.current(), EngineBuild.current());
   }
 
   @Test

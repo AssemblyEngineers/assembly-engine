@@ -16,6 +16,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
+import org.jspecify.annotations.Nullable;
 
 /// The engine build: the fingerprint of the array of the fingerprints of the bytes of each entry of
 /// the engine's class path, in class-path order, so the same plan bytes are guaranteed for the same
@@ -31,11 +32,29 @@ import org.assemblyengine.engine.plan.directory.DirectoryTree;
 /// them. A directory on the module path is read like any other directory, which covers a directory
 /// that holds modular jars as well as an exploded module.
 public final class EngineBuild {
+  /// What [#current()] found, or null before the first call that could read every entry. Two
+  /// threads that both find null read the same entries, so either answer may stay.
+  private static volatile @Nullable String current;
+
   private EngineBuild() {}
 
   /// The build of the module path and the class path this JVM runs on, as `sha256:` and 64
-  /// hexadecimal digits.
+  /// hexadecimal digits. The entries are read once, at the first call, so an update of the files on
+  /// disk does not change the build of a JVM that is already running. A read that fails is tried
+  /// again on the next call.
   public static String current() throws EngineIoException {
+    String known = current;
+
+    if (known == null) {
+      known = read();
+      current = known;
+    }
+
+    return known;
+  }
+
+  /// Reads the build of the module path and the class path this JVM was started with.
+  private static String read() throws EngineIoException {
     String modulePath = System.getProperty("jdk.module.path", "");
     String classPath = System.getProperty("java.class.path", "");
 
