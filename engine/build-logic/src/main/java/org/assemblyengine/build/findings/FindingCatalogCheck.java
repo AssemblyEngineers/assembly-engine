@@ -21,6 +21,20 @@ public abstract class FindingCatalogCheck extends DefaultTask {
   private static final Pattern REAL_EXTENSION =
       Pattern.compile("earthworks|urban[\\s_.-]*infrastructure|roadways", Pattern.CASE_INSENSITIVE);
 
+  // Match complete literals so escaped quotes and comment markers inside them stay literal.
+  private static final String LITERAL = "\"(?:[^\"\\\\\\r\\n]++|\\\\.)*+\"";
+  private static final Pattern JAVA_TEXT =
+      Pattern.compile(
+          "(?m)^\\h*///\\h*\\S.*(?:\\R\\h*///\\h*\\S.*)*+"
+              + "|//.*|/\\*(?s:.*?)\\*/|\"\"\"(?s:.*?)\"\"\""
+              + "|(?<literals>"
+              + LITERAL
+              + "(?:\\s*\\+\\s*"
+              + LITERAL
+              + ")*+)");
+  private static final Pattern CONCATENATION = Pattern.compile("\"\\s*\\+\\s*\"");
+  private static final Pattern DOC_WRAP = Pattern.compile("\\R\\h*///");
+
   /// The repository root, which every path the check reads and reports is relative to.
   @Internal
   public abstract DirectoryProperty getRepository();
@@ -65,19 +79,47 @@ public abstract class FindingCatalogCheck extends DefaultTask {
     Findings.failIfAny("findingCatalogCheck", findings);
   }
 
-  private static void checkExamples(Path repository, String path, List<Finding> findings)
+  static void checkExamples(Path repository, String path, List<Finding> findings)
       throws IOException {
     Path file = repository.resolve(path);
     if (!Files.isRegularFile(file)) {
+      return;
+    }
+    if (path.endsWith(".java")) {
+      checkJava(path, Files.readString(file), findings);
       return;
     }
     List<String> lines = Files.readAllLines(file);
     for (int i = 0; i < lines.size(); i++) {
       var match = REAL_EXTENSION.matcher(lines.get(i));
       if (match.find()) {
-        findings.add(
-            new Finding(path, i + 1, "use a made-up component instead of " + match.group()));
+        findings.add(unnamedExample(path, i + 1, match.group()));
       }
     }
+  }
+
+  private static void checkJava(String path, String source, List<Finding> findings) {
+    var parts = JAVA_TEXT.matcher(source);
+    while (parts.find()) {
+      String text = parts.group();
+      if (parts.group("literals") != null) {
+        text = CONCATENATION.matcher(text).replaceAll("");
+      } else if (text.stripLeading().startsWith("///")) {
+        text = DOC_WRAP.matcher(text).replaceAll("\n");
+      }
+      var match = REAL_EXTENSION.matcher(text);
+      if (match.find()) {
+        int line = 1 + newlinesBefore(source, parts.start()) + newlinesBefore(text, match.start());
+        findings.add(unnamedExample(path, line, match.group()));
+      }
+    }
+  }
+
+  private static int newlinesBefore(String text, int offset) {
+    return (int) text.substring(0, offset).chars().filter(c -> c == '\n').count();
+  }
+
+  private static Finding unnamedExample(String path, int line, String name) {
+    return new Finding(path, line, "use a made-up component instead of " + name);
   }
 }
