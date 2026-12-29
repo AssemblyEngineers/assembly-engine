@@ -1,0 +1,17 @@
+{"id":"one","method":"preview-sequence","gesture":{"type":"sequence","points":[[4,7,0]]},"valid":true}
+{"id":"equal","method":"preview-sequence","gesture":{"type":"sequence","points":[[4,7,0],[4,7,0]],"explicitHeights":[1]},"valid":true}
+{"id":"ordered","method":"gesture","gesture":{"type":"sequence","points":[[4,7,0],[4,7,0],[6,12,0]],"explicitHeights":[0,2]},"valid":true}
+{"id":"legacy","method":"gesture","gesture":{"type":"sequence","points":[[4,7,0]]},"valid":true}
+{"id":"box","method":"gesture","gesture":{"type":"box","first":[4,7,0],"second":[6,12,0]},"valid":true}
+{"id":"box-preview","method":"preview-sequence","gesture":{"type":"box","first":[4,7,0],"second":[6,12,0]},"valid":false}
+{"id":"box-list","method":"gesture","gesture":{"type":"box","first":[4,7,0],"second":[6,12,0],"explicitHeights":[1]},"valid":false}
+{"id":"empty-list","method":"gesture","gesture":{"type":"sequence","points":[[4,7,0]],"explicitHeights":[]},"valid":false}
+{"id":"repeat","method":"preview-sequence","gesture":{"type":"sequence","points":[[4,7,0],[4,7,0]],"explicitHeights":[1,1]},"valid":false}
+{"id":"descending","method":"gesture","gesture":{"type":"sequence","points":[[4,7,0],[4,7,0]],"explicitHeights":[1,0]},"valid":false}
+{"id":"negative","method":"preview-sequence","gesture":{"type":"sequence","points":[[4,7,0]],"explicitHeights":[-1]},"valid":false}
+{"id":"past-end","method":"gesture","gesture":{"type":"sequence","points":[[4,7,0]],"explicitHeights":[1]},"valid":false}
+{"id":"overflow","method":"preview-sequence","gesture":{"type":"sequence","points":[[4,7,0]],"explicitHeights":[4294967296]},"valid":false}
+{"id":"string","method":"gesture","gesture":{"type":"sequence","points":[[4,7,0]],"explicitHeights":["0"]},"valid":false}
+{"id":"null","method":"preview-sequence","gesture":{"type":"sequence","points":[[4,7,0]],"explicitHeights":null},"valid":false}
+{"id":"scalar","method":"gesture","gesture":{"type":"sequence","points":[[4,7,0]],"explicitHeights":0},"valid":false}
+{"id":"extra","method":"preview-sequence","gesture":{"type":"sequence","points":[[4,7,0]],"closed":true},"valid":false}
