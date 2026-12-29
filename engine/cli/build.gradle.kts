@@ -99,6 +99,17 @@ tasks.named<Test>("conformance") {
     // Most of these tests start `ae` and wait for it, so several JVMs finish much sooner than one.
     // -PtestForks=1 runs them all in one.
     maxParallelForks = (findProperty("testForks") as String?)?.toInt() ?: 4
+    // GitHub runs the two halves on machines of their own, with -PconformancePart=1/2 and 2/2. The
+    // classes named Solve... take a little under half of the time. Every other class, so also a new
+    // one, is in the second half.
+    val part = findProperty("conformancePart") as String?
+    require(part == null || part == "1/2" || part == "2/2") {
+        "conformancePart is 1/2 or 2/2, not $part"
+    }
+    if (part != null) {
+        val solves = part == "1/2"
+        exclude { !it.isDirectory && it.name.startsWith("Solve") != solves }
+    }
     dependsOn(prepareReplay, tasks.jar, tasks.named("libraryJars"), tasks.testClasses)
     dependsOn(
         ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
