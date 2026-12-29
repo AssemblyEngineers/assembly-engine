@@ -29,8 +29,8 @@ public interface Problem extends ProblemWorld {
   /// @return the captured element, of a kind listed in the solver's declaration
   Element element();
 
-  /// Gives the target's kit reference for [Edit#string(Name, String)] in a proposed design.
-  /// A site's file is named below `data/`, regardless of the design file's directory. A library's
+  /// Gives the target's kit reference for [Edit#string(Name, String)] in a proposed design. A
+  /// site's file is named below `data/`, regardless of the design file's directory. A library's
   /// file keeps its library id and colon. The engine checks the proposal as usual.
   ///
   /// A changed answer makes the solution stale, even for files with identical bytes. The question

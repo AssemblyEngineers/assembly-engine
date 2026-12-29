@@ -44,6 +44,14 @@ public final class Entry implements Authoring {
             new Name("sample"), List.of(new Name("sample")), (problem, _) -> sample(problem)));
     registry.solver(
         new SolverDeclaration(
+            new Name("plain"),
+            List.of(new Name("wall")),
+            (problem, _) -> solution(problem.element().kit(new Name("kit")).name().text())));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("rename"), List.of(new Name("wall")), (problem, _) -> rename(problem)));
+    registry.solver(
+        new SolverDeclaration(
             new Name("cells"),
             List.of(new Name("wall"), new Name("probe")),
             (problem, _) -> solution(answer(problem))));
@@ -63,8 +71,36 @@ public final class Entry implements Authoring {
   /// Reads the original wall's reference before proposing a second wall.
   private static Solution copy(Problem problem, boolean guarded) {
     if (guarded) problem.requireUnused(new Name("second"));
-    String reference = problem.kitReference(Member.kitFile(new Name("kit"))).orElseThrow();
+    var kit = Member.kitFile(new Name("kit"));
+    reject(problem, Member.optional(kit));
+    reject(problem, Member.kitFile(new Name("unknown")));
+    reject(problem, Member.solvedDataFile(new Name("answer")));
+    String reference = problem.kitReference(kit).orElseThrow();
     return repeat(reference, answer(problem));
+  }
+
+  /// A bad declaration must fail before it can contribute a question.
+  private static void reject(Problem problem, Member member) {
+    try {
+      problem.kitReference(member);
+    } catch (IllegalArgumentException expected) {
+      return;
+    }
+    throw new IllegalStateException("accepted a different declaration");
+  }
+
+  /// Tries to replace the reference just read with another name for identical bytes.
+  private static Solution rename(Problem problem) {
+    var kit = Member.kitFile(new Name("kit"));
+    var reference = problem.kitReference(kit).orElseThrow();
+    var edit = new DesignEdit.Members(List.of(Edit.string(kit.name(), "kits/copy.aekit")));
+    return new Solution(
+        new Name("answer"),
+        ByteBuffer.wrap(reference.getBytes(StandardCharsets.UTF_8)),
+        "Built",
+        List.of(),
+        List.of(),
+        List.of(edit));
   }
 
   /// Reads an omitted member twice and a second one with no default.

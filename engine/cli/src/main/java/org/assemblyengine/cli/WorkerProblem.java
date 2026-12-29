@@ -564,7 +564,8 @@ final class WorkerProblem implements Problem {
   @Override
   public synchronized Optional<String> kitReference(Member member) {
     var kind = printing.kind();
-    if (member.dataFileKind() != Member.DataFileKind.KIT || !WorkerBinding.members(kind).contains(member)) {
+    if (member.dataFileKind() != Member.DataFileKind.KIT
+        || !WorkerBinding.members(kind).contains(member)) {
       throw new IllegalArgumentException(member.name().text() + " is not a declared kit member");
     }
     return kitReferences.ask(kind, printing.target(), member.name().text());

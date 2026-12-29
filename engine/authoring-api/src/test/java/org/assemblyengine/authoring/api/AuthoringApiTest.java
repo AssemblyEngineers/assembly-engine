@@ -221,7 +221,8 @@ class AuthoringApiTest {
     assertThrows(NullPointerException.class, () -> legacy.defaultBlockState(null));
     assertThrows(NullPointerException.class, () -> legacy.kitReference(null));
     assertThrows(
-        UnsupportedOperationException.class, () -> legacy.kitReference(Member.kitFile(new Name("kit"))));
+        UnsupportedOperationException.class,
+        () -> legacy.kitReference(Member.kitFile(new Name("kit"))));
     assertThrows(UnsupportedOperationException.class, () -> legacy.lower(List.of()));
     assertThrows(NullPointerException.class, () -> legacy.lower(null));
     assertThrows(NullPointerException.class, () -> legacy.lower(Arrays.asList((Form) null)));

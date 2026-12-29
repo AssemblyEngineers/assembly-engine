@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -66,6 +67,37 @@ class SolverKitConformanceTest {
   private static final String LOCAL = "kits/copy.aekit";
 
   @Test
+  void preservesTheExactEnvelopeWithoutAReferenceQuestion() throws Exception {
+    lay("kit-solve-library");
+    accept("eastward", "plain");
+    var context =
+        "{\"bounds\":[[0,-8,0],[47,15,15]],\"groups\":[],\"member\":\"answer\"}"
+            .getBytes(StandardCharsets.UTF_8);
+    var expected = ByteBuffer.allocate(13 + context.length + 5);
+    expected.put("AEJOBDAT".getBytes(StandardCharsets.UTF_8));
+    expected.put((byte) 1).putInt(context.length).put(context);
+    expected.put("walls".getBytes(StandardCharsets.UTF_8));
+    assertArrayEquals(
+        expected.array(), Files.readAllBytes(site.resolve("data/solved/eastward.answer")));
+    assertEquals(List.of(), stale(digits("registry")));
+  }
+
+  @Test
+  void refusesAnEditThatChangesTheReferenceJustRead() throws Exception {
+    lay("kit-solve-library");
+    copyKit();
+    Path source = site.resolve("walls.ae");
+    String original = Files.readString(source);
+    var run = CaseFiles.run(arguments("eastward", "rename"), site);
+    assertNotEquals(0, run.status(), run::printed);
+    assertTrue(
+        run.printed().contains("the solved file would be stale in the edited design"),
+        run::printed);
+    assertEquals(original, Files.readString(source));
+    assertFalse(Files.exists(site.resolve("data/solved/eastward.answer")));
+  }
+
+  @Test
   void repeatsALibraryKitAcrossDesignFiles() throws Exception {
     repeat(LIBRARY, LOCAL, "copy");
   }
@@ -87,10 +119,7 @@ class SolverKitConformanceTest {
     String walls = Files.readString(source);
     String first = walls.substring(0, walls.indexOf("\n\n") + 1).replace(LIBRARY, original);
     Files.writeString(source, first);
-    try (var files = Files.walk(site.resolve(".ae/libraries"))) {
-      var kit = files.filter(path -> path.endsWith("kits/wall.aekit")).findFirst().orElseThrow();
-      Files.copy(kit, Files.createDirectories(site.resolve("data/kits")).resolve("copy.aekit"));
-    }
+    copyKit();
     var offer = done("eastward", solver);
     var changes = offer.path("edit").path("documentChanges");
     if (solver.equals("guarded")) {
@@ -103,7 +132,8 @@ class SolverKitConformanceTest {
               Optional.of(new DigestPrefix(digits("registry"))));
       SolveAcceptance.check(site, inputs, review);
       Files.writeString(source, first.replace(original, other));
-      assertThrows(IllegalArgumentException.class, () -> SolveAcceptance.check(site, inputs, review));
+      assertThrows(
+          IllegalArgumentException.class, () -> SolveAcceptance.check(site, inputs, review));
       Files.writeString(source, first);
       ((ArrayNode) changes).remove(changes.size() - 1);
     } else {
@@ -111,13 +141,21 @@ class SolverKitConformanceTest {
     }
     StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("eastward", offer)));
     assertEquals(first, Files.readString(source));
-    assertTrue(Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + original + "\""));
+    assertTrue(
+        Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + original + "\""));
     assertEquals(List.of(List.of("kit", original)), references("eastward"));
     assertSecondWall();
 
     // Both names still resolve to exactly the same bytes.
     Files.writeString(source, first.replace(original, other));
     assertEquals(List.of("eastward"), stale(digits("registry")));
+  }
+
+  private void copyKit() throws IOException {
+    try (var files = Files.walk(site.resolve(".ae/libraries"))) {
+      var kit = files.filter(path -> path.endsWith("kits/wall.aekit")).findFirst().orElseThrow();
+      Files.copy(kit, Files.createDirectories(site.resolve("data/kits")).resolve("copy.aekit"));
+    }
   }
 
   @Test
@@ -128,7 +166,8 @@ class SolverKitConformanceTest {
     Files.writeString(source, sample);
     var offer = done("first", "sample");
     StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("first", offer)));
-    assertTrue(Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + LIBRARY + "\""));
+    assertTrue(
+        Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + LIBRARY + "\""));
     assertEquals(List.of(List.of("extra", ""), List.of("kit", LIBRARY)), references("first"));
     assertSecondWall();
 
@@ -142,11 +181,14 @@ class SolverKitConformanceTest {
   /// The new wall stands six blocks farther along z than the first wall.
   private void assertSecondWall() throws Exception {
     var expected =
-        expected("kit-solve-library", "eastward.txt").lines()
+        expected("kit-solve-library", "eastward.txt")
+            .lines()
             .map(line -> {
               var cell = line.split(" ", 4);
-              return cell[0] + " " + cell[1] + " " + (Integer.parseInt(cell[2]) + 6) + " " + cell[3];
-            }).toList();
+              int z = Integer.parseInt(cell[2]) + 6;
+              return cell[0] + " " + cell[1] + " " + z + " " + cell[3];
+            })
+            .toList();
     assertEquals(expected, solved("second").lines().toList());
     accept("second", "cells");
     assertEquals(List.of(), stale(digits("registry")));
