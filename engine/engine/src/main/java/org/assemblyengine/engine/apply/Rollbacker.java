@@ -61,7 +61,7 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// A sent sandbox rollback uses the full inverse request and reads only marked air writes and soil
 /// writes for fresh expectations. [LiveRollback] reads all cells and omits whole units with
 /// observed changes. Server checks still apply to the submitted units. A support failure can lead
-/// to a new attempt that leaves more units in place.
+/// to a new attempt that also leaves the units beside the places the mod named.
 ///
 /// A later `done` stage of the same plan on the same server blocks an earlier stage. With
 /// `--stage`, roll back the original server's `done` stages from last to first, stopping at the
@@ -624,9 +624,14 @@ public final class Rollbacker {
 
     /// An attempt whose transaction the mod failed for a block that would lose its support.
     ///
-    /// @param left how many cells the attempt left
-    /// @param findings the failure as the run reports it, if the next attempt leaves no more
-    record Failed(int left, List<Finding> findings) {}
+    /// @param sent which of the two selections the attempt sent
+    /// @param left how many cells that selection left
+    /// @param findings the failure as the run reports it, if the same selection leaves no more
+    record Failed(RollbackWater sent, int left, List<Finding> findings) {
+      boolean leavesNoMore(LiveRollback.Readback read) {
+        return read.select(sent).left().size() <= left;
+      }
+    }
   }
 
   /// What every attempt of one live rollback shares.
@@ -641,9 +646,9 @@ public final class Rollbacker {
       Map<String, Mask> masks,
       Set<Position> restored) {}
 
-  /// Sends the rollback of the receipt to a live server, one attempt after another. An attempt is
-  /// sent after a failure only when it leaves more cells than the failed attempt before it, so the
-  /// units of the request bound the attempts.
+  /// Sends the rollback of the receipt to a live server, one attempt after another. An attempt
+  /// follows a failure only when the mod named a place beside a cell it sent. Every later selection
+  /// leaves the units beside the named places, so the units of the request bound the attempts.
   private Step sendLive(Held held, Undo undo, Target target, Set<Position> restored)
       throws EngineIoException {
     TransactionRequest request = held.store().request(undo.applied());
@@ -660,21 +665,21 @@ public final class Rollbacker {
   }
 
   /// Reads the live cells afresh and accounts for support places from earlier failures. A retry
-  /// must omit more cells than the failed attempt, even if other cells now match and could be
-  /// included again. Without progress, return the previous failure. If every cell stays, complete
-  /// an unsent receipt.
+  /// stops with the previous failure when the selection that attempt sent now leaves no more cells,
+  /// which takes cells that match again: an unchanged world always leaves more. The other selection
+  /// says nothing about this, since it can leave fewer all along. If every cell stays in both
+  /// selections, complete an unsent receipt.
   private Attempt attempt(Attempt.Again from, LiveRun run) throws EngineIoException {
     Target target = run.target();
+    long cells = run.request().cellCount();
     return switch (LiveRollback.left(
         target.server(), run.undo().applied(), run.request(), run.masks(), from.places())) {
       case Outcome.Refused<LiveRollback.Readback> refused -> stopped(refused.findings());
       case Outcome.Done<LiveRollback.Readback> read
-          when from.failed()
-              .filter(failed -> read.value().left().size() <= failed.left())
-              .isPresent() ->
+          when from.failed().filter(failed -> failed.leavesNoMore(read.value())).isPresent() ->
           stopped(from.failed().orElseThrow().findings());
       case Outcome.Done<LiveRollback.Readback> read
-          when read.value().withWater().size() == run.request().cellCount() ->
+          when read.value().left().size() == cells && read.value().withWater().size() == cells ->
           new Attempt.Ended(unsent(from.held(), run.undo(), target, read.value().left()));
       case Outcome.Done<LiveRollback.Readback> read -> expiring(from, run, read.value());
     };
@@ -710,8 +715,6 @@ public final class Rollbacker {
     Target target = run.target();
     ReceiptStore store = from.held().store();
     var selected = readback.select(water);
-    // The exact inverse can omit more units than the verified inverse. Only the selection that
-    // fits can decide whether this retry leaves more cells than the previous attempt.
     boolean allLeft = selected.left().size() == run.request().cellCount();
     Optional<ReceiptStore.PendingRollback> candidate = Optional.empty();
     if (!allLeft) {
@@ -719,9 +722,6 @@ public final class Rollbacker {
       if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
         return submit(from, run, info, readback, RollbackWater.TOO_LARGE);
       }
-    }
-    if (from.failed().filter(failed -> selected.left().size() <= failed.left()).isPresent()) {
-      return stopped(from.failed().orElseThrow().findings());
     }
     if (allLeft) {
       water.warn(run.undo(), warned);
@@ -737,12 +737,13 @@ public final class Rollbacker {
       case Submission.Result.Open open -> stopped(open.findings());
       case Submission.Result.Ended ended -> {
         var completed = store.complete(prepared, ended.status());
+        var findings = water.findings(run.undo(), completed, ended.findings());
         yield ended(
             from,
             run,
+            new Attempt.Failed(water, selected.left().size(), findings),
             selected.left(),
-            completed,
-            water.findings(run.undo(), completed, ended.findings()));
+            completed);
       }
     };
   }
@@ -764,9 +765,9 @@ public final class Rollbacker {
   private Attempt ended(
       Attempt.Again from,
       LiveRun run,
+      Attempt.Failed attempted,
       List<RollbackOutcome.LeftCell> left,
-      StoredReceipt completed,
-      List<Finding> findings)
+      StoredReceipt completed)
       throws EngineIoException {
     if (completed.status() instanceof StoredReceipt.Status.Done) {
       return new Attempt.Ended(finish(from.held(), run.undo(), completed));
@@ -774,7 +775,7 @@ public final class Rollbacker {
 
     Set<Position> places = supportPlaces(completed.status());
     if (!LiveRollback.nameSentCell(run.request(), left, places)) {
-      return stopped(findings);
+      return stopped(attempted.findings());
     }
 
     var receipts = new ArrayList<>(from.held().receipts());
@@ -782,10 +783,7 @@ public final class Rollbacker {
     var together = new LinkedHashSet<>(from.places());
     together.addAll(places);
 
-    return new Attempt.Again(
-        from.held().withReceipts(receipts),
-        together,
-        Optional.of(new Attempt.Failed(left.size(), findings)));
+    return new Attempt.Again(from.held().withReceipts(receipts), together, Optional.of(attempted));
   }
 
   /// The cells a failure of a transaction names when its cause is that a block would lose its

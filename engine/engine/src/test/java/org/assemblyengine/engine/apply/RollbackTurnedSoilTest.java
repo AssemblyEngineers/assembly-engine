@@ -168,8 +168,9 @@ class RollbackTurnedSoilTest {
     }
   }
 
+  // The unit holds both a turned cell and water, so each selection leaves it.
   @Test
-  void waterThatOnlyAProvenInverseCouldSendLeavesTheUnitOfATurnedCell() throws IOException {
+  void aUnitWithTurnedSoilAndUnlistedWaterIsLeftAndTheRestIsProven() throws IOException {
     StoredReceipt applied =
         applied(
             List.of(
@@ -188,8 +189,12 @@ class RollbackTurnedSoilTest {
       var outcome = assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
 
       assertEquals(
-          List.of(new LeftCell(0, 0, 0, LeftCause.UNIT), new LeftCell(1, 0, 0, LeftCause.CHANGED)),
+          List.of(new LeftCell(0, 0, 0, LeftCause.CHANGED), new LeftCell(1, 0, 0, LeftCause.UNIT)),
           outcome.left());
+      var proven =
+          new Cell(
+              new Position(2, 0, 0), AIR, STONE, Optional.of(TransactionState.idOf(keyOf(FIRST))));
+      assertEquals(List.of(List.of(proven)), sent(live).units());
     }
   }
 

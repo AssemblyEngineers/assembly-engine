@@ -419,6 +419,38 @@ class RollbackLiveRetryTest {
   }
 
   @Test
+  void aModThatKeepsNamingNewPlacesEndsAfterEveryUnitIsBesideOne() throws IOException {
+    receiptFiles.appliedReceipt(
+        oneCellUnits(new Position(0, 0, 0), new Position(3, 0, 0), new Position(6, 0, 0)), "row");
+    siteFiles.liveRecord();
+
+    try (var live = siteFiles.liveMod()) {
+      live.on(SNAPSHOT, snapshot(STONE, AIR, AIR, STONE, AIR, AIR, STONE));
+      live.on(POST, queued(keyOf(SECOND), 3), queued(keyOf(THIRD), 2), queued(keyOf(FOURTH), 1));
+      live.on(
+          lookupRoute(keyOf(SECOND)),
+          failed(keyOf(SECOND), 3, FailureCode.SUPPORT_REMOVED, new Position(6, 1, 0)));
+      live.on(
+          lookupRoute(keyOf(THIRD)),
+          failed(keyOf(THIRD), 2, FailureCode.SUPPORT_REMOVED, new Position(0, 1, 0)));
+      live.on(
+          lookupRoute(keyOf(FOURTH)),
+          failed(keyOf(FOURTH), 1, FailureCode.SUPPORT_REMOVED, new Position(3, 1, 0)));
+
+      var outcome = assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
+
+      assertEquals(0, outcome.cells());
+      assertEquals(
+          List.of(
+              new LeftCell(0, 0, 0, LeftCause.SUPPORT),
+              new LeftCell(3, 0, 0, LeftCause.SUPPORT),
+              new LeftCell(6, 0, 0, LeftCause.SUPPORT)),
+          outcome.left());
+      assertEquals(List.of(3, 2, 1), cellsOfEachTransaction(live));
+    }
+  }
+
+  @Test
   void aChangedCellBesideAPlaceIsReportedAsChangedAndNotAsSupport() throws IOException {
     receiptFiles.appliedReceipt(
         oneCellUnits(new Position(0, 0, 0), new Position(2, 0, 0), new Position(8, 0, 0)), "row");

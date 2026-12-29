@@ -44,20 +44,23 @@ final class LiveRollback {
   private LiveRollback() {}
 
   /// The two possible selections from one read. The server's info comes after the read so its tick
-  /// can set the expiry. Only a proven inverse can send the additional units.
+  /// can set the expiry. A proven inverse admits water wherever the apply wrote air or water, but
+  /// checks every other cell against the apply's write, which turned soil no longer holds.
   ///
-  /// @param soilTurned whether a cell the exact selection sends holds turned soil, which a proven
-  ///   inverse can't expect
+  /// @param left what the exact inverse leaves
+  /// @param expectations what the exact inverse expects as read
+  /// @param withWater what the proven inverse leaves
   record Readback(
-      List<LeftCell> left,
-      Map<Position, Content> expectations,
-      List<LeftCell> withWater,
-      boolean soilTurned) {
+      List<LeftCell> left, Map<Position, Content> expectations, List<LeftCell> withWater) {
     /// Selects whole units and keeps the earlier apply's exact writes on a proven inverse.
     Readback select(RollbackWater water) {
-      return water == RollbackWater.AVAILABLE
-          ? new Readback(withWater, Map.of(), withWater, false)
-          : this;
+      return water == RollbackWater.AVAILABLE ? new Readback(withWater, Map.of(), withWater) : this;
+    }
+
+    /// Only turned soil can make the proven inverse leave more cells. A tie goes to the proven
+    /// inverse, which admits water that arrives between the read and the write.
+    boolean exactLeavesFewer() {
+      return left.size() < withWater.size();
     }
   }
 
@@ -94,16 +97,18 @@ final class LiveRollback {
             marked(request, applied.sentRequest().runningWater()))
         .map(reads -> {
           var left = leftUnits(request, reads.changed, places);
-          boolean soilTurned = sends(left, reads.turned);
-          admitWater(request, reads);
+          var unproven = new LinkedHashSet<>(reads.changed);
+          unproven.removeAll(reads.waterChanges);
+          unproven.addAll(reads.turned);
           var withWater =
-              reads.waterChanges.isEmpty() ? left : leftUnits(request, reads.changed, places);
-          return new Readback(left, reads.expectations, withWater, soilTurned);
+              unproven.equals(reads.changed) ? left : leftUnits(request, unproven, places);
+          return new Readback(left, reads.expectations, withWater);
         });
   }
 
   /// A sandbox needs only the marked cells and those the apply wrote soil in. Other cells keep the
-  /// original expectation, and the server still checks the entire request.
+  /// original expectation, and the server still checks the entire request. It sends every cell or
+  /// none, so a turned cell, which a proven inverse could only leave, keeps it on the exact one.
   static Outcome<Readback> sandbox(
       Servers.Server target, StoredReceipt applied, TransactionRequest request)
       throws EngineIoException {
@@ -115,30 +120,8 @@ final class LiveRollback {
             .toList();
     return read(target, applied, request, request.masks(), selected, marked)
         .map(reads ->
-            new Readback(List.of(), reads.expectations, List.of(), !reads.turned.isEmpty()));
-  }
-
-  /// A proven inverse admits water wherever the apply wrote air or water. A unit that holds turned
-  /// soil can't go with it, so water in such a unit stays a difference.
-  private static void admitWater(TransactionRequest request, Reads reads) {
-    for (List<Cell> unit : request.units()) {
-      if (unit.stream().noneMatch(cell -> reads.turned.contains(cell.at()))) {
-        for (Cell cell : unit) {
-          if (reads.waterChanges.contains(cell.at())) {
-            reads.changed.remove(cell.at());
-          }
-        }
-      }
-    }
-  }
-
-  /// Whether one of the positions is of a cell that is not left.
-  private static boolean sends(List<LeftCell> left, Set<Position> positions) {
-    var unsent = new LinkedHashSet<>(positions);
-    for (LeftCell cell : left) {
-      unsent.remove(new Position(cell.x(), cell.y(), cell.z()));
-    }
-    return !unsent.isEmpty();
+            new Readback(
+                List.of(), reads.expectations, leftUnits(request, reads.turned, Set.of())));
   }
 
   /// Both paths use the same reading for comparison and for the expectation sent to the server.

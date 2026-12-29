@@ -33,8 +33,8 @@ enum RollbackWater {
   MISSING,
   TOO_LARGE,
   AVAILABLE,
-  /// A cell to send holds turned soil. A mod checks a proven inverse against the apply's writes in
-  /// every cell, so it would fail there, and the inverse goes with the expectations as read.
+  /// A proven inverse would have to leave more cells for turned soil, so the inverse goes with the
+  /// expectations as read.
   SOIL_TURNED;
 
   /// Only the proven inverse needs the version preference on submission.
@@ -49,7 +49,7 @@ enum RollbackWater {
     if (undo.cells().eligible().isEmpty()) {
       return new Outcome.Done<>(NONE);
     }
-    if (readback.soilTurned()) {
+    if (readback.exactLeavesFewer()) {
       return new Outcome.Done<>(SOIL_TURNED);
     }
     if (!info.takesRunningWater()) {

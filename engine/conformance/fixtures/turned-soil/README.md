@@ -31,23 +31,34 @@ expectations follows it.
 ## With running water
 
 A mod checks a request that names `running_water_of` against the apply's exact writes
-in every cell of every unit sent, so a turned cell can't be sent with it. When a cell
-that the rollback sends has turned, the whole inverse goes without `running_water_of`:
-soil as read, water as read at the cells the apply's `running_water` lists, and
-everything else exact. The engine doesn't look up the apply for such a rollback. It
-chooses the form once for each submission, after the read. Without turned soil nothing
-changes.
+in every cell of every unit sent, so a turned cell can't be sent with it. A rollback
+therefore has two selections from its one read:
 
-On a sandbox this loses nothing, since the inverse with `running_water_of` would fail
-at the turned cell. A live rollback could have left the unit of the turned cell and
-sent the rest with `running_water_of`. It sends that unit instead, so running water at
-a cell the apply doesn't list is a difference, and the unit that holds it is left.
+- The exact one goes without `running_water_of`. It expects turned soil as read, and
+  water as read at the cells the apply's `running_water` lists. Running water anywhere
+  else is a difference.
+- The proven one goes with `running_water_of`. It admits running water wherever the
+  apply wrote air or flowing water. A turned cell is a difference for it.
 
-A turned cell in a unit that is left doesn't count. With `running_water_of`, a unit
-that holds a turned cell is left for any change that would leave it without, running
-water included.
+A live rollback takes the selection that leaves fewer cells, and the proven one when
+both leave the same number. A unit that the proven one leaves for turned soil is
+reported like any other left unit, with the turned cell as `changed`. Where the proven
+one is chosen and can't be used (a mod below 0.4.0, no record of the apply, or a request
+that is too large), the rollback sends the exact one, with the findings that case has
+without turned soil. A sandbox rollback sends every cell or none, so with a turned cell
+it sends the exact one. Without turned soil the proven selection never leaves more, so
+nothing changes. The engine doesn't look up the apply when the exact selection leaves
+fewer. It chooses once for each submission, after the read.
 
-A transaction sent without `running_water_of` because of turned soil can fail with
+A `support_removed` failure can lead to another attempt, which reads and chooses again.
+Both selections leave every unit with a cell beside a place that the mod has named. Whether
+that attempt is sent is judged in the selection that the failed one sent, whichever one is
+chosen now: it has to leave more cells than it did, or the run ends with that failure. An
+unchanged world always gives more, since a unit that was sent is now beside a named place.
+The chosen selection can leave as many cells as the failed attempt, or fewer, where it is
+the other one.
+
+A transaction that takes the exact selection for turned soil can fail with
 `expectation_failed` at a cell where the apply wrote air or flowing water. `AE6007` is
 then followed by `AE6022` in place of `AE6020`, on any protocol. `findings.txt` gives that
 finding for a failed water cell beside a turned one.

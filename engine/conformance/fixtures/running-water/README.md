@@ -60,8 +60,9 @@ lookup and submission only when the returned info supports them. A replacement
 0.3.0 mod refuses the unfamiliar query or cell member before any write.
 
 On protocol 0.4.0, rollback can expect air or running water in every inverse cell
-whose apply wrote either, including air outside the listed cells, unless a cell it
-sends holds [turned soil](../turned-soil/README.md#with-running-water). The engine looks
+whose apply wrote either, including air outside the listed cells, unless the exact
+expectations leave fewer cells because of
+[turned soil](../turned-soil/README.md#with-running-water). The engine looks
 up the apply with `inverse=true` and checks the request fingerprint before sending.
 The mod checks the original journal line as well as the completed state. A missing
 or different record, or an inverse larger than 64 MiB with the extra members,
