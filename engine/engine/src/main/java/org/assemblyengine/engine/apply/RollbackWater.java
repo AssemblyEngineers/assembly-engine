@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.apply;
 
 import java.net.HttpURLConnection;
+import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.engine.apply.server.Answers;
 import org.assemblyengine.engine.core.Cause;
@@ -13,6 +14,7 @@ import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncClient;
+import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Progress;
@@ -29,10 +31,9 @@ enum RollbackWater {
   AVAILABLE;
 
   /// A server with a different journal may know the same key from another site.
-  static Outcome<RollbackWater> check(
-      Servers.Server server, Info info, Rollbacker.Undo undo)
+  static Outcome<RollbackWater> check(Servers.Server server, Info info, Rollbacker.Undo undo)
       throws EngineIoException {
-    if (!undo.cells().eligible()) {
+    if (undo.cells().eligible().isEmpty()) {
       return new Outcome.Done<>(NONE);
     }
     if (!info.takesRunningWater()) {
@@ -62,5 +63,33 @@ enum RollbackWater {
             && state.cells() == applied.sentRequest().cellCount()
             && state.request().records(applied.requestFingerprint());
     return new Outcome.Done<>(same ? AVAILABLE : MISSING);
+  }
+
+  /// A failed expectation elsewhere in the request says nothing about running water.
+  List<Finding> findings(Rollbacker.Undo undo, StoredReceipt completed, List<Finding> original) {
+    // Older servers check every ordinary air cell exactly. Its failure alone gives no evidence
+    // that water was involved, unlike a receipt mark or an explicit write of flowing water.
+    var relevant = this == AVAILABLE ? undo.cells().eligible() : undo.cells().observedWater();
+    if (!(completed.status() instanceof StoredReceipt.Status.Failed failed)
+        || !(failed.result().progress() instanceof Progress.Failed progress)
+        || progress.failure().code() != FailureCode.EXPECTATION_FAILED
+        || progress.failure().places().stream()
+            .noneMatch(place ->
+                place instanceof org.assemblyengine.sync.protocol.Place.AtCell at
+                    && relevant.contains(at.cell()))) {
+      return original;
+    }
+    Cause cause =
+        switch (this) {
+          case AVAILABLE -> Cause.CHANGED;
+          case OLDER_MOD -> Cause.TOO_OLD;
+          case MISSING -> Cause.NO_RECORD;
+          case NONE ->
+              throw new IllegalStateException("a rollback with no eligible cell reported one");
+        };
+    var findings = new ArrayList<>(original);
+    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + completed.id());
+    findings.add(new Finding.Plain(Code.ROLLBACK_WATER, cause, place));
+    return List.copyOf(findings);
   }
 }

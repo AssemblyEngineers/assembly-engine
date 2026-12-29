@@ -423,6 +423,16 @@ final class Journal implements AutoCloseable {
 
   /// Returns where each complete line of a file lies, in order. A file that is not there has none.
   List<Span> scan(String file) throws IOException {
+    return scan(file, Integer.MAX_VALUE);
+  }
+
+  /// The first complete line alone, for a completed transaction whose batches will not be restored.
+  List<Span> firstLine(String file) throws IOException {
+    return scan(file, 1);
+  }
+
+  /// Stops at the requested line so checking an inverse never reads the original's batch history.
+  private List<Span> scan(String file, int limit) throws IOException {
     Path path = directory.resolve(file);
     var spans = new ArrayList<Span>();
     if (!Files.isRegularFile(path)) {
@@ -438,6 +448,9 @@ final class Journal implements AutoCloseable {
           if (block.get(i) == NEWLINE) {
             long end = position + i;
             spans.add(new Span(lineStart, Math.toIntExact(end - lineStart)));
+            if (spans.size() == limit) {
+              return spans;
+            }
             lineStart = end + 1;
           }
         }

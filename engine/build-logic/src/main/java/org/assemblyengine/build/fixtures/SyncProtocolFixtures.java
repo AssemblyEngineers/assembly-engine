@@ -1874,6 +1874,10 @@ public final class SyncProtocolFixtures {
             invalid.putIfAbsent(at, "has a `" + member + "` that " + problem);
           }
         }
+        // The transaction fixtures start without a completed plan to reverse.
+        if (cell.has("running_water_of")) {
+          invalid.putIfAbsent(at, "names a transaction the server has not completed (R-SYNC-313)");
+        }
       }
     }
     return invalid;

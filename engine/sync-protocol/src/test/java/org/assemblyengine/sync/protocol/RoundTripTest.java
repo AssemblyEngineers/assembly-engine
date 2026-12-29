@@ -122,6 +122,10 @@ class RoundTripTest {
     assertArrayEquals(Bodies.bytes(Bodies.INFO), earlier.toBytes());
     assertTrue(info.takesPredicted());
     assertArrayEquals(Bodies.bytes(later), info.toBytes());
+    assertFalse(info.takesRunningWater());
+    Info current = accepted(Info.read(Bodies.bytes(later.replace("0.3.0", "0.4.0"))));
+    assertTrue(current.takesPredicted());
+    assertTrue(current.takesRunningWater());
   }
 
   // Members are written in code point order of their keys, whatever order a model's

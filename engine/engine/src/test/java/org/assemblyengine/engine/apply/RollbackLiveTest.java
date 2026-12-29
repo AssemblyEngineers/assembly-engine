@@ -36,10 +36,12 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.FailureCode;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.sync.protocol.TransactionState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,6 +66,54 @@ class RollbackLiveTest {
   void fixtures() {
     receiptFiles = new RollbackReceipts(site);
     siteFiles = new RollbackSite(site);
+  }
+
+  @Test
+  void aProvenInverseSendsRunningWaterOutsideTheMarkedPathButLeavesAChangedUnit()
+      throws IOException {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    var applied =
+        receiptFiles.appliedReceipt(
+            id ->
+                new TransactionRequest(
+                    keyOf(id),
+                    "minecraft:overworld",
+                    1728600,
+                    Map.of(),
+                    List.of(
+                        List.of(
+                            new Cell(new Position(0, 0, 0), stone, air),
+                            new Cell(new Position(1, 0, 0), stone, air)),
+                        List.of(new Cell(new Position(2, 0, 0), stone, air)))),
+            "floor");
+    siteFiles.liveRecord();
+    String flowing = "{\"block\":\"minecraft:water\",\"properties\":{\"level\":\"12\"}}";
+    String source = "{\"block\":\"minecraft:water\",\"properties\":{\"level\":\"0\"}}";
+    try (var live = siteFiles.liveMod(Info.PROTOCOL)) {
+      live.on(SNAPSHOT, snapshot(flowing, source, flowing));
+      live.on(
+          lookupRoute(keyOf(FIRST)),
+          RollbackReplies.reply(
+              200, RollbackReceipts.done(applied, 1728003).result().orElseThrow()));
+      live.on(POST, queued(keyOf(SECOND), 1));
+      live.on(lookupRoute(keyOf(SECOND)), done(keyOf(SECOND), 1));
+      var outcome = assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
+      assertEquals(
+          List.of(new LeftCell(0, 0, 0, LeftCause.UNIT), new LeftCell(1, 0, 0, LeftCause.CHANGED)),
+          outcome.left());
+      assertEquals(
+          List.of(
+              List.of(
+                  new Cell(
+                      new Position(2, 0, 0),
+                      air,
+                      stone,
+                      Optional.of(TransactionState.idOf(keyOf(FIRST)))))),
+          sent(live).units());
+      assertInstanceOf(
+          org.assemblyengine.engine.reader.Reading.Accepted.class, new ReceiptStore(site).read());
+    }
   }
 
   @Test

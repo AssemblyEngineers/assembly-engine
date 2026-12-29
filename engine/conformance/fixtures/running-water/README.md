@@ -69,6 +69,12 @@ in that cell fails the second check and the mod restores the first batch, includ
 the actual water level it held. Water outside the inverse can still move with the
 game's ticks. A later comparison can report a difference while it drains.
 
+The failed rollback cases in `findings.txt` name the cell where the apply wrote
+air. After `AE6007` and any `AE6019`, `AE6020` gives the reason that the server
+used an exact expectation, or `changed` when it verified the inverse and still
+found a difference. The mod can report only the cells it checked and names in
+the failure. An ordinary expectation failure alone adds no finding.
+
 The rollback receipt lists only sent air writes for which the plan and index
 prove that the undo restores an earlier owner under a role that admits running
 water. The list serves only to compare the restored cells against a later snapshot.

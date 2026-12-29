@@ -337,7 +337,7 @@ final class Transactions implements AutoCloseable {
       return state;
     }
     String file = JournalLines.fileOf(state.id());
-    List<Journal.Span> spans = journal.scan(file);
+    List<Journal.Span> spans = journal.firstLine(file);
     if (spans.isEmpty()) {
       throw new IllegalStateException("the journal of an accepted transaction is missing: " + file);
     }

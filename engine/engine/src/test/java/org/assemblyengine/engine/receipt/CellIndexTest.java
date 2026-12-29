@@ -17,6 +17,7 @@ import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.sync.protocol.TransactionState;
 import org.junit.jupiter.api.Test;
 
 /// Pins which rule a rollback request breaks against the request it undoes when its cells are
@@ -173,6 +174,29 @@ class CellIndexTest {
     assertEquals(
         "R-RCPT-36",
         ruleOf(marked.check(ROLLBACK, wrongWrite, List.of(), List.of(0)).orElseThrow()));
+  }
+
+  @Test
+  void aRunningWaterReferenceMustNameTheOriginalAndKeepItsExactWrite() {
+    var at = new Position(0, 0, 0);
+    var apply =
+        new TransactionRequest(
+            PLAN + ":" + NAMED,
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(List.of(new Cell(at, STONE, AIR))));
+    var index = new CellIndex(NAMED, apply, 1);
+    var id = Optional.of(TransactionState.idOf(apply.key()));
+    var verified = withUnits(List.of(List.of(new Cell(at, AIR, STONE, id))));
+    assertEquals(Optional.empty(), index.check(ROLLBACK, verified, List.of(), List.of(0)));
+    var wrong = Optional.of(TransactionState.idOf("other"));
+    var flowing = new Content.Plain("minecraft:water", Map.of("level", "1"));
+    for (var cell : List.of(new Cell(at, AIR, STONE, wrong), new Cell(at, flowing, STONE, id))) {
+      var forged = withUnits(List.of(List.of(cell)));
+      assertEquals(
+          "R-RCPT-35", ruleOf(index.check(ROLLBACK, forged, List.of(), List.of(0)).orElseThrow()));
+    }
   }
 
   @Test

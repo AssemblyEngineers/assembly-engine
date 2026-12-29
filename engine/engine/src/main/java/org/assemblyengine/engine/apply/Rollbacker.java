@@ -135,12 +135,15 @@ public final class Rollbacker {
   /// `release_chunks`.
   ///
   /// @param released the paths of the chunk files of the receipt's `release_chunks`
+  /// @param eligible positions that can expect running water with a verified inverse
+  /// @param observedWater positions with evidence of running water even on an older server
   record Cells(
       String dimension,
       Set<Position> positions,
       List<Chunk> chunks,
       Set<String> released,
-      boolean eligible) {}
+      Set<Position> eligible,
+      Set<Position> observedWater) {}
 
   /// Rolls back the apply receipt with the id on the server `serverName` of the `servers.json` at
   /// the path `serversFile`, which is relative to the site. The index lock is taken before the
@@ -372,13 +375,22 @@ public final class Rollbacker {
   /// held the records its releases retired. Reconciliation unmerges by the same chunks.
   static Cells cells(ReceiptStore store, StoredReceipt applied) throws EngineIoException {
     var positions = new LinkedHashSet<Position>();
-    var eligible = new boolean[1];
+    var eligible = new LinkedHashSet<Position>();
+    var observedWater = new LinkedHashSet<Position>();
+    var ordinal = new int[1];
     ReceiptStore.Walked outline =
         store.walk(
             applied,
             cell -> {
               positions.add(cell.at());
-              if (Cell.airOrRunningWater(cell.write())) eligible[0] = true;
+              if (Cell.airOrRunningWater(cell.write())) {
+                eligible.add(cell.at());
+                if (cell.write().block().equals("minecraft:water")
+                    || applied.sentRequest().runningWater().contains(ordinal[0])) {
+                  observedWater.add(cell.at());
+                }
+              }
+              ordinal[0]++;
             });
 
     var chunks = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
@@ -401,7 +413,12 @@ public final class Rollbacker {
     }
 
     return new Cells(
-        outline.dimension(), positions, List.copyOf(chunks.values()), released, eligible[0]);
+        outline.dimension(),
+        positions,
+        List.copyOf(chunks.values()),
+        released,
+        eligible,
+        observedWater);
   }
 
   /// Checks the selected server and its gate before preparing a receipt. Index-only rollback
@@ -526,9 +543,7 @@ public final class Rollbacker {
       case Outcome.Refused<Info> refused ->
           new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
       case Outcome.Done<Info> read -> {
-        var checked =
-            RollbackWater.check(
-                target.server(), read.value(), undo);
+        var checked = RollbackWater.check(target.server(), read.value(), undo);
         if (checked instanceof Outcome.Refused<RollbackWater> refused) {
           yield new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
         }
@@ -554,7 +569,8 @@ public final class Rollbacker {
           case Submission.Result.Ended ended -> {
             StoredReceipt completed = store.complete(prepared, ended.status());
             if (!(completed.status() instanceof StoredReceipt.Status.Done)) {
-              yield new Step.Stopped(new RollbackOutcome.Refused(ended.findings()));
+              yield new Step.Stopped(
+                  new RollbackOutcome.Refused(water.findings(undo, completed, ended.findings())));
             }
             yield finish(held, undo, completed);
           }
@@ -641,8 +657,7 @@ public final class Rollbacker {
     return switch (Answers.info(run.target().server())) {
       case Outcome.Refused<Info> refused -> stopped(refused.findings());
       case Outcome.Done<Info> read -> {
-        var checked =
-            RollbackWater.check(run.target().server(), read.value(), run.undo());
+        var checked = RollbackWater.check(run.target().server(), read.value(), run.undo());
         if (checked instanceof Outcome.Refused<RollbackWater> refused) {
           yield stopped(refused.findings());
         }
@@ -682,13 +697,15 @@ public final class Rollbacker {
 
     return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
       case Submission.Result.Open open -> stopped(open.findings());
-      case Submission.Result.Ended ended ->
-          ended(
-              from,
-              run,
-              readback.left(),
-              store.complete(prepared, ended.status()),
-              ended.findings());
+      case Submission.Result.Ended ended -> {
+        var completed = store.complete(prepared, ended.status());
+        yield ended(
+            from,
+            run,
+            readback.left(),
+            completed,
+            water.findings(run.undo(), completed, ended.findings()));
+      }
     };
   }
 

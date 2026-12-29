@@ -113,6 +113,7 @@ class TransactionRoutesConformanceTest {
         post("transaction-expired"),
         post("transaction-unknown-dimension"),
         post("transaction-invalid-cells"),
+        post("transaction-water-unknown"),
         guarded("transaction-protected", Guard.TWO_CELLS_PROTECTED),
         post("transaction-scratch-region"),
         post("transaction-fidelity-accepted"),

@@ -206,6 +206,7 @@ most 1,024 chunks but whose reach holds more (`R-SYNC-89`), and it fails when th
 | `transaction-expired` | `POST /v1/transactions` | 422 | `R-SYNC-37` | A `not_after_tick` the game time has passed |
 | `transaction-unknown-dimension` | `POST /v1/transactions` | 422 | `R-SYNC-38` | A dimension the server does not have |
 | `transaction-invalid-cells` | `POST /v1/transactions` | 422 | `R-SYNC-39`, `R-SYNC-10` | A cell above the dimension's height, named as a cell |
+| `transaction-water-unknown` | `POST /v1/transactions` | 422 | `R-SYNC-313` | A rollback of an unknown transaction expects air or running water. The server has no completed plan to reverse, so it refuses the cell before reserving the key |
 | `transaction-protected` | `POST /v1/transactions` | 422 | `R-SYNC-40`, `R-SYNC-11` | Two cells in a protection, listed in request order |
 | `transaction-scratch-region` | `POST /v1/transactions` | 422 | `R-SYNC-133` | A plan transaction with a cell in the scratch box |
 | `transaction-fidelity-accepted` | `POST /v1/transactions` | 202 | `R-SYNC-119`, `R-SYNC-121`, `R-SYNC-86` | A fidelity run of one chest in the scratch box, queued with its purpose |

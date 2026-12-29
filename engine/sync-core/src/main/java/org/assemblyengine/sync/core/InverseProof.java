@@ -46,7 +46,7 @@ final class InverseProof {
     }
     try {
       String file = JournalLines.fileOf(id);
-      List<Journal.Span> spans = transactions.journal.scan(file);
+      List<Journal.Span> spans = transactions.journal.firstLine(file);
       if (spans.isEmpty()) {
         return invalid(marked, "The completed transaction's request is missing.");
       }

@@ -143,6 +143,7 @@ class RunningWaterConformanceTest {
     var failed = BuilderSite.failed(plan, 2, ScriptedMod.LAST_POSTED, count, "[]");
     var first = sandbox(site, block(changed), failed);
     assertTrue(first.printed().contains("expectation_failed"), first::printed);
+    assertWaterFinding(first, 0);
     assertEquals("failed", receipt(SECOND).path("state").asString());
     assertFalse(receipt(SECOND).has("left"));
     assertEquals("done", receipt(FIRST).path("state").asString());
@@ -173,6 +174,78 @@ class RunningWaterConformanceTest {
       assertEquals(recovered, expect.path("properties").path("level").asString());
     }
     assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+  }
+
+  /// A fallback is selected before posting, and a failed submission is never retried.
+  @Test
+  void aMissingApplyUsesTheOriginalExpectationAndExplainsTheFailure() throws IOException {
+    failWithWater("11", 1);
+  }
+
+  @Test
+  void aSourceStillFailsOnTheNewMod() throws IOException {
+    failWithWater("0", 2);
+  }
+
+  @Test
+  void aPlacedBlockStillFailsOnTheNewMod() throws IOException {
+    failWithWater("stone", 2);
+  }
+
+  /// The same reply can name either a transaction the server knows or one it has lost.
+  private void failWithWater(String block, int finding) throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("flow", "bed", 0));
+    String plan = site.build(site.snapshot(block("stone")));
+    String snapshot = site.laterSnapshot(block(block));
+    var done = receipt(FIRST).path("result");
+    try (var mod = site.mod()) {
+      String info =
+          Files.readString(PendingSolveSite.FIXTURES.resolve("sync-protocol/info/response.json"));
+      mod.on("GET /v1/info", new ScriptedMod.Reply(200, info));
+      mod.on(
+          "GET /v1/snapshot",
+          new ScriptedMod.Reply(
+              200, Files.readString(work.resolve(".ae/snapshots/" + snapshot + ".json"))));
+      String lookup = "GET /v1/transactions/" + done.path("id").asString();
+      mod.on(
+          lookup,
+          finding == 1
+              ? new ScriptedMod.Reply(
+                  404,
+                  "{\"code\":\"transaction_unknown\",\"message\":\"No such transaction.\",\"places\":[],\"unlisted\":0}")
+              : new ScriptedMod.Reply(200, done.toString()));
+      mod.on(
+          "POST /v1/transactions",
+          new ScriptedMod.Reply(
+              202, BuilderSite.failed(plan, 2, ScriptedMod.LAST_POSTED, 1, "[]")));
+      var result = site.against("rollback", FIRST);
+      assertWaterFinding(result, finding);
+      assertEquals(
+          1, mod.requests().stream().filter(r -> r.startsWith("POST /v1/transactions")).count());
+      var inverse = requestUnits(SECOND).get(0).get(0);
+      assertEquals(finding != 1, inverse.has("running_water_of"));
+      assertEquals(
+          finding == 1 ? "minecraft:water" : "minecraft:air",
+          inverse.path("expect").path("block").asString());
+      assertEquals("done", receipt(FIRST).path("state").asString());
+      assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    }
+  }
+
+  private static void assertWaterFinding(CaseFiles.Run result, int index) throws IOException {
+    var findings = JSON.readTree(result.out().lines().toList().getLast()).path("findings");
+    assertEquals(2, findings.size(), result::printed);
+    assertEquals("AE6007", findings.get(0).path("code").asString());
+    var water = findings.get(1);
+    String observed =
+        water.path("code").asString()
+            + " "
+            + water.path("cause").asString()
+            + " "
+            + water.path("path").asString()
+            + " -";
+    assertEquals(CaseFiles.lines(CASES.resolve("findings.txt")).get(index), observed);
   }
 
   @Test

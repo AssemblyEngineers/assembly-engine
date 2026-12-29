@@ -884,6 +884,17 @@
     "explanation": "When a transaction fails, the sync mod puts back what it wrote, and leaves a cell that no longer holds what the transaction wrote there, so that it overwrites nothing it cannot account for. Such a cell can still hold a block of the failed apply or rollback. changed says what the cell holds, not who changed it: putting back one block can make the game reshape the one beside it. The finding is named by the failed receipt and placed at its directory. It lists the lowest 16 cells by y, then z, then x, and counts the rest. An apply or a rollback raises it after AE6007, once for each stage that fails. An apply or a rollback that settles a prepared receipt, of an apply or of a rollback, and learns that its transaction failed with cells left raises it alone, once for each such receipt, and stops before it sends a transaction or decides on the receipt it names, and the next run goes on. When settling is then refused at a later receipt, it follows that refusal. ae check and ae rollback of a failed receipt, of an apply or of a rollback, raise it after their own refusal of the receipt. A transaction that skipped no cell raises nothing.",
     "example": "ae check r-000000000001 --snapshot 0123abcd\n"
   },
+  "AE6020": {
+    "name": "rollback.running_water",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["changed", "no_record", "too_old"],
+    "message": "Rollback failed at an air or running water write ({cause}). Check for a placed block or source. Running water needs sync protocol 0.4.0 and the original apply on this server.",
+    "remedy": "Read the failed receipt's places. For too_old, update the sync mod to the version that ships with this engine. For no_record, check that the server still has the original apply in its journal. For changed, inspect the cell before retrying.",
+    "explanation": "After expectation_failed, ae rollback adds this finding when the mod names a cell where the apply wrote flowing water or marked air. A mod serving 0.2.0 or 0.3.0 checks the exact expectation, which can change while water drains. A mod serving 0.4.0 needs the original completed transaction to authorize the inverse. If the server lacks that transaction or has another request under its key, the engine uses the same exact expectations as on an older server. With a matching transaction, the finding covers all inverse cells where the apply wrote air or flowing water. A cell that no longer holds either fails the check. These checks apply before the first write and again in the tick that writes the cell.",
+    "example": "ae rollback r-000000000001 --server main --servers servers.json\n"
+  },
   "AE7001": {
     "name": "render.view",
     "owner": "kernel",

@@ -86,7 +86,7 @@
       "uniqueItems": true
     },
     "running_water": {
-      "description": "Zero-based ordinals of writes of minecraft:air under a role that admits running water, strictly ascending in this receipt's request, counting cells across units. Omit when empty. On an apply these permit running water as the rollback expectation. On a rollback these identify proven restored ownership for later comparisons only.",
+      "description": "Zero-based ordinals of writes of minecraft:air under a role that admits running water, strictly ascending in this receipt's request, counting cells across units. Omit when empty. On an apply these permit a fresh water level as the rollback expectation when the server cannot verify the inverse under protocol 0.4.0. On a rollback these identify proven restored ownership for later comparisons only.",
       "type": "array",
       "items": {
         "type": "integer",

@@ -115,6 +115,10 @@ public enum Code {
   SYNC_PROTOCOL("AE6018", "The sync mod does not speak the protocol of this engine: {cause}."),
   APPLY_NOT_PUT_BACK(
       "AE6019", "The failed receipt {name} left cells that could not be put back: {cause}."),
+  ROLLBACK_WATER(
+      "AE6020",
+      "Rollback failed at an air or running water write ({cause}). Check for a placed block or"
+          + " source. Running water needs sync protocol 0.4.0 and the original apply on this server."),
 
   // Rendering views of a plan, the inspection record of a render, and scene requests (AE7xxx).
   RENDER_VIEW("AE7001", "The view {name} cannot be rendered: {cause}."),

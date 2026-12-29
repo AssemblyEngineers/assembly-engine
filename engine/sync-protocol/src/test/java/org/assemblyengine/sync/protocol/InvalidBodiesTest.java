@@ -160,6 +160,9 @@ class InvalidBodiesTest {
         REQUEST_BODY.replace("a position has two coordinates", "/units/0/0/at", "[1,2]"),
         REQUEST_BODY.replace("a coordinate is a string", "/units/0/0/at/1", "\"64\""),
         REQUEST_BODY.remove("a cell lacks expect", "/units/0/0/expect", "/units/0/0"),
+        REQUEST_BODY.replace(
+            "a rollback names a malformed id", "/units/0/0/running_water_of", "\"tx-abc\""),
+        REQUEST_BODY.replace("a rollback names a null id", "/units/0/0/running_water_of", "null"),
         REQUEST_BODY.replace("a content has a member the schema lacks", WRITE + "/extra", "1"),
         REQUEST_BODY.replace(
             "a property name has an uppercase letter", WRITE + "/properties/Facing", "\"north\""),
