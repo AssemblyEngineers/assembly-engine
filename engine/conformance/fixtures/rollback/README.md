@@ -29,7 +29,7 @@ A case is a directory holding:
 | `sandbox-lookup.<id>.json` | The body of the sandbox's answer to the lookup of the receipt `<id>` of the store `receipts.base` names, which reconciliation sends (`R-RCPT-68`); absent when the sandbox gets no such lookup |
 | `sandbox-lookup.<id>.status` | The status of that answer; absent when it is 200 |
 | `submit.status`, `submit.json` | The status and the body of the answer to the submission, instead of the answer `receipts.from` gives |
-| `live-snapshot.<n>.json` | The body of the live server's answer to the nth `GET /v1/snapshot` of the run, for n from 1; absent for a run that sends none |
+| `live-snapshot.<n>.json` | The body of the answer of the mod the rollback reaches to the nth `GET /v1/snapshot` of the run, for n from 1; absent for a run that sends none |
 | `live-snapshot.<n>.status` | The status of that answer; absent when it is 200 |
 | `sandbox.requests.txt` | The requests the sandbox must receive, one to a line: method, path and the `Authorization` header; absent when it must receive none |
 | `live.requests.txt` | The requests the live server must receive, in the same form; absent when it must receive none |
@@ -153,6 +153,7 @@ with `review.json`.
 |---|---|---|
 | `rolled-back-text` | `R-ROLLBACK-1`, `R-ROLLBACK-2`, `R-ROLLBACK-5`, `R-ROLLBACK-10`, `R-ROLLBACK-11`, `R-ROLLBACK-12`, `R-ROLLBACK-19`, `R-ROLLBACK-20`, `R-ROLLBACK-80` | The applied receipt rolled back with no plan in the site; the store is the receipt fixture `rolled-back`. No refusal comes from a block beside, above or below a cell that keeps its support, and the rollback sends the cells of the applied request alone |
 | `rolled-back-path` | `R-ROLLBACK-2` | The same run with the receipt given as `receipts/r-000000000001`, the path `ae apply` prints |
+| `rolled-back-turned-soil` | `R-ROLLBACK-1`, `R-ROLLBACK-2`, `R-ROLLBACK-12` | The apply of `two-layers` rolled back on the sandbox after the game turned soil: the sandbox is read once for the cells that the apply wrote a soil to, the covered layer holds dirt and one open cell is snowy, and the request expects those as read, so the store is the receipt fixture `rolled-back-turned-soil` ([turned soil](../turned-soil/README.md)) |
 | `rolled-back-stage-last` | `R-ROLLBACK-12`, `R-ROLLBACK-141` | The last stage of the plan of `staged-door-and-floor`, the floor's receipt `r-000000000002`, rolled back with no `--stage` while the door's stage stays done: no stage comes after it, so `later_stage` does not hold, and the store is the receipt fixture `staged-last-rolled-back` over the index fixture `unmerged-staged-last` |
 | `refused-later-stage` | `R-ROLLBACK-6`, `R-ROLLBACK-26`, `R-ROLLBACK-141` | The door's receipt, stage 0, with the floor's, stage 1, still done is `AE6009` `later_stage`, with no request: the stages are undone last first |
 | `rolled-back-stages` | `R-ROLLBACK-140`, `R-ROLLBACK-143`, `R-ROLLBACK-144`, `R-ROLLBACK-145`, `R-ROLLBACK-150` | `--stage` with the door's receipt rolls back the floor's stage and then the door's: a `GET /v1/info` for each, which answers `tick` 1728000 and then 1728100, one rollback receipt and one transaction for each, and an unmerge for each, so the store is the receipt fixture `staged-rolled-back` and the index the index fixture `unmerged-staged-all`; the text output has a `rolled back:` line for each receipt |
