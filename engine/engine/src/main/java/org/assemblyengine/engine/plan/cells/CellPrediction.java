@@ -252,11 +252,16 @@ final class CellPrediction {
   /// @param unsettled whether the rule applies and the game can change the post as the plan writes
   record PostCheck(Optional<Cause> untold, boolean unsettled) {}
 
+  /// Whether the block's family declares a post rule.
+  boolean hasPost(String block) {
+    return posts.containsKey(block);
+  }
+
   /// Checks the post rule against a write cell.
   ///
   /// @param written the cells the plan writes
   PostCheck postCheck(Position at, Content set, Set<Position> written) {
-    PostOf told = postOf(at, set, posts.containsKey(set.block()) ? above(at).orElse(null) : null);
+    PostOf told = postOf(at, set, hasPost(set.block()) ? above(at).orElse(null) : null);
     if (told instanceof PostOf.None) {
       return new PostCheck(Optional.empty(), false);
     }

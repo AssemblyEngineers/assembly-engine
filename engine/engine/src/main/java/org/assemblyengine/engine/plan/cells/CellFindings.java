@@ -176,7 +176,13 @@ final class CellFindings {
     var found = new TreeMap<Cause, SortedMap<String, Place>>();
 
     for (int i = 0; i < cells.size(); i++) {
-      Position at = cells.get(i).at();
+      WriteCell cell = cells.get(i);
+      // Prediction changes properties, never the setter's block. A block without a post
+      // needs no setter lookup, but its write still counts for the posts of other cells.
+      if (!prediction.hasPost(cell.to().block())) {
+        continue;
+      }
+      Position at = cell.at();
       Content set =
           setting
               .contentAt(at)

@@ -266,6 +266,22 @@ class WallPostCellPlannerTest {
   }
 
   @Test
+  void onlyBlocksWithAPostRuleGetPostFindings() {
+    var edge = new Position(15, 1, 1);
+    var plain = new Position(15, 1, 3);
+    var wall = element("wall", WALL, edge, edge);
+    var stone = element("stone", PlanData.STONE.block(), plain, plain);
+
+    var planned = walled(AIR_ONLY, stone, wall);
+    assertEquals(List.of("AE5270 unknown_neighbor wall"), untold(planned));
+    assertEquals(List.of(edge, plain), planned.cells().stream().map(WriteCell::at).toList());
+
+    var withoutRule = predicted(walled(), Map.of(), AIR_ONLY, List.of(), stone, wall);
+    assertEquals(List.of(), untold(withoutRule));
+    assertEquals(List.of(edge, plain), withoutRule.cells().stream().map(WriteCell::at).toList());
+  }
+
+  @Test
   void aWallWithASideOrALinedWallWithACellAboveTheSnapshotDoesNotGiveKeepsItsPostAndBlocks() {
     // The cell east of x 15 is in a chunk the snapshot does not hold, and the snapshot's layers
     // end at y 15.
