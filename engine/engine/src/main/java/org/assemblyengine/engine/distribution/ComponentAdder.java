@@ -423,10 +423,23 @@ public final class ComponentAdder {
       additions.locked(id).ifPresent(jar -> jars.add(new Place.WholeFile(SiteStore.jarPath(jar))));
     }
 
-    List<Finding> known = findings(ComponentRegistry.read(site));
+    List<Finding> known =
+        findings(ComponentRegistry.read(site)).stream()
+            .map(ComponentAdder::withoutUnmetNames)
+            .toList();
     return findings(ComponentRegistry.read(site, candidate)).stream()
-        .filter(finding -> !known.contains(finding) || refusesAnyway(finding, carried, jars))
+        .filter(finding ->
+            !known.contains(withoutUnmetNames(finding)) || refusesAnyway(finding, carried, jars))
         .toList();
+  }
+
+  /// The finding, without the names of the components it lacks if it is of an unmet requirement.
+  /// Adding one of several missing components shortens that list, and the finding stays one that
+  /// the site already gives.
+  private static Finding withoutUnmetNames(Finding finding) {
+    return finding instanceof Finding.Named named && named.cause() == Cause.UNKNOWN_REQUIREMENT
+        ? new Finding.Named(named.code(), named.cause(), named.place(), named.name())
+        : finding;
   }
 
   /// Whether a finding is of a component whose library the run carries, by its name or by its place

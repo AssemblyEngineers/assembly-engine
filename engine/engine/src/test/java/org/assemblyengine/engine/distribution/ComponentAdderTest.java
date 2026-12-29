@@ -326,6 +326,27 @@ class ComponentAdderTest {
     assertTrue(Files.isDirectory(site.resolve(".ae/libraries/" + library)));
   }
 
+  // The site's finding names both missing components before the run and one after it. Refusing it
+  // as a new finding would leave no way to add the two one at a time.
+  @Test
+  void oneOfTwoMissingRequirementsCanBeAddedAlone() throws IOException {
+    byte[] jar =
+        rewritten(
+            Files.readAllBytes(jar(KIT)),
+            Map.of(
+                "component.json",
+                ("{\"id\": \"fixture.kit\", \"api\": \"0.5.24\","
+                        + " \"requires\": [\"fixture.bedrock\", \"fixture.ghost\"],"
+                        + " \"exports\": [], \"entry\": \"fixture.kit.Entry\"}")
+                    .getBytes(StandardCharsets.UTF_8)));
+    lockedWithNoLibrary(jar);
+    give("bedrock.jar", BEDROCK_DIGEST);
+
+    assertInstanceOf(Outcome.Done.class, add("bedrock.jar"));
+
+    assertTrue(Files.readString(site.resolve("ae.lock")).contains("fixture.bedrock"));
+  }
+
   private static Path jar(String digest) {
     return JARS.resolve(digest + ".jar");
   }
