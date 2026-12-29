@@ -73,8 +73,9 @@ site with it, and is part of `check`.
 To release, set `releaseVersion`, then start the Release workflow by hand on `main`. It packages
 every system and drafts a release tagged `ae-<version>`, which a maintainer reads and publishes.
 Before the draft it starts a new Minecraft server with the sync mod, on the oldest Fabric Loader the
-mod names, and plans, applies and rolls back on it. The same check runs by hand on a Java of 17 or
-newer. It downloads the server and accepts the Minecraft EULA for it.
+mod names, and plans, applies and rolls back on it. The same check runs by hand with Java 17 or 21
+as `java`, since that loader does not start on the Java 25 that the build needs. It downloads the
+server and accepts the Minecraft EULA for it. Give it one package and one mod.
 
 ```sh
 ./gradlew :cli:packageAe :sync-mod-1.20.1:remapJar

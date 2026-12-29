@@ -3,12 +3,16 @@
 # on, and works on its world with a package of ae. The unit tests run without the loader and without
 # the game's own start, so only this finds a mod that the loader cannot read or ae cannot reach.
 #
-# Needs a network, curl, unzip and a Java the game runs on. Starting the server accepts the
-# Minecraft EULA.
+# Needs a network, curl, unzip and Java 17 or 21. The oldest loader can't read the classes of
+# Java 25. Starting the server accepts the Minecraft EULA.
 #
 #   check.sh <package of ae> <sync mod jar>
 set -eu
 
+if [ $# -ne 2 ]; then
+  echo 'usage: check.sh <package of ae> <sync mod jar>' >&2
+  exit 2
+fi
 archive=$1
 mod=$2
 
@@ -68,8 +72,11 @@ tar -xzf "$archive" -C "$work/ae" --strip-components 1
 cp "$mod" "$work/server/mods/"
 curl -fsSL --retry 3 -o "$work/server/server.jar" \
   "https://meta.fabricmc.net/v2/versions/loader/$game/$loader/$installer/server/jar"
+# Every run has the same ground, with no village where the floor goes.
 cat >"$work/server/server.properties" <<END
 level-type=minecraft:flat
+level-seed=1
+generate-structures=false
 online-mode=false
 server-ip=127.0.0.1
 server-port=$game_port
@@ -100,10 +107,11 @@ site hall {
   bounds = { min = [0, -64, 0] max = [15, 15, 15] }
 }
 END
+# Glass lets light through, so the grass under it stays grass until the rollback.
 cat >"$work/site/floor.ae" <<END
 cells floor {
   box = { min = [0, -60, 0] max = [15, -60, 15] }
-  block = "minecraft:stone"
+  block = "minecraft:glass"
 }
 END
 cat >"$work/site/servers.json" <<END
@@ -117,20 +125,30 @@ cat >"$work/site/servers.json" <<END
 }
 END
 
+# Fetches the chunk and keeps its blocks in a file of the given name. The game's time is left out,
+# since it goes on between two fetches.
+fetch_blocks() {
+  ae fetch snapshot --servers servers.json --server check --dimension minecraft:overworld \
+    --cx 0 --cz 0 --count-x 1 --count-z 1
+  snapshot=$(stored)
+  sed 's/,"tick":[0-9]*}$/}/' "$work/site/.ae/snapshots/$snapshot.json" >"$work/$1"
+  grep -q '"status":"ok"' "$work/$1" || fail "the snapshot holds no chunk"
+}
+
 ae info --servers servers.json --server check
 ae fetch registry --servers servers.json --server check
 registry=$(stored)
-ae fetch snapshot --servers servers.json --server check --dimension minecraft:overworld \
-  --cx 0 --cz 0 --count-x 1 --count-z 1
-snapshot=$(stored)
-
+fetch_blocks before
 ae plan --snapshot "$snapshot" --registry "$registry"
 plan=$(sed -n 's/^planned: \.ae\/plans\///p' "$work/output.txt")
+
 ae apply "$plan" --servers servers.json --server check
 printed '^applied: receipts/r-000000000001$'
+fetch_blocks applied
+grep -q '"block":"minecraft:glass"' "$work/applied" || fail "the apply set no block of the plan"
+
 ae rollback r-000000000001 --servers servers.json --server check
 printed '^rolled back: receipts/'
-# The plan fits the world only while the cells hold what they held before the apply.
-ae apply "$plan" --servers servers.json --server check --dry-run
-printed '^dry run passed'
+fetch_blocks after
+cmp -s "$work/before" "$work/after" || fail "the rollback did not bring back the blocks"
 echo 'check: passed'
