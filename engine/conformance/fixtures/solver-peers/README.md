@@ -71,8 +71,9 @@ would be a peer that the solve was not told of, and the edit is refused (`R-SOLV
 same design, and a compile replays it with or without a snapshot. A digest that `Problem.digestWith`
 answers is of the target alone and does not change this query.
 
-**R-PEER-8.** A tool session, a survey, a lowerer, a rule and a report contributor do not have this
-query. A lowerer reads what the solve wrote down.
+**R-PEER-8.** A survey, a lowerer, a rule and a report contributor do not have this query. A lowerer
+reads what the solve wrote down. A tool can ask [about its captured design](../tool-peers/README.md)
+without recording a solve.
 
 ## Cases
 
