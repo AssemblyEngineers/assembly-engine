@@ -227,6 +227,15 @@ public final class DistributionFixtures {
       return this;
     }
 
+    Case missing(String remedy) {
+      usage("missing_option");
+      stderr =
+          "AE1003 missing_option: The command line is not accepted: missing_option: "
+              + remedy
+              + ".\n";
+      return this;
+    }
+
     Case ioFailure(String path, String message) {
       stderr = "io failure " + path + ": " + message + "\n";
       exit = 4;
@@ -1485,21 +1494,21 @@ public final class DistributionFixtures {
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "--distribution")
-        .usage("missing_option");
+        .missing("add <file> after --distribution");
     new Case(
             "usage-version-without-value",
             "--version with no word after it is a missing option.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--version")
-        .usage("missing_option");
+        .missing("add <version> after --version");
     new Case(
             "usage-file-without-value",
             "--file with no word after it is a missing option.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", "--file")
-        .usage("missing_option");
+        .missing("add <jar> after --file");
     new Case(
             "usage-unknown-option", "An option the command does not take.", "R-DIST-7", "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--force")
@@ -1534,14 +1543,14 @@ public final class DistributionFixtures {
             "R-DIST-8",
             "R-DIST-10")
         .run("component", "add")
-        .usage("missing_option");
+        .missing("add a component id or --file <jar>");
     new Case(
             "usage-id-without-distribution",
             "An id with no --distribution is a missing option.",
             "R-DIST-8",
             "R-DIST-10")
         .run("component", "add", bedrock)
-        .usage("missing_option");
+        .missing("add --distribution <file>");
     new Case("usage-invalid-id", "A word that is not a component id.", "R-DIST-9", "R-DIST-10")
         .run("component", "add", "Fixture.Bedrock", "--distribution", dist)
         .usage("invalid_value");
@@ -1598,7 +1607,7 @@ public final class DistributionFixtures {
             "A usage error with --json prints the line on standard error and no event.",
             "R-DIST-10")
         .run("--json", "component", "add")
-        .usage("missing_option");
+        .missing("add a component id or --file <jar>");
     new Case(
             "usage-before-lock",
             "A usage error with a lock the registry refuses: the usage error comes first.",
@@ -1606,7 +1615,7 @@ public final class DistributionFixtures {
             "R-DIST-13")
         .site("ae.lock", "[\n")
         .run("component", "add")
-        .usage("missing_option");
+        .missing("add a component id or --file <jar>");
     new Case("usage-component-alone", "ae component with no word after it.", "R-DIST-11")
         .run("component")
         .usage("missing_command");

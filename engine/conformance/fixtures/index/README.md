@@ -26,7 +26,7 @@ A case is a directory holding:
 | `receipts.from` | For `complete`, the receipt fixture case whose `receipts/` the completed change leaves |
 | `verify.txt` | Standard output of `ae index verify` |
 | `verify.json` | Standard output of `ae --json index verify` |
-| `usage.txt` | Command lines `ae index` refuses, one to a line: the `AE1003` cause, then the arguments after `ae` |
+| `usage.txt` | Command lines `ae index` refuses, one to a line: the `AE1003` cause, then the arguments after `ae`, then for `missing_option` a bar and what to add to the line |
 | `snapshot.txt` | The value of `--snapshot` for `ae index diff` and `ae index accept-drift`, one line; a case that has one also has `diff.txt` and `diff.json` |
 | `plans.base` | The plan directory fixture case whose `.ae/plans/` the site holds, as `plan-directory/<case>`, for a judgment that reads a cell its receipt adopted; absent otherwise |
 | `diff.txt` | Standard output of `ae index diff --snapshot <value>` |
@@ -51,7 +51,8 @@ holds exactly the files it started with and an empty `.ae/index/lock`, except th
 pending change holds the `index/` of its `index.from` and the `receipts/` of its `receipts.from`
 and no `pending.json` or staged file. Each line of `usage.txt` ends with exit status 2, nothing on
 standard output, the line `AE1003 <cause>: The command line is not accepted: <cause>.` on
-standard error, and the site as it was.
+standard error, and the site as it was. A line with a bar has `: ` and the text after the bar
+before the final period.
 
 For a case with a `snapshot.txt`, the test also runs `ae index diff` and `ae --json index diff` in
 a copy of the site laid out with the stored snapshots and the plans of `plans.base`. A diff ends

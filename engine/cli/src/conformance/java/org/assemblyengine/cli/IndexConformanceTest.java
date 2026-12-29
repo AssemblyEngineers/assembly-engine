@@ -175,18 +175,20 @@ class IndexConformanceTest {
     return new TreeMap<>(CaseFiles.read(work));
   }
 
-  // Runs one line of `usage.txt`, its cause and then the arguments after `ae`, in a copy of the
-  // case's site, which it must leave as it was.
+  // Runs one line of `usage.txt`, its cause, the arguments after `ae` and then what the message
+  // says after its cause, in a copy of the case's site, which it must leave as it was.
   private void usage(Path directory, String line) throws IOException {
     Path work = Files.createTempDirectory("index-usage");
     try {
       Map<String, byte[]> expected = start(directory, work);
-      List<String> words = Arrays.asList(line.split(" ", -1));
+      List<String> parts = Arrays.asList(line.split(" \\| ", 2));
+      List<String> words = Arrays.asList(parts.getFirst().split(" ", -1));
       String cause = words.getFirst();
+      String said = parts.size() == 1 ? cause : cause + ": " + parts.getLast();
       CaseFiles.Run run = CaseFiles.run(words.subList(1, words.size()), work);
       assertEquals("", run.out(), "stdout");
       assertEquals(
-          "AE1003 " + cause + ": The command line is not accepted: " + cause + ".\n",
+          "AE1003 " + cause + ": The command line is not accepted: " + said + ".\n",
           run.err(),
           "stderr");
       assertEquals(2, run.status(), "exit status");

@@ -78,7 +78,7 @@ sealed interface Invocation {
           .<Invocation>map(Invocation::usage)
           .orElseGet(() -> new Run(ae.rendering(), command));
     } catch (UsageError e) {
-      return usage(e.usageCause());
+      return new Usage(e.finding());
     } catch (ParameterException e) {
       // ArgumentOrder accepts only a line whose order picocli reads, so what picocli refuses after
       // it is a value a converter of Form refused.

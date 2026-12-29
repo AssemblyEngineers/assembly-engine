@@ -6,9 +6,9 @@ unknown_command index Verify
 unexpected_argument index verify now
 unexpected_argument --json index verify --json
 missing_command --json index
-missing_option index diff
-missing_option index accept-drift
-missing_option index diff --snapshot
+missing_option index diff | add --snapshot <hash>
+missing_option index accept-drift | add --snapshot <hash>
+missing_option index diff --snapshot | add <hash> after --snapshot
 unexpected_argument index diff now
 unexpected_argument index accept-drift --snapshot 34901d16 now
 unexpected_argument index diff --snapshot 34901d16 --snapshot 34901d16

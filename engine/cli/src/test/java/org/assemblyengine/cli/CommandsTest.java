@@ -418,10 +418,13 @@ class CommandsTest {
   private void assertRefused(List<String> line, UsageCause cause) {
     Printed printed = run(line);
 
-    String expected =
-        "AE1003 " + cause.text() + ": The command line is not accepted: " + cause.text() + ".\n";
+    String said = "AE1003 " + cause.text() + ": The command line is not accepted: " + cause.text();
+    // A line that leaves something out is also told what to add, which differs between lines.
+    String added = cause == UsageCause.MISSING_OPTION ? ": (add|put) .+" : "";
     assertEquals(ExitCode.USAGE.status(), printed.status(), line::toString);
     assertEquals("", printed.out(), line::toString);
-    assertEquals(expected, printed.err(), line::toString);
+    assertTrue(
+        printed.err().matches(Pattern.quote(said) + added + "\\.\n"),
+        () -> line + " printed " + printed.err());
   }
 }

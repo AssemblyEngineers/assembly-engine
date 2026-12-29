@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParameterException;
@@ -12,13 +13,17 @@ final class UsageError extends ParameterException {
 
   private final UsageCause cause;
 
-  UsageError(CommandSpec command, UsageCause cause) {
+  // What to add to a line that leaves something out, and empty for every other cause.
+  private final String remedy;
+
+  UsageError(CommandSpec command, UsageCause cause, String remedy) {
     super(command.commandLine(), cause.text());
     this.cause = cause;
+    this.remedy = remedy;
   }
 
-  /// The cause of the finding.
-  UsageCause usageCause() {
-    return cause;
+  /// The finding the line is refused with.
+  Finding finding() {
+    return remedy.isEmpty() ? cause.finding() : cause.finding(remedy);
   }
 }

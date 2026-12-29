@@ -25,6 +25,16 @@ public enum UsageCause {
     return new Finding.Plain(Code.COMMAND_LINE, cause(), Place.NONE);
   }
 
+  /// The finding of a command line that leaves something out, whose message ends with what to add.
+  /// Only [#MISSING_OPTION] takes one.
+  public Finding finding(String remedy) {
+    return new Finding.Plain(
+        Code.COMMAND_LINE,
+        cause(),
+        Place.NONE,
+        Code.COMMAND_LINE.template().replace("{cause}", text() + ": " + remedy));
+  }
+
   private Cause cause() {
     return Cause.valueOf(name());
   }

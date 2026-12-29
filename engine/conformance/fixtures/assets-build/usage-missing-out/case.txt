@@ -10,4 +10,4 @@ c.jar
 == exit
 2
 == stderr
-AE1003 missing_option: The command line is not accepted: missing_option.
+AE1003 missing_option: The command line is not accepted: missing_option: add --out <file>.
