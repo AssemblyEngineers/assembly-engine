@@ -150,9 +150,9 @@ public sealed interface Finding {
             Cause.RUN_DEPENDENT);
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
-    /// that only a refused element, a class scan, a span, a shared stretch or a pair with cells
-    /// taken from a solved element has a reason, and that only a lowering dependency was
-    /// propagated.
+    /// that only a refused element, an unknown read, an unmet requirement, a class scan, a span, a
+    /// shared stretch or a pair with cells taken from a solved element has a reason, and that only
+    /// a lowering dependency was propagated.
     public Named {
       if (!code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -180,8 +180,9 @@ public sealed interface Finding {
 
     /// Whether a finding of the code with the cause can show a reason beside its message.
     private static boolean takesReason(Code code, Cause cause) {
-      return (code == Code.LOWERING && cause == Cause.REFUSED)
-          || (code == Code.LOCK_COMPONENT && CLASS_SCAN_CAUSES.contains(cause))
+      return (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ))
+          || (code == Code.LOCK_COMPONENT
+              && (CLASS_SCAN_CAUSES.contains(cause) || cause == Cause.UNKNOWN_REQUIREMENT))
           || code == Code.PHYSICAL_UNCARRIED_SPAN
           || code == Code.PHYSICAL_EMPTY_SPAN
           || code == Code.PHYSICAL_SHARED_STRETCH
@@ -212,6 +213,22 @@ public sealed interface Finding {
     public static Named dependency(Place place, String name, Propagation propagation) {
       return new Named(
           Code.LOWERING, Cause.DEPENDENCY, place, name, FindingCells.NONE, "", propagation);
+    }
+
+    /// The finding of an element with a read that cannot be read.
+    ///
+    /// @param unreadable what cannot be read, and what to do about it
+    public static Named unknownRead(Place place, String name, String unreadable) {
+      return new Named(
+          Code.LOWERING, Cause.UNKNOWN_READ, place, name, FindingCells.NONE, unreadable);
+    }
+
+    /// The finding of a component that requires what the lock does not give it.
+    ///
+    /// @param unmet what is missing, and what to do about it
+    public static Named unmetRequirement(Place place, String id, String unmet) {
+      return new Named(
+          Code.LOCK_COMPONENT, Cause.UNKNOWN_REQUIREMENT, place, id, FindingCells.NONE, unmet);
     }
 
     /// The finding of an element whose lowerer refused it.

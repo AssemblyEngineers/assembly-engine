@@ -337,14 +337,14 @@ public final class Planner {
   /// @param families what the block packs declare, when the components loaded
   /// @param merges the merge findings, when a registry dump was read and the components loaded
   /// @param site the bound site, when binding succeeded
-  /// @param unknownReads the bound extension elements whose reads cannot be read
+  /// @param unknownReads the findings of the bound extension elements whose reads cannot be read
   /// @param captured the designs, bound elements, inputs and kinds the checks captured
   record SourceOnly(
       List<Finding> findings,
       Optional<FamilyDeclarations> families,
       Optional<List<Finding>> merges,
       Optional<Site> site,
-      List<Site.Extension> unknownReads,
+      List<Finding> unknownReads,
       Captured captured) {
     SourceOnly {
       findings = List.copyOf(findings);
@@ -483,16 +483,13 @@ public final class Planner {
             designs, registryInputs, EditorProjection.stored(selection), data, absentData);
 
     Optional<Site> bound = Optional.empty();
-    List<Site.Extension> unknownReads = List.of();
+    List<Finding> unknownReads = List.of();
     switch (inspection.outcome()) {
       case Outcome.Refused<Site> refused -> findings.addAll(refused.findings());
       case Outcome.Done<Site> done -> {
         bound = Optional.of(done.value());
         unknownReads = Lowering.unknownReads(done.value(), components.registrations());
-        unknownReads.forEach(extension ->
-            findings.add(
-                new Finding.Named(
-                    Code.LOWERING, Cause.UNKNOWN_READ, extension.place(), extension.name())));
+        findings.addAll(unknownReads);
       }
     }
 

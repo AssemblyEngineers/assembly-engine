@@ -539,7 +539,8 @@ public final class CellPlanner {
 
   /// Maps a lowering cause to its finding. `AE3510` identifies the missing setting and group,
   /// `AE3005` covers invalid, stale or absent solved data, and `AE3003` preserves a lowerer's
-  /// refusal message or the dependency's propagation status when present.
+  /// refusal message, what an element cannot read, or the dependency's propagation status when
+  /// present.
   private static Finding unresolvedFinding(Cause cause, Lowered.Unresolved unresolved) {
     Site.Extension extension = unresolved.element();
     if (cause == Cause.MISSING_SETTING) {
@@ -551,6 +552,10 @@ public final class CellPlanner {
     if (cause == Cause.DEPENDENCY && unresolved.propagation() != Finding.Propagation.NONE) {
       return Finding.Named.dependency(
           extension.place(), extension.name(), unresolved.propagation());
+    }
+
+    if (cause == Cause.UNKNOWN_READ) {
+      return Finding.Named.unknownRead(extension.place(), extension.name(), unresolved.reason());
     }
 
     return cause == Cause.REFUSED

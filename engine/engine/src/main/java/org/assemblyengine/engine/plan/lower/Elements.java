@@ -28,7 +28,7 @@ import org.assemblyengine.extension.api.space.Position;
 final class Elements {
   private final SortedMap<String, Bound> bound = new TreeMap<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, Given> given = new TreeMap<>(CodePointOrder.INSTANCE);
-  private final SortedSet<String> unknownRead = new TreeSet<>(CodePointOrder.INSTANCE);
+  private final SortedMap<String, String> unknownRead = new TreeMap<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, Cause> solvedData = new TreeMap<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, Map<OfFacet, List<SortedMap<Position, SetCell>>>> facetsGiven =
       new TreeMap<>(CodePointOrder.INSTANCE);
@@ -50,8 +50,8 @@ final class Elements {
     return given;
   }
 
-  /// The elements with the cause `unknown_read`.
-  SortedSet<String> unknownRead() {
+  /// What cannot be read, by the name of each element with the cause `unknown_read`.
+  SortedMap<String, String> unknownRead() {
     return unknownRead;
   }
 

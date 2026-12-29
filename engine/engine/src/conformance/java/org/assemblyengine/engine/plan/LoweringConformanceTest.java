@@ -109,6 +109,13 @@ class LoweringConformanceTest {
               Planned.class,
               assertInstanceOf(Outcome.Done.class, outcome, outcome.toString()).value());
       assertEquals(expected, described(published.findings()), "the plan's findings");
+      Path messages = directory.resolve("messages.txt");
+      if (Files.exists(messages)) {
+        assertEquals(
+            lines(messages),
+            published.findings().stream().map(Finding::message).toList(),
+            "the findings' messages");
+      }
 
       Path planDirectory = site.resolve(published.path());
       JsonObject manifest = object(Files.readAllBytes(planDirectory.resolve("manifest.json")));

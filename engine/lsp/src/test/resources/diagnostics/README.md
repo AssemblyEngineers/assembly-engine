@@ -68,7 +68,8 @@ remaining gaps.
 
 `read-kernel-target`, the example the editor work started from:
 
-> Before: bust cannot be lowered: unknown_read.
+> Before: bust cannot be lowered: unknown_read: no extension element is named floor, so correct
+> the name or declare it
 
 > After: `bust` cannot read `floor` through `on`: `shadow` reads the `shapes:body` facet of the
 > element `on` names, and `floor` is a `cells` block, which is not an extension element and

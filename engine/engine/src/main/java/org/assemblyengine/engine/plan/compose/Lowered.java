@@ -51,7 +51,7 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   /// @param causes the causes, each once, never empty
   /// @param reason the message the lowerer refused the element with, empty when it gave none or the
   ///   lowerer did not refuse the element; for the cause `missing_setting` the setting and its
-  ///   group, as the finding names them
+  ///   group, and for `unknown_read` what cannot be read, as the finding names them
   /// @param propagation what gave the element `dependency`: [Propagation#NONE] unless a failed
   ///   prerequisite did
   record Unresolved(
@@ -86,6 +86,11 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
     public static Unresolved dependency(Site.Extension element) {
       return new Unresolved(
           element, new TreeSet<>(Set.of(Cause.DEPENDENCY)), "", Propagation.FAILED);
+    }
+
+    /// The element with a read that cannot be read, with what the finding says of it.
+    public static Unresolved unknownRead(Site.Extension element, String unreadable) {
+      return new Unresolved(element, new TreeSet<>(Set.of(Cause.UNKNOWN_READ)), unreadable);
     }
 
     /// The element its lowerer refused, with the message the refusal gave.

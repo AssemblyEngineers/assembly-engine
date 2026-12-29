@@ -1,0 +1,3 @@
+echo cannot be lowered: dependency.
+ghost cannot be lowered: unknown_read: no extension element is named nobody, so correct the name or declare it
+idol cannot be lowered: unknown_read: lantern publishes no feature level, so name an element of a kind that does

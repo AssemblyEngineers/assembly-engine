@@ -381,10 +381,10 @@ final class Jar {
     if (!level.accepted()) {
       throw Abort.because(Cause.UNSUPPORTED_API);
     }
-    if (descriptor.requires().stream()
-        .anyMatch(required -> required.equals(id) || !locked.contains(required))) {
-      throw Abort.because(Cause.UNKNOWN_REQUIREMENT);
-    }
+    unmet(id, descriptor.requires(), locked)
+        .ifPresent(unmet -> {
+          throw new Abort(new Refusal(Cause.UNKNOWN_REQUIREMENT, unmet));
+        });
 
     if (!packages.containsAll(descriptor.exports())) {
       throw Abort.because(Cause.UNKNOWN_EXPORT);
@@ -399,6 +399,26 @@ final class Jar {
         packages,
         Optional.ofNullable(data.get(FAMILIES_FILE)),
         inputs.parts());
+  }
+
+  /// What the lock does not give a component of what it requires, in words that name every such
+  /// component, so that one refusal is enough to put it right. Empty when the lock gives all of it.
+  private static Optional<String> unmet(String id, List<String> requires, Set<String> locked) {
+    if (requires.contains(id)) {
+      return Optional.of("it requires itself, so build it without that requirement");
+    }
+
+    List<String> missing =
+        requires.stream().filter(required -> !locked.contains(required)).toList();
+    if (missing.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        "it requires "
+            + String.join(" and ", missing)
+            + ", which the site does not lock, so add "
+            + (missing.size() == 1 ? "that component" : "those components")
+            + " first");
   }
 
   /// The `authoring` member: the API level and entry class it names and the packages it offers,

@@ -227,7 +227,7 @@ final class Settler {
       }
 
       Bound element = elements.bound(name);
-      if (!elements.unknownRead().contains(name)) {
+      if (!elements.unknownRead().containsKey(name)) {
         element.reads().forEach(read -> all.addAll(element.publishers(read)));
       }
 
@@ -285,8 +285,9 @@ final class Settler {
   private void settleOne(
       String name, SortedMap<String, SortedSet<String>> dependencies, Settling settling) {
     Site.Extension extension = elements.bound(name).extension();
-    if (elements.unknownRead().contains(name)) {
-      settling.lowered().put(name, new Unresolved(extension, Cause.UNKNOWN_READ));
+    String unreadable = elements.unknownRead().get(name);
+    if (unreadable != null) {
+      settling.lowered().put(name, Unresolved.unknownRead(extension, unreadable));
       return;
     }
 

@@ -123,6 +123,9 @@ Each line of `findings.txt` is a finding: its code, its cause, the path of its p
 line and column as `<line>:<column>`, or `-` for a whole file, and its named part, separated by
 single spaces, in the order of `R-LANG-2`, or of `R-COMP-49` for a load's.
 
+A published plan's case may also hold `messages.txt`, each line the message of a finding, in the
+order of `findings.txt`.
+
 ## The jar
 
 `fixture.kits` is the jar of the `kit-` cases, laid out as `fixture.shapes` is below:

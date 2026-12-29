@@ -17,6 +17,7 @@ import java.util.concurrent.FutureTask;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Composition;
@@ -193,8 +194,9 @@ public final class Lowering {
     elements
         .bound()
         .forEach((name, element) -> {
-          if (unknown(element)) {
-            elements.unknownRead().add(name);
+          Optional<String> unreadable = unreadable(element, elements.bound());
+          if (unreadable.isPresent()) {
+            elements.unknownRead().put(name, unreadable.get());
           } else if (!elements.solvedData().containsKey(name)) {
             unlowered.add(name);
           }
@@ -258,16 +260,11 @@ public final class Lowering {
         .findFirst();
   }
 
-  /// Whether a read of the element has no publisher, or reads a feature its publisher's kind does
-  /// not declare.
-  private boolean unknown(Bound element) {
-    return unknown(element, elements.bound());
-  }
-
-  /// The extension elements of a bound site with a read whose publisher cannot be read, in code
-  /// point order of their names. It needs no stored file and calls no lowerer, so an editor can run
-  /// it before a world is selected; lowering gives these elements `unknown_read` by the same test.
-  public static List<Site.Extension> unknownReads(Site site, List<Registration> registrations) {
+  /// The findings of a bound site's extension elements with a read whose publisher cannot be read,
+  /// in code point order of their names. It needs no stored file and calls no lowerer, so an editor
+  /// can run it before a world is selected; lowering gives these elements `unknown_read` by the
+  /// same test.
+  public static List<Finding> unknownReads(Site site, List<Registration> registrations) {
     var registered = new TreeMap<String, Registration>(CodePointOrder.INSTANCE);
     registrations.forEach(registration ->
         registered.put(registration.component() + " " + registration.name(), registration));
@@ -284,31 +281,40 @@ public final class Lowering {
     }
 
     return bound.values().stream()
-        .filter(element -> unknown(element, bound))
-        .map(Bound::extension)
+        .<Finding>mapMulti((element, findings) ->
+            unreadable(element, bound)
+                .ifPresent(reason ->
+                    findings.accept(
+                        Finding.Named.unknownRead(
+                            element.extension().place(), element.extension().name(), reason))))
         .toList();
   }
 
-  /// Whether a read of the element goes through a name that is no extension element, or for a
-  /// feature through the name of one whose kind does not declare it. One such name is enough
-  /// whatever the others are.
-  private static boolean unknown(Bound element, Map<String, Bound> bound) {
+  /// What the finding says of the first read of the element that goes through a name that is no
+  /// extension element, or for a feature through the name of one whose kind does not declare it.
+  /// Nothing when every read can be read. One such name is enough whatever the others are.
+  private static Optional<String> unreadable(Bound element, Map<String, Bound> bound) {
     for (Read read : element.reads()) {
       for (String name : element.publishers(read)) {
         Bound publisher = bound.get(name);
         if (publisher == null) {
-          return true;
+          return Optional.of(
+              "no extension element is named " + name + ", so correct the name or declare it");
         }
 
         if (read instanceof OfFeature feature
             && publisher.registration().features().stream()
                 .noneMatch(declared -> declared.name().equals(feature.feature()))) {
-          return true;
+          return Optional.of(
+              name
+                  + " publishes no feature "
+                  + feature.feature().text()
+                  + ", so name an element of a kind that does");
         }
       }
     }
 
-    return false;
+    return Optional.empty();
   }
 
   /// Checks readiness by read kind. Features and digests require accepted lowerer output. Ordinary

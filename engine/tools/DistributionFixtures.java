@@ -297,6 +297,19 @@ public final class DistributionFixtures {
         id);
   }
 
+  private static Found unmet(String required, String id, String jar) {
+    return new Found(
+        "AE8006",
+        "unknown_requirement",
+        jarPath(jar),
+        "The component "
+            + id
+            + " cannot be loaded: unknown_requirement: it requires "
+            + required
+            + ", which the site does not lock, so add that component first",
+        id);
+  }
+
   private static Found unreadPack(String cause, String id, String jar) {
     return new Found(
         "AE8010",
@@ -1263,8 +1276,8 @@ public final class DistributionFixtures {
         .run("component", "add", "--file", "transport.jar", "--file", "left.jar")
         .refused(
             ordered(
-                loaded("unknown_requirement", "fixture.transport", "transport"),
-                loaded("unknown_requirement", "fixture.left", "left")));
+                unmet("fixture.infrastructure", "fixture.transport", "transport"),
+                unmet("fixture.base", "fixture.left", "left")));
   }
 
   private static void localFileLockCases(String bedrock) {
@@ -2028,7 +2041,7 @@ public final class DistributionFixtures {
             "R-DIST-33")
         .site("transport.jar", JARS.get("transport"))
         .run("component", "add", "--file", "transport.jar")
-        .refused(loaded("unknown_requirement", "fixture.transport", "transport"));
+        .refused(unmet("fixture.infrastructure", "fixture.transport", "transport"));
     new Case(
             "file-not-a-jar",
             "A file that is not a zip file is refused, named by its path as written.",

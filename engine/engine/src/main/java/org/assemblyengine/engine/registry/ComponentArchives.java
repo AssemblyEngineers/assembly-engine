@@ -18,6 +18,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.registry.isolation.Api;
 import org.assemblyengine.engine.registry.isolation.Reach;
 
@@ -122,8 +123,12 @@ final class ComponentArchives {
     }
     return switch (archive.inspection().orElseThrow().result()) {
       case Reading.Refused<Jar.Captured> broken -> {
+        Refusal refusal = broken.refusal();
         findings.add(
-            ComponentRegistry.refusal(broken.refusal().cause(), archive.path(), archive.id()));
+            refusal.cause() == Cause.UNKNOWN_REQUIREMENT
+                ? Finding.Named.unmetRequirement(
+                    new Place.WholeFile(archive.path()), archive.id(), refusal.reason())
+                : ComponentRegistry.refusal(refusal.cause(), archive.path(), archive.id()));
         yield Optional.empty();
       }
       case Reading.Accepted<Jar.Captured> accepted -> {
