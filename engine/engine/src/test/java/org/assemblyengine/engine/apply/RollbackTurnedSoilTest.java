@@ -155,6 +155,45 @@ class RollbackTurnedSoilTest {
   }
 
   @Test
+  void aFailedAirCellBesideTurnedSoilIsExplainedWhereTheApplyMarkedNoWater() throws IOException {
+    applied(List.of(List.of(cell(0, AIR, GRASS)), List.of(cell(1, STONE, AIR))));
+
+    try (var sandbox = siteFiles.doneSandbox(SECOND, 2, Info.PROTOCOL)) {
+      sandbox.on(SNAPSHOT, snapshot(json(DIRT)));
+      failsAt(sandbox, 2, 1);
+
+      assertEquals(
+          List.of("AE6007 expectation_failed", "AE6022 changed"),
+          refusal(siteFiles.rollBack(FIRST)));
+    }
+  }
+
+  @Test
+  void waterThatOnlyAProvenInverseCouldSendLeavesTheUnitOfATurnedCell() throws IOException {
+    StoredReceipt applied =
+        applied(
+            List.of(
+                List.of(cell(0, AIR, GRASS), cell(1, STONE, AIR)), List.of(cell(2, STONE, AIR))));
+    siteFiles.liveRecord();
+
+    try (var live = siteFiles.liveMod(Info.PROTOCOL)) {
+      live.on(SNAPSHOT, snapshot(json(DIRT), json(FLOWING), json(AIR)));
+      live.on(
+          lookupRoute(keyOf(FIRST)),
+          RollbackReplies.reply(
+              200, RollbackReceipts.done(applied, 1728003).result().orElseThrow()));
+      live.on(POST, queued(keyOf(SECOND), 1));
+      live.on(lookupRoute(keyOf(SECOND)), done(keyOf(SECOND), 1));
+
+      var outcome = assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
+
+      assertEquals(
+          List.of(new LeftCell(0, 0, 0, LeftCause.UNIT), new LeftCell(1, 0, 0, LeftCause.CHANGED)),
+          outcome.left());
+    }
+  }
+
+  @Test
   void aLiveRollbackSendsTheUnitOfATurnedCellAndLeavesTheUnitOfAForeignBlock() throws IOException {
     applied(
         List.of(
