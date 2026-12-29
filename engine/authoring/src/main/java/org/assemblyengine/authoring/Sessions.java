@@ -16,6 +16,7 @@ import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.ToolInputRefused;
 import org.assemblyengine.authoring.api.ToolRange;
+import org.assemblyengine.authoring.api.ToolView;
 import org.assemblyengine.authoring.kernel.KernelInputRefused;
 import org.assemblyengine.authoring.kernel.KernelTool;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -123,12 +124,22 @@ public final class Sessions {
 
   /// Opens a session on an element a design file holds, and gives its state.
   public Answer begin(OfferedTool tool, Element element) {
-    return opened(tool, () -> tool.declaration().tool().begin(element));
+    return begin(tool, element, new ToolView(Optional.empty()));
+  }
+
+  /// Opens the edit with the peer view of its retained binding, when available.
+  public Answer begin(OfferedTool tool, Element element, ToolView view) {
+    return opened(tool, () -> tool.declaration().tool().begin(element, view));
   }
 
   /// Opens a session on a new element of a kind and a name that no file holds, and gives its state.
   public Answer scratch(OfferedTool tool, Name kind, Name element) {
-    return opened(tool, () -> tool.declaration().tool().scratch(kind, element));
+    return scratch(tool, kind, element, new ToolView(Optional.empty()));
+  }
+
+  /// Opens the new edit with the peer view of its retained binding, when available.
+  public Answer scratch(OfferedTool tool, Name kind, Name element, ToolView view) {
+    return opened(tool, () -> tool.declaration().tool().scratch(kind, element, view));
   }
 
   /// Moves one point of the open session and gives its state after it.

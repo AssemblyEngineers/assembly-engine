@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -104,7 +105,11 @@ final class WorkerGestureFixture implements AutoCloseable {
   }
 
   /// A component that only registers kinds. Its id follows the fixture component's.
-  record Neighbor(String component, Class<?> engine) {}
+  record Neighbor(String component, Class<?> engine, boolean requiresTool) {
+    Neighbor(String component, Class<?> engine) {
+      this(component, engine, false);
+    }
+  }
 
   private final Extension extension;
   private final Path site;
@@ -126,9 +131,15 @@ final class WorkerGestureFixture implements AutoCloseable {
   /// Opens a worker on a site that also locks `fixture.halls`, a library with no design file that
   /// ships `halls`, by path. An empty map locks no library.
   WorkerGestureFixture(Path site, Extension extension, Map<String, String> halls) throws Exception {
+    this(site, extension, halls, "[15, 15, 15]");
+  }
+
+  /// A site with a custom upper corner for tools that draw across several files.
+  WorkerGestureFixture(Path site, Extension extension, Map<String, String> halls, String max)
+      throws Exception {
     this.site = site;
     this.extension = extension;
-    Map<String, String> mapping = install(site, extension);
+    Map<String, String> mapping = install(site, extension, max);
     if (!halls.isEmpty()) lockHalls(site, halls);
     retained = compiled("snapshot", mapping);
     lists = new WorkerLists(site);
@@ -141,6 +152,29 @@ final class WorkerGestureFixture implements AutoCloseable {
     retained = compiled("recompiled", retained.load().orElseThrow().fingerprints());
   }
 
+  /// Replay the historical authoring capture that retained members and files but no constraints.
+  void withoutConstraints() {
+    var load = retained.load().orElseThrow();
+    var checkpoint = new LinkedHashMap<>(load.checkpoint().orElseThrow().members());
+    var authoring = new LinkedHashMap<>(((JsonObject) checkpoint.get("authoring")).members());
+    authoring.remove("constraints");
+    checkpoint.put("authoring", new JsonObject(authoring));
+    var previous =
+        new Delivery.Load(
+            load.fingerprints(),
+            load.uses(),
+            load.kinds(),
+            Optional.of(new JsonObject(checkpoint)),
+            0,
+            load.current());
+    retained = new Delivery.Retained(retained.snapshot(), false, Optional.of(previous));
+  }
+
+  /// A missing checkpoint refuses an opening request before the callback.
+  void loseCheckpoint() {
+    retained = new Delivery.Retained(Optional.empty(), false, Optional.empty());
+  }
+
   /// The delivery of one compile of the site, under the given snapshot identity.
   private Delivery.Retained compiled(String snapshot, Map<String, String> mapping)
       throws Exception {
@@ -148,17 +182,25 @@ final class WorkerGestureFixture implements AutoCloseable {
     var current =
         new Delivery.Current(
             json("{\"rootUri\":\"" + site.toUri() + "\",\"capabilities\":{}}"), List.of());
-    var kinds =
-        ToolBinding.read(checkpoint).metadata().orElseThrow().kinds().stream()
-            .map(Delivery.Kind::of)
-            .toList();
+    var binding = ToolBinding.read(checkpoint);
+    var kinds = binding.metadata().orElseThrow().kinds().stream().map(Delivery.Kind::of).toList();
     var load =
-        new Delivery.Load(mapping, extension.uses(), kinds, Optional.of(checkpoint), 0, current);
+        new Delivery.Load(
+            mapping,
+            binding.facts().load().orElseThrow().uses(),
+            kinds,
+            Optional.of(checkpoint),
+            0,
+            current);
     return new Delivery.Retained(Optional.of(snapshot), false, Optional.of(load));
   }
 
   List<Delivery.Kind> kinds() {
     return retained.load().orElseThrow().kinds();
+  }
+
+  ToolBinding binding() {
+    return ToolBinding.read(retained.load().orElseThrow().checkpoint().orElseThrow());
   }
 
   JsonArray listed(List<Delivery.Kind> kinds) throws IOException {
@@ -242,11 +284,24 @@ final class WorkerGestureFixture implements AutoCloseable {
 
   /// Installs isolated test classes and the matching design in a temporary site.
   static Map<String, String> install(Path site, Extension extension) throws IOException {
+    return install(site, extension, "[15, 15, 15]");
+  }
+
+  private static Map<String, String> install(Path site, Extension extension, String max)
+      throws IOException {
     Files.writeString(
         site.resolve("site.ae"),
         "site hall { language = 1 uses = [\""
-            + String.join("\", \"", extension.uses())
-            + "\"] dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [15, 15, 15] } }\n");
+            + String.join(
+                "\", \"",
+                extension
+                    .neighbor()
+                    .filter(Neighbor::requiresTool)
+                    .map(other -> List.of(other.component()))
+                    .orElseGet(extension::uses))
+            + "\"] dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = "
+            + max
+            + " } }\n");
     Files.writeString(site.resolve("route.ae"), extension.route());
     for (var file : extension.files().entrySet()) {
       Path target = site.resolve(file.getKey());
@@ -282,9 +337,12 @@ final class WorkerGestureFixture implements AutoCloseable {
               site,
               other.engine(),
               """
-              {"id":"%s","api":"0.5.0","requires":[],"exports":[],"entry":"%s"}
+              {"id":"%s","api":"0.5.0","requires":%s,"exports":[],"entry":"%s"}
               """
-                  .formatted(other.component(), other.engine().getName()),
+                  .formatted(
+                      other.component(),
+                      other.requiresTool() ? "[\"" + extension.component() + "\"]" : "[]",
+                      other.engine().getName()),
               Map.of()));
     }
     var locked = new ArrayList<String>();
@@ -316,7 +374,7 @@ final class WorkerGestureFixture implements AutoCloseable {
   /// Lays the library where its fingerprint says and names it in the installed lock.
   static void lockHalls(Path site, Map<String, String> shipped) throws IOException {
     var files = new TreeMap<String, String>(shipped);
-    files.put("library.json", "{\"uses\":[]}\n");
+    files.putIfAbsent("library.json", "{\"uses\":[]}\n");
     var manifest = new ArrayList<JsonValue>();
     for (var file : files.entrySet()) {
       manifest.add(

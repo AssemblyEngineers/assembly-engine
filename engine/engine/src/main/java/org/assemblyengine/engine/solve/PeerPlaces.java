@@ -37,12 +37,7 @@ final class PeerPlaces {
 
     /// Applies the subject's current reach to a saved or newly supplied list of raw boxes.
     Query query(List<EditorResult.Box> boxes) {
-      if (geometry.isEmpty()) return Query.UNKNOWN;
-      try {
-        return new Query(Optional.of(geometry.orElseThrow().reach().expand(boxes)));
-      } catch (ArithmeticException overflow) {
-        return Query.UNKNOWN;
-      }
+      return geometry.map(Geometry::reach).map(reach -> reach.query(boxes)).orElse(Query.UNKNOWN);
     }
   }
 
@@ -68,6 +63,15 @@ final class PeerPlaces {
 
   /// Checked expansion avoids losing a contact at either end of the coordinate range.
   record Reach(long horizontal, long up, long down) {
+    /// Overflow anywhere in the question prevents excluding any candidate.
+    Query query(List<EditorResult.Box> boxes) {
+      try {
+        return new Query(Optional.of(expand(boxes)));
+      } catch (ArithmeticException overflow) {
+        return Query.UNKNOWN;
+      }
+    }
+
     List<Box> expand(List<EditorResult.Box> boxes) {
       return boxes.stream().map(this::expand).toList();
     }
@@ -84,6 +88,13 @@ final class PeerPlaces {
               Math.addExact(box.maxY(), up),
               Math.addExact(box.maxZ(), horizontal)));
     }
+  }
+
+  /// Scratch supplies raw boxes but has no members or references from which to calculate reach.
+  static Optional<Reach> scratch(Kind kind) {
+    return kind.peerPlace()
+        .filter(place -> place.distances().isEmpty())
+        .map(place -> new Reach(place.horizontal(), place.up(), place.down()));
   }
 
   /// Derives a complete place before testing any pair. An overflow on a later segment makes the

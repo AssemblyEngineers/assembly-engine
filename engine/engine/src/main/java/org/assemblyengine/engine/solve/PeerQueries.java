@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.extension.api.Name;
+import org.jspecify.annotations.Nullable;
 
 /// The kinds a solve asked the peers of, with the name and own digest of each peer, as a saved
 /// solve depends on them. The kinds are those of the component of the solver, which need not be the
@@ -227,7 +228,7 @@ public final class PeerQueries {
   /// The peers of a kind of a component for the target. A library's elements are among them, as the
   /// design has them.
   static List<EditorResult.Element> select(
-      EditorResult.SolvedBinding binding, String component, String kind, String target) {
+      EditorResult.SolvedBinding binding, String component, String kind, @Nullable String target) {
     return binding.elements().stream()
         .filter(element ->
             element.component().equals(component)

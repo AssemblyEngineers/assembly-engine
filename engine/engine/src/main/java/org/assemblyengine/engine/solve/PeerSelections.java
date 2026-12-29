@@ -72,6 +72,11 @@ public final class PeerSelections {
 
   /// Resolve the candidate kind in the solver's component, even when the target is foreign.
   private Kind declaration(String owner, String kind) {
+    return declaration(binding, owner, kind);
+  }
+
+  /// A name alone cannot identify a declaration across components.
+  static Kind declaration(SolvedBinding binding, String owner, String kind) {
     return binding.metadata().kinds().stream()
         .filter(k -> k.component().equals(owner) && k.name().equals(kind))
         .findFirst()
