@@ -63,7 +63,37 @@ class InputExplanationsTest {
     assertEquals(Explanation.Category.COMPONENT, explanation.category());
     assertEquals(original.steps(), explanation.steps());
     assertEquals(original.details(), explanation.details());
-    assertTrue(explanation.references().contains("contracts/findings.json#AE8006"));
+    assertEquals(List.of("contracts/findings.json#AE8006"), explanation.references());
+  }
+
+  @Test
+  void anUnmetRequirementKeepsTheSummaryAndTheLockReference() {
+    Explanation explanation = explain(unmetRequirement());
+
+    assertEquals(
+        "the component `example.widgets` cannot be loaded (unknown_requirement), so no kind it"
+            + " would register is available and no design file can be bound.",
+        explanation.summary());
+    assertEquals(Explanation.Category.COMPONENT, explanation.category());
+    assertEquals(
+        List.of("contracts/schemas/lock.schema.json", "contracts/findings.json#AE8006"),
+        explanation.references());
+  }
+
+  @Test
+  void anUnmetRequirementSaysToAddWhatIsMissing() {
+    assertEquals(
+        "Add each component that this one requires and the site does not lock, with `ae component"
+            + " add`, then this one. A component that requires itself needs a fixed build from its"
+            + " author.",
+        explain(unmetRequirement()).steps().getFirst().text());
+  }
+
+  private static Finding unmetRequirement() {
+    return Finding.Named.unmetRequirement(
+        new Place.WholeFile(".ae/components/" + "0".repeat(64) + ".jar"),
+        "example.widgets",
+        "it requires example.gears, which the site does not lock, so add that component first");
   }
 
   @Test

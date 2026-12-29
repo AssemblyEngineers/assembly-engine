@@ -114,9 +114,7 @@ final class InputExplanations {
     Cause cause = draft.finding().cause();
     Code code = draft.finding().code();
     boolean hasClassScanReason =
-        code == Code.LOCK_COMPONENT
-            && draft.finding() instanceof Finding.Named named
-            && !named.reason().isEmpty();
+        draft.finding() instanceof Finding.Named named && named.hasClassScanReason();
 
     boolean componentManifest = code == Code.LOCK_COMPONENT && cause == Cause.INVALID_MEMBERS;
     // The finding's message already carries the class scan reason.
@@ -156,6 +154,13 @@ final class InputExplanations {
               + " `exports` and `entry`, with optional `authoring` and `studio`.");
     } else if (cause == Cause.INVALID_MEMBERS || cause == Cause.NOT_A_VALUE) {
       draft.step("Fix `ae.lock` so it is a JSON object of `components` and `libraries`.");
+    } else if (cause == Cause.UNKNOWN_REQUIREMENT) {
+      draft
+          .category(Category.COMPONENT)
+          .step(
+              "Add each component that this one requires and the site does not lock, with `ae"
+                  + " component add`, then this one. A component that requires itself needs a"
+                  + " fixed build from its author.");
     } else {
       draft
           .category(Category.COMPONENT)

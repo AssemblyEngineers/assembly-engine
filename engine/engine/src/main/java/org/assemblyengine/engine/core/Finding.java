@@ -193,6 +193,12 @@ public sealed interface Finding {
           || code == Code.PLAN_STILL_BUILT;
     }
 
+    /// Whether the reason is what a class scan found, which the message already says in full. The
+    /// reason of another refused component only adds to what the cause says.
+    public boolean hasClassScanReason() {
+      return code == Code.LOCK_COMPONENT && CLASS_SCAN_CAUSES.contains(cause) && !reason.isEmpty();
+    }
+
     /// A named finding with no lowering dependency provenance.
     public Named(
         Code code, Cause cause, Place place, String name, FindingCells cells, String reason) {
