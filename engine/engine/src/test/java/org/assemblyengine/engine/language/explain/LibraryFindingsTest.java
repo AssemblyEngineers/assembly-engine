@@ -133,6 +133,8 @@ class LibraryFindingsTest {
           Code.APPLY_RECONCILE,
           Code.APPLY_LIVE,
           Code.ROLLBACK_GATE,
+          Code.ROLLBACK_WATER,
+          Code.ROLLBACK_FALLBACK,
           Code.SYNC_STREAM,
           Code.SYNC_PROTOCOL,
           Code.RENDER_VIEW,
