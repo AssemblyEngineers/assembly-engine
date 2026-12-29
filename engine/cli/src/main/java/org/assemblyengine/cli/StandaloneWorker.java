@@ -22,7 +22,6 @@ import java.util.concurrent.FutureTask;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.SolveJob;
 import org.assemblyengine.canonical.json.CanonicalJson;
-import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -198,21 +197,14 @@ final class StandaloneWorker {
     if ((!stale && reported.evidence().isEmpty()) || !done) {
       retain(directory, result);
     }
-    var reports = done ? selected.problem().reports() : List.<String>of();
-    send(output, reply(reported, earlier, reports));
+    send(output, reply(reported, earlier));
     return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
   }
 
-  /// Send the staged design and text report alongside the result, outside the saved job.
-  private static Map<String, JsonValue> reply(
-      Reported reported, Earlier earlier, List<String> reports) {
+  /// Send the staged design alongside the result, outside the saved job.
+  private static Map<String, JsonValue> reply(Reported reported, Earlier earlier) {
     var message = new LinkedHashMap<String, JsonValue>();
     message.put("result", reported.result());
-    // Only the text renderer needs the individual lines. The saved summary already includes them.
-    if (earlier.stale() && !reports.isEmpty()) {
-      message.put(
-          "reports", new JsonArray(reports.stream().<JsonValue>map(JsonString::new).toList()));
-    }
     reported.evidence().ifPresent(proof -> message.put("evidence", proof));
     // The jobs that follow in the run capture the design with this job's edits applied.
     if (earlier.stale() && !reported.edited().isEmpty()) {

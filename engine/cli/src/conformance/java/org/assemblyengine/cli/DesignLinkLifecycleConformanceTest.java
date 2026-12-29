@@ -38,7 +38,7 @@ class DesignLinkLifecycleConformanceTest {
   @TempDir Path temporary;
 
   @Test
-  void textBatchShowsRequestedReportsOnlyUnderTheJobThatAsked() throws Exception {
+  void textBatchShowsEachSummaryWithItsRequestedReportsUnderItsOwnJob() throws Exception {
     var site = temporary.resolve("text");
     LinkSite.lay(
         site,
@@ -49,15 +49,17 @@ class DesignLinkLifecycleConformanceTest {
     var lines = run.out().lines().toList();
     int rack = lines.indexOf("  old renamed to moved");
     assertTrue(rack > 0, run::printed);
-    assertTrue(lines.get(rack - 1).startsWith("solved: rack,"), run::printed);
+    assertTrue(lines.get(rack - 2).startsWith("solved: rack,"), run::printed);
+    assertEquals("  Checked pins", lines.get(rack - 1), run::printed);
     assertTrue(lines.get(rack + 1).startsWith("review set:"), run::printed);
-    assertFalse(run.out().contains("Checked line"), run::printed);
+    assertEquals(1, lines.stream().filter("  old renamed to moved"::equals).count());
     var ordinary = temporary.resolve("ordinary");
     LinkSite.lay(ordinary, "line alpha {}\n", "");
     var plain = CaseFiles.run(LinkSite.command(ordinary, "solve", "--stale"), ordinary);
     assertEquals(0, plain.status(), plain::printed);
     var review = plain.out().lines().dropWhile(line -> !line.startsWith("solved:")).toList();
-    assertEquals(2, review.size(), plain::printed);
+    assertEquals(3, review.size(), plain::printed);
+    assertEquals("  Checked line", review.get(1), plain::printed);
     assertTrue(review.getLast().startsWith("review set:"), plain::printed);
   }
 

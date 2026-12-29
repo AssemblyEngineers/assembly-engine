@@ -39,13 +39,20 @@ final class JobLines {
     return ".ae/jobs/" + id + "/result.json";
   }
 
-  /// The report's summary and then each place the solver stopped, indented under the job's line.
-  private static String report(JsonObject result) {
-    var report = (JsonObject) member(result, "report");
+  /// The solver's summary of a job, indented under the line that names it. The reports a member
+  /// asked for are part of it.
+  static String summary(JsonObject result) {
     var lines = new StringBuilder();
-    text(report, "summary")
+    text((JsonObject) member(result, "report"), "summary")
         .lines()
         .forEach(line -> lines.append("  ").append(Lines.printable(line)).append('\n'));
+    return lines.toString();
+  }
+
+  /// The summary and then each place the solver stopped.
+  private static String report(JsonObject result) {
+    var report = (JsonObject) member(result, "report");
+    var lines = new StringBuilder(summary(result));
     for (JsonValue stop : ((JsonArray) member(report, "stops")).elements()) {
       lines.append("  ").append(stop((JsonObject) stop)).append('\n');
     }

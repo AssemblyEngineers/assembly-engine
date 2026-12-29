@@ -263,10 +263,10 @@ final class EventSink {
     }
     for (var job : review) {
       String id = ((JsonString) Objects.requireNonNull(job.result().members().get("job"))).value();
-      out.print("solved: " + job.element() + ", proposal in .ae/jobs/" + id + "/result.json\n");
-      for (var report : job.reports()) out.print("  " + report + "\n");
+      out.print("solved: " + job.element() + ", proposal in " + JobLines.path(id) + "\n");
+      out.print(JobLines.summary(job.result()));
     }
-    out.print("review set: accept or refuse these proposals together in a client\n");
+    out.print("review set: Studio or another client accepts or refuses these proposals together\n");
     for (var waiting : finished.deferred()) {
       out.print("deferred: " + waiting.element() + " waits for " + waiting.blockedBy() + "\n");
     }

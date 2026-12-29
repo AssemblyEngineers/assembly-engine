@@ -321,11 +321,7 @@ sealed interface Event {
     public record Deferred(String element, String blockedBy) {}
 
     /// The saved result of the job of one element of the set.
-    public record Reviewed(String element, JsonObject result, List<String> reports) {
-      public Reviewed {
-        reports = List.copyOf(reports);
-      }
-    }
+    public record Reviewed(String element, JsonObject result) {}
   }
 
   /// A run that solves every pending element was refused, optionally after retaining the result of

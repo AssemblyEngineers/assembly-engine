@@ -1,4 +1,7 @@
 solved: trunk, proposal in .ae/jobs/57c650f0f03efa4018116e771e1176c18f6549c676d21884569727e59d8da1d9/result.json
+  laid
 solved: bridge, proposal in .ae/jobs/ac00e59d6d42ccbf9e4dc22b4cf0b73a2d1efaab6e6080f4aabae4e2cdbc2b4b/result.json
+  laid
 solved: cut, proposal in .ae/jobs/c93a4bf9c0a5bed80ec8d591f6b2dc48fa845551458e7b1d1edc5535d0bf78f5/result.json
-review set: accept or refuse these proposals together in a client
+  laid
+review set: Studio or another client accepts or refuses these proposals together
