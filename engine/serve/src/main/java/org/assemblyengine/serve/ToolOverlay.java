@@ -7,6 +7,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.jspecify.annotations.Nullable;
 
 /// Checks drawing-only marks, and any range lines beside them, at the worker boundary before any
 /// handle-bearing state reaches clients.
@@ -31,6 +32,23 @@ final class ToolOverlay {
     return !(value instanceof JsonObject state)
         || !state.members().containsKey("handles")
         || (valid(state) && ToolLines.valid(state));
+  }
+
+  /// A sequence preview is drawing-only and can never carry a handle change or an edit.
+  static boolean validSequencePreview(JsonValue value, @Nullable String session) {
+    if (!(value instanceof JsonObject state)
+        || !(state.members().get("session") instanceof JsonString(String id))
+        || !id.equals(session)
+        || !valid(state)) {
+      return false;
+    }
+    if (!state.members().containsKey("text")) return state.members().size() == 2;
+    return state.members().size() == 3
+        && state.members().get("text") instanceof JsonString(String text)
+        && !text.isEmpty()
+        && text.codePointCount(0, text.length()) <= 200
+        && text.indexOf('\r') < 0
+        && text.indexOf('\n') < 0;
   }
 
   /// Requires an explicit ordered overlay even when the tool draws nothing.

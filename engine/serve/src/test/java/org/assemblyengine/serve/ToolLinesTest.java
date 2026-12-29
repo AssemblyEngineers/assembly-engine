@@ -84,6 +84,28 @@ class ToolLinesTest {
   }
 
   @Test
+  void aSequencePreviewCarriesOnlyItsDrawingAndOptionalExplanation() {
+    String draft = "{\"session\":\"1\",\"overlay\":[]}";
+    assertEquals(true, ToolOverlay.validSequencePreview(object(draft), "1"));
+    assertEquals(false, ToolOverlay.validSequencePreview(object(draft), "2"));
+    assertEquals(false, ToolOverlay.validSequencePreview(object(draft.replace("[]", "[{}]")), "1"));
+    for (var field :
+        java.util.List.of(
+            "\"edit\":{}",
+            "\"handles\":[]",
+            "\"text\":null",
+            "\"text\":\"\"",
+            "\"text\":\"a\\nb\"",
+            "\"text\":\"" + "a".repeat(201) + "\"")) {
+      assertEquals(
+          false,
+          ToolOverlay.validSequencePreview(object(draft.replace("}", "," + field + "}")), "1"));
+    }
+    var explained = draft.replace("}", ",\"text\":\"" + "🟢".repeat(200) + "\"}");
+    assertEquals(true, ToolOverlay.validSequencePreview(object(explained), "1"));
+  }
+
+  @Test
   void aMessageWithoutLinesOrWithoutHandlesPasses() {
     var bare = object("{\"handles\":[],\"overlay\":[]}");
     assertEquals(true, ToolLines.valid(bare));

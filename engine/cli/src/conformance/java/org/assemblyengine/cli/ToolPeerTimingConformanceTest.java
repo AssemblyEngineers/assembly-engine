@@ -43,7 +43,7 @@ class ToolPeerTimingConformanceTest {
   }
 
   /// The five-by-six case has the same coordinates as the trial grid without its junctions.
-  private static String lines(int rows, int columns) {
+  static String lines(int rows, int columns) {
     var design = new StringBuilder();
     for (int row = 0; row < rows; row++) {
       for (int col = 0; col < columns; col++) {

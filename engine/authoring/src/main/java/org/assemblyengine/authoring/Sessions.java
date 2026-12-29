@@ -12,6 +12,8 @@ import org.assemblyengine.authoring.api.Handle;
 import org.assemblyengine.authoring.api.HandlePoint;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.Proposal;
+import org.assemblyengine.authoring.api.SequenceInput;
+import org.assemblyengine.authoring.api.SequencePreview;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.ToolInputRefused;
@@ -56,6 +58,9 @@ public final class Sessions {
         Objects.requireNonNull(text, "a refusal's text is optional, not null");
       }
     }
+
+    /// A draft drawing that leaves the session's state in effect.
+    record Previewed(SequencePreview preview) implements Answer {}
 
     /// The session is open and in this state.
     ///
@@ -178,6 +183,34 @@ public final class Sessions {
   /// Supplies the complete, validated gesture to the open session.
   public Answer gesture(GestureInput gesture) {
     return input(session -> session.gesture(gesture));
+  }
+
+  /// Submits the complete sequence with its validated explicit height choices.
+  public Answer gesture(SequenceInput sequence, List<Integer> explicitHeights) {
+    return input(session -> session.gesture(sequence, explicitHeights));
+  }
+
+  /// Uses the same open session without requesting or publishing a new state.
+  public Answer preview(SequenceInput sequence, List<Integer> explicitHeights) {
+    Open current = open;
+    if (current == null) {
+      return new Answer.Refused();
+    }
+    var answer = call(current.tool(), () -> current.session().preview(sequence, explicitHeights));
+    return switch (answer) {
+      case Calls.Called.Gave<SequencePreview>(SequencePreview preview) ->
+          new Answer.Previewed(preview);
+      case Calls.Called.Threw<SequencePreview>(ToolInputRefused refusal) ->
+          new Answer.InputRefused(refusal.text());
+      case Calls.Called.GaveNull<SequencePreview> _ -> {
+        open = null;
+        yield nothing("sequence preview");
+      }
+      case Calls.Called.Threw<SequencePreview>(Throwable thrown) -> {
+        open = null;
+        yield new Answer.Threw(thrown);
+      }
+    };
   }
 
   /// Keeps the session only for the explicit ordinary input refusal.

@@ -57,8 +57,20 @@ sealed interface ToolRequest {
   /// Replaces a declared numeric interval using exact endpoint spellings.
   record Range(String session, String range, String from, String to) implements ToolRequest {}
 
-  /// Submits all whole-cell coordinates of one gesture.
-  record Gesture(String session, GestureInput input) implements ToolRequest {
+  /// A draft asks for a drawing. A placement submits a completed gesture.
+  enum GestureOperation {
+    PREVIEW,
+    PLACE
+  }
+
+  /// All whole-cell coordinates of one draft or completed gesture.
+  record Gesture(
+      String session, GestureInput input, List<Integer> explicitHeights, GestureOperation operation)
+      implements ToolRequest {
+    boolean preview() {
+      return operation == GestureOperation.PREVIEW;
+    }
+
     /// The input's wire discriminator, also used in request refusals.
     String type() {
       return switch (input) {
@@ -87,7 +99,8 @@ sealed interface ToolRequest {
       case "ae/tool/remove" -> point(PointOperation.REMOVE, params);
       case "ae/tool/pick" -> pick(params);
       case "ae/tool/range" -> range(params);
-      case "ae/tool/gesture" -> gesture(params);
+      case "ae/tool/gesture" -> gesture(params, GestureOperation.PLACE);
+      case "ae/tool/preview-sequence" -> gesture(params, GestureOperation.PREVIEW);
       case "ae/tool/commit" -> string(params, "session").map(Commit::new);
       case "ae/tool/cancel" -> string(params, "session").map(Cancel::new);
       default -> Optional.empty();
@@ -128,20 +141,21 @@ sealed interface ToolRequest {
   }
 
   /// Reads exactly one box or sequence and leaves declaration and count checks to the session.
-  private static Optional<ToolRequest> gesture(JsonObject params) {
+  private static Optional<ToolRequest> gesture(JsonObject params, GestureOperation operation) {
     if (params.members().size() != 2
         || !(params.members().get("session") instanceof JsonString(String session))
         || !(params.members().get("gesture") instanceof JsonObject input)
         || !(input.members().get("type") instanceof JsonString(String type))) {
       return Optional.empty();
     }
-    Optional<GestureInput> parsed =
-        switch (type) {
-          case "box" -> box(input);
-          case "sequence" -> sequence(input);
-          default -> Optional.empty();
-        };
-    return parsed.map(gesture -> new Gesture(session, gesture));
+    return switch (type) {
+      case "box" ->
+          operation == GestureOperation.PREVIEW
+              ? Optional.empty()
+              : box(input).map(gesture -> new Gesture(session, gesture, List.of(), operation));
+      case "sequence" -> sequence(session, input, operation);
+      default -> Optional.empty();
+    };
   }
 
   /// Reads the box corners in collection order, with no handle snapping or clamping.
@@ -160,8 +174,10 @@ sealed interface ToolRequest {
   }
 
   /// Reads every submitted position, even when a later session count check would refuse the input.
-  private static Optional<GestureInput> sequence(JsonObject input) {
-    if (input.members().size() != 2
+  private static Optional<ToolRequest> sequence(
+      String session, JsonObject input, GestureOperation operation) {
+    boolean explicit = input.members().containsKey("explicitHeights");
+    if (input.members().size() != (explicit ? 3 : 2)
         || !(input.members().get("points") instanceof JsonArray points)) {
       return Optional.empty();
     }
@@ -173,7 +189,26 @@ sealed interface ToolRequest {
       }
       ordered.add(position.orElseThrow());
     }
-    return Optional.of(new SequenceInput(ordered));
+    var sequence = new SequenceInput(ordered);
+    if (!explicit) {
+      return Optional.of(new Gesture(session, sequence, List.of(), operation));
+    }
+    if (!(input.members().get("explicitHeights") instanceof JsonArray indexes)
+        || indexes.elements().isEmpty()) {
+      return Optional.empty();
+    }
+    var heights = new ArrayList<Integer>();
+    int previous = -1;
+    for (JsonValue value : indexes.elements()) {
+      if (!(value instanceof JsonInteger(long index))
+          || index <= previous
+          || index >= ordered.size()) {
+        return Optional.empty();
+      }
+      previous = (int) index;
+      heights.add(previous);
+    }
+    return Optional.of(new Gesture(session, sequence, List.copyOf(heights), operation));
   }
 
   private static boolean name(String text) {

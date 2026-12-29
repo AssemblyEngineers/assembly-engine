@@ -3,9 +3,9 @@ package org.assemblyengine.authoring.api;
 import java.util.Objects;
 import java.util.Optional;
 
-/// Signals an ordinary refusal from a pick, numeric range or gesture callback. Throw this before
-/// mutating the session. The engine retains its previous state and accepts later input. A refusal
-/// made with a text gives it to the client, which shows it as plain text.
+/// Signals an ordinary refusal from a pick, numeric range, preview or gesture callback. Throw this
+/// before mutating the session. The engine retains its previous state and accepts later input. A
+/// refusal made with a text gives it to the client, which shows it as plain text.
 public final class ToolInputRefused extends RuntimeException {
   private static final long serialVersionUID = 1L;
 
@@ -44,7 +44,7 @@ public final class ToolInputRefused extends RuntimeException {
   }
 
   /// The text, once it is known to be one the reply to the client can hold.
-  private static String checked(String text) {
+  static String checked(String text) {
     Objects.requireNonNull(text, "a refusal's text");
     if (text.isEmpty() || text.codePointCount(0, text.length()) > MAX_TEXT) {
       throw new IllegalArgumentException("a refusal's text is 1 to " + MAX_TEXT + " code points");

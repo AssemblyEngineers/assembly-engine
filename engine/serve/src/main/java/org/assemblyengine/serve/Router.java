@@ -360,7 +360,9 @@ final class Router implements Child.Listener {
     String method = notification.method();
     if (method.equals("exit")) {
       exit();
-    } else if (phase != Phase.OPEN || method.equals("ae/tool/gesture")) {
+    } else if (phase != Phase.OPEN
+        || method.equals("ae/tool/gesture")
+        || method.equals("ae/tool/preview-sequence")) {
       return;
     } else if (method.equals("$/cancelRequest")) {
       cancel(body, notification);
@@ -954,6 +956,13 @@ final class Router implements Child.Listener {
       Destination destination, Child child, Messages.Response response, byte[] body) {
     var request = requests.find(response.id());
     if (request != null && !request.takenBy(child)) return;
+    if (request != null
+        && request.method().equals("ae/tool/preview-sequence")
+        && response.answer() == Messages.Answer.RESULT
+        && !ToolOverlay.validSequencePreview(response.content(), toolSession)) {
+      stopWorker(Reason.TOOL_FAILURE);
+      return;
+    }
     if (!validWorkerMessage(destination, response)) return;
     if (request != null) completeRequest(destination, request);
     client(body);

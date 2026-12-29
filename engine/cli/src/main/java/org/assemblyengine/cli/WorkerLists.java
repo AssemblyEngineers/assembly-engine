@@ -17,6 +17,8 @@ import org.assemblyengine.authoring.PartsLoad;
 import org.assemblyengine.authoring.api.BoxGesture;
 import org.assemblyengine.authoring.api.Handle;
 import org.assemblyengine.authoring.api.SequenceGesture;
+import org.assemblyengine.authoring.api.SequencePreviewTool;
+import org.assemblyengine.authoring.api.Tool;
 import org.assemblyengine.authoring.api.ToolGesture;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -183,21 +185,25 @@ final class WorkerLists implements Worker.Lists {
     fields.put(
         "handles", new JsonArray(declaration.handles().stream().map(WorkerLists::handle).toList()));
 
-    declaration.gesture().ifPresent(gesture -> fields.put("gesture", gesture(gesture)));
+    declaration
+        .gesture()
+        .ifPresent(gesture -> fields.put("gesture", gesture(gesture, declaration.tool())));
     return new JsonObject(fields);
   }
 
   /// Publishes only the declaration, not the positions of a session.
-  private static JsonObject gesture(ToolGesture declaration) {
+  private static JsonObject gesture(ToolGesture declaration, Tool tool) {
     return switch (declaration) {
       case BoxGesture _ -> new JsonObject(Map.of("type", new JsonString("box")));
-      case SequenceGesture(int min, int max, boolean closed) ->
-          new JsonObject(
-              Map.of(
-                  "type", new JsonString("sequence"),
-                  "min", new JsonInteger(min),
-                  "max", new JsonInteger(max),
-                  "closed", closed ? JsonBoolean.TRUE : JsonBoolean.FALSE));
+      case SequenceGesture(int min, int max, boolean closed) -> {
+        var fields = new LinkedHashMap<String, JsonValue>();
+        fields.put("type", new JsonString("sequence"));
+        fields.put("min", new JsonInteger(min));
+        fields.put("max", new JsonInteger(max));
+        fields.put("closed", closed ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+        if (tool instanceof SequencePreviewTool) fields.put("preview", JsonBoolean.TRUE);
+        yield new JsonObject(fields);
+      }
     };
   }
 

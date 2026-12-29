@@ -13,9 +13,9 @@ import org.assemblyengine.extension.api.Rational;
 ///
 /// The engine calls [#state()] after the tool opens the session, then calls one method at a time.
 /// Each successful input returns the full new state. [ToolInputRefused] from a pick, range or
-/// gesture leaves the previous state in effect. Other callback failures and invalid states or
-/// proposals end the session. A session receives no further calls after it ends, and failure does
-/// not trigger [#cancel()].
+/// gesture or preview leaves the previous state in effect. Other callback failures and invalid
+/// states or proposals end the session. A session receives no further calls after it ends, and
+/// failure does not trigger [#cancel()].
 ///
 /// When the numbers of a range are stations along something, such as a road, a state can give the
 /// cell of each station as a [RangeLine]. The client turns a place into a station from it and sends
@@ -128,6 +128,35 @@ public interface Session {
   /// @throws ToolInputRefused to refuse the input before changing session state
   default State gesture(GestureInput input) {
     throw new ToolInputRefused();
+  }
+
+  /// Draws a draft for a [SequencePreviewTool] using this session's opening capture. Leave the
+  /// session unchanged, including the proposal, selections, handles and earlier height choices. The
+  /// default refuses. A preview can include a tentative point and can fall below the declaration's
+  /// minimum.
+  ///
+  /// @param input one through the declared maximum of absolute whole-cell vertices in order
+  /// @param explicitHeights immutable, strictly increasing zero-based indexes of vertices whose Y
+  ///   was chosen explicitly, including choices equal to the automatic height
+  /// @return the marks and optional explanation for this draft
+  /// @throws ToolInputRefused to refuse the draft without changing the session
+  /// @since 0.2.19
+  default SequencePreview preview(SequenceInput input, List<Integer> explicitHeights) {
+    throw new ToolInputRefused();
+  }
+
+  /// Accepts a completed sequence for a [SequencePreviewTool]. Keep the explicit choices with their
+  /// vertices until those vertices move or are removed. The default delegates to
+  /// [#gesture(GestureInput)].
+  ///
+  /// @param input the placed vertices in order, within the declared count bounds
+  /// @param explicitHeights immutable, strictly increasing zero-based indexes of vertices whose Y
+  ///   was chosen explicitly, empty when all heights are automatic
+  /// @return the updated state and proposal
+  /// @throws ToolInputRefused to refuse before changing the session
+  /// @since 0.2.19
+  default State gesture(SequenceInput input, List<Integer> explicitHeights) {
+    return gesture(input);
   }
 
   /// Ends the session and submits its edit for the engine to validate and return to the client.

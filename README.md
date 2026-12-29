@@ -143,10 +143,16 @@ The draft with only peers used a single-component `ToolView` record. The record 
 also carries a settings reader. Update single-component record patterns when compiling
 against this draft. The original constructor and `peers()` accessor remain available.
 
+### Release note for sequence previews
+
+Authoring API 0.2.19 adds [sequence previews and explicit heights](contracts/sequence-preview.md).
+Declare a sequence with a `SequencePreviewTool` and implement both new session callbacks.
+The worker uses the opening capture for each draft. Studio support precedes this Engine release.
+
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.28` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.18` for tools and solvers. Published versions
+and `org.assemblyengine:authoring-api:0.2.19` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine

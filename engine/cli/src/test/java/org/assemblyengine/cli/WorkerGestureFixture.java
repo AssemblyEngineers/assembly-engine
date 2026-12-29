@@ -170,6 +170,22 @@ final class WorkerGestureFixture implements AutoCloseable {
     retained = new Delivery.Retained(retained.snapshot(), false, Optional.of(previous));
   }
 
+  /// Supplies the session count the server would send with the next request after a successful
+  /// opening. The direct worker fixture normally replays the same retained delivery.
+  void recordOpening() {
+    var load = retained.load().orElseThrow();
+    var next =
+        new Delivery.Load(
+            load.fingerprints(),
+            load.uses(),
+            load.kinds(),
+            load.checkpoint(),
+            load.sessions() + 1,
+            load.current(),
+            load.serve());
+    retained = new Delivery.Retained(retained.snapshot(), retained.blocked(), Optional.of(next));
+  }
+
   /// A missing checkpoint refuses an opening request before the callback.
   void loseCheckpoint() {
     retained = new Delivery.Retained(Optional.empty(), false, Optional.empty());

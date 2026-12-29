@@ -9,6 +9,8 @@ import org.assemblyengine.authoring.api.Handle;
 import org.assemblyengine.authoring.api.HandlePoint;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.RangeLine;
+import org.assemblyengine.authoring.api.SequenceInput;
+import org.assemblyengine.authoring.api.SequencePreviewTool;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.ToolView;
 import org.assemblyengine.extension.api.Element;
@@ -125,11 +127,24 @@ final class ToolSession {
                   new Name(range.name()),
                   ToolInputs.rational(range.value().from()),
                   ToolInputs.rational(range.value().to()));
-          case ToolInputs.Checked.Placement placement ->
-              sessions.gesture(placement.request().input());
+          case ToolInputs.Checked.Placement placement -> gesture(placement.request());
           case ToolInputs.Checked.Refused _ ->
               throw new IllegalArgumentException("a refused input has no callback");
         });
+  }
+
+  /// Only opted-in sequences use the height-aware overload, even when the list is empty.
+  private Sessions.Answer gesture(ToolRequest.Gesture request) {
+    if (tool.declaration().tool() instanceof SequencePreviewTool
+        && request.input() instanceof SequenceInput sequence) {
+      return sessions.gesture(sequence, request.explicitHeights());
+    }
+    return sessions.gesture(request.input());
+  }
+
+  /// A draft never updates the session's remembered handles or the lines last given to a client.
+  Sessions.Answer preview(ToolRequest.Gesture request) {
+    return sessions.preview((SequenceInput) request.input(), request.explicitHeights());
   }
 
   /// Gives the elements to the session, or their names alone when not all of them can be given, so

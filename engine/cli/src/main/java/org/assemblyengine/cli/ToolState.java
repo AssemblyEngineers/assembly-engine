@@ -64,7 +64,11 @@ final class ToolState {
 
   /// Preserves mark and vertex order, using cell units without rescaling.
   static JsonArray overlay(State state) {
-    return new JsonArray(state.overlay().stream().map(ToolState::mark).toList());
+    return overlay(state.overlay());
+  }
+
+  static JsonArray overlay(List<OverlayMark> marks) {
+    return new JsonArray(marks.stream().map(ToolState::mark).toList());
   }
 
   /// Writes exactly the fields of the selected drawing variant.

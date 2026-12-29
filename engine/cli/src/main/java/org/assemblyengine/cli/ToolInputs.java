@@ -12,6 +12,7 @@ import org.assemblyengine.authoring.api.BoxInput;
 import org.assemblyengine.authoring.api.Pick;
 import org.assemblyengine.authoring.api.SequenceGesture;
 import org.assemblyengine.authoring.api.SequenceInput;
+import org.assemblyengine.authoring.api.SequencePreviewTool;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.authoring.api.ToolGesture;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -156,8 +157,13 @@ final class ToolInputs {
       return refused("Unknown gesture", "gesture", request.type());
     }
 
+    if ((request.preview() || !request.explicitHeights().isEmpty())
+        && !(declaration.tool() instanceof SequencePreviewTool)) {
+      return refused("Unknown gesture", "gesture", request.type());
+    }
     int count = sequence.points().size();
-    return count < limits.min() || count > limits.max()
+    int minimum = request.preview() ? 1 : limits.min();
+    return count < minimum || count > limits.max()
         ? refused("Gesture count", "gesture", request.type())
         : new Checked.Placement(request);
   }

@@ -84,7 +84,8 @@ public record ToolDeclaration(
   ///
   /// @throws NullPointerException when a part is null or a list holds null
   /// @throws IllegalArgumentException when no kind is listed, a kind repeats, a name repeats within
-  ///   one control list or an engine-supplied handle tool declares a gesture
+  ///   one control list, an engine-supplied handle tool declares a gesture or a
+  ///   [SequencePreviewTool] lacks a sequence gesture
   public ToolDeclaration {
     Objects.requireNonNull(name, "a tool needs a name");
     kinds = List.copyOf(Objects.requireNonNull(kinds, "a tool needs its kinds"));
@@ -100,6 +101,9 @@ public record ToolDeclaration(
     Objects.requireNonNull(gesture, "a tool needs an optional gesture declaration");
     if (tool instanceof KernelTool && gesture.isPresent()) {
       throw new IllegalArgumentException("a kernel tool cannot declare a gesture");
+    }
+    if (tool instanceof SequencePreviewTool && !(gesture.orElse(null) instanceof SequenceGesture)) {
+      throw new IllegalArgumentException("a sequence preview tool needs a sequence gesture");
     }
   }
 }

@@ -92,6 +92,7 @@ final class WorkerTools implements Worker.Tools {
             "ae/tool/pick",
             "ae/tool/range",
             "ae/tool/gesture",
+            "ae/tool/preview-sequence",
             "ae/tool/commit",
             "ae/tool/cancel")
         .contains(method)) {
@@ -494,6 +495,10 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     Open current = current().orElseThrow();
+    if (input instanceof ToolInputs.Checked.Placement placement && placement.request().preview()) {
+      previewSequence(channel, message, current, placement);
+      return;
+    }
     Optional<ToolText.Current> text = currentText(current, load);
     if (text.isEmpty()) {
       error(channel, message, -32801, "Content modified", Map.of());
@@ -526,6 +531,29 @@ final class WorkerTools implements Worker.Tools {
                 "picks", current.inputs().picks(),
                 "ranges", current.inputs().ranges())));
     current.session().gave(state);
+  }
+
+  /// Drafts use only the opening capture. Even a freshness read would make a hover depend on
+  /// current files and would cost a disk read for every pointer movement.
+  private static void previewSequence(
+      ChildChannel channel,
+      JsonObject message,
+      Open current,
+      ToolInputs.Checked.Placement placement)
+      throws IOException {
+    var answer = current.session().preview(placement.request());
+    if (answer instanceof Sessions.Answer.InputRefused refused) {
+      error(channel, message, -32602, "Input refused", refusal(placement, refused));
+      return;
+    }
+    if (!(answer instanceof Sessions.Answer.Previewed(var preview))) {
+      throw new ToolFailure();
+    }
+    var fields = new LinkedHashMap<String, JsonValue>();
+    fields.put("session", new JsonString(current.id()));
+    fields.put("overlay", ToolState.overlay(preview.overlay()));
+    preview.text().ifPresent(text -> fields.put("text", new JsonString(text)));
+    result(channel, message, new JsonObject(fields));
   }
 
   /// What an input's refusal names, with the part's reason when it gave one.
