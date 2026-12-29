@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalStream;
 import org.assemblyengine.canonical.json.CanonicalStream.NotCanonical;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -12,9 +13,6 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
-import org.assemblyengine.engine.language.Formatter;
-import org.assemblyengine.engine.language.LibraryPath;
-import org.assemblyengine.engine.schema.Forms;
 
 /// The target's effective kit references. File digests cover bytes, so only a solver that asks for
 /// the reference depends on which file supplied those bytes.
@@ -45,7 +43,8 @@ public final class KitReferences {
   }
 
   /// Checks the ordered evidence independently of the current site's library locks.
-  public static KitReferences read(CanonicalStream input) throws NotCanonical {
+  public static KitReferences read(CanonicalStream input, Predicate<String> validReference)
+      throws NotCanonical {
     SolveInputs.require(input, CanonicalStream.Token.START_ARRAY);
     var saved = new KitReferences();
     String previous = "";
@@ -54,22 +53,13 @@ public final class KitReferences {
       String member = LinkDeclaration.word(fields.getFirst());
       if (CodePointOrder.INSTANCE.compare(previous, member) >= 0) throw SolveInputs.invalid();
       var answer = fields.getLast();
-      if (answer != JsonNull.NULL && !valid(LinkDeclaration.text(answer)))
+      if (answer != JsonNull.NULL && !validReference.test(LinkDeclaration.text(answer)))
         throw SolveInputs.invalid();
       saved.answers.put(member, answer);
       previous = member;
     }
     if (saved.answers.isEmpty()) throw SolveInputs.invalid();
     return saved;
-  }
-
-  /// Both namespaces take the same kit suffix. Component stores are private to solvers.
-  private static boolean valid(String reference) {
-    if (!Formatter.isKit(reference)) return false;
-    if (LibraryPath.meant(reference)) {
-      return LibraryPath.read(reference).filter(path -> !path.reserved()).isPresent();
-    }
-    return Forms.DATA_PATH.matcher(reference).matches() && !reference.startsWith("stores/");
   }
 
   /// A lost declaration is stale even if a replacement member happens to have the same text.
