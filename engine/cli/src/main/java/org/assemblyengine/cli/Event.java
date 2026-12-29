@@ -307,14 +307,21 @@ sealed interface Event {
   ///   order
   /// @param deferred jobs waiting on inputs made stale by earlier offers
   /// @param repeated whether the previous review left the same pending list on this capture
+  /// @param unchecked the elements that may wait where the compile could not tell, which only the
+  ///   text says, in code point order
   record StaleSolveFinished(
-      List<Reviewed> review, List<String> pending, List<Deferred> deferred, boolean repeated)
+      List<Reviewed> review,
+      List<String> pending,
+      List<Deferred> deferred,
+      boolean repeated,
+      List<String> unchecked)
       implements Event {
     /// Copies the lists.
     public StaleSolveFinished {
       review = List.copyOf(review);
       pending = List.copyOf(pending);
       deferred = List.copyOf(deferred);
+      unchecked = List.copyOf(unchecked);
     }
 
     /// A waiting job and the input that an earlier proposal made stale.

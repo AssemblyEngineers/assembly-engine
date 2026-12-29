@@ -5,6 +5,11 @@ From `engine/`, run `./gradlew :cli:conformance --tests '*SolveStaleConformanceT
 The test compares the command's offers with an independent acceptance client and checks
 the recorded findings, events and text. A second run checks that the settled site is unchanged.
 
+A run without `--snapshot` and `--registry` lowers nothing, so it cannot tell what waits for a
+solve. Its events and its status are those of an empty review set. Without `--json`, on a site
+with elements whose kind has solved data, it says that it cannot tell, names both options and
+lists those elements, in place of `nothing to solve`.
+
 ## The fixture component
 
 The cases use one fixture component, `test.chain`, whose kinds are test kinds. Its solver `lay`

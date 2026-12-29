@@ -55,6 +55,24 @@ class SolveStaleConformanceTest {
     }
   }
 
+  /// Without the stored files nothing is lowered, so an empty review set says nothing about what
+  /// waits, and a person must not read it as a site with nothing to solve.
+  @Test
+  void saysItCannotTellWhatWaitsWithoutTheStoredFiles() throws IOException {
+    Path site = temp.resolve("unstored");
+    LinkSite.lay(site, "line beta {}\nline alpha {}\n", "");
+
+    var run = CaseFiles.run(List.of("solve", "--stale"), site);
+
+    assertEquals(0, run.status(), run.printed());
+    assertEquals(
+        """
+        cannot tell what waits for a solve without --snapshot <digest> and --registry <digest>
+        not checked: alpha, beta
+        """,
+        run.out());
+  }
+
   @TestFactory
   Stream<DynamicTest> usage() throws IOException {
     Path file = StaleCase.ROOT.resolve("command-line/usage.txt");

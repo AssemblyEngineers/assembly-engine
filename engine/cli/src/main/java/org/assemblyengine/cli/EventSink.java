@@ -254,11 +254,20 @@ final class EventSink {
 
   /// Draws the review set of a run that solves every pending element: a line for each job in solve
   /// order, then the line that says the proposals stand or fall together, or that nothing was
-  /// pending, and a line for the elements that accepting the set leaves to solve.
+  /// pending, and a line for the elements that accepting the set leaves to solve. A run that could
+  /// not tell what waits says so, so that nobody takes it for a site with nothing to solve.
   private void reviewed(Event.StaleSolveFinished finished) {
     var review = finished.review();
     if (review.isEmpty()) {
-      out.print("nothing to solve\n");
+      if (finished.unchecked().isEmpty()) {
+        out.print("nothing to solve\n");
+      } else {
+        out.print(
+            "cannot tell what waits for a solve without --snapshot <digest> and --registry"
+                + " <digest>\nnot checked: "
+                + String.join(", ", finished.unchecked())
+                + "\n");
+      }
       return;
     }
     for (var job : review) {

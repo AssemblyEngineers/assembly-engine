@@ -240,10 +240,29 @@ final class StaleSolve {
     if (!schedule.refused().isEmpty()) return refuse(events, schedule.refused());
 
     if (schedule.elements().isEmpty()) {
-      events.emit(new Event.StaleSolveFinished(List.of(), List.of(), List.of(), false));
+      events.emit(
+          new Event.StaleSolveFinished(List.of(), List.of(), List.of(), false, unchecked(result)));
       return ExitCode.FINISHED;
     }
     return solveOrdered(site, events, captured, schedule.elements());
+  }
+
+  /// The elements that may wait for a solve where the compile lowered nothing, in code point order.
+  /// Only a lowering finds what waits, and it needs a stored snapshot and registry.
+  private static List<String> unchecked(EditorResult result) {
+    if (result.blocking().lowered()) return List.of();
+    var kinds = result.metadata().orElseThrow().kinds();
+    return result.bound().orElseThrow().elements().stream()
+        .filter(element -> kinds.stream().anyMatch(kind -> solves(kind, element)))
+        .map(EditorResult.Element::name)
+        .sorted(CodePointOrder.INSTANCE)
+        .toList();
+  }
+
+  private static boolean solves(EditorResult.Kind kind, EditorResult.Element element) {
+    return kind.component().equals(element.component())
+        && kind.name().equals(element.kind())
+        && !kind.solved().orElseThrow().isEmpty();
   }
 
   /// Checks what the run needs before any job, then runs the jobs.
@@ -595,7 +614,8 @@ final class StaleSolve {
                 reviewed,
                 pending,
                 deferred,
-                applicable && !pending.isEmpty() && pending.equals(previous)));
+                applicable && !pending.isEmpty() && pending.equals(previous),
+                List.of()));
     return ExitCode.FINISHED;
   }
 
