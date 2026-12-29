@@ -7,9 +7,10 @@ to pin that level.
 ## Requirements
 
 R-TOOLPEER-1. The engine opens an existing edit with
-`Tool.begin(Element, Optional<ToolPeers>)` and a new edit with
-`Tool.scratch(Name, Name, Optional<ToolPeers>)`. Each default calls the original method once
-with the original arguments. A tool compiled against the earlier API can run unchanged.
+`Tool.begin(Element, ToolView)` and a new edit with
+`Tool.scratch(Name, Name, ToolView)`. The record's single component,
+`ToolView.peers()`, is a non-null `Optional<ToolPeers>`. Each default calls the original
+method once with the original arguments. A tool compiled against the earlier API can run unchanged.
 
 R-TOOLPEER-2. The view comes from the same retained binding as picks under
 [R-PICKED-3](../tool-picked-elements/README.md). A compile that did not bind leaves the last
