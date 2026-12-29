@@ -99,6 +99,10 @@ public abstract class FindingCatalogCheck extends DefaultTask {
       if (match.find()) {
         findings.add(unnamedExample(path, i + 1, match.group()));
       }
+      var client = REAL_CLIENT.matcher(lines.get(i));
+      if (client.find()) {
+        findings.add(namedClient(path, i + 1, client.group()));
+      }
     }
   }
 
@@ -121,7 +125,7 @@ public abstract class FindingCatalogCheck extends DefaultTask {
       var client = REAL_CLIENT.matcher(text);
       if (printed && client.find()) {
         int line = first + newlinesBefore(text, client.start());
-        findings.add(new Finding(path, line, "say \"a client\" instead of " + client.group()));
+        findings.add(namedClient(path, line, client.group()));
       }
     }
   }
@@ -132,5 +136,9 @@ public abstract class FindingCatalogCheck extends DefaultTask {
 
   private static Finding unnamedExample(String path, int line, String name) {
     return new Finding(path, line, "use a made-up component instead of " + name);
+  }
+
+  private static Finding namedClient(String path, int line, String name) {
+    return new Finding(path, line, "say \"a client\" instead of " + name);
   }
 }

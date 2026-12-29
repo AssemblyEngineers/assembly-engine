@@ -70,8 +70,23 @@ class FindingCatalogCheckTest {
             """));
   }
 
+  @Test
+  void detectsAClientsNameInTheCatalog() throws IOException {
+    assertEquals(
+        List.of(2),
+        findingLines(
+            "findings.json",
+            """
+            "remedy": "Declare the studio member.",
+            "explanation": "Only Studio loads it."
+            """));
+  }
+
   private List<Integer> findingLines(String source) throws IOException {
-    String path = "Help.java";
+    return findingLines("Help.java", source);
+  }
+
+  private List<Integer> findingLines(String path, String source) throws IOException {
     Files.writeString(repository.resolve(path), source);
     var findings = new ArrayList<Finding>();
     FindingCatalogCheck.checkExamples(repository, path, findings);
