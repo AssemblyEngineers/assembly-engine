@@ -51,7 +51,10 @@ public final class Entry implements Component {
     registry.elementKind(
         new ElementKind(
             new Name("sample"),
-            List.of(kit, extra, new Member(new Name("from"), Member.Type.BOX),
+            List.of(
+                kit,
+                extra,
+                new Member(new Name("from"), Member.Type.BOX),
                 Member.solvedDataFile(new Name("answer"))),
             List.of(),
             List.of(),

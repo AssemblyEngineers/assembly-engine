@@ -192,12 +192,21 @@ class SolvedDataTest {
   void checksKitReferenceRowsBeforeReplayingThem() {
     String rows = "[[\"a\",null],[\"b\",\"kits/a.aekit\"],[\"c\",\"fixture.kits:kits/b.aekit\"]]";
     assertTrue(SolvedData.read(withKitReferences(rows)).isPresent());
-    for (String malformed : List.of(
-        "[]", "{}", "[[\"a\"]]", "[[\"a\",false]]", "[[\"a\",null,null]]",
-        "[[\"a\",null],[\"a\",null]]", "[[\"b\",null],[\"a\",null]]",
-        "[[\"bad name\",null]]", "[[\"a\",\"../wall.aekit\"]]",
-        "[[\"a\",\"kit.txt\"]]", "[[\"a\",\"fixture.kits:stores/kit.aekit\"]]",
-        "[[\"a\",\"stores/kit.aekit\"]]", "[[\"a\",\"fixture.kits:bad:kit.aekit\"]]")) {
+    for (String malformed :
+        List.of(
+            "[]",
+            "{}",
+            "[[\"a\"]]",
+            "[[\"a\",false]]",
+            "[[\"a\",null,null]]",
+            "[[\"a\",null],[\"a\",null]]",
+            "[[\"b\",null],[\"a\",null]]",
+            "[[\"bad name\",null]]",
+            "[[\"a\",\"../wall.aekit\"]]",
+            "[[\"a\",\"kit.txt\"]]",
+            "[[\"a\",\"fixture.kits:stores/kit.aekit\"]]",
+            "[[\"a\",\"stores/kit.aekit\"]]",
+            "[[\"a\",\"fixture.kits:bad:kit.aekit\"]]")) {
       assertTrue(SolvedData.read(withKitReferences(malformed)).isEmpty(), malformed);
     }
   }

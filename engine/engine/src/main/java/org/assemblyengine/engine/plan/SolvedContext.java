@@ -98,19 +98,9 @@ public final class SolvedContext {
     }
     if (!inputsMatch) return false;
     var scope = scope(binding, element);
-    var own = ownComponents(scope);
-    var current = new LinkedHashMap<>(object(binding, own, member).members());
-    // A context without the rows is from a solve that never asked for them.
-    if (stored.constraints().members().containsKey("protections")) {
-      current.put("protections", protections(binding.constraints().against(element)));
-    }
-    if (stored.constraints().members().containsKey("protectionsForNewElement")) {
-      current.put(
-          "protectionsForNewElement", protections(binding.constraints().protectionsByName()));
-    }
     var read = withPeers(binding, scope, stored.peerViewNames());
     var target = scope.getFirst();
-    return stored.constraints().equals(new JsonObject(current))
+    return constraintsMatch(binding, element, member, stored, scope)
         && stored.kitReferencesMatch(kindOf(binding, target.component(), target.kind()), target)
         && stored.inheritanceMatches(binding, read)
         && stored.memberDefaultsMatch(binding.metadata(), read)
@@ -121,6 +111,24 @@ public final class SolvedContext {
         && stored.namedByMatches(binding, element)
         && peersMatch
         && stored.linksMatch(binding, element);
+  }
+
+  /// A context without protection rows is from a solve that never asked for them.
+  private static boolean constraintsMatch(
+      SolvedBinding binding,
+      String element,
+      String member,
+      SolvedData.Envelope stored,
+      List<Element> scope) {
+    var current = new LinkedHashMap<>(object(binding, ownComponents(scope), member).members());
+    if (stored.constraints().members().containsKey("protections")) {
+      current.put("protections", protections(binding.constraints().against(element)));
+    }
+    if (stored.constraints().members().containsKey("protectionsForNewElement")) {
+      current.put(
+          "protectionsForNewElement", protections(binding.constraints().protectionsByName()));
+    }
+    return stored.constraints().equals(new JsonObject(current));
   }
 
   /// The scope and the recorded peers, since a default read on a peer is replayed like one read on

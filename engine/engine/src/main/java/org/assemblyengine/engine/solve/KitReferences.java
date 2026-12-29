@@ -28,7 +28,9 @@ public final class KitReferences {
   public Optional<String> ask(EditorResult.Kind kind, EditorResult.Element target, String member) {
     var answer = kind.named(target, member).orElse(JsonNull.NULL);
     answers.put(member, answer);
-    return answer instanceof JsonString reference ? Optional.of(reference.value()) : Optional.empty();
+    return answer instanceof JsonString reference
+        ? Optional.of(reference.value())
+        : Optional.empty();
   }
 
   /// An unasked question takes no space in a solved context.
@@ -37,7 +39,8 @@ public final class KitReferences {
     return Optional.of(
         new JsonArray(
             answers.entrySet().stream()
-                .<JsonValue>map(entry -> new JsonArray(List.of(new JsonString(entry.getKey()), entry.getValue())))
+                .<JsonValue>map(entry ->
+                    new JsonArray(List.of(new JsonString(entry.getKey()), entry.getValue())))
                 .toList()));
   }
 
@@ -51,7 +54,8 @@ public final class KitReferences {
       String member = LinkDeclaration.word(fields.getFirst());
       if (CodePointOrder.INSTANCE.compare(previous, member) >= 0) throw SolveInputs.invalid();
       var answer = fields.getLast();
-      if (answer != JsonNull.NULL && !valid(LinkDeclaration.text(answer))) throw SolveInputs.invalid();
+      if (answer != JsonNull.NULL && !valid(LinkDeclaration.text(answer)))
+        throw SolveInputs.invalid();
       saved.answers.put(member, answer);
       previous = member;
     }
@@ -70,8 +74,11 @@ public final class KitReferences {
 
   /// A lost declaration is stale even if a replacement member happens to have the same text.
   public boolean matches(EditorResult.Kind kind, EditorResult.Element target) {
-    return answers.entrySet().stream().allMatch(entry ->
-        kind.kits().contains(entry.getKey())
-            && kind.named(target, entry.getKey()).orElse(JsonNull.NULL).equals(entry.getValue()));
+    return answers.entrySet().stream()
+        .allMatch(entry ->
+            kind.kits().contains(entry.getKey())
+                && kind.named(target, entry.getKey())
+                    .orElse(JsonNull.NULL)
+                    .equals(entry.getValue()));
   }
 }

@@ -69,3 +69,10 @@ with `cells`. Its cells are those of `eastward` shifted 6 blocks along z. Change
 reference to the other file and check that only the original solve is stale. For `sample`,
 leave out the optional members `kit` and `extra`. Only `kit` has a default, the library file.
 The new wall must name it explicitly. Check the missing answer for `extra` and its replay.
+
+For `rename`, start with the library reference and its site copy. The solver asks for the
+library reference and proposes the site copy on the same member. Refuse the offer as stale.
+For `plain`, the solver reads the loaded kit and writes its name. Check the entire version 1
+frame against the original context and the five payload bytes of `walls`. The `copy` solver
+also checks that an unknown member, a different presence and a solved member are refused
+without recording a question.
