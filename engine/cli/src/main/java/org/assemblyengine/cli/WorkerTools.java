@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.OfferedTool;
 import org.assemblyengine.authoring.Sessions;
@@ -34,6 +35,7 @@ final class WorkerTools implements Worker.Tools {
   private final Path site;
   private final Engine engine;
   private final WorkerLists lists;
+  private final Consumer<Access> access;
   private Slot slot = new Slot.Vacant();
 
   /// The worker holds either one session or none.
@@ -67,10 +69,33 @@ final class WorkerTools implements Worker.Tools {
     }
   }
 
+  /// The worker's boundaries for reading a binding, capturing a view and reading current text.
+  enum Access {
+    BINDING,
+    CAPTURE,
+    TEXT
+  }
+
   WorkerTools(Path site, WorkerLists lists) {
+    this(site, lists, ignored -> {});
+  }
+
+  /// Allows the direct worker fixture to count attempted accesses, including failed reads.
+  WorkerTools(Path site, WorkerLists lists, Consumer<Access> access) {
     this.site = site;
     this.lists = lists;
+    this.access = access;
     engine = new Engine(site);
+  }
+
+  private ToolBinding binding(Delivery.Load load) {
+    access.accept(Access.BINDING);
+    return ToolBinding.read(load.checkpoint().orElseThrow());
+  }
+
+  private Optional<ToolText.Current> readText(String path, Delivery.Load load) throws IOException {
+    access.accept(Access.TEXT);
+    return ToolText.read(site, path, load.current());
   }
 
   /// Whether this generation has already failed registration in this worker.
@@ -238,7 +263,7 @@ final class WorkerTools implements Worker.Tools {
   private void begin(
       ChildChannel channel, JsonObject message, Delivery.Load load, ToolRequest.Begin request)
       throws IOException {
-    ToolBinding binding = ToolBinding.read(load.checkpoint().orElseThrow());
+    ToolBinding binding = binding(load);
     Optional<ToolProjection> projected = ToolProjection.from(load.current().initialization());
     if (!complete(binding) || projected.isEmpty()) {
       error(channel, message, -32801, "Content modified", Map.of());
@@ -281,6 +306,7 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     EditorResult.Kind kind = kind(binding, element.component(), element.kind());
+    access.accept(Access.CAPTURE);
     var view = WorkerToolPeers.capture(binding, tool.component(), kind, element);
     ToolSession session = new ToolSession(catalog.orElseThrow(), tool, view);
     Sessions.Answer answer = session.begin(built.orElseThrow());
@@ -303,7 +329,7 @@ final class WorkerTools implements Worker.Tools {
   private void scratch(
       ChildChannel channel, JsonObject message, Delivery.Load load, ToolRequest.Scratch request)
       throws IOException {
-    ToolBinding binding = ToolBinding.read(load.checkpoint().orElseThrow());
+    ToolBinding binding = binding(load);
     Optional<ToolProjection> projected = ToolProjection.from(load.current().initialization());
     if (!complete(binding) || projected.isEmpty()) {
       error(channel, message, -32801, "Content modified", Map.of());
@@ -346,6 +372,7 @@ final class WorkerTools implements Worker.Tools {
     }
     ToolProjection projection = projected.orElseThrow();
     EditorResult.Kind kind = selected.orElseThrow();
+    access.accept(Access.CAPTURE);
     var view = WorkerToolPeers.capture(binding, tool.component(), kind, null);
     ToolSession session = new ToolSession(catalog.orElseThrow(), tool, view);
     Sessions.Answer answer = session.scratch(new Name(request.kind()), new Name(request.name()));
@@ -385,7 +412,7 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     State state = stated(answer);
-    ToolText.Current text = ToolText.read(site, path, load.current()).orElseThrow();
+    ToolText.Current text = readText(path, load).orElseThrow();
     String id = Long.toString(Math.addExact(load.sessions(), 1));
     Open next =
         new Open(id, session, tool, binding, projection, path, target, kind, text.source(), inputs);
@@ -635,7 +662,7 @@ final class WorkerTools implements Worker.Tools {
   /// Reads the unchanged text on which the session began.
   private Optional<ToolText.Current> currentText(Open current, Delivery.Load load)
       throws IOException {
-    return ToolText.read(site, current.path(), load.current())
+    return readText(current.path(), load)
         .filter(text -> Arrays.equals(current.initial().bytes(), text.source().bytes()));
   }
 
@@ -643,7 +670,7 @@ final class WorkerTools implements Worker.Tools {
   private boolean changed(ToolBinding binding, String path, Delivery.Load load) throws IOException {
     EditorResult.Source captured = binding.sources().get(path);
     return captured != null
-        && ToolText.read(site, path, load.current())
+        && readText(path, load)
             .filter(text -> Arrays.equals(captured.bytes(), text.source().bytes()))
             .isEmpty();
   }

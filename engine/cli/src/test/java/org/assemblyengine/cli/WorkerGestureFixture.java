@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -137,13 +138,23 @@ final class WorkerGestureFixture implements AutoCloseable {
   /// A site with a custom upper corner for tools that draw across several files.
   WorkerGestureFixture(Path site, Extension extension, Map<String, String> halls, String max)
       throws Exception {
+    this(site, extension, halls, max, ignored -> {});
+  }
+
+  WorkerGestureFixture(
+      Path site,
+      Extension extension,
+      Map<String, String> halls,
+      String max,
+      Consumer<WorkerTools.Access> access)
+      throws Exception {
     this.site = site;
     this.extension = extension;
     Map<String, String> mapping = install(site, extension, max);
     if (!halls.isEmpty()) lockHalls(site, halls);
     retained = compiled("snapshot", mapping);
     lists = new WorkerLists(site);
-    tools = new WorkerTools(site, lists);
+    tools = new WorkerTools(site, lists, access);
   }
 
   /// Compiles the site as it is now and keeps that compile for later requests, as a server does

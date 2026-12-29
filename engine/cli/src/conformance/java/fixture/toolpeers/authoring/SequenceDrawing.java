@@ -13,6 +13,7 @@ import org.assemblyengine.authoring.api.Proposal;
 import org.assemblyengine.authoring.api.SequenceGesture;
 import org.assemblyengine.authoring.api.SequenceInput;
 import org.assemblyengine.authoring.api.SequencePreview;
+import org.assemblyengine.authoring.api.SequencePreviewSession;
 import org.assemblyengine.authoring.api.SequencePreviewTool;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
@@ -63,8 +64,10 @@ public final class SequenceDrawing implements Authoring, SequencePreviewTool {
   }
 
   /// Keeps the opening capture and the proposal from the last accepted placement.
-  private static final class Draft implements Session {
+  private static final class Draft implements SequencePreviewSession {
     private final ToolView view;
+    private int peerLookups;
+    private int settingLookups;
     private State state = new State(List.of(), new Proposal(List.of()));
 
     Draft(ToolView view) {
@@ -84,10 +87,12 @@ public final class SequenceDrawing implements Authoring, SequencePreviewTool {
       long start = System.nanoTime();
       var drawing = draw(input, explicitHeights);
       long elapsed = System.nanoTime() - start;
-      System.setProperty("assembly.sequence.callback", Long.toString(elapsed));
+      System.setProperty(
+          "assembly.sequence.callback", elapsed + "," + peerLookups + "," + settingLookups);
       return drawing;
     }
 
+    /// Draws the gap between the draft and the captured line, including deliberately bad answers.
     private SequencePreview draw(SequenceInput input, List<Integer> explicitHeights) {
       var point = input.points().getLast();
       if (point.x() == 0) throw new ToolInputRefused("Choose a point inside the span.");
@@ -96,6 +101,7 @@ public final class SequenceDrawing implements Authoring, SequencePreviewTool {
       if (point.x() == 3) return new SequencePreview(List.of(), Optional.of("bad\ntext"));
       if (point.x() == 4) return new SequencePreview(List.of(), Optional.empty());
       long line = lineHeight(point);
+      settingLookups++;
       long clearance =
           view.setting(new Name("style"), new Name("rise")).orElseThrow().integerOrDefault();
       long gap = Math.abs(line - point.y());
@@ -112,8 +118,12 @@ public final class SequenceDrawing implements Authoring, SequencePreviewTool {
     private long lineHeight(Position point) {
       var peers = view.peers().orElseThrow();
       var kind = new Name("line");
+      peerLookups++;
       var lines =
-          "near".equals(System.getProperty("assembly.sequence.timing"))
+          "near"
+                  .equals(
+                      System.getProperty(
+                          "assembly.sequence.timing", System.getenv("AE_SEQUENCE_TIMING")))
               ? peers.peersNear(kind, List.of(new Box(point, point)))
               : peers.peers(kind);
       return lines.getFirst().positions(PATH).getFirst().y();

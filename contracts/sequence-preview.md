@@ -3,7 +3,8 @@
 Authoring API 0.2.19 adds one opt-in. A tool implementing `SequencePreviewTool` must declare a
 `SequenceGesture`. Only its sequence in `ae/tool/list` carries `preview: true`. This enables both
 `Session.preview(SequenceInput, List<Integer>)` and `Session.gesture(SequenceInput, List<Integer>)`.
-Implement both methods. The defaults refuse preview and delegate gesture to the original
+Return a `SequencePreviewSession` from both opening paths. It requires both methods. Opening
+any other session fails before its first state. The ordinary defaults refuse preview and delegate gesture to the original
 `gesture(GestureInput)`. Ordinary tools keep their original callbacks and message shapes.
 
 ## Requests

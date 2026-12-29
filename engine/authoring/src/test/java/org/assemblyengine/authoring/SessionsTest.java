@@ -19,6 +19,8 @@ import org.assemblyengine.authoring.api.HandlePoint;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.Proposal;
 import org.assemblyengine.authoring.api.RangeLine;
+import org.assemblyengine.authoring.api.SequenceGesture;
+import org.assemblyengine.authoring.api.SequencePreviewTool;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.Tool;
@@ -119,14 +121,17 @@ class SessionsTest {
   }
 
   private static Sessions sessions(Given tool, OfferedTool[] offered) {
-    offered[0] =
-        new OfferedTool(
-            "fixture.roads",
-            new ToolDeclaration(
-                new Name("draw"),
-                List.of(new Name("road")),
-                List.of(new Handle(PATH, List.of(Axis.X), 1), new Handle(PIER, List.of(Axis.Y), 1)),
-                tool));
+    var declaration =
+        new ToolDeclaration(
+            new Name("draw"),
+            List.of(new Name("road")),
+            List.of(new Handle(PATH, List.of(Axis.X), 1), new Handle(PIER, List.of(Axis.Y), 1)),
+            tool);
+    return sessions(declaration, offered);
+  }
+
+  private static Sessions sessions(ToolDeclaration declaration, OfferedTool[] offered) {
+    offered[0] = new OfferedTool("fixture.roads", declaration);
     var loader =
         new PartClassLoader(
             "fixture.roads",
@@ -140,6 +145,37 @@ class SessionsTest {
             List.of(),
             new TreeMap<>(Map.of("fixture.roads", loader)),
             new Calls()));
+  }
+
+  @Test
+  void optedInToolsCannotOpenAnOrdinarySession() {
+    var tool =
+        new SequencePreviewTool() {
+          @Override
+          public Session begin(Element element) {
+            return new Given();
+          }
+
+          @Override
+          public Session scratch(Name kind, Name element) {
+            return new Given();
+          }
+        };
+    var declaration =
+        new ToolDeclaration(
+            new Name("draw"),
+            List.of(new Name("road")),
+            List.of(),
+            tool,
+            List.of(),
+            List.of(),
+            Optional.of(new SequenceGesture(1, 4, false)));
+    var offered = new OfferedTool[1];
+    var sessions = sessions(declaration, offered);
+    assertInstanceOf(Sessions.Answer.Threw.class, sessions.begin(offered[0], ELEMENT));
+    assertFalse(sessions.open());
+    assertInstanceOf(Sessions.Answer.Threw.class, sessions.scratch(offered[0], PATH, PIER));
+    assertFalse(sessions.open());
   }
 
   @Test

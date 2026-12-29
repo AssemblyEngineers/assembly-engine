@@ -146,7 +146,7 @@ against this draft. The original constructor and `peers()` accessor remain avail
 ### Release note for sequence previews
 
 Authoring API 0.2.19 adds [sequence previews and explicit heights](contracts/sequence-preview.md).
-Declare a sequence with a `SequencePreviewTool` and implement both new session callbacks.
+Declare a sequence with a `SequencePreviewTool` and return a `SequencePreviewSession`.
 The worker uses the opening capture for each draft. Studio support precedes this Engine release.
 
 ## Building an extension

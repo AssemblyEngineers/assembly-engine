@@ -44,6 +44,7 @@
 | `ToolDeclaration` | record | `Name name`, `List<Name> kinds`, `List<Handle> handles`, `Tool tool`, `List<Pick> picks`, `List<ToolRange> ranges`, `Optional<ToolGesture> gesture` |
 | `Session` | interface | `State state()`, `State move(Name handle, int index, Point to)`, `State insert(Name handle, int index, Point at)`, `State remove(Name handle, int index)`, `State pick(Name pick, List<Name> elements)`, `State pickElements(Name pick, List<Element> elements)`, `State range(Name range, Rational from, Rational to)`, `State gesture(GestureInput input)`, `SequencePreview preview(SequenceInput input, List<Integer> explicitHeights)`, `State gesture(SequenceInput input, List<Integer> explicitHeights)`, `Proposal commit()`, `void cancel()` |
 | `SequencePreviewTool` | interface | extends Tool |
+| `SequencePreviewSession` | interface | extends Session, `SequencePreview preview(SequenceInput input, List<Integer> explicitHeights)`, `State gesture(SequenceInput input, List<Integer> explicitHeights)` |
 | `SequencePreview` | record | `List<OverlayMark> overlay`, `Optional<String> text` |
 | `ToolGesture` | sealed interface | permits `BoxGesture`, `SequenceGesture` |
 | `BoxGesture` | record | implements `ToolGesture` |

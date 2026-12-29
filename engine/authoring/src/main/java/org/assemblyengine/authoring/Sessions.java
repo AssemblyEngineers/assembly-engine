@@ -14,6 +14,8 @@ import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.Proposal;
 import org.assemblyengine.authoring.api.SequenceInput;
 import org.assemblyengine.authoring.api.SequencePreview;
+import org.assemblyengine.authoring.api.SequencePreviewSession;
+import org.assemblyengine.authoring.api.SequencePreviewTool;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.ToolInputRefused;
@@ -269,6 +271,12 @@ public final class Sessions {
     }
     return switch (call(tool, begin)) {
       case Calls.Called.Gave<Session>(Session session) -> {
+        if (tool.declaration().tool() instanceof SequencePreviewTool
+            && !(session instanceof SequencePreviewSession)) {
+          yield new Answer.Threw(
+              new IllegalStateException(
+                  "a sequence preview tool must open a sequence preview session"));
+        }
         open = new Open(tool, session);
         yield stated(Session::state);
       }
