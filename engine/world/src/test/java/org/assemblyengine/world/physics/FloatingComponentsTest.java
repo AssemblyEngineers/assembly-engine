@@ -222,7 +222,8 @@ class FloatingComponentsTest {
                         List.of(new SnapshotChunk.Run(0, height * 256))))));
     var top = at(8, MAX_TEST_DESCENT, 8);
     var after = FloatingComponents.overlay(snapshot, stone(top));
-    assertEquals(Set.of(top), FloatingComponents.heldUp(after, LOW, List.of(top), List.of(top)));
+    assertEquals(
+        List.of(), FloatingComponents.newlyFloating(snapshot::read, after, LOW, List.of(top)));
   }
 
   @Test
