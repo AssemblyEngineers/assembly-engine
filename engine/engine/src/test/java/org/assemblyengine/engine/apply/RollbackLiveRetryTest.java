@@ -226,35 +226,70 @@ class RollbackLiveRetryTest {
 
   @Test
   void aLegacyRetryCountsTheFloodedCellAndTheNewSupportOmission() throws IOException {
+    retryAfterFlooding(Info.PROTOCOL_WITHOUT_RUNNING_WATER);
+  }
+
+  @Test
+  void anOversizedRetryCountsTheFloodedCellAndTheNewSupportOmission() throws IOException {
+    retryAfterFlooding(Info.PROTOCOL);
+  }
+
+  /// The limit fits exactly B and C. A is flooded, then support beside B prevents its rollback. The
+  /// verified inverse still exceeds the limit with just A and C on the second attempt.
+  private void retryAfterFlooding(String protocol) throws IOException {
     var air = new Content.Plain("minecraft:air", Map.of());
     var stone = new Content.Plain("minecraft:stone", Map.of());
-    receiptFiles.appliedReceipt(
-        id ->
-            new TransactionRequest(
-                keyOf(id),
-                "minecraft:overworld",
-                1728600,
-                Map.of(),
-                List.of(
-                    List.of(new Cell(new Position(0, 0, 0), stone, air)),
-                    List.of(new Cell(new Position(3, 0, 0), air, stone)),
-                    List.of(new Cell(new Position(6, 0, 0), air, stone)))),
-        "row");
+    var applied =
+        receiptFiles.appliedReceipt(
+            id ->
+                new TransactionRequest(
+                    keyOf(id),
+                    "minecraft:overworld",
+                    1728600,
+                    Map.of(),
+                    List.of(
+                        List.of(new Cell(new Position(0, 0, 0), stone, air)),
+                        List.of(new Cell(new Position(3, 0, 0), air, stone)),
+                        List.of(new Cell(new Position(6, 0, 0), air, stone)))),
+            "row");
     siteFiles.liveRecord();
     String flowing = "{\"block\":\"minecraft:water\",\"properties\":{\"level\":\"1\"}}";
-    try (var live = siteFiles.liveMod(Info.PROTOCOL_WITHOUT_RUNNING_WATER)) {
+    var exact =
+        new TransactionRequest(
+            keyOf(SECOND),
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(
+                List.of(new Cell(new Position(6, 0, 0), stone, air)),
+                List.of(new Cell(new Position(3, 0, 0), stone, air))));
+    var warnings = new ArrayList<Finding>();
+    try (var live = siteFiles.liveMod(protocol)) {
       live.on(SNAPSHOT, snapshot(flowing, AIR, AIR, STONE, AIR, AIR, STONE));
+      live.on(
+          lookupRoute(keyOf(FIRST)),
+          RollbackReplies.reply(
+              200, RollbackReceipts.done(applied, 1728003).result().orElseThrow()));
       live.on(POST, queued(keyOf(SECOND), 2), queued(keyOf(THIRD), 1));
       live.on(
           lookupRoute(keyOf(SECOND)),
           failed(keyOf(SECOND), 2, FailureCode.SUPPORT_REMOVED, new Position(3, 1, 0)));
       live.on(lookupRoute(keyOf(THIRD)), done(keyOf(THIRD), 1));
-      var result = assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
+      var rollback = new Rollbacker(site, warnings::addAll, exact.toBytes().length);
+      var result =
+          assertInstanceOf(
+              RollbackOutcome.RolledBack.class,
+              rollback.rollBack(FIRST, "servers.json", "sandbox"));
       assertEquals(
           List.of(
               new LeftCell(0, 0, 0, LeftCause.CHANGED), new LeftCell(3, 0, 0, LeftCause.SUPPORT)),
           result.left());
       assertEquals(List.of(2, 1), cellsOfEachTransaction(live));
+      assertEquals(exact, sent(live, 0));
+      assertEquals(List.of(FIRST, SECOND, THIRD), receiptFiles.receipts());
+      assertEquals(
+          protocol.equals(Info.PROTOCOL) ? List.of("too_large", "too_large") : List.of(),
+          warnings.stream().map(finding -> finding.cause().text()).toList());
       assertEquals(
           List.of(List.of(new Cell(new Position(6, 0, 0), stone, air))), sent(live, 1).units());
     }

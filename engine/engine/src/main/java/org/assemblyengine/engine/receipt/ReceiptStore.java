@@ -536,15 +536,24 @@ public final class ReceiptStore {
       RequestMasks.Form form,
       RollbackExtras extras)
       throws EngineIoException {
-    return tryPrepareRollback(
+    return rollbackWithin(
             applied, server, notAfterTick, posts, corners, form, extras, Integer.MAX_VALUE)
-        .orElseThrow();
+        .orElseThrow()
+        .publish();
+  }
+
+  /// A sized inverse waiting for the caller to choose the units it will send. Publish under the
+  /// same index lock that assigned its receipt id.
+  @FunctionalInterface
+  public interface PendingRollback {
+    /// Publishes the prepared receipt with the bytes that passed the size check.
+    StoredReceipt publish() throws EngineIoException;
   }
 
   /// Tries the actual inverse for the next receipt id, including masks and omitted units. If the
   /// body would be too large, no receipt has been published and a caller may choose an exact
   /// inverse instead.
-  public Optional<StoredReceipt> tryPrepareRollback(
+  public Optional<PendingRollback> rollbackWithin(
       StoredReceipt applied,
       String server,
       long notAfterTick,
@@ -591,7 +600,7 @@ public final class ReceiptStore {
     if (bytes.isEmpty()) {
       return Optional.empty();
     }
-    return Optional.of(prepareSent(preparation, id, inverse, bytes.orElseThrow()));
+    return Optional.of(() -> prepareSent(preparation, id, inverse, bytes.orElseThrow()));
   }
 
   /// Prepares a rollback with no transaction. It records the selected server and the original

@@ -565,7 +565,8 @@ public final class Rollbacker {
         if (candidate.isEmpty()) {
           yield new Step.Stopped(new RollbackOutcome.Refused(tooLarge(undo)));
         }
-        StoredReceipt prepared = candidate.orElseThrow();
+        water.warn(undo, warned);
+        StoredReceipt prepared = candidate.orElseThrow().publish();
 
         yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
           case Submission.Result.Open open ->
@@ -584,7 +585,7 @@ public final class Rollbacker {
   }
 
   /// The bound is checked on the exact bytes before a receipt is published or a key sent.
-  private Optional<StoredReceipt> prepare(
+  private Optional<ReceiptStore.PendingRollback> prepare(
       ReceiptStore store,
       Undo undo,
       Target target,
@@ -593,8 +594,7 @@ public final class Rollbacker {
       Set<Position> restored,
       RollbackWater water)
       throws EngineIoException {
-    water.warn(undo, warned);
-    return store.tryPrepareRollback(
+    return store.rollbackWithin(
         undo.applied(),
         target.name(),
         info.tick() + ServerRules.EXPIRY_TICKS,
@@ -713,21 +713,28 @@ public final class Rollbacker {
     Target target = run.target();
     ReceiptStore store = from.held().store();
     var selected = readback.select(water);
+    // The exact inverse can omit more units than the verified inverse. Only the selection that
+    // fits can decide whether this retry leaves more cells than the previous attempt.
+    boolean allLeft = selected.left().size() == run.request().cellCount();
+    Optional<ReceiptStore.PendingRollback> candidate = Optional.empty();
+    if (!allLeft) {
+      candidate = prepare(store, run.undo(), target, info, selected, run.restored(), water);
+      if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
+        return submit(from, run, info, readback, RollbackWater.TOO_LARGE);
+      }
+    }
     if (from.failed().filter(failed -> selected.left().size() <= failed.left()).isPresent()) {
       return stopped(from.failed().orElseThrow().findings());
     }
-    if (selected.left().size() == run.request().cellCount()) {
+    if (allLeft) {
       water.warn(run.undo(), warned);
       return new Attempt.Ended(unsent(from.held(), run.undo(), target, selected.left()));
-    }
-    var candidate = prepare(store, run.undo(), target, info, selected, run.restored(), water);
-    if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
-      return submit(from, run, info, readback, RollbackWater.TOO_LARGE);
     }
     if (candidate.isEmpty()) {
       return stopped(tooLarge(run.undo()));
     }
-    StoredReceipt prepared = candidate.orElseThrow();
+    water.warn(run.undo(), warned);
+    StoredReceipt prepared = candidate.orElseThrow().publish();
     return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
       case Submission.Result.Open open -> stopped(open.findings());
       case Submission.Result.Ended ended -> {
