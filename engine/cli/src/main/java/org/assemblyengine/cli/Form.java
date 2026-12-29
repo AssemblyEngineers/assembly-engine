@@ -49,13 +49,25 @@ interface Form<T> extends ITypeConverter<T> {
     }
   }
 
-  /// The receipt id of `ae check` and `ae rollback`: `r-` and 12 decimal digits.
+  /// The receipt id of `ae check`: `r-` and 12 decimal digits.
   final class ReceiptId implements Form<String> {
     private static final Pattern FORM = Pattern.compile("r-[0-9]{12}");
 
     @Override
     public Optional<String> read(String text) {
       return FORM.matcher(text).matches() ? Optional.of(text) : Optional.empty();
+    }
+  }
+
+  /// The receipt of `ae rollback`: its id, or the path `ae apply` prints for it, `receipts/` and
+  /// the id, so that what a person just read can be passed back. Either way it reads as the id.
+  final class RollbackReceipt implements Form<String> {
+    private static final Pattern FORM = Pattern.compile("(?:receipts/)?(r-[0-9]{12})");
+
+    @Override
+    public Optional<String> read(String text) {
+      Matcher matched = FORM.matcher(text);
+      return matched.matches() ? Optional.of(matched.group(1)) : Optional.empty();
     }
   }
 

@@ -152,6 +152,7 @@ with `review.json`.
 | Case | Requirements | What it shows |
 |---|---|---|
 | `rolled-back-text` | `R-ROLLBACK-1`, `R-ROLLBACK-2`, `R-ROLLBACK-5`, `R-ROLLBACK-10`, `R-ROLLBACK-11`, `R-ROLLBACK-12`, `R-ROLLBACK-19`, `R-ROLLBACK-20`, `R-ROLLBACK-80` | The applied receipt rolled back with no plan in the site; the store is the receipt fixture `rolled-back`. No refusal comes from a block beside, above or below a cell that keeps its support, and the rollback sends the cells of the applied request alone |
+| `rolled-back-path` | `R-ROLLBACK-2` | The same run with the receipt given as `receipts/r-000000000001`, the path `ae apply` prints |
 | `rolled-back-stage-last` | `R-ROLLBACK-12`, `R-ROLLBACK-141` | The last stage of the plan of `staged-door-and-floor`, the floor's receipt `r-000000000002`, rolled back with no `--stage` while the door's stage stays done: no stage comes after it, so `later_stage` does not hold, and the store is the receipt fixture `staged-last-rolled-back` over the index fixture `unmerged-staged-last` |
 | `refused-later-stage` | `R-ROLLBACK-6`, `R-ROLLBACK-26`, `R-ROLLBACK-141` | The door's receipt, stage 0, with the floor's, stage 1, still done is `AE6009` `later_stage`, with no request: the stages are undone last first |
 | `rolled-back-stages` | `R-ROLLBACK-140`, `R-ROLLBACK-143`, `R-ROLLBACK-144`, `R-ROLLBACK-145`, `R-ROLLBACK-150` | `--stage` with the door's receipt rolls back the floor's stage and then the door's: a `GET /v1/info` for each, which answers `tick` 1728000 and then 1728100, one rollback receipt and one transaction for each, and an unmerge for each, so the store is the receipt fixture `staged-rolled-back` and the index the index fixture `unmerged-staged-all`; the text output has a `rolled back:` line for each receipt |
@@ -266,7 +267,7 @@ with `review.json`.
 | `refused-site-not-listed` | `R-ROLLBACK-7` | A server that `servers.json` lists only for another site, `elsewhere`, is `AE8002` `site_not_listed` (`R-STORE-13`) |
 | `failed-servers-file` | `R-ROLLBACK-7`, `R-ROLLBACK-20` | A servers file that cannot be read is an I/O failure, exit status 4 |
 | `usage-missing-receipt` | `R-ROLLBACK-1`, `R-ROLLBACK-4` | No receipt id is `missing_option` |
-| `usage-invalid-receipt` | `R-ROLLBACK-2`, `R-ROLLBACK-4` | A receipt id that is not `r-` and 12 digits is `invalid_value` |
+| `usage-invalid-receipt` | `R-ROLLBACK-2`, `R-ROLLBACK-4` | A receipt that is not `r-` and 12 digits, alone or after `receipts/`, is `invalid_value` |
 | `usage-live-option` | `R-ROLLBACK-3`, `R-ROLLBACK-4` | `--live` is `unknown_option` |
 | `usage-repeated-option` | `R-ROLLBACK-1`, `R-ROLLBACK-4` | An option given twice is `unexpected_argument` |
 | `rolled-back-co-owner-only` | `R-ROLLBACK-1` | The rollback of the release-only co-owner receipt sends no request or transaction: the keeper-only replacement is removed, the original keeper+gone record is revived exactly, and both persistent IDs remain |

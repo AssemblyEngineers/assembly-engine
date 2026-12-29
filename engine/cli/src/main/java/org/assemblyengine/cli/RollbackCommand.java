@@ -39,10 +39,11 @@ final class RollbackCommand implements SiteCommand {
   @Parameters(
       index = "0",
       paramLabel = "<receipt>",
-      converter = Form.ReceiptId.class,
+      converter = Form.RollbackReceipt.class,
       description =
-          "The apply receipt: r- and 12 digits. With --stage before it, every done stage"
-              + " of its plan on its server is rolled back, last first.")
+          "The apply receipt: r- and 12 digits, alone or after receipts/ as ae apply prints it."
+              + " With --stage before it, every done stage of its plan on its server is rolled"
+              + " back, last first.")
   String receipt;
 
   @Option(
