@@ -27,22 +27,33 @@ final class SolveAdmission {
 
   private SolveAdmission() {}
 
+  /// Starting a standalone solver and verifying an offer have different protection rules.
+  private enum Mode {
+    START,
+    REVIEW
+  }
+
   /// Decides from the compile alone, retaining all original findings for a refusal. Which element
   /// is solved plays no part: a solve elsewhere that still waits spoils nothing in this one, and a
   /// site with several stale elements has to be solved one at a time.
   static boolean admits(EditorResult compile) {
-    return refusals(compile).isEmpty();
+    return refusals(compile, Mode.START).isEmpty();
   }
 
   /// Keep decisive findings in compile order, skipping pending solves and the dependencies they
   /// explain.
-  private static List<Finding> refusals(EditorResult compile) {
+  private static List<Finding> refusals(EditorResult compile, Mode mode) {
     var failures = new ArrayList<Finding>();
     var dependencies = new ArrayList<Finding>();
     boolean waits = false;
     for (var diagnostic : compile.findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;
       if (stopsOnlyThePlan(diagnostic.finding())) continue;
+      // A changed allowance can block the plan while the guarded box answer stays current;
+      // other cell failures still refuse the review.
+      if (mode == Mode.REVIEW
+          && diagnostic.finding().code() == Code.PLAN_CELLS
+          && diagnostic.finding().cause() == Cause.PROTECTED) continue;
       if (!(diagnostic.finding() instanceof Finding.Named named)) {
         failures.add(diagnostic.finding());
       } else if (waitsForSolve(named, compile)) {
@@ -64,7 +75,7 @@ final class SolveAdmission {
   /// A guarded review must still be admissible at each prefix. Attribute a damaged answer to its
   /// own element and member even when another job triggered the check.
   static void check(EditorResult compile) {
-    var refused = refusals(compile);
+    var refused = refusals(compile, Mode.REVIEW);
     if (refused.isEmpty()) return;
     var reasons = refused.stream().map(finding -> reason(compile, finding)).toList();
     throw new IllegalArgumentException(String.join(" ", reasons));

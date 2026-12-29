@@ -25,6 +25,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -62,6 +63,51 @@ class SolveAdmissionConformanceTest {
   private static final int KEEP_EMPTY = -1;
   private static final ObjectMapper JSON = new ObjectMapper();
   @TempDir Path temp;
+
+  @Test
+  void aGuardedReviewAllowsMissingSupportButRefusesAnUnlistedBlock() throws IOException {
+    var site = temp.resolve("guarded-plan");
+    install(site, "eave:overhangs:-");
+    var cover = LinkSite.install(site, "test.cover", "");
+    var line = LinkSite.install(site, "test.line", "\"test.cover\"");
+    var lock = site.resolve("ae.lock");
+    Files.writeString(
+        lock,
+        Files.readString(lock)
+            .replace(
+                "},\"libraries\":",
+                ",\"test.cover\":\""
+                    + cover.text()
+                    + "\",\"test.line\":\""
+                    + line.text()
+                    + "\"},\"libraries\":"));
+    var design = site.resolve("site.ae");
+    Files.writeString(
+        design,
+        Files.readString(design)
+            .replace(
+                "\"fixture.solveadmission\"",
+                "\"fixture.solveadmission\", \"test.line\", \"test.cover\""));
+    Files.writeString(site.resolve("lines.ae"), "line alpha { mode = inspect }\n");
+    var compiled = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    assertTrue(
+        compiled.blocking().findings().stream()
+            .anyMatch(finding -> finding.code() == Code.PHYSICAL_SUPPORT));
+    var result =
+        SolveGuardConformanceTest.solve(
+                site, "alpha", "--component", "test.line", "--solver", "line")
+            .getLast()
+            .path("result");
+    SolveGuardConformanceTest.guard(result);
+    var offers = List.of(result);
+    var open = JSON.createObjectNode();
+    SolveGuardConformanceTest.check(site, offers, open, true);
+    Files.writeString(
+        site.resolve("routes.ae"), design(site.resolve("data/solved"), "odd", State.UNLISTED, "-"));
+    var refused = SolveGuardConformanceTest.check(site, offers, open, false);
+    assertEquals(
+        "The cells of odd cannot be planned: unlisted_block.", refused.path("reason").asString());
+  }
 
   @TestFactory
   Stream<DynamicTest> decisions() throws IOException {
