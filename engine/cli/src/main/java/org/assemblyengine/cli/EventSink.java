@@ -276,7 +276,7 @@ final class EventSink {
       out.print("solved: " + job.element() + ", proposal in " + JobLines.path(id) + "\n");
       out.print(JobLines.summary(job.result()));
     }
-    out.print("review set: Studio or another client accepts or refuses these proposals together\n");
+    out.print("review set: accept or refuse these proposals together, in a client\n");
     for (var waiting : finished.deferred()) {
       out.print("deferred: " + waiting.element() + " waits for " + waiting.blockedBy() + "\n");
     }

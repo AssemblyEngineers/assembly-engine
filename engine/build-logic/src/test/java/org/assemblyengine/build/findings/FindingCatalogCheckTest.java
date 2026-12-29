@@ -50,6 +50,26 @@ class FindingCatalogCheckTest {
             """));
   }
 
+  @Test
+  void detectsAClientsNameInPrintedTextOnly() throws IOException {
+    assertEquals(
+        List.of(5, 8),
+        findingLines(
+            """
+            /// The part that Studio reads.
+            class Help {
+              // Studio reads this one.
+              String part = "Remove the `studio` member or studio.jar.";
+              String advice = "Accept it in "
+                  + "Studio or another client.";
+              String page = \"""
+                  Open Studio.
+                  \""";
+              record Studio(String api) {}
+            }
+            """));
+  }
+
   private List<Integer> findingLines(String source) throws IOException {
     String path = "Help.java";
     Files.writeString(repository.resolve(path), source);

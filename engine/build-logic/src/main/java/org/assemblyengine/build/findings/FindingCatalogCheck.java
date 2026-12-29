@@ -21,6 +21,10 @@ public abstract class FindingCatalogCheck extends DefaultTask {
   private static final Pattern REAL_EXTENSION =
       Pattern.compile("earthworks|urban[\\s_.-]*infrastructure|roadways", Pattern.CASE_INSENSITIVE);
 
+  // The engine serves any client, so what it prints names none. The manifest's `studio` member is
+  // lowercase and stays allowed.
+  private static final Pattern REAL_CLIENT = Pattern.compile("\\bStudio\\b");
+
   // Match complete literals so escaped quotes and comment markers inside them stay literal.
   private static final String LITERAL = "\"(?:[^\"\\\\\\r\\n]++|\\\\.)*+\"";
   private static final Pattern JAVA_TEXT =
@@ -102,15 +106,22 @@ public abstract class FindingCatalogCheck extends DefaultTask {
     var parts = JAVA_TEXT.matcher(source);
     while (parts.find()) {
       String text = parts.group();
+      boolean printed = text.startsWith("\"");
       if (parts.group("literals") != null) {
         text = CONCATENATION.matcher(text).replaceAll("");
       } else if (text.stripLeading().startsWith("///")) {
         text = DOC_WRAP.matcher(text).replaceAll("\n");
       }
+      int first = 1 + newlinesBefore(source, parts.start());
       var match = REAL_EXTENSION.matcher(text);
       if (match.find()) {
-        int line = 1 + newlinesBefore(source, parts.start()) + newlinesBefore(text, match.start());
+        int line = first + newlinesBefore(text, match.start());
         findings.add(unnamedExample(path, line, match.group()));
+      }
+      var client = REAL_CLIENT.matcher(text);
+      if (printed && client.find()) {
+        int line = first + newlinesBefore(text, client.start());
+        findings.add(new Finding(path, line, "say \"a client\" instead of " + client.group()));
       }
     }
   }
