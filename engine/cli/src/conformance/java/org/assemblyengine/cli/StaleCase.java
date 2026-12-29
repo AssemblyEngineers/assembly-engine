@@ -208,7 +208,7 @@ record StaleCase(
 
   /// Locks the vanilla block pack beside the site's components and stores the vanilla registry dump
   /// in place of the common one.
-  private static void lockVanilla(Path root) throws IOException {
+  static void lockVanilla(Path root) throws IOException {
     byte[] pack = Files.readAllBytes(VANILLA.resolve("vanilla-1.20.1.jar"));
     Fingerprint locked = Fingerprint.of(pack);
     Files.write(root.resolve(".ae/components").resolve(locked.digits() + ".jar"), pack);

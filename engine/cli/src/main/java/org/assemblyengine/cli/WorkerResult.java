@@ -307,7 +307,7 @@ final class WorkerResult {
         new EditorResult.Source(Engine.solvedEnvelope(context, payload)));
   }
 
-  private static String destination(String element, String member) {
+  static String destination(String element, String member) {
     return "data/solved/" + element + "." + member;
   }
 

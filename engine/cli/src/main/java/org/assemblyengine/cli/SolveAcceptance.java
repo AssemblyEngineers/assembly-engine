@@ -37,8 +37,10 @@ final class SolveAcceptance {
     var entries = SolveReview.read(site, request.offers());
     var changes = new SolveChanges(site, inputs, request.open());
     var current = changes.compile();
+    SolveAdmission.check(current);
     for (var entry : entries) {
       current = checkJob(site, entry, changes, current);
+      SolveAdmission.check(current);
     }
     var finalBinding = Engine.guardedBinding(current);
     boolean guarded = false;

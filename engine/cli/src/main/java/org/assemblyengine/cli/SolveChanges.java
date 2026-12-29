@@ -127,7 +127,7 @@ final class SolveChanges {
     for (int index = 0; index < members.size(); index++) {
       var fact = members.get(index);
       String member = new Name(WorkerResult.text(fact, "member")).text();
-      String destination = "data/solved/" + name + "." + member;
+      String destination = WorkerResult.destination(name, member);
       var previous = target.solved().get(member);
       if (previous == null || previous == EditorResult.SolveState.INVALID) {
         throw new IllegalArgumentException(name + " has unreadable solved file " + destination);

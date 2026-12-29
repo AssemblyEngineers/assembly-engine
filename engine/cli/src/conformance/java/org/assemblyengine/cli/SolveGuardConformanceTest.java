@@ -17,6 +17,8 @@ import java.util.Map;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine.Help.Ansi;
@@ -34,9 +36,87 @@ class SolveGuardConformanceTest {
 
   @TempDir Path temp;
 
+  @Test
+  void anUnrelatedUnreadableAnswerRefusesTheReview() throws IOException {
+    Path site = temp.resolve("unrelated");
+    LinkSite.lay(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
+    var result = single(site, "alpha");
+    var broken = Files.createDirectories(site.resolve("data/solved")).resolve("unrelated.answer");
+    Files.write(broken, new byte[] {0});
+    var refused = check(site, List.of(result), JSON.createObjectNode(), false);
+    var reason = refused.path("reason").asString();
+    assertTrue(
+        reason.contains("unrelated") && reason.contains("data/solved/unrelated.answer"), reason);
+    assertFalse(reason.contains("alpha"), reason);
+    assertFalse(Files.exists(site.resolve("data/solved/alpha.answer")));
+    Files.delete(broken);
+    check(site, List.of(result), JSON.createObjectNode(), true);
+  }
+
+  @Test
+  void aServedTakeRefusesTheSameDamageAndCanBeTakenAgainAfterRepair() throws Exception {
+    var site = temp.resolve("served-unrelated");
+    LinkSite.lay(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
+    try (var session =
+        PendingSolveSession.start(site, selectors(site), temp.resolve("serve.err"))) {
+      session.status();
+      var result = served(session, "alpha");
+      guard(result);
+      var broken = Files.createDirectories(site.resolve("data/solved")).resolve("unrelated.answer");
+      Files.write(broken, new byte[] {0});
+      var request = JSON.createObjectNode().put("job", result.path("job").asString());
+      var refused = session.request("ae/job/result", request);
+      assertTrue(refused.path("edit").isNull(), refused::toString);
+      assertEquals("content_modified", refused.path("refused").path("reason").asString());
+      assertFalse(Files.exists(site.resolve("data/solved/alpha.answer")));
+      Files.delete(broken);
+      var repaired = session.request("ae/job/result", request);
+      assertEquals(result, repaired);
+      check(site, List.of(repaired), JSON.createObjectNode(), true);
+      session.shutdown();
+    }
+  }
+
+  @Test
+  void aStaleAnswerAndHarmlessEditElsewhereStillAllowTheReview() throws IOException {
+    Path site = temp.resolve("stale-unrelated");
+    LinkSite.lay(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
+    var result = single(site, "alpha");
+    var earlier = temp.resolve("earlier");
+    LinkSite.lay(earlier, "line unrelated {}\n", "");
+    var design = earlier.resolve("site.ae");
+    Files.writeString(design, Files.readString(design).replace("15, 79, 15", "14, 79, 15"));
+    var unrelated = single(earlier, "unrelated");
+    var ordinary = List.of(new StaleAcceptance.Offer("unrelated", unrelated));
+    assertTrue(StaleAcceptance.refusal(earlier, ordinary).isEmpty());
+    StaleAcceptance.commit(ordinary);
+    CaseFiles.copy(earlier.resolve("data/solved"), site.resolve("data/solved"));
+    var current = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    assertEquals(
+        EditorResult.SolveState.STALE,
+        SolveChanges.element(current, "unrelated").solved().get("answer"));
+    check(site, List.of(result), JSON.createObjectNode(), true);
+    Files.writeString(site.resolve("other.ae"), "line unrelated {}\n# changed\n");
+    check(site, List.of(result), JSON.createObjectNode(), true);
+  }
+
+  @Test
+  void aFloatingBuildElsewhereStillAllowsTheReview() throws IOException {
+    Path site = temp.resolve("floating");
+    LinkSite.lay(site, "line alpha { mode = inspect }\n", "");
+    StaleCase.lockVanilla(site);
+    var result = single(site, "alpha");
+    Files.writeString(
+        site.resolve("other.ae"),
+        "cells float { box = { min = [1, 70, 1] max = [2, 70, 2] } block = \"minecraft:stone\" }\n");
+    var plan = CaseFiles.run(LinkSite.command(site, "--json", "plan"), site);
+    assertTrue(plan.out().contains("AE4091"), plan::out);
+    check(site, List.of(result), JSON.createObjectNode(), true);
+  }
+
   /// A new reverse edge can close a loop after the offer, even in a file the solve never edited.
   @Test
-  void aReverseEdgeAfterPreviewRefusesOnlyANewLoop() throws IOException {
+  void aReverseEdgeAndAnIndependentCycleBothRefuseTheReview() throws IOException {
     Path site = temp.resolve("new-loop");
     LinkSite.lay(site, "relay b {}\n", "relay a {}\n");
     var result = single(site, "b");
@@ -51,7 +131,13 @@ class SolveGuardConformanceTest {
     assertEquals(buffered, disk);
     Files.writeString(
         site.resolve("other.ae"), "relay a {}\nrelay c { source = d }\nrelay d { source = c }\n");
-    check(site, offers, JSON.createObjectNode(), true);
+    var fresh = solve(site, "b", "--component", "test.line", "--solver", "line").getLast();
+    assertEquals("refused", fresh.path("event").asString(), fresh::toString);
+    assertTrue(fresh.toString().contains("cycle"), fresh::toString);
+    var refused = check(site, offers, JSON.createObjectNode(), false);
+    var reason = refused.path("reason").asString();
+    assertTrue(reason.contains("c cannot be lowered") && reason.contains("cycle"), reason);
+    assertFalse(reason.contains("solve b"), reason);
   }
 
   @Test

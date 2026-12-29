@@ -1,7 +1,10 @@
 package org.assemblyengine.cli;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -28,25 +31,61 @@ final class SolveAdmission {
   /// is solved plays no part: a solve elsewhere that still waits spoils nothing in this one, and a
   /// site with several stale elements has to be solved one at a time.
   static boolean admits(EditorResult compile) {
-    boolean blocked = false;
+    return refusals(compile).isEmpty();
+  }
+
+  /// Keep decisive findings in compile order, skipping pending solves and the dependencies they
+  /// explain.
+  private static List<Finding> refusals(EditorResult compile) {
+    var failures = new ArrayList<Finding>();
+    var dependencies = new ArrayList<Finding>();
     boolean waits = false;
     for (var diagnostic : compile.findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;
       if (stopsOnlyThePlan(diagnostic.finding())) continue;
-      blocked = true;
-      if (!(diagnostic.finding() instanceof Finding.Named named)) return false;
-      if (waitsForSolve(named, compile)) {
+      if (!(diagnostic.finding() instanceof Finding.Named named)) {
+        failures.add(diagnostic.finding());
+      } else if (waitsForSolve(named, compile)) {
         waits = true;
       } else if (named.code() != Code.LOWERING
           || named.cause() != Cause.DEPENDENCY
           || named.propagation() == Finding.Propagation.NONE) {
-        return false;
+        failures.add(named);
+      } else {
+        dependencies.add(named);
       }
     }
 
     // A propagated dependency ends at another blocking finding, and this loop has judged each. One
     // that reaches no finding a solve clears has nothing to be admitted over.
-    return !blocked || waits;
+    return !waits && failures.isEmpty() ? dependencies : failures;
+  }
+
+  /// A guarded review must still be admissible at each prefix. Attribute a damaged answer to its
+  /// own element and member even when another job triggered the check.
+  static void check(EditorResult compile) {
+    var refused = refusals(compile);
+    if (refused.isEmpty()) return;
+    var reasons = refused.stream().map(finding -> reason(compile, finding)).toList();
+    throw new IllegalArgumentException(String.join(" ", reasons));
+  }
+
+  /// The catalog names the element. The bound members also identify each unreadable file.
+  private static String reason(EditorResult compile, Finding finding) {
+    String message = finding.message();
+    if (finding instanceof Finding.Named named
+        && named.code() == Code.SOLVED_DATA
+        && named.cause() == Cause.INVALID) {
+      var element = SolveChanges.element(compile, named.name());
+      var paths =
+          element.solved().entrySet().stream()
+              .filter(member -> member.getValue() == EditorResult.SolveState.INVALID)
+              .map(member -> WorkerResult.destination(named.name(), member.getKey()))
+              .sorted(CodePointOrder.INSTANCE)
+              .toList();
+      if (!paths.isEmpty()) message += " " + String.join(", ", paths);
+    }
+    return message;
   }
 
   /// Whether a blocking finding is about the finished plan, which blocks the plan and not a solve.
