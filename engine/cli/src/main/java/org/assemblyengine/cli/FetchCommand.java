@@ -14,11 +14,11 @@ import picocli.CommandLine.Command;
     synopsisSubcommandLabel = "COMMAND",
     preprocessor = ArgumentOrder.CommandWord.class)
 final class FetchCommand {
-  /// What a fetch asks the engine for: the path of the stored file, or a refusal.
+  /// What a fetch asks the engine for: the stored file, or a refusal.
   @FunctionalInterface
   interface Request {
     /// Asks the engine to fetch and store the file.
-    Outcome<String> fetch() throws EngineIoException;
+    Outcome<Event.Stored> fetch() throws EngineIoException;
   }
 
   /// Runs a fetch of a kind of file (`registry` or `snapshot`) from a server and returns how it
@@ -26,6 +26,6 @@ final class FetchCommand {
   static ExitCode run(EventSink events, String kind, String server, Request request) {
     events.emit(new Event.FetchStarted(kind, server));
     return SiteCommand.reportingFailure(
-        events, () -> SiteCommand.finish(events, request.fetch(), Event.Stored::new));
+        events, () -> SiteCommand.finish(events, request.fetch(), stored -> stored));
   }
 }

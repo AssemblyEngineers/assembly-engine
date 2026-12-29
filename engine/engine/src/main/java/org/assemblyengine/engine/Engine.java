@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.command.AssetsBuilt;
 import org.assemblyengine.engine.command.AssetsRequest;
 import org.assemblyengine.engine.command.BoxQuery;
+import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.command.DiffOutcome;
@@ -140,7 +142,11 @@ import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.engine.sync.ServerInfoReader;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.sync.protocol.ChunkStatus;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
+import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.assemblyengine.world.snapshot.SnapshotView;
+import org.assemblyengine.world.snapshot.StoredSnapshot;
 
 /// The engine, on one site directory: one method for each operation the command line runs.
 ///
@@ -685,6 +691,30 @@ public final class Engine {
   public Outcome<String> fetchSnapshot(String servers, String server, SnapshotBox box)
       throws EngineIoException {
     return new SnapshotStore(site).fetchSnapshot(servers, server, box);
+  }
+
+  /// Counts the chunks of the stored snapshot or manifest the prefix names, and those that hold no
+  /// blocks by why they hold none. It reads only the files of the snapshot and contacts no server.
+  public Outcome<ChunkGaps> chunkGaps(DigestPrefix snapshot) throws EngineIoException {
+    return new SnapshotStore(site).loadSnapshot(snapshot).map(load -> gaps(load.snapshot()));
+  }
+
+  /// Counts over every tile, in the order of the statuses, so that no order of chunks shows.
+  private static ChunkGaps gaps(SnapshotTiles snapshot) {
+    var missing = new EnumMap<ChunkStatus, Long>(ChunkStatus.class);
+    long chunks = 0;
+    for (StoredSnapshot tile : snapshot.tiles()) {
+      chunks += tile.chunks().size();
+      for (SnapshotChunk chunk : tile.chunks()) {
+        if (chunk instanceof SnapshotChunk.Missing none)
+          missing.merge(none.status(), 1L, Long::sum);
+      }
+    }
+    return new ChunkGaps(
+        chunks,
+        missing.getOrDefault(ChunkStatus.UNGENERATED, 0L),
+        missing.getOrDefault(ChunkStatus.UNREADABLE, 0L),
+        missing.getOrDefault(ChunkStatus.UNSAFE, 0L));
   }
 
   /// Asks the server `server` of the `servers` file for its info and gives its game, mod, protocol

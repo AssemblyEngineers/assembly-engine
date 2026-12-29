@@ -1,1 +1,2 @@
 stored: .ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json
+3 of 4 chunks came back without blocks: 1 ungenerated (never generated), 1 unreadable (the saved record does not decode), 1 unsafe (not fully generated, or next to a chunk that is not)

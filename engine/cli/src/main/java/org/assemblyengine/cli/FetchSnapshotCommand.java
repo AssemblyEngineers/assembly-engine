@@ -5,9 +5,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.command.TileFetch;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -92,7 +95,10 @@ final class FetchSnapshotCommand implements SiteCommand {
     if (regions.isEmpty()) {
       var box = new SnapshotBox(dimension, cx, cz, countX, countZ);
       return FetchCommand.run(
-          events, "snapshot", server, () -> engine.fetchSnapshot(servers, server, box));
+          events,
+          "snapshot",
+          server,
+          () -> described(engine, engine.fetchSnapshot(servers, server, box)));
     }
 
     var tiles = new TileFetch(dimension, regions, resume);
@@ -101,17 +107,39 @@ final class FetchSnapshotCommand implements SiteCommand {
         "snapshot",
         server,
         () ->
-            engine.fetchTiles(
-                servers,
-                server,
-                tiles,
-                reached ->
-                    events.emit(
-                        new Event.FetchProgress(
-                            reached.tile(),
-                            reached.path(),
-                            reached.done(),
-                            reached.total(),
-                            reached.reused()))));
+            described(
+                engine,
+                engine.fetchTiles(
+                    servers,
+                    server,
+                    tiles,
+                    reached ->
+                        events.emit(
+                            new Event.FetchProgress(
+                                reached.tile(),
+                                reached.path(),
+                                reached.done(),
+                                reached.total(),
+                                reached.reused())))));
+  }
+
+  /// The event of the snapshot or manifest that was stored, with its chunks that hold no blocks
+  /// when it has some.
+  private static Outcome<Event.Stored> described(Engine engine, Outcome<String> fetched)
+      throws EngineIoException {
+    return switch (fetched) {
+      case Outcome.Done<String>(var path) ->
+          engine
+              .chunkGaps(named(path))
+              .map(gaps -> Optional.of(gaps).filter(some -> some.missing() > 0))
+              .map(gaps -> new Event.Stored(path, gaps));
+      case Outcome.Refused<String> refused -> refused.refusedAs();
+    };
+  }
+
+  /// The digest that names a stored file, which is its file name without the extension.
+  private static DigestPrefix named(String path) {
+    String file = path.substring(path.lastIndexOf('/') + 1);
+    return new DigestPrefix(file.substring(0, file.indexOf('.')));
   }
 }

@@ -6,6 +6,7 @@ import java.util.OptionalLong;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.command.BoxQuery;
+import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
@@ -69,7 +70,15 @@ sealed interface Event {
 
   /// `ae fetch` succeeded and stored the answer at a path relative to the site: of a fetch of
   /// regions, the manifest that lists its tiles.
-  record Stored(String path) implements Event {}
+  ///
+  /// @param gaps the chunks of a fetched snapshot when some hold no blocks, which only the text
+  ///   says
+  record Stored(String path, Optional<ChunkGaps> gaps) implements Event {
+    /// A stored file of which there is nothing more to say.
+    Stored(String path) {
+      this(path, Optional.empty());
+    }
+  }
 
   /// `ae prune snapshots` began, before it took a lock or read anything, with the request as the
   /// command line gave it. It fires no progress, since a prune is one pass over the store.

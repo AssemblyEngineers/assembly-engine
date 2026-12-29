@@ -49,7 +49,9 @@ the order they arrive, so `done` counts up from 1 to `total` and a person or Stu
 fetched again asks for the `box` of the one it means. A fetch that ends early has the `progress` of
 the tiles it stored and then `refused`, whose finding is placed at nothing.
 
-Without `--json`, a fetch that stores prints `stored: <path>` and nothing for `progress`. A refusal
+Without `--json`, a fetch that stores prints `stored: <path>` and nothing for `progress`. When
+chunks of a stored snapshot hold no blocks, a second line says how many of how many, and how many
+of them for each reason. A refusal
 prints one finding line, and a failure prints a fault line on standard error whose path is the file
 or the address of the server without its query.
 

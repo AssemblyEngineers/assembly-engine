@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -135,7 +136,7 @@ final class EventSink {
           out.print(
               "files: " + finished.files() + ", rewritten: " + finished.rewritten().size() + "\n");
       case Event.FixFinished finished -> fixed(finished);
-      case Event.Stored stored -> out.print("stored: " + stored.path() + "\n");
+      case Event.Stored stored -> stored(stored);
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
@@ -290,6 +291,32 @@ final class EventSink {
               + String.join(", ", finished.pending())
               + "; run `ae solve --stale` again once the set is accepted\n");
     }
+  }
+
+  /// Draws the stored path, and for a snapshot with chunks that hold no blocks how many of how many
+  /// and why, since nothing is known about their cells.
+  private void stored(Event.Stored stored) {
+    out.print("stored: " + stored.path() + "\n");
+    if (stored.gaps().isEmpty()) return;
+
+    var gaps = stored.gaps().orElseThrow();
+    var reasons = new ArrayList<String>();
+    if (gaps.ungenerated() > 0) {
+      reasons.add(gaps.ungenerated() + " ungenerated (never generated)");
+    }
+    if (gaps.unreadable() > 0) {
+      reasons.add(gaps.unreadable() + " unreadable (the saved record does not decode)");
+    }
+    if (gaps.unsafe() > 0) {
+      reasons.add(gaps.unsafe() + " unsafe (not fully generated, or next to a chunk that is not)");
+    }
+    out.print(
+        gaps.missing()
+            + " of "
+            + gaps.chunks()
+            + " chunks came back without blocks: "
+            + String.join(", ", reasons)
+            + "\n");
   }
 
   private void result(JsonObject result) {
