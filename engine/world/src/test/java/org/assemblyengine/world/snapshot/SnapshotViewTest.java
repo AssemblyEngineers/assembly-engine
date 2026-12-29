@@ -61,6 +61,40 @@ class SnapshotViewTest {
   }
 
   @Test
+  void aColumnSkipsWholeRunsButChecksEachLayerThatContainsItsCell() {
+    // A single gap at offset 256 interrupts only the first column.
+    var gap =
+        new SnapshotView(
+            new StoredSnapshot(
+                "minecraft:overworld",
+                0,
+                -64,
+                16,
+                new Snapshot.Area(0, 0, 1, 1),
+                List.of(
+                    new SnapshotChunk.Ok(
+                        new ChunkPos(0, 0),
+                        List.of(STONE, AIR),
+                        List.of(
+                            new SnapshotChunk.Run(0, 256),
+                            new SnapshotChunk.Run(1, 1),
+                            new SnapshotChunk.Run(0, 3839))))));
+    assertFalse(gap.matchesColumnToFloor(new Position(0, -49, 0), STONE::equals));
+    assertTrue(gap.matchesColumnToFloor(new Position(0, -64, 0), STONE::equals));
+    var visits = new ArrayList<Content>();
+    assertTrue(gap.matchesColumnToFloor(new Position(1, -49, 0), visits::add));
+    assertEquals(List.of(STONE, STONE), visits);
+  }
+
+  @Test
+  void aMissingChunkOrLayerCannotProveAColumn() {
+    assertFalse(view.matchesColumnToFloor(new Position(0, 12, 0), ignored -> true));
+    assertFalse(view.matchesColumnToFloor(new Position(16, 12, 0), ignored -> true));
+    assertFalse(view.matchesColumnToFloor(new Position(-1, 16, -1), ignored -> true));
+    assertFalse(view.matchesColumnToFloor(new Position(-1, -1, -1), ignored -> true));
+  }
+
+  @Test
   void aCellHoldsTheContentOfTheRunItsIndexFallsIn() {
     // Index 0 is the first cell of the first run, and index 1 the first of the second.
     assertEquals(Optional.of(AIR), view.contentAt(new Position(-16, 0, 0)));
@@ -299,6 +333,9 @@ class SnapshotViewTest {
     assertEquals(Optional.of(STONE), tall.read(new Position(14, firstWideLayer, 8)));
     assertEquals(Optional.of(DIRT), tall.contentAt(new Position(15, firstWideLayer, 8)));
     assertEquals(Optional.of(DIRT), tall.read(new Position(15, floor + height - 1, 15)));
+    assertTrue(
+        tall.matchesColumnToFloor(new Position(15, floor + height - 1, 15), ignored -> true));
+    assertFalse(tall.matchesColumnToFloor(new Position(15, floor + height - 1, 15), STONE::equals));
     assertEquals(Optional.empty(), tall.read(new Position(0, floor + height, 0)));
   }
 

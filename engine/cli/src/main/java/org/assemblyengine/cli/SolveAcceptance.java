@@ -28,6 +28,12 @@ final class SolveAcceptance {
   /// immediately after it. Only creation assertions must also hold on the final site.
   static Fingerprint check(Path site, EditorInputs inputs, SolveReviewRequest request)
       throws IOException {
+    return Engine.sharingPhysicalReplay(() -> replay(site, inputs, request));
+  }
+
+  /// Each staged compile still reads the site and compares each saved answer against its inputs.
+  private static Fingerprint replay(Path site, EditorInputs inputs, SolveReviewRequest request)
+      throws IOException {
     var entries = SolveReview.read(site, request.offers());
     var changes = new SolveChanges(site, inputs, request.open());
     var current = changes.compile();

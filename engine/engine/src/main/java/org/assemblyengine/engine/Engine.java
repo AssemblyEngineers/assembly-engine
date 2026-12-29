@@ -234,6 +234,12 @@ public final class Engine {
     return DecodedSnapshots.sharing(operation);
   }
 
+  /// Shares the physical answers of identical stored worlds only within one guarded review.
+  public static <T, X extends Throwable> T sharingPhysicalReplay(
+      ScopedValue.CallableOp<T, X> operation) throws X {
+    return CapturedPhysics.sharingReplay(operation);
+  }
+
   /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting
   /// takes what a member of a kind takes. With no group to name, no site setting to inherit and
   /// none of the member types that a footprint, a `closedWhen` or a `singular` goes with, the kind

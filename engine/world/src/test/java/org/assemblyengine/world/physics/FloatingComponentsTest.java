@@ -5,6 +5,7 @@ import static org.assemblyengine.world.WorldData.DIRT;
 import static org.assemblyengine.world.WorldData.STONE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,9 +16,15 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.world.Coordinates;
+import org.assemblyengine.world.WorldData;
 import org.assemblyengine.world.WorldFault;
+import org.assemblyengine.world.snapshot.SnapshotView;
+import org.assemblyengine.world.snapshot.StoredSnapshot;
 import org.junit.jupiter.api.Test;
 
 /// Pins the unsupported-component rule: which components of a world float, which of them newly
@@ -161,6 +168,61 @@ class FloatingComponentsTest {
     var after = stone(at(8, 0, 8), at(8, 1, 8), at(8, 2, 8));
 
     assertEquals(List.of(), newly(stone(at(8, 0, 8), at(8, 1, 8)), after, at(8, 2, 8)));
+  }
+
+  @Test
+  void aLaterCutInvalidatesSupportInTheSameSnapshotColumn() {
+    var top = at(8, 9, 8);
+    var cut = at(8, 4, 8);
+    var snapshot =
+        new SnapshotView(
+            WorldData.snapshot(
+                0,
+                0,
+                1,
+                1,
+                List.of(
+                    new SnapshotChunk.Ok(
+                        new ChunkPos(0, 0),
+                        List.of(STONE, AIR),
+                        List.of(
+                            new SnapshotChunk.Run(0, 9 * 256),
+                            new SnapshotChunk.Run(1, 7 * 256))))));
+    var edits = stone(top);
+    var after = FloatingComponents.overlay(snapshot, edits);
+    assertEquals(
+        List.of(), FloatingComponents.newlyFloating(snapshot::read, after, LOW, edits.keySet()));
+    // The other columns still hold up the top. Cut the entire layer to isolate it.
+    for (int x = 0; x < 16; x++) {
+      for (int z = 0; z < 16; z++) edits.put(at(x, cut.y(), z), AIR);
+    }
+    var floating = FloatingComponents.newlyFloating(snapshot::read, after, LOW, edits.keySet());
+    assertEquals(1, floating.size());
+    assertTrue(floating.getFirst().contains(top));
+    edits.remove(cut);
+    assertEquals(
+        List.of(), FloatingComponents.newlyFloating(snapshot::read, after, LOW, edits.keySet()));
+  }
+
+  @Test
+  void anOverlaySeedAboveTheProbeLimitStillFindsGround() {
+    long height = MAX_TEST_DESCENT + 16;
+    var snapshot =
+        new SnapshotView(
+            new StoredSnapshot(
+                "minecraft:overworld",
+                0,
+                LOW,
+                height,
+                new Snapshot.Area(0, 0, 1, 1),
+                List.of(
+                    new SnapshotChunk.Ok(
+                        new ChunkPos(0, 0),
+                        List.of(STONE),
+                        List.of(new SnapshotChunk.Run(0, height * 256))))));
+    var top = at(8, MAX_TEST_DESCENT, 8);
+    var after = FloatingComponents.overlay(snapshot, stone(top));
+    assertEquals(Set.of(top), FloatingComponents.heldUp(after, LOW, List.of(top), List.of(top)));
   }
 
   @Test

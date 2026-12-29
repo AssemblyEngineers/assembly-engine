@@ -58,6 +58,29 @@ public final class FloatingComponents {
   /// The chunk of a cell, which buckets the cells a plan writes.
   private record ChunkKey(long cx, long cz) {}
 
+  /// The horizontal coordinates shared by every cell in a vertical support probe.
+  private record Column(long x, long z) {}
+
+  /// A live overlay. Only a rule run gets an index of the edits at its start.
+  private record Overlay(
+      SnapshotView snapshot, Map<Position, Content> cells, Optional<Map<Column, Long>> lowestWrites)
+      implements World {
+    @Override
+    public Optional<Content> at(Position at) {
+      Content content = cells.get(at);
+      return content != null ? Optional.of(content) : snapshot.read(at);
+    }
+
+    /// Index the actual edits for this run only. The overlay can change between runs.
+    private Overlay indexed() {
+      var lowest = new LinkedHashMap<Column, Long>();
+      for (Position at : cells.keySet()) {
+        lowest.merge(new Column(at.x(), at.z()), at.y(), Math::min);
+      }
+      return new Overlay(snapshot, cells, Optional.of(lowest));
+    }
+  }
+
   private final World before;
   private final World after;
   private final long floorY;
@@ -71,7 +94,7 @@ public final class FloatingComponents {
   /// margin.
   private FloatingComponents(World before, World after, long floorY, Collection<Position> written) {
     this.before = before;
-    this.after = after;
+    this.after = after instanceof Overlay overlay ? overlay.indexed() : after;
     this.floorY = floorY;
     this.written = new LinkedHashSet<>(written);
 
@@ -151,10 +174,7 @@ public final class FloatingComponents {
 
   /// A world that reads the cells given and, for any other cell, the snapshot.
   public static World overlay(SnapshotView snapshot, Map<Position, Content> cells) {
-    return at -> {
-      Content content = cells.get(at);
-      return content != null ? Optional.of(content) : snapshot.read(at);
-    };
+    return new Overlay(snapshot, cells, Optional.empty());
   }
 
   /// Floods the world after the plan from each solid cell the plan writes or touches, since a
@@ -280,6 +300,10 @@ public final class FloatingComponents {
   /// A solid column reaching the floor or a proven cell suffices. A gap, unknown cell or coordinate
   /// limit leaves the full flood to decide, including support through other faces.
   private boolean groundedBelow(World world, Set<Position> supported, Position start) {
+    if (world instanceof Overlay overlay && groundedInSnapshot(overlay, start)) {
+      supported.add(start);
+      return true;
+    }
     Position at = start;
     int steps = 0;
     while (at.y() != floorY && !supported.contains(at)) {
@@ -293,6 +317,23 @@ public final class FloatingComponents {
     // seed in the same column can stop here without retaining every cell down to the floor.
     supported.add(start);
     return true;
+  }
+
+  /// Only a complete, unedited column below the seed proves support here. The ordinary walk still
+  /// handles cuts, gaps, earlier support and the limit on deep probes.
+  private boolean groundedInSnapshot(Overlay overlay, Position start) {
+    long depth = start.y() - floorY;
+    if (overlay.lowestWrites().isEmpty()
+        || overlay.snapshot().floorY() != floorY
+        || start.y() <= floorY
+        || depth <= 0
+        || depth > MAX_COLUMN_STEPS) {
+      return false;
+    }
+    var lowest = overlay.lowestWrites().orElseThrow().get(new Column(start.x(), start.z()));
+    if (lowest != null && lowest < start.y()) return false;
+    var below = new Position(start.x(), start.y() - 1, start.z());
+    return overlay.snapshot().matchesColumnToFloor(below, content -> !air(content));
   }
 
   /// Whether the content is air, of the kinds of air the kernel knows, which the physical rules

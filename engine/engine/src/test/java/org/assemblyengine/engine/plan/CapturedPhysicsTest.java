@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CanonicalStream.Token;
+import org.assemblyengine.engine.plan.CapturedPhysics.PhysicalInputs;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld.State;
@@ -77,6 +78,73 @@ class CapturedPhysicsTest {
           "minecraft:sand", new Physics(Physics.Role.FALLS, Map.of()),
           "minecraft:oak_log", new Physics(Physics.Role.LOG, Map.of()),
           "minecraft:oak_leaves", new Physics(Physics.Role.LEAF, Map.of("persistent", "true")));
+
+  @Test
+  void aReviewSharesOnlyTheSameWorldRegistryAndPhysics() throws Exception {
+    var snapshot = PlanData.airChunk();
+    var registry = PlanData.registry();
+    var inputs = new PhysicalInputs(snapshot, registry, PHYSICS);
+    var changedWorld =
+        new PhysicalInputs(
+            PlanData.snapshot(1, 0, 1, 1, List.of(PlanData.air(1, 0, 16))), registry, PHYSICS);
+    var changedRegistry = new PhysicalInputs(snapshot, PlanData.supported(), PHYSICS);
+    var changedRules = new PhysicalInputs(snapshot, registry, Map.of());
+    var cell = new Cell(WEST_COLUMN, LOWER_LAYER, WORLD_Z_ORIGIN);
+    var clears = List.of(cell);
+    var current = replay(clears, List.of(cell));
+    var stale = replay(clears, List.of());
+    var reads = new AtomicInteger();
+    PhysicalCheck operation =
+        (removed, states) -> {
+          reads.incrementAndGet();
+          return List.of(cell);
+        };
+    CapturedPhysics.sharingReplay(() -> {
+      assertTrue(current.test(CapturedPhysics.planningCheck(inputs, operation)));
+      assertFalse(stale.test(CapturedPhysics.planningCheck(inputs, operation)));
+      assertEquals(1, reads.get());
+      for (var changed : List.of(changedWorld, changedRegistry, changedRules)) {
+        assertTrue(current.test(CapturedPhysics.planningCheck(changed, operation)));
+      }
+      assertEquals(4, reads.get());
+      var checked = CapturedPhysics.planningCheck(inputs, operation);
+      checked.stranded(clears, Map.of());
+      checked.stranded(List.of(), Map.of(cell, new State(STONE.block(), Map.of())));
+      checked.stranded(List.of(), Map.of());
+      assertEquals(7, reads.get());
+      return null;
+    });
+    assertTrue(current.test(CapturedPhysics.planningCheck(inputs, operation)));
+    assertEquals(8, reads.get());
+  }
+
+  @Test
+  void aRefusedQueryAndAnInterruptedReviewLeaveNoReusableAnswer() {
+    var inputs = new PhysicalInputs(PlanData.airChunk(), PlanData.registry(), PHYSICS);
+    var reads = new AtomicInteger();
+    PhysicalCheck operation =
+        (removed, states) -> {
+          if (reads.getAndIncrement() == 0) throw new IllegalStateException("No stored snapshot");
+          return List.of();
+        };
+    assertThrows(
+        CancellationException.class,
+        () ->
+            CapturedPhysics.sharingReplay(() -> {
+              assertThrows(
+                  IllegalStateException.class,
+                  () ->
+                      CapturedPhysics.planningCheck(inputs, operation)
+                          .stranded(List.of(), Map.of()));
+              CapturedPhysics.planningCheck(inputs, operation).stranded(List.of(), Map.of());
+              throw new CancellationException();
+            }));
+    CapturedPhysics.sharingReplay(() -> {
+      CapturedPhysics.planningCheck(inputs, operation).stranded(List.of(), Map.of());
+      return null;
+    });
+    assertEquals(3, reads.get());
+  }
 
   @Test
   void savedMembersShareThePhysicalAnswerButCompareTheirOwnExpectations() throws Exception {

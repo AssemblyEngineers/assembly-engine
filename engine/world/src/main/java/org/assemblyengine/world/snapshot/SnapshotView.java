@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Biomes;
@@ -137,6 +138,27 @@ public final class SnapshotView {
   public Optional<Content> read(Position at) {
     int chunk = chunkOf(at);
     return chunk < 0 || !withinHeight(at.y(), at.y()) ? Optional.empty() : content(chunk, at);
+  }
+
+  /// Tests the closed column from the snapshot floor through the given cell. Unknown cells fail the
+  /// test. A run that spans several layers gives the same content at each visit.
+  public boolean matchesColumnToFloor(Position top, Predicate<Content> matches) {
+    int chunk = chunkOf(top);
+    if (chunk < 0
+        || !withinHeight(top.y(), top.y())
+        || !(chunks[chunk] instanceof SnapshotChunk.Ok ok)) {
+      return false;
+    }
+    int z = Math.floorMod(top.z(), Coordinates.CHUNK_SIZE);
+    int x = Math.floorMod(top.x(), Coordinates.CHUNK_SIZE);
+    int cell = z * Coordinates.CHUNK_SIZE + x;
+    long layer = top.y() - snapshot.minY();
+    while (layer >= 0) {
+      int run = runStarts.find(chunk, layer, cell);
+      if (!matches.test(ok.palette().get(ok.runData().paletteIndex(run)))) return false;
+      layer = runStarts.firstLayer(chunk, run, cell) - 1;
+    }
+    return true;
   }
 
   /// The biome of a cell, which is the biome of the 4 by 4 by 4 biome cell that holds it, or none
@@ -309,6 +331,16 @@ public final class SnapshotView {
         return found >= 0 ? found : -found - 2;
       }
       return findWide(chunkStarts, cellsWithinLayers[chunk], layer, cell);
+    }
+
+    /// The first visit to this column in the run. A start later in the row order skips the column
+    /// in its first layer.
+    private long firstLayer(int chunk, int run, int cell) {
+      long start = starts[chunk][run];
+      if (cellsWithinLayers.length == 0) {
+        return start / cellsPerLayer + (start % cellsPerLayer > cell ? 1 : 0);
+      }
+      return start + (Byte.toUnsignedInt(cellsWithinLayers[chunk][run]) > cell ? 1 : 0);
     }
 
     /// Find the last start at or before the target by searching for its successor.

@@ -52,7 +52,45 @@ public final class CapturedPhysics {
   /// Bounds the number of positions retained by one planning pass across all saved members.
   private static final int REPLAY_CELL_BUDGET = 131_072;
 
+  private static final ScopedValue<Replay> REPLAY = ScopedValue.newInstance();
+
   private CapturedPhysics() {}
+
+  /// One guarded review checks many successive designs against the same stored world.
+  public static <T, X extends Throwable> T sharingReplay(ScopedValue.CallableOp<T, X> operation)
+      throws X {
+    return ScopedValue.where(REPLAY, new Replay()).call(operation);
+  }
+
+  /// These are all the inputs to stranded besides the exact edit. No solver, loader, ownership or
+  /// design state is part of the operation.
+  record PhysicalInputs(SnapshotTiles snapshot, Registry registry, Map<String, Physics> rules) {
+    PhysicalInputs {
+      rules = Map.copyOf(rules);
+    }
+  }
+
+  /// Retain only one world's bounded answers. A different input replaces the whole set.
+  private static final class Replay {
+    private @Nullable PhysicalInputs inputs;
+    private @Nullable PhysicalCheck answers;
+
+    /// Reuse only the operation for these same immutable inputs, never its caller's comparisons.
+    private PhysicalCheck check(PhysicalInputs next, PhysicalCheck operation) {
+      if (!next.equals(inputs)) {
+        inputs = next;
+        answers = sharedReplay(operation, REPLAY_CELL_BUDGET);
+      }
+      return Objects.requireNonNull(answers);
+    }
+  }
+
+  /// Outside a review, keep the original lifetime of one planning world.
+  static PhysicalCheck planningCheck(PhysicalInputs inputs, PhysicalCheck operation) {
+    return REPLAY.isBound()
+        ? REPLAY.get().check(inputs, operation)
+        : sharedReplay(operation, REPLAY_CELL_BUDGET);
+  }
 
   /// The world with no selected snapshot.
   public static CapturedWorld absentWorld() {
@@ -178,9 +216,11 @@ public final class CapturedPhysics {
     private PhysicalCheck check(Registry registry, Loaded components) {
       PhysicalCheck check = physical;
       if (check == null) {
+        var rules = physics(components);
         check =
-            sharedReplay(
-                physicalCheck(this::view, registry, physics(components)), REPLAY_CELL_BUDGET);
+            planningCheck(
+                new PhysicalInputs(snapshot, registry, rules),
+                physicalCheck(this::view, registry, rules));
         physical = check;
       }
       return check;
