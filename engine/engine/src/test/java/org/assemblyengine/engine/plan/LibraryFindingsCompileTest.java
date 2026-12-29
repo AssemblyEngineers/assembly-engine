@@ -432,11 +432,28 @@ class LibraryFindingsCompileTest {
         Map.of(
             "data/solved/mine.path.json",
             List.of(
-                "Rename the element back, or deliberately delete the orphan file. An element that"
-                    + " is still built is taken out before its files are deleted."),
+                "If the element may have been built, restore its original declaration and all its"
+                    + " files. Keep its private store. To remove it, use the kind's take-out if"
+                    + " available (often remove = yes, but the component sets the member and"
+                    + " value). Solve, plan, apply and verify removal before deleting the element"
+                    + " and its records. If there is no take-out, keep the files and ask the"
+                    + " component author for help. Only if it was never built may you rename it"
+                    + " back or delete the orphan file directly."),
             LIBRARY + "/data/solved/theirs.path.json",
             List.of(AUTHOR)),
         stepsByName("AE2342"));
+  }
+
+  @Test
+  void anOrphanOfAKindWithoutATakeOutDoesNotPrescribeARemovalMember() throws Exception {
+    write("site.ae", SITE);
+    Files.createDirectories(site.resolve(LIBRARY));
+    write("data/solved/item.solved", "{}");
+    // The lamp kind declares this solved member but its component declares no take-out.
+    String advice = stepsByName("AE2342").get("data/solved/item.solved").getFirst();
+    assertTrue(advice.contains("if available"), advice);
+    assertTrue(advice.contains("the component sets the member and value"), advice);
+    assertTrue(advice.contains("If there is no take-out, keep the files"), advice);
   }
 
   @Test

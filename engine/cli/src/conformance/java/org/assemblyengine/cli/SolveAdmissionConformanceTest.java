@@ -65,6 +65,43 @@ class SolveAdmissionConformanceTest {
   @TempDir Path temp;
 
   @Test
+  void orphanFilesOfABuiltElementRefuseBeforeTheStandingBlocksGuard() throws Exception {
+    var site = temp.resolve("built");
+    var stored = install(site, "item:deleted:-");
+    var first = Files.writeString(site.resolve("data/solved/item.one"), "first");
+    var second = Files.writeString(site.resolve("data/solved/item.two"), "second");
+    var store = Files.createDirectories(site.resolve("data/stores/fixture.takeout/item"));
+    var saved = Files.writeString(store.resolve("original"), "private");
+    var plans = published(site);
+    var plan = new BuilderSite(site, stored.registry()).plan(stored.snapshot());
+    var solve =
+        SolveGuardConformanceTest.solve(site, "item", "--component", COMPONENT, "--solver", "route")
+            .getLast();
+    for (var refusal : List.of(plan, solve)) {
+      assertEquals("refused", refusal.path("event").asString(), refusal::toString);
+      var findings = refusal.path("findings");
+      assertEquals(2, findings.size());
+      for (var finding : findings) {
+        assertEquals("AE2342", finding.path("code").asString());
+        String message = finding.path("message").asString();
+        assertTrue(message.contains("restore its original declaration and all its files"), message);
+        assertTrue(message.contains("Keep its private store"), message);
+        assertTrue(message.contains("verify removal before deleting"), message);
+        assertTrue(message.contains("Only if it was never built"), message);
+      }
+    }
+    assertEquals(plans, published(site));
+    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertEquals("first", Files.readString(first));
+    assertEquals("second", Files.readString(second));
+    assertEquals("private", Files.readString(saved));
+
+    Files.delete(first);
+    Files.delete(second);
+    assertPlan(site, stored, "blocked:0", "AE5009:blocks_stand:item");
+  }
+
+  @Test
   void aGuardedReviewAllowsMissingSupportButRefusesAnUnlistedBlock() throws IOException {
     var site = temp.resolve("guarded-plan");
     install(site, "eave:overhangs:-");

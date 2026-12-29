@@ -199,7 +199,14 @@ class JobsConformanceTest {
           assertEquals(
               "Orphan solved file "
                   + finding.name()
-                  + ". Rename the element back or deliberately delete the file.",
+                  + ". For a locked library, contact its author. For a local file, if the element"
+                  + " may have been built, restore its original declaration and all its files."
+                  + " Keep its private store. To remove it, use the kind's take-out if available"
+                  + " (often remove = yes, but the component sets the member and value). Solve,"
+                  + " plan, apply and verify removal before deleting the element and its records."
+                  + " If there is no take-out, keep the files and ask the component author for"
+                  + " help. Only if it was never built may you rename it back or delete the"
+                  + " orphan file directly.",
               finding.message(),
               row.line());
           assertEquals(false, finding.code().warning(), row.line());

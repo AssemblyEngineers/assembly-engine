@@ -223,12 +223,7 @@ class LibraryFindingsTest {
         Map.of(
             "AE2341",
             "`porch` is a solved member, read from its solved file, and the library's design writes"
-                + " it.",
-            "AE2342",
-            "`"
-                + LIBRARY
-                + "/data/solved/porch.path.json` is a solved file of a locked library, and no"
-                + " element of the library declares it."),
+                + " it."),
         summaries);
   }
 
@@ -240,6 +235,14 @@ class LibraryFindingsTest {
           explainer.explain(solvedDirectory(code, LIBRARY + "/data/solved/porch.path.json"));
       assertEquals(List.of(AUTHOR), texts(theirs), code.text());
       assertEquals(Explanation.Category.ENVIRONMENT, theirs.category(), code.text());
+      if (code == Code.ORPHAN_SOLVED_FILE) {
+        assertEquals(
+            "`"
+                + LIBRARY
+                + "/data/solved/porch.path.json` is a solved file of a locked library, and no"
+                + " element of the library declares it.",
+            theirs.summary());
+      }
 
       Finding own = solvedDirectory(code, "data/solved/porch.path.json");
       Explanation ours = explainer.explain(own);

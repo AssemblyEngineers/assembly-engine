@@ -152,10 +152,10 @@
     "severity": "error",
     "downgradable": false,
     "causes": ["not_accepted"],
-    "message": "Orphan solved file {name}. Rename the element back or deliberately delete the file.",
-    "remedy": "Rename the element back, or deliberately delete the orphan file. An element that is still built is taken out before its files are deleted.",
-    "explanation": "The reserved solved directory contains only regular files for declared solved members in the owning design root. A rename can leave a result behind even though the world already reflects it. Planning refuses rather than treating the element as unsolved. An element that is still built is taken out before its files are deleted, since releasing it writes nothing.",
-    "example": "route renamed {\n}\n"
+    "message": "Orphan solved file {name}. For a locked library, contact its author. For a local file, if the element may have been built, restore its original declaration and all its files. Keep its private store. To remove it, use the kind's take-out if available (often remove = yes, but the component sets the member and value). Solve, plan, apply and verify removal before deleting the element and its records. If there is no take-out, keep the files and ask the component author for help. Only if it was never built may you rename it back or delete the orphan file directly.",
+    "remedy": "If the element may have been built, restore its original declaration and all its files. Keep its private store. To remove it, use the kind's take-out if available (often remove = yes, but the component sets the member and value). Solve, plan, apply and verify removal before deleting the element and its records. If there is no take-out, keep the files and ask the component author for help. Only if it was never built may you rename it back or delete the orphan file directly.",
+    "explanation": "The reserved solved directory contains only regular files for declared solved members in the owning design root. A rename can leave a result behind even though the world already reflects it. The path alone cannot establish the original kind or whether the element was built. Binding refuses before the plan checks for standing blocks. Releasing an element writes nothing, and the solver may need the original binding and its private store to recover what was there before the build.",
+    "example": "sample renamed {\n}\n"
   },
   "AE2343": {
     "name": "bind.reserved_path_spelling",

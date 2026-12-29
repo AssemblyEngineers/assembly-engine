@@ -32,7 +32,13 @@ public enum Code {
       "Remove the {member} member from the design. Its solved file is found by element name."),
   ORPHAN_SOLVED_FILE(
       "AE2342",
-      "Orphan solved file {name}. Rename the element back or deliberately delete the file."),
+      "Orphan solved file {name}. For a locked library, contact its author. For a local file,"
+          + " if the element may have been built, restore its original declaration and all its"
+          + " files. Keep its private store. To remove it, use the kind's take-out if available"
+          + " (often remove = yes, but the component sets the member and value). Solve, plan,"
+          + " apply and verify removal before deleting the element and its records. If there is no"
+          + " take-out, keep the files and ask the component author for help. Only if it was never"
+          + " built may you rename it back or delete the orphan file directly."),
   RESERVED_PATH_SPELLING("AE2343", "Reserved path spelling is invalid: {name}."),
   MEMBER_DEFAULT(
       "AE2344", "The default {name} of a member this element leaves out cannot be used: {cause}."),
