@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.reader.Reading;
@@ -88,10 +89,12 @@ class StoredBiomesConformanceTest {
                     Outcome<String> stored =
                         name.equals("registry")
                             ? store.fetchRegistry("servers.json", "main")
-                            : store.fetchSnapshot(
-                                "servers.json",
-                                "main",
-                                new SnapshotBox("minecraft:overworld", 0, 0, 2, 1));
+                            : store
+                                .fetchSnapshot(
+                                    "servers.json",
+                                    "main",
+                                    new SnapshotBox("minecraft:overworld", 0, 0, 2, 1))
+                                .map(FetchedSnapshot::path);
 
                     String path = ((Outcome.Done<String>) stored).value();
                     assertArrayEquals(answer, Files.readAllBytes(site.resolve(path)));

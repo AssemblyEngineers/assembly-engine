@@ -28,6 +28,8 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.command.ChunkGaps;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.engine.command.TileFetch;
 import org.assemblyengine.engine.command.TileListener;
@@ -169,6 +171,18 @@ class TiledFetchTest {
       assertEquals(
           List.of(new Region(0, 0, 1, 1), new Region(2, 0, 1, 1), new Region(4, 0, 1, 1)),
           reached.stream().map(TileProgress::tile).toList());
+    }
+  }
+
+  @Test
+  void theChunksWithoutBlocksAreCountedOverTheTilesReusedAndReceived() throws Exception {
+    byte[] first = unsafeFrame(0, 200);
+    lay(first);
+    journal(0, 2, 4, first);
+    try (StreamingMod mod = mod(complete(unsafeFrame(2, 100), frame(4, 300, true)))) {
+      var fetched = (Outcome.Done<FetchedSnapshot>) fetchCounted(mod, _ -> {}, true, IDLE, 0, 2, 4);
+
+      assertEquals(new ChunkGaps(3, 0, 0, 2), fetched.value().gaps());
     }
   }
 
@@ -739,6 +753,12 @@ class TiledFetchTest {
   }
 
   private Outcome<String> fetchWith(
+      StreamingMod mod, TileListener listener, boolean resume, Duration idle, int... at)
+      throws Exception {
+    return fetchCounted(mod, listener, resume, idle, at).map(FetchedSnapshot::path);
+  }
+
+  private Outcome<FetchedSnapshot> fetchCounted(
       StreamingMod mod, TileListener listener, boolean resume, Duration idle, int... at)
       throws Exception {
     Files.writeString(

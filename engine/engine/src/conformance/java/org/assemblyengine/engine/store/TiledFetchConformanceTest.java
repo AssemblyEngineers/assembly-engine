@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.engine.command.TileFetch;
 import org.assemblyengine.engine.command.TileProgress;
@@ -262,7 +263,8 @@ class TiledFetchConformanceTest {
                   "main",
                   new TileFetch(group.dimension(), regions, resume),
                   reached::add,
-                  IDLE);
+                  IDLE)
+              .map(FetchedSnapshot::path);
 
       var lines = new ArrayList<String>();
       var findings = new ArrayList<String>();

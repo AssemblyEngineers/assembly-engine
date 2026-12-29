@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -138,8 +139,10 @@ class ModProtocolTest {
 
       Outcome<String> registry = store.fetchRegistry("servers.json", "main");
       Outcome<String> snapshot =
-          store.fetchSnapshot(
-              "servers.json", "main", new SnapshotBox("minecraft:overworld", 0, 0, 1, 1));
+          store
+              .fetchSnapshot(
+                  "servers.json", "main", new SnapshotBox("minecraft:overworld", 0, 0, 1, 1))
+              .map(FetchedSnapshot::path);
 
       assertTrue(registry instanceof Outcome.Refused<String>);
       assertTrue(snapshot instanceof Outcome.Refused<String>);

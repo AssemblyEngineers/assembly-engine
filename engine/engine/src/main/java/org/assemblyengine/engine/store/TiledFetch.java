@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.engine.command.TileFetch;
 import org.assemblyengine.engine.command.TileListener;
@@ -96,7 +97,7 @@ final class TiledFetch {
   /// order, each before the next: the server is listed for the site, the journal of a resumed fetch
   /// can be read, and the mod speaks this engine's protocol, which is read though no tile is asked
   /// for.
-  Outcome<String> fetch(
+  Outcome<FetchedSnapshot> fetch(
       String serversFile,
       String serverName,
       TileFetch request,
@@ -111,7 +112,7 @@ final class TiledFetch {
   }
 
   /// Runs the fetch against the server once it is known to list the site.
-  private Outcome<String> fetch(
+  private Outcome<FetchedSnapshot> fetch(
       Servers.Server server, TileFetch request, TileListener listener, StoreLocks.Fetch lock)
       throws EngineIoException {
     List<Snapshot.Area> tiles = RegionTiles.cut(request.regions());
@@ -216,7 +217,7 @@ final class TiledFetch {
 
   /// Sends the request for the tiles not held and reads the stream, then finishes the fetch if
   /// every tile is stored.
-  private Outcome<String> stream(Servers.Server server, Run run) throws EngineIoException {
+  private Outcome<FetchedSnapshot> stream(Servers.Server server, Run run) throws EngineIoException {
     byte[] body = RegionTiles.request(run.dimension, run.asked);
     Optional<SyncStream> opened = SyncStream.open(server, STREAM_PATH, body, idle);
     if (opened.isEmpty()) {
@@ -282,7 +283,7 @@ final class TiledFetch {
   }
 
   /// Writes the manifest of the tiles, now that every one is stored, and removes the journal.
-  private Outcome<String> finish(Run run) throws EngineIoException {
+  private Outcome<FetchedSnapshot> finish(Run run) throws EngineIoException {
     List<Held> all = List.copyOf(run.held.values());
     if (all.size() != run.tiles.size()) {
       throw new EngineFault(
@@ -300,7 +301,9 @@ final class TiledFetch {
       throw new EngineIoException(journal, "removing the file", e);
     }
 
-    return new Outcome.Done<>(ManifestFile.DIRECTORY + "/" + name);
+    return new Outcome.Done<>(
+        SnapshotStore.fetched(
+            ManifestFile.DIRECTORY + "/" + name, all.stream().map(Held::tile).toList()));
   }
 
   /// The manifest of tiles in key order: their shared header, and the least tick of them all.
@@ -338,7 +341,7 @@ final class TiledFetch {
     }
   }
 
-  private static Outcome<String> refusal(Finding finding) {
+  private static Outcome<FetchedSnapshot> refusal(Finding finding) {
     return new Outcome.Refused<>(List.of(finding));
   }
 }

@@ -35,6 +35,7 @@ import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.SnapshotBox;
@@ -265,7 +266,10 @@ class VerifierTest {
 
   // Fetches from the sandbox as `ae fetch` does and returns the digest the answer is stored under.
   private String fetchSnapshot() throws IOException {
-    var outcome = new SnapshotStore(site).fetchSnapshot("servers.json", "sandbox", BOX);
+    var outcome =
+        new SnapshotStore(site)
+            .fetchSnapshot("servers.json", "sandbox", BOX)
+            .map(FetchedSnapshot::path);
     return digestOf(((Outcome.Done<String>) outcome).value());
   }
 

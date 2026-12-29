@@ -11,14 +11,18 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.command.TileFetch;
 import org.assemblyengine.engine.command.TileListener;
@@ -38,7 +42,10 @@ import org.assemblyengine.engine.sync.SyncAnswer;
 import org.assemblyengine.engine.sync.SyncClient;
 import org.assemblyengine.engine.sync.SyncRefusals;
 import org.assemblyengine.engine.sync.SyncStream;
+import org.assemblyengine.sync.protocol.ChunkStatus;
 import org.assemblyengine.sync.protocol.Route;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
+import org.assemblyengine.world.snapshot.StoredSnapshot;
 import org.jspecify.annotations.Nullable;
 
 /// Fetches snapshots and registry dumps from a sync mod and stores each in the site, under its
@@ -91,15 +98,15 @@ public final class SnapshotStore {
   /// line names it and read relative to the site, and stores it. It holds the store's fetch lock
   /// from the start when the site has a store, and otherwise from when it makes one, so that no
   /// prune runs while it stores.
-  public Outcome<String> fetchSnapshot(String serversFile, String serverName, SnapshotBox box)
-      throws EngineIoException {
+  public Outcome<FetchedSnapshot> fetchSnapshot(
+      String serversFile, String serverName, SnapshotBox box) throws EngineIoException {
     try (StoreLocks.Fetch lock = StoreLocks.fetch(site)) {
       return lock.keeping(fetchSnapshot(serversFile, serverName, box, lock::beforeStore));
     }
   }
 
   /// Asks for the box and stores the answer, running `beforeStore` before the file is written.
-  private Outcome<String> fetchSnapshot(
+  private Outcome<FetchedSnapshot> fetchSnapshot(
       String serversFile, String serverName, SnapshotBox box, BeforeStore beforeStore)
       throws EngineIoException {
     String query =
@@ -115,16 +122,41 @@ public final class SnapshotStore {
             + box.countZ();
 
     return fetch(
-        StoredKind.SNAPSHOT,
-        new Request(serversFile, serverName, SNAPSHOT_PATH, query),
-        beforeStore);
+            StoredKind.SNAPSHOT,
+            new Request(serversFile, serverName, SNAPSHOT_PATH, query),
+            StoreReader::readTile,
+            beforeStore)
+        .map(written -> fetched(written.path(), List.of(written.read())));
+  }
+
+  /// The stored path with the chunks of its tiles that hold no blocks, counted over every tile in
+  /// the order of the statuses, so that no order of chunks shows.
+  static FetchedSnapshot fetched(String path, List<StoredSnapshot> tiles) {
+    var missing = new EnumMap<ChunkStatus, Long>(ChunkStatus.class);
+    long chunks = 0;
+    for (StoredSnapshot tile : tiles) {
+      chunks += tile.chunks().size();
+      for (SnapshotChunk chunk : tile.chunks()) {
+        if (chunk instanceof SnapshotChunk.Missing none) {
+          missing.merge(none.status(), 1L, Long::sum);
+        }
+      }
+    }
+
+    var gaps =
+        new ChunkGaps(
+            chunks,
+            missing.getOrDefault(ChunkStatus.UNGENERATED, 0L),
+            missing.getOrDefault(ChunkStatus.UNREADABLE, 0L),
+            missing.getOrDefault(ChunkStatus.UNSAFE, 0L));
+    return new FetchedSnapshot(path, gaps);
   }
 
   /// Fetches the tiles of some regions from a server of `servers.json` in one stream, stores each
   /// as a snapshot, and once every tile is stored writes the manifest that lists them. It holds the
   /// store's fetch lock as [#fetchSnapshot] does, until the manifest is written or the fetch ends
   /// without one.
-  public Outcome<String> fetchTiles(
+  public Outcome<FetchedSnapshot> fetchTiles(
       String serversFile, String serverName, TileFetch request, TileListener listener)
       throws EngineIoException {
     return fetchTiles(serversFile, serverName, request, listener, SyncStream.IDLE);
@@ -132,7 +164,7 @@ public final class SnapshotStore {
 
   /// Fetches the tiles as [#fetchTiles(String, String, TileFetch, TileListener)] does, waiting at
   /// most `idle` for the answer to the request and for each line of the stream.
-  Outcome<String> fetchTiles(
+  Outcome<FetchedSnapshot> fetchTiles(
       String serversFile,
       String serverName,
       TileFetch request,
@@ -150,7 +182,11 @@ public final class SnapshotStore {
   public Outcome<String> fetchRegistry(String serversFile, String serverName)
       throws EngineIoException {
     return fetch(
-        StoredKind.REGISTRY, new Request(serversFile, serverName, REGISTRY_PATH, ""), () -> {});
+            StoredKind.REGISTRY,
+            new Request(serversFile, serverName, REGISTRY_PATH, ""),
+            (name, body) -> StoreReader.read(StoredKind.REGISTRY, name, body),
+            () -> {})
+        .map(Written::path);
   }
 
   /// Finds the stored file of a kind whose name starts with the prefix in that kind's directory
@@ -345,9 +381,19 @@ public final class SnapshotStore {
   /// @param query the request's query, or empty
   private record Request(String serversFile, String serverName, String path, String query) {}
 
+  /// A file a fetch stored.
+  ///
+  /// @param path where it is, relative to the site
+  /// @param read what the reader that accepted it read from it
+  private record Written<T>(String path, T read) {}
+
   /// Reads `servers.json`, finds the server, reads the mod's protocol before asking it for anything
-  /// else, and stores what it answers, or refuses.
-  private Outcome<String> fetch(StoredKind kind, Request request, BeforeStore beforeStore)
+  /// else, and stores what it answers if `reader` accepts it, or refuses.
+  private <T> Outcome<Written<T>> fetch(
+      StoredKind kind,
+      Request request,
+      BiFunction<String, byte[], Reading<T>> reader,
+      BeforeStore beforeStore)
       throws EngineIoException {
     return switch (ServersFile.find(site, request.serversFile(), request.serverName())) {
       case Outcome.Refused<ServersFile.Selected> refused -> refused.refusedAs();
@@ -356,16 +402,21 @@ public final class SnapshotStore {
         Optional<Finding> protocol = ModProtocol.check(server);
         yield protocol.isPresent()
             ? refusal(protocol.get())
-            : answered(kind, SyncClient.get(server, request.path(), request.query()), beforeStore);
+            : answered(
+                kind, SyncClient.get(server, request.path(), request.query()), reader, beforeStore);
       }
     };
   }
 
   /// Stores a 200 answer, and refuses any other answer by the refusal it carries.
-  private Outcome<String> answered(StoredKind kind, SyncAnswer answer, BeforeStore beforeStore)
+  private <T> Outcome<Written<T>> answered(
+      StoredKind kind,
+      SyncAnswer answer,
+      BiFunction<String, byte[], Reading<T>> reader,
+      BeforeStore beforeStore)
       throws EngineIoException {
     if (answer.statusCode() == HttpURLConnection.HTTP_OK) {
-      return store(kind, answer.body(), beforeStore);
+      return store(kind, answer.body(), reader, beforeStore);
     }
 
     Route route =
@@ -379,31 +430,41 @@ public final class SnapshotStore {
 
   /// Writes the answer directly in the kind's directory, named by its digest, after the reader
   /// accepts it, so the store never keeps a file its own reader would refuse.
-  private Outcome<String> store(StoredKind kind, byte[] body, BeforeStore beforeStore)
+  private <T> Outcome<Written<T>> store(
+      StoredKind kind,
+      byte[] body,
+      BiFunction<String, byte[], Reading<T>> reader,
+      BeforeStore beforeStore)
       throws EngineIoException {
     String digest = StoreReader.digest(body);
-    if (StoreReader.read(kind, kind.fileName(digest), body)
-        instanceof Reading.Refused<String> refused) {
-      Cause cause = refused.refusal().cause();
-      if (cause == Cause.MISNAMED) {
-        throw new EngineFault(
-            "stored-name-is-the-digest", "the name of the file comes from its own bytes");
+    return switch (reader.apply(kind.fileName(digest), body)) {
+      case Reading.Refused<T>(var refused) -> {
+        if (refused.cause() == Cause.MISNAMED) {
+          throw new EngineFault(
+              "stored-name-is-the-digest", "the name of the file comes from its own bytes");
+        }
+
+        yield refusal(new Finding.Plain(Code.SYNC_ANSWER, refused.cause(), Place.NONE));
       }
+      case Reading.Accepted<T>(var read) ->
+          new Outcome.Done<>(new Written<>(install(kind, digest, body, beforeStore), read));
+    };
+  }
 
-      return refusal(new Finding.Plain(Code.SYNC_ANSWER, cause, Place.NONE));
-    }
-
+  /// Writes an accepted answer as it came, since the mod's answer is canonical JSON, and gives the
+  /// path it is stored at.
+  private String install(StoredKind kind, String digest, byte[] body, BeforeStore beforeStore)
+      throws EngineIoException {
     String path = kind.path(digest);
     beforeStore.run();
     try {
       Path directory = Files.createDirectories(site.resolve(kind.directory()));
-      // The body is written as it came, since the mod's answer is canonical JSON.
       writeWhole(directory, kind.fileName(digest), body);
     } catch (IOException e) {
       throw new EngineIoException(path, "writing the file", e);
     }
 
-    return new Outcome.Done<>(path);
+    return path;
   }
 
   /// Writes a file to a temporary name in its directory and moves it into place, so a write that

@@ -27,6 +27,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
@@ -91,7 +92,8 @@ class TiledSnapshotsConformanceTest {
       Outcome<String> refused =
           new SnapshotStore(site)
               .fetchSnapshot(
-                  "servers.json", "main", new SnapshotBox("minecraft:overworld", 0, 0, 1, 1));
+                  "servers.json", "main", new SnapshotBox("minecraft:overworld", 0, 0, 1, 1))
+              .map(FetchedSnapshot::path);
 
       assertInstanceOf(Outcome.Refused.class, refused);
       try (Stream<Path> store = Files.list(site.resolve(".ae/snapshots"))) {

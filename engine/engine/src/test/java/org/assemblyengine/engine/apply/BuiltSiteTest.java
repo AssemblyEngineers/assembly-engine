@@ -18,6 +18,7 @@ import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.command.Verification;
@@ -175,7 +176,10 @@ class BuiltSiteTest {
   private String fetchSnapshot() throws IOException {
     tick += 100;
     sandbox.on("GET /v1/snapshot", answer(world.snapshot(tick).toBytes()));
-    var outcome = new SnapshotStore(site).fetchSnapshot("servers.json", "sandbox", BOX);
+    var outcome =
+        new SnapshotStore(site)
+            .fetchSnapshot("servers.json", "sandbox", BOX)
+            .map(FetchedSnapshot::path);
     return digestOf(((Outcome.Done<String>) outcome).value());
   }
 

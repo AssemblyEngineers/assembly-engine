@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -259,8 +260,10 @@ class SnapshotStoreConformanceTest {
     var store = new SnapshotStore(site);
     return switch (kind) {
       case SNAPSHOT ->
-          store.fetchSnapshot(
-              "servers.json", "main", new SnapshotBox("minecraft:overworld", 0, 0, 4, 1));
+          store
+              .fetchSnapshot(
+                  "servers.json", "main", new SnapshotBox("minecraft:overworld", 0, 0, 4, 1))
+              .map(FetchedSnapshot::path);
       case REGISTRY -> store.fetchRegistry("servers.json", "main");
     };
   }

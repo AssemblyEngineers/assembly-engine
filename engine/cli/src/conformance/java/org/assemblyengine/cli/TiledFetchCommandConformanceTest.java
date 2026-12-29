@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -276,6 +279,52 @@ class TiledFetchCommandConformanceTest {
       assertFalse(Files.exists(site.resolve(".ae/fetches/" + JOURNAL + ".json")));
     } finally {
       CaseFiles.delete(site);
+    }
+  }
+
+  /// The fetch counts the chunks without blocks from the tiles it holds. A second read of the store
+  /// would turn a fetch that has stored its manifest into a refusal that never says where.
+  @Test
+  void aTileRemovedAfterItWasStoredDoesNotHideWhatTheFetchStored() throws Exception {
+    Path site = Files.createTempDirectory("tiled-removed");
+    try (StreamingMod mod = StreamingMod.start()) {
+      scripted(mod, List.of(TILE_0, TILE_2, TILE_4), 3, StreamingMod.Ending.CLOSE);
+      Files.writeString(site.resolve("servers.json"), servers(site, mod.port()));
+      var out = new RemovesAfterTheLastTile(site.resolve(".ae/snapshots/" + TILE_0 + ".json"));
+      var printed = new PrintStream(out, true, StandardCharsets.UTF_8);
+
+      int status = Ae.run(fetch("--json", THREE_REGIONS), site, printed, printed);
+
+      assertEquals(0, status, out.toString(StandardCharsets.UTF_8));
+      assertFalse(Files.exists(site.resolve(".ae/snapshots/" + TILE_0 + ".json")));
+      assertTrue(
+          out.toString(StandardCharsets.UTF_8)
+              .endsWith(
+                  "{\"event\":\"finished\",\"path\":\".ae/manifests/" + MANIFEST + ".json\"}\n"),
+          out.toString(StandardCharsets.UTF_8));
+    } finally {
+      CaseFiles.delete(site);
+    }
+  }
+
+  /// Removes a file once the progress of the third tile is written.
+  private static final class RemovesAfterTheLastTile extends ByteArrayOutputStream {
+    private final Path file;
+
+    private RemovesAfterTheLastTile(Path file) {
+      this.file = file;
+    }
+
+    @Override
+    public synchronized void write(byte[] bytes, int offset, int length) {
+      super.write(bytes, offset, length);
+      if (toString(StandardCharsets.UTF_8).contains("\"done\":3")) {
+        try {
+          Files.deleteIfExists(file);
+        } catch (IOException e) {
+          throw new UncheckedIOException(e);
+        }
+      }
     }
   }
 
