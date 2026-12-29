@@ -118,10 +118,27 @@ the list is empty. Older Engines report `AE3005 invalid` for solved files that r
 answer. Back up these files before downgrading and restore compatible components and files
 before solving again.
 
+### Release note for kit references
+
+Authoring API 0.2.17 adds `Problem.kitReference(member)` so a solver can reuse the
+target's kit reference in a proposed edit. A change to the reference makes the solution
+stale even when the files have identical bytes.
+
+Upgrade the Engine before installing solvers that ask for kit references. Solved files
+record these answers in `kitReferences` even when the kit is absent. Older Engines reject
+these files. Back them up before downgrading and restore compatible components and solved
+files before solving again.
+
+### Release note for tool peers
+
+Authoring API 0.2.18 adds overloads of `Tool.begin` and `Tool.scratch` that take a
+`ToolView`. If the capture cannot supply a complete peer view, `ToolView.peers()`
+returns an empty optional. A present view can answer a query with no matches.
+
 ## Building an extension
 
 Use `org.assemblyengine:extension-api:0.5.28` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.16` for tools and solvers. Published versions
+and `org.assemblyengine:authoring-api:0.2.18` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
