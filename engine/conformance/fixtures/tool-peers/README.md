@@ -56,9 +56,11 @@ design. Measure the first read on 500 elements and the first read and repeated m
 
 The rows in `cases.jsonl` use a synthetic component with a drawing tool for `stroke`
 and `open`. It also registers `line` and `blank`. A separate component registers
-`mark` and requires the drawing component. The binding includes the drawing component
-through that requirement, with no explicit `site.uses` entry for it. The tool also works
-when its component is listed.
+`mark`. The site lists both components for normal edits. A separate capture checks
+library membership when the host requires the drawing component and only the host is
+listed in `site.uses`. Site files still need the component in their own uses. The
+library's line is present in the binding. The worker still refuses to open a tool of
+a component omitted from the site's uses.
 
 The existing stroke is `draft`, with a complete place. A stroke has horizontal reach 2,
 up 3 and down 1. The line `beam` runs from [0,7,0] to [10,7,0] with horizontal reach 1,
@@ -89,6 +91,11 @@ for a new session as well. When the view is absent the tool returns the pointer 
 | `lower-contact`, `upper-contact`, `outside`, `repeat`, `empty-query`, `unknown-subject`, `unknown-reach`, `overflow` | Raw boxes, reach and unknown places |
 | `old-binary` | Both callbacks on a tool compiled against `0.2.17` |
 
-The timing fixture uses 500 lines and a separate grid of five rows by six columns. At
+The timing fixture opens scratch on 500 lines and reads the full kind once. A separate
+scratch session searches the grid of five rows by six columns. At
 each center [48 + 48c,65,48 + 48r], one line extends 28 cells in each X direction and
 one extends 28 cells in each Z direction. The 60 lines have no meeting elements.
+After opening, remove the file of lines and move the pointer to the first crossing,
+then to every crossing in ten passes. The 301 questions must still produce the right
+height and exactly 60 distinct element views. Report the first query and the total of
+the remaining queries separately, with no machine-dependent pass threshold.

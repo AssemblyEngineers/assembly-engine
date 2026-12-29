@@ -301,6 +301,30 @@ public final class Engine {
     return CapturedRegistration.parts(load, metadata);
   }
 
+  /// Supplies reference places from the retained registration without opening a world or loading
+  /// physics. If the registration cannot be recovered, these places stay conservatively unknown.
+  public static EditorResult.SolvedBinding capturedPeerPlaces(
+      EditorResult.RegisteredLoad load, EditorResult.SolvedBinding binding) {
+    try {
+      var generation = CapturedRegistration.generation(load, binding.metadata());
+      if (generation.isEmpty()) return binding;
+      var checked = generation.orElseThrow();
+      return new EditorResult.SolvedBinding(
+          binding.metadata(),
+          binding.uses(),
+          binding.constraints(),
+          binding.elements(),
+          binding.settings(),
+          binding.ownDigests(),
+          DesignLinks.requirements(checked.parts()),
+          binding.names(),
+          binding.namedDigests(),
+          checked.loaded().referencePlaces());
+    } catch (EngineIoException unavailable) {
+      return binding;
+    }
+  }
+
   /// Builds the binding used to recheck a guarded proposal. The capture's actual declarations and
   /// requirements must agree with the retained registration before it can supply answers.
   public static EditorResult.SolvedBinding guardedBinding(EditorResult result)

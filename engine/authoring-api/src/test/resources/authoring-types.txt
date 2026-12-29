@@ -13,7 +13,9 @@
 | `Axis` | enum | `X`, `Y`, `Z` |
 | `Point` | record | `long x`, `long y`, `long z` |
 | `HandlePoint` | record | `Name handle`, `int index`, `Point position`, `Optional<Range> range` |
-| `Tool` | interface | `Session begin(Element element)`, `Session scratch(Name kind, Name element)` |
+| `Tool` | interface | `Session begin(Element element)`, `Session begin(Element element, ToolView view)`, `Session scratch(Name kind, Name element)`, `Session scratch(Name kind, Name element, ToolView view)` |
+| `ToolView` | record | `Optional<ToolPeers> peers` |
+| `ToolPeers` | interface | `List<Element> peers(Name kind)`, `List<Element> peersNear(Name kind, List<Box> boxes)` |
 | `Session` | interface | `State state()`, `State move(Name handle, int index, Point to)`, `State insert(Name handle, int index, Point at)`, `State remove(Name handle, int index)`, `State pick(Name pick, List<Name> elements)`, `State range(Name range, Rational from, Rational to)`, `Proposal commit()`, `void cancel()` |
 | `State` | record | `List<HandlePoint> handles`, `Proposal proposal`, `List<OverlayMark> overlay`, `List<RangeLine> lines` |
 | `RangeLine` | record | `Name range`, `long start`, `List<Position> cells` |

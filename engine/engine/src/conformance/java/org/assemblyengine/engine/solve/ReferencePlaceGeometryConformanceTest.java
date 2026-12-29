@@ -204,6 +204,39 @@ class ReferencePlaceGeometryConformanceTest {
   }
 
   @Test
+  void toolMovesKeepOneCapturedCalculationAndOnePlacePerElement() {
+    var calls = new AtomicInteger();
+    var registrations = new AtomicInteger();
+    var site =
+        site("{}", "{\"style\":\"t\"}", "{\"span\":9}", counted(place(List.of(STYLE)), calls));
+    var reader =
+        site.metadata().kinds().stream()
+            .filter(k -> k.name().equals("mark"))
+            .findFirst()
+            .orElseThrow();
+    var target =
+        site.elements().stream().filter(e -> e.name().equals("a")).findFirst().orElseThrow();
+    var peers =
+        ToolPeerSelection.begin(
+            site,
+            COMPONENT,
+            reader,
+            target,
+            () -> {
+              registrations.incrementAndGet();
+              return site;
+            });
+    assertEquals(1, peers.peers("trace").size());
+    assertEquals(0, registrations.get());
+    for (int x = 0; x < 100; x++) {
+      var query = new Query(List.of(new EditorResult.Box(x, 0, 0, x, 0, 0)));
+      assertEquals(x <= 79 ? 1 : 0, peers.near("trace", query).size());
+    }
+    assertEquals(1, registrations.get());
+    assertEquals(1, calls.get());
+  }
+
+  @Test
   void onlyVerifiedCalculationsReuseACompletedProjectionWithinOneBinding() {
     var calls = new AtomicInteger();
     var original = place(List.of(STYLE));

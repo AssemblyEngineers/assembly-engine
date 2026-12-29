@@ -10,6 +10,7 @@ import org.assemblyengine.authoring.api.HandlePoint;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.State;
+import org.assemblyengine.authoring.api.ToolView;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 
@@ -17,23 +18,29 @@ import org.assemblyengine.extension.api.Name;
 final class ToolSession {
   private final OfferedTool tool;
   private final Sessions sessions;
+  private final ToolView view;
   private List<HandlePoint> points = List.of();
   // The lines of the last state whose message was sent, which are the ones the client has.
   private List<RangeLine> given = List.of();
 
   ToolSession(Catalog catalog, OfferedTool tool) {
+    this(catalog, tool, new ToolView(Optional.empty()));
+  }
+
+  ToolSession(Catalog catalog, OfferedTool tool, ToolView view) {
     this.tool = tool;
+    this.view = view;
     sessions = new Sessions(catalog);
   }
 
   /// Opens the selected captured element and records its initial state.
   Sessions.Answer begin(Element element) {
-    return remember(sessions.begin(tool, element));
+    return remember(sessions.begin(tool, element, view));
   }
 
   /// Opens a new element and records its initial state.
   Sessions.Answer scratch(Name kind, Name name) {
-    return remember(sessions.scratch(tool, kind, name));
+    return remember(sessions.scratch(tool, kind, name, view));
   }
 
   /// The lines that the message of this state has to have: all of them, in the order of the
