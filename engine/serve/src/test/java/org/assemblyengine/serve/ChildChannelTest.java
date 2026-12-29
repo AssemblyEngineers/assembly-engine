@@ -175,13 +175,22 @@ class ChildChannelTest {
   void resourceReportOutputFailureTerminatesTake() throws Exception {
     var input = new TestPipe();
     var output = new TestPipe();
-    var fail = new java.util.concurrent.atomic.AtomicBoolean();
+    var checks = new AtomicInteger();
+    var inputWritten = new CountDownLatch(1);
     var destination = output.output();
     var failingOutput =
         new OutputStream() {
           @Override
           public void write(int value) throws IOException {
-            if (fail.get()) {
+            if (checks.get() == 2) {
+              // The reader can report the overflow before the writer sends the completion marker.
+              // Let the writer finish before the failed report closes the input pipe.
+              try {
+                assertTrue(inputWritten.await(5, TimeUnit.SECONDS));
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException(interrupted);
+              }
               throw new IOException("report write failed");
             }
             destination.write(value);
@@ -192,7 +201,6 @@ class ChildChannelTest {
             destination.close();
           }
         };
-    var checks = new AtomicInteger();
     var channel =
         new ChildChannel(
             input.input(),
@@ -208,9 +216,11 @@ class ChildChannelTest {
         });
     try {
       Frames.read(output.input(), Long.MAX_VALUE);
-      fail.set(true);
       Frames.writeControl(input.output(), new JsonObject(Map.of("x", new JsonString("y"))));
-      assertThrows(ExecutionException.class, () -> taken.get(5, TimeUnit.SECONDS));
+      inputWritten.countDown();
+      var failure = assertThrows(ExecutionException.class, () -> taken.get(5, TimeUnit.SECONDS));
+      var cause = assertInstanceOf(IOException.class, failure.getCause().getCause());
+      assertEquals("report write failed", cause.getMessage());
       assertTrue(Frames.read(output.input(), Long.MAX_VALUE).isEmpty());
     } finally {
       channel.close();
