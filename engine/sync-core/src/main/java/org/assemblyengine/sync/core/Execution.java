@@ -784,8 +784,13 @@ final class Execution {
   private List<Place> mismatches(List<Cell> unit, List<Content> current) {
     var places = new ArrayList<Place>();
     for (int i = 0; i < unit.size(); i++) {
-      if (!equality.matches(current.get(i), unit.get(i).expect())) {
-        places.add(new Place.AtCell(unit.get(i).at()));
+      Cell cell = unit.get(i);
+      boolean matches =
+          cell.runningWaterOf().isPresent()
+              ? Cell.airOrRunningWater(current.get(i))
+              : equality.matches(current.get(i), cell.expect());
+      if (!matches) {
+        places.add(new Place.AtCell(cell.at()));
       }
     }
     return places;

@@ -18,6 +18,7 @@ import org.assemblyengine.sync.protocol.CellSource;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.sync.protocol.TransactionState;
 
 /// The cells of the request of an apply receipt, kept in about 32 bytes each so that the cells of a
 /// rollback receipt's request can be checked against them as they are read, without holding a
@@ -293,6 +294,7 @@ final class CellIndex {
 
   /// Checks the cells of a rollback request as they are given, remembering what they break.
   private final class Rollback implements Consumer<Cell> {
+    private final String originalId = TransactionState.idOf(outline.key());
     private final int[] sequence;
     private final Set<String> overThemselves = new LinkedHashSet<>();
     private int seen;
@@ -329,9 +331,13 @@ final class CellIndex {
       }
 
       boolean expectDiffers =
-          !isContent(cell.expect(), writes[named])
-              && !(runningWater.contains(named)
-                  && ContentEquality.admitsWater(cell.expect(), WriteCell.AIR));
+          cell.runningWaterOf().isPresent()
+              ? !cell.runningWaterOf().get().equals(originalId)
+                  || !Cell.airOrRunningWater(cell.expect())
+                  || !isContent(cell.expect(), writes[named])
+              : !isContent(cell.expect(), writes[named])
+                  && !(runningWater.contains(named)
+                      && ContentEquality.admitsWater(cell.expect(), WriteCell.AIR));
       if (expectDiffers || !isContent(cell.write(), expects[named])) {
         contentBroken = true;
         expectBroken = expectDiffers;

@@ -41,13 +41,21 @@ final class LiveRollback {
 
   private LiveRollback() {}
 
-  /// The units a live rollback leaves and the exact running water the server saw.
-  record Readback(List<LeftCell> left, Map<Position, Content> expectations) {}
+  /// The two possible selections from one read. The server's info comes after the read so its tick
+  /// can set the expiry. Only a proven inverse can send the additional units.
+  record Readback(
+      List<LeftCell> left, Map<Position, Content> expectations, List<LeftCell> withWater) {
+    /// Selects whole units and keeps the earlier apply's exact writes on a proven inverse.
+    Readback select(RollbackWater water) {
+      return water == RollbackWater.AVAILABLE ? new Readback(withWater, Map.of(), withWater) : this;
+    }
+  }
 
   /// What the reads found: the cells that hold other content than the apply wrote, and whether a
   /// cell has no content the server can vouch for.
   private static final class Reads {
     private final Set<Position> changed = new LinkedHashSet<>();
+    private final Set<Position> waterChanges = new LinkedHashSet<>();
     private final Map<Position, Content> expectations = new LinkedHashMap<>();
     private boolean unknown;
   }
@@ -73,7 +81,13 @@ final class LiveRollback {
             masks,
             cells(request),
             marked(request, applied.sentRequest().runningWater()))
-        .map(reads -> new Readback(leftUnits(request, reads.changed, places), reads.expectations));
+        .map(reads -> {
+          var left = leftUnits(request, reads.changed, places);
+          reads.changed.removeAll(reads.waterChanges);
+          var withWater =
+              reads.waterChanges.isEmpty() ? left : leftUnits(request, reads.changed, places);
+          return new Readback(left, reads.expectations, withWater);
+        });
   }
 
   /// A sandbox needs only the marked cells. Other cells keep the original expectation, and the
@@ -167,6 +181,9 @@ final class LiveRollback {
         Air air = marked.contains(cell.at()) ? Air.RUNNING_WATER : Air.EXACT;
         if (!ContentEquality.holds(equality, held.get(), cell.write(), air)) {
           reads.changed.add(cell.at());
+          if (Cell.airOrRunningWater(cell.write()) && Cell.airOrRunningWater(held.get())) {
+            reads.waterChanges.add(cell.at());
+          }
         } else if (air == Air.RUNNING_WATER
             && ContentEquality.admitsWater(held.get(), cell.write())) {
           reads.expectations.put(cell.at(), held.get());

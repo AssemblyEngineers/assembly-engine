@@ -186,7 +186,7 @@ final class Reconciler {
   }
 
   /// Whether the answer is the 404 refusal `transaction_unknown` of the lookup.
-  private static boolean unknown(SyncAnswer answer) {
+  static boolean unknown(SyncAnswer answer) {
     return answer.statusCode() == HttpURLConnection.HTTP_NOT_FOUND
         && Refusal.read(answer.body(), Route.GET_TRANSACTION)
             instanceof Parsed.Accepted<Refusal> accepted

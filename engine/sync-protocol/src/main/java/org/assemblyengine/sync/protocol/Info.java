@@ -12,8 +12,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 
 /// The answer to `GET /v1/info`: the server's versions, dimensions and settings.
 ///
-/// A client takes a mod of [#PROTOCOL] and one of [#PROTOCOL_WITHOUT_PREDICTED], and sends each the
-/// masks that its version reads.
+/// A client sends each version only the members it reads.
 ///
 /// @param mod the sync mod's version, not empty
 /// @param game the game version, not empty
@@ -34,14 +33,22 @@ public record Info(
     Settings settings,
     String protocol) {
   /// The version of the sync protocol this module implements.
-  public static final String PROTOCOL = "0.3.0";
+  public static final String PROTOCOL = "0.4.0";
+
+  /// The earlier version that understands predicted properties but not running water.
+  public static final String PROTOCOL_WITHOUT_RUNNING_WATER = "0.3.0";
 
   /// The earlier version a client takes too, whose mod refuses a mask with `predicted`.
   public static final String PROTOCOL_WITHOUT_PREDICTED = "0.2.0";
 
-  private static final List<String> TAKEN = List.of(PROTOCOL_WITHOUT_PREDICTED, PROTOCOL);
-  private static final String NOT_TAKEN =
-      "must be " + PROTOCOL_WITHOUT_PREDICTED + " or " + PROTOCOL + ", the versions taken";
+  private static final List<String> TAKEN =
+      List.of(PROTOCOL_WITHOUT_PREDICTED, PROTOCOL_WITHOUT_RUNNING_WATER, PROTOCOL);
+  private static final String NOT_TAKEN = "must be one of " + TAKEN;
+
+  /// Whether a client takes this version.
+  public static boolean takes(String version) {
+    return TAKEN.contains(version);
+  }
 
   private static final List<String> MEMBERS =
       List.of(
@@ -89,6 +96,11 @@ public record Info(
 
   /// Whether the mod takes a mask that names `predicted` properties.
   public boolean takesPredicted() {
+    return !protocol.equals(PROTOCOL_WITHOUT_PREDICTED);
+  }
+
+  /// Whether the mod checks a rollback's running water against its completed transaction.
+  public boolean takesRunningWater() {
     return protocol.equals(PROTOCOL);
   }
 

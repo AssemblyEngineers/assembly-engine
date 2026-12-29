@@ -177,6 +177,11 @@
             }
           ]
         },
+        "running_water_of": {
+          "description": "On a rollback only, the id of the completed transaction whose inverse may expect air or running water at this cell.",
+          "type": "string",
+          "pattern": "^tx-[0-9a-f]{64}$"
+        },
         "write": {
           "description": "The content to write.",
           "allOf": [

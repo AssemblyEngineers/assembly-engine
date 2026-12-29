@@ -90,7 +90,8 @@ final class ReceiptFiles {
   ///
   /// @param outline the request the file holds, without its cells
   /// @param fingerprint the fingerprint of the file's bytes
-  private record RequestFile(TransactionRequest.Outline outline, String fingerprint, BitSet air) {}
+  private record RequestFile(
+      TransactionRequest.Outline outline, String fingerprint, BitSet air, boolean inverse) {}
 
   /// The `kind` a receipt names, which decides the members it may have.
   private enum Kind {
@@ -323,18 +324,21 @@ final class ReceiptFiles {
 
     byte[] bytes = requestBytes.bytes().get();
     var air = new BitSet();
-    return new RequestFile(outline(bytes, context, air), fingerprint(bytes), air);
+    var inverse = new boolean[1];
+    return new RequestFile(
+        outline(bytes, context, air, inverse), fingerprint(bytes), air, inverse[0]);
   }
 
   /// Reads the request outline. Noncanonical JSON takes precedence over a request schema failure
   /// even when the noncanonical bytes occur later in the file.
   private static TransactionRequest.Outline outline(
-      byte[] bytes, ReceiptReading.Context context, BitSet air) {
+      byte[] bytes, ReceiptReading.Context context, BitSet air, boolean[] inverse) {
     int[] ordinal = {0};
     return switch (TransactionRequest.scan(
         bytes,
         cell -> {
           if (cell.write().block().equals("minecraft:air")) air.set(ordinal[0]);
+          if (cell.runningWaterOf().isPresent()) inverse[0] = true;
           ordinal[0]++;
         })) {
       case Parsed.Accepted<TransactionRequest.Outline> accepted -> accepted.value();
@@ -750,6 +754,9 @@ final class ReceiptFiles {
     }
     if (!request.outline().key().equals(receipt.planId() + ":" + receipt.id())) {
       throw context.abort(Cause.INCONSISTENT, "key is not the plan id, a colon and the receipt id");
+    }
+    if (request.inverse() && !(receipt.kind() instanceof StoredReceipt.Kind.Rollback)) {
+      throw context.abort(Cause.INCONSISTENT, "running_water_of requires a rollback receipt");
     }
 
     resultOf(receipt.status())

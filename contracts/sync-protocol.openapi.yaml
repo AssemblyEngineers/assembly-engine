@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: Assembly sync protocol
-  version: 0.3.0
+  version: 0.4.0
   summary: The HTTP protocol between Assembly Engine and the sync mod.
   description: |
     The sync mod serves this protocol on a Minecraft server. The engine fetches registry dumps
@@ -23,13 +23,16 @@ info:
 
     ## Versions
 
-    This document is protocol 0.3.0, and `Info` gives the version a mod serves. 0.3.0 adds the
-    `predicted` of a `Mask`. A mod of 0.2.0 refuses a mask that holds it, as it refuses any
-    member it does not know (`R-SYNC-7`).
+    This document is protocol 0.4.0, and `Info` gives the version a mod serves. 0.3.0 adds the
+    `predicted` of a `Mask`. 0.4.0 adds `running_water_of` to a rollback cell. Earlier mods
+    refuse members they do not know (`R-SYNC-7`). Clients of 0.2.0 and 0.3.0 refuse 0.4.0
+    as `AE6018` `too_new`. Update `ae` to use a mod serving 0.4.0.
 
-    - A client MUST take a server whose `Info` gives protocol 0.2.0 or 0.3.0, and MUST refuse a
+    - A client MUST take a server whose `Info` gives protocol 0.2.0, 0.3.0 or 0.4.0, and MUST refuse a
       server that gives any other. [R-SYNC-309]
     - A client MUST NOT send a server of protocol 0.2.0 a mask with `predicted`. [R-SYNC-310]
+    - A client MUST NOT send `running_water_of` to a server of protocol 0.2.0 or 0.3.0,
+      or in an apply or fidelity run. [R-SYNC-312]
 
     ## Transport
 
@@ -463,6 +466,15 @@ paths:
           height, lies in a chunk whose cx or cz is outside the range of `ChunkCoordinate`, or
           appears twice, or a content does not hold for the registry by `R-SYNC-50` to
           `R-SYNC-52`. [R-SYNC-39]
+        - A request with `running_water_of` MUST be a plan transaction undoing one completed
+          plan transaction in the same dimension. All such members MUST name that transaction
+          by id. The mod MUST check its own `done` state and the accepted request that matches
+          its fingerprint. That request MUST have no `running_water_of`. Every unit sent MUST
+          reverse a whole unit of that request, each cell at the same position with its exact
+          `expect` and `write` exchanged. Units may be reordered or omitted. A cell with
+          `running_water_of` MUST have an `expect` of air or running water as defined in
+          `R-SYNC-314`. The mod MUST refuse a request that fails any of these checks with
+          422 `invalid_cells` before accepting it. [R-SYNC-313]
         - The mod MUST answer with 422 `protected` when a cell lies in a box of a protection
           list the server holds in the tick in which it accepts the transaction (`R-SYNC-106`,
           `R-SYNC-140`). [R-SYNC-40]
@@ -776,8 +788,8 @@ components:
       additionalProperties: false
       properties:
         protocol:
-          description: The version of this document the mod serves. A mod of protocol 0.2.0 gives `0.2.0`, which a client takes too (`R-SYNC-309`).
-          const: 0.3.0
+          description: The version of this document the mod serves. A client takes 0.2.0 and 0.3.0 too (`R-SYNC-309`).
+          const: 0.4.0
         protection_version:
           description: The greatest version among the protection lists the server holds, 0 before any is published.
           type: integer
@@ -1161,6 +1173,15 @@ components:
         - The mod MUST check each batch's cells against their `expect` again in the tick it
           writes the batch, and fail the transaction with `expectation_failed` when one does not
           equal it. [R-SYNC-61]
+        - For both checks, a cell with `running_water_of` MUST match exactly the following
+          contents, regardless of masks or the level it expected. Air is plain
+          `minecraft:air` with no properties. Running water is plain `minecraft:water` with
+          only `level`, a decimal string from `1` through `15`, falling water included.
+          A source, a waterlogged block and lava fail the check. This exception applies only
+          to these two checks, even for a rollback that fits in one tick. It changes neither
+          the support and protection checks nor the write and restoration rules. The journal
+          MUST keep the actual content before the write, including the level then present.
+          [R-SYNC-314]
         - A batch MUST hold at most 4,096 cells and whole units only, so all of a unit's cells
           are written in one tick. [R-SYNC-62]
         - The mod MUST write units in the order the request lists them, and a unit's cells in
@@ -1464,6 +1485,9 @@ components:
           description: The content the cell must hold, the plan's `from`.
           allOf:
             - $ref: '#/components/schemas/Content'
+        running_water_of:
+          description: The id of the completed transaction this rollback cell undoes, present only for the expectation of R-SYNC-314.
+          $ref: '#/components/schemas/TransactionId'
         write:
           description: The content to write.
           allOf:

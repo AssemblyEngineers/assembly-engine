@@ -91,11 +91,22 @@ public final class ReceiptStore {
   /// @param review the record the gate read
   /// @param expectations running water found at marked writes
   /// @param restored cells whose earlier owner admits running water
+  /// @param runningWater whether the server can check this inverse against the completed apply
   public record RollbackExtras(
       List<RollbackOutcome.LeftCell> left,
       Review review,
       Map<Position, Content> expectations,
-      Set<Position> restored) {
+      Set<Position> restored,
+      boolean runningWater) {
+    /// A rollback using exact observations at the marked air writes.
+    public RollbackExtras(
+        List<RollbackOutcome.LeftCell> left,
+        Review review,
+        Map<Position, Content> expectations,
+        Set<Position> restored) {
+      this(left, review, expectations, restored, false);
+    }
+
     /// A rollback with ordinary expectations and restoration checks.
     public RollbackExtras(List<RollbackOutcome.LeftCell> left, Review review) {
       this(left, review, Map.of(), Set.of());
@@ -554,6 +565,7 @@ public final class ReceiptStore {
                         form,
                         left,
                         extras.expectations(),
+                        extras.runningWater(),
                         order))));
   }
 

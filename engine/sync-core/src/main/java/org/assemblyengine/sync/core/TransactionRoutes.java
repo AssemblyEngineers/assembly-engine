@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
-import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.Cleanup;
@@ -32,7 +31,6 @@ final class TransactionRoutes {
   static final int MAX_BODY_BYTES = 67_108_864;
 
   private static final System.Logger LOG = System.getLogger("assembly-sync");
-  private static final Pattern ID = Pattern.compile("tx-[0-9a-f]{64}");
   private static final Place ID_PARAMETER = new Place.Parameter("id");
 
   private final GameAccess game;
@@ -68,7 +66,8 @@ final class TransactionRoutes {
         Validation.tooManyCells(transaction)
             .or(() -> Validation.tooManyChunks(transaction))
             .or(() -> transactions.busyRefusal(transaction))
-            .or(() -> validation.refusal(transaction));
+            .or(() -> validation.refusal(transaction))
+            .or(() -> InverseProof.refusal(transactions, transaction));
     if (refusal.isPresent()) {
       return refusal.get();
     }
@@ -118,7 +117,7 @@ final class TransactionRoutes {
     if (mismatch.isPresent()) {
       return mismatch.get();
     }
-    if (!ID.matcher(id).matches()) {
+    if (!TransactionState.isId(id)) {
       return invalidId();
     }
 
@@ -139,7 +138,7 @@ final class TransactionRoutes {
     if (mismatch.isPresent()) {
       return mismatch.get();
     }
-    if (!ID.matcher(id).matches()) {
+    if (!TransactionState.isId(id)) {
       return invalidId();
     }
 

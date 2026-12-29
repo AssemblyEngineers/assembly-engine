@@ -39,7 +39,7 @@ ascending and absent when empty. A reader refuses an empty list, a repeated or
 descending ordinal, one outside the request or one naming a write other than air.
 Older engines refuse a receipt with this field.
 
-The apply receipt alone authorizes a rollback to expect running water at a listed
+On protocol 0.2.0 or 0.3.0, the apply receipt alone authorizes a rollback to expect running water at a listed
 cell. A later change to the role cannot authorize it retroactively. The rollback
 reads those cells before sending, using the live rollback's existing read when
 applicable. It expects the water at the level it read, or air when dry. The original
@@ -51,6 +51,23 @@ A unit checks its expectations again in the tick that writes it. If the water
 drains or changes level before then, the transaction can fail with
 `expectation_failed` and restore its earlier writes. An apply that writes over
 water still expects the snapshot's level.
+
+On protocol 0.4.0, rollback can expect air or running water in every inverse cell
+whose apply wrote either, including air outside the listed cells. The engine looks
+up the apply and checks the request fingerprint before sending. A missing or
+different record leaves the older rules in force. Each eligible inverse cell keeps
+the apply's exact write as its expectation and names the completed transaction
+in `running_water_of`. The mod checks the inverse against its own journal, even
+when the live rollback leaves whole units out. This affects neither comparisons
+of restored cells nor the meaning of the receipt's `running_water` list.
+
+The two-batch case in `RunningWaterRollbackTest` clears 4,097 cells. A rollback
+expects air in the last cell. Water arrives before the first check and drains
+between the two writes. The last cell still gets its stone back. The same rule
+applies to a small rollback while water is draining. A source or a placed block
+in that cell fails the second check and the mod restores the first batch, including
+the actual water level it held. Water outside the inverse can still move with the
+game's ticks. A later comparison can report a difference while it drains.
 
 The rollback receipt lists only sent air writes for which the plan and index
 prove that the undo restores an earlier owner under a role that admits running

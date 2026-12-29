@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -12,6 +13,7 @@ import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.sync.protocol.TransactionState;
 
 /// Builds the request of a rollback receipt from the apply receipt it undoes and the post and
 /// corner properties of the site's block pack data: the same dimension, the apply's masks in the
@@ -25,6 +27,7 @@ final class RollbackRequest {
   ///
   /// @param left the positions of the cells the rollback does not write back, which are whole units
   /// @param expectations running water observed at marked air writes
+  /// @param runningWater whether to name the completed apply at eligible inverse cells
   /// @param order the positions of the units of `request`, counted from 0, in the order the
   ///   rollback sends them: the `rollback_order` of `applied`, or plain reverse order for a receipt
   ///   that has none
@@ -39,6 +42,7 @@ final class RollbackRequest {
       RequestMasks.Form form,
       Set<Position> left,
       Map<Position, Content> expectations,
+      boolean runningWater,
       List<Integer> order) {}
 
   /// The positions of `units` units in reverse order, the order a rollback sends the units of an
@@ -58,6 +62,10 @@ final class RollbackRequest {
   /// corner property of each block whose family declares one, by block id.
   static TransactionRequest of(Input input) {
     var units = new ArrayList<List<Cell>>();
+    Optional<String> original =
+        input.runningWater()
+            ? Optional.of(TransactionState.idOf(input.request().key()))
+            : Optional.empty();
     for (int position : input.order()) {
       List<Cell> unit = input.request().units().get(position);
       if (input.left().contains(unit.getFirst().at())) {
@@ -66,11 +74,15 @@ final class RollbackRequest {
 
       var cells = new ArrayList<Cell>();
       for (Cell cell : unit.reversed()) {
-        cells.add(
-            new Cell(
-                cell.at(),
-                input.expectations().getOrDefault(cell.at(), cell.write()),
-                cell.expect()));
+        if (original.isPresent() && Cell.airOrRunningWater(cell.write())) {
+          cells.add(new Cell(cell.at(), cell.write(), cell.expect(), original));
+        } else {
+          cells.add(
+              new Cell(
+                  cell.at(),
+                  input.expectations().getOrDefault(cell.at(), cell.write()),
+                  cell.expect()));
+        }
       }
 
       units.add(cells);

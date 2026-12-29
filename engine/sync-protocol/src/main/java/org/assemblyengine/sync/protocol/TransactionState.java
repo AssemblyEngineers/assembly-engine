@@ -2,6 +2,7 @@ package org.assemblyengine.sync.protocol;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonValue;
 
@@ -32,6 +33,13 @@ public record TransactionState(
     Purpose purpose,
     Cleanup cleanup) {
   private static final long MAX_CELLS = 2_000_000;
+  private static final Pattern ID = Pattern.compile("tx-[0-9a-f]{64}");
+
+  /// Whether the text has the form of a transaction id.
+  public static boolean isId(String text) {
+    return ID.matcher(text).matches();
+  }
+
   private static final List<String> MEMBERS = List.of("cells", "id", "key", "state", "written");
   private static final List<String> STAGE_MEMBERS = List.of("failure", "finished_tick", "skipped");
   private static final List<String> OPTIONAL_MEMBERS =
