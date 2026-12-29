@@ -49,7 +49,8 @@ water included.
 
 A transaction sent without `running_water_of` because of turned soil can fail with
 `expectation_failed` at a cell where the apply wrote air or flowing water. `AE6007` is
-then followed by `AE6022` in place of `AE6020`, on any protocol.
+then followed by `AE6022` in place of `AE6020`, on any protocol. `findings.txt` gives that
+finding for a failed water cell beside a turned one.
 
 ## Reading a rollback receipt
 

@@ -38,6 +38,8 @@ class RunningWaterConformanceTest {
   private static final Path CASES = PendingSolveSite.FIXTURES.resolve("running-water");
   private static final String REGISTRY =
       "4b6986edf43bf3221d506b5a9abc559af86c3d09aa2cdef96d272d7098e69bb4";
+  private static final String SOIL_REGISTRY =
+      "b59c3b7be2f24316be340e89ef6f5e4c479a6e0aeeb67ec238dfac7e7a977e56";
   private static final String FIRST = "r-000000000001";
   private static final String SECOND = "r-000000000002";
   private static final String THIRD = "r-000000000003";
@@ -381,7 +383,48 @@ class RunningWaterConformanceTest {
             + " -");
   }
 
+  @Test
+  void aFailedWaterCellBesideTurnedSoilSaysThatSoilHadTurned() throws IOException {
+    site(work);
+    // The registry dump of the other water cases has no soils.
+    Path registry = Path.of(".ae/registry", SOIL_REGISTRY + ".json");
+    Files.copy(
+        PendingSolveSite.FIXTURES.resolve("renders/inputs/biomes").resolve(registry),
+        work.resolve(registry));
+    var site = new BuilderSite(work, SOIL_REGISTRY);
+    site.design(
+        channel("flow", "bed", 0),
+        channel("dry", "cover", 1).replace("box =", "fill = grass_block box ="));
+    String plan = site.build(site.snapshot(List.of(stone(0), stone(1))));
+    var dirt = new BuilderSite.Placed(1, 64, 0, "minecraft:dirt", Map.of());
+    String snapshot = site.laterSnapshot(List.of(dirt));
+    try (var mod = site.mod()) {
+      String info =
+          Files.readString(PendingSolveSite.FIXTURES.resolve("sync-protocol/info/response.json"));
+      mod.on("GET /v1/info", new ScriptedMod.Reply(200, info));
+      mod.on(
+          "GET /v1/snapshot",
+          new ScriptedMod.Reply(
+              200, Files.readString(work.resolve(".ae/snapshots/" + snapshot + ".json"))));
+      mod.on(
+          "POST /v1/transactions",
+          new ScriptedMod.Reply(
+              202, BuilderSite.failed(plan, 2, ScriptedMod.LAST_POSTED, 2, "[]")));
+      var result = site.against("rollback", FIRST);
+      assertFinding(
+          result,
+          CaseFiles.lines(PendingSolveSite.FIXTURES.resolve("turned-soil/findings.txt"))
+              .getFirst());
+    }
+    assertFalse(requestUnits(SECOND).toString().contains("running_water_of"));
+    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+  }
+
   private static void assertWaterFinding(CaseFiles.Run result, int index) throws IOException {
+    assertFinding(result, CaseFiles.lines(CASES.resolve("findings.txt")).get(index));
+  }
+
+  private static void assertFinding(CaseFiles.Run result, String expected) throws IOException {
     var findings = JSON.readTree(result.out().lines().toList().getLast()).path("findings");
     assertEquals(2, findings.size(), result::printed);
     assertEquals("AE6007", findings.get(0).path("code").asString());
@@ -393,7 +436,7 @@ class RunningWaterConformanceTest {
             + " "
             + water.path("path").asString()
             + " -";
-    assertEquals(CaseFiles.lines(CASES.resolve("findings.txt")).get(index), observed);
+    assertEquals(expected, observed);
   }
 
   @Test

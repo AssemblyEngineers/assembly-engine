@@ -17,10 +17,12 @@ import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 
-/// Sets air under either role, or stone under the same role when the channel moves.
+/// Sets air under either role, or stone under the same role when the channel moves. Grass is the
+/// fill that the game turns into another block by itself.
 public final class Entry implements Component {
   private static final Name BOX = new Name("box");
   private static final Name FILL = new Name("fill");
+  private static final List<String> FILLS = List.of("air", "stone", "grass_block");
 
   @Override
   public void register(Registry registry) {
@@ -45,7 +47,7 @@ public final class Entry implements Component {
             declaration.name(),
             List.of(
                 new Member(BOX, Member.Type.BOX),
-                Member.optional(Member.choice(FILL, "air", "stone"))),
+                Member.optional(Member.choice(FILL, "air", "stone", "grass_block"))),
             List.of(),
             List.of(),
             new Channel(role)));
@@ -61,8 +63,7 @@ public final class Entry implements Component {
 
     @Override
     public List<Form> lower(Element element) {
-      String block =
-          element.has(FILL) && element.choice(FILL) == 1 ? "minecraft:stone" : "minecraft:air";
+      String block = "minecraft:" + FILLS.get(element.has(FILL) ? element.choice(FILL) : 0);
       return List.of(
           new Form.Solid(element.box(BOX), Part.of(role, "bed", new BlockState(block, Map.of()))));
     }
