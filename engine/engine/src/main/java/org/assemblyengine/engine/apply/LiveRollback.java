@@ -32,7 +32,9 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 /// Decides which cells a rollback on a live server leaves as they are. People use a live world, so
 /// a cell may no longer hold what the apply wrote, and the mod would fail the whole transaction for
 /// it. This reads the cells of the apply's request first, so that the rollback sends only those
-/// that still hold it. A unit is left whole, since its cells change together in one tick.
+/// that still hold it. A unit is left whole, since its cells change together in one tick. Water
+/// that ran into a marked air write and soil that turned into another still hold it, and are
+/// expected as read; a sandbox reads only the cells where that can happen.
 final class LiveRollback {
   private static final Comparator<LeftCell> ORDER =
       Comparator.comparingLong(LeftCell::y)
@@ -43,19 +45,28 @@ final class LiveRollback {
 
   /// The two possible selections from one read. The server's info comes after the read so its tick
   /// can set the expiry. Only a proven inverse can send the additional units.
+  ///
+  /// @param soilTurned whether a cell the exact selection sends holds turned soil, which a proven
+  ///   inverse can't expect
   record Readback(
-      List<LeftCell> left, Map<Position, Content> expectations, List<LeftCell> withWater) {
+      List<LeftCell> left,
+      Map<Position, Content> expectations,
+      List<LeftCell> withWater,
+      boolean soilTurned) {
     /// Selects whole units and keeps the earlier apply's exact writes on a proven inverse.
     Readback select(RollbackWater water) {
-      return water == RollbackWater.AVAILABLE ? new Readback(withWater, Map.of(), withWater) : this;
+      return water == RollbackWater.AVAILABLE
+          ? new Readback(withWater, Map.of(), withWater, false)
+          : this;
     }
   }
 
-  /// What the reads found: the cells that hold other content than the apply wrote, and whether a
-  /// cell has no content the server can vouch for.
+  /// What the reads found: the cells that hold other content than the apply wrote, those whose soil
+  /// turned, and whether a cell has no content the server can vouch for.
   private static final class Reads {
     private final Set<Position> changed = new LinkedHashSet<>();
     private final Set<Position> waterChanges = new LinkedHashSet<>();
+    private final Set<Position> turned = new LinkedHashSet<>();
     private final Map<Position, Content> expectations = new LinkedHashMap<>();
     private boolean unknown;
   }
@@ -83,22 +94,51 @@ final class LiveRollback {
             marked(request, applied.sentRequest().runningWater()))
         .map(reads -> {
           var left = leftUnits(request, reads.changed, places);
-          reads.changed.removeAll(reads.waterChanges);
+          boolean soilTurned = sends(left, reads.turned);
+          admitWater(request, reads);
           var withWater =
               reads.waterChanges.isEmpty() ? left : leftUnits(request, reads.changed, places);
-          return new Readback(left, reads.expectations, withWater);
+          return new Readback(left, reads.expectations, withWater, soilTurned);
         });
   }
 
-  /// A sandbox needs only the marked cells. Other cells keep the original expectation, and the
-  /// server still checks the entire request.
-  static Outcome<Map<Position, Content>> sandbox(
+  /// A sandbox needs only the marked cells and those the apply wrote soil in. Other cells keep the
+  /// original expectation, and the server still checks the entire request.
+  static Outcome<Readback> sandbox(
       Servers.Server target, StoredReceipt applied, TransactionRequest request)
       throws EngineIoException {
     var marked = marked(request, applied.sentRequest().runningWater());
-    var selected = cells(request).stream().filter(cell -> marked.contains(cell.at())).toList();
+    var selected =
+        cells(request).stream()
+            .filter(
+                cell -> marked.contains(cell.at()) || ContentEquality.isTurningSoil(cell.write()))
+            .toList();
     return read(target, applied, request, request.masks(), selected, marked)
-        .map(reads -> reads.expectations);
+        .map(reads ->
+            new Readback(List.of(), reads.expectations, List.of(), !reads.turned.isEmpty()));
+  }
+
+  /// A proven inverse admits water wherever the apply wrote air or water. A unit that holds turned
+  /// soil can't go with it, so water in such a unit stays a difference.
+  private static void admitWater(TransactionRequest request, Reads reads) {
+    for (List<Cell> unit : request.units()) {
+      if (unit.stream().noneMatch(cell -> reads.turned.contains(cell.at()))) {
+        for (Cell cell : unit) {
+          if (reads.waterChanges.contains(cell.at())) {
+            reads.changed.remove(cell.at());
+          }
+        }
+      }
+    }
+  }
+
+  /// Whether one of the positions is of a cell that is not left.
+  private static boolean sends(List<LeftCell> left, Set<Position> positions) {
+    var unsent = new LinkedHashSet<>(positions);
+    for (LeftCell cell : left) {
+      unsent.remove(new Position(cell.x(), cell.y(), cell.z()));
+    }
+    return !unsent.isEmpty();
   }
 
   /// Both paths use the same reading for comparison and for the expectation sent to the server.
@@ -179,14 +219,18 @@ final class LiveRollback {
         reads.unknown = true;
       } else {
         Air air = marked.contains(cell.at()) ? Air.RUNNING_WATER : Air.EXACT;
-        if (!ContentEquality.holds(equality, held.get(), cell.write(), air)) {
+        if (ContentEquality.holds(equality, held.get(), cell.write(), air)) {
+          if (air == Air.RUNNING_WATER && ContentEquality.admitsWater(held.get(), cell.write())) {
+            reads.expectations.put(cell.at(), held.get());
+          }
+        } else if (ContentEquality.admitsTurnedSoil(held.get(), cell.write())) {
+          reads.turned.add(cell.at());
+          reads.expectations.put(cell.at(), held.get());
+        } else {
           reads.changed.add(cell.at());
           if (Cell.airOrRunningWater(cell.write()) && Cell.airOrRunningWater(held.get())) {
             reads.waterChanges.add(cell.at());
           }
-        } else if (air == Air.RUNNING_WATER
-            && ContentEquality.admitsWater(held.get(), cell.write())) {
-          reads.expectations.put(cell.at(), held.get());
         }
       }
     }

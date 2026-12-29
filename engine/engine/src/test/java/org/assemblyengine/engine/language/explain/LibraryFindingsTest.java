@@ -136,6 +136,7 @@ class LibraryFindingsTest {
           Code.ROLLBACK_GATE,
           Code.ROLLBACK_WATER,
           Code.ROLLBACK_FALLBACK,
+          Code.ROLLBACK_SOIL,
           Code.SYNC_STREAM,
           Code.SYNC_PROTOCOL,
           Code.RENDER_VIEW,

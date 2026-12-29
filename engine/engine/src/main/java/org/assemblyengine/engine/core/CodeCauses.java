@@ -462,6 +462,7 @@ final class CodeCauses {
     define(definitions, Code.APPLY_NOT_PUT_BACK, Cause.CHANGED);
     define(definitions, Code.ROLLBACK_WATER, Cause.CHANGED, Cause.NO_RECORD, Cause.TOO_OLD);
     define(definitions, Code.ROLLBACK_FALLBACK, Cause.NO_RECORD, Cause.TOO_LARGE);
+    define(definitions, Code.ROLLBACK_SOIL, Cause.CHANGED);
   }
 
   /// The renderer and scene store use the plan, view and assets to produce an inspection.

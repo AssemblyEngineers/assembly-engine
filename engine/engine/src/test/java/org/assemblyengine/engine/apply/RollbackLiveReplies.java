@@ -17,7 +17,7 @@ import org.assemblyengine.sync.protocol.TransactionState;
 final class RollbackLiveReplies {
   static final String AIR = "{\"block\":\"minecraft:air\",\"properties\":{}}";
   static final String STONE = "{\"block\":\"minecraft:stone\",\"properties\":{}}";
-  static final String DIRT = "{\"block\":\"minecraft:dirt\",\"properties\":{}}";
+  static final String COBBLESTONE = "{\"block\":\"minecraft:cobblestone\",\"properties\":{}}";
   static final String PLANKS = "{\"block\":\"minecraft:oak_planks\",\"properties\":{}}";
 
   private static final int LAYER = 256;

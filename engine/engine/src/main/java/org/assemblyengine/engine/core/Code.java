@@ -125,6 +125,10 @@ public enum Code {
       "AE6021",
       "Rollback uses exact expectations ({cause}). For no_record the server could not verify the"
           + " apply. For too_large the inverse with running water would exceed 64 MiB."),
+  ROLLBACK_SOIL(
+      "AE6022",
+      "Rollback failed at an air or running water write ({cause}). Soil had turned, so water was"
+          + " expected exactly as it was read. Run the rollback again."),
 
   // Rendering views of a plan, the inspection record of a render, and scene requests (AE7xxx).
   RENDER_VIEW("AE7001", "The view {name} cannot be rendered: {cause}."),

@@ -244,6 +244,10 @@ class ApplyBlockPackTest {
           live,
           state(planId + ":" + id(1), 2, 202, 2, new Progress.Done(2)),
           state(planId + ":" + id(2), 2, 202, 2, new Progress.Done(3)));
+      // The apply wrote dirt, which the game turns by itself, so the rollback reads the cell.
+      sandbox.on(
+          "GET /v1/snapshot",
+          RollbackLiveReplies.snapshot("{\"block\":\"minecraft:dirt\",\"properties\":{}}"));
 
       assertInstanceOf(ApplyOutcome.Applied.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
       assertInstanceOf(

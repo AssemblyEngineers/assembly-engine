@@ -32,7 +32,10 @@ enum RollbackWater {
   OLDER_MOD,
   MISSING,
   TOO_LARGE,
-  AVAILABLE;
+  AVAILABLE,
+  /// A cell to send holds turned soil. A mod checks a proven inverse against the apply's writes in
+  /// every cell, so it would fail there, and the inverse goes with the expectations as read.
+  SOIL_TURNED;
 
   /// Only the proven inverse needs the version preference on submission.
   Info.Profile profile() {
@@ -40,10 +43,14 @@ enum RollbackWater {
   }
 
   /// A server with a different journal may know the same key from another site.
-  static Outcome<RollbackWater> check(Servers.Server server, Info info, Rollbacker.Undo undo)
+  static Outcome<RollbackWater> check(
+      Servers.Server server, Info info, Rollbacker.Undo undo, LiveRollback.Readback readback)
       throws EngineIoException {
     if (undo.cells().eligible().isEmpty()) {
       return new Outcome.Done<>(NONE);
+    }
+    if (readback.soilTurned()) {
+      return new Outcome.Done<>(SOIL_TURNED);
     }
     if (!info.takesRunningWater()) {
       return new Outcome.Done<>(OLDER_MOD);
@@ -90,7 +97,8 @@ enum RollbackWater {
   /// A failed expectation elsewhere in the request says nothing about running water.
   List<Finding> findings(Rollbacker.Undo undo, StoredReceipt completed, List<Finding> original) {
     // A receipt mark or a water write establishes that the apply had water beyond its marked path.
-    if (this == TOO_LARGE || (this != AVAILABLE && !undo.cells().hasWater())) {
+    boolean markedOnly = this != AVAILABLE && this != SOIL_TURNED;
+    if (this == TOO_LARGE || (markedOnly && !undo.cells().hasWater())) {
       return original;
     }
     if (!(completed.status() instanceof StoredReceipt.Status.Failed failed)
@@ -102,9 +110,10 @@ enum RollbackWater {
                     && undo.cells().eligible().contains(at.cell()))) {
       return original;
     }
+    Code code = this == SOIL_TURNED ? Code.ROLLBACK_SOIL : Code.ROLLBACK_WATER;
     Cause cause =
         switch (this) {
-          case AVAILABLE -> Cause.CHANGED;
+          case AVAILABLE, SOIL_TURNED -> Cause.CHANGED;
           case OLDER_MOD -> Cause.TOO_OLD;
           case MISSING -> Cause.NO_RECORD;
           case NONE, TOO_LARGE ->
@@ -112,7 +121,7 @@ enum RollbackWater {
         };
     var findings = new ArrayList<>(original);
     var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + completed.id());
-    findings.add(new Finding.Plain(Code.ROLLBACK_WATER, cause, place));
+    findings.add(new Finding.Plain(code, cause, place));
     return List.copyOf(findings);
   }
 }

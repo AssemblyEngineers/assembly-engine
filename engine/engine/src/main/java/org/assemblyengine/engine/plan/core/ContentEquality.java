@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.core;
 
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.compose.WriteCell;
@@ -13,6 +14,9 @@ import org.assemblyengine.sync.protocol.Nbt;
 /// answer is only checked as base64, and [Equality] takes a payload that does not parse to be a
 /// broken invariant, so a payload that is not NBT equals no payload here.
 public final class ContentEquality {
+  private static final Set<String> TURNING_SOILS =
+      Set.of("minecraft:dirt", "minecraft:grass_block", "minecraft:mycelium");
+
   private ContentEquality() {}
 
   /// Whether the two contents are equal under the masks of `equality`, a payload that is not NBT
@@ -41,6 +45,20 @@ public final class ContentEquality {
     }
     String level = found.properties().get("level");
     return level != null && !level.equals("0");
+  }
+
+  /// The one other substitution a rollback may make: the game turns these blocks into one another
+  /// by its own ticks, so where the apply wrote one of them, the cell may since hold another.
+  public static boolean admitsTurnedSoil(Content found, Content wanted) {
+    return isTurningSoil(found) && isTurningSoil(wanted);
+  }
+
+  /// Whether the content is grass, mycelium or dirt as the game itself leaves them. `snowy` follows
+  /// the snow above, so no other property can be there to differ.
+  public static boolean isTurningSoil(Content content) {
+    return content.optionalPayload().isEmpty()
+        && TURNING_SOILS.contains(content.block())
+        && content.properties().keySet().stream().allMatch("snowy"::equals);
   }
 
   /// A confirmation records the observed state. Under an opt-in role a running level is evidence of

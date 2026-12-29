@@ -1,7 +1,7 @@
 package org.assemblyengine.engine.apply;
 
 import static org.assemblyengine.engine.apply.RollbackLiveReplies.AIR;
-import static org.assemblyengine.engine.apply.RollbackLiveReplies.DIRT;
+import static org.assemblyengine.engine.apply.RollbackLiveReplies.COBBLESTONE;
 import static org.assemblyengine.engine.apply.RollbackLiveReplies.PLANKS;
 import static org.assemblyengine.engine.apply.RollbackLiveReplies.STONE;
 import static org.assemblyengine.engine.apply.RollbackLiveReplies.chunk;
@@ -233,7 +233,7 @@ class RollbackLiveTest {
     var torch = new Position(2, 1, 0);
 
     try (var live = siteFiles.liveMod()) {
-      live.on(SNAPSHOT, snapshot(STONE, DIRT, STONE));
+      live.on(SNAPSHOT, snapshot(STONE, COBBLESTONE, STONE));
       live.on(POST, queued(first, 3), queued(second, 2));
       live.on(lookupRoute(first), failed(first, 3, FailureCode.SUPPORT_REMOVED, torch));
       live.on(lookupRoute(second), done(second, 2));
@@ -256,7 +256,7 @@ class RollbackLiveTest {
     String second = keyOf(THIRD);
 
     try (var live = siteFiles.liveMod()) {
-      live.on(SNAPSHOT, snapshot(STONE, DIRT, STONE));
+      live.on(SNAPSHOT, snapshot(STONE, COBBLESTONE, STONE));
       live.on(POST, queued(first, 3), queued(second, 1));
       live.on(
           lookupRoute(first), failed(first, 3, FailureCode.SUPPORT_REMOVED, new Position(0, 1, 0)));
@@ -277,7 +277,7 @@ class RollbackLiveTest {
     String key = keyOf(SECOND);
 
     try (var live = siteFiles.liveMod()) {
-      live.on(SNAPSHOT, snapshot(STONE, DIRT, STONE));
+      live.on(SNAPSHOT, snapshot(STONE, COBBLESTONE, STONE));
       live.on(POST, queued(key, 3));
       live.on(lookupRoute(key), failed(key, 3, FailureCode.SUPPORT_REMOVED, new Position(9, 9, 9)));
 
@@ -294,7 +294,7 @@ class RollbackLiveTest {
     String key = keyOf(SECOND);
 
     try (var live = siteFiles.liveMod()) {
-      live.on(SNAPSHOT, snapshot(STONE, DIRT, STONE));
+      live.on(SNAPSHOT, snapshot(STONE, COBBLESTONE, STONE));
       live.on(POST, queued(key, 3));
       live.on(
           lookupRoute(key), failed(key, 3, FailureCode.EXPECTATION_FAILED, new Position(0, 0, 0)));
@@ -401,7 +401,7 @@ class RollbackLiveTest {
     String key = keyOf(SECOND);
 
     try (var live = siteFiles.liveMod()) {
-      live.on(SNAPSHOT, snapshot(STONE, DIRT, STONE));
+      live.on(SNAPSHOT, snapshot(STONE, COBBLESTONE, STONE));
       // The server's clock runs on while the cells are read.
       live.before(SNAPSHOT, () -> live.on(INFO, info(1729000)));
       live.on(POST, queued(key, 3));

@@ -28,6 +28,8 @@ final class CellIndex {
   private final String receipt;
   private final TransactionRequest.Outline outline;
   private final Map<Content, Integer> palette = new LinkedHashMap<>();
+  // The content each number of the palette stands for.
+  private final List<Content> contents = new ArrayList<>();
   private final long[] positions;
   private final int[] expects;
   private final int[] writes;
@@ -81,7 +83,12 @@ final class CellIndex {
 
   /// The place of a content in the palette, which it joins if it is new.
   private int number(Content content) {
-    return palette.computeIfAbsent(content, _ -> palette.size());
+    return palette.computeIfAbsent(
+        content,
+        added -> {
+          contents.add(added);
+          return palette.size();
+        });
   }
 
   /// The first rule the `left` of the rollback receipt breaks against the request in this index, or
@@ -172,9 +179,10 @@ final class CellIndex {
   /// or none: that it has a cell to send, its dimension, its masks, which may add the properties
   /// that [RollbackRequest#follow] takes (they need block pack data a reader lacks), its units and
   /// the positions of its cells, and then its first cell whose `expect` or `write` is not the
-  /// other's swapped, allowing running water as the expectation for a marked air write. The units
-  /// are those of the request in the order given, which is the order a rollback sends them, each
-  /// with its cells in reverse order. The cells of the rollback are checked as they come, each
+  /// other's swapped, allowing as the expectation what a rollback may read in place of the apply's
+  /// write: running water for a marked air write, and one of the turning soils for a soil. The
+  /// units are those of the request in the order given, which is the order a rollback sends them,
+  /// each with its cells in reverse order. The cells of the rollback are checked as they come, each
   /// against the next cell of the request of this index in that order that `left` does not hold,
   /// and none is kept. `checkLeft` has accepted `left`, and `order` is every position of the
   /// request's units once. A refusal is found at the rollback receipt and names the receipt of this
@@ -345,15 +353,18 @@ final class CellIndex {
                 || !exact;
       } else {
         substituted |= !exact;
-        expectDiffers =
-            !exact
-                && !(runningWater.contains(named)
-                    && ContentEquality.admitsWater(cell.expect(), WriteCell.AIR));
+        expectDiffers = !exact && !admitsRead(cell.expect(), named);
       }
       if (expectDiffers || !isContent(cell.write(), expects[named])) {
         contentBroken = true;
         expectBroken = expectDiffers;
       }
+    }
+
+    /// Whether a rollback may have read the content in place of what the apply wrote in the cell.
+    private boolean admitsRead(Content expect, int cell) {
+      return (runningWater.contains(cell) && ContentEquality.admitsWater(expect, WriteCell.AIR))
+          || ContentEquality.admitsTurnedSoil(expect, contents.get(writes[cell]));
     }
 
     /// Whether the content is the one with this number in the palette, and so equals the content

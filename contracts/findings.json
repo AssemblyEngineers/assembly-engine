@@ -759,7 +759,7 @@
     "downgradable": false,
     "causes": ["chunk_unavailable", "durability_stalled", "expectation_failed", "fault", "neighbor_unavailable", "no_safe_position", "stopped", "support_removed"],
     "message": "The transaction failed: {cause}.",
-    "remedy": "Read the receipt's result for the failure and the cells it skipped. Plan the site again if the world changed since the snapshot; for a rollback on a sandbox, the world changed since the apply, and the rollback can run again once those cells hold what the apply wrote. A rollback on a live server can run again as it is: it reads the cells again and leaves the ones that changed. The exception is a receipt made on a server of sync protocol 0.3.0 and rolled back live on one of 0.2.0, which can fail at the same stair every time, so update that server's mod to 0.3.0 first. For support_removed, take a snapshot that holds the blocks the result names and plan again, or remove those blocks; a rollback on a sandbox can run again once they are gone.",
+    "remedy": "Read the receipt's result for the failure and the cells it skipped. Plan the site again if the world changed since the snapshot; for a rollback on a sandbox, the world changed since the apply, and the rollback can run again once those cells hold what the apply wrote. Where grass, mycelium or dirt turned between the rollback's read and its write, running the rollback again is enough, on a sandbox too. A rollback on a live server can run again as it is: it reads the cells again and leaves the ones that changed. The exception is a receipt made on a server of sync protocol 0.3.0 and rolled back live on one of 0.2.0, which can fail at the same stair every time, so update that server's mod to 0.3.0 first. For support_removed, take a snapshot that holds the blocks the result names and plan again, or remove those blocks; a rollback on a sandbox can run again once they are gone.",
     "explanation": "The mod accepted the transaction, wrote part of it, and restored the cells it had written, or restored them at startup after a stop. A support_removed failure comes before any write: a block beside, above or below a cell the apply or rollback changes, which no cell of the request names, would lose its support. A neighbor_unavailable failure from the same check comes when a chunk beside such a cell is not safe to read. The cause is the code of the failure the mod reports. The receipt is failed and holds the mod's answer as its result, and the receipt a failed rollback names stays done. The finding is placed at the receipt directory.",
     "example": "ae apply p-fa33de085ac59a25 --servers servers.json --server sandbox\n"
   },
@@ -915,6 +915,17 @@
     "message": "Rollback uses exact expectations ({cause}). For no_record the server could not verify the apply. For too_large the inverse with running water would exceed 64 MiB.",
     "remedy": "For no_record, check that the server has the apply's original request in its journal. For too_large, use smaller stages for future applies. An exact expectation can fail when running water changes level or drains before the write.",
     "explanation": "A rollback on protocol 0.4.0 asks the server to verify the completed apply when the inverse can admit running water. no_record means the server lacks the transaction, cannot verify the original request or knows another transaction under that key. too_large means the exact bytes of the inverse with running_water_of would exceed the server's 64 MiB limit. The engine chooses the earlier protocol's expectations before submission. The warning names the apply receipt and precedes the outcome, even when the rollback succeeds.",
+    "example": "ae rollback r-000000000001 --server main --servers servers.json\n"
+  },
+  "AE6022": {
+    "name": "rollback.turned_soil",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["changed"],
+    "message": "Rollback failed at an air or running water write ({cause}). Soil had turned, so water was expected exactly as it was read. Run the rollback again.",
+    "remedy": "Run the rollback again, which reads the cells anew. If it fails at the same cell, read the failed receipt's places and inspect the cell for a placed block or a source.",
+    "explanation": "After expectation_failed, ae rollback adds this finding in place of AE6020 when the mod names a cell where the apply wrote air or flowing water, and the rollback had read that grass, mycelium or dirt turned into another of the three. Such a rollback sends no running_water_of on any protocol, since the mod would then require every cell to be exactly what the apply wrote. Water at the cells the apply listed is expected at the level read, and can change level or drain before the write. Water elsewhere is not admitted. The finding is placed at the failed rollback receipt.",
     "example": "ae rollback r-000000000001 --server main --servers servers.json\n"
   },
   "AE7001": {

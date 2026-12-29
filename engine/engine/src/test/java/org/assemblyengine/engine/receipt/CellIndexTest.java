@@ -224,6 +224,76 @@ class CellIndexTest {
   }
 
   @Test
+  void onlyASoilTheApplyWroteAllowsAnotherSoilAsTheInverseExpectation() {
+    var at = new Position(0, 0, 0);
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    var apply =
+        new TransactionRequest(
+            PLAN + ":" + NAMED,
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(List.of(new Cell(at, AIR, grass))));
+    var index = new CellIndex(NAMED, apply, 1);
+    for (Content held :
+        List.of(
+            DIRT,
+            new Content.Plain("minecraft:mycelium", Map.of("snowy", "true")),
+            new Content.Plain("minecraft:grass_block", Map.of("snowy", "true")))) {
+      var turned = withUnits(List.of(List.of(new Cell(at, held, AIR))));
+      assertEquals(Optional.empty(), index.check(ROLLBACK, turned, List.of(), List.of(0)));
+    }
+    for (Content held :
+        List.of(
+            STONE,
+            new Content.Plain("minecraft:podzol", Map.of("snowy", "false")),
+            new Content.Plain("minecraft:dirt", Map.of("level", "1")),
+            new Content.WithPayload("minecraft:dirt", Map.of(), "AAAA"))) {
+      var foreign = withUnits(List.of(List.of(new Cell(at, held, AIR))));
+      assertEquals(
+          "R-RCPT-35", ruleOf(index.check(ROLLBACK, foreign, List.of(), List.of(0)).orElseThrow()));
+    }
+  }
+
+  @Test
+  void aSoilExpectationNeedsASoilWrittenByTheApply() {
+    var at = new Position(0, 0, 0);
+    var apply =
+        new TransactionRequest(
+            PLAN + ":" + NAMED,
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(List.of(new Cell(at, AIR, STONE))));
+    var index = new CellIndex(NAMED, apply, 1);
+    var turned = withUnits(List.of(List.of(new Cell(at, DIRT, AIR))));
+
+    assertEquals(
+        "R-RCPT-35", ruleOf(index.check(ROLLBACK, turned, List.of(), List.of(0)).orElseThrow()));
+  }
+
+  @Test
+  void aVerifiedInverseCannotAlsoExpectTurnedSoil() {
+    var first = new Position(0, 0, 0);
+    var second = new Position(1, 0, 0);
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    var apply =
+        new TransactionRequest(
+            PLAN + ":" + NAMED,
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(List.of(new Cell(first, AIR, grass), new Cell(second, STONE, AIR))));
+    var index = new CellIndex(NAMED, apply, 2);
+    var id = Optional.of(TransactionState.idOf(apply.key()));
+    var mixed =
+        withUnits(List.of(List.of(new Cell(second, AIR, STONE, id), new Cell(first, DIRT, AIR))));
+
+    assertEquals(
+        "R-RCPT-35", ruleOf(index.check(ROLLBACK, mixed, List.of(), List.of(0)).orElseThrow()));
+  }
+
+  @Test
   void acceptsTheReversalOfTheRequest() {
     assertEquals(Optional.empty(), broken(withUnits(reversed(applied()))));
   }

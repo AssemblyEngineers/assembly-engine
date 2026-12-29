@@ -40,7 +40,6 @@ import org.assemblyengine.engine.registry.Families;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.ServersFile;
 import org.assemblyengine.sync.protocol.Cell;
-import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Mask;
@@ -59,10 +58,10 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// before selecting the rollback server, applying its gate and reading block packs for a rollback
 /// that sends a request. Each of these checks can stop the run before submission.
 ///
-/// A sent sandbox rollback uses the full inverse request and reads only marked air writes for fresh
-/// expectations. [LiveRollback] reads all cells and omits whole units with observed changes. Server
-/// checks still apply to the submitted units. A support failure can lead to a new attempt that
-/// leaves more units in place.
+/// A sent sandbox rollback uses the full inverse request and reads only marked air writes and soil
+/// writes for fresh expectations. [LiveRollback] reads all cells and omits whole units with
+/// observed changes. Server checks still apply to the submitted units. A support failure can lead
+/// to a new attempt that leaves more units in place.
 ///
 /// A later `done` stage of the same plan on the same server blocks an earlier stage. With
 /// `--stage`, roll back the original server's `done` stages from last to first, stopping at the
@@ -538,25 +537,21 @@ public final class Rollbacker {
   private Step sendSandbox(Held held, Undo undo, Target target, Set<Position> restored)
       throws EngineIoException {
     ReceiptStore store = held.store();
-    Map<Position, Content> expectations = Map.of();
-    if (!undo.applied().sentRequest().runningWater().isEmpty()) {
-      var result =
-          LiveRollback.sandbox(target.server(), undo.applied(), store.request(undo.applied()));
-      if (result instanceof Outcome.Refused<Map<Position, Content>> refused) {
-        return new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
-      }
-      expectations = ((Outcome.Done<Map<Position, Content>>) result).value();
+    var result =
+        LiveRollback.sandbox(target.server(), undo.applied(), store.request(undo.applied()));
+    if (result instanceof Outcome.Refused<LiveRollback.Readback> refused) {
+      return new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
     }
+    var readback = ((Outcome.Done<LiveRollback.Readback>) result).value();
     return switch (Answers.info(target.server())) {
       case Outcome.Refused<Info> refused ->
           new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
       case Outcome.Done<Info> read -> {
-        var checked = RollbackWater.check(target.server(), read.value(), undo);
+        var checked = RollbackWater.check(target.server(), read.value(), undo, readback);
         if (checked instanceof Outcome.Refused<RollbackWater> refused) {
           yield new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
         }
         RollbackWater water = ((Outcome.Done<RollbackWater>) checked).value();
-        var readback = new LiveRollback.Readback(List.of(), expectations, List.of());
         var candidate = prepare(store, undo, target, read.value(), readback, restored, water);
         if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
           water = RollbackWater.TOO_LARGE;
@@ -692,7 +687,8 @@ public final class Rollbacker {
     return switch (Answers.info(run.target().server())) {
       case Outcome.Refused<Info> refused -> stopped(refused.findings());
       case Outcome.Done<Info> read -> {
-        var checked = RollbackWater.check(run.target().server(), read.value(), run.undo());
+        var checked =
+            RollbackWater.check(run.target().server(), read.value(), run.undo(), readback);
         if (checked instanceof Outcome.Refused<RollbackWater> refused) {
           yield stopped(refused.findings());
         }

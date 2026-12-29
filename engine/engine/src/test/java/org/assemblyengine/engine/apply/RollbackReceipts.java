@@ -28,12 +28,13 @@ record RollbackReceipts(Path site) {
   static TransactionRequest applied(String id) {
     var air = new Content.Plain("minecraft:air", Map.of());
     var stone = new Content.Plain("minecraft:stone", Map.of());
-    var dirt = new Content.Plain("minecraft:dirt", Map.of());
+    // Not a soil, which a rollback would read before it sends.
+    var cobblestone = new Content.Plain("minecraft:cobblestone", Map.of());
 
     var first =
         List.of(
             new Cell(new Position(0, 0, 0), air, stone),
-            new Cell(new Position(1, 0, 0), air, dirt));
+            new Cell(new Position(1, 0, 0), air, cobblestone));
     var second = List.of(new Cell(new Position(2, 0, 0), air, stone));
 
     return new TransactionRequest(
