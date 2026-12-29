@@ -33,6 +33,11 @@ final class Query {
     this.parameters = parameters;
   }
 
+  /// Whether the caller named an optional parameter, before checking its value.
+  boolean has(String name) {
+    return parameters.stream().anyMatch(parameter -> parameter.name().equals(name));
+  }
+
   /// Splits a raw query on `&` and `=` and decodes each name and value as percent-encoded UTF-8.
   static Query parse(String rawQuery) {
     var parameters = new ArrayList<Parameter>();

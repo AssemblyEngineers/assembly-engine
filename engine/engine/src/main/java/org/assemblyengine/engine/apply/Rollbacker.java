@@ -73,10 +73,24 @@ public final class Rollbacker {
   private static final SortedMap<String, String> EMPTY = new TreeMap<>();
 
   private final Path site;
+  private final Consumer<List<Finding>> warned;
+  private final int maxBodyBytes;
 
   /// A rollback client for the site directory.
   public Rollbacker(Path site) {
+    this(site, _ -> {});
+  }
+
+  /// Reports a fallback before sending the exact inverse, even if the transaction later fails.
+  public Rollbacker(Path site, Consumer<List<Finding>> warned) {
+    this(site, warned, TransactionRequest.MAX_BODY_BYTES);
+  }
+
+  /// A smaller bound exercises the same selection without a 64 MiB test body.
+  Rollbacker(Path site, Consumer<List<Finding>> warned, int maxBodyBytes) {
     this.site = site;
+    this.warned = warned;
+    this.maxBodyBytes = maxBodyBytes;
   }
 
   /// What the steps after the store is read need: the receipt to roll back, where the server is,
@@ -136,14 +150,14 @@ public final class Rollbacker {
   ///
   /// @param released the paths of the chunk files of the receipt's `release_chunks`
   /// @param eligible positions that can expect running water with a verified inverse
-  /// @param observedWater positions with evidence of running water even on an older server
+  /// @param hasWater whether the apply marked running water or wrote water itself
   record Cells(
       String dimension,
       Set<Position> positions,
       List<Chunk> chunks,
       Set<String> released,
       Set<Position> eligible,
-      Set<Position> observedWater) {}
+      boolean hasWater) {}
 
   /// Rolls back the apply receipt with the id on the server `serverName` of the `servers.json` at
   /// the path `serversFile`, which is relative to the site. The index lock is taken before the
@@ -376,21 +390,15 @@ public final class Rollbacker {
   static Cells cells(ReceiptStore store, StoredReceipt applied) throws EngineIoException {
     var positions = new LinkedHashSet<Position>();
     var eligible = new LinkedHashSet<Position>();
-    var observedWater = new LinkedHashSet<Position>();
-    var ordinal = new int[1];
+    var hasWater =
+        new boolean[] {!applied.indexOnly() && !applied.sentRequest().runningWater().isEmpty()};
     ReceiptStore.Walked outline =
         store.walk(
             applied,
             cell -> {
               positions.add(cell.at());
-              if (Cell.airOrRunningWater(cell.write())) {
-                eligible.add(cell.at());
-                if (cell.write().block().equals("minecraft:water")
-                    || applied.sentRequest().runningWater().contains(ordinal[0])) {
-                  observedWater.add(cell.at());
-                }
-              }
-              ordinal[0]++;
+              if (Cell.airOrRunningWater(cell.write())) eligible.add(cell.at());
+              if (cell.write().block().equals("minecraft:water")) hasWater[0] = true;
             });
 
     var chunks = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
@@ -418,7 +426,7 @@ public final class Rollbacker {
         List.copyOf(chunks.values()),
         released,
         eligible,
-        observedWater);
+        hasWater[0]);
   }
 
   /// Checks the selected server and its gate before preparing a receipt. Index-only rollback
@@ -548,20 +556,16 @@ public final class Rollbacker {
           yield new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
         }
         RollbackWater water = ((Outcome.Done<RollbackWater>) checked).value();
-        StoredReceipt prepared =
-            store.prepareRollback(
-                undo.applied(),
-                target.name(),
-                read.value().tick() + ServerRules.EXPIRY_TICKS,
-                target.posts(),
-                target.corners(),
-                RequestMasks.Form.of(read.value()),
-                new ReceiptStore.RollbackExtras(
-                    List.of(),
-                    new ReceiptStore.Review(target.review()),
-                    expectations,
-                    restored,
-                    water == RollbackWater.AVAILABLE));
+        var readback = new LiveRollback.Readback(List.of(), expectations, List.of());
+        var candidate = prepare(store, undo, target, read.value(), readback, restored, water);
+        if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
+          water = RollbackWater.TOO_LARGE;
+          candidate = prepare(store, undo, target, read.value(), readback, restored, water);
+        }
+        if (candidate.isEmpty()) {
+          yield new Step.Stopped(new RollbackOutcome.Refused(tooLarge(undo)));
+        }
+        StoredReceipt prepared = candidate.orElseThrow();
 
         yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
           case Submission.Result.Open open ->
@@ -577,6 +581,36 @@ public final class Rollbacker {
         };
       }
     };
+  }
+
+  /// The bound is checked on the exact bytes before a receipt is published or a key sent.
+  private Optional<StoredReceipt> prepare(
+      ReceiptStore store,
+      Undo undo,
+      Target target,
+      Info info,
+      LiveRollback.Readback readback,
+      Set<Position> restored,
+      RollbackWater water)
+      throws EngineIoException {
+    water.warn(undo, warned);
+    return store.tryPrepareRollback(
+        undo.applied(),
+        target.name(),
+        info.tick() + ServerRules.EXPIRY_TICKS,
+        target.posts(),
+        target.corners(),
+        RequestMasks.Form.of(info),
+        extras(target, readback, restored, water),
+        maxBodyBytes);
+  }
+
+  /// Neither the relaxed nor the exact request fits, so the apply receipt remains available.
+  private static List<Finding> tooLarge(Undo undo) {
+    var place =
+        new org.assemblyengine.engine.core.Place.WholeFile(
+            ReceiptStore.RECEIPTS + "/" + undo.applied().id());
+    return List.of(new Finding.Plain(Code.APPLY_REFUSED, Cause.BODY_TOO_LARGE, place));
   }
 
   /// How one attempt of a live rollback ended: with the step that ends the rollback, or with a
@@ -640,7 +674,7 @@ public final class Rollbacker {
       case Outcome.Refused<LiveRollback.Readback> refused -> stopped(refused.findings());
       case Outcome.Done<LiveRollback.Readback> read
           when from.failed()
-              .filter(failed -> read.value().withWater().size() <= failed.left())
+              .filter(failed -> read.value().left().size() <= failed.left())
               .isPresent() ->
           stopped(from.failed().orElseThrow().findings());
       case Outcome.Done<LiveRollback.Readback> read
@@ -662,14 +696,7 @@ public final class Rollbacker {
           yield stopped(refused.findings());
         }
         RollbackWater water = ((Outcome.Done<RollbackWater>) checked).value();
-        var selected = readback.select(water);
-        if (from.failed().filter(failed -> selected.left().size() <= failed.left()).isPresent()) {
-          yield stopped(from.failed().orElseThrow().findings());
-        }
-        if (selected.left().size() == run.request().cellCount()) {
-          yield new Attempt.Ended(unsent(from.held(), run.undo(), run.target(), selected.left()));
-        }
-        yield submit(from, run, read.value(), selected, water);
+        yield submit(from, run, read.value(), readback, water);
       }
     };
   }
@@ -685,16 +712,22 @@ public final class Rollbacker {
       throws EngineIoException {
     Target target = run.target();
     ReceiptStore store = from.held().store();
-    StoredReceipt prepared =
-        store.prepareRollback(
-            run.undo().applied(),
-            target.name(),
-            info.tick() + ServerRules.EXPIRY_TICKS,
-            target.posts(),
-            target.corners(),
-            RequestMasks.Form.of(info),
-            extras(target, readback, run.restored(), water));
-
+    var selected = readback.select(water);
+    if (from.failed().filter(failed -> selected.left().size() <= failed.left()).isPresent()) {
+      return stopped(from.failed().orElseThrow().findings());
+    }
+    if (selected.left().size() == run.request().cellCount()) {
+      water.warn(run.undo(), warned);
+      return new Attempt.Ended(unsent(from.held(), run.undo(), target, selected.left()));
+    }
+    var candidate = prepare(store, run.undo(), target, info, selected, run.restored(), water);
+    if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
+      return submit(from, run, info, readback, RollbackWater.TOO_LARGE);
+    }
+    if (candidate.isEmpty()) {
+      return stopped(tooLarge(run.undo()));
+    }
+    StoredReceipt prepared = candidate.orElseThrow();
     return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
       case Submission.Result.Open open -> stopped(open.findings());
       case Submission.Result.Ended ended -> {
@@ -702,7 +735,7 @@ public final class Rollbacker {
         yield ended(
             from,
             run,
-            readback.left(),
+            selected.left(),
             completed,
             water.findings(run.undo(), completed, ended.findings()));
       }

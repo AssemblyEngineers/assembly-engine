@@ -77,6 +77,7 @@ The shapes of `fmt`, `fetch` and `apply` hold, with these rollback events:
 | Event | Members besides `event` |
 |---|---|
 | `started` | `command` (`rollback`), `receipt_id` (the id the command line names), `server` |
+| `warned` | `findings` when an inverse on protocol 0.4.0 must use exact expectations, before its outcome. For a staged rollback each affected stage gives its own warning |
 | `finished` | `cells` (the count of cells in the rollback receipt's request), `path` (the rollback receipt's directory relative to the site), `receipt_id` (the rollback receipt's id), `rolls_back` |
 | `stage_finished` | `cells`, `path`, `receipt_id` as `finished` has them for the rollback receipt of one stage, `rolls_back` (the stage receipt it undid) and `stage` (that receipt's `stage`); fired with `--stage` for each rollback receipt that ends `done`, in order, before the event that ends the stream |
 | `finished` with `--stage` | `cells` (the count of cells over the rollback receipts the run sent), `rolls_back` (the id the command line names); a run that stops at a receipt it cannot roll back ends with `refused` or `failed` after the `stage_finished` of the stages before it |

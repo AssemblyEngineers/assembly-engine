@@ -119,6 +119,10 @@ public enum Code {
       "AE6020",
       "Rollback failed at an air or running water write ({cause}). Check for a placed block or"
           + " source. Running water needs sync protocol 0.4.0 and the original apply on this server."),
+  ROLLBACK_FALLBACK(
+      "AE6021",
+      "Rollback uses exact expectations ({cause}). For no_record the server could not verify the"
+          + " apply. For too_large the inverse with running water would exceed 64 MiB."),
 
   // Rendering views of a plan, the inspection record of a render, and scene requests (AE7xxx).
   RENDER_VIEW("AE7001", "The view {name} cannot be rendered: {cause}."),
@@ -201,6 +205,7 @@ public enum Code {
         || this == PHYSICAL_SHARED_STRETCH
         || this == TAKEN_FROM_SOLVED
         || this == APPLY_SETTING
+        || this == ROLLBACK_FALLBACK
         || this == APPLY_LIVE;
   }
 

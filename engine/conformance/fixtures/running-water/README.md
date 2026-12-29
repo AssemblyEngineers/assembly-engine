@@ -54,8 +54,10 @@ water still expects the snapshot's level.
 
 On protocol 0.4.0, rollback can expect air or running water in every inverse cell
 whose apply wrote either, including air outside the listed cells. The engine looks
-up the apply and checks the request fingerprint before sending. A missing or
-different record leaves the older rules in force. Each eligible inverse cell keeps
+up the apply with `inverse=true` and checks the request fingerprint before sending.
+The mod checks the original journal line as well as the completed state. A missing
+or different record, or an inverse larger than 64 MiB with the extra members,
+leaves the older rules in force. Each eligible inverse cell keeps
 the apply's exact write as its expectation and names the completed transaction
 in `running_water_of`. The mod checks the inverse against its own journal, even
 when the live rollback leaves whole units out. This affects neither comparisons
@@ -73,7 +75,16 @@ The failed rollback cases in `findings.txt` name the cell where the apply wrote
 air. After `AE6007` and any `AE6019`, `AE6020` gives the reason that the server
 used an exact expectation, or `changed` when it verified the inverse and still
 found a difference. The mod can report only the cells it checked and names in
-the failure. An ordinary expectation failure alone adds no finding.
+the failure. An ordinary expectation failure alone adds no finding. A plan with
+marked air or an explicit water write can have flowing water outside the marked
+path. The failure may name such an air cell, including on a repeat attempt.
+
+On 0.4.0, `AE6021` warns when the server cannot prove the inverse or the extra
+members would make the request too large. The engine checks the actual canonical
+bytes before publishing a receipt, selects whole units again for an exact live
+rollback and reports the warning before sending. This applies even when the
+exact rollback succeeds. A body that still exceeds the limit is refused before
+submission, with no prepared receipt.
 
 The rollback receipt lists only sent air writes for which the plan and index
 prove that the undo restores an earlier owner under a role that admits running

@@ -895,6 +895,17 @@
     "explanation": "After expectation_failed, ae rollback adds this finding when the mod names a cell where the apply wrote flowing water or marked air. A mod serving 0.2.0 or 0.3.0 checks the exact expectation, which can change while water drains. A mod serving 0.4.0 needs the original completed transaction to authorize the inverse. If the server lacks that transaction or has another request under its key, the engine uses the same exact expectations as on an older server. With a matching transaction, the finding covers all inverse cells where the apply wrote air or flowing water. A cell that no longer holds either fails the check. These checks apply before the first write and again in the tick that writes the cell.",
     "example": "ae rollback r-000000000001 --server main --servers servers.json\n"
   },
+  "AE6021": {
+    "name": "rollback.exact_expectations",
+    "owner": "kernel",
+    "severity": "warning",
+    "downgradable": false,
+    "causes": ["no_record", "too_large"],
+    "message": "Rollback uses exact expectations ({cause}). For no_record the server could not verify the apply. For too_large the inverse with running water would exceed 64 MiB.",
+    "remedy": "For no_record, check that the server has the apply's original request in its journal. For too_large, use smaller stages for future applies. An exact expectation can fail when running water changes level or drains before the write.",
+    "explanation": "A rollback on protocol 0.4.0 asks the server to verify the completed apply when the inverse can admit running water. no_record means the server lacks the transaction, cannot verify the original request or knows another transaction under that key. too_large means the exact bytes of the inverse with running_water_of would exceed the server's 64 MiB limit. The engine chooses the earlier protocol's expectations before submission. The warning names the apply receipt and precedes the outcome, even when the rollback succeeds.",
+    "example": "ae rollback r-000000000001 --server main --servers servers.json\n"
+  },
   "AE7001": {
     "name": "render.view",
     "owner": "kernel",

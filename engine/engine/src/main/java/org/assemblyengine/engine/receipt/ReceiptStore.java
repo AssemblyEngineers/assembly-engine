@@ -536,6 +536,24 @@ public final class ReceiptStore {
       RequestMasks.Form form,
       RollbackExtras extras)
       throws EngineIoException {
+    return tryPrepareRollback(
+            applied, server, notAfterTick, posts, corners, form, extras, Integer.MAX_VALUE)
+        .orElseThrow();
+  }
+
+  /// Tries the actual inverse for the next receipt id, including masks and omitted units. If the
+  /// body would be too large, no receipt has been published and a caller may choose an exact
+  /// inverse instead.
+  public Optional<StoredReceipt> tryPrepareRollback(
+      StoredReceipt applied,
+      String server,
+      long notAfterTick,
+      Map<String, String> posts,
+      Map<String, String> corners,
+      RequestMasks.Form form,
+      RollbackExtras extras,
+      int limit)
+      throws EngineIoException {
     requireDoneApply(applied);
 
     TransactionRequest appliedRequest = request(applied);
@@ -544,7 +562,7 @@ public final class ReceiptStore {
             .orElseGet(() -> RollbackRequest.plainReverse(appliedRequest.units().size()));
     Set<Position> left = extras.positions();
 
-    return prepareSent(
+    var preparation =
         new SentPreparation(
             new StoredReceipt.Kind.Rollback(applied.id(), extras.left()),
             List.of(),
@@ -566,7 +584,14 @@ public final class ReceiptStore {
                         left,
                         extras.expectations(),
                         extras.runningWater(),
-                        order))));
+                        order)));
+    String id = nextId();
+    TransactionRequest inverse = preparation.builder().build(id);
+    var bytes = inverse.bytesWithin(limit);
+    if (bytes.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(prepareSent(preparation, id, inverse, bytes.orElseThrow()));
   }
 
   /// Prepares a rollback with no transaction. It records the selected server and the original
@@ -623,7 +648,13 @@ public final class ReceiptStore {
   private StoredReceipt prepareSent(SentPreparation preparation) throws EngineIoException {
     String id = nextId();
     TransactionRequest request = preparation.builder().build(id);
-    byte[] requestBytes = request.toBytes();
+    return prepareSent(preparation, id, request, request.toBytes());
+  }
+
+  /// Publishes exactly the bytes whose size and identity were checked before this call.
+  private StoredReceipt prepareSent(
+      SentPreparation preparation, String id, TransactionRequest request, byte[] requestBytes)
+      throws EngineIoException {
     Optional<List<Integer>> order = rollbackOrderOf(preparation, request);
 
     var receipt =

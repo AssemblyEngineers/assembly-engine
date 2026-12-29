@@ -5,8 +5,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
 
 /// The body of `POST /v1/transactions`: cells to write in one dimension.
@@ -32,6 +34,9 @@ public record TransactionRequest(
     implements CellSource {
   /// The most cells in a unit, which a batch holds whole.
   private static final int MAX_UNIT_CELLS = 4096;
+
+  /// The largest transaction body the mod accepts, 64 MiB.
+  public static final int MAX_BODY_BYTES = 67_108_864;
 
   private static final List<String> MEMBERS =
       List.of("dimension", "key", "masks", "not_after_tick", "units");
@@ -171,6 +176,11 @@ public record TransactionRequest(
   /// The request as canonical JSON.
   public byte[] toBytes() {
     return Out.bytes(toJson());
+  }
+
+  /// Exact canonical bytes within the limit, or empty before any receipt is published.
+  public Optional<byte[]> bytesWithin(int limit) {
+    return CanonicalJson.writeWithin(toJson(), limit);
   }
 
   /// Reads the bytes of a request body, answering what the mod answers a body that is not canonical

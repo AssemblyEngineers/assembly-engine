@@ -24,6 +24,7 @@ public enum Route {
     return switch (code) {
       case UNAUTHORIZED, INVALID_JSON, INVALID_MEMBERS, FAULT -> true;
       case TRANSACTION_UNKNOWN -> this == GET_TRANSACTION || this == RESTORE_TRANSACTION;
+      case INVERSE_UNAVAILABLE -> this == GET_TRANSACTION;
       case TOO_MANY_CHUNKS ->
           this == SNAPSHOT || this == SNAPSHOT_STREAM || this == CREATE_TRANSACTION;
       case UNKNOWN_DIMENSION ->

@@ -1,3 +1,5 @@
 AE6020 too_old receipts/r-000000000002 -
 AE6020 no_record receipts/r-000000000002 -
 AE6020 changed receipts/r-000000000002 -
+AE6021 no_record receipts/r-000000000001 -
+AE6021 too_large receipts/r-000000000001 -

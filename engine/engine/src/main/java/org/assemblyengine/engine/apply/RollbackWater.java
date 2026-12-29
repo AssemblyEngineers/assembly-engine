@@ -3,6 +3,7 @@ package org.assemblyengine.engine.apply;
 import java.net.HttpURLConnection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.assemblyengine.engine.apply.server.Answers;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -19,6 +20,8 @@ import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Purpose;
+import org.assemblyengine.sync.protocol.Refusal;
+import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.TransactionState;
 
@@ -28,6 +31,7 @@ enum RollbackWater {
   NONE,
   OLDER_MOD,
   MISSING,
+  TOO_LARGE,
   AVAILABLE;
 
   /// A server with a different journal may know the same key from another site.
@@ -42,9 +46,13 @@ enum RollbackWater {
     StoredReceipt applied = undo.applied();
     String key = applied.sentRequest().key();
     String id = TransactionState.idOf(key);
-    var answer = SyncClient.get(server, "/v1/transactions/" + id, "");
+    var answer = SyncClient.get(server, "/v1/transactions/" + id, "?inverse=true");
     var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + applied.id());
-    if (Reconciler.unknown(answer)) {
+    if (Reconciler.unknown(answer)
+        || (answer.statusCode() == HttpURLConnection.HTTP_CONFLICT
+            && Refusal.read(answer.body(), Route.GET_TRANSACTION)
+                instanceof Parsed.Accepted<Refusal>(var refusal)
+            && refusal.code() == RefusalCode.INVERSE_UNAVAILABLE)) {
       return new Outcome.Done<>(MISSING);
     }
     if (answer.statusCode() != HttpURLConnection.HTTP_OK) {
@@ -65,18 +73,28 @@ enum RollbackWater {
     return new Outcome.Done<>(same ? AVAILABLE : MISSING);
   }
 
+  /// Only a 0.4.0 run that had to give up the relaxed inverse reports a fallback.
+  void warn(Rollbacker.Undo undo, Consumer<List<Finding>> warned) {
+    if (this == MISSING || this == TOO_LARGE) {
+      var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + undo.applied().id());
+      var cause = this == MISSING ? Cause.NO_RECORD : Cause.TOO_LARGE;
+      warned.accept(List.of(new Finding.Plain(Code.ROLLBACK_FALLBACK, cause, place)));
+    }
+  }
+
   /// A failed expectation elsewhere in the request says nothing about running water.
   List<Finding> findings(Rollbacker.Undo undo, StoredReceipt completed, List<Finding> original) {
-    // Older servers check every ordinary air cell exactly. Its failure alone gives no evidence
-    // that water was involved, unlike a receipt mark or an explicit write of flowing water.
-    var relevant = this == AVAILABLE ? undo.cells().eligible() : undo.cells().observedWater();
+    // A receipt mark or a water write establishes that the apply had water beyond its marked path.
+    if (this == TOO_LARGE || (this != AVAILABLE && !undo.cells().hasWater())) {
+      return original;
+    }
     if (!(completed.status() instanceof StoredReceipt.Status.Failed failed)
         || !(failed.result().progress() instanceof Progress.Failed progress)
         || progress.failure().code() != FailureCode.EXPECTATION_FAILED
         || progress.failure().places().stream()
             .noneMatch(place ->
                 place instanceof org.assemblyengine.sync.protocol.Place.AtCell at
-                    && relevant.contains(at.cell()))) {
+                    && undo.cells().eligible().contains(at.cell()))) {
       return original;
     }
     Cause cause =
@@ -84,7 +102,7 @@ enum RollbackWater {
           case AVAILABLE -> Cause.CHANGED;
           case OLDER_MOD -> Cause.TOO_OLD;
           case MISSING -> Cause.NO_RECORD;
-          case NONE ->
+          case NONE, TOO_LARGE ->
               throw new IllegalStateException("a rollback with no eligible cell reported one");
         };
     var findings = new ArrayList<>(original);

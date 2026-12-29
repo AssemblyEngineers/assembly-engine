@@ -219,6 +219,9 @@ final class CellIndex {
           rollbackReceipt, "units are not the units of " + of + " in the order a rollback sends");
     }
 
+    if (cells.referenced && cells.substituted) {
+      return broken(rollbackReceipt, "a cell's expect is not the write of its cell in " + of);
+    }
     if (!cells.contentBroken) {
       return Optional.empty();
     }
@@ -301,6 +304,8 @@ final class CellIndex {
     private boolean positionDiffers;
     private boolean contentBroken;
     private boolean expectBroken;
+    private boolean referenced;
+    private boolean substituted;
 
     /// `sequence` gives the place in the request of the cell each cell of the rollback must undo.
     Rollback(int[] sequence) {
@@ -330,14 +335,21 @@ final class CellIndex {
         return;
       }
 
-      boolean expectDiffers =
-          cell.runningWaterOf().isPresent()
-              ? !cell.runningWaterOf().get().equals(originalId)
-                  || !Cell.airOrRunningWater(cell.expect())
-                  || !isContent(cell.expect(), writes[named])
-              : !isContent(cell.expect(), writes[named])
-                  && !(runningWater.contains(named)
-                      && ContentEquality.admitsWater(cell.expect(), WriteCell.AIR));
+      boolean exact = isContent(cell.expect(), writes[named]);
+      boolean expectDiffers;
+      if (cell.runningWaterOf().isPresent()) {
+        referenced = true;
+        expectDiffers =
+            !cell.runningWaterOf().get().equals(originalId)
+                || !Cell.airOrRunningWater(cell.expect())
+                || !exact;
+      } else {
+        substituted |= !exact;
+        expectDiffers =
+            !exact
+                && !(runningWater.contains(named)
+                    && ContentEquality.admitsWater(cell.expect(), WriteCell.AIR));
+      }
       if (expectDiffers || !isContent(cell.write(), expects[named])) {
         contentBroken = true;
         expectBroken = expectDiffers;

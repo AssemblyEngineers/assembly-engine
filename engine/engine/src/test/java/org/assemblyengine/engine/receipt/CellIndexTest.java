@@ -200,6 +200,30 @@ class CellIndexTest {
   }
 
   @Test
+  void aVerifiedInverseCannotAlsoSubstituteAnObservedLevelAtAnotherCell() {
+    var first = new Position(0, 0, 0);
+    var second = new Position(1, 0, 0);
+    var apply =
+        new TransactionRequest(
+            PLAN + ":" + NAMED,
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(List.of(new Cell(first, STONE, AIR), new Cell(second, STONE, AIR))));
+    var index = new CellIndex(NAMED, apply, 2, WaterWrites.of(apply.units(), _ -> true));
+    var id = Optional.of(TransactionState.idOf(apply.key()));
+    var running = new Content.Plain("minecraft:water", Map.of("level", "3"));
+    for (var cells :
+        List.of(
+            List.of(new Cell(second, AIR, STONE, id), new Cell(first, running, STONE)),
+            List.of(new Cell(second, running, STONE), new Cell(first, AIR, STONE, id)))) {
+      var request = withUnits(List.of(cells));
+      assertEquals(
+          "R-RCPT-35", ruleOf(index.check(ROLLBACK, request, List.of(), List.of(0)).orElseThrow()));
+    }
+  }
+
+  @Test
   void acceptsTheReversalOfTheRequest() {
     assertEquals(Optional.empty(), broken(withUnits(reversed(applied()))));
   }

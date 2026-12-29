@@ -38,6 +38,7 @@ public final class SyncRefusals {
       case BODY_TOO_LARGE -> Cause.BODY_TOO_LARGE;
       case FAULT -> Cause.FAULT;
       case TRANSACTION_UNKNOWN,
+          INVERSE_UNAVAILABLE,
           TRANSACTION_ACTIVE,
           KEY_USED,
           TOO_MANY_CELLS,

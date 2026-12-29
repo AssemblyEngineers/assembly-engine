@@ -183,6 +183,36 @@ class RunningWaterConformanceTest {
   }
 
   @Test
+  void anUnavailableJournalWarnsEvenWhenTheExactRollbackSucceeds() throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("dry", "bed", 0));
+    String plan = site.build(site.snapshot(block("stone")));
+    var done = receipt(FIRST).path("result");
+    try (var mod = site.mod()) {
+      String info =
+          Files.readString(PendingSolveSite.FIXTURES.resolve("sync-protocol/info/response.json"));
+      mod.on("GET /v1/info", new ScriptedMod.Reply(200, info));
+      String refusal =
+          Files.readString(
+              PendingSolveSite.FIXTURES.resolve(
+                  "sync-protocol/state-inverse-unavailable/response.json"));
+      String lookup = "GET /v1/transactions/" + done.path("id").asString();
+      mod.on(lookup, new ScriptedMod.Reply(409, refusal));
+      mod.on(
+          "POST /v1/transactions",
+          new ScriptedMod.Reply(202, BuilderSite.done(plan, 2, ScriptedMod.LAST_POSTED, 1)));
+      var result = site.against("rollback", FIRST);
+      assertEquals(0, result.status(), result::printed);
+      assertFallbackWarning(result);
+      assertEquals(3, mod.requests().size());
+      assertTrue(mod.requests().get(1).contains("?inverse=true"));
+      assertFalse(requestUnits(SECOND).get(0).get(0).has("running_water_of"));
+      assertEquals("rolled_back", receipt(FIRST).path("state").asString());
+      assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    }
+  }
+
+  @Test
   void aSourceStillFailsOnTheNewMod() throws IOException {
     failWithWater("0", 2);
   }
@@ -221,6 +251,7 @@ class RunningWaterConformanceTest {
               202, BuilderSite.failed(plan, 2, ScriptedMod.LAST_POSTED, 1, "[]")));
       var result = site.against("rollback", FIRST);
       assertWaterFinding(result, finding);
+      if (finding == 1) assertFallbackWarning(result);
       assertEquals(
           1, mod.requests().stream().filter(r -> r.startsWith("POST /v1/transactions")).count());
       var inverse = requestUnits(SECOND).get(0).get(0);
@@ -231,6 +262,20 @@ class RunningWaterConformanceTest {
       assertEquals("done", receipt(FIRST).path("state").asString());
       assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
     }
+  }
+
+  private static void assertFallbackWarning(CaseFiles.Run result) throws IOException {
+    var event = JSON.readTree(result.out().lines().toList().get(1));
+    assertEquals("warned", event.path("event").asString());
+    var warning = event.path("findings").get(0);
+    assertEquals(
+        CaseFiles.lines(CASES.resolve("findings.txt")).get(3),
+        warning.path("code").asString()
+            + " "
+            + warning.path("cause").asString()
+            + " "
+            + warning.path("path").asString()
+            + " -");
   }
 
   private static void assertWaterFinding(CaseFiles.Run result, int index) throws IOException {

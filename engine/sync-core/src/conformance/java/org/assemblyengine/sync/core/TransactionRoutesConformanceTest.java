@@ -168,6 +168,7 @@ class TransactionRoutesConformanceTest {
     gets.add(new Target("state-invalid-id", "tx-1234", true));
     gets.add(new Target("state-unauthorized", stateOf("state-running").id(), false));
     gets.add(new Target("state-unknown", unknownId(), true));
+    gets.add(new Target("state-inverse-unavailable", stateOf("state-done").id(), true));
     return gets;
   }
 
@@ -370,7 +371,7 @@ class TransactionRoutesConformanceTest {
                 new Request(
                     method,
                     path,
-                    "",
+                    fixture.name().equals("state-inverse-unavailable") ? "inverse=true" : "",
                     fixture.withKey() ? "Bearer " + ConformanceFixtures.KEY : ""));
 
     assertAnswer(ConformanceFixtures.file(fixture.name(), "response.json"), reply, route);

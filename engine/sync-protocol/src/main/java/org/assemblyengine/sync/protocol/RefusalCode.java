@@ -11,6 +11,8 @@ public enum RefusalCode {
   INVALID_MEMBERS(400),
   /// The mod never accepted a transaction with this id.
   TRANSACTION_UNKNOWN(404),
+  /// The known transaction cannot authorize a rollback with running water.
+  INVERSE_UNAVAILABLE(409),
   /// Another transaction is queued, running or restoring, or a fidelity run is pending cleanup.
   TRANSACTION_ACTIVE(409),
   /// The key is reserved.

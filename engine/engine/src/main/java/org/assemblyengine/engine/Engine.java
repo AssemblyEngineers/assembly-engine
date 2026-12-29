@@ -870,6 +870,13 @@ public final class Engine {
     return new Rollbacker(site).rollBack(receipt, servers, server);
   }
 
+  /// Reports a fallback to exact expectations before submission, even if the rollback then fails.
+  public RollbackOutcome rollBack(
+      String receipt, String servers, String server, Consumer<List<Finding>> warned)
+      throws EngineIoException {
+    return new Rollbacker(site, warned).rollBack(receipt, servers, server);
+  }
+
   /// Rolls back every done stage of the plan of the apply receipt that was sent to the receipt's
   /// server, last stage first, on the server `server` of the `servers` file.
   ///
@@ -882,6 +889,17 @@ public final class Engine {
       Consumer<RollbackOutcome.StageRolledBack> finished)
       throws EngineIoException {
     return new Rollbacker(site).rollBackStages(receipt, servers, server, finished);
+  }
+
+  /// Reports each fallback before the corresponding stage and each completed stage as it ends.
+  public RollbackOutcome rollBackStages(
+      String receipt,
+      String servers,
+      String server,
+      Consumer<List<Finding>> warned,
+      Consumer<RollbackOutcome.StageRolledBack> finished)
+      throws EngineIoException {
+    return new Rollbacker(site, warned).rollBackStages(receipt, servers, server, finished);
   }
 
   /// Answers whether the build the apply receipt applied landed, against the stored snapshot the

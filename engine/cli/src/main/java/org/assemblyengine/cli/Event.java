@@ -107,9 +107,8 @@ sealed interface Event {
   /// reports at a poll would make the stream depend on timing.
   record ApplyStarted(String planId, String server) implements Event {}
 
-  /// `ae apply` of a sandbox compared its settings with its live servers and has these warnings, at
-  /// least one. It fires directly after the start, before the apply goes on, and an apply with no
-  /// warning fires none.
+  /// A sandbox apply reports its comparison, or a rollback reports an exact fallback before
+  /// submission. A run with no warning fires none.
   record Warned(List<Finding> findings) implements Event {
     /// Copies the findings.
     public Warned {

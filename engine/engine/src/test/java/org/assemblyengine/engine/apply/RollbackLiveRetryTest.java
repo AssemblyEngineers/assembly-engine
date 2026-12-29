@@ -18,21 +18,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCause;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCell;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.FailureCode;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.sync.protocol.TransactionState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -88,6 +93,171 @@ class RollbackLiveRetryTest {
       case Parsed.Accepted<TransactionRequest> accepted -> accepted.value();
       case Parsed<TransactionRequest> other -> throw new AssertionError(other.toString());
     };
+  }
+
+  @Test
+  void aSandboxUsesTheExactInverseAtTheByteLimitAndRefusesAnOversizedExactBody()
+      throws IOException {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    var at = new Position(0, 0, 0);
+    var applied =
+        receiptFiles.appliedReceipt(
+            id ->
+                new TransactionRequest(
+                    keyOf(id),
+                    "minecraft:overworld",
+                    1728600,
+                    Map.of(),
+                    List.of(List.of(new Cell(at, stone, air)))),
+            "row");
+    var exact =
+        new TransactionRequest(
+            keyOf(SECOND),
+            "minecraft:overworld",
+            601,
+            Map.of(),
+            List.of(List.of(new Cell(at, air, stone))));
+    var verified =
+        new TransactionRequest(
+            keyOf(SECOND),
+            "minecraft:overworld",
+            601,
+            Map.of(),
+            List.of(
+                List.of(
+                    new Cell(at, air, stone, Optional.of(TransactionState.idOf(keyOf(FIRST)))))));
+    int limit = exact.toBytes().length;
+    assertEquals(89, verified.toBytes().length - limit);
+    var warnings = new ArrayList<Finding>();
+    try (var sandbox = siteFiles.doneSandbox(SECOND, 1, Info.PROTOCOL)) {
+      sandbox.on(
+          lookupRoute(keyOf(FIRST)),
+          RollbackReplies.reply(
+              200, RollbackReceipts.done(applied, 1728003).result().orElseThrow()));
+      var tooLarge = new Rollbacker(site, warnings::addAll, limit - 1);
+      assertEquals(
+          List.of("AE6006 body_too_large"),
+          refusal(tooLarge.rollBack(FIRST, "servers.json", "sandbox")));
+      assertEquals(List.of(FIRST), receiptFiles.receipts());
+      assertEquals(0, sandbox.posted().size());
+      var bounded = new Rollbacker(site, warnings::addAll, limit);
+      assertInstanceOf(
+          RollbackOutcome.RolledBack.class, bounded.rollBack(FIRST, "servers.json", "sandbox"));
+      assertEquals(List.of(FIRST, SECOND), receiptFiles.receipts());
+      assertEquals(1, sandbox.posted().size());
+      assertEquals(exact, sent(sandbox, 0));
+      assertEquals("too_large", warnings.getLast().cause().text());
+    }
+  }
+
+  @Test
+  void aSourceElsewhereExplainsAnUnmarkedAirFailureOnAnOlderMod() throws IOException {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    var source = new Content.Plain("minecraft:water", Map.of("level", "0"));
+    var at = new Position(0, 0, 0);
+    receiptFiles.appliedReceipt(
+        id ->
+            new TransactionRequest(
+                keyOf(id),
+                "minecraft:overworld",
+                1728600,
+                Map.of(),
+                List.of(
+                    List.of(new Cell(at, stone, air)),
+                    List.of(new Cell(new Position(1, 0, 0), stone, source)))),
+        "row");
+    try (var sandbox = siteFiles.doneSandbox(SECOND, 2, Info.PROTOCOL_WITHOUT_RUNNING_WATER)) {
+      sandbox.on(POST, queued(keyOf(SECOND), 2));
+      sandbox.on(
+          lookupRoute(keyOf(SECOND)), failed(keyOf(SECOND), 2, FailureCode.EXPECTATION_FAILED, at));
+      assertEquals(
+          List.of("AE6007 expectation_failed", "AE6020 too_old"),
+          refusal(siteFiles.rollBack(FIRST)));
+      assertEquals(1, sandbox.posted().size());
+      assertEquals(source, sent(sandbox, 0).units().getFirst().getFirst().expect());
+    }
+  }
+
+  @Test
+  void anOversizedInverseFallsBackBeforePreparingAndReselectsWholeUnits() throws IOException {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    var applied =
+        receiptFiles.appliedReceipt(
+            id ->
+                new TransactionRequest(
+                    keyOf(id),
+                    "minecraft:overworld",
+                    1728600,
+                    Map.of(),
+                    List.of(
+                        List.of(new Cell(new Position(0, 0, 0), stone, air)),
+                        List.of(new Cell(new Position(1, 0, 0), stone, air)))),
+            "row");
+    siteFiles.liveRecord();
+    var warnings = new ArrayList<Finding>();
+    try (var live = siteFiles.liveMod(Info.PROTOCOL)) {
+      live.on(
+          SNAPSHOT,
+          snapshot("{\"block\":\"minecraft:water\",\"properties\":{\"level\":\"1\"}}", AIR));
+      live.on(
+          lookupRoute(keyOf(FIRST)),
+          RollbackReplies.reply(
+              200, RollbackReceipts.done(applied, 1728003).result().orElseThrow()));
+      live.on(POST, queued(keyOf(SECOND), 1));
+      live.on(lookupRoute(keyOf(SECOND)), done(keyOf(SECOND), 1));
+      var rollback = new Rollbacker(site, warnings::addAll, 300);
+      var result =
+          assertInstanceOf(
+              RollbackOutcome.RolledBack.class,
+              rollback.rollBack(FIRST, "servers.json", "sandbox"));
+      assertEquals(List.of(new LeftCell(0, 0, 0, LeftCause.CHANGED)), result.left());
+      assertEquals(List.of(FIRST, SECOND), receiptFiles.receipts());
+      assertEquals(List.of(1), cellsOfEachTransaction(live));
+      assertEquals(
+          List.of(List.of(new Cell(new Position(1, 0, 0), air, stone))), sent(live, 0).units());
+      assertEquals(1, warnings.size());
+      assertEquals("AE6021", warnings.getFirst().code().text());
+      assertEquals("too_large", warnings.getFirst().cause().text());
+    }
+  }
+
+  @Test
+  void aLegacyRetryCountsTheFloodedCellAndTheNewSupportOmission() throws IOException {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    receiptFiles.appliedReceipt(
+        id ->
+            new TransactionRequest(
+                keyOf(id),
+                "minecraft:overworld",
+                1728600,
+                Map.of(),
+                List.of(
+                    List.of(new Cell(new Position(0, 0, 0), stone, air)),
+                    List.of(new Cell(new Position(3, 0, 0), air, stone)),
+                    List.of(new Cell(new Position(6, 0, 0), air, stone)))),
+        "row");
+    siteFiles.liveRecord();
+    String flowing = "{\"block\":\"minecraft:water\",\"properties\":{\"level\":\"1\"}}";
+    try (var live = siteFiles.liveMod(Info.PROTOCOL_WITHOUT_RUNNING_WATER)) {
+      live.on(SNAPSHOT, snapshot(flowing, AIR, AIR, STONE, AIR, AIR, STONE));
+      live.on(POST, queued(keyOf(SECOND), 2), queued(keyOf(THIRD), 1));
+      live.on(
+          lookupRoute(keyOf(SECOND)),
+          failed(keyOf(SECOND), 2, FailureCode.SUPPORT_REMOVED, new Position(3, 1, 0)));
+      live.on(lookupRoute(keyOf(THIRD)), done(keyOf(THIRD), 1));
+      var result = assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
+      assertEquals(
+          List.of(
+              new LeftCell(0, 0, 0, LeftCause.CHANGED), new LeftCell(3, 0, 0, LeftCause.SUPPORT)),
+          result.left());
+      assertEquals(List.of(2, 1), cellsOfEachTransaction(live));
+      assertEquals(
+          List.of(List.of(new Cell(new Position(6, 0, 0), stone, air))), sent(live, 1).units());
+    }
   }
 
   @Test

@@ -87,8 +87,13 @@ final class RollbackCommand implements SiteCommand {
           RollbackOutcome outcome =
               stages
                   ? engine.rollBackStages(
-                      receipt, servers, server, rolledBack -> stageRolledBack(events, rolledBack))
-                  : engine.rollBack(receipt, servers, server);
+                      receipt,
+                      servers,
+                      server,
+                      found -> events.emit(new Event.Warned(found)),
+                      rolledBack -> stageRolledBack(events, rolledBack))
+                  : engine.rollBack(
+                      receipt, servers, server, found -> events.emit(new Event.Warned(found)));
           return switch (outcome) {
             case RollbackOutcome.RolledBack rolledBack -> {
               events.emit(

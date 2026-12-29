@@ -32,7 +32,7 @@ class RollbackDependentsTest {
   @TempDir Path site;
 
   private static Rollbacker.Cells cells(String dimension, Set<Position> positions) {
-    return new Rollbacker.Cells(dimension, positions, List.of(), Set.of(), Set.of(), Set.of());
+    return new Rollbacker.Cells(dimension, positions, List.of(), Set.of(), Set.of(), false);
   }
 
   private StoredReceipt sent(ReceiptStore store) throws IOException {

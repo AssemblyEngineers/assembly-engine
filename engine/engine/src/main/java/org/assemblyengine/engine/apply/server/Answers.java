@@ -167,7 +167,8 @@ public final class Answers {
       case FAULT -> Optional.of(Cause.FAULT);
       case NO_SCRATCH_BOX -> Optional.of(Cause.NO_SCRATCH_BOX);
       case OUTSIDE_SCRATCH_BOX -> Optional.of(Cause.OUTSIDE_SCRATCH_BOX);
-      case TRANSACTION_UNKNOWN, NOT_FIDELITY, NOT_AWAITING_CLEANUP -> Optional.empty();
+      case TRANSACTION_UNKNOWN, INVERSE_UNAVAILABLE, NOT_FIDELITY, NOT_AWAITING_CLEANUP ->
+          Optional.empty();
     };
   }
 

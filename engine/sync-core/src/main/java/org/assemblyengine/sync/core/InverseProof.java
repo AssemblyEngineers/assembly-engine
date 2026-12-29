@@ -19,6 +19,38 @@ import org.assemblyengine.sync.protocol.TransactionState;
 final class InverseProof {
   private InverseProof() {}
 
+  /// A conditional lookup checks the request itself, leaving normal state lookups independent of
+  /// the transaction's journal file.
+  static Reply lookup(Transactions transactions, TransactionState state) {
+    try {
+      if (completedRequest(transactions, state).isPresent()) {
+        return Reply.ok(state.toBytes());
+      }
+      return Refusals.of(
+          RefusalCode.INVERSE_UNAVAILABLE,
+          "The transaction has no verified completed plan request.");
+    } catch (IOException e) {
+      return Refusals.fault("the completed transaction's request could not be read.");
+    }
+  }
+
+  /// Verify the same evidence at lookup and again at submission. A key alone is not proof.
+  private static Optional<byte[]> completedRequest(
+      Transactions transactions, TransactionState state) throws IOException {
+    if (!(state.progress() instanceof Progress.Done) || state.purpose() != Purpose.PLAN) {
+      return Optional.empty();
+    }
+    String file = JournalLines.fileOf(state.id());
+    List<Journal.Span> spans = transactions.journal.firstLine(file);
+    if (spans.isEmpty()) {
+      return Optional.empty();
+    }
+    byte[] body = transactions.journal.read(file, spans.get(0));
+    return state.request().records(Fingerprint.of(body).text())
+        ? Optional.of(body)
+        : Optional.empty();
+  }
+
   /// Ordinary requests need no journal lookup. One reference suffices to check the whole inverse.
   static Optional<Reply> refusal(Transactions transactions, TransactionRequest request) {
     for (List<Cell> unit : request.units()) {
@@ -45,16 +77,11 @@ final class InverseProof {
       return invalid(marked, "A fidelity run cannot expect running water.");
     }
     try {
-      String file = JournalLines.fileOf(id);
-      List<Journal.Span> spans = transactions.journal.firstLine(file);
-      if (spans.isEmpty()) {
-        return invalid(marked, "The completed transaction's request is missing.");
+      var body = completedRequest(transactions, state);
+      if (body.isEmpty()) {
+        return invalid(marked, "The completed transaction's request is missing or has changed.");
       }
-      byte[] body = transactions.journal.read(file, spans.get(0));
-      if (!state.request().records(Fingerprint.of(body).text())) {
-        return invalid(marked, "The completed transaction's request has a different fingerprint.");
-      }
-      TransactionRequest original = JournalLines.accepted(body);
+      TransactionRequest original = JournalLines.accepted(body.orElseThrow());
       if (!original.key().equals(state.key())
           || original.purpose() != Purpose.PLAN
           || !original.dimension().equals(request.dimension())

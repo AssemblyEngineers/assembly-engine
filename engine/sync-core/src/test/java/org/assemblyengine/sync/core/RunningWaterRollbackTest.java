@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -83,6 +84,28 @@ class RunningWaterRollbackTest {
                     .toList())
             .toList();
     return TxFixtures.request(request.key(), units);
+  }
+
+  @Test
+  void aLostOrReplacedJournalLineCannotAuthorizeAnInverse() throws IOException {
+    var apply = twoCells();
+    try (var mod = Harness.over(world(apply))) {
+      assertEquals(202, mod.post(apply).status());
+      runToEnd(mod);
+      String id = Harness.idOf(KEY);
+      var lookup = Fixtures.get("/v1/transactions/" + id + "?inverse=true");
+      assertEquals(200, mod.routes.handle(lookup).status());
+      var path = mod.game.journalDirectory().resolve(JournalLines.fileOf(id));
+      Files.delete(path);
+      assertEquals(409, mod.routes.handle(lookup).status());
+      assertEquals(200, mod.get(id).status());
+      Files.writeString(path, "{}\n");
+      assertEquals(409, mod.routes.handle(lookup).status());
+      assertEquals(422, mod.post(withWater(inverse(apply))).status());
+      assertEquals(202, mod.post(inverse(apply)).status());
+      mod.game.tickUntil(() -> ended(mod.state(UNDO)));
+      assertInstanceOf(Progress.Done.class, mod.state(UNDO).progress());
+    }
   }
 
   @Test

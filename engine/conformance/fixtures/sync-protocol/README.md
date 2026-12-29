@@ -217,6 +217,7 @@ most 1,024 chunks but whose reach holds more (`R-SYNC-89`), and it fails when th
 | `transaction-fault` | `POST /v1/transactions` | 500 | `R-SYNC-12` | A broken invariant of the mod |
 | `state-running` | `GET /v1/transactions/tx-4a4bf1e5308ef99696a19f3addd552f1da0bd339fad42d9414b7973caac05ede` | 200 | `R-SYNC-28`, `R-SYNC-45`, `R-SYNC-67`, `R-SYNC-86` | A running transaction with two cells written |
 | `state-done` | `GET /v1/transactions/tx-16ab3fd7c81fdc98edd7796ec971b51c768e34f68bdb2a5ef347b4c9ad281901` | 200 | `R-SYNC-45`, `R-SYNC-46`, `R-SYNC-86` | A finished transaction and its tick |
+| `state-inverse-unavailable` | `GET /v1/transactions/tx-16ab3fd7c81fdc98edd7796ec971b51c768e34f68bdb2a5ef347b4c9ad281901?inverse=true` | 409 | `R-SYNC-316` | The state of the completed plan is known but its request file is missing |
 | `state-restoring` | `GET /v1/transactions/tx-748b0c01986b66ab91a53e5390fc6238144b848a0fd8874bc21cf51b76553c5d` | 200 | `R-SYNC-45`, `R-SYNC-61`, `R-SYNC-69` | A failure found at a batch, being restored |
 | `state-expectation-failed` | `GET /v1/transactions/tx-315632831df46f19dffee8f1c62fcdf918ccc5d65c73a72218ab7cacd218d1e8` | 200 | `R-SYNC-60` | A cell that did not hold its `expect` before the first write |
 | `state-no-safe-position` | `GET /v1/transactions/tx-73c4df68686362e437b4f7e27ac3ddb004f1766092ba4995558b68f767f9eb57` | 200 | `R-SYNC-66`, `R-SYNC-75`, `R-SYNC-76` | An entity with nowhere to go within the reach |

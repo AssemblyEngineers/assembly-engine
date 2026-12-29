@@ -33,6 +33,7 @@ class RefusalTest {
           Map.entry("invalid_json", 400),
           Map.entry("invalid_members", 400),
           Map.entry("transaction_unknown", 404),
+          Map.entry("inverse_unavailable", 409),
           Map.entry("transaction_active", 409),
           Map.entry("key_used", 409),
           Map.entry("body_too_large", 413),
@@ -151,7 +152,10 @@ class RefusalTest {
               || CREATE_ONLY.contains(code)
               || code.equals("too_many_chunks")
               || code.equals("unknown_dimension");
-      case GET_TRANSACTION -> ANYWHERE.contains(code) || code.equals("transaction_unknown");
+      case GET_TRANSACTION ->
+          ANYWHERE.contains(code)
+              || code.equals("transaction_unknown")
+              || code.equals("inverse_unavailable");
       case RESTORE_TRANSACTION ->
           ANYWHERE.contains(code)
               || code.equals("transaction_unknown")

@@ -26,13 +26,20 @@ info:
     This document is protocol 0.4.0, and `Info` gives the version a mod serves. 0.3.0 adds the
     `predicted` of a `Mask`. 0.4.0 adds `running_water_of` to a rollback cell. Earlier mods
     refuse members they do not know (`R-SYNC-7`). Clients of 0.2.0 and 0.3.0 refuse 0.4.0
-    as `AE6018` `too_new`. Update `ae` to use a mod serving 0.4.0.
+    as `AE6018` `too_new` on fetch and info. Older apply and rollback paths that read
+    the info directly report `AE6005` `invalid_members` instead. Update `ae` to use a mod
+    serving 0.4.0.
 
     - A client MUST take a server whose `Info` gives protocol 0.2.0, 0.3.0 or 0.4.0, and MUST refuse a
       server that gives any other. [R-SYNC-309]
     - A client MUST NOT send a server of protocol 0.2.0 a mask with `predicted`. [R-SYNC-310]
     - A client MUST NOT send `running_water_of` to a server of protocol 0.2.0 or 0.3.0,
       or in an apply or fidelity run. [R-SYNC-312]
+    - A client MUST check the completed apply with `GET /v1/transactions/{id}?inverse=true`
+      before using `running_water_of`. The state must name the exact request by fingerprint.
+      If the server lacks the request, or the inverse with these members would exceed 64 MiB,
+      use the exact expectations of the earlier protocols and report the fallback before sending.
+      A client MUST NOT retry a submission to change its expectations. [R-SYNC-315]
 
     ## Transport
 
@@ -560,12 +567,23 @@ paths:
         - The mod MUST answer an id it never accepted with 404 `transaction_unknown`.
           [R-SYNC-48]
         - `cells` MUST be the count of cells in the transaction's units. [R-SYNC-49]
+        - With `inverse=true`, the mod MUST check that the transaction is a done plan and
+          that its journal's first line is the accepted request, by its fingerprint. For a
+          known transaction without that evidence it MUST answer 409 `inverse_unavailable`.
+          An unknown id still gives 404. A lookup without the parameter gives the ordinary
+          state regardless of this evidence. [R-SYNC-316]
       parameters:
         - name: id
           in: path
           required: true
           schema:
             $ref: '#/components/schemas/TransactionId'
+        - name: inverse
+          in: query
+          required: false
+          schema:
+            type: string
+            const: 'true'
       responses:
         '200':
           description: The transaction's state.
@@ -583,6 +601,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnknownTransactionRefusal'
+        '409':
+          description: The transaction cannot authorize an inverse.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InverseUnavailableRefusal'
         '500':
           $ref: '#/components/responses/Fault'
   /v1/transactions/{id}/restore:
@@ -1736,6 +1760,7 @@ components:
         - invalid_json
         - invalid_members
         - transaction_unknown
+        - inverse_unavailable
         - transaction_active
         - key_used
         - body_too_large
@@ -1819,6 +1844,12 @@ components:
         - properties:
             code:
               const: transaction_unknown
+    InverseUnavailableRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: inverse_unavailable
     ConflictRefusal:
       allOf:
         - $ref: '#/components/schemas/Refusal'

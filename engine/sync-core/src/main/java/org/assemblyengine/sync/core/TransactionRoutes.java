@@ -28,7 +28,7 @@ import org.assemblyengine.sync.protocol.TransactionState;
 /// begins, and [CleanupRun] puts the run back.
 final class TransactionRoutes {
   /// The largest body the mod reads, 64 MiB.
-  static final int MAX_BODY_BYTES = 67_108_864;
+  static final int MAX_BODY_BYTES = TransactionRequest.MAX_BODY_BYTES;
 
   private static final System.Logger LOG = System.getLogger("assembly-sync");
   private static final Place ID_PARAMETER = new Place.Parameter("id");
@@ -113,7 +113,9 @@ final class TransactionRoutes {
 
   /// Answers a lookup of a transaction's state.
   Reply read(String id, Query query) {
-    Optional<Reply> mismatch = query.mismatch(Map.of());
+    boolean inverse = query.has("inverse");
+    Optional<Reply> mismatch =
+        query.mismatch(inverse ? Map.of("inverse", "true"::equals) : Map.of());
     if (mismatch.isPresent()) {
       return mismatch.get();
     }
@@ -123,7 +125,8 @@ final class TransactionRoutes {
 
     return transactions
         .lookup(id)
-        .map(state -> Reply.ok(state.toBytes()))
+        .map(
+            state -> inverse ? InverseProof.lookup(transactions, state) : Reply.ok(state.toBytes()))
         .orElseGet(TransactionRoutes::unknown);
   }
 
