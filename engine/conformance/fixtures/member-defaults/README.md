@@ -93,7 +93,7 @@ kind that no element of the site uses gives none either.
 
 `R-DEFAULT-13`. The members reply gives the default as `default`: the element's name, or the string
 of the file. Hover on the member's name says ``Default: `plain_stone`.``, or for a file
-``Default: `"urban_infrastructure:kits/plain_stone.aekit"`.``, whether or not the element writes the
+``Default: `"example.tiles:kits/plain_glazed_tiles.aekit"`.``, whether or not the element writes the
 member. The hover of a number or a choice shows no default. Printing a member with the value of its
 default writes it, as for any other value.
 

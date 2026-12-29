@@ -118,7 +118,7 @@ public record MemberPresentation(
   /// The default of an optional member of type [Member.Type#DATA_FILE] on an element or part kind,
   /// whose file is raw or a kit: a file of a locked library, written as a design writes it, with
   /// the library's id, a colon and a path under the library's `data/`, such as
-  /// `"urban_infrastructure:kits/plain_stone.aekit"`. Registration refuses a path with no library,
+  /// `"example.tiles:kits/plain_glazed_tiles.aekit"`. Registration refuses a path with no library,
   /// one under `solved/` or `stores/` and, for a member that names a kit, one that does not end in
   /// `.aekit`.
   ///

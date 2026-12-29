@@ -217,6 +217,11 @@ class LibraryFileEditorTest {
     Explanation explanation = explain(Cause.MALFORMED_PATH, "Fixture.halls:beams.txt");
 
     assertEquals(
+        "`Fixture.halls:beams.txt` does not name a library's file. A string with a colon is a"
+            + " library's id, one colon and a path under that library's `data/`, such as"
+            + " `\"example.tiles:kits/blue.aekit\"`, all in lower case.",
+        explanation.summary());
+    assertEquals(
         "Write the library's id, one colon and the path under its `data/`.",
         explanation.steps().getFirst().text());
   }

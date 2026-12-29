@@ -220,7 +220,7 @@ names it, or of a library whose id starts the string, as the next section says.
 
 A path alone names a file of the site or library whose design file holds the member, so it gives
 a site no way to name what a library ships. A string that starts with a library's id and a colon
-does, as in `"urban_infrastructure:kits/modern_concrete.aekit"`. These rules hold for every data
+does, as in `"example.tiles:kits/blue.aekit"`. These rules hold for every data
 file, a kit or not.
 
 `R-LIBFILE-1`. The string of a raw data member can be a library's id, a colon and a path. The id is

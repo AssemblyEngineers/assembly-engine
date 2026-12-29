@@ -227,10 +227,11 @@ public final class AssemblyRepositoryPlugin implements Plugin<Project> {
             task -> {
               task.setGroup("verification");
               task.setDescription(
-                  "Checks contracts/findings.json against its schema, the fixtures and the main source.");
+                  "Checks the finding catalog and keeps real extension names out of product text.");
               task.getRepository().set(repository);
               readsContractsAndFixtures(task, task.getContractFiles(), repository, links);
               task.getSources().from(moduleJavaSources(project, "src/main/java"));
+              task.getTextResources().from(moduleTextResources(project));
               PassStamp.declare(task);
             });
 
@@ -260,6 +261,16 @@ public final class AssemblyRepositoryPlugin implements Plugin<Project> {
   private static Provider<List<FileTree>> moduleJavaSources(Project project, String directory) {
     return project.provider(() ->
         project.getSubprojects().stream().map(module -> javaSources(module, directory)).toList());
+  }
+
+  private static Provider<List<FileTree>> moduleTextResources(Project project) {
+    return project.provider(() ->
+        project.getSubprojects().stream()
+            .<FileTree>map(module ->
+                module.fileTree(
+                    "src/main/resources",
+                    tree -> tree.include("**/*.json", "**/*.properties", "**/*.txt", "**/*.md")))
+            .toList());
   }
 
   private static TaskProvider<LspFixtureCheck> registerLspCheck(

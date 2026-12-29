@@ -1089,7 +1089,7 @@ final class SourceExplanations {
                   + written
                   + "` does not name a library's file. A string with a colon is a library's id, one"
                   + " colon and a path under that library's `data/`, such as"
-                  + " `\"urban_infrastructure:kits/modern_concrete.aekit\"`, all in lower case.")
+                  + " `\"example.tiles:kits/blue.aekit\"`, all in lower case.")
           .step("Write the library's id, one colon and the path under its `data/`.");
       return;
     }
