@@ -24,3 +24,13 @@
 {"id":"unknown-reach","mode":"scratch","subject":"open","kind":"line","boxes":[],"names":["arch","beam","lost"]}
 {"id":"overflow","mode":"scratch","kind":"line","boxes":[[9223372036854775807,0,0]],"names":["arch","beam","lost"]}
 {"id":"old-binary","modes":["begin","scratch"],"api":"0.2.17","callbacks":["begin","scratch"]}
+{"id":"setting-written","mode":"begin","setting":"style/rise","value":"true,5,5"}
+{"id":"setting-default","mode":"scratch","setting":"style/rise","omit":true,"value":"false,1,1"}
+{"id":"setting-missing-default","mode":"begin","setting":"style/gap","error":"IllegalArgumentException"}
+{"id":"setting-other","mode":"scratch","setting":"scale/unit","value":"true,6"}
+{"id":"setting-unknown-group","mode":"begin","setting":"missing/rise","error":"IllegalArgumentException"}
+{"id":"setting-unknown-member","mode":"scratch","setting":"style/missing","error":"IllegalArgumentException"}
+{"id":"setting-null-group","mode":"scratch","setting":"null/rise","error":"NullPointerException"}
+{"id":"setting-null-member","mode":"begin","setting":"style/null","error":"NullPointerException"}
+{"id":"setting-without-peers","mode":"scratch","capture":"without-constraints","view":"absent","setting":"style/rise","value":"true,5"}
+{"id":"setting-later-compile","mode":"scratch","setting":"style/rise","value":"true,5,5","later":8,"nextSetting":"true,8,8"}

@@ -134,6 +134,14 @@ files before solving again.
 Authoring API 0.2.18 adds overloads of `Tool.begin` and `Tool.scratch` that take a
 `ToolView`. If the capture cannot supply a complete peer view, `ToolView.peers()`
 returns an empty optional. A present view can answer a query with no matches.
+Use `ToolView.setting(group, setting)` to read a site setting from the same capture
+as the picks. An empty optional means the capture cannot answer. A present setting
+can be unwritten, in which case a scalar `OrDefault` read uses its registered default.
+Setting availability is independent of peer availability.
+
+The draft with only peers used a single-component `ToolView` record. The record now
+also carries a settings reader. Update single-component record patterns when compiling
+against this draft. The original constructor and `peers()` accessor remain available.
 
 ## Building an extension
 

@@ -13,7 +13,6 @@ import org.assemblyengine.authoring.OfferedTool;
 import org.assemblyengine.authoring.Sessions;
 import org.assemblyengine.authoring.api.Proposal;
 import org.assemblyengine.authoring.api.State;
-import org.assemblyengine.authoring.api.ToolView;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -281,8 +280,8 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     EditorResult.Kind kind = kind(binding, element.component(), element.kind());
-    var peers = WorkerToolPeers.capture(binding, tool.component(), kind, element);
-    ToolSession session = new ToolSession(catalog.orElseThrow(), tool, new ToolView(peers));
+    var view = WorkerToolPeers.capture(binding, tool.component(), kind, element);
+    ToolSession session = new ToolSession(catalog.orElseThrow(), tool, view);
     Sessions.Answer answer = session.begin(built.orElseThrow());
     opened(
         channel,
@@ -346,8 +345,8 @@ final class WorkerTools implements Worker.Tools {
     }
     ToolProjection projection = projected.orElseThrow();
     EditorResult.Kind kind = selected.orElseThrow();
-    var peers = WorkerToolPeers.capture(binding, tool.component(), kind, null);
-    ToolSession session = new ToolSession(catalog.orElseThrow(), tool, new ToolView(peers));
+    var view = WorkerToolPeers.capture(binding, tool.component(), kind, null);
+    ToolSession session = new ToolSession(catalog.orElseThrow(), tool, view);
     Sessions.Answer answer = session.scratch(new Name(request.kind()), new Name(request.name()));
     opened(
         channel,

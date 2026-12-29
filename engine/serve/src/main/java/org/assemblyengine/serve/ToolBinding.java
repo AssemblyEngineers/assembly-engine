@@ -54,12 +54,23 @@ public record ToolBinding(
       List<EditorResult.Setting> settings,
       Optional<List<EditorResult.Input>> inputs,
       Optional<EditorResult.RegisteredLoad> load,
-      Optional<EditorResult.AuthoringCapture> authoring) {
+      Optional<EditorResult.AuthoringCapture> authoring,
+      boolean settingsCaptured) {
     /// Copies the binding facts.
     public Facts {
       elements = List.copyOf(elements);
       settings = List.copyOf(settings);
       inputs = inputs.map(List::copyOf);
+    }
+
+    /// A binding with an explicit list of blocks, including an empty list.
+    public Facts(
+        List<EditorResult.Element> elements,
+        List<EditorResult.Setting> settings,
+        Optional<List<EditorResult.Input>> inputs,
+        Optional<EditorResult.RegisteredLoad> load,
+        Optional<EditorResult.AuthoringCapture> authoring) {
+      this(elements, settings, inputs, load, authoring, true);
     }
   }
 
@@ -77,7 +88,8 @@ public record ToolBinding(
             bound.settings(),
             bound.inputs(),
             bound.registeredLoad(),
-            bound.authoring()),
+            bound.authoring(),
+            checkpoint.members().containsKey("settings")),
         bound.hasCapturedIdentity()
             && bound
                 .authoring()

@@ -85,7 +85,7 @@ final class OldToolBinary {
               .filter(value -> value.name().equals(target.kind()))
               .findFirst()
               .orElseThrow();
-      var view = new ToolView(WorkerToolPeers.capture(binding, target.component(), kind, target));
+      var view = WorkerToolPeers.capture(binding, target.component(), kind, target);
       assertSame(session, tool.begin(element, view));
       assertSame(
           session,

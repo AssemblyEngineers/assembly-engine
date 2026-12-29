@@ -24,7 +24,7 @@ public final class EnginePart implements Component, Lowerer {
     registry.settings(
         new SettingsDeclaration(
             new Name("style"),
-            List.of(RISE),
+            List.of(RISE, Member.optional(new Name("gap"), Member.Type.INTEGER)),
             new MemberPresentation.Kind(
                 List.of(declared(RISE, MemberPresentation.builder().defaultValue(1))), List.of())));
     registry.elementKind(

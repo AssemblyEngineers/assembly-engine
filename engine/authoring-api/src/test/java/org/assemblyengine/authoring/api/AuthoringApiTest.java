@@ -176,7 +176,7 @@ class AuthoringApiTest {
       Row row = entry.getValue();
       assertEquals(row.kind(), kind(type), "the kind of " + entry.getKey());
       var expected = spans(row.members());
-      if (type == Stop.class || type == StopSubject.class) {
+      if (type == Stop.class || type == StopSubject.class || type == ToolView.class) {
         String prefix = type.getSimpleName() + "(";
         assertEquals(
             expected.stream().filter(value -> value.startsWith(prefix)).sorted().toList(),
@@ -193,6 +193,14 @@ class AuthoringApiTest {
               .toList();
       assertEquals(expected, actual, "the members of " + entry.getKey());
     }
+  }
+
+  @Test
+  void aPeerOnlyViewHasNoSiteSettings() {
+    var view = new ToolView(Optional.empty());
+    assertTrue(view.setting(new Name("style"), new Name("rise")).isEmpty());
+    assertThrows(NullPointerException.class, () -> new ToolView(null));
+    assertThrows(NullPointerException.class, () -> new ToolView(Optional.empty(), null));
   }
 
   @Test

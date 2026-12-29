@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import static org.assemblyengine.cli.ToolGesturesConformanceTest.JSON;
 import static org.assemblyengine.cli.ToolGesturesConformanceTest.node;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,13 +18,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.ToolView;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.serve.ToolBinding;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -43,6 +51,7 @@ class ToolPeersConformanceTest {
       line beam { path = [[0,7,0],[10,7,0]] width = 3 reference = arch file = "note.txt" kit = "plain.aekit" }
       line lost { path = [] }
       settings style { rise = 5 }
+      settings scale { unit = 6 }
       """;
   @TempDir Path sites;
 
@@ -73,12 +82,7 @@ class ToolPeersConformanceTest {
       return;
     }
     var tool = fixture(row);
-    var library =
-        Map.of(
-            "library.json", "{\"uses\":[\"fixture.toolpeers\"]}\n",
-            "arch.ae", "line arch { path = [[30,4,0],[40,4,0]] }\n",
-            "data/plain.aekit", plainKit());
-    try (var worker = new WorkerGestureFixture(site, tool, library, "[48, 15, 15]")) {
+    try (var worker = new WorkerGestureFixture(site, tool, library(), "[48, 15, 15]")) {
       if (row.path("capture").asString().equals("missing")) {
         worker.loseCheckpoint();
       } else if (row.has("capture")) {
@@ -95,7 +99,8 @@ class ToolPeersConformanceTest {
       assertEquals(
           row.has("view") ? row.path("view").asString() : "present",
           System.getProperty(CALLBACK + "view"));
-      if (row.has("pointer")) placement(site, worker, row);
+      if (row.has("later")) settingThroughCommit(site, worker, row);
+      else if (row.has("pointer")) placement(site, worker, row);
       else checkQuestion(worker, row);
     } finally {
       for (var key : List.of("view", "question", "answer", "moves")) {
@@ -104,8 +109,17 @@ class ToolPeersConformanceTest {
     }
   }
 
+  private static Map<String, String> library() throws IOException {
+    return Map.of(
+        "library.json", "{\"uses\":[\"fixture.toolpeers\"]}\n",
+        "arch.ae", "line arch { path = [[30,4,0],[40,4,0]] }\n",
+        "data/plain.aekit", plainKit());
+  }
+
   private static WorkerGestureFixture.Extension fixture(JsonNode row) throws IOException {
     var path = row.path("subject").asString().equals("empty-path") ? "[]" : "[[1,0,1],[2,0,1]]";
+    var lines =
+        row.path("omit").asBoolean() ? LINES.substring(0, LINES.indexOf("settings")) : LINES;
     return new WorkerGestureFixture.Extension(
         "fixture.toolpeers",
         "0.2.18",
@@ -113,7 +127,7 @@ class ToolPeersConformanceTest {
         Drawing.class,
         "stroke draft { path = " + path + " }\n",
         "0.5.25",
-        Map.of("lines.ae", LINES, "data/note.txt", "plain", "data/plain.aekit", plainKit()),
+        Map.of("lines.ae", lines, "data/note.txt", "plain", "data/plain.aekit", plainKit()),
         Optional.of(new WorkerGestureFixture.Neighbor("fixture.host", Host.class)));
   }
 
@@ -136,6 +150,7 @@ class ToolPeersConformanceTest {
 
   /// The tool receives only the question, never the expected answer from the fixture.
   private static String question(JsonNode row) {
+    if (row.has("setting")) return "setting/" + row.path("setting").asString();
     if (row.has("peer")) return "restricted";
     if (!row.has("kind")) return "";
     var kind = row.path("kind").isNull() ? "null" : row.path("kind").asString();
@@ -156,6 +171,8 @@ class ToolPeersConformanceTest {
     assertNotNull(actual);
     if (row.has("error")) {
       assertEquals(row.path("error").asString(), actual);
+    } else if (row.has("value")) {
+      assertEquals(row.path("value").asString(), actual);
     } else if (row.has("members")) {
       var members = row.path("members");
       var own = worker.binding().facts().authoring().orElseThrow().own().get("beam").bytes();
@@ -175,6 +192,31 @@ class ToolPeersConformanceTest {
       row.path("names").forEach(name -> names.add(name.asString()));
       assertEquals(String.join(",", names), actual);
     }
+  }
+
+  /// Even a new binding and a subsequent uncompiled edit cannot change the session's setting.
+  private static void settingThroughCommit(Path site, WorkerGestureFixture worker, JsonNode row)
+      throws Exception {
+    checkQuestion(worker, row);
+    var file = site.resolve("lines.ae");
+    Files.writeString(file, LINES.replace("rise = 5", "rise = " + row.path("later").asLong()));
+    worker.compile();
+    Files.writeString(file, LINES.replace("rise = 5", "rise = 9"));
+    var pointer = JSON.readTree("[0,0,0]");
+    var placed = JSON.readTree("[0,7,0]");
+    for (int i = 0; i < 2; i++) {
+      System.clearProperty(CALLBACK + "answer");
+      move(worker, pointer, placed);
+      checkQuestion(worker, row);
+    }
+    System.clearProperty(CALLBACK + "answer");
+    var committed = node(worker.request("commit", "{\"session\":\"1\"}"));
+    assertTrue(committed.path("result").has("edit"), committed.toString());
+    checkQuestion(worker, row);
+    System.clearProperty(CALLBACK + "answer");
+    var opened = open(worker, row);
+    assertEquals("1", opened.path("result").path("session").asString(), opened.toString());
+    assertEquals(row.path("nextSetting").asString(), System.getProperty(CALLBACK + "answer"));
   }
 
   /// Only the new session sees a later successful binding of a different design file.
@@ -220,6 +262,136 @@ class ToolPeersConformanceTest {
     }
   }
 
+  /// An omitted array cannot prove that the default applies. A captured empty array can.
+  @Test
+  void missingSettingsAndMissingDeclarationsLeavePeersAvailable() throws Exception {
+    var extension = fixture(JSON.readTree("{\"omit\":true}"));
+    try (var worker = new WorkerGestureFixture(sites, extension, library(), "[48, 15, 15]")) {
+      assertTrue(worker.binding().facts().settings().isEmpty());
+    }
+    var checkpoint = new LinkedHashMap<>(WorkerListFixtures.checkpoint(sites).members());
+    var complete = ToolBinding.read(new JsonObject(checkpoint));
+    var metadata = complete.metadata().orElseThrow();
+    var incomplete = withGroups(complete, List.of());
+    var style =
+        metadata.groups().stream().filter(g -> g.name().equals("style")).findFirst().orElseThrow();
+    var competing =
+        new EditorResult.Group(
+            "fixture.host", "style", Map.of("rise", "INTEGER"), Set.of("rise"), Map.of(), Map.of());
+    var ambiguous = capture(withGroups(complete, List.of(style, competing)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ambiguous.setting(new Name("style"), new Name("rise")));
+    checkpoint.remove("settings");
+    var legacy = ToolBinding.read(new JsonObject(checkpoint));
+    for (var binding : List.of(incomplete, legacy)) {
+      var view = capture(binding);
+      assertTrue(view.peers().isPresent());
+      assertTrue(view.setting(new Name("style"), new Name("rise")).isEmpty());
+    }
+  }
+
+  /// A group name alone cannot identify a block when an unused registration shares it.
+  @Test
+  void conflictingBlocksAndUnusedOwnersLeavePeersAvailable() throws Exception {
+    var extension = fixture(JSON.readTree("{}"));
+    try (var worker = new WorkerGestureFixture(sites, extension, library(), "[48, 15, 15]")) {
+      var binding = worker.binding();
+      var facts = binding.facts();
+      var load = facts.load().orElseThrow();
+      var block =
+          facts.settings().stream()
+              .filter(b -> b.group().equals("style"))
+              .findFirst()
+              .orElseThrow();
+      var other =
+          new EditorResult.Setting(
+              block.group(),
+              block.component(),
+              block.start(),
+              block.end(),
+              Map.of(
+                  "rise", new EditorResult.Value(new JsonInteger(8), block.start(), block.end())));
+      var duplicate =
+          new ToolBinding.Facts(
+              facts.elements(),
+              List.of(block, other),
+              facts.inputs(),
+              facts.load(),
+              facts.authoring());
+      assertUnavailable(binding, duplicate);
+
+      var style =
+          binding.metadata().orElseThrow().groups().stream()
+              .filter(g -> g.name().equals("style"))
+              .findFirst()
+              .orElseThrow();
+      var host =
+          new EditorResult.Group(
+              "fixture.host",
+              "style",
+              Map.of("rise", "INTEGER"),
+              Set.of("rise"),
+              Map.of(),
+              Map.of());
+      var onlyHost =
+          new EditorResult.RegisteredLoad(
+              load.fingerprints(),
+              List.of("fixture.host"),
+              load.lockBytes(),
+              load.jars(),
+              load.libraries());
+      var unused =
+          new ToolBinding.Facts(
+              facts.elements(),
+              List.of(block),
+              facts.inputs(),
+              Optional.of(onlyHost),
+              facts.authoring());
+      assertUnavailable(withGroups(binding, List.of(style, host)), unused);
+    }
+  }
+
+  /// The malformed blocks affect only the direct setting reader.
+  private static void assertUnavailable(ToolBinding binding, ToolBinding.Facts facts) {
+    var view =
+        capture(
+            new ToolBinding(
+                binding.id(),
+                binding.compile(),
+                binding.versions(),
+                binding.sources(),
+                binding.metadata(),
+                facts));
+    assertTrue(view.peers().isPresent());
+    assertTrue(view.setting(new Name("style"), new Name("rise")).isEmpty());
+  }
+
+  /// Vary the declarations independently of the captured blocks and element facts.
+  private static ToolBinding withGroups(ToolBinding binding, List<EditorResult.Group> groups) {
+    var metadata = binding.metadata().orElseThrow();
+    var changed =
+        new EditorResult.Metadata(
+            metadata.kinds(), metadata.libraries(), metadata.blockIds(), groups);
+    return new ToolBinding(
+        binding.id(),
+        binding.compile(),
+        binding.versions(),
+        binding.sources(),
+        Optional.of(changed),
+        binding.facts());
+  }
+
+  /// Exercise the worker's projection even when the site cannot open the drawing tool.
+  private static ToolView capture(ToolBinding binding) {
+    var kind =
+        binding.metadata().orElseThrow().kinds().stream()
+            .filter(k -> k.name().equals("stroke"))
+            .findFirst()
+            .orElseThrow();
+    return WorkerToolPeers.capture(binding, kind.component(), kind, null);
+  }
+
   /// A library may bind its own component even when the site's files use only the host.
   @Test
   void libraryMembershipSurvivesAnOmittedSiteUse() throws Exception {
@@ -240,12 +412,11 @@ class ToolPeersConformanceTest {
             "data/plain.aekit", plainKit());
     try (var worker = new WorkerGestureFixture(sites, extension, library)) {
       var binding = worker.binding();
-      var kind =
-          binding.metadata().orElseThrow().kinds().stream()
-              .filter(k -> k.name().equals("stroke"))
-              .findFirst()
-              .orElseThrow();
-      var peers = WorkerToolPeers.capture(binding, extension.component(), kind, null).orElseThrow();
+      var view = capture(binding);
+      var peers = view.peers().orElseThrow();
+      var setting = view.setting(new Name("style"), new Name("rise")).orElseThrow();
+      assertFalse(setting.has());
+      assertEquals(1, setting.integerOrDefault());
       assertEquals(
           List.of(new Name("arch")),
           peers.peers(new Name("line")).stream().map(e -> e.name()).toList());

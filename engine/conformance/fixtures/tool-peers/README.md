@@ -8,7 +8,7 @@ to pin that level.
 
 R-TOOLPEER-1. The engine opens an existing edit with
 `Tool.begin(Element, ToolView)` and a new edit with
-`Tool.scratch(Name, Name, ToolView)`. The record's single component,
+`Tool.scratch(Name, Name, ToolView)`. The record's first component,
 `ToolView.peers()`, is a non-null `Optional<ToolPeers>`. Each default calls the original
 method once with the original arguments. A tool compiled against the earlier API can run unchanged.
 
@@ -52,6 +52,20 @@ another query. Repeated moves use the captured view without rebuilding it or rer
 design. Measure the first read on 500 elements and the first read and repeated moves on the
 60-line grid. Count view construction and design reads separately from query calls.
 
+R-TOOLPEER-7. `ToolView.setting(Name, Name)` reads any group in the same binding
+as the picks, independently of peer availability. It follows `Problem.setting`
+for registration, typed reads and errors. A used registration wins. If none is
+used, select the first locked registration in code point order by component ID
+and treat its settings as absent. An unwritten setting is present in the optional
+and its scalar `OrDefault` read requires a registered default. A written value
+wins over the default and supplies the value inherited by an omitted member.
+Return an empty optional if the capture cannot establish the declaration or value,
+including a checkpoint without the settings array, with competing blocks for
+one group or with a block owned by an unused component. An empty array establishes
+that no blocks were written. The original `ToolView(Optional)` constructor
+supplies no setting reader. Reads use the captured facts through commit, including
+after a later compile. They add no solve input or commit guard.
+
 ## Cases
 
 The rows in `cases.jsonl` use a synthetic component with a drawing tool for `stroke`
@@ -90,6 +104,9 @@ for a new session as well. When the view is absent the tool returns the pointer 
 | `restricted` | Member reads, file and digest restrictions, immutable answers |
 | `lower-contact`, `upper-contact`, `outside`, `repeat`, `empty-query`, `unknown-subject`, `unknown-reach`, `overflow` | Raw boxes, reach and unknown places |
 | `old-binary` | Both callbacks on a tool compiled against `0.2.17` |
+| `setting-written`, `setting-default`, `setting-missing-default`, `setting-other` | Written and inherited values, omitted scalars and another component's group |
+| `setting-unknown-group`, `setting-unknown-member`, `setting-null-group`, `setting-null-member` | Invalid questions on a complete capture |
+| `setting-without-peers`, `setting-later-compile` | Independent availability and retained values through commit |
 
 The timing fixture opens scratch on 500 lines and reads the full kind once. A separate
 scratch session searches the grid of five rows by six columns. At

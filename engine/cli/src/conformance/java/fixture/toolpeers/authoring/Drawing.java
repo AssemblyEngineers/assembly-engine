@@ -63,7 +63,9 @@ public final class Drawing implements Authoring, Tool {
   private static Session open(ToolView view, Proposal proposal) {
     System.setProperty("assembly.toolpeers.view", view.peers().isPresent() ? "present" : "absent");
     String question = System.getProperty("assembly.toolpeers.question", "");
-    if (question.equals("all")) {
+    if (question.startsWith("setting/")) {
+      System.setProperty("assembly.toolpeers.answer", setting(view, question));
+    } else if (question.equals("all")) {
       var peers = view.peers().orElseThrow();
       long start = System.nanoTime();
       var lines = peers.peers(LINE);
@@ -73,6 +75,28 @@ public final class Drawing implements Authoring, Tool {
       System.setProperty("assembly.toolpeers.answer", answer(view.peers().orElseThrow(), question));
     }
     return new Pending(view, proposal);
+  }
+
+  /// Compare a direct read with the omitted member of a peer when both views are available.
+  private static String setting(ToolView view, String question) {
+    var names = question.substring("setting/".length()).split("/", -1);
+    try {
+      var group = names[0].equals("null") ? null : new Name(names[0]);
+      var member = names[1].equals("null") ? null : new Name(names[1]);
+      var result = view.setting(group, member);
+      if (result.isEmpty()) return "unavailable";
+      var value = result.orElseThrow();
+      var answer = value.has() + "," + value.integerOrDefault();
+      if (!question.equals("setting/style/rise") || view.peers().isEmpty()) return answer;
+      var beam =
+          view.peers().orElseThrow().peers(LINE).stream()
+              .filter(e -> e.name().text().equals("beam"))
+              .findFirst()
+              .orElseThrow();
+      return answer + "," + beam.integerOrSetting(Member.optional(member, Member.Type.INTEGER));
+    } catch (IllegalArgumentException | NullPointerException refused) {
+      return refused.getClass().getSimpleName();
+    }
   }
 
   /// Ask an unrestricted question or a list of single-cell boxes, retaining the exact refusal.
@@ -167,6 +191,7 @@ public final class Drawing implements Authoring, Tool {
 
     @Override
     public State move(Name handle, int index, Point to) {
+      readSetting();
       point = view.peers().map(peers -> place(peers, to)).orElse(to);
       return state();
     }
@@ -210,7 +235,15 @@ public final class Drawing implements Authoring, Tool {
 
     @Override
     public Proposal commit() {
+      readSetting();
       return proposal;
+    }
+
+    private void readSetting() {
+      var question = System.getProperty("assembly.toolpeers.question", "");
+      if (question.startsWith("setting/")) {
+        System.setProperty("assembly.toolpeers.answer", setting(view, question));
+      }
     }
 
     @Override
