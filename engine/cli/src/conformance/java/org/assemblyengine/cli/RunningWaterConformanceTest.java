@@ -183,6 +183,32 @@ class RunningWaterConformanceTest {
   }
 
   @Test
+  void refusesAnUnsupportedOrMalformedProtocolBeforePreparingARollback() throws IOException {
+    BuilderSite site = site(work);
+    site.design(channel("dry", "bed", 0));
+    site.build(site.snapshot(block("stone")));
+    try (var mod = site.mod()) {
+      Path versions = PendingSolveSite.FIXTURES.resolve("streamed-fetch");
+      for (String name : List.of("version-older", "version-ten", "version-not-a-version")) {
+        Path fixture = versions.resolve(name);
+        String info = Files.readString(fixture.resolve("response.json"));
+        mod.on("GET /v1/info", new ScriptedMod.Reply(200, info));
+        var result = site.against("rollback", FIRST);
+        var findings = JSON.readTree(result.out().lines().toList().getLast()).path("findings");
+        assertEquals(1, findings.size(), result::printed);
+        String expected = Files.readString(fixture.resolve("findings.txt")).strip();
+        var finding = findings.get(0);
+        assertEquals(
+            expected,
+            finding.path("code").asString() + " " + finding.path("cause").asString() + " - -");
+        assertEquals(1, site.receipts());
+        assertEquals("done", receipt(FIRST).path("state").asString());
+      }
+      assertTrue(mod.requests().stream().allMatch(request -> request.startsWith("GET /v1/info")));
+    }
+  }
+
+  @Test
   void anOlderServerIgnoresThePreferenceAndGetsAnExactTransaction() throws IOException {
     BuilderSite site = site(work);
     site.design(channel("dry", "bed", 0));

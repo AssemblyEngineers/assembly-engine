@@ -17,6 +17,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
+import org.assemblyengine.engine.sync.ModProtocol;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncAnswer;
 import org.assemblyengine.engine.sync.SyncClient;
@@ -62,12 +63,7 @@ public final class Answers {
       return new Outcome.Refused<>(List.of(readRefusal(Route.INFO, answer, place)));
     }
 
-    return switch (Info.read(answer.body())) {
-      case Parsed.Accepted<Info> accepted -> new Outcome.Done<>(accepted.value());
-      case Parsed.Invalid<Info> _ ->
-          new Outcome.Refused<>(
-              List.of(new Finding.Plain(Code.APPLY_ANSWER, Cause.INVALID_MEMBERS, place)));
-    };
+    return ModProtocol.readInfo(answer.body(), place);
   }
 
   /// The identities of the requested blocks and the full registry used for fidelity sampling.

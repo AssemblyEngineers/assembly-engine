@@ -490,6 +490,23 @@ class ApplyLiveGateTest {
   }
 
   @Test
+  void rejectsAnUnsupportedOrMalformedProtocolBeforePreparingAnApply() throws IOException {
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.servers(sandbox, true, live, false, plans.registry);
+      live.on("GET /v1/info", info(1, SETTINGS));
+      for (var rejected : ApplyReplies.rejectedProtocols().entrySet()) {
+        sandbox.on("GET /v1/info", rejected.getValue());
+        assertEquals(
+            List.of(rejected.getKey()), refusal(apply(site, planId, "sandbox", ApplyMode.APPLY)));
+      }
+      assertTrue(
+          sandbox.requests().stream().allMatch(request -> request.startsWith("GET /v1/info")));
+      assertFalse(Files.exists(site.resolve("receipts")));
+    }
+  }
+
+  @Test
   void refusesWhenTheSandboxRefusesItsInfoOrAnswersWithSomethingElse() throws IOException {
     try (var sandbox = new ScriptedMod();
         var live = new ScriptedMod()) {

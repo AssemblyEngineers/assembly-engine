@@ -880,8 +880,8 @@
     "downgradable": false,
     "causes": ["too_new", "too_old"],
     "message": "The sync mod does not speak the protocol of this engine: {cause}.",
-    "remedy": "For too_old, update the sync mod on the server to the version that ships with this engine. For too_new, update the engine. The engine keeps no fallback for another protocol, so nothing is fetched until the mod serves one that this engine takes.",
-    "explanation": "ae fetch and ae info request protocol 0.4.0 in the Assembly-Protocol header and use the version the sync mod returns. This engine takes protocol 0.2.0, 0.3.0 or 0.4.0, and the streaming snapshot and the biomes of a chunk exist only from version 0.2.0. too_old is a mod that serves a version before 0.2.0, and too_new a mod that serves any other, which is later than 0.4.0, compared as numbers, so 0.10.0 is later than 0.4.0. The engine sends the mod nothing else when it refuses. A version that is not three whole numbers joined by dots is AE6005 instead.",
+    "remedy": "For too_old, update the sync mod on the server to the version that ships with this engine. For too_new, update ae or update Studio if you use its bundled engine.",
+    "explanation": "ae fetch, ae info, ae apply and ae rollback request protocol 0.4.0 in the Assembly-Protocol header and use the version the sync mod returns. The engine accepts 0.2.0, 0.3.0 and 0.4.0. Versions before 0.2.0 give too_old. Other unsupported versions give too_new. The engine compares the parts as numbers, so 0.10.0 is later than 0.4.0. The refusal stops the operation before submission. During reconciliation the finding names the prepared receipt and the engine stops before looking up its transaction. A malformed version gives AE6005 invalid_members.",
     "example": "ae fetch registry --servers servers.json --server main\n"
   },
   "AE6019": {

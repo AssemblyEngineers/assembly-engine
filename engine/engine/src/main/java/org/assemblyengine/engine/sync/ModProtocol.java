@@ -20,7 +20,7 @@ import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Route;
 
-/// Reads the protocol of a mod before a fetch asks it for anything else. An older mod answers `GET
+/// Reads the protocol of a mod before a client asks it for anything else. An older mod answers `GET
 /// /v1/info` with a valid info of its own version, so the version is read first and on its own:
 /// reading the whole info against this engine's version would call an old mod's info invalid, which
 /// does not tell its owner to update the mod. The mod's own version is not read, only its protocol.
@@ -50,28 +50,34 @@ public final class ModProtocol {
       return refusal(SyncRefusals.of(answer, Route.INFO));
     }
 
-    Optional<String> protocol = protocol(answer.body());
+    return readInfo(answer.body(), Place.NONE);
+  }
+
+  /// Classifies the protocol before checking the full schema. Reconciliation places a refusal at
+  /// the receipt whose transaction it was about to look up.
+  public static Outcome<Info> readInfo(byte[] body, Place place) {
+    Optional<String> protocol = protocol(body);
     if (protocol.isEmpty() || !VERSION.matcher(protocol.get()).matches()) {
-      return refusal(notAccepted());
+      return refusal(notAccepted(place));
     }
 
     int order = compare(protocol.get(), Info.PROTOCOL_WITHOUT_PREDICTED);
     if (!Info.takes(protocol.get())) {
       Cause cause = order < 0 ? Cause.TOO_OLD : Cause.TOO_NEW;
-      return refusal(new Finding.Plain(Code.SYNC_PROTOCOL, cause, Place.NONE));
+      return refusal(new Finding.Plain(Code.SYNC_PROTOCOL, cause, place));
     }
 
-    return Info.read(answer.body()) instanceof Parsed.Accepted<Info> accepted
+    return Info.read(body) instanceof Parsed.Accepted<Info> accepted
         ? new Outcome.Done<>(accepted.value())
-        : refusal(notAccepted());
+        : refusal(notAccepted(place));
   }
 
   private static <T> Outcome<T> refusal(Finding finding) {
     return new Outcome.Refused<>(List.of(finding));
   }
 
-  private static Finding notAccepted() {
-    return new Finding.Plain(Code.APPLY_ANSWER, Cause.INVALID_MEMBERS, Place.NONE);
+  private static Finding notAccepted(Place place) {
+    return new Finding.Plain(Code.APPLY_ANSWER, Cause.INVALID_MEMBERS, place);
   }
 
   /// The `protocol` member of an info, read before any other member, or nothing when the body is

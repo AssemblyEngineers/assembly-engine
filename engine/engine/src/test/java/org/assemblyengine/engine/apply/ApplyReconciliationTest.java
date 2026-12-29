@@ -360,6 +360,26 @@ class ApplyReconciliationTest {
   }
 
   @Test
+  void reportsTheProtocolAtThePreparedReceiptBeforeItsLookup() throws IOException {
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      cutOff(sandbox, live, 1);
+      String prepared = files.receipt(id(1));
+      for (var rejected : ApplyReplies.rejectedProtocols().entrySet()) {
+        int before = sandbox.requests().size();
+        sandbox.on("GET /v1/info", info(1, SETTINGS), rejected.getValue());
+        var outcome = applyTo("sandbox");
+        assertEquals(List.of(rejected.getKey()), refusal(outcome));
+        assertEquals(List.of("receipts/" + id(1)), placed(outcome));
+        assertEquals(prepared, files.receipt(id(1)));
+        assertEquals(
+            List.of("GET /v1/info Bearer sandbox-key", "GET /v1/info Bearer sandbox-key"),
+            since(sandbox, before));
+      }
+    }
+  }
+
+  @Test
   void refusesAnExpiryInfoOrALookupTheReceiptsServerRefusesPlacedAtTheReceipt() throws IOException {
     try (var sandbox = new ScriptedMod();
         var live = new ScriptedMod()) {

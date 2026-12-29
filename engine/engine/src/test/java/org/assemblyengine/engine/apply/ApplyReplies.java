@@ -95,6 +95,15 @@ final class ApplyReplies {
         .toList();
   }
 
+  /// The same info with an unsupported or malformed protocol, keyed by the expected finding.
+  static Map<String, Reply> rejectedProtocols() {
+    String body = info(1, SETTINGS).body();
+    return Map.of(
+        "AE6018 too_old", new Reply(200, body.replace("0.2.0", "0.1.0")),
+        "AE6018 too_new", new Reply(200, body.replace("0.2.0", "0.10.0")),
+        "AE6005 invalid_members", new Reply(200, body.replace("0.2.0", "0.2")));
+  }
+
   static Reply info(long tick, Info.Settings settings) {
     var dimension = new Info.Dimension("minecraft:overworld", -64, 384);
     var info =
