@@ -260,7 +260,7 @@ final class ArgumentOrder {
         missingValue = missingValue.or(() -> refusal);
       }
     }
-    return missingValue.or(() -> solveTogether(taken(command), options.given, subject));
+    return missingValue.or(() -> solveTogether(command, options.given, subject));
   }
 
   /// Whether the line opened by naming one element, which rules out a stale solve.
@@ -269,21 +269,32 @@ final class ArgumentOrder {
     UNSPECIFIED
   }
 
-  /// A complete solve selects either all pending elements or one element and its solver.
+  /// A complete solve selects either all pending elements or one element and its solver. A line is
+  /// asked only for what it can still take: `--stale` mixes with neither `--component` nor
+  /// `--solver`, and an element stands before the first option.
   private static Optional<Rejection> solveTogether(
-      Map<String, OptionSpec> options, Set<String> given, SolveSubject subject) {
+      CommandSpec command, Set<String> given, SolveSubject subject) {
     if (given.contains(STALE)) return Optional.empty();
-    String wanted =
-        listed(
-            Stream.of(COMPONENT, SOLVER)
-                .filter(name -> !given.contains(name))
-                .map(name -> withValue(options, name))
-                .toList());
-    if (subject == SolveSubject.UNSPECIFIED) {
+    Map<String, OptionSpec> options = taken(command);
+    List<String> wanted =
+        Stream.of(COMPONENT, SOLVER)
+            .filter(name -> !given.contains(name))
+            .map(name -> withValue(options, name))
+            .toList();
+    if (subject == SolveSubject.ELEMENT) {
+      return wanted.isEmpty() ? Optional.empty() : Rejection.missing("add " + listed(wanted));
+    }
+    if (given.isEmpty()) {
       return Rejection.missing(
           "add " + STALE + ", or an element with " + COMPONENT + " and " + SOLVER);
     }
-    return wanted.isEmpty() ? Optional.empty() : Rejection.missing("add " + wanted);
+
+    String stale =
+        given.contains(COMPONENT) || given.contains(SOLVER) ? "" : "add " + STALE + ", or ";
+    String element = command.positionalParameters().getFirst().paramLabel();
+    String added = wanted.isEmpty() ? "" : " and add " + listed(wanted);
+    return Rejection.missing(
+        stale + "put " + element + " before " + given.iterator().next() + added);
   }
 
   /// The reading of the table of [ArgumentOrder] that checks the value of an option at the end.
@@ -427,7 +438,8 @@ final class ArgumentOrder {
 
   /// The cause when the options of `ae fetch snapshot` that were read do not go together. A line
   /// with `--region` takes no option of a box, which is found before any region value is read. A
-  /// line without `--region` takes no `--resume`, and has all four options of a box.
+  /// line without `--region` takes no `--resume`, and has all four options of a box. What a line
+  /// leaves out is named at once, so that one refusal is enough to put it right.
   private static Optional<Rejection> fetchTogether(
       Map<String, OptionSpec> options, Set<String> given) {
     if (given.contains(REGION)) {
@@ -445,10 +457,22 @@ final class ArgumentOrder {
             .filter(name -> !given.contains(name))
             .map(name -> withValue(options, name))
             .toList();
+    List<String> required = requiredLeftOut(options, given);
+    if (wanted.size() < BOX_OPTIONS.size()) {
+      return Rejection.missing(
+          "add " + listed(Stream.concat(required.stream(), wanted.stream()).toList()));
+    }
     // With no option of a box, a region may be what was meant.
-    String instead =
-        wanted.size() == BOX_OPTIONS.size() ? ", or " + withValue(options, REGION) : "";
-    return Rejection.missing("add " + listed(wanted) + instead);
+    String region = withValue(options, REGION);
+    return Rejection.missing(
+        required.isEmpty()
+            ? "add " + listed(wanted) + ", or " + region
+            : "add "
+                + String.join(", ", required)
+                + " and either "
+                + region
+                + " or "
+                + listed(wanted));
   }
 
   /// Reads the arguments of a command that runs by the table of [ArgumentOrder], and when all are
@@ -607,7 +631,10 @@ final class ArgumentOrder {
       return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
     }
     if (!id && !files) {
-      return Rejection.missing("add a component id or " + withValue(options, FILE));
+      // A distribution file and a version go with an id, and a line with files takes neither.
+      boolean byId = given.contains(DISTRIBUTION) || given.contains(VERSION);
+      return Rejection.missing(
+          byId ? "add a component id" : "add a component id or " + withValue(options, FILE));
     }
     if (id && !given.contains(DISTRIBUTION)) {
       return Rejection.missing("add " + withValue(options, DISTRIBUTION));
@@ -643,12 +670,16 @@ final class ArgumentOrder {
 
   /// `missing_option` when required options were not given, naming all of them.
   private static Optional<Rejection> missing(Map<String, OptionSpec> options, Set<String> given) {
-    List<String> wanted =
-        options.values().stream()
-            .filter(option -> option.required() && !given.contains(option.longestName()))
-            .map(ArgumentOrder::withValue)
-            .toList();
+    List<String> wanted = requiredLeftOut(options, given);
     return wanted.isEmpty() ? Optional.empty() : Rejection.missing("add " + listed(wanted));
+  }
+
+  /// The required options that were not given, as a line gives them.
+  private static List<String> requiredLeftOut(Map<String, OptionSpec> options, Set<String> given) {
+    return options.values().stream()
+        .filter(option -> option.required() && !given.contains(option.longestName()))
+        .map(ArgumentOrder::withValue)
+        .toList();
   }
 
   // What a line lacks when its last option that takes a value has none.

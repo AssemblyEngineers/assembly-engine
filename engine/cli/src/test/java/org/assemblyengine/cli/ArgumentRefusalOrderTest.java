@@ -24,6 +24,68 @@ class ArgumentRefusalOrderTest {
     assertCause(UsageCause.UNKNOWN_OPTION, "solve", "--stale", "--snapshot", "--bogus");
   }
 
+  @Test
+  void aDistributionFileOrAVersionWithoutAnIdAsksForTheIdAlone() {
+    assertAdds("add a component id", "component", "add", "--distribution", "d.json");
+    assertAdds("add a component id", "component", "add", "--version", "1.0.0");
+    assertAdds("add a component id or --file <jar>", "component", "add");
+  }
+
+  @Test
+  void aSolveIsAskedOnlyForWhatItsLineCanTake() {
+    assertAdds("add --stale, or an element with --component and --solver", "solve");
+    assertAdds("add --component <id> and --solver <name>", "solve", "span");
+    assertAdds("add --solver <name>", "solve", "span", "--component", "x");
+    assertAdds("put <element> before --component", "solve", "--component", "x", "--solver", "y");
+    assertAdds("put <element> before --solver", "solve", "--solver", "y", "--component", "x");
+    assertAdds(
+        "put <element> before --component and add --solver <name>", "solve", "--component", "x");
+    assertAdds(
+        "put <element> before --snapshot and add --component <id>",
+        "solve",
+        "--snapshot",
+        "ab",
+        "--solver",
+        "y");
+    assertAdds(
+        "add --stale, or put <element> before --registry and add --component <id> and --solver"
+            + " <name>",
+        "solve",
+        "--registry",
+        "ab");
+  }
+
+  @Test
+  void aFetchIsAskedAtOnceForEverythingItLeavesOut() {
+    String required = "--servers <file>, --server <name>, --dimension <id>";
+    String box = "--cx <chunk>, --cz <chunk>, --count-x <chunks> and --count-z <chunks>";
+    assertAdds("add " + required + " and either --region <region> or " + box, "fetch", "snapshot");
+    assertAdds(
+        "add " + required + ", --cz <chunk>, --count-x <chunks> and --count-z <chunks>",
+        "fetch",
+        "snapshot",
+        "--cx",
+        "0");
+    assertAdds(
+        "add " + box + ", or --region <region>",
+        "fetch",
+        "snapshot",
+        "--servers",
+        "s.json",
+        "--server",
+        "local",
+        "--dimension",
+        "minecraft:overworld");
+  }
+
+  private static void assertAdds(String remedy, String... arguments) {
+    var usage = assertInstanceOf(Invocation.Usage.class, Invocation.parse(List.of(arguments)));
+    assertEquals(
+        "The command line is not accepted: missing_option: " + remedy + ".",
+        usage.finding().message(),
+        List.of(arguments)::toString);
+  }
+
   private static void assertCause(UsageCause expected, String... arguments) {
     var usage = assertInstanceOf(Invocation.Usage.class, Invocation.parse(List.of(arguments)));
     assertEquals(expected.text(), usage.finding().cause().text(), List.of(arguments)::toString);
