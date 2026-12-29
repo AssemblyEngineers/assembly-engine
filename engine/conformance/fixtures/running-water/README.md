@@ -45,7 +45,9 @@ reads those cells before sending, using the live rollback's existing read when
 applicable. It expects the water at the level it read, or air when dry. The original
 expectation stays in force for a source or a solid, so the sandbox transaction fails
 and a live rollback leaves the unit. A sandbox rollback with no listed cell adds
-no read. Every inverse write must still equal the apply's expectation.
+no read, unless it reads for [turned soil](../turned-soil/README.md), the one solid
+that another expectation can replace. Every inverse write must still equal the apply's
+expectation.
 
 A unit checks its expectations again in the tick that writes it. If the water
 drains or changes level before then, the transaction can fail with
@@ -58,7 +60,8 @@ lookup and submission only when the returned info supports them. A replacement
 0.3.0 mod refuses the unfamiliar query or cell member before any write.
 
 On protocol 0.4.0, rollback can expect air or running water in every inverse cell
-whose apply wrote either, including air outside the listed cells. The engine looks
+whose apply wrote either, including air outside the listed cells, unless a cell it
+sends holds [turned soil](../turned-soil/README.md#with-running-water). The engine looks
 up the apply with `inverse=true` and checks the request fingerprint before sending.
 The mod checks the original journal line as well as the completed state. A missing
 or different record, or an inverse larger than 64 MiB with the extra members,
