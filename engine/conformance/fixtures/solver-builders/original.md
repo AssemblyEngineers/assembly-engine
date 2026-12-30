@@ -115,7 +115,7 @@ scan per capture. Report history bytes, elapsed time and peak memory for each ru
 
 The [histories](original-histories.jsonl) specify independent expected answers.
 The [build comparisons](original-builds.md) are acceptance checks for the extensions.
-Infrastructure and Roadways keep their existing evidence for replacement and restoration.
+Both extensions keep their existing evidence for replacement and restoration.
 Only the survey uses this answer.
 
 ## Reading the cases

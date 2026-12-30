@@ -232,6 +232,18 @@ public final class AssemblyRepositoryPlugin implements Plugin<Project> {
               readsContractsAndFixtures(task, task.getContractFiles(), repository, links);
               task.getSources().from(moduleJavaSources(project, "src/main/java"));
               task.getTextResources().from(moduleTextResources(project));
+              task.getDocumentation()
+                  .from(
+                      project.fileTree(
+                          repository,
+                          tree ->
+                              tree.include("**/*.md")
+                                  .exclude(
+                                      "**/build/**",
+                                      "**/.gradle/**",
+                                      "**/src/test/**",
+                                      "**/src/conformance/**",
+                                      "**/src/main/resources/**")));
               PassStamp.declare(task);
             });
 

@@ -1,8 +1,8 @@
 # Tool peers
 
 A tool can put a point on a line at the line's height using the design that supplied its picks.
-The authoring API level is `0.2.18`. Release requires Studio, Earthworks and Urban Infrastructure
-to pin that level.
+The authoring API level is `0.2.18`. Before release, Studio and the extensions that use tool
+peers must pin that level.
 
 ## Requirements
 

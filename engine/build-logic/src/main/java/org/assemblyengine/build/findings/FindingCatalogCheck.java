@@ -20,6 +20,9 @@ import org.gradle.api.tasks.TaskAction;
 public abstract class FindingCatalogCheck extends DefaultTask {
   private static final Pattern REAL_EXTENSION =
       Pattern.compile("earthworks|urban[\\s_.-]*infrastructure|roadways", Pattern.CASE_INSENSITIVE);
+  // Fixture descriptions quote the exact synthetic ID used in their inputs.
+  private static final Pattern FIXTURE_ID =
+      Pattern.compile("(?<![\\w.-])fixture\\.earthworks(?![\\w-]|\\.\\w)");
 
   // The engine serves any client, so what it prints names none. The manifest's `studio` member is
   // lowercase and stays allowed.
@@ -58,6 +61,11 @@ public abstract class FindingCatalogCheck extends DefaultTask {
   @PathSensitive(PathSensitivity.ABSOLUTE)
   public abstract ConfigurableFileCollection getTextResources();
 
+  /// Repository documentation can describe a client by name, but examples must be synthetic.
+  @InputFiles
+  @PathSensitive(PathSensitivity.ABSOLUTE)
+  public abstract ConfigurableFileCollection getDocumentation();
+
   /// Runs the check.
   @TaskAction
   public void check() throws IOException {
@@ -80,6 +88,14 @@ public abstract class FindingCatalogCheck extends DefaultTask {
     for (String path : texts.stream().sorted().toList()) {
       checkExamples(repository, path, findings);
     }
+    for (var document : getDocumentation().getFiles().stream().sorted().toList()) {
+      String path = repository.relativize(document.toPath()).toString().replace('\\', '/');
+      String text = Files.readString(document.toPath());
+      if (path.startsWith("engine/conformance/fixtures/")) {
+        text = FIXTURE_ID.matcher(text).replaceAll("fixture.example");
+      }
+      checkExtensions(path, text, 1, findings);
+    }
     Findings.failIfAny("findingCatalogCheck", findings);
   }
 
@@ -95,10 +111,7 @@ public abstract class FindingCatalogCheck extends DefaultTask {
     }
     List<String> lines = Files.readAllLines(file);
     for (int i = 0; i < lines.size(); i++) {
-      var match = REAL_EXTENSION.matcher(lines.get(i));
-      if (match.find()) {
-        findings.add(unnamedExample(path, i + 1, match.group()));
-      }
+      checkExtensions(path, lines.get(i), i + 1, findings);
       var client = REAL_CLIENT.matcher(lines.get(i));
       if (client.find()) {
         findings.add(namedClient(path, i + 1, client.group()));
@@ -117,11 +130,7 @@ public abstract class FindingCatalogCheck extends DefaultTask {
         text = DOC_WRAP.matcher(text).replaceAll("\n");
       }
       int first = 1 + newlinesBefore(source, parts.start());
-      var match = REAL_EXTENSION.matcher(text);
-      if (match.find()) {
-        int line = first + newlinesBefore(text, match.start());
-        findings.add(unnamedExample(path, line, match.group()));
-      }
+      checkExtensions(path, text, first, findings);
       var client = REAL_CLIENT.matcher(text);
       if (printed && client.find()) {
         int line = first + newlinesBefore(text, client.start());
@@ -130,8 +139,23 @@ public abstract class FindingCatalogCheck extends DefaultTask {
     }
   }
 
+  private static void checkExtensions(String path, String text, int first, List<Finding> findings) {
+    var match = REAL_EXTENSION.matcher(text);
+    int line = first;
+    int previous = 0;
+    while (match.find()) {
+      line += newlines(text, previous, match.start());
+      previous = match.start();
+      findings.add(unnamedExample(path, line, match.group()));
+    }
+  }
+
   private static int newlinesBefore(String text, int offset) {
-    return (int) text.substring(0, offset).chars().filter(c -> c == '\n').count();
+    return newlines(text, 0, offset);
+  }
+
+  private static int newlines(String text, int start, int end) {
+    return (int) text.substring(start, end).chars().filter(c -> c == '\n').count();
   }
 
   private static Finding unnamedExample(String path, int line, String name) {

@@ -86,10 +86,10 @@ sh sync-mod-1.20.1/src/package/check.sh cli/build/release/ae-*.tar.gz \
 ### Release note for inherited settings
 
 After upgrading the Engine, old solved files with omitted members that inherit settings
-may need one more solve, even on an unchanged built site. This includes Earthworks Grade,
-Landscape and Terrain. Upgrade the Engine first, run `ae solve --stale` and accept the
-results before replacing components that change inherited bindings. If you already
-changed both, explicitly solve the affected elements and their readers before planning.
+may need one more solve, even on an unchanged built site. Upgrade the Engine first,
+run `ae solve --stale` and accept the results before replacing components that change
+inherited bindings. If you already changed both, explicitly solve the affected elements
+and their readers before planning.
 
 To return to an older Engine, keep a backup, restore compatible components and remove
 the affected newer solved files before solving again. An older Engine reports `AE3005 invalid`

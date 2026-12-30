@@ -1,17 +1,49 @@
 package org.assemblyengine.build.findings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.assemblyengine.build.NestedBuild;
+import org.gradle.testkit.runner.TaskOutcome;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class FindingCatalogCheckTest {
   @TempDir Path repository;
+
+  @Test
+  void rejectsExtensionNamesAddedToRepositoryDocsAfterAPassingCheck() {
+    var build = new NestedBuild(repository);
+    build.write(repository.resolve("contracts/findings.json"), "{}");
+    build.write(repository.resolve("contracts/schemas/findings.schema.json"), "{}");
+    build.write(repository.resolve("README.md"), "Studio reads the results.\n");
+    String fixture = "conformance/fixtures/example/README.md";
+    build.writeInEngine(fixture, "Use fixture.earthworks.\n");
+    build.succeeds("findingCatalogCheck");
+
+    build.write(repository.resolve("README.md"), "Upgrade first.\nUse Earthworks Grade.\n");
+    build.writeInEngine(
+        fixture, "Use fixture.earthworks and Roadways.\nSee fixture.earthworks.api.\n");
+    build.write(
+        repository.resolve("contracts/guide.md"),
+        "See Urban\nInfrastructure.\nUse fixture.earthworks.\n");
+    var result = build.fails("findingCatalogCheck");
+    assertEquals(TaskOutcome.FAILED, result.task(":findingCatalogCheck").getOutcome());
+    String output = result.getOutput();
+    assertTrue(output.contains("README.md:2: use a made-up component instead of Earthworks"));
+    assertTrue(
+        output.contains("engine/" + fixture + ":1: use a made-up component instead of Roadways"));
+    assertTrue(
+        output.contains("engine/" + fixture + ":2: use a made-up component instead of earthworks"));
+    assertTrue(output.contains("contracts/guide.md:1: use a made-up component instead of Urban"));
+    assertTrue(
+        output.contains("contracts/guide.md:3: use a made-up component instead of earthworks"));
+  }
 
   @Test
   void detectsNamesAcrossWrappedDocsAndConcatenatedLiterals() throws IOException {

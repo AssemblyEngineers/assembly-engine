@@ -241,15 +241,14 @@ unknown field as a missing answer.
 
 R-INHERIT-6. Include this notice in the release notes. After upgrading the Engine,
 elements with old solved files and eligible inherited settings may need one more
-solve, even on an unchanged built site. This includes Earthworks Grade, Landscape
-and Terrain. Release notes must tell builders to upgrade the Engine first,
-solve stale elements and accept the results before replacing components that
-change inherited bindings. A legacy file cannot prove a binding that the new
-component has already removed. If both changed together, explicitly solve the
-affected elements and readers on the new registration before planning. To go
-back, keep a backup, restore compatible components and remove the affected
-newer solved files before solving with the earlier Engine. Deleting a file
-loses its reviewed answer. This applies to served clients too. An older
+solve, even on an unchanged built site. Release notes must tell builders to
+upgrade the Engine first, solve stale elements and accept the results before
+replacing components that change inherited bindings. A legacy file cannot prove
+a binding that the new component has already removed. If both changed together,
+explicitly solve the affected elements and readers on the new registration
+before planning. To go back, keep a backup, restore compatible components and
+remove the affected newer solved files before solving with the earlier Engine.
+Deleting a file loses its reviewed answer. This applies to served clients too. An older
 `ae/job/start` uses its own admission rules (R-SOLVEADMIT-5). A solver that
 ignores history can offer to replace the newer file with a matching
 `previousFingerprint`. Never rely on the CLI refusal to protect a newer file

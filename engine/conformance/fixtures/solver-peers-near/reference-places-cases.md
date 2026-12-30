@@ -129,7 +129,7 @@ An extra key with a valid parent but no participating declaration is stale.
 Keep an unrelated solved file byte identical. On the unmodified stack at
 `976281dd` require early invalid refusal for the marked file, a blocked
 plan and no replacement by either CLI solve command. Keep the old file
-readable. Run the published Earthworks 0.1.4 component and authoring binary
+readable. Run the published grading component and authoring binary at 0.1.4
 unchanged on both Engines with the same compatible fixture. Record package
 hashes. Compare registrations, peer answers, solved bytes,
 findings and plan bytes. No new field or rebuild is allowed for that control.
@@ -194,7 +194,7 @@ Keep empty answers and reject creation of another joint outside the query.
 
 ## Six explicit crossings
 
-Use the private Roadways fixture and `ASS-604-junction-grid.py` with
+Use the private street grid fixture and `ASS-604-junction-grid.py` with
 `PYTHONPATH=tests` and `AE_RUNTIME` pointing to each tested runtime.
 Use disposable offline sites with identical terrain, registry and snapshot.
 At each (32+64i,65,32+64j) for i = 0,1,2 and j = 0,1 place two
@@ -222,7 +222,7 @@ checks pass. The six starts without junctions give a separate baseline.
 
 ## Separate endpoint discussion
 
-The 36-crossing grid without junctions at Roadways `495adb1` and Engine
+The 36-crossing grid without junctions at extension commit `495adb1` and Engine
 `64a51034` moved `township_z_2` from X 34 to 38. Eleven roads solved,
 including all six cross streets, the moved street and four parallels,
 among them `z_6` at X 114. An end at X 11 was 23 blocks from the old line,

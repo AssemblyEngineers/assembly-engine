@@ -9,10 +9,10 @@ result after applying the plan, including cells outside the new footprint. A sec
 solve and plan must settle with zero writes. The old differences below identify the controls.
 The required difference after adoption is zero.
 
-## Infrastructure (ASS-221)
+## Tunnel moves (ASS-221)
 
-Use the ground generators, tunnel types, fitted earthworks and acceptance helpers of
-`tests/fixture_tunnel_moves.py` and `tests/fixture_tunnels.py` in Urban Infrastructure.
+Use the ground generators, tunnel types, fitted grades and acceptance helpers of
+`tests/fixture_tunnel_moves.py` and `tests/fixture_tunnels.py` from the ASS-221 trial.
 Run every story independently. The changed design must solve and build directly in one plan
 without the old cut or fill stop or a detour to a clear line. Compare portal stations, approach
 rows, slopes, lining, clear space and the entire world with the fresh control. Retain the checks
@@ -41,10 +41,11 @@ Record the precise input of each trial when porting it. Also run the old
 Z 36 to 84 to 38 route as a control. At (43, -52, 43) inspect the receipts, current block and
 both questions after each build. Confirm that the direct and detour routes agree with fresh.
 
-## Roadways (ASS-620)
+## Widening a street (ASS-620)
 
 Use the guide valley capture, `hill_street`, `road-climb`, fitted grade and `replant = none`.
-Reproduce the control on Roadways 2c92fa81, Earthworks 5cdb3329 and runtime e5450da1.
+Reproduce the control with the street extension at 2c92fa81, the grading extension at
+5cdb3329 and the runtime at e5450da1.
 Solve, apply, recapture and settle width 13. Before widening, inspect the column X 15, Z 153.
 Neither of the upper positions has an accepted road claim.
 
