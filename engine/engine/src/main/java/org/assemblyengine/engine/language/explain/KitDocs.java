@@ -31,7 +31,11 @@ final class KitDocs {
   private static final Map<String, Key> KEYS =
       Map.ofEntries(
           Map.entry(
-              "kit.version", new Key("integer", "The version of the kit format, which is 1.")),
+              "kit.version",
+              new Key("integer", "Use 1 for ordinary kits and 2 for kits with surfaces.")),
+          Map.entry(
+              "kit.surfaces",
+              new Key("record of lists", "Partial block heights for existing roles in version 2.")),
           Map.entry(
               "kit.roles",
               new Key("record of block strings", "A name for each block the kit builds with.")),

@@ -32,6 +32,29 @@ public interface Kit {
   /// @return an unmodifiable list of names, in the order of the file
   List<Name> roles();
 
+  /// Names of roles with partial heights, in file order. Requires extension API 0.5.29.
+  default List<Name> surfaces() {
+    return List.of();
+  }
+
+  /// The declared surface of a role. Requires extension API 0.5.29.
+  ///
+  /// @throws IllegalStateException when the kit has no surface of the name
+  default Surface surface(Name role) {
+    throw new IllegalStateException("the kit " + name().text() + " has no surface " + role.text());
+  }
+
+  /// The caller declares a role without partial heights to be a full block. Requires extension API
+  /// 0.5.29.
+  ///
+  /// @throws IllegalStateException when the role is missing or has partial heights
+  default Surface wholeSurface(Name role) {
+    if (surfaces().contains(role)) {
+      throw new IllegalStateException("the role " + role.text() + " has partial heights");
+    }
+    return new Surface(role(role), List.of());
+  }
+
   /// The names of the braces.
   ///
   /// @return an unmodifiable list of names, in the order of the file

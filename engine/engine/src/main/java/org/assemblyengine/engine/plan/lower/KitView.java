@@ -13,6 +13,7 @@ import java.util.function.Function;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.KitPainter;
+import org.assemblyengine.extension.api.kit.Surface;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -32,6 +33,7 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
   private final Kit kit;
   private final @Nullable Registry registry;
   private final Consumer<String> turning;
+  private final Runnable surfaceRead;
 
   /// A view of a kit.
   ///
@@ -40,9 +42,16 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
   /// @param turning is told the id of each block before the view turns it, and before it refuses
   ///   to, so that a solve can record what its result depends on
   public KitView(Kit kit, @Nullable Registry registry, Consumer<String> turning) {
+    this(kit, registry, turning, () -> {});
+  }
+
+  /// The solve observes the kit reference and bytes only if a surface is requested.
+  public KitView(
+      Kit kit, @Nullable Registry registry, Consumer<String> turning, Runnable surfaceRead) {
     this.kit = Objects.requireNonNull(kit, "a view needs its kit");
     this.registry = registry;
     this.turning = Objects.requireNonNull(turning, "a view tells what it turns");
+    this.surfaceRead = Objects.requireNonNull(surfaceRead);
   }
 
   @Override
@@ -53,6 +62,33 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
   @Override
   public List<Name> roles() {
     return names(kit.roles(), Kit.Role::name);
+  }
+
+  @Override
+  public List<Name> surfaces() {
+    return names(kit.surfaces(), Kit.Surface::name);
+  }
+
+  /// A solver depends on every candidate, including the ones its request misses.
+  @Override
+  public Surface surface(Name role) {
+    var written = entry("surface", role, kit.surfaces(), Kit.Surface::name);
+    var variants =
+        written.variants().stream()
+            .map(variant -> new Surface.Variant(variant.height(), variant.block()))
+            .toList();
+    return observe(new Surface(role(role), variants));
+  }
+
+  @Override
+  public Surface wholeSurface(Name role) {
+    return observe(org.assemblyengine.extension.api.kit.Kit.super.wholeSurface(role));
+  }
+
+  private Surface observe(Surface surface) {
+    surfaceRead.run();
+    surface.variants().forEach(variant -> turning.accept(variant.block().block()));
+    return surface;
   }
 
   @Override

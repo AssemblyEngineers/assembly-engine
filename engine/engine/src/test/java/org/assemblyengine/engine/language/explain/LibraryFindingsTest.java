@@ -96,7 +96,8 @@ class LibraryFindingsTest {
           Code.KIT_BLOCK,
           Code.KIT_NAME,
           Code.KIT_SECTION,
-          Code.KIT_PART);
+          Code.KIT_PART,
+          Code.KIT_SURFACE);
 
   // Placed at `site.ae`, and about a locked library's file when the path they name is in one.
   private static final Set<Code> ABOUT_A_SOLVED_DIRECTORY =

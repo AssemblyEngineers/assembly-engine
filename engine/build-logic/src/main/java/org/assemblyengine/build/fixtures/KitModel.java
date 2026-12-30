@@ -47,6 +47,19 @@ final class KitModel {
   private void kit(KitReference.Entry entry) {
     kit.put("name", entry.name());
     kit.put("version", Long.parseLong(spelling(value(entry.record(), "version"))));
+    if (kit.path("version").asLong() == 2) {
+      ArrayNode surfaces = kit.putArray("surfaces");
+      for (Ebnf.Symbol member : ShapeSyntax.members(value(entry.record(), "surfaces"))) {
+        ObjectNode surface = surfaces.addObject().put("name", spelling(member.first("Name")));
+        ArrayNode variants = surface.putArray("variants");
+        for (Ebnf.Symbol item : ShapeSyntax.items(ShapeSyntax.value(member))) {
+          ObjectNode variant = variants.addObject();
+          block(value(item, "block"), variant.putObject("block"));
+          variant.put(
+              "height", NumberSyntax.value(spelling(value(item, "height"))).orElseThrow().text());
+        }
+      }
+    }
 
     ArrayNode roles = kit.putArray("roles");
     for (Ebnf.Symbol member : ShapeSyntax.members(value(entry.record(), "roles"))) {

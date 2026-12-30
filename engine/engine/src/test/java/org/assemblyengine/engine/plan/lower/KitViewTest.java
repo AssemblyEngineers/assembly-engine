@@ -19,6 +19,7 @@ import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Scope;
@@ -37,6 +38,42 @@ import org.junit.jupiter.api.Test;
 /// Checks what the kit fixtures are too small to show: the edges of each slope band, a rise no path
 /// has, the length of a refusal, and a site with no registry.
 class KitViewTest {
+  @Test
+  void surfaceEvidenceIsRecordedOnlyOnAccess() {
+    var observed = new ArrayList<String>();
+    var kit =
+        read(
+            """
+            kit sample {
+              version = 2
+              roles = { top = "t:flat" plain = "t:a" }
+              legend = { t = top }
+              surfaces = {
+                top = [
+                  { block = "t:gentle" height = 1/2 },
+                  { block = "t:steep" height = 1/8 }
+                ]
+              }
+            }
+            """);
+    var view = new KitView(kit, registry(), observed::add);
+    Name top = new Name("top");
+    Name plain = new Name("plain");
+    assertEquals(List.of(top, plain), view.roles());
+    assertEquals(List.of(top), view.surfaces());
+    assertEquals(new BlockState("t:flat", Map.of()), view.role(top));
+    assertEquals(new BlockState("t:a", Map.of()), view.role(plain));
+    assertEquals(List.of(), observed);
+    assertThrows(IllegalStateException.class, () -> view.surface(plain));
+    assertThrows(IllegalStateException.class, () -> view.wholeSurface(top));
+    var answer = view.surface(top).nearest(new Rational(3, 2));
+    assertEquals(view.role(top), answer.fullBlock());
+    assertEquals(new BlockState("t:gentle", Map.of()), answer.top().orElseThrow().block());
+    assertEquals(List.of("t:steep", "t:gentle", "t:flat"), observed);
+    assertEquals(2, view.wholeSurface(plain).nearest(new Rational(3, 2)).fullCount());
+    assertEquals(List.of("t:steep", "t:gentle", "t:flat", "t:a"), observed);
+  }
+
   private static final Role SHELL =
       new Role(new RoleName("test:shell"), SpatialClass.BODY, Scope.UNSCOPED);
   private static final KitPainter TAGGED =

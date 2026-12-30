@@ -26,7 +26,8 @@ import org.jspecify.annotations.Nullable;
 /// A value that reads as nothing has raised a finding, so a kit that is given holds every entry and
 /// value of its file.
 public final class KitReader {
-  static final List<String> KIT_KEYS = List.of("version", "roles", "legend");
+  private static final List<String> BASIC_KEYS = List.of("version", "roles", "legend");
+  static final List<String> KIT_KEYS = List.of("version", "roles", "legend", "surfaces");
   static final List<String> BRACE_KEYS = List.of("flat", "gentle", "diagonal", "steep");
 
   private KitReader() {}
@@ -89,7 +90,8 @@ public final class KitReader {
             entry.legend().orElseThrow(),
             braces,
             sections,
-            parts));
+            parts,
+            entry.surfaces()));
   }
 
   /// A finding for each version of the file's kit that is an integer other than the one read.
@@ -97,7 +99,8 @@ public final class KitReader {
     for (Member member : Judge.written(kit.body())) {
       if (member.name().text().equals("version")
           && member.value() instanceof IntegerValue version
-          && !version.text().equals(Integer.toString(Kit.VERSION))) {
+          && !version.text().equals("1")
+          && !version.text().equals("2")) {
         judge.fault(version.offset(), Code.KIT_ENTRY, Cause.UNSUPPORTED_VERSION, kit.name().text());
       }
     }
@@ -138,7 +141,16 @@ public final class KitReader {
 
   /// Judges the `kit` entry, keeping what its first `roles` and `legend` give.
   private static KitEntry kitEntry(Judge judge, Block block, Declared declared) {
-    Judge.Keys keys = judge.keys(block.body(), KIT_KEYS, List.of(), block.type().offset());
+    boolean extended =
+        Judge.written(block.body()).stream()
+            .filter(member -> member.name().text().equals("version"))
+            .findFirst()
+            .map(member ->
+                member.value() instanceof IntegerValue version && version.text().equals("2"))
+            .orElse(false);
+    Judge.Keys keys =
+        judge.keys(
+            block.body(), extended ? KIT_KEYS : BASIC_KEYS, List.of(), block.type().offset());
     keys.of("version").forEach(judge::integer);
     var roles =
         Judge.first(
@@ -148,7 +160,15 @@ public final class KitReader {
             keys.of("legend"),
             member -> judge.record(member).map(record -> legend(judge, record, declared)));
 
-    return new KitEntry(block.name().text(), roles, legend);
+    var surfaces =
+        Judge.first(
+            keys.of("surfaces"),
+            member ->
+                judge
+                    .record(member)
+                    .map(record ->
+                        SurfaceReader.read(judge, record, declared, roles.orElse(List.of()))));
+    return new KitEntry(block.name().text(), roles, legend, surfaces.orElse(List.of()));
   }
 
   /// The roles a `roles` record gives.
@@ -201,7 +221,10 @@ public final class KitReader {
 
   /// What the `kit` entry gives, each list absent when its value was not a record.
   private record KitEntry(
-      String name, Optional<List<Kit.Role>> roles, Optional<List<Kit.Letter>> legend) {}
+      String name,
+      Optional<List<Kit.Role>> roles,
+      Optional<List<Kit.Letter>> legend,
+      List<Kit.Surface> surfaces) {}
 
   /// The blocks of a kit file by the type of entry they are, each list in the order of the file.
   private record Entries(

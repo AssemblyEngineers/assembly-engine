@@ -91,15 +91,20 @@ exact integer cross products with arbitrary precision. Include the preceding
 whole height when positive. Pick the smaller absolute error, choosing the higher
 candidate at equality, as in `Rational.round()`. Return an exact match unchanged.
 Refuse an unrepresentable result or a stack outside the applicable cell budget
-before allocating it. Apply the existing placement limits to the resulting cells.
+before allocating it. A single answer holds at most 262144 cells. A caller may
+pass a smaller remaining budget to `nearest`. Apply the existing placement limits
+to the resulting cells.
 Show any nonzero difference with its sign. Do not round a second time.
 
 ## Capture and display
 
 Use one resolver for `SiteKits`, `OpenKits`, `CapturedKits` and `KitView`. Both
-solver and lowerer see the same frozen answers. Record the kit bytes, effective
-reference. Record registry evidence for all candidates, including unchosen ones,
-only when the element asks for that surface. A change that could alter the answer
+solver and lowerer see the same frozen answers. When a solver asks for a surface
+or whole surface, record the effective kit reference, the digest of the kit bytes
+and registry evidence for all candidates, including unchosen ones. A change to
+any of these makes the solve stale. Ordinary role lookup keeps the existing
+`dataFileDigest` contract for extensions that save a kit's digest in their payload.
+A change that could alter the answer
 invalidates reuse. Keep existing files and extension
 packages readable. Apply, check and rollback use recorded data without loading
 extensions.

@@ -23,6 +23,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.CapturedKits;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
+import org.assemblyengine.engine.solve.SurfaceReads;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
@@ -99,7 +100,7 @@ final class WorkerBinding {
           return Optional.ofNullable(parsed.get(path));
         };
     return element ->
-        values(binding, element, once, shared, _ -> {})
+        values(binding, element, once, shared, _ -> {}, new SurfaceReads())
             .map(values ->
                 values.element(
                     settings(
@@ -118,7 +119,17 @@ final class WorkerBinding {
       EditorResult.Element element,
       CapturedKits kits,
       Consumer<String> turning) {
-    return values(binding, element, path -> captured(binding, path), kits, turning);
+    return values(binding, element, kits, turning, new SurfaceReads());
+  }
+
+  /// Shares the solve's observations with every element it can ask about.
+  static Optional<ElementValues> values(
+      ToolBinding binding,
+      EditorResult.Element element,
+      CapturedKits kits,
+      Consumer<String> turning,
+      SurfaceReads reads) {
+    return values(binding, element, path -> captured(binding, path), kits, turning, reads);
   }
 
   /// The bytes of a captured data file, in an array that no one else holds.
@@ -134,7 +145,8 @@ final class WorkerBinding {
       EditorResult.Element element,
       Function<String, byte[]> data,
       CapturedKits kits,
-      Consumer<String> turning) {
+      Consumer<String> turning,
+      SurfaceReads reads) {
     var facts = binding.facts();
     if (binding.metadata().isEmpty() || facts.load().isEmpty() || facts.authoring().isEmpty()) {
       return Optional.empty();
@@ -162,7 +174,15 @@ final class WorkerBinding {
       files.put(member, ByteBuffer.wrap(content).asReadOnlyBuffer());
       if (kind.solved().orElse(Set.of()).contains(member)) values.put(member, new JsonString(path));
       if (!kind.kits().contains(member)) continue;
-      Optional<Kit> kit = kits.kit(path, content, turning);
+      Optional<Kit> kit =
+          kits.kit(
+              path,
+              content,
+              turning,
+              () -> {
+                var reference = (JsonString) kind.named(element, member).orElseThrow();
+                reads.record(element.name(), member, reference.value(), content);
+              });
       if (kit.isEmpty()) return Optional.empty();
       held.put(member, kit.orElseThrow());
     }

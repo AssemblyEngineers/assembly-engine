@@ -48,6 +48,7 @@ public enum Code {
   KIT_NAME("AE2602", "The kit does not declare {name}: {cause}."),
   KIT_SECTION("AE2603", "The section {name} cannot be used: {cause}."),
   KIT_PART("AE2604", "The part {name} of the kit cannot be used: {cause}."),
+  KIT_SURFACE("AE2605", "The surface {name} cannot be used: {cause}."),
 
   // The form of the design, and lowering and composing it (AE3xxx).
   OUTSIDE_BOUNDS("AE3001", "The element's box reaches outside the site's bounds."),

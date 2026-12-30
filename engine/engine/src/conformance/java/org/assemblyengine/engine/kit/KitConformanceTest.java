@@ -155,23 +155,54 @@ class KitConformanceTest {
 
   /// The kit as `contracts/schemas/kit.schema.json` shows it.
   private static JsonValue projection(Kit kit) {
-    return object(
-        "name", new JsonString(kit.name()),
-        "version", new JsonInteger(Kit.VERSION),
-        "roles",
-            array(
-                kit.roles(),
-                role -> object("name", new JsonString(role.name()), "block", block(role.block()))),
-        "legend",
-            array(
-                kit.legend(),
-                letter ->
-                    object(
-                        "letter", new JsonString(letter.letter()),
-                        "paint", new JsonString(letter.paint()))),
-        "braces", array(kit.braces(), KitConformanceTest::brace),
-        "sections", array(kit.sections(), KitConformanceTest::section),
-        "parts", array(kit.parts(), KitConformanceTest::part));
+    var fields =
+        new TreeMap<>(
+            object(
+                    "name", new JsonString(kit.name()),
+                    "version", new JsonInteger(kit.version()),
+                    "roles",
+                        array(
+                            kit.roles(),
+                            role ->
+                                object(
+                                    "name",
+                                    new JsonString(role.name()),
+                                    "block",
+                                    block(role.block()))),
+                    "legend",
+                        array(
+                            kit.legend(),
+                            letter ->
+                                object(
+                                    "letter", new JsonString(letter.letter()),
+                                    "paint", new JsonString(letter.paint()))),
+                    "braces", array(kit.braces(), KitConformanceTest::brace),
+                    "sections", array(kit.sections(), KitConformanceTest::section),
+                    "parts", array(kit.parts(), KitConformanceTest::part))
+                .members());
+    if (!kit.surfaces().isEmpty()) {
+      fields.put(
+          "surfaces",
+          array(
+              kit.surfaces(),
+              surface ->
+                  object(
+                      "name",
+                      new JsonString(surface.name()),
+                      "variants",
+                      array(
+                          surface.variants(),
+                          variant ->
+                              object(
+                                  "block",
+                                  block(variant.block()),
+                                  "height",
+                                  new JsonString(
+                                      variant.height().numerator()
+                                          + "/"
+                                          + variant.height().denominator()))))));
+    }
+    return new JsonObject(fields);
   }
 
   private static JsonValue brace(Kit.Brace brace) {
@@ -232,7 +263,7 @@ class KitConformanceTest {
     return new JsonArray(items.stream().map(json).toList());
   }
 
-  private static JsonValue object(Object... pairs) {
+  private static JsonObject object(Object... pairs) {
     Map<String, JsonValue> members = new TreeMap<>();
     for (int i = 0; i < pairs.length; i += 2) {
       members.put((String) pairs[i], (JsonValue) pairs[i + 1]);

@@ -416,6 +416,12 @@ public final class CapturedPhysics {
     @Override
     public Optional<org.assemblyengine.extension.api.kit.Kit> kit(
         String path, byte[] bytes, Consumer<String> turning) {
+      return kit(path, bytes, turning, () -> {});
+    }
+
+    @Override
+    public Optional<org.assemblyengine.extension.api.kit.Kit> kit(
+        String path, byte[] bytes, Consumer<String> turning, Runnable surfaceRead) {
       if (!parsed) {
         registry = parse.get();
         parsed = true;
@@ -423,7 +429,8 @@ public final class CapturedPhysics {
       // No families: a solver or a tool gets a kit only of a bound site, so the compile has
       // already judged these bytes against them, and they add findings without changing a kit.
       return switch (KitReader.read(path, bytes, registry, null)) {
-        case Outcome.Done<Kit> done -> Optional.of(new KitView(done.value(), registry, turning));
+        case Outcome.Done<Kit> done ->
+            Optional.of(new KitView(done.value(), registry, turning, surfaceRead));
         case Outcome.Refused<Kit> _ -> Optional.empty();
       };
     }

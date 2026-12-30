@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
@@ -21,6 +23,7 @@ import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.OriginalBlocks;
+import org.assemblyengine.engine.solve.SurfaceReads;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -160,12 +163,37 @@ final class SolvedPreflight {
     if (decoded.isEmpty()) return SolveState.INVALID;
     var envelope = decoded.orElseThrow();
     if (!SolvedContext.matches(binding, element.name(), member, envelope)
+        || !envelope.surfaceReads().stream().allMatch(this::surfaceMatches)
         || !confirmed(element.name(), envelope)) {
       return SolveState.STALE;
     }
 
     if (use.needsLowering()) payloads.computeIfAbsent(path, _ -> envelope.payload());
     return SolveState.CURRENT;
+  }
+
+  /// Replay against the effective reference and the exact bytes in this capture, including
+  /// defaults.
+  private boolean surfaceMatches(SurfaceReads.Read read) {
+    var element =
+        binding.elements().stream()
+            .filter(candidate -> candidate.name().equals(read.element()))
+            .findFirst();
+    if (element.isEmpty() || element.orElseThrow().component().equals("kernel")) return false;
+    var target = element.orElseThrow();
+    var kind = SolvedContext.kindOf(binding, target.component(), target.kind());
+    if (!kind.kits().contains(read.member())
+        || !kind.named(target, read.member()).equals(Optional.of(new JsonString(read.reference()))))
+      return false;
+    var extension =
+        site.extensions().stream()
+            .filter(candidate -> candidate.name().equals(read.element()))
+            .findFirst();
+    if (extension.isEmpty()
+        || !(extension.orElseThrow().effective().get(read.member())
+            instanceof Site.MemberValue.DataFileValue file)) return false;
+    byte[] bytes = files.get(file.path());
+    return bytes != null && Fingerprint.of(bytes).equals(read.digest());
   }
 
   private Optional<Envelope> decoded(String path) {

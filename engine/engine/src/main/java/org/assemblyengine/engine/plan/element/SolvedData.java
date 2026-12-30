@@ -47,6 +47,7 @@ import org.assemblyengine.engine.solve.ProposedAnswers;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.AreaObservation;
 import org.assemblyengine.engine.solve.StrandedQueries;
+import org.assemblyengine.engine.solve.SurfaceReads;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.jspecify.annotations.Nullable;
@@ -106,6 +107,11 @@ public final class SolvedData {
     /// Checks only the kit references this solver requested.
     public boolean kitReferencesMatch(EditorResult.Kind kind, EditorResult.Element target) {
       return context.bound().kitReferences().map(saved -> saved.matches(kind, target)).orElse(true);
+    }
+
+    /// The kit members whose surfaces were read, empty for a solve that made no such request.
+    public List<SurfaceReads.Read> surfaceReads() {
+      return context.surfaceReads();
     }
 
     /// Returns the observed area scope and projection, including an observed empty projection.
@@ -240,6 +246,7 @@ public final class SolvedData {
   /// Binding observations remain available after the snapshot observations have been compared.
   private record Context(
       BoundConstraints bound,
+      List<SurfaceReads.Read> surfaceReads,
       Optional<AreaObservation> areas,
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
@@ -400,9 +407,18 @@ public final class SolvedData {
         strandedQueries = Optional.of(StrandedQueries.read(input));
         tail = input.next();
       }
+      List<SurfaceReads.Read> surfaceReads = List.of();
+      if (tail == Token.KEY && input.string().equals("surfaceReads")) {
+        surfaceReads = SurfaceReads.read(input, SolvedData::validKitReference);
+        tail = input.next();
+      }
       return new Header(
           new Context(
-              bound, areas, intersections, new SettingDefaults(Map.copyOf(candidates), defaults)),
+              bound,
+              surfaceReads,
+              areas,
+              intersections,
+              new SettingDefaults(Map.copyOf(candidates), defaults)),
           blockDefaults,
           bound.loweredBlocks(),
           strandedQueries,

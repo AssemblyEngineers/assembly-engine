@@ -59,6 +59,7 @@ import org.assemblyengine.engine.solve.PeerOrigin;
 import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.StrandedQueries;
+import org.assemblyengine.engine.solve.SurfaceReads;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
@@ -77,6 +78,7 @@ final class WorkerProblem implements Problem {
   private final SiteSettings settings;
   private final MemberDefaultObservations memberDefaults;
   private final KitReferences kitReferences = new KitReferences();
+  private final SurfaceReads surfaceReads;
   private final WorkerSnapshot world;
   private final BlockDefaultObservations blockDefaults;
   private final WorkerLowering lowering;
@@ -143,7 +145,9 @@ final class WorkerProblem implements Problem {
       PhysicalCheck physicalCheck,
       EditorResult.SolvedBinding binding,
       Printing printing,
-      AtomicBoolean digestRead) {
+      AtomicBoolean digestRead,
+      SurfaceReads surfaceReads) {
+    this.surfaceReads = surfaceReads;
     this.printing = printing;
     this.digestRead = digestRead;
     this.element = element;
@@ -190,7 +194,8 @@ final class WorkerProblem implements Problem {
     var lowering = new WorkerLowering(world, target.component(), target.kind(), bounds);
     // All of them read their kits under one parse of the registry, the world's where it has one.
     var kits = world.kits().orElseGet(() -> Engine.capturedKits(authoring));
-    var targetValues = WorkerBinding.values(binding, target, kits, lowering::turned);
+    var surfaceReads = new SurfaceReads();
+    var targetValues = WorkerBinding.values(binding, target, kits, lowering::turned, surfaceReads);
     if (kind.isEmpty() || targetValues.isEmpty()) return Optional.empty();
 
     var memberDefaults = new MemberDefaultObservations();
@@ -206,7 +211,9 @@ final class WorkerProblem implements Problem {
                   candidate.name().equals(name) && !candidate.component().equals("kernel"))
               .findFirst();
       if (found.isPresent()) {
-        var value = WorkerBinding.values(binding, found.orElseThrow(), kits, lowering::turned);
+        var value =
+            WorkerBinding.values(
+                binding, found.orElseThrow(), kits, lowering::turned, surfaceReads);
         if (value.isEmpty()) return Optional.empty();
         named.put(name, value.orElseThrow().element(settings));
       }
@@ -242,7 +249,8 @@ final class WorkerProblem implements Problem {
                 .withNamedDigests(
                     name -> Objects.requireNonNull(authoring.named().get(name), name).bytes()),
             printing,
-            digestRead));
+            digestRead,
+            surfaceReads));
   }
 
   /// Keeps the components of the capture, whose closures say what a solver's new element can be.
@@ -523,6 +531,7 @@ final class WorkerProblem implements Problem {
     settings.observedInheritance().ifPresent(value -> observed.put("inheritance", value));
     memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
     kitReferences.observation().ifPresent(value -> observed.put("kitReferences", value));
+    surfaceReads.observation().ifPresent(value -> observed.put("surfaceReads", value));
     namedBy.observation().ifPresent(value -> observed.put("namedBy", value));
     if (links != null) links.observation().ifPresent(value -> observed.put("links", value));
     if (proposed != null)

@@ -17,7 +17,7 @@ final class KitExplanations {
     return finding.code() != Code.SYNTAX && Formatter.isKit(path);
   }
 
-  /// Explains a finding placed in a kit (`AE1004`, `AE2003`, `AE2004` and `AE2600` to `AE2604`).
+  /// Explains a finding placed in a kit (`AE1004`, `AE2003`, `AE2004` and `AE2600` to `AE2605`).
   static void explain(Draft draft, String path) {
     // A kit lies under `data/`, among the site's files that are not designs.
     draft.category(Category.ENVIRONMENT).fact("kit", path);
@@ -41,6 +41,11 @@ final class KitExplanations {
       section(draft, cause, name);
     } else if (code == Code.KIT_PART) {
       part(draft, cause, name);
+    } else if (code == Code.KIT_SURFACE) {
+      draft
+          .summary("The surface `" + name + "` has an invalid set of partial heights.")
+          .step(
+              "Give each surface one or more distinct blocks at distinct heights strictly between 0 and 1.");
     }
   }
 
@@ -111,7 +116,8 @@ final class KitExplanations {
               "The kit `"
                   + name
                   + "` is written for a version of the kit format this engine does not read.")
-          .step("Write `version = 1`, or use an engine that reads the version it was written for.")
+          .step(
+              "Use version 1 for ordinary kits, version 2 with surfaces, or an engine that reads the file's version.")
           .stepIfLocked("Use an engine that reads the version it was written for.");
     }
   }

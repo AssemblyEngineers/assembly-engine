@@ -20,6 +20,7 @@ import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -33,6 +34,27 @@ import org.assemblyengine.extension.api.space.Position;
 public final class Entry implements Authoring {
   @Override
   public void register(AuthoringRegistry registry) {
+    registry.solver(
+        new SolverDeclaration(
+            new Name("whole"),
+            List.of(new Name("wall")),
+            (problem, _) ->
+                solution(
+                    problem
+                        .element()
+                        .kit(new Name("kit"))
+                        .wholeSurface(new Name("stone"))
+                        .nearest(new Rational(3, 2))
+                        .difference())));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("height"),
+            List.of(new Name("probe")),
+            (problem, _) -> {
+              var surface = problem.element().kit(new Name("kit")).surface(new Name("stone"));
+              var answer = surface.nearest(new Rational(1, Long.MAX_VALUE - 1));
+              return solution(answer.difference());
+            }));
     registry.solver(
         new SolverDeclaration(
             new Name("copy"), List.of(new Name("wall")), (problem, _) -> copy(problem, false)));

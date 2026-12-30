@@ -113,7 +113,7 @@ final class KitReference {
     if (!kits.isEmpty()) {
       Entry kit = kits.getFirst();
       for (Ebnf.Symbol version : values(kit.record(), "version")) {
-        if (version.name().equals("Integer") && !spelling(version).equals("1")) {
+        if (version.name().equals("Integer") && !Set.of("1", "2").contains(spelling(version))) {
           fault(version.start(), "AE2600", "unsupported_version", kit.name());
         }
       }
@@ -153,7 +153,15 @@ final class KitReference {
   }
 
   private void kit(Entry kit) {
-    keys(kit.record(), KEYS.get("kit"), kit.symbol().start());
+    var keys = new LinkedHashMap<>(KEYS.get("kit"));
+    if (values(kit.record(), "version").stream()
+        .findFirst()
+        .map(this::spelling)
+        .orElse("")
+        .equals("2")) {
+      keys.put("surfaces", true);
+    }
+    keys(kit.record(), keys, kit.symbol().start());
     values(kit.record(), "version").forEach(value -> typed(value, "Integer", "version"));
 
     for (Ebnf.Symbol value : values(kit.record(), "roles")) {
@@ -165,12 +173,90 @@ final class KitReference {
       }
     }
 
+    if (keys.containsKey("surfaces")) {
+      for (Ebnf.Symbol value : values(kit.record(), "surfaces")) {
+        surfaces(kit, value);
+      }
+    }
     for (Ebnf.Symbol value : values(kit.record(), "legend")) {
       if (typed(value, "record", "legend")) {
         repeated(value);
         ShapeSyntax.members(value).forEach(this::letter);
       }
     }
+  }
+
+  private void surfaces(Entry kit, Ebnf.Symbol record) {
+    if (!typed(record, "record", "surfaces")) return;
+    repeated(record);
+    if (ShapeSyntax.members(record).isEmpty()) {
+      fault(record.start(), "AE2605", "empty_surface", "surfaces");
+    }
+    for (Ebnf.Symbol member : ShapeSyntax.members(record)) {
+      String role = name(member);
+      if (roles.isPresent() && !roles.orElseThrow().contains(role)) {
+        fault(member.start(), "AE2602", "undeclared_role", role);
+      }
+      Ebnf.Symbol list = ShapeSyntax.value(member);
+      if (!listed(list, role, "record")) continue;
+      if (ShapeSyntax.items(list).isEmpty()) {
+        fault(list.start(), "AE2605", "empty_surface", role);
+      }
+      var states = new HashSet<State>();
+      values(kit.record(), "roles").stream()
+          .findFirst()
+          .filter(value -> value.name().equals("record"))
+          .flatMap(value -> values(value, role).stream().findFirst())
+          .flatMap(this::state)
+          .ifPresent(states::add);
+      var heights = new HashSet<NumberSyntax.Value>();
+      for (Ebnf.Symbol item : ShapeSyntax.items(list)) {
+        variant(item, role, states, heights);
+      }
+    }
+  }
+
+  private void variant(
+      Ebnf.Symbol item, String role, Set<State> states, Set<NumberSyntax.Value> heights) {
+    keys(item, Map.of("block", true, "height", true), item.start());
+    var blocks = values(item, "block");
+    blocks.forEach(value -> block(value, "block"));
+    if (!blocks.isEmpty()
+        && state(blocks.getFirst()).filter(value -> !states.add(value)).isPresent()) {
+      fault(blocks.getFirst().start(), "AE2605", "duplicate_state", role);
+    }
+    var written = values(item, "height");
+    for (Ebnf.Symbol height : written) {
+      if (!Set.of("Integer", "Decimal", "Fraction").contains(height.name())) {
+        fault(height.start(), "AE2004", "wrong_type", "height");
+      } else if (height == written.getFirst()) {
+        var value = NumberSyntax.value(spelling(height)).orElseThrow();
+        if (value.numerator().signum() <= 0
+            || value.numerator().compareTo(value.denominator()) >= 0) {
+          fault(height.start(), "AE2605", "invalid_height", role);
+        } else if (!heights.add(value)) {
+          fault(height.start(), "AE2605", "duplicate_height", role);
+        }
+      }
+    }
+  }
+
+  private record State(String id, Map<String, String> properties) {}
+
+  private Optional<State> state(Ebnf.Symbol value) {
+    if (!value.name().equals("String")) return Optional.empty();
+    Matcher block = BLOCK.matcher(string(text, value));
+    if (!block.matches() || !sized(block)) return Optional.empty();
+    var properties = new TreeMap<String, String>();
+    registry.ifPresent(dump ->
+        dump.path("blocks")
+            .path(block.group(1))
+            .path("states")
+            .path("default")
+            .properties()
+            .forEach(entry -> properties.put(entry.getKey(), entry.getValue().asString())));
+    properties.putAll(properties(block));
+    return Optional.of(new State(block.group(1), properties));
   }
 
   private void letter(Ebnf.Symbol member) {

@@ -16,4 +16,10 @@ public interface CapturedKits {
   /// @param bytes the file's captured bytes
   /// @param turning is told the id of each block before the kit turns it, for a solve to record
   Optional<Kit> kit(String path, byte[] bytes, Consumer<String> turning);
+
+  /// As for a kit read by a tool, with a separate observation for a solve that asks for a surface.
+  default Optional<Kit> kit(
+      String path, byte[] bytes, Consumer<String> turning, Runnable surfaceRead) {
+    return kit(path, bytes, turning);
+  }
 }

@@ -2,6 +2,7 @@ package org.assemblyengine.engine.kit;
 
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.BlockState;
 
 /// A kit with no finding. Every list is in the order of the file.
@@ -12,15 +13,30 @@ import org.assemblyengine.extension.api.space.BlockState;
 /// @param braces the blocks a sloped line takes, one set for each brace
 /// @param sections the cross-sections of a path
 /// @param parts the small stamps
+/// @param surfaces partial heights in the order written
 public record Kit(
     String name,
     List<Role> roles,
     List<Letter> legend,
     List<Brace> braces,
     List<Section> sections,
-    List<Part> parts) {
-  /// The one version of the kit format that is read.
-  public static final int VERSION = 1;
+    List<Part> parts,
+    List<Surface> surfaces) {
+  /// A version 1 kit.
+  public Kit(
+      String name,
+      List<Role> roles,
+      List<Letter> legend,
+      List<Brace> braces,
+      List<Section> sections,
+      List<Part> parts) {
+    this(name, roles, legend, braces, sections, parts, List.of());
+  }
+
+  /// The format version is fixed by the presence of partial heights.
+  public int version() {
+    return surfaces.isEmpty() ? 1 : 2;
+  }
 
   /// Copies the lists.
   public Kit {
@@ -29,7 +45,19 @@ public record Kit(
     braces = List.copyOf(braces);
     sections = List.copyOf(sections);
     parts = List.copyOf(parts);
+    surfaces = List.copyOf(surfaces);
   }
+
+  /// The partial heights written for one role.
+  public record Surface(String name, List<Variant> variants) {
+    /// Keeps the order written.
+    public Surface {
+      variants = List.copyOf(variants);
+    }
+  }
+
+  /// A partial block as written and its declared height.
+  public record Variant(BlockState block, Rational height) {}
 
   /// A name for a block.
   public record Role(String name, BlockState block) {}

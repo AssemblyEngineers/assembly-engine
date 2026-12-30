@@ -19,15 +19,41 @@ final class KitJson {
 
   /// The kit with every list in the order of the file.
   static JsonObject of(Kit kit) {
+    var members =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "name", new JsonString(kit.name()),
+                "version", new JsonInteger(kit.version()),
+                "roles", array(kit.roles(), KitJson::role),
+                "legend", array(kit.legend(), KitJson::letter),
+                "braces", array(kit.braces(), KitJson::brace),
+                "sections", array(kit.sections(), KitJson::section),
+                "parts", array(kit.parts(), KitJson::part)));
+    if (!kit.surfaces().isEmpty()) {
+      members.put("surfaces", array(kit.surfaces(), KitJson::surface));
+    }
+    return new JsonObject(members);
+  }
+
+  /// Only the partial variants are written here. The role supplies the full block.
+  private static JsonValue surface(Kit.Surface surface) {
     return new JsonObject(
         Map.of(
-            "name", new JsonString(kit.name()),
-            "version", new JsonInteger(Kit.VERSION),
-            "roles", array(kit.roles(), KitJson::role),
-            "legend", array(kit.legend(), KitJson::letter),
-            "braces", array(kit.braces(), KitJson::brace),
-            "sections", array(kit.sections(), KitJson::section),
-            "parts", array(kit.parts(), KitJson::part)));
+            "name",
+            new JsonString(surface.name()),
+            "variants",
+            array(
+                surface.variants(),
+                variant ->
+                    new JsonObject(
+                        Map.of(
+                            "block",
+                            block(variant.block()),
+                            "height",
+                            new JsonString(
+                                variant.height().numerator()
+                                    + "/"
+                                    + variant.height().denominator()))))));
   }
 
   private static JsonValue role(Kit.Role role) {
@@ -93,7 +119,7 @@ final class KitJson {
   }
 
   /// A block as its id and the properties its text gives.
-  private static JsonValue block(BlockState block) {
+  static JsonValue block(BlockState block) {
     var properties = new LinkedHashMap<String, JsonValue>();
     block.properties().forEach((name, value) -> properties.put(name, new JsonString(value)));
     return new JsonObject(

@@ -243,6 +243,58 @@ class SolverKitConformanceTest {
   }
 
   @Test
+  void aSurfaceRecordsOnlyItsAskedForVariants() throws Exception {
+    lay("kit-solve-record");
+    Path kit = site.resolve("data/kits/wall.aekit");
+    String version2 =
+        Files.readString(kit)
+            .replace(
+                "version = 1",
+                """
+                version = 2
+                  surfaces = {
+                    stone = [
+                      { block = "fixture:vane" height = 1/2 },
+                      { block = "fixture:dial" height = 1/9223372036854775807 }
+                    ]
+                  }\
+                """);
+    Files.writeString(kit, version2);
+    accept("own", "height");
+    accept("south", "plain");
+    assertEquals(
+        "-1/85070591730234615838173535747377725442",
+        StandardCharsets.UTF_8
+            .decode(
+                Engine.solvedPayload(
+                    Files.readAllBytes(site.resolve("data/solved/own.answer")), "answer"))
+            .toString());
+    assertEquals(List.of(), stale(digits("registry")));
+    String revised =
+        revised("fixture:vane", states -> states.putObject("default").put("facing", "south"));
+    assertEquals(List.of("own"), stale(revised));
+    Files.writeString(kit, version2.replace("1/2", "1/3"));
+    assertEquals(List.of("own"), stale(digits("registry")));
+    Files.writeString(kit, version2);
+    Path copy = kit.resolveSibling("copy.aekit");
+    Files.copy(kit, copy);
+    Path design = site.resolve("walls.ae");
+    String source = Files.readString(design);
+    Files.writeString(design, source.replace("kits/wall.aekit", "kits/copy.aekit"));
+    assertEquals(List.of("own"), stale(digits("registry")));
+  }
+
+  @Test
+  void aWholeSurfaceOfAVersionOneKitDependsOnItsBytes() throws Exception {
+    lay("kit-solve-record");
+    accept("south", "whole");
+    assertEquals(List.of(), stale(digits("registry")));
+    Path kit = site.resolve("data/kits/wall.aekit");
+    Files.writeString(kit, Files.readString(kit) + "\n");
+    assertEquals(List.of("south"), stale(digits("registry")));
+  }
+
+  @Test
   void aSolveGoesStaleWithTheRegistryOfABlockItsKitTurned() throws Exception {
     lay("kit-solve-record");
     accept("own", "turns");
@@ -454,7 +506,7 @@ class SolverKitConformanceTest {
     byte[] authoring = FixtureZip.write(entries(AUTHORING));
     var descriptor =
         """
-        {"id":"fixture.kitsolve","api":"0.5.24","entry":"fixture.kitsolve.engine.Entry",
+        {"id":"fixture.kitsolve","api":"0.5.29","entry":"fixture.kitsolve.engine.Entry",
          "requires":[],"exports":[],"authoring":{"api":"0.2.17",
          "entry":"fixture.kitsolve.authoring.Entry","exports":[]}}
         """;

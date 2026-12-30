@@ -172,6 +172,13 @@ final class CodeCauses {
         Cause.OUTSIDE_GRID,
         Cause.ROW_LENGTH);
     define(definitions, Code.KIT_PART, Cause.DUPLICATE_CELL, Cause.ELSE_LOOP);
+    define(
+        definitions,
+        Code.KIT_SURFACE,
+        Cause.DUPLICATE_HEIGHT,
+        Cause.DUPLICATE_STATE,
+        Cause.EMPTY_SURFACE,
+        Cause.INVALID_HEIGHT);
   }
 
   /// Lowering and composition check the resolved form, reads and intersections of elements.

@@ -13,15 +13,18 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
@@ -138,6 +141,30 @@ final class Judge {
 
   Optional<RecordValue> record(Member member) {
     return member.value() instanceof RecordValue record ? Optional.of(record) : wrongType(member);
+  }
+
+  /// The syntax stage has already checked the reduced numerator and denominator.
+  Optional<Rational> number(Member member) {
+    String spelling =
+        switch (member.value()) {
+          case IntegerValue integer -> integer.text();
+          case NumberValue number -> number.text();
+          case ListValue _, RecordValue _, StringValue _, WordValue _ -> "";
+        };
+    if (spelling.isEmpty()) return wrongType(member);
+    var value = Numbers.reduced(spelling).orElseThrow();
+    return Optional.of(
+        new Rational(value.numerator().longValueExact(), value.denominator().longValueExact()));
+  }
+
+  /// Only comparisons use the defaults. A role or variant keeps the state its author wrote.
+  BlockState completed(BlockState block) {
+    if (registry == null) return block;
+    var family = registry.blocks().get(block.block());
+    if (family == null) return block;
+    var properties = new LinkedHashMap<>(family.states().defaults());
+    properties.putAll(block.properties());
+    return new BlockState(block.block(), properties);
   }
 
   Optional<StringValue> string(Member member) {
