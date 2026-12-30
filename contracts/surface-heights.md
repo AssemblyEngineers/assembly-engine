@@ -1,4 +1,4 @@
-# Surface heights (ASS-780 proposal)
+# Surface heights
 
 A surface role answers a height above the bottom of one cell. The kit supplies the
 blocks. The extension supplies the exact request and decides where to place the
@@ -13,17 +13,18 @@ Integers, decimals and fractions read as the same reduced `Rational` when equal.
 Use `Member.kitFile` and the existing effective kit lookup, including defaults.
 No new design syntax is needed.
 
-Keep version 1 kits and their JSON byte for byte. In version 2 add a required
-nonempty `surfaces` record to the kit entry. Keep the other fields and rules.
+Version 1 kits keep their bytes, JSON, fingerprints and receipts. They need no
+new solve. Use version 2 exactly when the kit has a nonempty `surfaces` record.
+Editing a kit invalidates solves that used it, including when adding surfaces.
+Moving to version 2 requires a new minimum `ae` for the entire file.
 
 ```
 kit sample {
   version = 2
-  roles = { base = "demo:solid" }
-  legend = { b = base }
+  roles = { top = "demo:solid" }
+  legend = { b = top }
   surfaces = {
     top = [
-      { block = "demo:solid" height = 1 },
       { block = "demo:tile[side=bottom]" height = 1/2 },
       { block = "demo:layer[count=1]" height = 1/8 }
     ]
@@ -31,72 +32,49 @@ kit sample {
 }
 ```
 
-Each surface name denotes a nonempty list of records with required `block` and
-optional `height` only. Require exactly one full block and at most one block per
-distinct effective height. Heights are exact numbers in (0, 1]. Use the existing
-kit block checks and complete omitted properties from the captured registry for
-lookup and placement. Reject repeated names, duplicate completed states, duplicate
-heights and missing full blocks at the offending entry. A surface name is distinct
-from every ordinary role and brace. It cannot paint a legend or a part cell.
-An ordinary role still names one block, including when used in a version 2 kit.
+Each surface name must name an existing role. Report a missing role at that name.
+Its block is the full block, at height 1. Each surface adds a nonempty list of
+partial variants with required `block` and `height` only. Heights are exact numbers
+strictly between 0 and 1. Reject repeated names, duplicate heights and duplicate
+completed states at the offending entry, including repeats of the full block.
+Use the existing kit block checks. Complete omitted properties from the captured
+registry only for comparison. Return blocks as written, including the full block.
+Role lookup, legends, braces, sections and parts keep their ordinary meaning.
 
 Version 2 `kit.schema.json` adds `surfaces` as a file-order array of
-records with `name` and a `variants` array of `block` and optional `height`. Use the existing
-block representation as written. Omit absent heights and write present ones as
-reduced numerator/positive-denominator strings, including `1/1`. Keep derived
-values separate from the written kit. Formatting, editing and capture preserve
-variant order and omitted fields. Older readers refuse version 2.
+records with `name` and a `variants` array of `block` and `height`. Use the existing
+block representation and reduced numerator/positive-denominator strings. Keep
+derived values separate from the written kit. Formatting, editing and capture
+preserve variant order and omitted properties. Older readers refuse version 2.
 
 ## What the registry can establish
 
-At Engine revision 9fc6bcc4, `registry-dump.schema.json` and sync `Registry.Family`
-give property domains, defaults and traits. `Registry.Traits` covers block entities,
-support, partners, sturdy faces, replaceability and connection exceptions. The
-versioned `SturdyTrait` tests faces. None supplies a top coordinate or proves a flat
-shape. A block name, a layer count or a sturdy face alone cannot establish height.
-
-For existing dumps, require a kit author's explicit height for each surface variant.
+A block name, a layer count or a sturdy face alone cannot establish height.
+The kit author declares the height of each surface variant.
 This is an assertion about the completed state, including a flat, full-width shape
 from the cell base to that top. Show its source as `declared`. Without a registry,
 show written values as unverified and withhold resolved answers. Never guess a
 height or silently discard an unusable variant.
 
-Propose an optional `surface` trait in a future negotiated dump format. Use a
-canonical list keyed by complete state, with at most one result per state.
-The result is a reduced rational height or `unsupported`. Versioned sync code
-may supply a height only for a proven context-independent outline shape whose
-union is exactly the unit footprint times [0, height]. Use the block's outline
-for the visible top, including thin layers. Collision height can differ. Reject
-empty, offset, stepped, overhanging or context-dependent shapes as unsupported
-when known. For unknown shapes omit the evidence. Convert coordinates exactly
-or leave them unknown if outside the `Rational` range. A sample in an empty world
-alone cannot prove independence.
-
-Prefer registry evidence for the completed state. A matching declaration is
-allowed, a conflicting one or an unsupported state is a finding. Missing
-evidence requires an explicit declaration. Report the source as `registry` or
-`declared`. Keep game types in versioned sync modules. Agree on the shape source,
-proof of independence, dump negotiation and family fingerprints before adding
-this trait. The current closed schema cannot accept it unchanged.
-
 ## Extension API and rounding
 
 Add default methods to extension `kit.Kit` under a new minimum API version.
-Existing implementations may report unsupported operations. Keep `roles()`,
+Existing implementations inherit an empty `surfaces()` and a `surface(Name)`
+that fails as for a missing role. Keep `roles()`,
 `hasRole` and `role` unchanged. Ownership roles registered through `Registry.role`
 are separate. An extension package can ship a kit and expose its height member
 without registering a new ownership class.
 
 - `surfaces()` returns the explicit surface names in file order.
 - `surface(Name)` returns the resolved variants in ascending height order.
-- `wholeSurface(Name)` adapts an ordinary role the caller knows is a full block.
-  It offers only 1, with the same evidence check when available. Without shape
-  evidence the caller's assertion is declared. Never infer this for every role.
+- `wholeSurface(Name)` adapts a role without a list. The caller declares that its
+  block is full. It offers only 1.
 
 Use immutable results. Missing names fail as for `Kit.role`. A surface exposes
-its sorted variants (height, completed block, source) and `nearest(Rational)`.
+its sorted variants (height, written block, source) and `nearest(Rational)`.
 The latter gives the requested and actual heights, the signed difference
-actual minus requested, and the blocks bottom to top. Use a reduced signed
+actual minus requested, the full block and its count, the optional partial top
+and the blocks bottom to top. Use a reduced signed
 fraction with arbitrary precision for the difference, since two valid
 `Rational` values can have a difference outside its long fields.
 
@@ -105,7 +83,8 @@ by one block of height t. Its height is n + t. Partial blocks never fill the
 interior or combine inside a cell. The possible heights repeat every block and
 can have gaps. A whole number uses only full blocks. For requests at or below
 the smallest positive height, return that height. Zero and negative requests
-are invalid. Never return an empty stack for a positive request.
+are invalid. Handle an empty stack before asking. For heights below a reference
+level, ask from a lower cell. Never return an empty stack for a positive request.
 
 For a positive request compare the closest candidates below and above it, using
 exact integer cross products with arbitrary precision. Include the preceding
@@ -119,20 +98,20 @@ Show any nonzero difference with its sign. Do not round a second time.
 
 Use one resolver for `SiteKits`, `OpenKits`, `CapturedKits` and `KitView`. Both
 solver and lowerer see the same frozen answers. Record the kit bytes, effective
-reference and registry evidence for all candidates, including unchosen ones.
-A change that could alter the answer invalidates reuse. Check the corresponding
-family evidence before applying a plan. Keep existing files and extension
+reference. Record registry evidence for all candidates, including unchosen ones,
+only when the element asks for that surface. A change that could alter the answer
+invalidates reuse. Keep existing files and extension
 packages readable. Apply, check and rollback use recorded data without loading
 extensions.
 
-Propose `ae kit heights <path> [--role <name> --height <number>] [--json]` and
-`ae/workspace/kitHeights` for Studio. Pass the site-relative path, optional
+Use `ae kit heights <path> [--role <name> --height <number>] [--json]` and
+`ae/workspace/kitHeights` for Studio. Pass the project-relative path, optional
 open text and optional role and height together. A named ordinary role in
 such a query explicitly requests the whole-block adapter. Resolve against the
 same captured site and open kit text. Show each surface's sorted heights within
 a block, the full-block
 repeat, block states and sources. Show ordinary roles as single blocks, with
-whole-only heights when confirmed or explicitly requested as full. For an
+whole-only heights when explicitly requested as full. For an
 optional exact request show the stack, actual height and signed difference.
 Use reduced fraction strings throughout the resolved response, with a leading
 plus for positive differences in human output. Return findings
@@ -142,7 +121,7 @@ alone and returns `KitRead`. It can expose the written version 2 data but cannot
 resolve registry facts. Studio should use the resolved response, including after
 an unsaved edit, and discard stale answers.
 
-## Conformance to add before implementation
+## Conformance
 
 Use a synthetic extension and synthetic families. Let F denote the full block,
 H a half and E1 through E7 the seven partial eighths. Lists run bottom to top.
@@ -161,19 +140,13 @@ H a half and E1 through E7 the seven partial eighths. Lists run bottom to top.
 
 Add golden fixtures under `engine/conformance/fixtures` for kit text, canonical
 JSON, findings, registry evidence and extension answers. Cover unchanged version
-1 bytes and old binaries, missing evidence, default properties, conflicts,
-unsupported shapes, duplicate states and heights, missing full blocks, nonpositive
+1 bytes and solve reuse, old binaries and default implementations, missing evidence,
+default properties, duplicate states and heights, missing roles, partial height 1,
+ordinary lookup with and without a list, unused variants, nonpositive
 requests, large denominators, cell limits and both sides of a tie. Check identical
 answers under reordered variants, different locales and seeds. Check solve reuse
 after kit, reference and evidence changes. Compare CLI and Studio output for the
 same saved and unsaved input. Verify the new role alongside the line role of
 ASS-574 without changing line sampling or orientation.
 
-From `engine/`, run the affected extension API, engine, CLI, LSP, sync protocol
-and versioned sync tests and conformance suites, then `./gradlew check`. Run
-Studio's client and display checks in its repository through GitHub.
-
-Before implementation agree on the version 2 syntax, explicit fallback, full
-block requirement, upward ties, positive-only requests, the stack limit and
-the CLI and Studio protocol. Coordinate the API version and registry changes
-with Engine maintainers and the line-role boundary with ASS-574.
+Check the project-relative query in a converted world when world support lands.
