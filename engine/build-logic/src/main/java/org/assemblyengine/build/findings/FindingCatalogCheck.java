@@ -88,7 +88,9 @@ public abstract class FindingCatalogCheck extends DefaultTask {
     for (String path : texts.stream().sorted().toList()) {
       checkExamples(repository, path, findings);
     }
-    for (var document : getDocumentation().getFiles().stream().sorted().toList()) {
+    // Shipped Markdown already went through the stricter product text check.
+    var docs = getDocumentation().minus(getTextResources());
+    for (var document : docs.getFiles().stream().sorted().toList()) {
       String path = repository.relativize(document.toPath()).toString().replace('\\', '/');
       String text = Files.readString(document.toPath());
       if (path.startsWith("engine/conformance/fixtures/")) {

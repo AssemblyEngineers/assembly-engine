@@ -236,14 +236,7 @@ public final class AssemblyRepositoryPlugin implements Plugin<Project> {
                   .from(
                       project.fileTree(
                           repository,
-                          tree ->
-                              tree.include("**/*.md")
-                                  .exclude(
-                                      "**/build/**",
-                                      "**/.gradle/**",
-                                      "**/src/test/**",
-                                      "**/src/conformance/**",
-                                      "**/src/main/resources/**")));
+                          tree -> tree.include("**/*.md").exclude("**/build/**", "**/.gradle/**")));
               PassStamp.declare(task);
             });
 

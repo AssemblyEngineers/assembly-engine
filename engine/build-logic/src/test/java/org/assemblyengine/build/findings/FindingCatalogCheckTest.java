@@ -29,6 +29,10 @@ class FindingCatalogCheckTest {
     build.write(repository.resolve("README.md"), "Upgrade first.\nUse Earthworks Grade.\n");
     build.writeInEngine(
         fixture, "Use fixture.earthworks and Roadways.\nSee fixture.earthworks.api.\n");
+    String resources = "sample/src/test/resources/diagnostics/README.md";
+    build.writeInEngine(resources, "See Roadways.\n");
+    String conformance = "sample/src/conformance/resources/README.md";
+    build.writeInEngine(conformance, "See Earthworks.\n");
     build.write(
         repository.resolve("contracts/guide.md"),
         "See Urban\nInfrastructure.\nUse fixture.earthworks.\n");
@@ -43,6 +47,11 @@ class FindingCatalogCheckTest {
     assertTrue(output.contains("contracts/guide.md:1: use a made-up component instead of Urban"));
     assertTrue(
         output.contains("contracts/guide.md:3: use a made-up component instead of earthworks"));
+    assertTrue(
+        output.contains("engine/" + resources + ":1: use a made-up component instead of Roadways"));
+    assertTrue(
+        output.contains(
+            "engine/" + conformance + ":1: use a made-up component instead of Earthworks"));
   }
 
   @Test
