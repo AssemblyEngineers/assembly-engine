@@ -303,12 +303,12 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// Only a request for the currently usable checkpoint may join a running or preparing start.
-  private static Optional<ShareableStart> shareableStart(
-      JsonObject message, Delivery.Retained retained) {
+  private Optional<ShareableStart> shareableStart(JsonObject message, Delivery.Retained retained) {
     if (retained.blocked()) return Optional.empty();
     JsonValue params = message.members().get("params");
     if (params != null && SurveyParams.names(params)) {
       return SurveyParams.read(params)
+          .filter(request -> jobs.matches(request, retained))
           .flatMap(request ->
               WorkerCheckpoint.current(retained, request.snapshot().orElse(null))
                   .map(checkpoint -> WorkerSurveys.jobId(checkpoint, request)))
@@ -427,7 +427,7 @@ final class WorkerJobs implements Worker.Jobs {
   private void startSurvey(
       ChildChannel channel, JsonObject message, Delivery.Retained retained, JsonValue params)
       throws IOException {
-    var parsed = SurveyParams.read(params);
+    var parsed = SurveyParams.read(params).filter(request -> jobs.matches(request, retained));
     if (parsed.isEmpty()) {
       error(channel, message, INVALID_PARAMS, "Invalid params", Map.of());
       return;
@@ -443,14 +443,14 @@ final class WorkerJobs implements Worker.Jobs {
       return;
     }
     var checkpoint = current.orElseThrow();
-    switch (WorkerSurveys.admit(site, tools, checkpoint, request)) {
+    switch (WorkerSurveys.admit(jobs, tools, checkpoint, request)) {
       case WorkerSurveys.Admission.Refused(int code, String refusal, var data) ->
           error(channel, message, code, refusal, data);
       case WorkerSurveys.Admission.Ready ready -> {
         if (noSession(channel, message)) {
           String job = WorkerSurveys.jobId(checkpoint, request);
           var start = new PinnedSurvey(retained, ready.binding());
-          survey(channel, message, job, start, ready, request.path());
+          survey(channel, message, job, start, ready);
         }
       }
     }
@@ -462,8 +462,7 @@ final class WorkerJobs implements Worker.Jobs {
       JsonObject message,
       String job,
       PinnedSurvey start,
-      WorkerSurveys.Admission.Ready ready,
-      String file)
+      WorkerSurveys.Admission.Ready ready)
       throws IOException {
     var run = new SolveJob(ready.catalog(), (done, total) -> progress(channel, job, done, total));
     Path directory =
@@ -482,7 +481,7 @@ final class WorkerJobs implements Worker.Jobs {
         List.of(),
         ended ->
             ended instanceof JobEnd.Proposed(var proposal)
-                ? Optional.of(SurveyOffer.stage(jobs, job, ready, file, proposal, texts))
+                ? Optional.of(SurveyOffer.stage(jobs, job, ready, proposal, texts))
                 : Optional.empty());
   }
 

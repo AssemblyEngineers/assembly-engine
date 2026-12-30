@@ -127,6 +127,25 @@ public final class WorkerTestWire {
     Frames.writeControl(output, Controls.retained(retained));
   }
 
+  /// The retained state delivered for this particular result request, including open documents.
+  public static Delivery.Retained retainedAt(byte[] transcript, int id) throws IOException {
+    var input = new ByteArrayInputStream(transcript);
+    Delivery.Retained retained = null;
+    while (true) {
+      var frame = Frames.read(input, Long.MAX_VALUE).orElseThrow();
+      if (frame instanceof Frames.Control control
+          && Controls.jobAckValue(control.value()).isEmpty()
+          && Controls.delivery(control.value()) instanceof Delivery.Retained current) {
+        retained = current;
+      } else if (frame instanceof Frames.Message message
+          && CanonicalJson.readValue(message.body())
+              instanceof ReadResult.Accepted(JsonObject request)
+          && new JsonInteger(id).equals(request.members().get("id"))) {
+        return java.util.Objects.requireNonNull(retained);
+      }
+    }
+  }
+
   /// Forwards a client request or notification byte for byte.
   public static void message(OutputStream output, String json) throws IOException {
     Frames.writeMessage(output, json.getBytes(StandardCharsets.UTF_8));

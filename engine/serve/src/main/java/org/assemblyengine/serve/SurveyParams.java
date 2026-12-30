@@ -33,7 +33,7 @@ public record SurveyParams(
     Optional<String> snapshot,
     JsonObject written) {
   private static final Set<String> MEMBERS =
-      Set.of("component", "survey", "boxes", "settings", "path", "snapshot");
+      Set.of("component", "survey", "boxes", "settings", "path", "snapshot", "assembly");
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
   private static final Pattern SNAPSHOT = Pattern.compile("[0-9a-f]{64}");
   private static final int MAX_BOXES = 64;
@@ -50,12 +50,20 @@ public record SurveyParams(
     return params instanceof JsonObject(var members) && members.containsKey("survey");
   }
 
+  /// A world start names the initialized assembly. Original sites omit the member.
+  public Optional<String> assembly() {
+    return written.members().get("assembly") instanceof JsonString(String name)
+        ? Optional.of(name)
+        : Optional.empty();
+  }
+
   /// The parameters, or empty when their shape is not a survey's.
   public static Optional<SurveyParams> read(JsonValue params) {
     if (!(params instanceof JsonObject object) || !MEMBERS.containsAll(object.members().keySet())) {
       return Optional.empty();
     }
     var members = object.members();
+    if (!validAssembly(members)) return Optional.empty();
     if (!(members.get("component") instanceof JsonString(String component))
         || component.isEmpty()
         || !(members.get("survey") instanceof JsonString(String survey))
@@ -81,6 +89,12 @@ public record SurveyParams(
             path,
             snapshot.map(value -> ((JsonString) value).value()),
             object));
+  }
+
+  private static boolean validAssembly(Map<String, JsonValue> members) {
+    return !members.containsKey("assembly")
+        || (members.get("assembly") instanceof JsonString(String name)
+            && NAME.matcher(name).matches());
   }
 
   /// From 1 to 64 boxes, none with a coordinate of `min` above that of `max`.

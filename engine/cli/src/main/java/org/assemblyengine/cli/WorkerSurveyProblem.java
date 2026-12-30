@@ -42,16 +42,14 @@ final class WorkerSurveyProblem implements SurveyProblem {
   /// @param params parameters whose settings the survey accepts
   /// @param open the paths of the documents open when the job started
   WorkerSurveyProblem(
-      Path site,
+      JobPaths jobs,
       WorkerSolve.Capture capture,
       OfferedSurvey survey,
       SurveyParams params,
-      Set<String> open)
-      throws IOException {
+      Set<String> open) {
     var binding = capture.binding();
     var constraints = binding.facts().authoring().orElseThrow().constraints().orElseThrow();
 
-    var jobs = JobPaths.captured(site, binding);
     this.site = jobs.assembly();
     this.boxes = params.boxes().stream().map(WorkerProblem::box).toList();
     this.settings = SurveySettings.record(survey, params.settings());
@@ -66,7 +64,7 @@ final class WorkerSurveyProblem implements SurveyProblem {
             binding.metadata().orElseThrow(),
             binding.facts().load().orElseThrow(),
             binding.facts().settings());
-    this.names = Engine.blockNames(binding.sources());
+    this.names = jobs.blockNames(binding);
     this.open = Set.copyOf(jobs.localDocuments(open));
   }
 

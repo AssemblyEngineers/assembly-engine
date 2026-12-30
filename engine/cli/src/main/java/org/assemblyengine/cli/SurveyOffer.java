@@ -43,7 +43,6 @@ final class SurveyOffer {
   /// the facts that acceptance needs. A staged file is numbered in the order of the paths, which
   /// keeps the folders of the paths out of the job's directory.
   ///
-  /// @param file the design file for a new element that names none
   /// @param open the text of each document that was open when the survey started
   /// @throws IllegalArgumentException when the proposal is refused or a file cannot be staged, with
   ///   why, which fails the job and not its worker as it does for a solve
@@ -51,12 +50,11 @@ final class SurveyOffer {
       JobPaths jobs,
       String job,
       WorkerSurveys.Admission.Ready ready,
-      String file,
       SurveyProposal proposal,
       Map<String, EditorResult.Source> open)
       throws IOException {
     var designs =
-        WorkerSurveys.check(jobs.root(), ready, file, proposal, open).stream()
+        WorkerSurveys.check(jobs, ready, proposal, open).stream()
             .map(DesignOffer::offer)
             .<JsonValue>map(DesignOffer::retained)
             .toList();
@@ -73,7 +71,7 @@ final class SurveyOffer {
         ByteBuffer data = files.get(index).data();
         var bytes = new byte[data.remaining()];
         data.get(bytes);
-        String name = index + "-" + path.substring(path.lastIndexOf('/') + 1);
+        String name = stagedName(index, path);
         staging = name;
         WorkerResult.writeStaged(directory, Path.of(name), ByteBuffer.wrap(bytes));
         staged.add(
@@ -93,6 +91,10 @@ final class SurveyOffer {
     var accepted = new LinkedHashMap<String, JsonValue>();
     accepted.put(ACCEPTANCE, new JsonArray(staged));
     accepted.put(DesignOffer.ACCEPTANCE, new JsonArray(designs));
+    if (jobs.layout() != null) {
+      accepted.put("world", new JsonString(jobs.layout().world()));
+      accepted.put("assembly", new JsonString(jobs.layout().assembly()));
+    }
     return new JsonObject(accepted);
   }
 
@@ -101,6 +103,26 @@ final class SurveyOffer {
   static JsonObject response(
       Path site, Map<String, JsonValue> result, JsonObject acceptance, WorkerResult.Request request)
       throws IOException {
+    // A world edit must carry its final condition. Until then only the private job retains it.
+    if (acceptance.members().containsKey("world")
+        || java.nio.file.Files.exists(
+            site.resolve("world.ae"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return WorkerResult.refused(result, "content_modified");
+    }
+    return project(JobPaths.original(site), result, acceptance, request);
+  }
+
+  /// Project the retained changes within the proven namespace, before attaching a world guard.
+  static JsonObject project(
+      JobPaths jobs,
+      Map<String, JsonValue> result,
+      JsonObject acceptance,
+      WorkerResult.Request request)
+      throws IOException {
+    Path site = jobs.root();
+    if (jobs.layout() != null && !matches(jobs, acceptance)) {
+      return WorkerResult.refused(result, "content_modified");
+    }
     var load = request.retained().load();
     var syntax = load.map(held -> held.current().syntax()).orElse(List.of());
     if (DesignOffer.Retained.read(acceptance).stream()
@@ -110,7 +132,8 @@ final class SurveyOffer {
 
     var designs = WorkerResult.designFiles(site, acceptance, request);
     Set<String> open = load.map(held -> ToolText.texts(held.current()).keySet()).orElse(Set.of());
-    var data = dataFiles(site, acceptance, open);
+    var data =
+        dataFiles(jobs, acceptance, open, (JsonString) Objects.requireNonNull(result.get("job")));
     if (designs.isEmpty() || data.isEmpty()) {
       return WorkerResult.refused(result, "content_modified");
     }
@@ -121,28 +144,51 @@ final class SurveyOffer {
     return new JsonObject(result);
   }
 
+  /// Only the original assembly and ordinary visible design files may receive retained edits.
+  private static boolean matches(JobPaths jobs, JsonObject acceptance) throws IOException {
+    var layout = Objects.requireNonNull(jobs.layout());
+    if (!new JsonString(layout.world()).equals(acceptance.members().get("world"))
+        || !new JsonString(layout.assembly()).equals(acceptance.members().get("assembly"))) {
+      return false;
+    }
+    var files = new java.util.LinkedHashSet<String>();
+    files.add("world.ae");
+    for (var design : DesignOffer.Retained.read(acceptance)) {
+      if (!files.add(design.path())) return false;
+    }
+    for (var design : DesignOffer.Retained.read(acceptance)) {
+      if (!Engine.refusedDesignFile(jobs.root(), Set.of(), files, design.path()).isEmpty()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static String stagedName(int index, String path) {
+    return index + "-" + path.substring(path.lastIndexOf('/') + 1);
+  }
+
   /// The `dataFile` entries of an offer, or empty when one of the files can no longer be created.
   private static Optional<List<JsonValue>> dataFiles(
-      Path site, JsonObject acceptance, Set<String> open) throws IOException {
+      JobPaths jobs, JsonObject acceptance, Set<String> open, JsonString job) throws IOException {
     var entries = new ArrayList<JsonValue>();
     var files = (JsonArray) Objects.requireNonNull(acceptance.members().get(ACCEPTANCE));
+    var local = new java.util.LinkedHashSet<>(jobs.localDocuments(open));
     for (JsonValue value : files.elements()) {
       var file = (JsonObject) value;
       String path = WorkerResult.text(file, PATH);
       String source = WorkerResult.text(file, FILE);
-      var jobs =
-          source.startsWith(".ae-world/jobs/")
-              ? JobPaths.world(org.assemblyengine.engine.WorldLayout.open(site))
-              : JobPaths.original(site);
-      if (!Engine.refusedDataFile(jobs.assembly(), jobs.localDocuments(open), path).isEmpty())
+      if (!source.equals(jobs.relative(job.value()) + stagedName(entries.size(), path))
+          || !Engine.refusedDataFile(jobs.assembly(), local, path).isEmpty())
         return Optional.empty();
+      local.add("data/" + path);
       entries.add(
           new JsonObject(
               Map.of(
                   "kind",
                   new JsonString("dataFile"),
                   "oldUri",
-                  WorkerResult.fileUri(site.resolve(source)),
+                  WorkerResult.fileUri(jobs.root().resolve(source)),
                   "newUri",
                   WorkerResult.fileUri(jobs.assembly().resolve("data/" + path)),
                   FINGERPRINT,

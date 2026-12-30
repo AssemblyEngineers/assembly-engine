@@ -1,3 +1,17 @@
+start {"assembly":null}
+error -32602 Invalid params
+start {"assembly":"other"}
+error -32602 Invalid params
+start {"assembly":"bay/other"}
+error -32602 Invalid params
+start {"path":"bay/../world.ae"}
+error -32602 Invalid path {"path":"../world.ae"}
+start {"path":"bay/data/solved/board.ae"}
+error -32602 Invalid path {"path":"data/solved/board.ae"}
+start {"path":"bay/data/stores/board.ae"}
+error -32602 Invalid path {"path":"data/stores/board.ae"}
+start {"path":"bay/.ae-world/board.ae"}
+error -32602 Invalid path {"path":".ae-world/board.ae"}
 start {"solver":"lay"}
 error -32602 Invalid params
 start {"target":{"path":"design.ae","start":{"line":0,"character":0}}}

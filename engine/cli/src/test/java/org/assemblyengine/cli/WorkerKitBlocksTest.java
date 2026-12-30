@@ -73,6 +73,7 @@ class WorkerKitBlocksTest {
             Optional.empty(),
             new JsonObject(Map.of()));
 
-    return new WorkerSurveyProblem(site, capture, survey, params, Set.of());
+    return new WorkerSurveyProblem(
+        JobPaths.captured(site, capture.binding()), capture, survey, params, Set.of());
   }
 }

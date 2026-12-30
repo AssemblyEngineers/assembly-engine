@@ -145,6 +145,7 @@ public final class DesignPrinter {
     var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
     paths.addAll(sources.keySet());
     for (String path : paths) {
+      if (layout != null && !path.startsWith(layout.assembly() + "/")) continue;
       var bytes = Objects.requireNonNull(sources.get(path)).bytes();
       boolean world = layout != null || sources.containsKey("world.ae");
       if (world
@@ -155,19 +156,21 @@ public final class DesignPrinter {
       if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       for (Syntax.Block block : done.value().blocks()) {
         if (!UNNAMED.contains(block.type().text())) {
-          String name = block.name().text();
-          if (world && name.contains(".")) {
-            var scope =
-                layout == null
-                    ? ElementScope.of(name.substring(0, name.indexOf('.')))
-                    : layout.scope();
-            name = scope.local(name);
-          }
-          found.put(name, new Found(done.value(), block));
+          var name =
+              world ? localName(path, block.name().text()) : Optional.of(block.name().text());
+          name.ifPresent(local -> found.put(local, new Found(done.value(), block)));
         }
       }
     }
     return found;
+  }
+
+  /// A qualified declaration can reserve a name only in the assembly that contains its file.
+  private static Optional<String> localName(String path, String name) {
+    if (!name.contains(".")) return Optional.of(name);
+    int slash = path.indexOf('/');
+    if (slash < 0 || !name.startsWith(path.substring(0, slash) + ".")) return Optional.empty();
+    return Optional.of(ElementScope.of(path.substring(0, slash)).local(name));
   }
 
   /// The names that the named blocks of the captured design files hold, which no new block takes.
@@ -603,7 +606,12 @@ public final class DesignPrinter {
                 layout.root().resolve(file), java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
       return "the relocated design is missing";
     }
-    if (captured.contains(file)) return "";
+    if (captured.contains(file)) {
+      return SiteDirectory.editorDocumentPath(layout, List.of(), layout.root().resolve(file))
+              .equals(Optional.of(file))
+          ? ""
+          : "the captured design is no longer editable";
+    }
     var local =
         others.stream()
             .filter(other -> other.startsWith(prefix))

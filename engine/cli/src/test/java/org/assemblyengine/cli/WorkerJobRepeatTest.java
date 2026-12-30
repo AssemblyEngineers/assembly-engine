@@ -242,11 +242,11 @@ class WorkerJobRepeatTest {
   }
 
   /// Records the worker's pipe without changing what the front reads or when the worker exits.
-  private static final class RecordedWorker extends Process {
+  static class RecordedWorker extends Process {
     private final Process child;
     private final InputStream reports;
 
-    private RecordedWorker(Process child, ByteArrayOutputStream transcript) {
+    RecordedWorker(Process child, ByteArrayOutputStream transcript) {
       this.child = child;
       reports =
           new FilterInputStream(child.getInputStream()) {

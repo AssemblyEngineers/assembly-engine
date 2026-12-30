@@ -2,9 +2,16 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Set;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.JobLedger;
+import org.assemblyengine.serve.SurveyParams;
 import org.assemblyengine.serve.ToolBinding;
 import org.jspecify.annotations.Nullable;
 
@@ -43,6 +50,55 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
   /// Private component data belongs to the selected assembly.
   Path assembly() {
     return layout == null ? root : root.resolve(layout.assembly());
+  }
+
+  /// A path supplied by a request cannot establish the session's assembly.
+  boolean matches(SurveyParams request, Delivery.Retained retained) {
+    if (layout == null) return request.assembly().isEmpty();
+    if (!request.assembly().filter(layout.assembly()::equals).isPresent()) return false;
+    if (retained.load().isEmpty()) return true;
+    var initialization = retained.load().orElseThrow().current().initialization();
+    return initialization instanceof JsonObject params
+        && params.members().get("initializationOptions") instanceof JsonObject options
+        && options.members().get("ae") instanceof JsonObject ae
+        && new JsonString(layout.world()).equals(ae.members().get("world"))
+        && new JsonString(layout.assembly()).equals(ae.members().get("assembly"));
+  }
+
+  /// A replacement worker must still have the assembly and relocation table of this session.
+  boolean captures(ToolBinding binding) throws IOException {
+    var sources = binding.sources();
+    if (layout == null) return !sources.containsKey("world.ae");
+    if (!sources.containsKey("world.ae")
+        || !sources.containsKey(layout.assembly() + "/assembly.ae")) {
+      return false;
+    }
+    var current = WorldLayout.open(root);
+    return current.world().equals(layout.world())
+        && current.assembly().equals(layout.assembly())
+        && current.designPaths().equals(layout.designPaths());
+  }
+
+  /// The printer takes the visible default file and maps explicit local extension paths itself.
+  String refusedDesign(ToolBinding binding, String path) throws IOException {
+    return Engine.refusedDesignFile(
+        root,
+        binding.metadata().orElseThrow().libraries().keySet(),
+        binding.sources().keySet(),
+        path);
+  }
+
+  /// Only the selected assembly's designs can reserve names in its local namespace.
+  Set<String> blockNames(ToolBinding binding) {
+    if (layout == null) return Engine.blockNames(binding.sources());
+    var sources = new LinkedHashMap<String, EditorResult.Source>();
+    String prefix = layout.assembly() + "/";
+    binding
+        .sources()
+        .forEach((path, source) -> {
+          if (path.equals("world.ae") || path.startsWith(prefix)) sources.put(path, source);
+        });
+    return Engine.blockNames(sources);
   }
 
   /// For an extension's local path check, include only open paths beneath this assembly.

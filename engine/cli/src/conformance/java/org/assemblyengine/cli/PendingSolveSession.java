@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -43,14 +45,66 @@ final class PendingSolveSession implements AutoCloseable {
   /// What one published compile reported: the diagnostics of the design and its status.
   record Published(JsonNode diagnostics, JsonNode status) {}
 
-  private final Process process;
+  private final InputStream input;
+  private final OutputStream output;
+  private final CompletableFuture<Integer> exit;
+  private final Runnable stop;
   private final Path error;
   private final ArrayList<JsonNode> unread = new ArrayList<>();
   private int nextId = 1;
 
   private PendingSolveSession(Process process, Path error) {
-    this.process = process;
+    this.input = process.getInputStream();
+    this.output = process.getOutputStream();
+    this.exit = process.onExit().thenApply(Process::exitValue);
+    this.stop =
+        () -> {
+          if (!process.isAlive()) return;
+          process.descendants().forEach(ProcessHandle::destroyForcibly);
+          process.destroyForcibly().onExit().join();
+        };
     this.error = error;
+  }
+
+  /// The same protocol over a front in this JVM, so a fixture can observe private worker reports.
+  static PendingSolveSession recorded(
+      Path root, Path error, org.assemblyengine.serve.Launcher launcher) throws Exception {
+    var client = org.assemblyengine.serve.WorkerTestWire.pipe();
+    var replies = org.assemblyengine.serve.WorkerTestWire.pipe();
+    var exit =
+        CompletableFuture.supplyAsync(
+            () -> {
+              try (var errors = new java.io.PrintStream(Files.newOutputStream(error));
+                  var output = replies.output()) {
+                return org.assemblyengine.serve.ServeServer.runWorld(
+                    new org.assemblyengine.serve.ServeServer.Streams(
+                        client.input(), output, errors),
+                    new RelayedProtocol(root),
+                    launcher,
+                    org.assemblyengine.engine.WorldLayout.open(root));
+              } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+              }
+            },
+            Thread.ofVirtual()::start);
+    return initialize(root, new PendingSolveSession(replies.input(), client.output(), exit, error));
+  }
+
+  private PendingSolveSession(
+      InputStream input, OutputStream output, CompletableFuture<Integer> exit, Path error) {
+    this.input = input;
+    this.output = output;
+    this.exit = exit;
+    this.error = error;
+    this.stop =
+        () -> {
+          try {
+            output.close();
+            input.close();
+          } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+          }
+        };
   }
 
   /// Starts the packaged server on the site with its stored files, as a client that asks for status
@@ -85,7 +139,11 @@ final class PendingSolveSession implements AutoCloseable {
     Process process =
         new ProcessBuilder(command).directory(root.toFile()).redirectError(error.toFile()).start();
 
-    var session = new PendingSolveSession(process, error);
+    return initialize(root, new PendingSolveSession(process, error));
+  }
+
+  private static PendingSolveSession initialize(Path root, PendingSolveSession session)
+      throws Exception {
     var params = JSON.createObjectNode().put("rootUri", root.toUri().toString());
     params.set("capabilities", JSON.readTree("{\"experimental\":{\"ae\":{\"status\":true}}}"));
     if (Files.exists(root.resolve("world.ae"))) {
@@ -158,7 +216,7 @@ final class PendingSolveSession implements AutoCloseable {
     int id = nextId++;
     var request = JSON.createObjectNode().put("jsonrpc", "2.0").put("id", id).put("method", method);
     if (!params.isMissingNode()) request.set("params", params);
-    LspProtocol.write(process.getOutputStream(), JSON.writeValueAsBytes(request));
+    LspProtocol.write(output, JSON.writeValueAsBytes(request));
     return id;
   }
 
@@ -187,15 +245,17 @@ final class PendingSolveSession implements AutoCloseable {
   void shutdown() throws Exception {
     request("shutdown");
     notify("exit", JSON.getNodeFactory().missingNode());
-    assertTrue(process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS), "server did not exit");
-    assertEquals(0, process.exitValue(), Files.readString(error, StandardCharsets.UTF_8));
+    assertEquals(
+        0,
+        exit.get(TIMEOUT_SECONDS, TimeUnit.SECONDS),
+        Files.readString(error, StandardCharsets.UTF_8));
   }
 
   /// Sends one notification, with its parameters if it has any.
   void notify(String method, JsonNode params) throws IOException {
     var message = JSON.createObjectNode().put("jsonrpc", "2.0").put("method", method);
     if (!params.isMissingNode()) message.set("params", params);
-    LspProtocol.write(process.getOutputStream(), JSON.writeValueAsBytes(message));
+    LspProtocol.write(output, JSON.writeValueAsBytes(message));
   }
 
   /// Takes the first message, read before or now, that matches, keeping the others in order.
@@ -215,7 +275,7 @@ final class PendingSolveSession implements AutoCloseable {
     try {
       while (true) {
         byte[] body =
-            LspProtocol.read(process.getInputStream())
+            LspProtocol.read(input)
                 .orElseThrow(() -> new AssertionError("the server closed its output: " + unread));
         JsonNode message = JSON.readTree(body);
         if (matches.test(message)) return message;
@@ -228,8 +288,6 @@ final class PendingSolveSession implements AutoCloseable {
 
   @Override
   public void close() {
-    if (!process.isAlive()) return;
-    process.descendants().forEach(ProcessHandle::destroyForcibly);
-    process.destroyForcibly().onExit().join();
+    stop.run();
   }
 }

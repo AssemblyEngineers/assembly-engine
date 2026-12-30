@@ -42,6 +42,9 @@ class SurveyParamsTest {
         List.of(new EditorResult.Box(-2, 0, 4, 2, 3, 4), new EditorResult.Box(0, 0, 0, 0, 0, 0)),
         read.boxes());
     assertEquals(Optional.empty(), read.snapshot());
+    assertEquals(Optional.empty(), read.assembly());
+    var world = params(BOX, "{}", ",\"assembly\":\"bay\"");
+    assertEquals(Optional.of("bay"), SurveyParams.read(value(world)).orElseThrow().assembly());
     assertEquals(2, read.settings().size());
     var snapshot = ",\"snapshot\":\"" + "0".repeat(64) + "\"";
     assertTrue(SurveyParams.read(value(params(BOX, "{}", snapshot))).isPresent());
@@ -65,6 +68,8 @@ class SurveyParamsTest {
             params(BOX, "{\"a\":\"\"}", ""),
             params(BOX, "{\"a\":true}", ""),
             params(BOX, "{}", ",\"snapshot\":\"abc\""),
+            params(BOX, "{}", ",\"assembly\":null"),
+            params(BOX, "{}", ",\"assembly\":\"bay/other\""),
             params(BOX, "{}", ",\"solver\":\"copy\""),
             params(BOX, "{}", ",\"target\":{}"),
             "{\"component\":\"a.b\",\"survey\":\"copy\"}");

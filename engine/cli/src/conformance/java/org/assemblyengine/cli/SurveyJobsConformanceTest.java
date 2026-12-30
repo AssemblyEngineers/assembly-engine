@@ -8,7 +8,10 @@ import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SchemaRegistryConfig;
 import com.networknt.schema.dialect.Dialects;
+import java.io.ByteArrayOutputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,10 +21,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.serve.JobRecords;
+import org.assemblyengine.serve.Launcher;
+import org.assemblyengine.serve.WorkerTestWire;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,7 +49,7 @@ class SurveyJobsConformanceTest {
   // Two boxes of one cell each, the first on the one block of the stored world that is not air.
   private static final String PARAMS =
       """
-      {"component":"test.chain","survey":"copy","path":"bay/design.ae","settings":{"edge":"open"},
+      {"assembly":"bay","component":"test.chain","survey":"copy","path":"bay/design.ae","settings":{"edge":"open"},
        "boxes":[{"min":[3,64,0],"max":[3,64,0]},{"min":[0,64,0],"max":[0,64,0]}]}
       """;
 
@@ -59,7 +69,8 @@ class SurveyJobsConformanceTest {
     private final StaleCase c;
     private final Path site;
     // What a server on the site starts with, and where it writes its errors.
-    private final List<String> stored;
+    private final ByteArrayOutputStream reports = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream deliveries = new ByteArrayOutputStream();
     private final Path errors;
     private final List<String> actual = new ArrayList<>();
     private final List<String> jobs = new ArrayList<>();
@@ -74,17 +85,42 @@ class SurveyJobsConformanceTest {
     // The files outside `.ae` as the case's own steps leave them, which nothing else changes.
     private Map<String, String> design;
 
-    private Run(StaleCase c, Path site, List<String> stored, Path errors) throws Exception {
+    private Run(StaleCase c, Path site, Path errors) throws Exception {
       this.c = c;
       this.site = site;
-      this.stored = stored;
       this.errors = errors;
       this.design = authored(site);
       this.session = serve();
     }
 
     private PendingSolveSession serve() throws Exception {
-      var started = PendingSolveSession.start(site, stored, errors);
+      var launcher = new ChildLauncher(site, StaleRun.inputs(site));
+      var started =
+          PendingSolveSession.recorded(
+              site,
+              errors,
+              role -> {
+                var child = launcher.start(role);
+                if (role != Launcher.Role.WORKER) return child;
+                return new WorkerJobRepeatTest.RecordedWorker(child, reports) {
+                  @Override
+                  public OutputStream getOutputStream() {
+                    return new FilterOutputStream(super.getOutputStream()) {
+                      @Override
+                      public void write(int value) throws IOException {
+                        deliveries.write(value);
+                        out.write(value);
+                      }
+
+                      @Override
+                      public void write(byte[] bytes, int offset, int length) throws IOException {
+                        deliveries.write(bytes, offset, length);
+                        out.write(bytes, offset, length);
+                      }
+                    };
+                  }
+                };
+              });
       started.status();
       return started;
     }
@@ -243,13 +279,15 @@ class SurveyJobsConformanceTest {
     }
 
     private void result(String number) throws Exception {
-      JsonNode reply = session.reply("ae/job/result", named(number));
+      int id = session.send("ae/job/result", named(number));
+      JsonNode reply = session.reply(id);
       assertEquals(design, authored(site), "a survey writes nothing outside .ae");
       if (reply.has("error")) {
         actual.add("error " + reply.path("error").path("message").stringValue());
         return;
       }
       result = valid("serve-job", reply.path("result"));
+      if (result.path("outcome").asString().equals("done")) result = projected(id);
       // The progress of a job reaches the client before the reply to its result.
       for (JsonNode notification : session.taken("ae/job/progress")) {
         JsonNode progress = valid("serve-job", notification.path("params"));
@@ -273,6 +311,22 @@ class SurveyJobsConformanceTest {
             "file " + file.stringValue().substring((".ae-world/jobs/" + job + "/").length()));
       }
       describe();
+    }
+
+    /// Check the private projection and the existing fixture's edits while the public result
+    /// refuses unguarded changes. Once the guard lands the fixture can use the public result.
+    private JsonNode projected(int id) throws IOException {
+      assertTrue(result.path("edit").isNull(), result::toString);
+      assertEquals("content_modified", result.path("refused").path("reason").asString());
+      String job = result.path("job").asString();
+      var record = (JsonObject) JobRecords.read(reports.toByteArray()).members().get(job);
+      var fields = new LinkedHashMap<>(record.members());
+      var acceptance = (JsonObject) fields.remove("acceptance");
+      var retained = WorkerTestWire.retainedAt(deliveries.toByteArray(), id);
+      var request = new WorkerResult.Request(retained, Optional.empty(), Optional.empty());
+      var projection =
+          SurveyOffer.project(JobPaths.world(WorldLayout.open(site)), fields, acceptance, request);
+      return valid("serve-job", JSON.readTree(CanonicalJson.write(projection)));
     }
 
     private void describe() {
@@ -359,14 +413,7 @@ class SurveyJobsConformanceTest {
   private void check(Path directory) throws Exception {
     var c = StaleCase.read(directory);
     Path site = site(c, temp.resolve(c.name()));
-    var inputs = StaleRun.inputs(site);
-    var stored =
-        List.of(
-            "--snapshot",
-            inputs.snapshot().orElseThrow().digits(),
-            "--registry",
-            inputs.registry().orElseThrow().digits());
-    try (var run = new Run(c, site, stored, temp.resolve(c.name() + ".stderr"))) {
+    try (var run = new Run(c, site, temp.resolve(c.name() + ".stderr"))) {
       for (String line : c.run()) run.step(line);
       assertEquals(c.run(), run.actual);
       run.shutdown();

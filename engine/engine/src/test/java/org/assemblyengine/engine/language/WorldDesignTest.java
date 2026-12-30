@@ -59,6 +59,12 @@ class WorldDesignTest {
             "world item {}\nassembly bay.other {}\n"
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     assertEquals(Set.of("item", "other"), org.assemblyengine.engine.Engine.blockNames(sources));
+    sources.put(
+        "other/part.ae",
+        new org.assemblyengine.engine.editor.EditorResult.Source(
+            "world outside {}\nassembly other.item {}\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    assertEquals(Set.of("item", "other"), DesignPrinter.names(sources, WorldLayout.open(root)));
   }
 
   @Test
@@ -140,6 +146,9 @@ class WorldDesignTest {
       assertFalse(DesignPrinter.refusedFile(layout, files, files, rejected).isEmpty());
     }
     assertEquals("", DesignPrinter.refusedFile(layout, files, files, "bay/part.ae"));
+    assertEquals("", DesignPrinter.refusedFile(layout, files, files, "bay/world.ae"));
+    Files.createSymbolicLink(root.resolve("bay/part.ae"), root.resolve("world.ae"));
+    assertFalse(DesignPrinter.refusedFile(layout, files, files, "bay/part.ae").isEmpty());
     var input = "sample bay.part { value = 1 }".getBytes(java.nio.charset.StandardCharsets.UTF_8);
     var sources =
         Map.of("bay/part.ae", new org.assemblyengine.engine.editor.EditorResult.Source(input));
