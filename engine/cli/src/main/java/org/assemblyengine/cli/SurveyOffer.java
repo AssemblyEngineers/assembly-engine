@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -144,8 +145,9 @@ final class SurveyOffer {
     if ((jobs.layout() != null) != (guard != null)) {
       return WorkerResult.refused(result, "content_modified");
     }
+    Set<String> paths = documents.open().map(Map::keySet).orElse(Set.of());
     if (guard != null
-        && (!matches(jobs, acceptance)
+        && (!matches(jobs, acceptance, paths)
             || !guard.matchesLayout(jobs, documents.open().orElse(Map.of())))) {
       return WorkerResult.refused(result, "content_modified");
     }
@@ -155,7 +157,6 @@ final class SurveyOffer {
     }
 
     var designs = WorkerResult.designFiles(site, acceptance, documents);
-    Set<String> paths = documents.open().map(Map::keySet).orElse(Set.of());
     var data =
         dataFiles(jobs, acceptance, paths, (JsonString) Objects.requireNonNull(result.get("job")));
     if (designs.isEmpty() || data.isEmpty()) {
@@ -173,19 +174,26 @@ final class SurveyOffer {
   }
 
   /// Only the original assembly and ordinary visible design files may receive retained edits.
-  private static boolean matches(JobPaths jobs, JsonObject acceptance) throws IOException {
+  private static boolean matches(JobPaths jobs, JsonObject acceptance, Set<String> open)
+      throws IOException {
     var layout = Objects.requireNonNull(jobs.layout());
     if (!new JsonString(layout.world()).equals(acceptance.members().get("world"))
         || !new JsonString(layout.assembly()).equals(acceptance.members().get("assembly"))) {
       return false;
     }
-    var files = new java.util.LinkedHashSet<String>();
-    files.add("world.ae");
-    for (var design : DesignOffer.Retained.read(acceptance)) {
-      if (!files.add(design.path())) return false;
+    var designs = DesignOffer.Retained.read(acceptance);
+    var captured = new LinkedHashSet<String>();
+    var targets = new LinkedHashSet<String>();
+    for (var design : designs) {
+      if (!targets.add(design.path())) return false;
+      if (design.fingerprint().isPresent()) captured.add(design.path());
     }
-    for (var design : DesignOffer.Retained.read(acceptance)) {
-      if (!Engine.refusedDesignFile(jobs.root(), Set.of(), files, design.path()).isEmpty()) {
+    // A new path must leave room for every other target and every open document.
+    for (var design : designs) {
+      var others = new LinkedHashSet<>(targets);
+      others.remove(design.path());
+      others.addAll(open);
+      if (!Engine.refusedDesignFile(layout, captured, others, design.path()).isEmpty()) {
         return false;
       }
     }
@@ -201,7 +209,7 @@ final class SurveyOffer {
       JobPaths jobs, JsonObject acceptance, Set<String> open, JsonString job) throws IOException {
     var entries = new ArrayList<JsonValue>();
     var files = (JsonArray) Objects.requireNonNull(acceptance.members().get(ACCEPTANCE));
-    var local = new java.util.LinkedHashSet<>(jobs.localDocuments(open));
+    var local = new LinkedHashSet<>(jobs.localDocuments(open));
     for (JsonValue value : files.elements()) {
       var file = (JsonObject) value;
       String path = WorkerResult.text(file, PATH);

@@ -201,12 +201,11 @@ record SurveyGuard(JsonObject proof, JsonObject acceptance) {
   }
 
   /// Recognize even a stripped condition or a mixed request before looking for solve evidence.
-  static boolean requested(List<JsonObject> offers) {
+  static boolean requested(JobPaths jobs, List<JsonObject> offers) {
     for (var offer : offers) {
-      if (offer.members().get("files") instanceof JsonArray files
-          && files.elements().stream()
-              .anyMatch(
-                  file -> file instanceof JsonString path && path.value().endsWith("/" + FILE)))
+      if (offer.members().get("job") instanceof JsonString job
+          && offer.members().get("files") instanceof JsonArray files
+          && files.elements().contains(new JsonString(jobs.relative(job.value()) + FILE)))
         return true;
       if (offer.members().get("edit") instanceof JsonObject edit
           && edit.members().get("documentChanges") instanceof JsonArray changes

@@ -49,7 +49,7 @@ final class CheckSolveCommand implements SiteCommand {
       var jobs = JobPaths.world(layout);
       var request = SolveReviewRequest.read(jobs.engine(), events.input());
       var fingerprint =
-          SurveyGuard.requested(request.offers())
+          SurveyGuard.requested(jobs, request.offers())
               ? SurveyGuard.check(jobs, request)
               : SolveAcceptance.check(jobs, inputs, request);
       events.emit(new Event.SolveApproved(fingerprint));

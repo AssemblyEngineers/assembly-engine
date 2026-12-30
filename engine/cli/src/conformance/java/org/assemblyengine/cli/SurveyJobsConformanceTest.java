@@ -479,6 +479,33 @@ class SurveyJobsConformanceTest {
   }
 
   @Test
+  void rechecksNewDesignPathsAgainstDiskAndOpenDocuments() throws Exception {
+    var c = StaleCase.read(ROOT.resolve("accepted"));
+    var root = site(c, temp.resolve("creation"));
+    try (var run = new Run(c, root, temp.resolve("creation.stderr"))) {
+      run.start("{\"path\":\"bay/add/new.ae\"}");
+      run.result("");
+      var offer = run.result;
+      var open = JSON.createObjectNode();
+      checkOffer(root, offer, open, true);
+      var parent = root.resolve("bay/add");
+      Files.writeString(parent, "blocked");
+      checkOffer(root, offer, open, false);
+      Files.delete(parent);
+      Files.createDirectory(parent);
+      var alias = parent.resolve("New.ae");
+      Files.writeString(alias, "");
+      checkOffer(root, offer, open, false);
+      Files.delete(alias);
+      open.putObject("bay/add/New.ae").put("version", 1).put("text", "");
+      checkOffer(root, offer, open, false);
+      open.remove("bay/add/New.ae");
+      checkOffer(root, offer, open, true);
+      run.shutdown();
+    }
+  }
+
+  @Test
   void checksTouchedBuffersAndAllowsAnUnrelatedEdit() throws Exception {
     var c = StaleCase.read(ROOT.resolve("changed"));
     var root = site(c, temp.resolve("open"));

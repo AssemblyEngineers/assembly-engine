@@ -510,6 +510,13 @@ public final class Engine {
     return DesignPrinter.refusedFile(site, libraries, captured, captured, path);
   }
 
+  /// Check a world design against captured files and the other paths reserved by this edit.
+  public static String refusedDesignFile(
+      WorldLayout layout, Set<String> captured, Set<String> others, String path)
+      throws EngineIoException {
+    return DesignPrinter.refusedFile(layout, captured, others, path);
+  }
+
   /// Why a survey's new data file cannot be written at a path below `data/`, or nothing.
   ///
   /// @param open the paths of the open documents, which count as files

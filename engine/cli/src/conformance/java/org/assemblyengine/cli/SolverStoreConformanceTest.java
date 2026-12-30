@@ -747,6 +747,31 @@ class SolverStoreConformanceTest {
   }
 
   @Test
+  void aStoreCompanionNamedLikeSurveyEvidenceStillHasASolveGuard() throws Exception {
+    for (String name : List.of("survey.json", "rail/survey.json")) {
+      var site = worldSite(name.startsWith("rail/") ? "owned" : "unowned");
+      site.prepare(goldenJob("write-only-is-guarded"));
+      var writes = site.controls().resolve("writes");
+      Files.delete(writes.resolve("ground.bin"));
+      Path companion = writes.resolve(name);
+      Files.createDirectories(companion.getParent());
+      Files.writeString(companion, "{}");
+      Files.createFile(site.controls().resolve("release"));
+      var result = object(terminal(CaseFiles.run(SOLVE, site.root()), SUCCESS), "result");
+      assertTrue(
+          strings(result, "files")
+              .contains(".ae-world/jobs/" + text(result, "job") + "/store/" + name));
+      var offer = PendingSolveSession.JSON.readTree(CanonicalJson.write(result));
+      SolveGuardConformanceTest.check(
+          site.root(),
+          List.of(offer),
+          PendingSolveSession.JSON.createObjectNode(),
+          true,
+          List.of());
+    }
+  }
+
+  @Test
   void standaloneStagesExactBinaryBytesWithoutWritingTheStore() throws Exception {
     var site = worldSite("binary-companion");
     var scenario = goldenJob("write-only-is-guarded");
