@@ -1,0 +1,13 @@
+kit sample {
+  version = 2
+  roles = { top = "demo:solid" }
+  legend = {}
+  surfaces = {
+    missing = []
+    top = [
+      { block = "demo:solid[color=red]" height = 1 },
+      { block = "demo:tile" height = 1/2 },
+      { block = "demo:layer" height = 0.5 }
+    ]
+  }
+}

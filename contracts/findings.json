@@ -252,8 +252,8 @@
     "downgradable": false,
     "causes": ["duplicate_name", "no_kit", "several", "unknown_entry", "unsupported_version"],
     "message": "The kit entry {name} cannot be used: {cause}.",
-    "remedy": "Give the kit file one kit entry of version 1, and beside it only brace, section and part entries, each with a name no other entry of its type has. Give a brace a name no role has.",
-    "explanation": "A kit file holds a structure's look as entries: one kit with its roles and legend, and any number of braces, sections and parts. unknown_entry is a block of another type, placed at the type. no_kit is a file with no kit entry, placed at its start, and several is a kit entry after the first, placed at its type. duplicate_name is an entry that shares its name with another of its type, placed at the name of each, or a brace that has the name of a role, because a letter of the legend can name either. A section and a part can share a name. unsupported_version is a kit whose version is not 1, and a file that has it gets no other finding, because the rules of that version are not known. Nothing inside an unknown entry or a second kit is checked.",
+    "remedy": "Give the kit file one kit entry of version 1, or version 2 with surfaces, and beside it only brace, section and part entries, each with a name no other entry of its type has. Give a brace a name no role has.",
+    "explanation": "A kit file holds a structure's look as entries: one kit with its roles and legend, and any number of braces, sections and parts. unknown_entry is a block of another type, placed at the type. no_kit is a file with no kit entry, placed at its start, and several is a kit entry after the first, placed at its type. duplicate_name is an entry that shares its name with another of its type, placed at the name of each, or a brace that has the name of a role, because a letter of the legend can name either. A section and a part can share a name. unsupported_version is a kit whose version is neither 1 nor 2, and a file that has it gets no other finding, because the rules of that version are not known. Nothing inside an unknown entry or a second kit is checked.",
     "example": "kit plain {\n  version = 1\n  roles = { deck = \"minecraft:stone\" }\n  legend = { d = deck }\n}\n\npart lamp {\n  cells = []\n}\n\npart lamp {\n  cells = []\n}\n"
   },
   "AE2601": {
@@ -299,6 +299,17 @@
     "remedy": "For duplicate_cell, keep one cell at each place. For else_loop, end the chain in a part with no else.",
     "explanation": "A part is a small stamp of cells, and its else names the part to use where it does not fit. duplicate_cell is a second cell at one place, which would leave two answers for the block there, and the finding is placed at the later cell's position. else_loop is a part whose else leads back to itself, directly or through other parts, so the search for a part that fits might never end. Each part on the loop gets one, placed at its else. A part that only leads into the loop gets none.",
     "example": "part lamp_double {\n  cells = []\n  else = lamp_single\n}\n\npart lamp_single {\n  cells = []\n  else = lamp_double\n}\n"
+  },
+  "AE2605": {
+    "name": "bind.kit_surface",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate_height", "duplicate_state", "empty_surface", "invalid_height"],
+    "message": "The surface {name} cannot be used: {cause}.",
+    "remedy": "Give each surface at least one partial variant. Use distinct blocks and distinct heights strictly between 0 and 1.",
+    "explanation": "The role supplies the full block at height 1. empty_surface marks an empty surfaces record or an empty list. invalid_height marks a height outside the open interval from 0 to 1. duplicate_height marks a repeated exact height. duplicate_state marks a block that repeats an earlier variant or the full block after taking registry defaults.",
+    "example": "kit sample { version = 2 roles = { top = \"demo:solid\" } legend = {} surfaces = { top = [] } }"
   },
   "AE3001": {
     "name": "form.outside_bounds",

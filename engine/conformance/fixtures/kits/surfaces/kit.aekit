@@ -1,0 +1,11 @@
+kit sample {
+  version = 2
+  roles = { top = "demo:solid" plain = "demo:plain" }
+  legend = { t = top }
+  surfaces = {
+    top = [
+      { block = "demo:tile[side=bottom]" height = 0.5 },
+      { block = "demo:layer" height = 1/8 }
+    ]
+  }
+}

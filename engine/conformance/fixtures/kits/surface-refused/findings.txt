@@ -1,0 +1,5 @@
+AE2602 undeclared_role kit.aekit 6:5 missing
+AE2605 empty_surface kit.aekit 6:15 missing
+AE2605 duplicate_state kit.aekit 8:17 top
+AE2605 invalid_height kit.aekit 8:50 top
+AE2605 duplicate_height kit.aekit 10:39 top

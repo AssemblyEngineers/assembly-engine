@@ -58,7 +58,8 @@ written. A key left out is
 
 | Entry | Key | Value |
 |---|---|---|
-| `kit` | `version` | The integer `1` |
+| `kit` | `version` | The integer `1`, or `2` with surfaces |
+| `kit` | `surfaces` | Required only for version 2. A nonempty record of role names and nonempty lists of partial variants |
 | `kit` | `roles` | A record that gives each role a block string. It can be empty |
 | `kit` | `legend` | A record that gives each letter a word. It can be empty |
 | `brace` | `flat`, `gentle`, `diagonal`, `steep` | A block string for each slope band |
@@ -90,9 +91,15 @@ Two findings look across every value of a repeated key. `undeclared_letter` is r
 character of a section over all the `rows` it writes, and `duplicate_cell` compares a cell with
 every earlier cell of the part over all the `cells` it writes.
 
-`R-KIT-8`. `version` is the version of this format. An integer other than 1 is `AE2600`
+`R-KIT-8`. `version` is the version of this format. An integer other than 1 or 2 is `AE2600`
 `unsupported_version`, placed at the integer and naming the kit. A file with such a finding has
 findings of no other kind, because the rules of another version are not known.
+
+Version 2 follows the surface heights contract. Each variant requires a block string and
+an exact height. A name missing from roles gets `AE2602` `undeclared_role` at the name.
+For `AE2605`, mark the empty record or list, the invalid or repeated height, or the
+repeated block string. Compare states within one role, including the full block, using
+registry defaults when available. Name the role, or `surfaces` for an empty record.
 
 `R-KIT-9`. Two braces, two sections or two parts of one name are `AE2600` `duplicate_name`, placed
 at the name of each. A brace that has the name of a role is `duplicate_name` as well, placed at the
