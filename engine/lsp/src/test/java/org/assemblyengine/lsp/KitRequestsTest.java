@@ -18,12 +18,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.workspace.EditorContext;
@@ -51,6 +55,61 @@ class KitRequestsTest {
       """;
 
   @TempDir Path site;
+
+  @Test
+  void heightsUseTheOpenTextAndSelectedDump() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    var fixture = FIXTURES.resolve("kits/surfaces");
+    var dump = CanonicalJson.readValue(Files.readAllBytes(fixture.resolve("registry.json")));
+    var bytes = CanonicalJson.write(assertInstanceOf(ReadResult.Accepted.class, dump).value());
+    var digest = Fingerprint.of(bytes).digits();
+    var store = Files.createDirectories(site.resolve(".ae/registry"));
+    Files.write(store.resolve(digest + ".json"), bytes);
+    var kit = Files.createDirectories(site.resolve("data/kits")).resolve("sample.aekit");
+    String saved = Files.readString(fixture.resolve("kit.aekit"));
+    Files.writeString(kit, saved);
+    var selection = new EditorInputs(Optional.empty(), Optional.of(new DigestPrefix(digest)));
+    try (var client = new FramedEditorClient(selection)) {
+      client.write(
+          request(
+              1,
+              "initialize",
+              new JsonObject(
+                  Map.of(
+                      "rootUri",
+                      new JsonString(site.toUri().toString()),
+                      "capabilities",
+                      new JsonObject(Map.of())))));
+      client.read();
+      var fields = new LinkedHashMap<String, JsonValue>();
+      fields.put("path", new JsonString("data/kits/sample.aekit"));
+      fields.put("role", new JsonString("top"));
+      fields.put("height", new JsonString("4/3"));
+      client.write(request(2, "ae/workspace/kitHeights", new JsonObject(fields)));
+      var response = client.read();
+      var resolved =
+          assertInstanceOf(JsonObject.class, response.members().get("result"), response::toString);
+      var expected =
+          CanonicalJson.readValue(
+              Files.readAllBytes(FIXTURES.resolve("surface-heights/answer.json")));
+      assertEquals(
+          assertInstanceOf(ReadResult.Accepted.class, expected).value(),
+          resolved.members().get("answer"));
+      fields.put("text", new JsonString(saved));
+      client.write(request(3, "ae/workspace/kitHeights", new JsonObject(fields)));
+      assertEquals(resolved, client.read().members().get("result"));
+      fields.put("text", new JsonString(saved.replace("0.5", "1/3")));
+      client.write(request(4, "ae/workspace/kitHeights", new JsonObject(fields)));
+      var edited = (JsonObject) client.read().members().get("result");
+      assertEquals(
+          new JsonString("4/3"),
+          ((JsonObject) edited.members().get("answer")).members().get("actual"));
+      assertEquals(saved, Files.readString(kit));
+      fields.remove("height");
+      client.write(request(5, "ae/workspace/kitHeights", new JsonObject(fields)));
+      assertEquals(invalid(5), client.read());
+    }
+  }
 
   /// Every kit of the kit fixtures and of the kit grid fixtures' findings is named by an element of
   /// one site, so that one compile publishes their diagnostics.

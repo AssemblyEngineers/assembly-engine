@@ -82,7 +82,15 @@ interface Form<T> extends ITypeConverter<T> {
     }
   }
 
-  /// A name in the design language.
+  /// The site reader checks the path against its actual kit files and locked libraries.
+  final class KitPath implements Form<String> {
+    @Override
+    public Optional<String> read(String text) {
+      return text.endsWith(".aekit") ? Optional.of(text) : Optional.empty();
+    }
+  }
+
+  /// A name of the design language.
   final class Name implements Form<String> {
     @Override
     public Optional<String> read(String text) {

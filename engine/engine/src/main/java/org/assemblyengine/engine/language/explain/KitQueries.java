@@ -278,7 +278,15 @@ final class KitQueries {
     int end = block.complete() ? block.end() - 1 : block.end();
     Optional<Member> value = valueAt(block.members(), end, offset);
     if (value.isEmpty()) {
-      keys(entry, KitForm.keys(entry), block.members(), offset, items);
+      var available = KitForm.keys(entry);
+      if (entry.equals("kit")
+          && KitOutline.member(block.members(), "version")
+              .filter(member ->
+                  member.value().size() == 1 && member.value().getFirst().spelling().equals("1"))
+              .isPresent()) {
+        available = available.stream().filter(key -> !key.equals("surfaces")).toList();
+      }
+      keys(entry, available, block.members(), offset, items);
       return;
     }
     Member member = value.get();
@@ -348,6 +356,10 @@ final class KitQueries {
   private void kitValue(Member member, int offset, Items items) {
     Optional<Braced> record = outline.braced(member.value()).filter(found -> found.holds(offset));
     if (record.isEmpty()) return;
+    if (member.name().spelling().equals("surfaces")) {
+      keys("kit", List.copyOf(outline.roles().keySet()), record.get().members(), offset, items);
+      return;
+    }
     Optional<Member> value = valueAt(record.get().members(), record.get().end(), offset);
     if (value.isEmpty()) return;
 

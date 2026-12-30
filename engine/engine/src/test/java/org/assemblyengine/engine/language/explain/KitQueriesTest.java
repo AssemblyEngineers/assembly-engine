@@ -58,6 +58,9 @@ class KitQueriesTest {
   @Test
   void offersTheKeysThatAreNotWrittenWhereAKeyBelongs() {
     assertEquals(List.of("legend", "roles"), labels("kit a { version = 1 | }"));
+    assertEquals(List.of("legend", "roles", "surfaces"), labels("kit a { version = 2 | }"));
+    assertEquals(
+        List.of("deck"), labels("kit a { roles = { deck = \"demo:solid\" } surfaces = { | } }"));
     assertEquals(List.of("bay"), labels("section a { at = [0, 0] rows = [] b| }"));
     assertEquals(List.of("diagonal", "flat", "gentle", "steep"), labels("brace a {|}"));
     assertEquals(List.of("cells", "else"), labels("part a {\n  |\n"));
@@ -146,6 +149,8 @@ class KitQueriesTest {
   void definitionLeadsFromAUseToTheFirstDeclarationAndNowhereFromADeclaration() {
     String kit = KIT + "section s { rows = [ \"d.d\" ] }";
     assertEquals(List.of("deck"), definition(kit.replace("d = deck", "d = de|ck")));
+    assertEquals(
+        List.of("deck"), definition(kit.replace("legend =", "surfaces = { de|ck = [] } legend =")));
     assertEquals(List.of("rail"), definition(kit.replace("role = rail", "role = ra|il")));
     assertEquals(List.of("web"), definition(kit.replace("w = web", "w = we|b")));
     assertEquals(List.of("post"), definition(kit.replace("else = post", "else = po|st")));

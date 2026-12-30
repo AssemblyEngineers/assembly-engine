@@ -14,6 +14,7 @@ sealed interface SiteCommand
         ServeCommand,
         BatchCommand,
         FmtCommand,
+        KitHeightsCommand,
         FixCommand,
         FetchRegistryCommand,
         FetchSnapshotCommand,

@@ -78,6 +78,11 @@ final class KitOutline {
   private void paints(List<Occurrence> found) {
     Set<String> roles = roles().keySet();
     Set<String> braces = named("brace").keySet();
+    for (Member surface : kitRecord("surfaces").map(Braced::members).orElse(List.of())) {
+      if (roles.contains(surface.name().spelling())) {
+        found.add(Occurrence.used(Sort.ROLE, surface.name()));
+      }
+    }
     for (Member letter : kitRecord("legend").map(Braced::members).orElse(List.of())) {
       if (letter.name().spelling().length() != 1) continue;
       word(letter.value())

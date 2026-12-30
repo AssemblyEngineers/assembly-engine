@@ -12,6 +12,7 @@ import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.FormatMode;
 import org.assemblyengine.engine.command.ImageKind;
+import org.assemblyengine.engine.command.KitHeights;
 import org.assemblyengine.engine.command.PruneRequest;
 import org.assemblyengine.engine.command.Pruned;
 import org.assemblyengine.engine.command.Queried;
@@ -243,6 +244,12 @@ sealed interface Event {
 
   /// `ae query` read the box: its cells as runs along x.
   record QueryAnswered(Queried answer) implements Event {}
+
+  /// A kit query started on this project-relative path.
+  record HeightsStarted(String path) implements Event {}
+
+  /// The written kit and any resolved heights.
+  record HeightsAnswered(KitHeights result) implements Event {}
 
   /// `ae receipt note` began, before it read anything, with the plan the command line names. It
   /// fires no progress, since a note is one record.

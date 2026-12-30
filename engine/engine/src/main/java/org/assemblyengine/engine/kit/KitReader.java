@@ -94,7 +94,7 @@ public final class KitReader {
             entry.surfaces()));
   }
 
-  /// A finding for each version of the file's kit that is an integer other than the one read.
+  /// A finding for each unsupported integer version of the file's kit.
   private static void otherVersions(Judge judge, Block kit) {
     for (Member member : Judge.written(kit.body())) {
       if (member.name().text().equals("version")

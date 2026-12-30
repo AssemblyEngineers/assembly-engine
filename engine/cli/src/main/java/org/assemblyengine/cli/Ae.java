@@ -29,6 +29,7 @@ import picocli.CommandLine.Option;
             + " rolls them back. Works on the site in the current directory.",
     subcommands = {
       FmtCommand.class,
+      KitCommand.class,
       FixCommand.class,
       FetchCommand.class,
       InfoCommand.class,

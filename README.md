@@ -129,6 +129,23 @@ record these answers in `kitReferences` even when the kit is absent. Older Engin
 these files. Back them up before downgrading and restore compatible components and solved
 files before solving again.
 
+### Release note for kit surface heights
+
+Version 2 kits add partial heights to existing roles through `surfaces`. Each role
+still supplies the full block for ordinary lookup and painting. A move to version 2
+requires an `ae` that reads version 2 for the entire kit, including every ordinary
+use. Keep version 1 for kits without partial heights.
+
+Extension API 0.5.29 adds `Kit.surfaces()`, `Kit.surface(name)` and
+`Kit.wholeSurface(name)`. A solve that asks for a surface records its kit reference,
+file digest and the registry evidence of every candidate. Older engines reject
+solved files with this evidence. Existing version 1 kits need no new solve.
+
+Run `ae kit heights data/kits/sample.aekit --registry <digest> --role top --height 4/3`
+to inspect the declared variants and nearest stack. Without a registry the command
+shows unverified values. The [surface heights contract](contracts/surface-heights.md)
+describes the workspace request and exact rounding.
+
 ### Release note for tool peers
 
 Authoring API 0.2.18 adds overloads of `Tool.begin` and `Tool.scratch` that take a

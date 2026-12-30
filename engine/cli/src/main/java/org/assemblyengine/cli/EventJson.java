@@ -86,6 +86,8 @@ final class EventJson {
       case Event.Informed informed -> informed(informed.info());
       case Event.QueryStarted started -> querying(started);
       case Event.QueryAnswered answered -> queried(answered.answer());
+      case Event.HeightsStarted started -> started("kit heights", "path", text(started.path()));
+      case Event.HeightsAnswered answered -> finished(answered.result().json());
       case Event.NoteStarted started -> started("receipt note", "plan_id", text(started.planId()));
       case Event.Noted noted -> noted(noted);
       case Event.ExplainStarted started -> started("explain", "code", text(started.code()));
@@ -96,8 +98,7 @@ final class EventJson {
       case Event.ComponentsMet met -> componentsMet(met.met());
       case Event.SolveStarted started -> solving(started);
       case Event.SolveProgress progress -> solveProgress(progress);
-      case Event.SolveFinished finished ->
-          object(Map.of("event", text("finished"), "result", finished.result()));
+      case Event.SolveFinished finished -> finished(finished.result());
       case Event.SolveRefused refused ->
           solveRefused(
               findings(refused.findings()),
@@ -117,6 +118,10 @@ final class EventJson {
       case Event.Failed failed ->
           object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
     };
+  }
+
+  private static JsonValue finished(JsonValue result) {
+    return object(Map.of("event", text("finished"), "result", result));
   }
 
   /// The verdict binds the command's approval to the exact offered review.

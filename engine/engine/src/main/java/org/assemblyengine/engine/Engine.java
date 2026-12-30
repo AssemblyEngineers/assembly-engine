@@ -43,6 +43,7 @@ import org.assemblyengine.engine.command.Fixed;
 import org.assemblyengine.engine.command.FormatMode;
 import org.assemblyengine.engine.command.Formatted;
 import org.assemblyengine.engine.command.IndexVerified;
+import org.assemblyengine.engine.command.KitHeights;
 import org.assemblyengine.engine.command.Noted;
 import org.assemblyengine.engine.command.NumericValue;
 import org.assemblyengine.engine.command.Planned;
@@ -101,6 +102,7 @@ import org.assemblyengine.engine.plan.CapturedRegistration;
 import org.assemblyengine.engine.plan.DesignCheck;
 import org.assemblyengine.engine.plan.EditorPresentation;
 import org.assemblyengine.engine.plan.EngineBuild;
+import org.assemblyengine.engine.plan.HeightQueries;
 import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.SolvedContext;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
@@ -903,6 +905,11 @@ public final class Engine {
       case Outcome.Done<CanonicalText>(var canonical) -> Optional.of(canonical.text());
       case Outcome.Refused<CanonicalText> _ -> Optional.empty();
     };
+  }
+
+  /// Reads a project-relative kit and the selected registry without compiling a design.
+  public Outcome<KitHeights> kitHeights(KitHeights.Query query) throws EngineIoException {
+    return HeightQueries.read(site, query);
   }
 
   /// Gives the kit a text reads as, or its findings. It reads nothing from disk.

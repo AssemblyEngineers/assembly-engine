@@ -1,0 +1,1 @@
+A role supplies a full block and two partial heights in file order. The decimal is recorded as a reduced fraction. Verifies `R-KIT-8`.

@@ -92,7 +92,7 @@ final class StoredInputs {
 
   private final SnapshotStore store;
 
-  private StoredInputs(SnapshotStore store) {
+  StoredInputs(SnapshotStore store) {
     this.store = store;
   }
 
@@ -206,7 +206,7 @@ final class StoredInputs {
   }
 
   /// The stored registry dump the prefix names, or a finding and nothing.
-  private Outcome<RegistryInput> registry(DigestPrefix name) throws EngineIoException {
+  Outcome<RegistryInput> registry(DigestPrefix name) throws EngineIoException {
     return switch (store.open(StoredKind.REGISTRY, name)) {
       case Outcome.Refused<StoredFile> refused -> refused.refusedAs();
       case Outcome.Done<StoredFile>(var found) ->

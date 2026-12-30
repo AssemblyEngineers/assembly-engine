@@ -178,7 +178,8 @@ final class CodeCauses {
         Cause.DUPLICATE_HEIGHT,
         Cause.DUPLICATE_STATE,
         Cause.EMPTY_SURFACE,
-        Cause.INVALID_HEIGHT);
+        Cause.INVALID_HEIGHT,
+        Cause.INVALID_REQUEST);
   }
 
   /// Lowering and composition check the resolved form, reads and intersections of elements.

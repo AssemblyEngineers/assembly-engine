@@ -1,0 +1,1 @@
+An empty surface names a missing role. The full block is repeated by writing its default property, and two equal heights have different spellings. Verifies `R-KIT-8`.

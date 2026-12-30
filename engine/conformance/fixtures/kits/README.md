@@ -479,3 +479,5 @@ fixture `not-checked-library-upgraded`, `DigestsTest` and `VerifierTest` of the 
 | `names` | `R-KIT-15`, `R-KIT-16`, `R-KIT-17` | Undeclared roles, letters and parts, with one finding for each letter of a section, and a row counted in code points |
 | `grids` | `R-KIT-16` | Rows of the wrong length, empty grids, an `at` outside the grid on each side and a `bay` of 0 |
 | `parts` | `R-KIT-17` | A repeated cell, a part that is its own `else`, loops of two and of three, and a part that leads into one |
+| `surfaces` | `R-KIT-8` | Partial heights remain in file order and the role supplies the full block |
+| `surface-refused` | `R-KIT-8` | Missing role, empty list, repeated completed state, height 1 and duplicate exact heights |

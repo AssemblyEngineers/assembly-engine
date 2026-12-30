@@ -14,11 +14,11 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.extension.api.space.BlockState;
 
 /// A kit as `contracts/schemas/kit.schema.json` has it.
-final class KitJson {
+public final class KitJson {
   private KitJson() {}
 
   /// The kit with every list in the order of the file.
-  static JsonObject of(Kit kit) {
+  public static JsonObject of(Kit kit) {
     var members =
         new LinkedHashMap<String, JsonValue>(
             Map.of(
@@ -119,7 +119,7 @@ final class KitJson {
   }
 
   /// A block as its id and the properties its text gives.
-  static JsonValue block(BlockState block) {
+  public static JsonValue block(BlockState block) {
     var properties = new LinkedHashMap<String, JsonValue>();
     block.properties().forEach((name, value) -> properties.put(name, new JsonString(value)));
     return new JsonObject(

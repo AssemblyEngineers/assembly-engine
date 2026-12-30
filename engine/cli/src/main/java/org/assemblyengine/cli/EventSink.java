@@ -120,6 +120,7 @@ final class EventSink {
           Event.AssetsStarted _,
           Event.InfoStarted _,
           Event.QueryStarted _,
+          Event.HeightsStarted _,
           Event.NoteStarted _,
           Event.ExplainStarted _,
           Event.ComponentStarted _,
@@ -156,6 +157,7 @@ final class EventSink {
       case Event.Built built -> out.print("built: " + built.path() + "\n");
       case Event.Informed informed -> informed(informed.info());
       case Event.QueryAnswered answered -> queried(answered.answer());
+      case Event.HeightsAnswered answered -> out.print(answered.result().text());
       case Event.Noted noted -> out.print("noted: " + noted.path() + "\n");
       case Event.Explained explained -> explained(explained.entry());
       case Event.ViewFailed failed -> finding(failed.finding());

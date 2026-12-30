@@ -15,7 +15,7 @@ No new design syntax is needed.
 
 Version 1 kits keep their bytes, JSON, fingerprints and receipts. They need no
 new solve. Use version 2 exactly when the kit has a nonempty `surfaces` record.
-Editing a kit invalidates solves that used it, including when adding surfaces.
+Editing a kit invalidates solves that recorded its bytes, including when adding surfaces.
 Moving to version 2 requires a new minimum `ae` for the entire file.
 
 ```
@@ -58,7 +58,7 @@ height or silently discard an unusable variant.
 
 ## Extension API and rounding
 
-Add default methods to extension `kit.Kit` under a new minimum API version.
+The surface methods on extension `kit.Kit` require API 0.5.29.
 Existing implementations inherit an empty `surfaces()` and a `surface(Name)`
 that fails as for a missing role. Keep `roles()`,
 `hasRole` and `role` unchanged. Ownership roles registered through `Registry.role`
@@ -104,12 +104,11 @@ or whole surface, record the effective kit reference, the digest of the kit byte
 and registry evidence for all candidates, including unchosen ones. A change to
 any of these makes the solve stale. Ordinary role lookup keeps the existing
 `dataFileDigest` contract for extensions that save a kit's digest in their payload.
-A change that could alter the answer
-invalidates reuse. Keep existing files and extension
+A change that could alter the answer invalidates reuse. Keep existing files and extension
 packages readable. Apply, check and rollback use recorded data without loading
 extensions.
 
-Use `ae kit heights <path> [--role <name> --height <number>] [--json]` and
+Use `ae [--json] kit heights <path> [--registry <digest>] [--role <name> --height <number>]` and
 `ae/workspace/kitHeights` for Studio. Pass the project-relative path, optional
 open text and optional role and height together. A named ordinary role in
 such a query explicitly requests the whole-block adapter. Resolve against the
@@ -121,8 +120,22 @@ optional exact request show the stack, actual height and signed difference.
 Use reduced fraction strings throughout the resolved response, with a leading
 plus for positive differences in human output. Return findings
 with source locations for invalid inputs. With no registry, show only written
-values and the missing evidence. The existing `ae/workspace/kit` accepts text
-alone and returns `KitRead`. It can expose the written version 2 data but cannot
+values and the missing evidence. The CLI selects a stored dump by digest or prefix.
+The workspace uses the current registry selection. Its params are `path` and optional
+`text`, `role` and `height` strings. A role and its height must come together.
+
+The workspace result and the CLI finished event's `result` hold the same object.
+It gives `path`, `kit` as written, the selected `registry` digest or null, and
+`surfaces` in file order. Each entry has `name` and ascending `variants` with
+`block`, `height` and `source`. Height `1/1` supplies the repeat. A requested
+ordinary role appears last. The optional `answer` has `role`, `requested`,
+`actual`, `difference`, `fullCount`, `fullBlock`, `top` (variant or null)
+and `stack`. Without a registry the surfaces array is empty and the answer is
+null. The workspace returns parameter errors for malformed requests and request
+failures with findings for invalid kits or requests.
+
+The existing `ae/workspace/kit` accepts text alone and returns `KitRead`.
+It can expose the written version 2 data but cannot
 resolve registry facts. Studio should use the resolved response, including after
 an unsaved edit, and discard stale answers.
 

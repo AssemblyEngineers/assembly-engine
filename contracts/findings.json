@@ -305,10 +305,10 @@
     "owner": "kernel",
     "severity": "error",
     "downgradable": false,
-    "causes": ["duplicate_height", "duplicate_state", "empty_surface", "invalid_height"],
+    "causes": ["duplicate_height", "duplicate_state", "empty_surface", "invalid_height", "invalid_request"],
     "message": "The surface {name} cannot be used: {cause}.",
     "remedy": "Give each surface at least one partial variant. Use distinct blocks and distinct heights strictly between 0 and 1.",
-    "explanation": "The role supplies the full block at height 1. empty_surface marks an empty surfaces record or an empty list. invalid_height marks a height outside the open interval from 0 to 1. duplicate_height marks a repeated exact height. duplicate_state marks a block that repeats an earlier variant or the full block after taking registry defaults.",
+    "explanation": "The role supplies the full block at height 1. empty_surface marks an empty surfaces record or an empty list. invalid_height marks a height outside the open interval from 0 to 1. duplicate_height marks a repeated exact height. duplicate_state marks a block that repeats an earlier variant or the full block after taking registry defaults. invalid_request marks a query with an invalid path, name, height or stack size at the start of the file.",
     "example": "kit sample { version = 2 roles = { top = \"demo:solid\" } legend = {} surfaces = { top = [] } }"
   },
   "AE3001": {

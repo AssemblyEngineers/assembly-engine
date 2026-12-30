@@ -230,6 +230,8 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
       case "textDocument/codeAction" -> Optional.of(codeAction(workspace, call));
       case "ae/workspace/kit" ->
           Optional.of(CompletableFuture.completedFuture(KitRequests.read(call, workspace)));
+      case "ae/workspace/kitHeights" ->
+          Optional.of(CompletableFuture.completedFuture(KitRequests.heights(call, workspace)));
       case "ae/workspace/paint" ->
           Optional.of(CompletableFuture.completedFuture(KitRequests.paint(call, workspace)));
       case "ae/workspace/section" ->

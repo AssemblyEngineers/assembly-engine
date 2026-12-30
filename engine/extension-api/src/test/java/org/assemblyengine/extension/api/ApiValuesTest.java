@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -110,6 +112,27 @@ class ApiValuesTest {
                 List.of(),
                 List.of(),
                 Member.DataFileKind.KIT));
+  }
+
+  @Test
+  void anOrdinaryKitInheritsTheSurfaceDefaults() {
+    var block = new BlockState("demo:solid", Map.of());
+    var kit =
+        (Kit)
+            Proxy.newProxyInstance(
+                Kit.class.getClassLoader(),
+                new Class<?>[] {Kit.class},
+                (proxy, method, args) -> {
+                  if (method.isDefault())
+                    return InvocationHandler.invokeDefault(proxy, method, args);
+                  if (method.getName().equals("name")) return new Name("sample");
+                  if (method.getName().equals("role") && AREA.equals(args[0])) return block;
+                  throw new IllegalStateException("no such role");
+                });
+    assertEquals(List.of(), kit.surfaces());
+    assertThrows(IllegalStateException.class, () -> kit.surface(AREA));
+    assertEquals(List.of(block, block), kit.wholeSurface(AREA).nearest(new Rational(3, 2)).stack());
+    assertThrows(IllegalStateException.class, () -> kit.wholeSurface(new Name("missing")));
   }
 
   @Test

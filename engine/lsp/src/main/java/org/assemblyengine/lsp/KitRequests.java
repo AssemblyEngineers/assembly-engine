@@ -10,12 +10,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.command.KitHeights;
+import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -43,6 +47,59 @@ final class KitRequests {
     private Painting {
       sections = List.copyOf(sections);
     }
+  }
+
+  /// Uses the selected registry and the supplied draft, if any, in one read.
+  static Reply heights(Call call, EditorWorkspace workspace) {
+    if (!(call.params().orElse(null) instanceof JsonObject params)) return EditorRequests.invalid();
+    var fields = params.members();
+    if (!Set.of("path", "text", "role", "height").containsAll(fields.keySet())
+        || !(fields.get("path") instanceof JsonString path)
+        || path.value().isEmpty()
+        || fields.values().stream().anyMatch(value -> !(value instanceof JsonString))
+        || fields.containsKey("role") != fields.containsKey("height"))
+      return EditorRequests.invalid();
+    var role = name(fields.getOrDefault("role", JsonNull.NULL));
+    var height = string(fields.getOrDefault("height", JsonNull.NULL));
+    if (fields.containsKey("role") && (role.isEmpty() || height.orElseThrow().isEmpty())) {
+      return EditorRequests.invalid();
+    }
+    var request = role.map(value -> new KitHeights.Request(value, height.orElseThrow()));
+    var query =
+        new KitHeights.Query(
+            path.value(),
+            string(fields.getOrDefault("text", JsonNull.NULL)),
+            workspace.context().registry().chosen(),
+            request);
+    try {
+      return switch (workspace.engine().kitHeights(query)) {
+        case Outcome.Done<KitHeights> done -> new Success(done.value().json());
+        case Outcome.Refused<KitHeights> refused -> heightFindings(refused.findings());
+      };
+    } catch (EngineIoException invalid) {
+      return new Failure(REQUEST_FAILED, "Cannot read the kit or its registry");
+    }
+  }
+
+  /// Positions are one-based in a kit file, independent of the client's editor encoding.
+  private static Reply heightFindings(List<Finding> findings) {
+    var rows = new ArrayList<JsonValue>();
+    for (Finding finding : findings) {
+      var fields = new LinkedHashMap<String, JsonValue>();
+      fields.put("code", new JsonString(finding.code().text()));
+      fields.put("cause", new JsonString(finding.cause().text()));
+      if (finding instanceof Finding.Named named) fields.put("name", new JsonString(named.name()));
+      if (finding.place() instanceof Place.Position at) {
+        fields.put("path", new JsonString(at.path()));
+        fields.put("line", new JsonInteger(at.line()));
+        fields.put("column", new JsonInteger(at.column()));
+      }
+      rows.add(new JsonObject(fields));
+    }
+    return new Failure(
+        REQUEST_FAILED,
+        "Cannot resolve kit heights",
+        Optional.of(new JsonObject(Map.of("findings", new JsonArray(rows)))));
   }
 
   /// Answers `ae/workspace/kit` with the kit its text reads as, or with the text's findings.

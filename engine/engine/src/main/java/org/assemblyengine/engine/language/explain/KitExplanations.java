@@ -41,6 +41,11 @@ final class KitExplanations {
       section(draft, cause, name);
     } else if (code == Code.KIT_PART) {
       part(draft, cause, name);
+    } else if (code == Code.KIT_SURFACE && cause == Cause.INVALID_REQUEST) {
+      draft
+          .summary("The kit height request is invalid.")
+          .step(
+              "Use a project-relative kit path, a role and a positive height within the cell budget.");
     } else if (code == Code.KIT_SURFACE) {
       draft
           .summary("The surface `" + name + "` has an invalid set of partial heights.")
