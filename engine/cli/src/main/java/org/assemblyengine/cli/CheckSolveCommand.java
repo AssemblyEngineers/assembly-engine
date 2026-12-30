@@ -16,7 +16,7 @@ import picocli.CommandLine.Option;
 /// exact results and the effective open buffers on standard input. No site file is written.
 @Command(
     name = "check-solve",
-    description = "Checks a guarded solve review from standard input.",
+    description = "Checks a guarded solve review or world survey from standard input.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class CheckSolveCommand implements SiteCommand {
   @Option(
@@ -48,7 +48,10 @@ final class CheckSolveCommand implements SiteCommand {
       layout.checkSolveAcceptance();
       var jobs = JobPaths.world(layout);
       var request = SolveReviewRequest.read(jobs.engine(), events.input());
-      var fingerprint = SolveAcceptance.check(jobs, inputs, request);
+      var fingerprint =
+          SurveyGuard.requested(request.offers())
+              ? SurveyGuard.check(jobs, request)
+              : SolveAcceptance.check(jobs, inputs, request);
       events.emit(new Event.SolveApproved(fingerprint));
       return ExitCode.FINISHED;
     } catch (WorldView.Invalid invalid) {

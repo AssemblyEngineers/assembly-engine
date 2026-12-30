@@ -28,6 +28,11 @@ final class ToolText {
       throws IOException {
     var open = open(path, current);
     if (open.isPresent()) return open;
+    return readClosed(site, path);
+  }
+
+  /// A closed document has no editor version.
+  static Optional<Current> readClosed(Path site, String path) throws IOException {
     Path relative = Path.of(path);
     if (relative.isAbsolute() || relative.normalize().startsWith("..")) {
       throw new IllegalArgumentException("a bound source path escapes the world");

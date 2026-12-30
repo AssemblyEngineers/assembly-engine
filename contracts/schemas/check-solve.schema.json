@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Request and terminal events of ae check-solve",
+  "title": "Request and terminal events of ae check-solve for solves and world surveys",
   "oneOf": [
     {"$ref": "#/$defs/request"},
     {"$ref": "#/$defs/approved"},
@@ -52,6 +52,31 @@
               "newUri": {"$ref": "#/$defs/localFileUri"},
               "fingerprint": {"$ref": "#/$defs/storeFingerprint"}}}}
       }
+    },
+    "dataFile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "oldUri", "newUri", "fingerprint"],
+      "properties": {
+        "kind": {"const": "dataFile"},
+        "oldUri": {"$ref": "#/$defs/localFileUri", "pattern": "/[.]ae-world/jobs/[0-9a-f]{64}/[^/]+(?![\\s\\S])"},
+        "newUri": {"$ref": "#/$defs/localFileUri"},
+        "fingerprint": {"$ref": "#/$defs/storeFingerprint"}
+      }
+    },
+    "surveyGuard": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "version", "job", "fingerprint"],
+      "properties": {
+        "kind": {"const": "surveyGuard"},
+        "version": {"const": 1},
+        "job": {"$ref": "#/$defs/job"},
+        "fingerprint": {"$ref": "#/$defs/storeFingerprint"}
+      }
+    },
+    "surveyChanges": {
+      "type": "array", "minItems": 2,
+      "items": {"oneOf": [{"$ref": "#/$defs/dataFile"}, {"$ref": "#/$defs/designFile"}, {"$ref": "#/$defs/surveyGuard"}]},
+      "contains": {"$ref": "#/$defs/surveyGuard"}, "maxContains": 1
     },
     "worldChanges": {
       "description": "A solved file staged in a world job requires one binding table and one guard. The reader checks their order and job identity.",
@@ -124,8 +149,10 @@
       "required": ["offers", "open"],
       "properties": {
         "offers": {
-          "description": "The complete ordered guarded results. Each must also satisfy the result definition in solve-events.schema.json or serve-job.schema.json.",
+          "description": "One complete world survey or the complete ordered guarded solve results. Each must also satisfy the result definition in solve-events.schema.json or serve-job.schema.json.",
           "type": "array", "minItems": 1,
+          "if": {"contains": {"properties": {"edit": {"properties": {"documentChanges": {"$ref": "#/$defs/surveyChanges"}}}}}},
+          "then": {"maxItems": 1},
           "items": {
             "type": "object", "additionalProperties": false,
             "required": ["job", "outcome", "files", "report", "edit"],
@@ -165,16 +192,8 @@
                 "type": "object", "additionalProperties": false, "required": ["documentChanges"],
                 "properties": {
                   "documentChanges": {
-                    "description": "A solve offer with its required final guard. The command verifies the position, job and fingerprint of that guard.",
-                    "type": "array", "minItems": 2,
-                    "prefixItems": [{"$ref": "#/$defs/solvedFile"}],
-                    "items": {"oneOf": [{"$ref": "#/$defs/solvedFile"}, {"$ref": "#/$defs/solverStore"}, {"$ref": "#/$defs/designFile"}, {"$ref": "#/$defs/solutionBindings"}, {"$ref": "#/$defs/solveGuard"}]},
-                    "allOf": [
-                      {"$ref": "#/$defs/worldChanges"},
-                      {"contains": {"$ref": "#/$defs/solutionBindings"}, "minContains": 0, "maxContains": 1},
-                      {"contains": {"$ref": "#/$defs/solverStore"}, "minContains": 0, "maxContains": 1},
-                      {"contains": {"$ref": "#/$defs/solveGuard"}, "maxContains": 1}
-                    ]
+                    "description": "The command verifies the final guard's position, job and fingerprint.",
+                    "oneOf": [{"$ref": "#/$defs/solveChanges"}, {"$ref": "#/$defs/surveyChanges"}]
                   }
                 }
               }
@@ -193,6 +212,17 @@
           }
         }
       }
+    },
+    "solveChanges": {
+      "type": "array", "minItems": 2,
+      "prefixItems": [{"$ref": "#/$defs/solvedFile"}],
+      "items": {"oneOf": [{"$ref": "#/$defs/solvedFile"}, {"$ref": "#/$defs/solverStore"}, {"$ref": "#/$defs/designFile"}, {"$ref": "#/$defs/solutionBindings"}, {"$ref": "#/$defs/solveGuard"}]},
+      "allOf": [
+        {"$ref": "#/$defs/worldChanges"},
+        {"contains": {"$ref": "#/$defs/solutionBindings"}, "minContains": 0, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/solverStore"}, "minContains": 0, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/solveGuard"}, "maxContains": 1}
+      ]
     },
     "failed": {
       "description": "A failure opening the world before checking the review.",

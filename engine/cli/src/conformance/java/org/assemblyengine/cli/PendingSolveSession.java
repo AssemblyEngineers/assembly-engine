@@ -186,6 +186,11 @@ final class PendingSolveSession implements AutoCloseable {
     return await(message -> message.path("method").asString().equals("ae/status")).path("params");
   }
 
+  /// A replacement worker receives the completed jobs after the stop notification.
+  void workerStopped() throws Exception {
+    await(message -> message.path("method").asString().equals("ae/worker/stopped"));
+  }
+
   /// Tells the server the design and a solved file changed on disk.
   void changed(PendingSolveSite site, String... paths) throws IOException {
     var changes = JSON.createArrayNode();

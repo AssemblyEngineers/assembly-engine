@@ -481,7 +481,9 @@ final class WorkerJobs implements Worker.Jobs {
         List.of(),
         ended ->
             ended instanceof JobEnd.Proposed(var proposal)
-                ? Optional.of(SurveyOffer.stage(jobs, job, ready, proposal, texts))
+                ? Optional.of(
+                    SurveyOffer.stage(
+                        jobs, job, ready, proposal, texts, JobReport.wire(ended, List.of(), jobs)))
                 : Optional.empty());
   }
 

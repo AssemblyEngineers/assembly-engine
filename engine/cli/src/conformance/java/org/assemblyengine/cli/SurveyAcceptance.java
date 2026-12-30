@@ -42,6 +42,9 @@ final class SurveyAcceptance {
     if (result.path("edit").isNull()) return Optional.of("no_offer");
     for (JsonNode change : result.path("edit").path("documentChanges")) {
       switch (change.path("kind").stringValue()) {
+        case "surveyGuard" -> {
+          // The client checks the complete result with the Engine before committing.
+        }
         case "dataFile" -> {
           byte[] staged = Files.readAllBytes(path(change, "oldUri"));
           if (!Fingerprint.of(staged).text().equals(change.path("fingerprint").stringValue())) {
@@ -75,6 +78,7 @@ final class SurveyAcceptance {
   static Undo commit(JsonNode result) throws IOException {
     var writes = new LinkedHashMap<Path, byte[]>();
     for (JsonNode change : result.path("edit").path("documentChanges")) {
+      if (change.path("kind").stringValue().equals("surveyGuard")) continue;
       if (change.path("kind").stringValue().equals("dataFile")) {
         writes.put(path(change, "newUri"), Files.readAllBytes(path(change, "oldUri")));
         continue;

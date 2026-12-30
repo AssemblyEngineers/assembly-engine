@@ -386,6 +386,20 @@ The scope table does not grant freshness or waive evidence checks. Interpret typ
 local identities in a legacy context through its bound assembly. New context
 versions must declare their format and required features before reading a payload.
 
+### Accepting a survey
+
+A world survey names the initialized assembly in `ae/job/start`. Its data and
+design changes end in exactly one `surveyGuard` with version 1, job and
+fingerprint. The worker retains the checked proposal and original capture
+identity in the job's `survey.json`. The fingerprint covers canonical JSON
+with `evidence` (the proof's fingerprint) and `result` (the complete result
+before the guard). Submit this one result and the current open buffers to
+`ae check-solve`. It verifies the scope, layout, staged bytes and every
+destination under the same rules as a site survey. A newer capture, a changed
+setting or an unrelated design edit alone leaves the offer eligible. Apply all
+changes together as one reviewed edit with one undo. See the survey-jobs
+fixture for the acceptance rules.
+
 ### Accepting a solve
 
 Every world offer requires `ae check-solve`. If `.ae/solver-store-accept.pending`

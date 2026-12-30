@@ -39,7 +39,8 @@ final class WorkerSurveys {
         ToolBinding binding,
         WorkerSurveyProblem problem,
         String file,
-        Set<String> reach)
+        Set<String> reach,
+        JsonObject evidence)
         implements Admission {}
 
     /// The response that refuses the start.
@@ -85,8 +86,12 @@ final class WorkerSurveys {
     var open = ToolText.texts(load.current()).keySet();
     var problem = new WorkerSurveyProblem(jobs, capture, survey, params, open);
     var reach = WorkerProblem.reach(capture.inputs().parts(), survey.component());
+    var evidence =
+        jobs.layout() == null
+            ? new JsonObject(Map.of())
+            : SurveyGuard.capture(jobs, checkpoint, params, binding);
     return new Admission.Ready(
-        catalog.orElseThrow(), survey, binding, problem, params.path(), reach);
+        catalog.orElseThrow(), survey, binding, problem, params.path(), reach, evidence);
   }
 
   /// Checks what a survey proposed against the capture it started from, and gives the design files
@@ -142,9 +147,14 @@ final class WorkerSurveys {
   /// The parameters as written, with the snapshot and the session's number, name the job: a second
   /// start of a running survey joins it, and a different request is a different job.
   static String jobId(WorkerCheckpoint checkpoint, SurveyParams params) {
+    return Fingerprint.of(jobInput(checkpoint, params)).digits();
+  }
+
+  /// The same canonical input identifies the retained proof and the running job.
+  static JsonObject jobInput(WorkerCheckpoint checkpoint, SurveyParams params) {
     var named = new LinkedHashMap<>(params.written().members());
     named.put("snapshot", new JsonString(checkpoint.snapshot()));
     named.put("serve", new JsonInteger(checkpoint.load().serve()));
-    return Fingerprint.of(new JsonObject(named)).digits();
+    return new JsonObject(named);
   }
 }

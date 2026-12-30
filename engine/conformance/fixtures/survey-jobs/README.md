@@ -128,6 +128,26 @@ summary, and stops that say what the survey was unsure of. It has at least one f
   the names of the job and its directory. A survey has no clock, no random state and no files of its
   own to read. [R-SURVEY-24]
 
+## World offers
+
+The request names the initialized assembly and gives its default design path relative to
+the world. The survey sees assembly-local paths and names. The world offer adds one last
+entry, `surveyGuard`, with `version: 1`, the job and a fingerprint. The job retains
+`survey.json`, a canonical proof of the original request, capture, open documents,
+layout, report and checked proposal, including the fingerprints of the printed designs.
+The fingerprint covers canonical JSON with the
+proof's fingerprint and the complete result before adding the guard. It includes the
+ordered edits, staged byte fingerprints and effective versions of touched documents.
+
+Submit the single complete offer and current open buffers to `ae check-solve` under
+the acceptance exclusion. The command checks the retained proof, the current world
+and assembly, staged bytes and the same destination and design preconditions as a site.
+It replays the text edits on the touched designs and checks the resulting fingerprints.
+The original capture identifies the survey. Changes to settings, a newer capture and
+edits to unrelated designs leave the offer eligible. The command neither runs the
+surveyor nor writes files. A missing, duplicate, foreign, misplaced or unknown condition
+refuses the entire offer. [R-SURVEY-26]
+
 ## Cases
 
 `SurveyJobsConformanceTest` of the CLI runs each case through `ae serve` as a saved site, in the

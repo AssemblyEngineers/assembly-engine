@@ -2,6 +2,8 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,7 +22,9 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.jspecify.annotations.Nullable;
 
 /// What a survey's proposal leaves in its job's directory, and what it offers: the new data files,
 /// staged there, and the design files that its new elements rewrite.
@@ -51,19 +55,19 @@ final class SurveyOffer {
       String job,
       WorkerSurveys.Admission.Ready ready,
       SurveyProposal proposal,
-      Map<String, EditorResult.Source> open)
+      Map<String, EditorResult.Source> open,
+      JsonObject report)
       throws IOException {
-    var designs =
-        WorkerSurveys.check(jobs, ready, proposal, open).stream()
-            .map(DesignOffer::offer)
-            .<JsonValue>map(DesignOffer::retained)
-            .toList();
+    var checked =
+        WorkerSurveys.check(jobs, ready, proposal, open).stream().map(DesignOffer::offer).toList();
+    var designs = checked.stream().<JsonValue>map(DesignOffer::retained).toList();
     var files =
         proposal.files().stream()
             .sorted(Comparator.comparing(DataFile::path, CodePointOrder.INSTANCE))
             .toList();
 
     var staged = new ArrayList<JsonValue>();
+    var accepted = new LinkedHashMap<String, JsonValue>();
     String staging = job;
     try (var directory = CompanionDirectory.openJob(jobs, Path.of(job))) {
       for (int index = 0; index < files.size(); index++) {
@@ -84,17 +88,21 @@ final class SurveyOffer {
                     FINGERPRINT,
                     new JsonString(Fingerprint.of(bytes).text()))));
       }
+      accepted.put(ACCEPTANCE, new JsonArray(staged));
+      accepted.put(DesignOffer.ACCEPTANCE, new JsonArray(designs));
+      if (jobs.layout() != null) {
+        accepted.put("world", new JsonString(jobs.layout().world()));
+        accepted.put("assembly", new JsonString(jobs.layout().assembly()));
+        staging = "survey.json";
+        var proof =
+            SurveyGuard.retain(
+                directory, ready.evidence(), new JsonObject(accepted), report, checked);
+        accepted.put("surveyProof", proof);
+      }
     } catch (IOException failed) {
       throw new IllegalArgumentException("cannot stage " + staging, failed);
     }
 
-    var accepted = new LinkedHashMap<String, JsonValue>();
-    accepted.put(ACCEPTANCE, new JsonArray(staged));
-    accepted.put(DesignOffer.ACCEPTANCE, new JsonArray(designs));
-    if (jobs.layout() != null) {
-      accepted.put("world", new JsonString(jobs.layout().world()));
-      accepted.put("assembly", new JsonString(jobs.layout().assembly()));
-    }
     return new JsonObject(accepted);
   }
 
@@ -103,43 +111,63 @@ final class SurveyOffer {
   static JsonObject response(
       Path site, Map<String, JsonValue> result, JsonObject acceptance, WorkerResult.Request request)
       throws IOException {
-    // A world edit must carry its final condition. Until then only the private job retains it.
-    if (acceptance.members().containsKey("world")
-        || java.nio.file.Files.exists(
-            site.resolve("world.ae"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+    var documents = WorkerResult.Documents.at(request);
+    if (!acceptance.members().containsKey("world")
+        && !Files.exists(site.resolve("world.ae"), LinkOption.NOFOLLOW_LINKS)) {
+      return project(JobPaths.original(site), result, acceptance, documents, null);
+    }
+    try {
+      var jobs = JobPaths.world(WorldLayout.open(site));
+      var guard = SurveyGuard.read(jobs, WorkerResult.text(new JsonObject(result), "job"));
+      var retained = new LinkedHashMap<>(acceptance.members());
+      var proof = retained.remove("surveyProof");
+      if (!new JsonString(Fingerprint.of(guard.proof()).text()).equals(proof)
+          || !guard.acceptance().equals(new JsonObject(retained))
+          || !Objects.equals(guard.proof().members().get("report"), result.get("report"))) {
+        return WorkerResult.refused(result, "content_modified");
+      }
+      return project(jobs, result, guard.acceptance(), documents, guard);
+    } catch (IOException | IllegalArgumentException invalid) {
       return WorkerResult.refused(result, "content_modified");
     }
-    return project(JobPaths.original(site), result, acceptance, request);
   }
 
-  /// Project the retained changes within the proven namespace, before attaching a world guard.
+  /// Both the worker and the read-only check project the same retained changes.
   static JsonObject project(
       JobPaths jobs,
       Map<String, JsonValue> result,
       JsonObject acceptance,
-      WorkerResult.Request request)
+      WorkerResult.Documents documents,
+      @Nullable SurveyGuard guard)
       throws IOException {
     Path site = jobs.root();
-    if (jobs.layout() != null && !matches(jobs, acceptance)) {
+    if ((jobs.layout() != null) != (guard != null)) {
       return WorkerResult.refused(result, "content_modified");
     }
-    var load = request.retained().load();
-    var syntax = load.map(held -> held.current().syntax()).orElse(List.of());
+    if (guard != null
+        && (!matches(jobs, acceptance)
+            || !guard.matchesLayout(jobs, documents.open().orElse(Map.of())))) {
+      return WorkerResult.refused(result, "content_modified");
+    }
     if (DesignOffer.Retained.read(acceptance).stream()
-        .anyMatch(design -> syntax.contains(design.path()))) {
+        .anyMatch(design -> documents.syntax().contains(design.path()))) {
       return WorkerResult.refused(result, "syntax");
     }
 
-    var designs = WorkerResult.designFiles(site, acceptance, request);
-    Set<String> open = load.map(held -> ToolText.texts(held.current()).keySet()).orElse(Set.of());
+    var designs = WorkerResult.designFiles(site, acceptance, documents);
+    Set<String> paths = documents.open().map(Map::keySet).orElse(Set.of());
     var data =
-        dataFiles(jobs, acceptance, open, (JsonString) Objects.requireNonNull(result.get("job")));
+        dataFiles(jobs, acceptance, paths, (JsonString) Objects.requireNonNull(result.get("job")));
     if (designs.isEmpty() || data.isEmpty()) {
       return WorkerResult.refused(result, "content_modified");
     }
 
     var changes = new ArrayList<JsonValue>(data.orElseThrow());
     changes.addAll(designs.orElseThrow());
+    if (guard != null) {
+      if (changes.isEmpty()) return WorkerResult.refused(result, "content_modified");
+      return guard.seal(result, changes);
+    }
     result.put("edit", new JsonObject(Map.of("documentChanges", new JsonArray(changes))));
     return new JsonObject(result);
   }
@@ -178,9 +206,16 @@ final class SurveyOffer {
       var file = (JsonObject) value;
       String path = WorkerResult.text(file, PATH);
       String source = WorkerResult.text(file, FILE);
-      if (!source.equals(jobs.relative(job.value()) + stagedName(entries.size(), path))
+      String name = stagedName(entries.size(), path);
+      if (!source.equals(jobs.relative(job.value()) + name)
           || !Engine.refusedDataFile(jobs.assembly(), local, path).isEmpty())
         return Optional.empty();
+      if (jobs.layout() != null) {
+        var bytes = SolveEvidence.artifact(jobs, job.value(), List.of(name));
+        if (!Fingerprint.of(bytes).text().equals(WorkerResult.text(file, FINGERPRINT))) {
+          return Optional.empty();
+        }
+      }
       local.add("data/" + path);
       entries.add(
           new JsonObject(

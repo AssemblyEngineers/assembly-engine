@@ -75,6 +75,56 @@ class ServeJobSchemaTest {
   }
 
   @Test
+  void worldSurveysRequireTheirOwnGuard() throws Exception {
+    Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
+    var serve =
+        ContractSchemas.load(repository, "serve-job.schema.json").loaded().orElseThrow().schema();
+    var check =
+        ContractSchemas.load(repository, "check-solve.schema.json").loaded().orElseThrow().schema();
+    String data =
+        """
+        {"kind":"dataFile","oldUri":"file:///site/.ae-world/jobs/%s/0-data",
+         "newUri":"file:///site/bay/data/data","fingerprint":"sha256:%s"}
+        """
+            .formatted(JOB, "c".repeat(64));
+    String guard = GUARD.replace("solveGuard", "surveyGuard");
+    var request = JSON.createObjectNode();
+    request.putObject("open");
+    for (String changes :
+        new String[] {
+          data,
+          data + "," + guard,
+          data + "," + GUARD,
+          data + "," + guard + "," + guard,
+          data + "," + guard.replace("surveyGuard", "unknown")
+        }) {
+      var offer = result("done", "{\"documentChanges\":[" + changes + "]}", "");
+      request.putArray("offers").add(offer);
+      boolean valid = changes.equals(data + "," + guard);
+      org.junit.jupiter.api.Assertions.assertEquals(valid, serve.validate(offer).isEmpty());
+      org.junit.jupiter.api.Assertions.assertEquals(valid, check.validate(request).isEmpty());
+    }
+    var site =
+        result("done", "{\"documentChanges\":[" + data.replace(".ae-world", ".ae") + "]}", "");
+    assertTrue(serve.validate(site).isEmpty());
+    var design =
+        """
+        {"kind":"designFile","uri":"file:///site/bay/design.ae","version":null,
+         "fingerprint":null,"edits":[{"range":{"start":{"line":0,"character":0},
+         "end":{"line":0,"character":0}},"newText":"text"}]}
+        """;
+    var world =
+        (tools.jackson.databind.node.ObjectNode)
+            result("done", "{\"documentChanges\":[" + design + "]}", "");
+    world.putArray("files").add(".ae-world/jobs/" + JOB + "/survey.json");
+    assertFalse(serve.validate(world).isEmpty());
+    world.set("edit", JSON.readTree("{\"documentChanges\":[" + design + "," + guard + "]}"));
+    assertTrue(serve.validate(world).isEmpty());
+    request.putArray("offers").add(world);
+    assertTrue(check.validate(request).isEmpty());
+  }
+
+  @Test
   void worldOffersRequireOneTableAndOneGuardInEveryTransport() throws Exception {
     Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
     var schemas = new OfferSchemas(repository);

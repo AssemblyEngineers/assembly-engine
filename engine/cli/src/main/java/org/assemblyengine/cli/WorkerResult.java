@@ -642,21 +642,41 @@ final class WorkerResult {
   /// one of the files is no longer the captured one or a file to create exists.
   static Optional<List<JsonValue>> designFiles(Path site, JsonObject acceptance, Request request)
       throws IOException {
+    return designFiles(site, acceptance, Documents.at(request));
+  }
+
+  /// A missing editor view cannot authorize a replacement of captured text.
+  record Documents(
+      Optional<Map<String, ToolText.Current>> open,
+      Map<String, ToolText.Current> taken,
+      List<String> syntax) {
+    /// Keep the syntax findings and open versions from the same result request.
+    static Documents at(Request request) {
+      var current = request.retained().load().map(Delivery.Load::current);
+      return new Documents(
+          current.map(ToolText::buffers),
+          request.designs(),
+          current.map(Delivery.Current::syntax).orElse(List.of()));
+    }
+  }
+
+  /// A check supplies the open texts directly. A worker can also have earlier texts from the take.
+  static Optional<List<JsonValue>> designFiles(
+      Path site, JsonObject acceptance, Documents documents) throws IOException {
+    var open = documents.open();
     var entries = new ArrayList<JsonValue>();
     for (var file : DesignOffer.Retained.read(acceptance)) {
       String path = file.path();
-      var load = request.retained().load();
       JsonValue version = JsonNull.NULL;
       if (file.fingerprint().isEmpty()) {
-        boolean open =
-            load.isPresent() && ToolText.open(path, load.orElseThrow().current()).isPresent();
-        if (open || Files.exists(site.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+        if (open.map(buffers -> buffers.containsKey(path)).orElse(false)
+            || Files.exists(site.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
           return Optional.empty();
         }
       } else {
-        var taken = Optional.ofNullable(request.designs().get(path));
-        if (taken.isEmpty() && load.isPresent()) {
-          taken = designText(site, path, load.orElseThrow().current());
+        var taken = Optional.ofNullable(documents.taken().get(path));
+        if (taken.isEmpty() && open.isPresent()) {
+          taken = designText(site, path, open.orElseThrow());
         }
         if (taken.isEmpty()
             || !Fingerprint.of(taken.orElseThrow().source().bytes())
@@ -683,10 +703,10 @@ final class WorkerResult {
   /// The effective text of a design file, or none when no document is open for it and there is no
   /// file.
   private static Optional<ToolText.Current> designText(
-      Path site, String path, Delivery.Current current) throws IOException {
-    var open = ToolText.open(path, current);
+      Path site, String path, Map<String, ToolText.Current> buffers) throws IOException {
+    var open = Optional.ofNullable(buffers.get(path));
     if (open.isPresent() || !Files.isRegularFile(site.resolve(path))) return open;
-    return ToolText.read(site, path, current);
+    return ToolText.readClosed(site, path);
   }
 
   /// The effective text of every captured design file at a result request's take, since the files
@@ -695,9 +715,9 @@ final class WorkerResult {
       Path site, ToolBinding binding, Delivery.Retained retained) throws IOException {
     var texts = new LinkedHashMap<String, ToolText.Current>();
     if (retained.load().isEmpty()) return texts;
+    var buffers = ToolText.buffers(retained.load().orElseThrow().current());
     for (String path : binding.sources().keySet()) {
-      designText(site, path, retained.load().orElseThrow().current())
-          .ifPresent(text -> texts.put(path, text));
+      designText(site, path, buffers).ifPresent(text -> texts.put(path, text));
     }
     return texts;
   }
