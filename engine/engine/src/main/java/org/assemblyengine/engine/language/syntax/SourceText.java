@@ -41,7 +41,7 @@ public final class SourceText {
   }
 
   /// The text from one offset up to another.
-  String spelling(int start, int end) {
+  public String spelling(int start, int end) {
     return new String(codePoints, start, end - start);
   }
 

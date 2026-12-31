@@ -14,6 +14,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.Kinds.Declared;
 import org.assemblyengine.engine.language.Kinds.Field;
 import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 
@@ -152,7 +153,8 @@ final class PrintValues {
 
   /// Checks that a parsed properties value holds each name once with a word or whole number.
   private static boolean propertiesAccepted(Parsed file, Member member) {
-    if (!(member.value() instanceof RecordValue record)) {
+    if (!(member.value() instanceof RecordValue record)
+        || record.entries().stream().anyMatch(Syntax.Block.class::isInstance)) {
       return false;
     }
     var names = new java.util.TreeSet<String>();
@@ -259,6 +261,7 @@ final class PrintValues {
       case PROPERTIES -> propertiesAccepted(file, member);
       case BOX ->
           member.value() instanceof RecordValue box
+              && box.entries().stream().noneMatch(Syntax.Block.class::isInstance)
               && Shapes.members(box).size() == 2
               && Shapes.box(box).isPresent();
       case RECORDS -> Shapes.records(member.value()).isPresent();
@@ -278,6 +281,7 @@ final class PrintValues {
     var records = Shapes.records(member.value());
     if (records.isEmpty()) return false;
     for (RecordValue record : records.orElseThrow()) {
+      if (record.entries().stream().anyMatch(Syntax.Block.class::isInstance)) return false;
       List<Member> members = Shapes.members(record);
       int present = 0;
       for (Field field : declaration.fields()) {

@@ -170,7 +170,8 @@ final class SnapshotRequests {
         kind.editableMembers(),
         kind.optional(),
         kind.choices(),
-        kind.fields());
+        kind.fields(),
+        kind.nestedBlocks());
   }
 
   /// Resolves a group's block and declarations against the same retained checkpoint.
@@ -222,7 +223,8 @@ final class SnapshotRequests {
         declaration.members(),
         declaration.optional(),
         declaration.choices(),
-        declaration.fields());
+        declaration.fields(),
+        List.of());
   }
 
   /// Offers the first write without modifying a file on the server.
@@ -299,7 +301,8 @@ final class SnapshotRequests {
       Map<String, String> types,
       Set<String> optional,
       Map<String, List<String>> choices,
-      Map<String, List<EditorResult.Field>> fields) {
+      Map<String, List<EditorResult.Field>> fields,
+      List<org.assemblyengine.extension.api.NestedBlock> nestedBlocks) {
     String path = start.path();
     var metadata = snapshot.metadata().orElseThrow();
     if (metadata.libraries().keySet().stream().anyMatch(root -> path.startsWith(root + "/"))) {
@@ -313,7 +316,8 @@ final class SnapshotRequests {
                 type,
                 optional.contains(name),
                 choices.getOrDefault(name, List.of()),
-                fields.getOrDefault(name, List.of()))));
+                fields.getOrDefault(name, List.of()),
+                nestedBlocks.stream().filter(word -> word.member().text().equals(name)).toList())));
     var edit =
         workspace
             .engine()

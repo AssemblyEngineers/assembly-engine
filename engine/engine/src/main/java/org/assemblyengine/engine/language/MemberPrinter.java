@@ -59,7 +59,11 @@ public final class MemberPrinter {
       if (!(value instanceof Outcome.Done<Parsed> accepted)) return new MemberEdit.InvalidValue();
       Parsed fragment = accepted.value();
       if (fragment.blocks().size() != 1) return new MemberEdit.InvalidValue();
-      List<Syntax.Member> fields = Shapes.members(fragment.blocks().getFirst().body());
+      var body = fragment.blocks().getFirst().body();
+      if (body.entries().stream().anyMatch(Syntax.Block.class::isInstance)) {
+        return new MemberEdit.InvalidValue();
+      }
+      List<Syntax.Member> fields = Shapes.members(body);
       if (fields.size() != 1
           || !fields.getFirst().name().text().equals("member")
           || !PrintValues.accepts(
@@ -67,6 +71,12 @@ public final class MemberPrinter {
         return new MemberEdit.InvalidValue();
       }
       values.put(edit.getKey(), fields.getFirst().value());
+    }
+    if (NestedEdits.nested(original)) {
+      var replacements = new java.util.LinkedHashMap<String, NestedEdits.Replacement>();
+      values.forEach(
+          (name, value) -> replacements.put(name, new NestedEdits.Replacement(Optional.of(value))));
+      return NestedEdits.write(file, original, members, replacements, kinds, data::contains, null);
     }
     String block = Canonical.of(new Syntax.FileTree(List.of(original)));
     block = block.substring(0, block.length() - 1);
@@ -192,14 +202,14 @@ public final class MemberPrinter {
       return new MemberEdit.RequiredMember();
     }
     Optional<Syntax.Value> replacement = Optional.empty();
+    var kinds = kinds(libraries, libraryIds);
+    List<String> files =
+        inputs.stream()
+            .filter(input -> input.kind().equals("data"))
+            .filter(input -> input.digest().isPresent())
+            .map(EditorResult.Input::path)
+            .toList();
     if (!(value instanceof JsonNull)) {
-      var kinds = kinds(libraries, libraryIds);
-      List<String> files =
-          inputs.stream()
-              .filter(input -> input.kind().equals("data"))
-              .filter(input -> input.digest().isPresent())
-              .map(EditorResult.Input::path)
-              .toList();
       var text = PrintValues.spelling(declared(declaration), value, path, kinds, files::contains);
       if (text.isEmpty()) {
         return new MemberEdit.InvalidValue();
@@ -211,6 +221,19 @@ public final class MemberPrinter {
           Optional.of(Shapes.members(fragmentFile.blocks().getFirst().body()).getFirst().value());
     }
     Syntax.Block target = block.orElseThrow();
+    if (NestedEdits.nested(target)) {
+      var text =
+          replacement.map(
+              next -> Canonical.valueText(new Syntax.Member(new Syntax.Name(0, name), next)));
+      return NestedEdits.write(
+          file,
+          target,
+          members,
+          Map.of(name, new NestedEdits.Replacement(replacement)),
+          kinds,
+          files::contains,
+          text.orElse(null));
+    }
     var result = BlockEdit.edit(target, name, replacement.stream().toList());
     return new MemberEdit.Edited(
         start, Positions.at(file.source(), target.end()), result.block(), result.value());
@@ -236,14 +259,15 @@ public final class MemberPrinter {
             .filter(input -> input.kind().equals("data") && input.digest().isPresent())
             .map(EditorResult.Input::path)
             .toList();
-    var current = Binder.written(existing, held, declarations, kinds, data::contains);
+    var original = NestedEdits.expand(existing, held, members);
+    var replacement =
+        NestedEdits.expand(parsed.value(), parsed.value().blocks().getFirst(), members);
+    if (original.isEmpty() || replacement.isEmpty()) return false;
+    var current =
+        Binder.written(existing, original.orElseThrow(), declarations, kinds, data::contains);
     var proposed =
         Binder.written(
-            parsed.value(),
-            parsed.value().blocks().getFirst(),
-            declarations,
-            kinds,
-            data::contains);
+            parsed.value(), replacement.orElseThrow(), declarations, kinds, data::contains);
     return current.isPresent() && current.equals(proposed);
   }
 
