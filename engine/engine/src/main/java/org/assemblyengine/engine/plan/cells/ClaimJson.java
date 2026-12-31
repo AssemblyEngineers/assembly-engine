@@ -4,6 +4,7 @@ import static org.assemblyengine.engine.plan.cells.RecipeJson.array;
 import static org.assemblyengine.engine.plan.cells.RecipeJson.integer;
 import static org.assemblyengine.engine.plan.cells.RecipeJson.string;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +26,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Yield;
+import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Setter;
 import org.assemblyengine.engine.plan.compose.Lowered.Standing;
 import org.assemblyengine.engine.plan.compose.PlanCell.Owner;
@@ -187,63 +189,71 @@ final class ClaimJson {
 
   /// An overlay can merge properties, but every named owner still needs a contribution.
   static void checkResult(List<Contribution> claims, Result result) {
-    var owners = new LinkedHashMap<String, Owner>();
-    for (var claim : claims) {
-      claim.setter().owner().ifPresent(owner -> owners.put(owner.element(), owner));
-    }
-    if (result.owner().isPresent()) {
-      var owner = result.owner().orElseThrow();
-      if (!owner.equals(owners.get(owner.element()))
-          || !owners.keySet().containsAll(result.coOwners())) {
-        throw new IllegalArgumentException("Expected a contribution for each owner.");
-      }
-      var winner =
-          claims.stream()
-              .filter(c -> c.setter().name().equals(owner.element()))
-              .findFirst()
-              .orElseThrow();
-      if (!winner.setter().content().equals(result.content())
-          && !mergedOverlay(claims, result, winner)) {
-        throw new IllegalArgumentException(
-            "Visible content differs from the winning contribution.");
-      }
-    } else if (!result.coOwners().isEmpty()
-        || claims.stream()
-            .noneMatch(c ->
-                c.setter().owner().isEmpty() && c.setter().content().equals(result.content()))) {
-      throw new IllegalArgumentException("Expected an ownerless clear.");
-    }
+    var top =
+        claims.stream()
+            .map(c -> c.setter().standing())
+            .max(Comparator.naturalOrder())
+            .orElseThrow(() -> new IllegalArgumentException("Expected a winning contribution."));
+    var contenders = claims.stream().filter(c -> c.setter().standing() == top).toList();
+    checkContenders(contenders, result);
   }
 
-  /// Only a merged overlay can change the winning setter's content. Its changed boolean properties
-  /// must be supported by the recorded co-owners, never by an unrelated contender.
-  private static boolean mergedOverlay(
-      List<Contribution> claims, Result result, Contribution winner) {
-    var content = winner.setter().content();
-    if (!winner.setter().of("overlay")
-        || winner.setter().scoped()
-        || !content.block().equals(result.content().block())
-        || !content.properties().keySet().equals(result.content().properties().keySet()))
-      return false;
-    var overlays =
-        claims.stream()
-            .map(Contribution::setter)
-            .filter(s -> result.coOwners().contains(s.name()) && s.of("overlay"))
-            .toList();
-    if (overlays.isEmpty()
-        || overlays.stream()
-            .anyMatch(s -> s.scoped() || !s.content().block().equals(content.block())))
-      return false;
-    for (var entry : content.properties().entrySet()) {
-      String key = entry.getKey();
-      String value = result.content().properties().get(key);
-      if (entry.getValue().equals(value)) continue;
-      if (!"false".equals(entry.getValue())
-          || !"true".equals(value)
-          || overlays.stream().noneMatch(s -> "true".equals(s.content().properties().get(key))))
-        return false;
+  /// The stored state lacks historical yield directions and family declarations. Check the ordinary
+  /// rules directly, allowing a foreign conflict to resolve within the recorded winning assembly. A
+  /// yield can only settle a conflict among contenders of the highest standing.
+  private static void checkContenders(List<Contribution> contenders, Result result) {
+    var places = new LinkedHashMap<String, Place.Position>();
+    var setters = contenders.stream().map(Contribution::setter).toList();
+    if (result.owner().isPresent()
+        && setters.stream().noneMatch(s -> s.owner().equals(result.owner()))) {
+      throw new IllegalArgumentException("Winner has a lower standing or no matching owner.");
     }
-    return true;
+    for (var c : contenders) c.place().ifPresent(place -> places.put(c.setter().name(), place));
+    var outcome = Composition.resolve(setters, places, Map.of());
+    if (matches(outcome, result) || possibleMerge(setters, places, result)) return;
+    if (outcome instanceof Composition.Outcome.Conflict) {
+      var owner =
+          result
+              .owner()
+              .orElseThrow(() -> new IllegalArgumentException("Unresolved ownerless conflict."));
+      String prefix = owner.element().substring(0, owner.element().indexOf('.') + 1);
+      var local = setters.stream().filter(s -> s.name().startsWith(prefix)).toList();
+      if (local.isEmpty()) throw new IllegalArgumentException("Winner has a lower standing.");
+      if (matches(Composition.resolve(local, places, Map.of()), result)
+          || possibleMerge(local, places, result)) return;
+    }
+    throw new IllegalArgumentException("Owner or shares disagree with the highest contenders.");
+  }
+
+  /// Compare the complete result, including ownerless clears and all shares.
+  private static boolean matches(Composition.Outcome outcome, Result result) {
+    return outcome instanceof Composition.Outcome.Won won
+        && won.source().owner().equals(result.owner())
+        && won.source().content().equals(result.content())
+        && won.coOwners().equals(result.coOwners());
+  }
+
+  /// A possible merge must cover every differing property. Test that minimal set with the same
+  /// composition rules, including all participants. This proves possibility, not authorization.
+  private static boolean possibleMerge(
+      List<Setter> setters, Map<String, Place.Position> places, Result result) {
+    var overlays = setters.stream().filter(s -> s.of("overlay")).toList();
+    if (overlays.size() < 2 || result.coOwners().isEmpty()) return false;
+    var first = overlays.getFirst().content();
+    var properties =
+        first.properties().entrySet().stream()
+            .filter(e ->
+                overlays.stream()
+                    .anyMatch(s -> !e.getValue().equals(s.content().properties().get(e.getKey()))))
+            .map(Map.Entry::getKey)
+            .toList();
+    for (var overlay : overlays) {
+      var values = overlay.content().properties();
+      if (!values.keySet().equals(first.properties().keySet())
+          || properties.stream()
+              .anyMatch(key -> !List.of("true", "false").contains(values.get(key)))) return false;
+    }
+    return matches(Composition.resolve(setters, places, Map.of(first.block(), properties)), result);
   }
 
   /// An ownerless clear retains its element name and a null role.

@@ -209,6 +209,21 @@ world with an empty feature list keeps its previous behavior.
 
 ## Earlier evidence
 
+Convert a world with one owner, accept drift in format 2 and enable
+shared claims. Keep the imported receipt pointer. Check the previous
+manifest against the acceptance fingerprint, and compare the earlier
+receipt and acceptance bytes before and after activation. Repeat with the
+original assembly header removed and a sibling reading the imported plan.
+Expect the original full names.
+
+Give A and B the same content with A yielding earth and B structure.
+Rehash the receipt and companion with A as winner and move the numerical
+ownership to A. Require AE4407 even though the visible content agrees.
+Repeat with a hidden clear and a structure claiming air, and with an
+ineligible co-owner. For a valid cross-assembly tie remove the original
+plan after applying. Reopen and check that the winner could have won.
+With the plan present the explanation may name the recorded yield.
+
 Reject a null source in a plan's before state, either side of a history
 row or a chunk state. A new contribution in a plan's after state may
 still await a receipt. Reject repeated yield pairs and pairs out of

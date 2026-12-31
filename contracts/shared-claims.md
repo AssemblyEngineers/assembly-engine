@@ -282,6 +282,19 @@ recovery without the plan. Missing or inconsistent declarations are
 AE4407. Only a format 2 receipt with `shared_claims` and its checked
 claim file may record a failed index-only change.
 
+At apply, compare the result exactly with the checked plan. When reading
+history, require the highest standing, eligible shares and a winner that
+could have won among the recorded contenders. Check ordinary ranking and
+file order first. A yield can settle only a conflict among the highest
+contenders. Check that the winning assembly can resolve its own contenders.
+For an overlay merge, check the participants and the recorded content.
+The receipt carries neither the historical yield directions nor the family's
+merge declarations. With the checked plan named by the receipt, a message
+may say the result “was decided by” its recorded rule. Without that plan,
+say the recorded winner “could have won”. A missing plan alone does not
+invalidate complete shared history. Never use current rules to explain a
+past result.
+
 Add `features` and `claims` to the ownership manifest. Here `claims`
 maps each companion path to its fingerprint. Use the chunk path from
 `files` with `.own` replaced by `.claims.json`. Include chunks with only
@@ -294,6 +307,14 @@ incomplete states from verified live records under the world lock, using
 the same pending publication protocol. A missing companion, bad
 fingerprint or broken chain refuses use. Never accept a missing feature
 record as a legacy gap.
+
+At activation preserve the earlier receipt and acceptance bytes. Verify
+the preceding manifest by reconstructing its canonical bytes without
+the added features and companions. Use the last acceptance's fingerprint
+when it replaced the manifest while keeping the receipt pointer. Use the
+sealed conversion identity and original local names for a manifest still
+in the imported format. Historical names and confirmation plans retain
+their recorded assembly and dimension when a sibling opens the world.
 
 Durably publish the receipt evidence with the prepared receipt before
 sending any request. Under the world lock use the existing pending index

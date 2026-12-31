@@ -529,14 +529,21 @@ public final class IndexReader {
 
     tablesKeepTheirIds(manifest);
 
-    vouchedFor(manifest, previousFingerprint(manifest, print, receipts), receipts, acceptances);
+    vouchedFor(
+        manifest,
+        previousFingerprint(manifest, print, receipts, acceptances),
+        receipts,
+        acceptances);
     return manifest;
   }
 
   /// Activation adds the feature table and companions without rewriting the earlier receipt.
   /// Rebuild its exact manifest, including the original local names for a converted prefix.
   private String previousFingerprint(
-      IndexManifest manifest, String print, List<StoredReceipt> receipts) {
+      IndexManifest manifest,
+      String print,
+      List<StoredReceipt> receipts,
+      List<IndexAcceptance> acceptances) {
     var world = layout;
     if (world == null || manifest.claims().isEmpty()) return print;
     var latest = receipts.stream().filter(r -> r.id().equals(manifest.receipt())).findFirst();
@@ -549,7 +556,9 @@ public final class IndexReader {
       return print;
     }
     long imported = world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L);
-    if (latest.orElseThrow().number() > imported)
+    // An ordinary acceptance can replace the converted manifest while keeping its receipt pointer.
+    long accepted = world.historyPrefix().map(WorldView.LegacyHistory::acceptances).orElse(0L);
+    if (latest.orElseThrow().number() > imported || acceptances.size() > accepted)
       return Fingerprint.of(manifest.bytes(world)).text();
     var scope = world.origin().orElseThrow().scope();
     var local = new TreeMap<String, Integer>();

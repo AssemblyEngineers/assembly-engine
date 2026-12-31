@@ -62,6 +62,36 @@ class ClaimFilesTest {
     assertArrayEquals(bytes(2), ClaimFiles.writeChunk(WORLD, ROLES, chunk));
   }
 
+  /// Equal air content cannot make a clear win over a structure or give it a share.
+  @Test
+  void checksOwnerlessStandingAndShareEligibility() {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var clear =
+        new Contribution(
+            new Setter("amber.a", air, Optional.empty(), Standing.AIR),
+            List.of(P),
+            List.of(),
+            Optional.of(FIRST),
+            Optional.empty());
+    var owner = new Owner("blue.b", ROLES.get("test:body"));
+    var body =
+        new Contribution(
+            new Setter("blue.b", air, Optional.of(owner), Standing.STRUCTURE),
+            List.of(P),
+            List.of(),
+            Optional.of(FIRST),
+            Optional.empty());
+    var claims = List.of(clear, body);
+    ClaimJson.checkResult(claims, new Result(air, Optional.of(owner), List.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ClaimJson.checkResult(claims, new Result(air, Optional.empty(), List.of())));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            ClaimJson.checkResult(claims, new Result(air, Optional.of(owner), List.of("amber.a"))));
+  }
+
   @Test
   void rejectsUnknownMissingAndMismatchedIdentityAndNoncanonicalBytes() {
     var text = files.get(0);

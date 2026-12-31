@@ -284,22 +284,85 @@ class ClaimHistoryTest {
 
   /// Supply a checked single-cell request and its matching recorded result.
   private void sent(String id, Content before, Content after) throws IOException {
+    sent(id, List.of(List.of(new Cell(Coordinates.toSync(P), before, after))));
+  }
+
+  /// Keep one unit per position for a partial reversal fixture.
+  private void sent(String id, List<List<Cell>> units) throws IOException {
     var directory = entries.resolve(id);
     var file = directory.resolve("receipt.json");
     var fields = fields(Files.readAllBytes(file));
     var key = ((JsonString) fields.get("plan_id")).value() + ":" + id;
-    var cell = new Cell(Coordinates.toSync(P), before, after);
-    var request = new TransactionRequest(key, DIMENSION, 10, Map.of(), List.of(List.of(cell)));
+    var request = new TransactionRequest(key, DIMENSION, 10, Map.of(), units);
     var bytes = request.toBytes();
     Files.write(directory.resolve("request.json"), bytes);
     String print = Fingerprint.of(bytes).text();
     var answer =
         new TransactionState(
-            key, new TransactionState.Request.Recorded(print), 1, 1, new Progress.Done(3));
+            key,
+            new TransactionState.Request.Recorded(print),
+            units.size(),
+            units.size(),
+            new Progress.Done(3));
     fields.remove("dimension");
     fields.put("request", new JsonString(print));
     fields.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
     Files.write(file, CanonicalJson.write(new JsonObject(fields)));
+  }
+
+  /// A partial inverse leaves only the explicitly skipped unit in the surviving companion.
+  @Test
+  void retainsTheSkippedUnitOfAPartialInverse() throws IOException {
+    var q = new Position(2, 1, 1);
+    var setter = visible.claims().getFirst().setter();
+    var atP =
+        new State(
+            PlanData.AIR, visible.claims(), visible.result(), Optional.empty(), Optional.empty());
+    var atQ =
+        new State(
+            PlanData.AIR,
+            List.of(
+                new Contribution(
+                    setter, List.of(q), List.of(), Optional.of(FIRST), Optional.empty())),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    var first = entries.resolve(FIRST);
+    var rows =
+        List.of(
+            new HistoryRow(P, Optional.empty(), Optional.of(atP)),
+            new HistoryRow(q, Optional.empty(), Optional.of(atQ)));
+    var claims = ClaimFiles.writeReceipt(IDENTITY, "gone", ROLES, rows);
+    Files.write(first.resolve("claims.json"), claims);
+    var target = fields(Files.readAllBytes(first.resolve("receipt.json")));
+    target.put("claims", new JsonString(Fingerprint.of(claims).text()));
+    target.put("state", new JsonString("rolled_back"));
+    Files.write(first.resolve("receipt.json"), CanonicalJson.write(new JsonObject(target)));
+    sent(
+        FIRST,
+        List.of(
+            List.of(new Cell(Coordinates.toSync(P), PlanData.AIR, PlanData.STONE)),
+            List.of(new Cell(Coordinates.toSync(q), PlanData.AIR, PlanData.STONE))));
+    receipt(SECOND, "gone", "done", new HistoryRow(q, Optional.of(atQ), Optional.empty()));
+    var second = entries.resolve(SECOND).resolve("receipt.json");
+    var inverse = fields(Files.readAllBytes(second));
+    inverse.put("kind", new JsonString("rollback"));
+    inverse.put("rolls_back", new JsonString(FIRST));
+    inverse.put(
+        "left",
+        new JsonArray(
+            List.of(
+                new JsonObject(
+                    Map.of(
+                        "at",
+                            new JsonArray(
+                                List.of(
+                                    new JsonInteger(1), new JsonInteger(1), new JsonInteger(1))),
+                        "cause", new JsonString("changed"))))));
+    Files.write(second, CanonicalJson.write(new JsonObject(inverse)));
+    sent(SECOND, List.of(List.of(new Cell(Coordinates.toSync(q), PlanData.STONE, PlanData.AIR))));
+    install(SECOND, atP, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    assertEquals(Map.of(P, atP), read());
   }
 
   /// Changing a claim file and updating its digest cannot change its enclosing identity or role.
@@ -377,6 +440,65 @@ class ClaimHistoryTest {
     metadata.put("claims", new JsonString(Fingerprint.of(Files.readAllBytes(file)).text()));
     Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
     assertThrows(ClaimDesign.Refusal.class, this::read);
+  }
+
+  /// Consistent fingerprints, spans and contents cannot make a weaker setter the winner.
+  @Test
+  void rejectsARehashedLowerStandingWinner() throws IOException {
+    var owner = new Owner("amber.a", BODY);
+    var setter = new Setter(owner.element(), PlanData.STONE, Optional.of(owner), Standing.ENVELOPE);
+    var claim =
+        new Contribution(setter, List.of(P), List.of(), Optional.of(SECOND), Optional.empty());
+    var result = new Result(PlanData.STONE, Optional.of(owner), List.of());
+    var changed =
+        new State(
+            PlanData.STONE,
+            List.of(claim, visible.claims().getFirst()),
+            result,
+            Optional.empty(),
+            Optional.empty());
+    var valid =
+        new State(
+            PlanData.STONE, changed.claims(), visible.result(), Optional.empty(), Optional.empty());
+    receipt(SECOND, "amber", "done", new HistoryRow(P, Optional.of(visible), Optional.of(valid)));
+    var prior = IndexRecord.live(Coordinates.toSync(P), 1, 1, 1);
+    install(SECOND, valid, List.of(prior));
+    assertEquals(Map.of(P, valid), read());
+    var file = entries.resolve(SECOND).resolve("claims.json");
+    var bytes =
+        Files.readString(file)
+            .replaceFirst(
+                "\"owner\":\\{\"element\":\"gone.b\"", "\"owner\":{\"element\":\"amber.a\"");
+    Files.writeString(file, bytes);
+    var receipt = entries.resolve(SECOND).resolve("receipt.json");
+    var metadata = fields(Files.readAllBytes(receipt));
+    metadata.put("claims", new JsonString(Fingerprint.of(Files.readAllBytes(file)).text()));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
+    var current = IndexRecord.live(Coordinates.toSync(P), 1, 2, 2);
+    install(SECOND, valid, List.of(prior.withUntil(2), current));
+    var companion = ownership.resolve(CHUNK.claimsPath());
+    Files.writeString(
+        companion,
+        Files.readString(companion)
+            .replace("\"owner\":{\"element\":\"gone.b\"", "\"owner\":{\"element\":\"amber.a\""));
+    var manifest = ownership.resolve("manifest.json");
+    var table = fields(Files.readAllBytes(manifest));
+    table.put(
+        "claims",
+        new JsonObject(
+            Map.of(
+                CHUNK.claimsPath(),
+                new JsonString(Fingerprint.of(Files.readAllBytes(companion)).text()))));
+    Files.write(manifest, CanonicalJson.write(new JsonObject(table)));
+    metadata.put(
+        "index",
+        new JsonObject(
+            Map.of("after", new JsonString(Fingerprint.of(Files.readAllBytes(manifest)).text()))));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
+    assertTrue(
+        assertThrows(ClaimDesign.Refusal.class, this::read)
+            .getMessage()
+            .contains("lower standing"));
   }
 
   @Test

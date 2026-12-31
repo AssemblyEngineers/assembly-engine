@@ -158,8 +158,8 @@ public final class PlanReader {
       return new Reading.Refused<>(
           refusalValue(PlanReading.Stage.IDENTITY, "Plan ID occurs in both namespaces"));
     }
-    return read(
-        layout.root(), planId, relative, new PlanScope(layout, imported, assembly, dimension));
+    String scope = imported ? layout.origin().orElseThrow().scope().assembly() : assembly;
+    return read(layout.root(), planId, relative, new PlanScope(layout, imported, scope, dimension));
   }
 
   /// Read one selected directory without falling back to a second namespace on failure.
