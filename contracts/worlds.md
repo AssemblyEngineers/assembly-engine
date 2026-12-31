@@ -91,20 +91,21 @@ stored identity. A world with no legacy record cannot admit legacy files.
 
 ## Creating a world
 
-Run this command in an empty directory to create the world shown above.
-The directory itself becomes the world.
+Run this command in the directory that will become the world.
 
 ```sh
-ae world create hall --assembly bay --dimension minecraft:overworld --bounds=0,-1,0:15,15,15
+ae world create hall --assembly bay --dimension minecraft:overworld --min 0,-1,0 --max 15,15,15
 ```
 
-Supply the world name and all three options once. Give the inclusive bounds
-as two triples of decimal integers separated by a colon, minimum first.
-Each triple gives x, y, z in that order. Check both names, the dimension
-and the box by the same rules as the two headers. Reject invalid arguments
-before writing. Refuse a nonempty directory, even if it contains only a
-partial world or an old site. Refuse an enclosing world or site, an
-interrupted conversion and unsafe paths. Report the offending path and reason.
+Supply the world name and all four options once. Give the inclusive corners
+in x, y, z order with the same spelling as `ae query`. Check both names,
+the dimension and the box by the same rules as the two headers. Reject
+invalid arguments before writing.
+
+Refuse an existing world or site, even a partial one, an enclosing world
+or site, an interrupted conversion, unsafe paths or any existing path the
+command would create, including the assembly directory. Report the offending
+path and reason. Preserve unrelated files such as a README or `servers.json`.
 
 Write only `world.ae`, `bay/assembly.ae` and `.ae-world/format.json`.
 Use the same header spelling as conversion, with UTF-8 and one final
@@ -114,7 +115,12 @@ cannot open a half-written world. On failure remove only paths this attempt
 created. Report any cleanup failure. A second creator must leave the first
 creator's files intact.
 
-On success print `Created world hall with assembly bay.` and exit 0.
+On success exit 0 and print one line.
+
+```text
+Created world hall. Put designs in bay/, then run ae plan --assembly bay --snapshot <hash> --registry <hash>.
+```
+
 With `--json` write one canonical JSON object followed by a newline.
 
 ```json
@@ -131,8 +137,8 @@ and registry. Studio can use the same writer by running `ae world create`
 in its new folder with the values from its form and `--json`. The folder
 name is independent of the world name.
 
-If only the two valid headers are present and the store is missing,
-explain how to start in a fresh directory with `ae world create`.
+If the two headers are valid and the store is missing or empty, explain
+how to start in a fresh directory with `ae world create`.
 Never infer a missing format from existing files or offer to recreate
 the store of a world with plans, history or ownership.
 
