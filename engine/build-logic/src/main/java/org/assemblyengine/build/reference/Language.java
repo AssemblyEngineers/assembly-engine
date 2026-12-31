@@ -21,6 +21,7 @@ public final class Language {
 
   private static final int NESTING_LIMIT = 64;
   private static final int LINE_LIMIT = 120;
+  public static final int MAX_NUMBER_DIGITS = 256;
 
   private final Ebnf grammar;
 
@@ -288,7 +289,7 @@ public final class Language {
           switch (value.name()) {
             case "record" -> inlineRecord(text, value);
             case "list" -> inlineList(text, listLayout(value));
-            default -> Optional.of(spelling(text, value));
+            default -> Optional.of(canonicalNumber(value.name(), spelling(text, value)));
           };
       if (inline.isEmpty()) {
         return Optional.empty();
@@ -326,8 +327,31 @@ public final class Language {
     switch (value.name()) {
       case "record" -> record(text, value, depth, out);
       case "list" -> list(text, value, depth, out);
-      default -> out.append(spelling(text, value)).append('\n');
+      default -> out.append(canonicalNumber(value.name(), spelling(text, value))).append('\n');
     }
+  }
+
+  /// Decimals keep one digit after the point. Fractions keep their form in lowest terms. Numbers
+  /// exceeding the digit limit and fractions with zero denominators keep their spelling.
+  public static String canonicalNumber(String kind, String spelling) {
+    if (!kind.equals("Decimal") && !kind.equals("Fraction")) return spelling;
+    int mark = spelling.indexOf(kind.equals("Decimal") ? '.' : '/');
+    int sign = spelling.startsWith("-") ? 1 : 0;
+    if (mark - sign > MAX_NUMBER_DIGITS || spelling.length() - mark - 1 > MAX_NUMBER_DIGITS) {
+      return spelling;
+    }
+    if (kind.equals("Decimal")) {
+      int end = spelling.length();
+      while (end > mark + 2 && spelling.charAt(end - 1) == '0') {
+        end--;
+      }
+      return spelling.substring(0, end);
+    }
+    var denominator = new BigInteger(spelling.substring(mark + 1));
+    if (denominator.signum() == 0) return spelling;
+    var numerator = new BigInteger(spelling.substring(0, mark));
+    var divisor = numerator.gcd(denominator);
+    return numerator.divide(divisor) + "/" + denominator.divide(divisor);
   }
 
   // A list that holds a record or a comment is written one item to a line, with a comment on a line

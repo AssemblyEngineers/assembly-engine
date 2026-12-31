@@ -88,6 +88,11 @@ final class WrapSyntax {
       ShapeSyntax.indent(depth + 1, out);
       if (item.name().equals("Comment")) {
         out.append(ShapeSyntax.comment(text, item)).append('\n');
+      } else if (item.name().equals("block")) {
+        List<Ebnf.Symbol> names = item.all("Name");
+        out.append(spelling(names.get(0))).append(' ').append(spelling(names.get(1))).append(' ');
+        record(item.first("record"), depth + 1, false);
+        out.append('\n');
       } else {
         member(item, depth + 1, listed);
       }

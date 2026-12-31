@@ -35,8 +35,18 @@ class LanguageTest {
         language.read("nested.ae", Files.readAllBytes(fixture.resolve("nested.ae")));
 
     assertEquals(List.of(), reading.findings());
-    assertEquals(
-        Files.readString(fixture.resolve("canonical.ae")), Language.canonical(reading.source()));
+    String expected = Files.readString(fixture.resolve("canonical.ae"));
+    assertEquals(expected, Language.canonical(reading.source()));
+    assertEquals(expected, TunedCanonical.canonical(reading.source()).text());
+  }
+
+  @Test
+  void nestedNumbersUseTheirReducedSpelling() {
+    var reading = language.read("a.ae", utf8("sequence dawn { pulse high { ratio = 2/4 } }"));
+    assertEquals(List.of(), reading.findings());
+    String expected = "sequence dawn {\n  pulse high { ratio = 1/2 }\n}\n";
+    assertEquals(expected, Language.canonical(reading.source()));
+    assertEquals(expected, TunedCanonical.canonical(reading.source()).text());
   }
 
   @Test
