@@ -26,14 +26,16 @@ public final class EditorQuery {
     Optional<String> description();
   }
 
-  /// Bounds and defaults retain the declaration's exact integer or string spelling.
+  /// Bounds and defaults retain the declaration's exact integer or string spelling. Guidance
+  /// describes the unit and meaningful limits in the same words as hover.
   public record FieldInfo(
       boolean required,
       Optional<String> description,
       Optional<String> unit,
       Optional<JsonValue> minimum,
       Optional<JsonValue> maximum,
-      Optional<JsonValue> defaultValue)
+      Optional<JsonValue> defaultValue,
+      Optional<String> guidance)
       implements CompletionInfo {}
 
   /// Whether this particular word is the declared default for its field.

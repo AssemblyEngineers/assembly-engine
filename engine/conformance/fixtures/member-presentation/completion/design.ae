@@ -4,3 +4,7 @@ pulse tick {
   mode = repeat
   steps = [{ wait = 2 accent = soft }]
 }
+
+wave signal {
+  points = [{ rise = 2 }]
+}

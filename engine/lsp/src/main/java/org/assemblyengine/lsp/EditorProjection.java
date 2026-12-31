@@ -140,24 +140,10 @@ final class EditorProjection {
           if (info instanceof EditorQuery.FieldInfo field) {
             data.put("required", field.required() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
             documentation.add(field.required() ? "Required" : "Optional");
-            field
-                .unit()
-                .ifPresent(unit -> {
-                  data.put("unit", new JsonString(unit));
-                  documentation.add("Unit: " + unit);
-                });
-            field
-                .minimum()
-                .ifPresent(value -> {
-                  data.put("minimum", value);
-                  documentation.add("Suggested minimum: " + spelling(value));
-                });
-            field
-                .maximum()
-                .ifPresent(value -> {
-                  data.put("maximum", value);
-                  documentation.add("Suggested maximum: " + spelling(value));
-                });
+            field.unit().ifPresent(unit -> data.put("unit", new JsonString(unit)));
+            field.minimum().ifPresent(value -> data.put("minimum", value));
+            field.maximum().ifPresent(value -> data.put("maximum", value));
+            field.guidance().ifPresent(documentation::add);
             field
                 .defaultValue()
                 .ifPresent(value -> {

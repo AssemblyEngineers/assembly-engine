@@ -98,7 +98,7 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
             var completion = completions.get(index);
             assertEquals(text(facts, "detail"), completion.detail());
             var data = object(facts, "data");
-            checkFacts(completion, data);
+            checkFacts(completion, facts);
             assertEquals(facts.members().get("detail"), item.members().get("detail"));
             assertEquals(facts.members().get("kind"), item.members().get("kind"));
             assertEquals(facts.members().get("data"), item.members().get("data"), label);
@@ -111,6 +111,11 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
               continue;
             }
             String documentation = text(item, "documentation");
+            if (facts.members().containsKey("guidance")) {
+              String guidance = text(facts, "guidance");
+              assertTrue(documentation.contains(guidance), documentation);
+              assertFalse(documentation.contains(Long.toString(Long.MAX_VALUE)), documentation);
+            }
             if (data.members().containsKey("description")) {
               assertTrue(documentation.contains(text(data, "description")), label);
             }
@@ -118,9 +123,9 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
         });
   }
 
-  private void checkFacts(EditorQuery.Completion item, JsonObject data) {
+  private void checkFacts(EditorQuery.Completion item, JsonObject expected) {
     var info = item.info().orElseThrow();
-    var facts = data.members();
+    var facts = object(expected, "data").members();
     var description =
         Optional.ofNullable(facts.get("description")).map(MemberPresentationFixture::string);
     assertEquals(description, info.description(), item.label());
@@ -138,6 +143,10 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
     assertEquals(Optional.ofNullable(facts.get("minimum")), field.minimum());
     assertEquals(Optional.ofNullable(facts.get("maximum")), field.maximum());
     assertEquals(Optional.ofNullable(facts.get("default")), field.defaultValue());
+    assertEquals(
+        Optional.ofNullable(expected.members().get("guidance"))
+            .map(MemberPresentationFixture::string),
+        field.guidance());
 
     int offset = source.source().indexOf(item.label());
     if (offset < 0) return;
@@ -145,18 +154,7 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
     assertTrue(hover.contains(item.label() + ": " + item.detail()), hover);
     description.ifPresent(text -> assertTrue(hover.contains(text), hover));
     field.unit().ifPresent(unit -> assertTrue(hover.contains(unit), hover));
-    field
-        .minimum()
-        .ifPresent(value ->
-            assertTrue(
-                hover.contains(Long.toString(assertInstanceOf(JsonInteger.class, value).value())),
-                hover));
-    field
-        .maximum()
-        .ifPresent(value ->
-            assertTrue(
-                hover.contains(Long.toString(assertInstanceOf(JsonInteger.class, value).value())),
-                hover));
+    field.guidance().ifPresent(text -> assertTrue(hover.contains(text), hover));
   }
 
   private void checkDefaults() {

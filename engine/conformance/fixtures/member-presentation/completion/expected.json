@@ -1,9 +1,9 @@
 {
   "zone":{"kind":10,"detail":"INTEGER","data":{"required":true,"description":"Number of the zone to signal."}},
-  "rate":{"kind":10,"detail":"INTEGER","data":{"required":false,"description":"Time between pulses.","unit":"ticks","minimum":1,"maximum":60}},
+  "rate":{"kind":10,"detail":"INTEGER","data":{"required":false,"description":"Time between pulses.","unit":"ticks","minimum":1,"maximum":60},"guidance":"Limits: 1 to 60 (ticks)."},
   "mode":{"kind":10,"detail":"CHOICE","data":{"required":false,"description":"How the signal repeats.","default":"once"}},
   "steps":{"kind":10,"detail":"RECORDS","data":{"required":true}},
-  "wait":{"kind":10,"detail":"INTEGER","data":{"required":true,"description":"Delay before the next signal.","unit":"ticks","minimum":1,"maximum":20}},
+  "wait":{"kind":10,"detail":"INTEGER","data":{"required":true,"description":"Delay before the next signal.","unit":"ticks","minimum":1,"maximum":20},"guidance":"Limits: 1 to 20 (ticks)."},
   "accent":{"kind":10,"detail":"CHOICE","data":{"required":false,"description":"Strength of the signal."}},
   "repeat":{"kind":20,"detail":"CHOICE","data":{"description":"Signal at every interval."}},
   "once":{"kind":20,"detail":"CHOICE","data":{"description":"Signal only at the start.","default":true}},
@@ -15,5 +15,6 @@
   "steady":{"kind":20,"detail":"CHOICE","data":{}},
   "burst":{"kind":20,"detail":"CHOICE","data":{}},
   "pitch":{"kind":10,"detail":"INTEGER","data":{"required":true}},
-  "echo":{"kind":10,"detail":"INTEGER","data":{"required":false}}
+  "echo":{"kind":10,"detail":"INTEGER","data":{"required":false}},
+  "rise":{"kind":10,"detail":"INTEGER","data":{"required":true,"unit":"blocks","minimum":1,"maximum":9223372036854775807},"guidance":"Write a positive whole number (blocks)."}
 }

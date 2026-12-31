@@ -305,7 +305,8 @@ public final class EditorQueries {
               facts.text("unit"),
               Optional.ofNullable(values.get("minimum")),
               Optional.ofNullable(values.get("maximum")),
-              Optional.ofNullable(values.get("default")));
+              Optional.ofNullable(values.get("default")),
+              MemberHelp.valueHelp(facts, type, null).guidance());
       return new EditorQuery.Completion(
           name, EditorQuery.CompletionKind.MEMBER, type, Optional.of(info));
     }
@@ -562,7 +563,7 @@ public final class EditorQueries {
     }
 
     String prefix = prefix(document, offset, Tokens.Kind.NAME);
-    Set<String> held = assignedFields(before, start);
+    Set<String> held = assignedFields(member.value(), start);
     declared.stream()
         .filter(
             candidate -> !held.contains(candidate.name()) && candidate.name().startsWith(prefix))
@@ -593,18 +594,19 @@ public final class EditorQueries {
     return open.getLast();
   }
 
-  /// Only assignments at the row's own depth hide a field from further suggestions.
-  private static Set<String> assignedFields(List<Token> before, int start) {
+  /// Count assignments at this depth up to the closing brace, including those after the cursor.
+  private static Set<String> assignedFields(List<Token> tokens, int start) {
     var held = new TreeSet<String>(CodePointOrder.INSTANCE);
     int depth = 0;
-    for (int i = start + 1; i < before.size(); i++) {
-      String text = before.get(i).spelling();
+    for (int i = start + 1; i < tokens.size(); i++) {
+      String text = tokens.get(i).spelling();
       if (text.equals("{") || text.equals("[")) depth++;
       if (text.equals("}") || text.equals("]")) depth--;
+      if (depth < 0) break;
       if (depth == 0
-          && before.get(i).kind() == Tokens.Kind.NAME
-          && i + 1 < before.size()
-          && before.get(i + 1).spelling().equals("=")) {
+          && tokens.get(i).kind() == Tokens.Kind.NAME
+          && i + 1 < tokens.size()
+          && tokens.get(i + 1).spelling().equals("=")) {
         held.add(text);
       }
     }

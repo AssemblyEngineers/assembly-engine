@@ -15,6 +15,7 @@ public final class DeclaredCompletions {
             Optional.empty(),
             Optional.empty(),
             Optional.empty(),
+            Optional.empty(),
             Optional.empty());
     return new EditorQuery.Completion(
         label, EditorQuery.CompletionKind.MEMBER, type, Optional.of(info));

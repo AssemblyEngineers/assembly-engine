@@ -5,9 +5,13 @@
   "pulse tick { mode = | }":["repeat","once"],
   "pulse tick { mode = o| }":["repeat","once"],
   "pulse tick { steps = [{ | }] }":["wait","accent"],
+  "pulse tick { steps = [{ | wait = 2 }] }":["accent"],
+  "pulse tick { steps = [{ | wait = 2 }, { accent = soft }] }":["accent"],
+  "pulse tick { steps = [{ wait = 2 }, { | accent = soft }] }":["wait"],
   "pulse tick { steps = [{ wait = 3 | }] }":["accent"],
   "pulse tick { steps = [{ accent = | }] }":["soft","loud"],
   "beat tick { | }":["tempo","cadence","parts"],
   "beat tick { cadence = | }":["steady","burst"],
-  "beat tick { parts = [{ | }] }":["pitch","echo"]
+  "beat tick { parts = [{ | }] }":["pitch","echo"],
+  "wave signal { points = [{ | area = { min = [0, 0, 0] max = [1, 1, 1] } hold = 2 }] }":["rise"]
 }

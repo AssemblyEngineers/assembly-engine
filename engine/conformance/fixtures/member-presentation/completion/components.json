@@ -38,6 +38,22 @@
           {"name":"echo","type":"INTEGER","optional":true}
         ]}
       ]
+    },
+    "wave": {
+      "members": [
+        {"name":"points","type":"RECORDS","fields":[
+          {"name":"rise","type":"INTEGER"},
+          {"name":"area","type":"BOX","optional":true},
+          {"name":"hold","type":"INTEGER","optional":true}
+        ]}
+      ],
+      "presentation": {
+        "members": [
+          {"name":"points","fields":[
+            {"name":"rise","facts":{"unit":"blocks","minimum":1,"maximum":9223372036854775807}}
+          ]}
+        ]
+      }
     }
   }
 }

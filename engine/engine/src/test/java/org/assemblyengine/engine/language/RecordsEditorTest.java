@@ -144,6 +144,17 @@ class RecordsEditorTest {
   }
 
   @Test
+  void assignmentsAfterTheCursorHideOnlyTheFieldsInThatRow() {
+    assertEquals(
+        List.of(member("use", "CHOICE")),
+        completionAtBar(
+            "plot p { lots = [ { | area = { min = [0,0,0] max = [1,1,1] } floors = 2 }, { use = home } ] }"));
+    assertEquals(
+        List.of(member("area", "BOX")),
+        completionAtBar("plot p { lots = [ { area = {} }, { floors = 1 | use = home } ] }"));
+  }
+
+  @Test
   void aFieldIsOfferedOnlyWhenItStartsWithWhatIsWritten() {
     assertEquals(List.of(member("floors", "INTEGER")), completion("plot p { lots = [ { fl"));
   }
