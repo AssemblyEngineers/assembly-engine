@@ -84,6 +84,11 @@ final class Resolver {
         owned.marks(),
         owned.slots(),
         cells,
+        owned.takes().stream()
+            .map(take ->
+                new Resolution.Take(
+                    take.member(), element.takeTarget(take.member()), take.positions()))
+            .toList(),
         everyRole ? cells : cells(name, forms.formed(laid, named, content, _ -> true)),
         owned.outside(),
         owned.reads(),
@@ -114,6 +119,7 @@ final class Resolver {
         Collections.unmodifiableSortedMap(new TreeMap<>(CodePointOrder.INSTANCE)),
         Collections.unmodifiableSortedMap(new TreeMap<>(CodePointOrder.INSTANCE)),
         none,
+        List.of(),
         none,
         causes.isEmpty(),
         List.of(),

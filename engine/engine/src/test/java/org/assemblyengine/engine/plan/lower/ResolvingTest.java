@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -20,6 +21,7 @@ import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
@@ -55,6 +57,7 @@ class ResolvingTest {
   private static final BlockState DIRT = new BlockState("minecraft:dirt", Map.of());
   private static final Part STONE_PART = Part.of(BODY, "a", STONE);
   private static final Part DIRT_PART = Part.of(BODY, "a", DIRT);
+  private static final Member BASE = Member.optional(new Name("base"), Member.Type.ELEMENT);
 
   /// The cells of two chunks side by side, 16 layers from y 0.
   private static final Box BOUNDS = new Box(new Position(0, 0, 0), new Position(31, 15, 15));
@@ -74,6 +77,125 @@ class ResolvingTest {
                   List.of(PlanData.STONE, PlanData.AIR),
                   List.of(new SnapshotChunk.Run(0, 512), new SnapshotChunk.Run(1, 256 * 14))),
               PlanData.unsafe(1, 0)));
+
+  @Test
+  void takesFollowOnlyWinningOwnedPartsOfEachCopy() {
+    var p = new Position(1, 0, 0);
+    var q = new Position(2, 0, 0);
+    var r = new Position(3, 0, 0);
+    var parts = new TreeMap<Position, Part>();
+    parts.put(p, STONE_PART);
+    parts.put(q, Part.of(EDGE, "a", STONE));
+    parts.put(r, STONE_PART);
+    var take = new Form.Take(BASE, parts.keySet());
+    List<Form> forms =
+        List.of(
+            new Form.Cells(parts, List.of(take)),
+            new Form.Stamp(at(8, 1, 4), 1, parts, List.of(take)),
+            new Form.Stamp(at(8, 1, 8), 2, parts, List.of(take)),
+            new Form.Cells(Map.of(r, DIRT_PART)));
+    var element = inset("a", Map.of("base", new Site.MemberValue.ElementValue("b")), Map.of());
+    var site = site(element);
+    var registration = insetKind(forms);
+    var elements = Elements.empty();
+    elements.bound().put("a", new Bound(element, registration));
+    var inputs = new Lowering.Inputs(site, GROUND, registry(), Map.of(), Map.of(), Map.of());
+    var resolver = new Resolver(LoweringContext.of(inputs), elements);
+    Resolution resolved = resolver.resolution("a", forms, new TreeMap<>(), _ -> Optional.empty());
+
+    assertEquals(
+        List.of(
+            new Resolution.Take(BASE, Optional.of("b"), List.of(p)),
+            new Resolution.Take(
+                BASE, Optional.of("b"), List.of(new Position(8, 1, 5), new Position(8, 1, 7))),
+            new Resolution.Take(
+                BASE, Optional.of("b"), List.of(new Position(5, 1, 8), new Position(7, 1, 8)))),
+        resolved.takes());
+    assertTrue(resolved.readCells().containsKey(q));
+    assertTrue(!resolved.cells().containsKey(q));
+    assertEquals(DIRT.block(), resolved.cells().get(r).block());
+
+    var lowered = TestLowering.lower(site, List.of(registration), GROUND, registry());
+    var refused = assertInstanceOf(Lowered.Unresolved.class, lowered.getFirst());
+    assertTrue(refused.causes().contains(Cause.REFUSED));
+    assertTrue(refused.reason().contains("Remove the take"));
+  }
+
+  @Test
+  void takesResolveOnlyTheKindsOwnMemberInTheSameAssembly() {
+    var kind = insetKind(List.of());
+    var defaults = Map.of("base", new Site.Default("b", new Site.MemberValue.ElementValue("b")));
+    var bound = new Bound(inset("yard.a", Map.of(), defaults), kind);
+    assertEquals(Optional.of("yard.b"), bound.takeTarget(BASE));
+    assertEquals(
+        Optional.empty(), bound.takeTarget(Member.required(BASE.name(), Member.Type.ELEMENT)));
+    assertEquals(
+        Optional.empty(), new Bound(inset("a", Map.of(), Map.of()), kind).takeTarget(BASE));
+    for (String name : List.of("a", "yard.a", "other.b")) {
+      var value = new Site.MemberValue.ElementValue(name);
+      var reference = new Bound(inset("yard.a", Map.of("base", value), Map.of()), kind);
+      assertEquals(Optional.empty(), reference.takeTarget(BASE));
+    }
+    var foreign =
+        new Bound(
+            inset("a", Map.of("base", new Site.MemberValue.ElementValue("other.b")), Map.of()),
+            kind);
+    assertEquals(Optional.empty(), foreign.takeTarget(BASE));
+  }
+
+  @Test
+  void aFilteredDeclarationStillBlocksAnUnboundMember() {
+    var parts = new TreeMap<Position, Part>();
+    parts.put(new Position(1, 0, 0), Part.of(EDGE, "a", STONE));
+    var cells = new Form.Cells(parts, List.of(new Form.Take(BASE, parts.keySet())));
+    var site = site(inset("a", Map.of(), Map.of()));
+    var lowered = TestLowering.lower(site, List.of(insetKind(List.of(cells))), GROUND, registry());
+    var refused = assertInstanceOf(Lowered.Unresolved.class, lowered.getFirst());
+    assertTrue(refused.causes().contains(Cause.REFUSED));
+    assertTrue(refused.reason().contains("base"));
+  }
+
+  /// An insetlet with its explicit and default member values already bound.
+  private static Site.Extension inset(
+      String name, Map<String, Site.MemberValue> members, Map<String, Site.Default> defaults) {
+    return new Site.Extension(
+        name,
+        new Place.Position("inset.ae", 1, 7),
+        COMPONENT,
+        "insetlet",
+        members,
+        Map.of(),
+        defaults);
+  }
+
+  /// The kind publishes both roles and declares one optional target.
+  private static Registration insetKind(List<Form> forms) {
+    var roles = new TreeMap<String, Role>();
+    roles.put(BODY.name().text(), BODY);
+    roles.put(EDGE.name().text(), EDGE);
+    return new Registration(
+        "insetlet",
+        COMPONENT,
+        List.of(BASE),
+        List.of(),
+        List.of(),
+        new Lowers.Forms(_ -> forms),
+        roles);
+  }
+
+  /// The inset owns only its body, leaving edge cells visible to ordinary facets.
+  private static Site site(Site.Extension element) {
+    var roles = new TreeSet<String>();
+    roles.add(BODY.name().text());
+    return new Site(
+        "minecraft:overworld",
+        BOUNDS,
+        List.of(),
+        List.of(element),
+        List.of(),
+        List.of(),
+        Map.of("a", roles));
+  }
 
   // An extension element of `slab`.
   private static Site.Extension extension(String name) {

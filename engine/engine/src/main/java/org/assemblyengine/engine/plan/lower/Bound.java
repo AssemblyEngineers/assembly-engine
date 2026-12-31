@@ -4,15 +4,37 @@ import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Member.DataFileKind;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.read.Read.OfComposedFacet;
 
 /// An extension element of the site and the registration of its kind, with the names of the other
 /// elements its members and reads hold.
 record Bound(Site.Extension extension, Registration registration) {
+  /// A declaration must match the kind's member, including its type and default. A typed reference
+  /// is local to the element's assembly even when the bound names already carry a qualifier.
+  Optional<String> takeTarget(Member member) {
+    if (!registration.members().contains(member)
+        || !(extension.effective(member.name().text()).orElse(null)
+            instanceof Site.MemberValue.ElementValue(String name))) {
+      return Optional.empty();
+    }
+    try {
+      String target =
+          extension.name().contains(".")
+              ? ElementScope.reference(extension.name(), name)
+              : new Name(name).text();
+      return target.equals(extension.name()) ? Optional.empty() : Optional.of(target);
+    } catch (IllegalArgumentException foreign) {
+      return Optional.empty();
+    }
+  }
+
   /// Whether the element's kind declares a read of a composed facet.
   boolean composes() {
     return registration.reads().stream().anyMatch(read -> read instanceof OfComposedFacet);

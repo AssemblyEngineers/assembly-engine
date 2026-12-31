@@ -315,6 +315,13 @@ final class Settler {
       return;
     }
 
+    // Until placement consumes Resolution.takes, refuse before even partial composition can
+    // treat a declaration as an ordinary cell.
+    if (!resolution.takes().isEmpty()) {
+      settling.refuse(name, Unresolved.refused(extension, takeRefusal(resolution)));
+      return;
+    }
+
     settling.resolutions().put(name, resolution);
     settling.order().add(name);
 
@@ -338,6 +345,19 @@ final class Settler {
                 elements.bound(name).registration().expectsNoCells(),
                 elements.bound(name).registration().isSolved(),
                 resolution.carrying()));
+  }
+
+  /// Give a member error precedence over the temporary refusal of unsupported placement.
+  private static String takeRefusal(Resolution resolution) {
+    for (Resolution.Take take : resolution.takes()) {
+      if (take.target().isEmpty()) {
+        return "Use a single element member of this kind naming another element in this assembly"
+            + " for the take through "
+            + take.member().name().text()
+            + ".";
+      }
+    }
+    return "Explicit cell takes require placement support. Remove the take to plan this design.";
   }
 
   /// Preserves the lowerer's refusal message for `refused`, or the setting and group name for

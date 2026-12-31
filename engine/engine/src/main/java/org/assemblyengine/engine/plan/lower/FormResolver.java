@@ -172,12 +172,58 @@ final class FormResolver {
           Collections.unmodifiableSortedMap(marks),
           Collections.unmodifiableSortedMap(slots),
           Collections.unmodifiableSortedMap(highest),
+          takes(),
           outside,
           Collections.unmodifiableList(reads),
           Collections.unmodifiableSortedSet(seams),
           seamOutside,
           guardedFill,
           carrying);
+    }
+
+    /// Read declarations from the original forms. Only the part that won a cell can take it. Keep
+    /// even an empty declaration so a filtered role cannot hide an invalid member.
+    private List<Formed.Take> takes() {
+      var placed = new ArrayList<Formed.Take>();
+      for (int index = 0; index < forms.size(); index++) {
+        Form form = forms.get(index);
+        if (form instanceof Form.Cells cells) {
+          place(placed, index, cells.takes(), Optional::of);
+        } else if (form instanceof Form.Stamp stamp) {
+          Position origin = anchored.get(stamp.origin());
+          place(
+              placed,
+              index,
+              stamp.takes(),
+              offset ->
+                  origin == null
+                      ? Optional.empty()
+                      : CellGeometry.stamped(origin, offset, stamp.turns()));
+        }
+      }
+      return List.copyOf(placed);
+    }
+
+    /// Translate each declaration separately and keep its winning cells in final position order.
+    private void place(
+        List<Formed.Take> placed,
+        int index,
+        List<Form.Take> takes,
+        Function<Position, Optional<Position>> position) {
+      for (Form.Take take : takes) {
+        var positions = new TreeSet<Position>(BOTTOM_UP);
+        for (Position offset : take.positions()) {
+          position
+              .apply(offset)
+              .ifPresent(at -> {
+                Contribution winner = highest.get(at);
+                if (winner != null && winner.index() == index) {
+                  positions.add(at);
+                }
+              });
+        }
+        placed.add(new Formed.Take(take.member(), List.copyOf(positions)));
+      }
     }
 
     /// Applies the role filter before adding the form's contributions.
