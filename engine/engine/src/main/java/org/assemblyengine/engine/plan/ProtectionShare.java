@@ -1,0 +1,90 @@
+package org.assemblyengine.engine.plan;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.command.ResourceLocation;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.space.Boxes;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.world.Coordinates;
+
+/// The checked protections of one assembly. A present share may have no protections.
+record ProtectionShare(String assembly, String dimension, List<Guard> protections) {
+  record Guard(String name, Box box, List<String> allows) {
+    Guard {
+      new Name(name);
+      allows = List.copyOf(allows);
+    }
+
+    boolean unconditional() {
+      return allows.isEmpty();
+    }
+  }
+
+  ProtectionShare {
+    var scope = ElementScope.of(assembly);
+    if (!ResourceLocation.isValid(dimension)) {
+      throw new IllegalArgumentException("Invalid dimension for " + assembly);
+    }
+    protections = List.copyOf(protections);
+    var previous = new ArrayList<Guard>();
+    for (Guard guard : protections) {
+      if (!previous.isEmpty()
+          && CodePointOrder.INSTANCE.compare(previous.getLast().name(), guard.name()) >= 0) {
+        throw new IllegalArgumentException("Expected distinct protections in name order.");
+      }
+      checkAllows(scope, guard);
+      for (Guard other : previous) {
+        if ((guard.unconditional() || other.unconditional())
+            && Boxes.overlaps(guard.box(), other.box())) {
+          throw new IllegalArgumentException("Overlapping unconditional protection.");
+        }
+      }
+      previous.add(guard);
+    }
+  }
+
+  private static void checkAllows(ElementScope scope, Guard guard) {
+    String previous = "";
+    for (String name : guard.allows()) {
+      scope.requireFull(name);
+      if (CodePointOrder.INSTANCE.compare(previous, name) >= 0) {
+        throw new IllegalArgumentException("Expected distinct allowed elements in name order.");
+      }
+      previous = name;
+    }
+  }
+
+  static ProtectionShare from(String assembly, Site site) {
+    var scope = ElementScope.of(assembly);
+    var named = site.namedProtections();
+    if (named.size() != site.protections().size()
+        || !named.keySet().containsAll(site.allows().keySet())) {
+      throw new IllegalArgumentException("Incomplete protections for " + assembly);
+    }
+    var guards = new ArrayList<Guard>();
+    for (Map.Entry<String, Box> entry : named.entrySet()) {
+      var allowed = site.allows().getOrDefault(entry.getKey(), Set.of());
+      if (allowed.isEmpty() && site.allows().containsKey(entry.getKey())) {
+        throw new IllegalArgumentException("Empty allows for " + entry.getKey());
+      }
+      var names = allowed.stream().map(scope::qualify).sorted(CodePointOrder.INSTANCE).toList();
+      guards.add(new Guard(entry.getKey(), entry.getValue(), names));
+    }
+    return new ProtectionShare(assembly, site.dimension(), guards);
+  }
+
+  /// A foreign element never matches a local exception, even if its local name is identical.
+  boolean blocks(String element, String cellDimension, Position at) {
+    if (!dimension.equals(cellDimension)) return false;
+    var cell = new Box(Coordinates.fromSync(at), Coordinates.fromSync(at));
+    return protections.stream()
+        .anyMatch(guard -> Boxes.contains(guard.box(), cell) && !guard.allows().contains(element));
+  }
+}

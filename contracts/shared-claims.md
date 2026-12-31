@@ -16,6 +16,43 @@ Use the [world feature handshake](worlds.md#studio-handshake) from ASS-593. Pres
 existing rules for worlds without `shared_claims`. Enable only after the
 readers support it. The default remains off.
 
+## Protection shares
+
+Keep one versioned record at `.ae-world/protection-shares.json` with the
+world's publication and recovery data. At activation seed the existing
+assembly from its checked current design. Refuse activation if the check
+fails. The old server list omits protections with `allows`. Include the
+record in conversion and undo with the same publication boundary.
+
+Use canonical JSON with `format` equal to 1, the `world` name, and two
+objects keyed by assembly. Each value of `shares` holds a `dimension`
+and `protections` in protection name order. Each protection has `name`,
+inclusive `min` and `max` positions, and optional `allows` with a
+nonempty, sorted set of full element names of that assembly. Use code
+point order. Keep an empty array for a published assembly with no boxes.
+The `published` object maps each publishing assembly to the fingerprint
+of its canonical share. The root `fingerprint` covers the canonical
+object with that member omitted.
+
+Check the inventory and every share before replacing anything. Refuse
+missing, unreadable or altered data, naming the affected assembly to
+plan again when identifiable. An assembly absent from both objects has
+no published share. Name it in planning only when it is a candidate.
+Under the world lock replace only the acting assembly's share. Keep
+shares of removed or renamed assemblies. To drop one, preview the
+assembly and the boxes that would lose protection. Require confirmation
+by that name against the same record and check that the assembly is
+still absent.
+
+For a foreign write check all published boxes and the current design of
+each candidate. Either can block the write. Name both assemblies.
+Only local elements can use `allows`. Send the server only unconditional
+boxes under the world name. In assembly and protection name order, subtract
+the already covered cells from each new box, cutting on x, y and z in
+that order. Sort the disjoint result by minimum y, z, x and then dimension.
+Use the dimension tie break only with `shared_claims`. A single assembly
+produces the ordinary site bytes for the same protection identity.
+
 ## Planning
 
 Compare the selected assembly's finished contributions with finished foreign
