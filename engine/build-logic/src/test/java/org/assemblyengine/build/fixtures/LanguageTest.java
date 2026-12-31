@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,19 @@ class LanguageTest {
   static void readGrammar() throws IOException {
     Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
     language = LspFixtures.language(repository);
+  }
+
+  @Test
+  void nestedBlocksKeepTheirHeadersAndFitShortBodiesOnOneLine() throws IOException {
+    Path fixture =
+        Path.of(
+            System.getProperty("assembly.engineDir"), "conformance", "fixtures", "nested-blocks");
+    Language.Reading reading =
+        language.read("nested.ae", Files.readAllBytes(fixture.resolve("nested.ae")));
+
+    assertEquals(List.of(), reading.findings());
+    assertEquals(
+        Files.readString(fixture.resolve("canonical.ae")), Language.canonical(reading.source()));
   }
 
   @Test

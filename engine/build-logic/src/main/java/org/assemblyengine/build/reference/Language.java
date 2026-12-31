@@ -20,6 +20,7 @@ public final class Language {
   static final String SITE_FILE = "site.ae";
 
   private static final int NESTING_LIMIT = 64;
+  private static final int LINE_LIMIT = 120;
 
   private final Ebnf grammar;
 
@@ -254,12 +255,47 @@ public final class Language {
   }
 
   private static void block(int[] text, Ebnf.Symbol block, StringBuilder out) {
-    List<Ebnf.Symbol> names = block.all("Name");
-    out.append(spelling(text, names.get(0)))
-        .append(' ')
-        .append(spelling(text, names.get(1)))
-        .append(' ');
+    out.append(header(text, block));
     record(text, block.first("record"), 0, out);
+  }
+
+  private static String header(int[] text, Ebnf.Symbol block) {
+    List<Ebnf.Symbol> names = block.all("Name");
+    return spelling(text, names.get(0)) + " " + spelling(text, names.get(1)) + " ";
+  }
+
+  private static void nestedBlock(int[] text, Ebnf.Symbol block, int depth, StringBuilder out) {
+    String header = header(text, block);
+    Ebnf.Symbol body = block.first("record");
+    Optional<String> line = inlineRecord(text, body).map(value -> header + value);
+    if (line.isPresent()
+        && 2 * depth + line.get().codePointCount(0, line.get().length()) <= LINE_LIMIT) {
+      out.append(line.get()).append('\n');
+    } else {
+      out.append(header);
+      record(text, body, depth, out);
+    }
+  }
+
+  private static Optional<String> inlineRecord(int[] text, Ebnf.Symbol record) {
+    var members = new ArrayList<String>();
+    for (Ebnf.Symbol item : items(record)) {
+      if (!item.name().equals("member")) {
+        return Optional.empty();
+      }
+      Ebnf.Symbol value = (Ebnf.Symbol) item.first("value").children().getFirst();
+      Optional<String> inline =
+          switch (value.name()) {
+            case "record" -> inlineRecord(text, value);
+            case "list" -> inlineList(text, listLayout(value));
+            default -> Optional.of(spelling(text, value));
+          };
+      if (inline.isEmpty()) {
+        return Optional.empty();
+      }
+      members.add(spelling(text, item.first("Name")) + " = " + inline.get());
+    }
+    return Optional.of(members.isEmpty() ? "{}" : "{ " + String.join(" ", members) + " }");
   }
 
   private static void record(int[] text, Ebnf.Symbol record, int depth, StringBuilder out) {
@@ -274,6 +310,8 @@ public final class Language {
       indent(depth + 1, out);
       if (item.name().equals("Comment")) {
         out.append(comment(text, item)).append('\n');
+      } else if (item.name().equals("block")) {
+        nestedBlock(text, item, depth + 1, out);
       } else {
         member(text, item, depth + 1, out);
       }
@@ -296,12 +334,9 @@ public final class Language {
   // of its own after the comma of the item before it, and any other on one line.
   private static void list(int[] text, Ebnf.Symbol list, int depth, StringBuilder out) {
     List<Ebnf.Symbol> layout = listLayout(list);
-    boolean spread =
-        layout.stream()
-            .anyMatch(entry -> entry.name().equals("Comment") || entry.name().equals("record"));
-    if (!spread) {
-      List<String> values = layout.stream().map(item -> oneLine(text, item)).toList();
-      out.append('[').append(String.join(", ", values)).append("]\n");
+    Optional<String> inline = inlineList(text, layout);
+    if (inline.isPresent()) {
+      out.append(inline.get()).append('\n');
       return;
     }
 
@@ -327,6 +362,14 @@ public final class Language {
     }
     indent(depth, out);
     out.append("]\n");
+  }
+
+  private static Optional<String> inlineList(int[] text, List<Ebnf.Symbol> layout) {
+    if (layout.stream().anyMatch(entry -> !entry.name().equals("listItem"))) {
+      return Optional.empty();
+    }
+    List<String> values = layout.stream().map(item -> oneLine(text, item)).toList();
+    return Optional.of("[" + String.join(", ", values) + "]");
   }
 
   private static String recordText(int[] text, Ebnf.Symbol record, int depth) {
