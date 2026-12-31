@@ -1,0 +1,314 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.assemblyengine.engine.plan.cells.RecipeJson.array;
+import static org.assemblyengine.engine.plan.cells.RecipeJson.integer;
+import static org.assemblyengine.engine.plan.cells.RecipeJson.string;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.ResourceLocation;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Yield;
+import org.assemblyengine.engine.plan.compose.Composition.Setter;
+import org.assemblyengine.engine.plan.compose.Lowered.Standing;
+import org.assemblyengine.engine.plan.compose.PlanCell.Owner;
+import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.schema.Contents;
+import org.assemblyengine.engine.schema.PositionJson;
+import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.extension.api.space.Position;
+
+/// One file's rows share the role table. Track references on both sides of a change so a removed or
+/// hidden claimant's declaration survives recovery.
+final class ClaimJson {
+  private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
+  private final Map<String, Role> roles;
+  private final Map<String, Role> used = new LinkedHashMap<>();
+
+  ClaimJson(Map<String, Role> roles) {
+    this.roles = Map.copyOf(roles);
+  }
+
+  Map<String, Role> usedRoles() {
+    return Map.copyOf(used);
+  }
+
+  /// Keep the intended result independent of the proposed applied state.
+  JsonValue plan(PlanRow row) {
+    return new JsonObject(
+        Map.of(
+            "at", PositionJson.write(row.at()),
+            "stage", integer(row.stage()),
+            "design", array(row.design(), this::contribution),
+            "intended", row.intended().map(this::result).orElse(JsonNull.NULL),
+            "yields",
+                array(
+                    row.yields(),
+                    pair -> new JsonArray(List.of(string(pair.loser()), string(pair.winner())))),
+            "before", row.before().map(this::state).orElse(JsonNull.NULL),
+            "after", row.after().map(this::state).orElse(JsonNull.NULL)));
+  }
+
+  /// Let the row enforce source restrictions and canonical order for each list.
+  PlanRow readPlan(Tree node) {
+    node.object(
+        List.of("at", "stage", "design", "intended", "yields", "before", "after"), List.of());
+    return node.build(() ->
+        new PlanRow(
+            RecipeJson.readPosition(node.member("at")),
+            node.member("stage").intValue(),
+            readContributions(node.member("design")),
+            readOptional(node.member("intended"), this::readResult),
+            node.member("yields").array().stream().map(ClaimJson::readYield).toList(),
+            readOptional(node.member("before"), this::readState),
+            readOptional(node.member("after"), this::readState)));
+  }
+
+  private static Yield readYield(Tree node) {
+    var pair = node.array();
+    if (pair.size() != 2) throw node.mismatch("must be a pair of assemblies");
+    return node.build(() -> new Yield(pair.get(0).string(), pair.get(1).string()));
+  }
+
+  /// Retain explicit nulls on first claim and final release.
+  JsonValue history(HistoryRow row) {
+    return new JsonObject(
+        Map.of(
+            "at", PositionJson.write(row.at()),
+            "before", row.before().map(this::state).orElse(JsonNull.NULL),
+            "after", row.after().map(this::state).orElse(JsonNull.NULL)));
+  }
+
+  /// Both sides must have resolved sources, even for an inverse.
+  HistoryRow readHistory(Tree node) {
+    node.object(List.of("at", "before", "after"), List.of());
+    return node.build(() ->
+        new HistoryRow(
+            RecipeJson.readPosition(node.member("at")),
+            readOptional(node.member("before"), this::readState),
+            readOptional(node.member("after"), this::readState)));
+  }
+
+  JsonValue chunk(ChunkRow row) {
+    return new JsonObject(Map.of("at", PositionJson.write(row.at()), "state", state(row.state())));
+  }
+
+  ChunkRow readChunk(Tree node) {
+    node.object(List.of("at", "state"), List.of());
+    return node.build(() ->
+        new ChunkRow(RecipeJson.readPosition(node.member("at")), readState(node.member("state"))));
+  }
+
+  /// Keep the original separate from the composed content and both history markers.
+  private JsonValue state(State state) {
+    checkState(state);
+    return new JsonObject(
+        Map.of(
+            "original", Contents.write(state.original()),
+            "claims", array(state.claims(), this::contribution),
+            "result", result(state.result()),
+            "legacy", state.legacy().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL),
+            "refresh", state.refresh().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL)));
+  }
+
+  /// Check the complete set before admitting the visible result.
+  private State readState(Tree node) {
+    node.object(List.of("original", "claims", "result", "legacy", "refresh"), List.of());
+    return node.build(() ->
+        checkState(
+            new State(
+                Contents.read(node.member("original")),
+                readContributions(node.member("claims")),
+                readResult(node.member("result")),
+                readOptional(node.member("legacy"), Tree::string),
+                readOptional(node.member("refresh"), Tree::string))));
+  }
+
+  /// Only a refresh marker or incomplete evidence can keep a state without claims.
+  private static State checkState(State state) {
+    for (var id : List.of(state.legacy(), state.refresh())) {
+      if (id.isPresent() && !RECEIPT.matcher(id.orElseThrow()).matches()) {
+        throw new IllegalArgumentException("Invalid state receipt.");
+      }
+    }
+    if (state.claims().isEmpty() && state.legacy().isEmpty() && state.refresh().isEmpty()) {
+      throw new IllegalArgumentException("Expected null for an unclaimed state.");
+    }
+    if (state.legacy().isEmpty() && !state.claims().isEmpty())
+      checkResult(state.claims(), state.result());
+    return state;
+  }
+
+  /// Only the primary owner carries a role in the result.
+  private JsonValue result(Result result) {
+    return new JsonObject(
+        Map.of(
+            "content", Contents.write(result.content()),
+            "owner",
+                result
+                    .owner()
+                    .<JsonValue>map(owner ->
+                        new JsonObject(
+                            Map.of("element", string(owner.element()), "role", roleName(owner))))
+                    .orElse(JsonNull.NULL),
+            "co_owners", array(result.coOwners(), RecipeJson::string)));
+  }
+
+  /// Shares are full names in canonical order, even across assemblies.
+  private Result readResult(Tree node) {
+    node.object(List.of("content", "owner", "co_owners"), List.of());
+    return node.build(() ->
+        new Result(
+            Contents.read(node.member("content")),
+            readOptional(node.member("owner"), this::readOwner),
+            RecipeJson.readList(node.member("co_owners"))));
+  }
+
+  private Owner readOwner(Tree node) {
+    node.object(List.of("element", "role"), List.of());
+    return new Owner(node.member("element").string(), role(node.member("role").resourceId()));
+  }
+
+  /// An overlay can merge properties, but every named owner still needs a contribution.
+  static void checkResult(List<Contribution> claims, Result result) {
+    var owners = new LinkedHashMap<String, Owner>();
+    for (var claim : claims) {
+      claim.setter().owner().ifPresent(owner -> owners.put(owner.element(), owner));
+    }
+    if (result.owner().isPresent()) {
+      var owner = result.owner().orElseThrow();
+      if (!owner.equals(owners.get(owner.element()))
+          || !owners.keySet().containsAll(result.coOwners())) {
+        throw new IllegalArgumentException("Expected a contribution for each owner.");
+      }
+    } else if (!result.coOwners().isEmpty()
+        || claims.stream()
+            .noneMatch(c ->
+                c.setter().owner().isEmpty() && c.setter().content().equals(result.content()))) {
+      throw new IllegalArgumentException("Expected an ownerless clear.");
+    }
+  }
+
+  /// An ownerless clear retains its element name and a null role.
+  private JsonValue contribution(Contribution claim) {
+    var setter = claim.setter();
+    return new JsonObject(
+        Map.of(
+            "element", string(setter.name()),
+            "role", setter.owner().map(this::roleName).orElse(JsonNull.NULL),
+            "standing", string(setter.standing().name().toLowerCase(Locale.ROOT)),
+            "content", Contents.write(setter.content()),
+            "unit", array(claim.unit(), PositionJson::write),
+            "supports", array(claim.supports(), PositionJson::write),
+            "source", claim.source().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL),
+            "place",
+                claim.place().map(place -> place(setter.name(), place)).orElse(JsonNull.NULL)));
+  }
+
+  private List<Contribution> readContributions(Tree node) {
+    return node.array().stream().map(this::readContribution).toList();
+  }
+
+  /// Reconstruct the setter from the declaration and keep the historical source position.
+  private Contribution readContribution(Tree node) {
+    node.object(
+        List.of("element", "role", "standing", "content", "unit", "supports", "source", "place"),
+        List.of());
+    String element = node.member("element").string();
+    var owner =
+        readOptional(node.member("role"), role -> new Owner(element, role(role.resourceId())));
+    var standing = node.member("standing");
+    var rank = standing.build(() -> Standing.valueOf(standing.string().toUpperCase(Locale.ROOT)));
+    if (!rank.name().toLowerCase(Locale.ROOT).equals(standing.string())) {
+      throw standing.mismatch("must be a canonical standing");
+    }
+    var setter = new Setter(element, Contents.read(node.member("content")), owner, rank);
+    return node.build(() ->
+        new Contribution(
+            setter,
+            positions(node.member("unit")),
+            positions(node.member("supports")),
+            readOptional(node.member("source"), Tree::string),
+            readOptional(node.member("place"), place -> readPlace(element, place))));
+  }
+
+  private static List<Position> positions(Tree node) {
+    return node.array().stream().map(RecipeJson::readPosition).toList();
+  }
+
+  private static JsonValue place(String element, Place.Position place) {
+    checkPath(element, place.path());
+    return new JsonArray(
+        List.of(string(place.path()), integer(place.line()), integer(place.column())));
+  }
+
+  /// Check one-based coordinates before constructing a source position.
+  private static Place.Position readPlace(String element, Tree node) {
+    var parts = node.array();
+    if (parts.size() != 3) throw node.mismatch("must contain a path, line and column");
+    var path = parts.get(0).string();
+    checkPath(element, path);
+    return new Place.Position(
+        path,
+        (int) parts.get(1).integerBetween(1, Integer.MAX_VALUE),
+        (int) parts.get(2).integerBetween(1, Integer.MAX_VALUE));
+  }
+
+  /// Recorded places remain usable after deletion. Check the spelling without consulting disk.
+  private static void checkPath(String element, String path) {
+    int dot = element.indexOf('.');
+    if (dot < 0
+        || !path.startsWith(element.substring(0, dot) + "/")
+        || !path.endsWith(".ae")
+        || path.indexOf('\\') >= 0
+        || path.indexOf(':') >= 0
+        || path.chars().anyMatch(Character::isISOControl)) {
+      throw new IllegalArgumentException("Expected a world-relative design path for " + element);
+    }
+    for (String part : path.split("/", -1)) {
+      if (part.isEmpty() || part.equals(".") || part.equals("..")) {
+        throw new IllegalArgumentException("Invalid design path.");
+      }
+    }
+  }
+
+  /// A matching identifier alone cannot establish the owner's declaration.
+  private JsonValue roleName(Owner owner) {
+    var declared = role(owner.role().name());
+    if (!declared.equals(owner.role()))
+      throw new IllegalArgumentException("Inconsistent role " + declared.name());
+    return string(declared.name());
+  }
+
+  /// Track all references, including those in hidden contributions and legacy results.
+  private Role role(String name) {
+    var role = roles.get(name);
+    if (role == null
+        || !ResourceLocation.isValid(name)
+        || !name.equals(role.name())
+        || !ClaimFiles.validClass(role)) {
+      throw new IllegalArgumentException("Missing declaration for " + name);
+    }
+    used.put(name, role);
+    return role;
+  }
+
+  private static <T> Optional<T> readOptional(Tree node, Function<Tree, T> read) {
+    return node.value() == JsonNull.NULL ? Optional.empty() : Optional.of(read.apply(node));
+  }
+}

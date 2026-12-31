@@ -1,0 +1,306 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
+import org.assemblyengine.engine.plan.compose.Composition.Setter;
+import org.assemblyengine.engine.plan.compose.Lowered.Standing;
+import org.assemblyengine.engine.plan.compose.PlanCell.Owner;
+import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/// The first apply fixes all three byte sequences, including nulls and the receipt's role subset.
+class ClaimFilesTest {
+  private static final Identity WORLD =
+      new Identity("hall", "minecraft:overworld", List.of("shared_claims"));
+  private static final Map<String, Role> ROLES =
+      Map.of(
+          "test:soil", new Role("test:soil", "earth", false),
+          "test:body", new Role("test:body", "body", false));
+  private static final Position P = new Position(1, 1, 1);
+  private static final String FIRST = "r-000000000001";
+  private static List<String> files;
+
+  @BeforeAll
+  static void fixture() throws IOException {
+    files =
+        Files.readAllLines(
+            Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "first.jsonl"));
+  }
+
+  @Test
+  void readsAndWritesTheFirstApplyExactly() {
+    var plan = plan(files.get(0));
+    var receipt = receipt(files.get(1));
+    var chunk = chunk(files.get(2));
+    assertEquals(
+        "blue.b", plan.getFirst().intended().orElseThrow().owner().orElseThrow().element());
+    assertEquals("amber.a", chunk.getFirst().state().result().owner().orElseThrow().element());
+    assertEquals(Optional.of(FIRST), chunk.getFirst().state().claims().getFirst().source());
+    assertEquals(Optional.of(chunk.getFirst().state()), receipt.getFirst().after());
+    assertArrayEquals(bytes(0), ClaimFiles.writePlan(WORLD, "amber", ROLES, plan));
+    assertArrayEquals(bytes(1), ClaimFiles.writeReceipt(WORLD, "amber", ROLES, receipt));
+    assertArrayEquals(bytes(2), ClaimFiles.writeChunk(WORLD, ROLES, chunk));
+  }
+
+  @Test
+  void rejectsUnknownMissingAndMismatchedIdentityAndNoncanonicalBytes() {
+    var text = files.get(0);
+    for (var bad :
+        List.of(
+            text + "\n",
+            text.replace("\"format\":2", "\"format\":2,\"format\":2"),
+            text.replace("\"format\":2", "\"format\":1"),
+            text.replace("\"format\":2,", ""),
+            text.replace("\"rows\":", "\"other\":0,\"rows\":"),
+            text.replace("hall", "other"),
+            text.replace("minecraft:overworld", "test:other"),
+            text.replace("\"assembly\":\"amber\"", "\"assembly\":\"blue\""),
+            text.replace("\"shared_claims\"", "\"published_values\",\"shared_claims\""),
+            text.replace("\"shared_claims\"", "\"shared_claims\",\"shared_claims\""))) {
+      refuses(() -> plan(bad));
+    }
+    refuses(() -> receipt(text));
+    refuses(() -> chunk(files.get(1)));
+    refuses(() -> plan(files.get(2)));
+    assertThrows(IllegalArgumentException.class, () -> new Identity("hall", "test:dim", List.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new Identity("hall", "test:dim", List.of("shared_claims", "published_values")));
+  }
+
+  @Test
+  void refusesInvalidContributionsAndStatesEvenWhenTheJsonIsCanonical() {
+    var text = files.get(2);
+    for (var bad :
+        List.of(
+            text.replace("\"legacy\":null,", ""),
+            text.replace("\"refresh\":null", "\"refresh\":\"r-1\""),
+            text.replace("\"legacy\":null", "\"legacy\":\"" + FIRST + "\""),
+            text.replace("\"source\":\"" + FIRST + "\"", "\"source\":null"),
+            text.replace("\"source\":\"" + FIRST + "\"", "\"source\":\"r-2\""),
+            text.replace("amber.a", "a"),
+            text.replace("amber/dabs.ae", "blue/dabs.ae"),
+            text.replace("amber/dabs.ae", "amber/../dabs.ae"),
+            text.replace("dabs.ae\",1,5", "dabs.ae\",0,5"),
+            text.replace("dabs.ae\",1,5", "dabs.ae\",1,5,7"),
+            text.replace("yielding_earth", "YIELDING_EARTH"),
+            text.replace("\"role\":\"test:soil\"", "\"role\":null"),
+            text.replace("\"supports\":[]", "\"supports\":[[0,0,0],[0,0,0]]"),
+            text.replace("\"unit\":[[1,1,1]]", "\"unit\":[[1,2,1]]"),
+            text.replace("\"unit\":[[1,1,1]]", "\"unit\":[[1,1,1],[1,0,1]]"),
+            text.replace("\"co_owners\":[]", "\"co_owners\":[\"blue.b\"]"),
+            text.replace("\"properties\":{}", "\"payload\":null,\"properties\":{}"),
+            text.replace("\"properties\":{}", "\"properties\":{\"x\":false}"))) {
+      refuses(() -> chunk(bad));
+    }
+  }
+
+  @Test
+  void checksReceiptDeclarationsAgainstBothSidesAndTheCheckedTable() {
+    var text = files.get(1);
+    for (var bad :
+        List.of(
+            text.replace("\"roles\":", "\"unused\":"),
+            text.replace("\"test:soil\":{\"class\":\"earth\",\"scoped\":false}", ""),
+            text.replace(
+                "\"roles\":{", "\"roles\":{\"test:body\":{\"class\":\"body\",\"scoped\":false},"),
+            text.replace("\"earth\"", "\"body\""),
+            text.replace("\"scoped\":false", "\"scoped\":true"),
+            text.replace("\"scoped\":false", "\"running_water\":false,\"scoped\":false"),
+            text.replace("\"scoped\":false", "\"running_water\":true,\"scoped\":false"))) {
+      refuses(() -> receipt(bad));
+    }
+    var release = new HistoryRow(P, receipt(text).getFirst().after(), Optional.empty());
+    var encoded = ClaimFiles.writeReceipt(WORLD, "amber", ROLES, List.of(release));
+    assertEquals(List.of(release), receipt(new String(encoded, UTF_8)));
+    refuses(() -> ClaimFiles.readReceipt(WORLD, "amber", Map.of(), encoded));
+  }
+
+  @Test
+  void recoversNewRolesWithoutAPlanAndChecksExistingDeclarations() {
+    var recovered = ClaimFiles.readForRecovery(WORLD, "amber", Map.of(), bytes(1));
+    assertEquals(Map.of("test:soil", ROLES.get("test:soil")), recovered.roles());
+    assertEquals(receipt(files.get(1)), recovered.rows());
+    var wrong = Map.of("test:soil", new Role("test:soil", "earth", false, true));
+    refuses(() -> ClaimFiles.readForRecovery(WORLD, "amber", wrong, bytes(1)));
+  }
+
+  @Test
+  void keepsOwnerlessClaimsLegacyOwnersAndOptionalRoleFlags() {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var role = new Role("test:space", "envelope", true, true);
+    var roles = Map.of(role.name(), role);
+    var visible = new Result(air, Optional.of(new Owner("amber.a", role)), List.of());
+    var legacy = new State(air, List.of(), visible, Optional.of(FIRST), Optional.empty());
+    var clear =
+        new Contribution(
+            new Setter("amber.a", air, Optional.empty(), Standing.AIR),
+            List.of(P),
+            List.of(new Position(1, 0, 1)),
+            Optional.of("r-000000000002"),
+            Optional.empty());
+    var updated =
+        new State(
+            air,
+            List.of(clear),
+            new Result(air, Optional.empty(), List.of()),
+            Optional.empty(),
+            clear.source());
+    var rows = List.of(new HistoryRow(P, Optional.of(legacy), Optional.of(updated)));
+    var identity =
+        new Identity("hall", "minecraft:overworld", List.of("published_values", "shared_claims"));
+    var encoded = ClaimFiles.writeReceipt(identity, "amber", roles, rows);
+    assertEquals(rows, ClaimFiles.readReceipt(identity, "amber", roles, encoded));
+    assertEquals(roles, ClaimFiles.readForRecovery(identity, "amber", Map.of(), encoded).roles());
+    refuses(() -> ClaimFiles.readReceipt(WORLD, "amber", roles, encoded));
+  }
+
+  @Test
+  void rejectsUnprovedForeignContributionsAndUnchangedReceiptRows() {
+    var text = files.get(0);
+    var foreign = text.replace("\"assembly\":\"amber\"", "\"assembly\":\"blue\"");
+    refuses(() -> ClaimFiles.readPlan(WORLD, "blue", ROLES, foreign.getBytes(UTF_8)));
+    refuses(() -> ClaimFiles.writePlan(WORLD, "blue", ROLES, plan(text)));
+    var invented = text.replaceFirst("\"source\":null", "\"source\":\"" + FIRST + "\"");
+    refuses(() -> plan(invented));
+    var held = receipt(files.get(1)).getFirst().after();
+    refuses(() ->
+        ClaimFiles.writeReceipt(WORLD, "amber", ROLES, List.of(new HistoryRow(P, held, held))));
+  }
+
+  @Test
+  void allowsRepeatedReadsByStageAndRejectsRepeatedChanges() {
+    var change = plan(files.get(0)).getFirst();
+    var read =
+        new PlanRow(
+            P, 1, List.of(), Optional.empty(), List.of(), Optional.empty(), Optional.empty());
+    var later =
+        new PlanRow(
+            P, 1, change.design(), change.intended(), List.of(), change.before(), change.after());
+    var rows = List.of(change, read);
+    var bytes = ClaimFiles.writePlan(WORLD, "amber", ROLES, rows);
+    assertEquals(rows, plan(new String(bytes, UTF_8)));
+    for (var bad :
+        List.of(List.of(read, change), List.of(change, change), List.of(change, later))) {
+      refuses(() -> ClaimFiles.writePlan(WORLD, "amber", ROLES, bad));
+    }
+    var text = files.get(0);
+    refuses(() -> plan(text.replace("\"stage\":0", "\"stage\":-1")));
+    refuses(() ->
+        plan(
+            text.replace(
+                "\"yields\":[]", "\"yields\":[[\"amber\",\"blue\"],[\"amber\",\"blue\"]]")));
+    refuses(
+        () -> plan(text.replace("\"yields\":[]", "\"yields\":[[\"amber\",\"blue\",\"cyan\"]]")));
+    refuses(() -> plan(text.replace("\"source\":null", "\"source\":\"" + FIRST + "\"")));
+  }
+
+  @Test
+  void rejectsChangesThatSplitAUnitBetweenStages() {
+    var first = plan(files.get(0)).getFirst();
+    var state = first.after().orElseThrow();
+    var claim = state.claims().getFirst();
+    var q = new Position(2, 1, 1);
+    var paired =
+        new Contribution(
+            claim.setter(), List.of(P, q), claim.supports(), claim.source(), claim.place());
+    var proposed =
+        new State(
+            state.original(), List.of(paired), state.result(), Optional.empty(), Optional.empty());
+    var left =
+        new PlanRow(
+            P,
+            0,
+            List.of(paired),
+            Optional.of(state.result()),
+            List.of(),
+            Optional.empty(),
+            Optional.of(proposed));
+    var right =
+        new PlanRow(
+            q,
+            1,
+            List.of(paired),
+            Optional.of(state.result()),
+            List.of(),
+            Optional.empty(),
+            Optional.of(proposed));
+    refuses(() -> ClaimFiles.writePlan(WORLD, "amber", ROLES, List.of(left, right)));
+    var together =
+        new PlanRow(
+            q, 0, right.design(), right.intended(), right.yields(), right.before(), right.after());
+    var rows = List.of(left, together);
+    var bytes = ClaimFiles.writePlan(WORLD, "amber", ROLES, rows);
+    assertEquals(rows, plan(new String(bytes, UTF_8)));
+    refuses(() ->
+        plan(
+            new String(bytes, UTF_8)
+                .replaceFirst(
+                    "\"stage\":0,\"yields\":\\[\\]\\}\\]", "\"stage\":1,\"yields\":[]}]")));
+  }
+
+  @Test
+  void keepsRefreshMarkersAndOrdersChunkRowsByLayerThenRowThenColumn() {
+    var content = new Content.WithPayload("test:box", Map.of("open", "false"), "AQID");
+    var result = new Result(content, Optional.empty(), List.of());
+    var marker = new State(content, List.of(), result, Optional.empty(), Optional.of(FIRST));
+    var rows =
+        List.of(
+            new ChunkRow(new Position(5, 0, 0), marker),
+            new ChunkRow(new Position(0, 0, 1), marker),
+            new ChunkRow(new Position(0, 1, 0), marker));
+    var encoded = ClaimFiles.writeChunk(WORLD, ROLES, rows);
+    assertEquals(rows, chunk(new String(encoded, UTF_8)));
+    refuses(() -> ClaimFiles.writeChunk(WORLD, ROLES, rows.reversed()));
+    refuses(() -> ClaimFiles.writeChunk(WORLD, ROLES, List.of(rows.getFirst(), rows.getFirst())));
+    refuses(() ->
+        chunk(
+            new String(encoded, UTF_8)
+                .replace("\"refresh\":\"" + FIRST + "\"", "\"refresh\":null")));
+  }
+
+  private static byte[] bytes(int index) {
+    return files.get(index).getBytes(UTF_8);
+  }
+
+  private static List<PlanRow> plan(String text) {
+    return ClaimFiles.readPlan(WORLD, "amber", ROLES, text.getBytes(UTF_8));
+  }
+
+  private static List<HistoryRow> receipt(String text) {
+    return ClaimFiles.readReceipt(WORLD, "amber", ROLES, text.getBytes(UTF_8));
+  }
+
+  private static List<ChunkRow> chunk(String text) {
+    return ClaimFiles.readChunk(WORLD, ROLES, text.getBytes(UTF_8));
+  }
+
+  private static void refuses(Runnable read) {
+    try {
+      read.run();
+    } catch (IllegalArgumentException | Abort expected) {
+      return;
+    }
+    throw new AssertionError("Accepted malformed evidence.");
+  }
+}
