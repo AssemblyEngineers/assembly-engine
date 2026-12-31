@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -22,6 +23,13 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.compose.Composition;
+import org.assemblyengine.engine.plan.compose.Lowered.Standing;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -98,7 +106,7 @@ class ProtectionSharesTest {
     assertFalse(share.blocks("amber.door", LAND, at));
     assertTrue(share.blocks("blue.door", LAND, at));
     assertFalse(share.blocks("blue.door", CAVE, at));
-    var conflicts = restored.conflicts("blue", "door", LAND, at, Map.of());
+    var conflicts = restored.conflicts("blue", LAND, at, Map.of());
     assertEquals(1, conflicts.size());
     assertTrue(conflicts.getFirst().contains("blue"));
     assertTrue(conflicts.getFirst().contains("amber"));
@@ -108,6 +116,48 @@ class ProtectionSharesTest {
             EMPTY.replace(
                 "blue",
                 site(LAND, Map.of("inside", SMALL), Map.of("inside", Set.of("amber.door")))));
+  }
+
+  /// Only the clear named by a local exception can use it. A release has no writer.
+  @Test
+  void ownerlessWritesRequireTheirOwnAllowance() {
+    var share =
+        EMPTY
+            .replace("amber", site(LAND, Map.of("inside", SMALL), Map.of("inside", Set.of("door"))))
+            .shares()
+            .get("amber");
+    assertFalse(share.blocksWrite(LAND, clear("amber.door")));
+    assertTrue(share.blocksWrite(LAND, clear("amber.other")));
+    assertTrue(share.blocksWrite(LAND, clear("blue.door")));
+    var release =
+        new PlanRow(
+            SMALL.min(),
+            0,
+            List.of(),
+            Optional.empty(),
+            List.of(),
+            Optional.empty(),
+            Optional.empty());
+    assertTrue(share.blocksWrite(LAND, release));
+  }
+
+  /// A fictional element clears a cell without taking ownership of its air.
+  private static PlanRow clear(String name) {
+    var at = SMALL.min();
+    var setter = new Composition.Setter(name, WriteCell.AIR, Optional.empty(), Standing.AIR);
+    var claim =
+        new Contribution(setter, List.of(at), List.of(), Optional.empty(), Optional.empty());
+    var result = new Result(WriteCell.AIR, Optional.empty(), List.of());
+    var state =
+        new State(PlanData.STONE, List.of(claim), result, Optional.empty(), Optional.empty());
+    return new PlanRow(
+        at,
+        0,
+        List.of(claim),
+        Optional.of(result),
+        List.of(),
+        Optional.empty(),
+        Optional.of(state));
   }
 
   @Test
@@ -130,9 +180,9 @@ class ProtectionSharesTest {
     assertEquals(List.of("cyan"), restored.unplannedCandidates(Set.of("amber", "blue", "cyan")));
     var at = Coordinates.toSync(SMALL.min());
     var current = Map.of("blue", ProtectionShare.from("blue", guard));
-    assertEquals(2, restored.conflicts("cyan", "door", LAND, at, current).size());
-    assertEquals(1, restored.conflicts("cyan", "door", LAND, at, Map.of()).size());
-    assertTrue(restored.conflicts("amber", "door", LAND, at, Map.of()).isEmpty());
+    assertEquals(2, restored.conflicts("cyan", LAND, at, current).size());
+    assertEquals(1, restored.conflicts("cyan", LAND, at, Map.of()).size());
+    assertTrue(restored.conflicts("amber", LAND, at, Map.of()).isEmpty());
   }
 
   @Test
@@ -200,7 +250,7 @@ class ProtectionSharesTest {
     var after = accepted(initial.remove(preview, "amber", Set.of("blue")));
     assertTrue(after.serverList().boxes().isEmpty());
     assertEquals(
-        1, after.conflicts("cyan", "door", LAND, Coordinates.toSync(SMALL.min()), Map.of()).size());
+        1, after.conflicts("cyan", LAND, Coordinates.toSync(SMALL.min()), Map.of()).size());
   }
 
   private static void assertDamaged(JsonObject root) {

@@ -10,13 +10,16 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.world.Coordinates;
 
 /// The complete checked publication state. A caller replacing a share must start from the record
 /// read under the world lock, including shares of absent assemblies.
@@ -63,19 +66,17 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
   /// bounds and after an assembly disappears.
   List<String> conflicts(
       String acting,
-      String element,
       String dimension,
       Position at,
       Map<String, ProtectionShare> currentCandidates) {
-    String full = ElementScope.of(acting).qualify(element);
     var names = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (var share : shares.values()) {
-      if (!acting.equals(share.assembly()) && share.blocks(full, dimension, at)) {
+      if (!acting.equals(share.assembly()) && share.covers(dimension, at)) {
         names.add(share.assembly());
       }
     }
     for (var candidate : currentCandidates.values()) {
-      if (!acting.equals(candidate.assembly()) && candidate.blocks(full, dimension, at)) {
+      if (!acting.equals(candidate.assembly()) && candidate.covers(dimension, at)) {
         names.add(candidate.assembly());
       }
     }
@@ -91,6 +92,39 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
                 + name
                 + ".")
         .toList();
+  }
+
+  /// Check the actual transaction cells. The acting share is the proposed one at plan and the
+  /// committed one at recheck, even if the acting design has reverted to earlier bytes.
+  void checkWrites(
+      OpenedWorld acting,
+      List<PlanRow> rows,
+      Set<Position> writes,
+      Map<String, ProtectionShare> candidates)
+      throws ClaimDesign.Refusal {
+    var local = candidates.getOrDefault(acting.assembly(), shares.get(acting.assembly()));
+    if (local == null) {
+      throw new ClaimDesign.Refusal(
+          "AE4407 Missing published share. Plan assembly " + acting.assembly() + " again.");
+    }
+    for (var row : rows) {
+      var at = Coordinates.toSync(row.at());
+      if (!writes.contains(at)) continue;
+      var conflicts = conflicts(acting.assembly(), acting.dimension(), at, candidates);
+      if (!conflicts.isEmpty()) {
+        throw new ClaimDesign.Refusal("AE4407 " + String.join(" ", conflicts));
+      }
+      if (local.blocksWrite(acting.dimension(), row)) {
+        throw new ClaimDesign.Refusal(
+            "AE4407 "
+                + acting.assembly()
+                + " protects "
+                + at
+                + ". Plan assembly "
+                + acting.assembly()
+                + " again.");
+      }
+    }
   }
 
   /// The server cannot identify elements, so only unconditional boxes belong here.

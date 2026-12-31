@@ -8,6 +8,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
@@ -90,5 +91,31 @@ record ProtectionShare(String assembly, String dimension, List<Guard> protection
     var cell = new Box(Coordinates.fromSync(at), Coordinates.fromSync(at));
     return protections.stream()
         .anyMatch(guard -> Boxes.contains(guard.box(), cell) && !guard.allows().contains(element));
+  }
+
+  /// A foreign write, including a release or an ownerless clear, has no local exception.
+  boolean covers(String cellDimension, Position at) {
+    if (!dimension.equals(cellDimension)) return false;
+    var cell = new Box(Coordinates.fromSync(at), Coordinates.fromSync(at));
+    return protections.stream().anyMatch(guard -> Boxes.contains(guard.box(), cell));
+  }
+
+  /// An ownerless write needs a named clear from the checked after state. A restoration has no such
+  /// author, and a hidden claim cannot give a different writer its allowance.
+  boolean blocksWrite(String cellDimension, PlanRow row) {
+    var at = Coordinates.toSync(row.at());
+    if (!covers(cellDimension, at)) return false;
+    if (row.after().isEmpty()) return true;
+    var state = row.after().orElseThrow();
+    var result = state.result();
+    if (result.owner().isPresent()) {
+      return blocks(result.owner().orElseThrow().element(), cellDimension, at)
+          || result.coOwners().stream().anyMatch(name -> blocks(name, cellDimension, at));
+    }
+    return state.claims().isEmpty()
+        || state.claims().stream()
+            .anyMatch(claim ->
+                claim.setter().owner().isPresent()
+                    || blocks(claim.setter().name(), cellDimension, at));
   }
 }

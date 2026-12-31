@@ -180,10 +180,21 @@ public final class PlanReader {
   /// a linked entry must never supply or conceal a covered file.
   public static Map<String, byte[]> sharedFiles(OpenedWorld world, String id)
       throws ClaimDesign.Refusal {
+    return sharedFiles(world, id, PlanPaths.directory(world, id));
+  }
+
+  /// Recovery must check the staged tree even if the publishing assembly has since disappeared.
+  public static Map<String, byte[]> stagedSharedFiles(OpenedWorld world, String id)
+      throws ClaimDesign.Refusal {
+    return sharedFiles(world, id, PlanPaths.plans(world) + "/.publish");
+  }
+
+  /// Use the same strict walk for a new directory and its private staging tree.
+  private static Map<String, byte[]> sharedFiles(OpenedWorld world, String id, String relative)
+      throws ClaimDesign.Refusal {
     if (!PLAN_ID.matcher(id).matches() || PlanPaths.imported(world, id)) {
       throw new ClaimDesign.Refusal("AE4407 Expected a new shared plan ID.");
     }
-    String relative = PlanPaths.directory(world, id);
     Path directory = world.root().resolve(relative);
     try {
       WorldView.checkManagedParent(world.root(), directory);

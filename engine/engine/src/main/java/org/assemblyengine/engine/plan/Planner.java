@@ -1,5 +1,8 @@
 package org.assemblyengine.engine.plan;
 
+import java.io.IOException;
+import java.nio.file.Files;
+
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,6 +72,7 @@ import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.plan.element.Digests;
@@ -321,13 +325,41 @@ public final class Planner {
     return new ClaimCapture(compiled, source, new ClaimDesign.Inputs(inputs, files.solved()));
   }
 
+  /// Prepare activation from the current design under the ordinary writer locks. This is a preview
+  /// only. A future activation must repeat the check inside its own commit boundary.
+  static ProtectionShares prepareProtectionActivation(
+      OpenedWorld opened, DigestPrefix snapshot, DigestPrefix registry) throws IOException {
+    try (var _ = IndexFiles.lock(opened);
+        var _ = StoreLocks.plan(opened);
+        var _ = StoreLocks.publish(opened)) {
+      var views = OpenedWorld.readAll(opened.root());
+      if (views.size() != 1 || !views.getFirst().assembly().equals(opened.assembly())) {
+        throw new ClaimDesign.Refusal("AE4407 Expected one existing assembly for activation.");
+      }
+      var acting = views.getFirst();
+      OpenedWorld.requireWritable(acting);
+      if (PendingOperation.readAll(views).isPresent()
+          || !Files.notExists(acting.root().resolve(PlanPaths.pending(acting)))
+          || !Files.notExists(acting.root().resolve(SharedPublication.PENDING))
+          || !Files.notExists(acting.root().resolve(ProtectionShareFile.PATH))) {
+        throw new ClaimDesign.Refusal("AE4407 Settle the world before preparing activation.");
+      }
+      var design = readClaimDesign(acting, snapshot, registry);
+      return new ProtectionShares(
+          acting.world(),
+          Map.of(
+              acting.assembly(), ProtectionShare.from(acting.assembly(), design.input().site())));
+    }
+  }
+
   /// Keep the local placement, closed footprint and checked comparison together for review. No plan
   /// or protection file is published here.
   record SharedPlan(
       CompiledPlan local,
       ClaimCoverage.Projection coverage,
       ClaimPlan claims,
-      List<List<WriteCell>> units) {
+      List<List<WriteCell>> units,
+      List<String> unplannedCandidates) {
     /// Only the locked comparison can supply shared cells and their write order.
     PlanFiles.Built files() {
       return local.sharedFiles(claims, units);
@@ -337,7 +369,8 @@ public final class Planner {
   /// Use the existing world and snapshot locks in writer order. The retained layout selects the
   /// assembly only. Every header used for the comparison must come from this locked read.
   SharedPlan planShared(DigestPrefix snapshot, DigestPrefix registry) throws IOException {
-    return lockedShared(snapshot, registry, comparison -> comparison);
+    return lockedShared(
+        snapshot, registry, SharedPublication.Access.READ, comparison -> comparison);
   }
 
   /// Keep the world and snapshot locks through publication of this exact comparison.
@@ -346,6 +379,7 @@ public final class Planner {
     return lockedShared(
         snapshot,
         registry,
+        SharedPublication.Access.PUBLISH,
         comparison ->
             new PlanPublisher(comparison.claims().acting(), durability).publishShared(comparison));
   }
@@ -358,7 +392,11 @@ public final class Planner {
   }
 
   /// Keep publication outside the history cache so reuse always sees the stored files.
-  private <T> T lockedShared(DigestPrefix snapshot, DigestPrefix registry, ComparisonWork<T> work)
+  private <T> T lockedShared(
+      DigestPrefix snapshot,
+      DigestPrefix registry,
+      SharedPublication.Access access,
+      ComparisonWork<T> work)
       throws IOException {
     if (!(layout instanceof OpenedWorld opened)) {
       throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
@@ -366,12 +404,23 @@ public final class Planner {
     return withSharedLocks(
         opened,
         (views, acting) -> {
+          var protections = new SharedPublication(acting, FileDurability.SYSTEM);
+          ProtectionShares published;
+          if (access == SharedPublication.Access.PUBLISH) {
+            try (var _ = StoreLocks.sharedPublication(acting)) {
+              protections.recover();
+              published = protections.read();
+            }
+          } else {
+            published = protections.readCommitted();
+          }
           var planner =
               new Planner(
                   acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
           var comparison =
               HistoryReads.sharing(
-                  acting, () -> planner.compileShared(views, acting, snapshot, registry));
+                  acting,
+                  () -> planner.compileShared(views, acting, snapshot, registry, published));
           return work.finish(comparison);
         });
   }
@@ -382,11 +431,18 @@ public final class Planner {
         opened,
         (views, acting) -> {
           try (var _ = StoreLocks.readPublication(acting)) {
+            var published = new SharedPublication(acting, FileDurability.SYSTEM).read();
             var files = PlanReader.sharedFiles(acting, id);
             var checked = PlanReader.checkedShared(acting, id, files);
             var positions = new TreeSet<Position>();
             for (var row : checked.rows()) positions.add(row.at());
             CoverageProof.verify(acting, PlanFiles.manifest(files), positions, views);
+            var writes =
+                checked.plan().cells().units().stream()
+                    .flatMap(List::stream)
+                    .map(cell -> cell.at())
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            published.checkWrites(acting, checked.rows(), writes, Map.of());
             return checked;
           }
         });
@@ -427,7 +483,11 @@ public final class Planner {
   /// Select the snapshot and registrations once. A candidate binds its own files against those
   /// inputs, without a foreign solve or a second selection by prefix.
   private SharedPlan compileShared(
-      List<OpenedWorld> views, OpenedWorld acting, DigestPrefix snapshot, DigestPrefix registry)
+      List<OpenedWorld> views,
+      OpenedWorld acting,
+      DigestPrefix snapshot,
+      DigestPrefix registry,
+      ProtectionShares published)
       throws IOException {
     var pending = PendingOperation.readAll(views);
     if (pending.isPresent()) {
@@ -463,16 +523,9 @@ public final class Planner {
       if (receipts instanceof Outcome.Refused<List<StoredReceipt>> refused)
         throw unproved(acting, refused);
       var history = ((Outcome.Done<List<StoredReceipt>>) receipts).value();
-      var ownership = reads.sharedIndex(acting, history);
-      if (ownership instanceof Reading.Refused<IndexView> refused) {
-        var reason = refused.refusal();
-        throw new ClaimDesign.Refusal(
-            "AE4407 "
-                + reason.file().orElse(IndexReader.directory(acting))
-                + " "
-                + reason.reason());
-      }
-      var index = ((Reading.Accepted<IndexView>) ownership).value();
+      var index = checkedIndex(acting, reads, history);
+      var candidates = new TreeMap<String, ProtectionShare>(CodePointOrder.INSTANCE);
+      candidates.put(acting.assembly(), ProtectionShare.from(acting.assembly(), compiled));
       var projection =
           ClaimCoverage.project(
               views,
@@ -480,18 +533,46 @@ public final class Planner {
               design,
               index,
               history,
-              view ->
-                  new Planner(
-                          view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache())
-                      .readClaimDesign(view, compiling, reads));
+              view -> {
+                var candidate =
+                    new Planner(
+                            view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache())
+                        .readClaimDesign(view, compiling, reads);
+                candidates.put(
+                    view.assembly(),
+                    ProtectionShare.from(view.assembly(), candidate.input().site()));
+                return candidate;
+              });
       var claims = ClaimPlan.compare(projection, design, index);
+      var writes =
+          claims.cells().stream()
+              .filter(WriteCell.class::isInstance)
+              .map(cell -> Coordinates.toSync(cell.at()))
+              .collect(Collectors.toCollection(LinkedHashSet::new));
+      published.checkWrites(acting, claims.rows(), writes, candidates);
       var placement = placeDesign(compiling, compiled, prepared, design);
       var result = planOutcome(compiling, prepared.source(), placement);
       if (result instanceof Outcome.Refused<CompiledPlan> refused) throw unproved(acting, refused);
       var units = sharedOrder(stored, families, claims);
       return new SharedPlan(
-          ((Outcome.Done<CompiledPlan>) result).value(), projection, claims, units);
+          ((Outcome.Done<CompiledPlan>) result).value(),
+          projection,
+          claims,
+          units,
+          published.unplannedCandidates(candidates.keySet()));
     }
+  }
+
+  /// Preserve the failing companion path when ownership and history disagree.
+  private static IndexView checkedIndex(
+      OpenedWorld acting, StoreReads reads, List<StoredReceipt> history) throws IOException {
+    var ownership = reads.sharedIndex(acting, history);
+    if (ownership instanceof Reading.Refused<IndexView> refused) {
+      var reason = refused.refusal();
+      throw new ClaimDesign.Refusal(
+          "AE4407 " + reason.file().orElse(IndexReader.directory(acting)) + " " + reason.reason());
+    }
+    return ((Reading.Accepted<IndexView>) ownership).value();
   }
 
   /// A release can expose a foreign block or restore the original outside today's bounds.

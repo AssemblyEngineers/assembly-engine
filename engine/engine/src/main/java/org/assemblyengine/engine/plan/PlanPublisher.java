@@ -66,8 +66,7 @@ final class PlanPublisher {
     this.durability = durability;
   }
 
-  /// Publish only the checked comparison. Shared execution still needs a world-wide protection
-  /// policy. One assembly's protections must never replace the world's file here.
+  /// Publish only the checked comparison, replacing just this assembly's share.
   String publishShared(Planner.SharedPlan comparison) throws IOException {
     var world = comparison.claims().acting();
     if (layout != world) throw new IllegalArgumentException("Expected the locked assembly.");
@@ -82,26 +81,27 @@ final class PlanPublisher {
       throw new ClaimDesign.Refusal("AE4407 Shared rows differ from the locked comparison.");
     }
     try (var _ = StoreLocks.sharedPublication(world)) {
+      var publication = new SharedPublication(world, durability);
+      var shares = publication.read();
       var directory = site.resolve(PlanPaths.directory(world, id));
       WorldView.checkManagedParent(site, directory);
       if (PlanPaths.imported(world, id)) {
         throw new ClaimDesign.Refusal("AE4407 " + id + " collides with imported history.");
       }
       boolean installing = Files.notExists(directory, LinkOption.NOFOLLOW_LINKS);
-      byte[] manifest = installing ? PlanFiles.manifest(plan.files()) : verifyShared(world, plan);
-      byte[] proof = CoverageProof.build(manifest, comparison.coverage());
-      var coverage = site.resolve(PlanPaths.coverage(world, id));
+      var files = installing ? plan.files() : verifyShared(world, plan);
+      byte[] proof = CoverageProof.build(PlanFiles.manifest(files), comparison.coverage());
+      var next = shares.replace(world.assembly(), comparison.local().site());
       var operation =
-          installing
-              ? PlanPublication.SharedPublication.INSTALL
-              : PlanPublication.SharedPublication.RENEW;
-      new PlanPublication(world, durability).publishShared(plan, coverage, proof, operation);
+          installing ? SharedPublication.Operation.INSTALL : SharedPublication.Operation.RENEW;
+      publication.publish(plan, files, proof, shares, next, operation);
       return id;
     }
   }
 
   /// Reuse can retain a different engine build, but the snapshot must be the one just compared.
-  private static byte[] verifyShared(OpenedWorld world, PlanFiles.Built plan) throws IOException {
+  private static Map<String, byte[]> verifyShared(OpenedWorld world, PlanFiles.Built plan)
+      throws IOException {
     var stored = PlanReader.sharedFiles(world, plan.planId());
     var checked = PlanReader.checkedShared(world, plan.planId(), stored);
     var manifest = PlanFiles.manifest(stored);
@@ -114,7 +114,7 @@ final class PlanPublisher {
               + "/manifest.json differs from the locked comparison.");
     }
     verifyContents(plan, stored);
-    return manifest;
+    return stored;
   }
 
   /// Even a matching short ID and file fingerprints must name the exact new bytes.

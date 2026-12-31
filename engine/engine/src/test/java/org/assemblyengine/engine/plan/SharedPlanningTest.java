@@ -100,6 +100,12 @@ class SharedPlanningTest {
             List.of(PlanData.air(0, 0, 16)));
     snapshot = store(StoredKind.SNAPSHOT, air.toBytes());
     registry = store(StoredKind.REGISTRY, PlanData.supported().toBytes());
+    var initial =
+        new ProtectionShares(
+            "hall", Map.of("amber", new ProtectionShare("amber", acting.dimension(), List.of())));
+    Files.write(root.resolve(ProtectionShareFile.PATH), ProtectionShareFile.write(initial));
+    Files.write(
+        root.resolve(".ae-world/protections.json"), ProtectionShareFile.serverBytes(initial));
   }
 
   private void write(String path, String content) throws IOException {
@@ -160,10 +166,249 @@ class SharedPlanningTest {
     return root.resolve(PlanPaths.coverage(acting, id));
   }
 
+  private Path shares() {
+    return root.resolve(ProtectionShareFile.PATH);
+  }
+
+  private Path server() {
+    return root.resolve(".ae-world/protections.json");
+  }
+
+  /// Place one guard on the snapshot row, independently of the assembly bounds.
+  private void protect(String assembly, int x, String exception) throws IOException {
+    var at = "[" + x + ",1,1]";
+    write(
+        assembly + "/guard.ae",
+        "protection guard { box = { min = " + at + " max = " + at + " } " + exception + " }");
+  }
+
+  /// A preview checks the live design each time, including guards the legacy list cannot express.
+  @Test
+  void activationUsesOnlyTheCheckedExistingDesign() throws IOException {
+    Files.delete(shares());
+    var format = "{\"features\":[],\"format\":2,\"world\":\"hall\"}";
+    write(".ae-world/format.json", format);
+    var existing = OpenedWorld.open(root);
+    var legacy = Files.readAllBytes(server());
+    protect("amber", 1, "allows = [amber.b]");
+    var preview = Planner.prepareProtectionActivation(existing, snapshot, registry);
+    assertEquals(
+        List.of("amber.b"), preview.shares().get("amber").protections().getFirst().allows());
+    assertArrayEquals(legacy, ProtectionShareFile.serverBytes(preview));
+    protect("amber", 3, "");
+    var changed = Planner.prepareProtectionActivation(existing, snapshot, registry);
+    assertNotEquals(preview, changed);
+    assertEquals(1, changed.serverList().boxes().size());
+    write("amber/guard.ae", "broken");
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> Planner.prepareProtectionActivation(existing, snapshot, registry));
+    assertArrayEquals(legacy, Files.readAllBytes(server()));
+    assertEquals(format, Files.readString(root.resolve(".ae-world/format.json")));
+    assertFalse(Files.exists(shares()));
+  }
+
+  /// The other assembly can publish even when its own bounds are distant. A deleted folder cannot
+  /// remove a guard, and a broken distant design must not be compiled.
+  @Test
+  void keepsPublishedDistantAndDeletedProtections() throws IOException {
+    protect("amber", 4, "");
+    publish();
+    header("blue", 256, 0);
+    protect("blue", 5, "");
+    var blue =
+        new Planner(
+            OpenedWorld.readAssembly(root, "blue"),
+            BUILD,
+            new ComponentRegistry.Session(),
+            new SnapshotCache());
+    blue.publishShared(snapshot, registry, FileDurability.SYSTEM);
+    var both = Files.readAllBytes(server());
+    assertEquals(
+        2,
+        ((Reading.Accepted<ProtectionsFile.Content>) ProtectionsFile.read(acting))
+            .value()
+            .boxes()
+            .size());
+    write("blue/guard.ae", "broken");
+    assertTrue(plan().unplannedCandidates().isEmpty());
+    publish();
+    assertArrayEquals(both, Files.readAllBytes(server()));
+    Files.delete(root.resolve("blue/guard.ae"));
+    Files.delete(root.resolve("blue/assembly.ae"));
+    Files.delete(root.resolve("blue"));
+    publish();
+    assertArrayEquals(both, Files.readAllBytes(server()));
+    dab("amber", 5, 1, "stone");
+    var blocked = assertThrows(ClaimDesign.Refusal.class, this::publish);
+    assertTrue(blocked.getMessage().contains("blue"));
+    assertTrue(blocked.getMessage().contains("amber"));
+  }
+
+  /// A local exception in blue cannot admit amber.b. An unplanned design is checked only within the
+  /// candidate footprint. A later publication can invalidate an earlier plan.
+  @Test
+  void checksBothCurrentCandidatesAndPublishedShares() throws IOException {
+    var id = publish();
+    header("blue", 0, 0);
+    dab("blue", 2, 1, "stone");
+    assertEquals(List.of("blue"), plan().unplannedCandidates());
+    protect("blue", 1, "allows = [blue.b]");
+    var blocked = assertThrows(ClaimDesign.Refusal.class, this::publish);
+    assertTrue(blocked.getMessage().contains("amber"));
+    assertTrue(blocked.getMessage().contains("blue"));
+    header("blue", 256, 0);
+    Files.delete(root.resolve("blue/dabs.ae"));
+    protect("blue", 1, "");
+    assertTrue(plan().unplannedCandidates().isEmpty());
+    assertEquals(id, publish());
+    var blue =
+        new Planner(
+            OpenedWorld.readAssembly(root, "blue"),
+            BUILD,
+            new ComponentRegistry.Session(),
+            new SnapshotCache());
+    blue.publishShared(snapshot, registry, FileDurability.SYSTEM);
+    var stale = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertTrue(stale.getMessage().contains("blue"));
+    assertThrows(ClaimDesign.Refusal.class, this::plan);
+    Files.delete(root.resolve("blue/guard.ae"));
+    assertThrows(ClaimDesign.Refusal.class, this::plan);
+    blue.publishShared(snapshot, registry, FileDurability.SYSTEM);
+    assertEquals(id, publish());
+  }
+
+  /// Reverting the design must not make an old plan eligible to write across a new guard.
+  @Test
+  void rechecksTheActingShareAfterARevert() throws IOException {
+    var id = publish();
+    protect("amber", 1, "allows = [amber.b]");
+    var allowed = publish();
+    assertEquals(plan().claims().rows(), Planner.readShared(acting, allowed).rows());
+    Files.delete(root.resolve("amber/dabs.ae"));
+    protect("amber", 1, "");
+    publish();
+    Files.delete(root.resolve("amber/guard.ae"));
+    dab("amber", 1, 1, "stone");
+    var blocked = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertTrue(blocked.getMessage().contains("amber"));
+    assertEquals(id, publish());
+    assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
+  }
+
+  /// Reject incomplete or linked protection records in all readers and publishers.
+  @Test
+  void refusesMissingOrDamagedRecordsBeforeReplacingAnything() throws IOException {
+    var id = publish();
+    var proof = Files.readAllBytes(coverage(id));
+    for (var path : List.of(shares(), server())) {
+      var before = Files.readAllBytes(path);
+      Files.delete(path);
+      requireProtectionRefusal(id);
+      write(root.relativize(path).toString(), "{}");
+      requireProtectionRefusal(id);
+      var outside = Files.move(path, root.resolve("outside"));
+      Files.write(outside, before);
+      Files.createSymbolicLink(path, outside);
+      requireProtectionRefusal(id);
+      assertArrayEquals(before, Files.readAllBytes(outside));
+      Files.delete(path);
+      Files.move(outside, path);
+    }
+    assertArrayEquals(proof, Files.readAllBytes(coverage(id)));
+    assertEquals(id, publish());
+  }
+
+  /// A failed publication must not replace or silently reconstruct the damaged data.
+  private void requireProtectionRefusal(String id) throws IOException {
+    assertThrows(IOException.class, this::plan);
+    assertThrows(IOException.class, this::publish);
+    assertThrows(IOException.class, () -> Planner.readShared(acting, id));
+    assertTrue(ProtectionsFile.read(acting) instanceof Reading.Refused<?>);
+  }
+
+  /// A forced decision must survive every prefix of the rename sequence, even if the design becomes
+  /// unreadable. Recovery never regenerates a file from the current design.
+  @Test
+  void recoversEveryInterruptedSharedPublication() throws IOException {
+    var pending = root.resolve(SharedPublication.PENDING);
+    for (int cut = 1; cut <= 4; cut++) {
+      protect("amber", cut + 2, "");
+      var id = plan().files().planId();
+      var target = root.resolve(PlanPaths.directory(acting, id));
+      var old = Files.readAllBytes(server());
+      int boundary = cut;
+      int[] forces = {0};
+      FileDurability interrupted =
+          (file, channel) -> {
+            if (Files.exists(pending) && ++forces[0] == boundary) {
+              throw new IOException("Interrupted");
+            }
+            FileDurability.SYSTEM.force(file, channel);
+          };
+      assertThrows(IOException.class, () -> planner.publishShared(snapshot, registry, interrupted));
+      assertTrue(Files.exists(pending));
+      assertFalse(Files.exists(target) && !Files.exists(coverage(id)));
+      requireProtectionRefusalWithoutPublishing(id);
+      write("amber/guard.ae", "broken");
+      assertThrows(ClaimDesign.Refusal.class, this::publish);
+      assertFalse(Files.exists(pending));
+      assertFalse(Arrays.equals(old, Files.readAllBytes(server())));
+      assertTrue(Files.exists(target));
+      assertTrue(ProtectionsFile.read(acting) instanceof Reading.Accepted<?>);
+      protect("amber", cut + 2, "");
+      assertEquals(id, publish());
+      assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
+    }
+  }
+
+  /// Only a writer can complete a pending decision.
+  private void requireProtectionRefusalWithoutPublishing(String id) throws IOException {
+    assertThrows(IOException.class, this::plan);
+    assertThrows(IOException.class, () -> Planner.readShared(acting, id));
+    assertTrue(ProtectionsFile.read(acting) instanceof Reading.Refused<?>);
+  }
+
+  /// No damaged source can be substituted by a matching short plan ID or a new comparison.
+  @Test
+  void refusesDamagedRecoverySourcesBeforeInstallingAnything() throws IOException {
+    var pending = root.resolve(SharedPublication.PENDING);
+    var old = Files.readAllBytes(server());
+    protect("amber", 4, "");
+    var id = plan().files().planId();
+    FileDurability stopped =
+        (file, channel) -> {
+          if (Files.exists(pending)) throw new IOException("Interrupted");
+          FileDurability.SYSTEM.force(file, channel);
+        };
+    assertThrows(IOException.class, () -> planner.publishShared(snapshot, registry, stopped));
+    for (var path :
+        List.of(
+            pending,
+            shares(),
+            server(),
+            root.resolve(".ae-world/.protection-shares-next"),
+            root.resolve(".ae-world/.protections-next"),
+            root.resolve(".ae-world/plans/.publish-coverage"),
+            root.resolve(".ae-world/plans/.publish/manifest.json"))) {
+      var original = Files.readAllBytes(path);
+      Files.delete(path);
+      if (!path.equals(pending)) assertThrows(IOException.class, this::publish);
+      Files.writeString(path, "{}");
+      assertThrows(IOException.class, this::publish);
+      Files.write(path, original);
+      assertTrue(Files.exists(pending));
+      assertArrayEquals(old, Files.readAllBytes(server()));
+      assertFalse(Files.exists(coverage(id)));
+    }
+    assertEquals(id, publish());
+    assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
+  }
+
   /// Check the complete directory and sibling through the same locked entry used for rechecks.
   @Test
   void publishesOnlyTheCheckedComparisonAndRenewsItsProof() throws IOException {
-    write(".ae-world/protections.json", "{}");
+    var original = Files.readAllBytes(root.resolve(".ae-world/protections.json"));
     header("blue", 0, 0);
     dab("blue", 2, 1, "stone");
     var first = plan();
@@ -189,7 +434,7 @@ class SharedPlanningTest {
     for (var file : first.files().files().entrySet()) {
       assertArrayEquals(file.getValue(), Files.readAllBytes(directory.resolve(file.getKey())));
     }
-    assertEquals("{}", Files.readString(root.resolve(".ae-world/protections.json")));
+    assertArrayEquals(original, Files.readAllBytes(root.resolve(".ae-world/protections.json")));
     header("blue", 256, 0);
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     header("far", 0, 0);
@@ -284,7 +529,7 @@ class SharedPlanningTest {
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertEquals(id, publish());
     assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
-    assertFalse(Files.exists(root.resolve(".ae-world/protections.json")));
+    assertTrue(ProtectionsFile.read(acting) instanceof Reading.Accepted<?>);
   }
 
   /// Check the actual hashed directory without installing a plan or its coverage proof.

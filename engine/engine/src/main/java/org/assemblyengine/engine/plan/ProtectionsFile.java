@@ -16,7 +16,9 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
@@ -86,6 +88,16 @@ public final class ProtectionsFile {
 
   /// The world name is the server's protection identity, including after conversion.
   public static Reading<Content> read(WorldView layout) throws EngineIoException {
+    if (layout instanceof OpenedWorld world
+        && world.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      try {
+        var shares = new SharedPublication(world, FileDurability.SYSTEM).readCommitted();
+        return new Reading.Accepted<>(shares.serverList());
+      } catch (IOException failure) {
+        return refused(
+            Cause.INVALID_RECORD, "Cannot read shared protections. " + failure.getMessage());
+      }
+    }
     return read(layout.root(), layout, layout.store().getFileName() + "/protections.json");
   }
 
