@@ -6,6 +6,7 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -67,14 +68,19 @@ public final class ComponentRegistry {
       Comparator.comparing(Registration::name, CodePointOrder.INSTANCE)
           .thenComparing(Registration::component, CodePointOrder.INSTANCE);
 
-  /// What a test installs to hold a load on its own thread. Nothing in production sets it, so both
-  /// points do nothing.
+  /// What a test installs to hold a load on its own thread. Nothing in production sets it.
   static volatile Latch latch = new Latch() {};
 
   private ComponentRegistry() {}
 
-  /// The two points of a load where a test can hold it, called on the thread that loads.
+  /// Points of a load where a test can hold it, called on the thread that loads.
   interface Latch {
+    /// Called before verifying retained inputs.
+    default void verifying() {}
+
+    /// Called before running a fresh retained registration.
+    default void registering() {}
+
     /// Called once the load holds its captured inputs and before it runs any component code.
     default void captured() {}
 
@@ -118,6 +124,7 @@ public final class ComponentRegistry {
   public static Optional<Supplier<Optional<CapturedGeneration>>> checkedGeneration(
       EditorResult.RegisteredLoad capture, Map<String, List<String>> libraries)
       throws EngineIoException {
+    latch.verifying();
     Optional<RetainedInputs> verified = RetainedInputs.verify(capture, libraries);
     if (verified.isEmpty()) return Optional.empty();
     RetainedInputs inputs = verified.orElseThrow();
@@ -139,11 +146,33 @@ public final class ComponentRegistry {
     if (!(LockedParts.checked(lock.components(), inputs.jars())
         instanceof Outcome.Done<LockedParts.Parts> parts)) return Optional.empty();
     return Optional.of(() -> {
+      latch.registering();
       var loaders = classLoaders(checked.held());
       if (!(run(checked, packs.value(), libraries, capture.libraries().orElseThrow(), loaders)
           instanceof Outcome.Done<Loaded> loaded)) return Optional.empty();
       return Optional.of(new CapturedGeneration(loaded.value(), parts.value().bind(loaders)));
     });
+  }
+
+  /// The last guarded check reads the lock and each named archive again, without running component
+  /// code. A link must still name the captured source, even for identical bytes.
+  public static boolean matchesSite(Path site, EditorResult.RegisteredLoad capture)
+      throws EngineIoException {
+    var current = Lock.inspect(site);
+    if (!Arrays.equals(current.bytes().orElse(null), capture.lockBytes().orElse(null))
+        || !(current.result() instanceof Reading.Accepted<Lock> accepted)
+        || capture.jars().isEmpty()) return false;
+    var jars = capture.jars().orElseThrow();
+    var fingerprints = Set.copyOf(accepted.value().components().values());
+    if (jars.size() != fingerprints.size()) return false;
+    for (var fingerprint : fingerprints) {
+      var source = ArchiveSource.read(site, Jar.path(fingerprint));
+      var retained = jars.get(source.inputPath());
+      if (retained == null
+          || source.bytes().isEmpty()
+          || !retained.sameBytes(source.bytes().orElseThrow())) return false;
+    }
+    return true;
   }
 
   /// The retained archive bytes are used only when the lock and capture describe the same inputs.

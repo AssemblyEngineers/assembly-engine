@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,17 +14,22 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.plan.CapturedRegistration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -153,6 +159,107 @@ class ComponentGenerationsTest {
                     Optional.of(Map.of())),
                 Map.of())
             .isEmpty());
+  }
+
+  @Test
+  void oneReviewChecksIdenticalArchivesOnceAndRunsFreshRegistrations() throws Exception {
+    lay();
+    var first = compile();
+    var second = compile();
+    var checks = new AtomicInteger();
+    var registrations = new AtomicInteger();
+    var original = ComponentRegistry.latch;
+    ComponentRegistry.latch =
+        new ComponentRegistry.Latch() {
+          @Override
+          public void verifying() {
+            checks.incrementAndGet();
+          }
+
+          @Override
+          public void registering() {
+            registrations.incrementAndGet();
+          }
+        };
+    try {
+      Engine.sharingPhysicalReplay(() -> {
+        var a = generation(first);
+        var b = generation(second);
+        assertNotSame(a.parts().getFirst().engine(), b.parts().getFirst().engine());
+        Engine.guardedBinding(second);
+        assertEquals(1, checks.get());
+        assertEquals(3, registrations.get());
+        return null;
+      });
+      Engine.sharingPhysicalReplay(() -> generation(first));
+      assertEquals(2, checks.get());
+      assertEquals(4, registrations.get());
+    } finally {
+      ComponentRegistry.latch = original;
+    }
+  }
+
+  @Test
+  void replacementDuringFinalRegistrationRefusesTheReviewEvenWithSameSizeAndTime()
+      throws Exception {
+    Path jar = lay();
+    var first = compile();
+    var last = compile();
+    var bytes = Files.readAllBytes(jar);
+    var changed = bytes.clone();
+    changed[0] ^= 1;
+    FileTime modified = Files.getLastModifiedTime(jar);
+    var original = ComponentRegistry.latch;
+    try {
+      Engine.sharingPhysicalReplay(() -> {
+        Engine.guardedBinding(first);
+        ComponentRegistry.latch =
+            new ComponentRegistry.Latch() {
+              @Override
+              public void registering() {
+                try {
+                  Files.write(jar, changed);
+                  Files.setLastModifiedTime(jar, modified);
+                } catch (IOException failure) {
+                  throw new AssertionError(failure);
+                }
+              }
+            };
+        Engine.guardedBinding(last);
+        assertEquals(bytes.length, Files.size(jar));
+        assertEquals(modified, Files.getLastModifiedTime(jar));
+        var refusal =
+            assertThrows(
+                IllegalArgumentException.class, () -> Engine.verifyGuardedComponents(site, last));
+        assertEquals("changed components during solve review", refusal.getMessage());
+        return null;
+      });
+    } finally {
+      ComponentRegistry.latch = original;
+    }
+    Files.write(jar, bytes);
+    Engine.verifyGuardedComponents(site, last);
+  }
+
+  /// Capture a new copy of the component inputs each time.
+  private EditorResult compile() throws IOException {
+    Files.writeString(
+        site.resolve("site.ae"),
+        """
+        site yard {
+          language = 1
+          dimension = "minecraft:overworld"
+          bounds = { min = [0, -8, 0] max = [47, 15, 15] }
+          uses = ["fixture.fresh"]
+        }
+        """);
+    return new Engine(site).compileForEditor(EditorInputs.NONE, Map.of());
+  }
+
+  private static ComponentRegistry.CapturedGeneration generation(EditorResult result)
+      throws EngineIoException {
+    var load = result.bound().orElseThrow().registeredLoad().orElseThrow();
+    return CapturedRegistration.generation(load, result.metadata().orElseThrow()).orElseThrow();
   }
 
   @Test

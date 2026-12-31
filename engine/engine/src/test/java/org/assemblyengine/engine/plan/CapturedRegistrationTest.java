@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -60,7 +62,25 @@ class CapturedRegistrationTest {
               original.fields(),
               Optional.of(Set.of("solved"))));
       var changed = new EditorResult.Metadata(kinds, Map.of(), List.of(), metadata.groups());
-      assertTrue(CapturedRegistration.parts(capture, changed).isEmpty());
+      Engine.sharingPhysicalReplay(() -> {
+        assertTrue(CapturedRegistration.parts(capture, metadata).isPresent());
+        assertTrue(CapturedRegistration.parts(capture, changed).isEmpty());
+        var replaced = new LinkedHashMap<>(jars);
+        replaced.replaceAll((path, source) -> {
+          byte[] bytes = source.bytes();
+          bytes[0] ^= 1;
+          return new EditorResult.Source(bytes);
+        });
+        var corrupt =
+            new EditorResult.RegisteredLoad(
+                fingerprints,
+                List.of(),
+                capture.lockBytes(),
+                Optional.of(replaced),
+                capture.libraries());
+        assertTrue(CapturedRegistration.parts(corrupt, metadata).isEmpty());
+        return null;
+      });
     }
   }
 }

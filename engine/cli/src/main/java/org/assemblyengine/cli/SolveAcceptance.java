@@ -51,6 +51,7 @@ final class SolveAcceptance {
       if (SolveGuard.required(entry.evidence().acceptance())) guarded = true;
     }
     if (!guarded) throw new IllegalArgumentException("no guarded condition in the review");
+    Engine.verifyGuardedComponents(site, current);
     return SolveGuard.claimed(request.offers().getFirst());
   }
 

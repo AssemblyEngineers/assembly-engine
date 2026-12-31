@@ -134,8 +134,9 @@ public final class SolvedData {
     private Envelope replay(
         byte[] bytes, @Nullable CapturedWorld world, @Nullable SnapshotTiles next)
         throws NotCanonical {
-      if (world != null && runs != null && (next == null || !next.equals(snapshot))) {
-        cells = runs.compare(world);
+      var retained = runs;
+      if (world != null && retained != null && (next == null || !next.equals(snapshot))) {
+        cells = retained.compare(world);
         snapshot = next;
       }
       return envelope(bytes, world);

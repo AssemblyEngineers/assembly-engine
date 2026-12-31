@@ -237,10 +237,11 @@ public final class Engine {
     return DecodedSnapshots.sharing(operation);
   }
 
-  /// Shares physical answers and saved observations only within one guarded review.
+  /// Shares physical answers, saved observations and checked component inputs within one review.
   public static <T, X extends Throwable> T sharingPhysicalReplay(
       ScopedValue.CallableOp<T, X> operation) throws X {
-    return CapturedPhysics.sharingReplay(() -> SolvedData.sharingReplay(operation));
+    return CapturedRegistration.sharingReplay(
+        () -> CapturedPhysics.sharingReplay(() -> SolvedData.sharingReplay(operation)));
   }
 
   /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting
@@ -357,6 +358,15 @@ public final class Engine {
         blockNames(result.sources()),
         name -> Objects.requireNonNull(authoring.named().get(name), name).bytes(),
         generation.loaded().referencePlaces());
+  }
+
+  /// Recheck the site after the last guarded registration, before returning an approval.
+  public static void verifyGuardedComponents(Path site, EditorResult result)
+      throws EngineIoException {
+    var load = result.bound().orElseThrow().registeredLoad().orElseThrow();
+    if (!ComponentRegistry.matchesSite(site, load)) {
+      throw new IllegalArgumentException("changed components during solve review");
+    }
   }
 
   /// The site dimension in the solver's retained sources.

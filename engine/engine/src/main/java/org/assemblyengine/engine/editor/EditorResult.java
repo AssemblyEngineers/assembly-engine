@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.editor;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -994,6 +995,16 @@ public record EditorResult(
     public byte[] bytes() {
       return bytes.clone();
     }
+
+    /// Compares retained bytes without copying either archive.
+    public boolean sameBytes(Source other) {
+      return Arrays.equals(bytes, other.bytes);
+    }
+
+    /// Compares the retained bytes with a fresh read.
+    public boolean sameBytes(byte[] other) {
+      return Arrays.equals(bytes, other);
+    }
   }
 
   /// Inputs and elements of a successful binding, even when a later stage reports findings.
@@ -1264,6 +1275,44 @@ public record EditorResult(
     @Override
     public Optional<byte[]> lockBytes() {
       return lockBytes.map(byte[]::clone);
+    }
+
+    /// A checked registration can be reused only for the exact captured inputs, including the
+    /// resolved paths of external archives and the contents of library descriptors.
+    public boolean sameInputs(RegisteredLoad other) {
+      return fingerprints.equals(other.fingerprints)
+          && uses.equals(other.uses)
+          && Arrays.equals(lockBytes.orElse(null), other.lockBytes.orElse(null))
+          && jars.isPresent()
+          && other.jars.isPresent()
+          && sameArchives(jars.orElseThrow(), other.jars.orElseThrow())
+          && libraries.isPresent()
+          && other.libraries.isPresent()
+          && sameLibraries(libraries.orElseThrow(), other.libraries.orElseThrow());
+    }
+
+    /// A path may identify a resolved external target.
+    private static boolean sameArchives(Map<String, Source> left, Map<String, Source> right) {
+      if (!left.keySet().equals(right.keySet())) return false;
+      for (var entry : left.entrySet()) {
+        var other = right.get(entry.getKey());
+        if (other == null || !entry.getValue().sameBytes(other)) return false;
+      }
+      return true;
+    }
+
+    /// Library identity includes the descriptor bytes as well as each named file's identity.
+    private static boolean sameLibraries(
+        Map<String, LibraryCapture> left, Map<String, LibraryCapture> right) {
+      if (!left.keySet().equals(right.keySet())) return false;
+      for (var entry : left.entrySet()) {
+        var library = entry.getValue();
+        var other = right.get(entry.getKey());
+        if (other == null
+            || !library.manifest().equals(other.manifest())
+            || !library.descriptor().sameBytes(other.descriptor())) return false;
+      }
+      return true;
     }
   }
 
