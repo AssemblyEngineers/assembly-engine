@@ -7,6 +7,7 @@ public final class PlanPaths {
   public static final String PLANS = ".ae/plans";
 
   public static final String MANIFEST = "manifest.json";
+  public static final String CLAIMS = "claims.json";
   public static final String REGISTRY = "registry.json";
   public static final String ORDER = "order.json";
   public static final String VIEWS = "views.json";

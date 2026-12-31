@@ -40,6 +40,7 @@ import org.assemblyengine.engine.ownership.PhysicalHistoryReads;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -49,10 +50,12 @@ import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
 import org.assemblyengine.world.Coordinates;
@@ -62,6 +65,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /// Compare plans through the locked entry, including the bytes excluded from plan identity.
 class SharedPlanningTest {
+  private static final String BUILD = Fingerprint.of(new byte[0]).text();
   private static final Position P = new Position(1, 1, 1);
   private static final Position R = new Position(1, 2, 1);
   private static final Position UPPER = new Position(1, 3, 1);
@@ -82,7 +86,7 @@ class SharedPlanningTest {
     header("amber", 0, 0);
     dab("amber", 1, 1, "stone");
     acting = OpenedWorld.readAssembly(root, "amber");
-    planner = new Planner(acting, "test", new ComponentRegistry.Session(), new SnapshotCache());
+    planner = new Planner(acting, BUILD, new ComponentRegistry.Session(), new SnapshotCache());
     var air =
         new Snapshot(
             "minecraft:overworld",
@@ -142,6 +146,94 @@ class SharedPlanningTest {
 
   private Planner.SharedPlan plan() throws IOException {
     return planner.planShared(snapshot, registry);
+  }
+
+  /// Check the actual hashed directory without installing a plan or its coverage proof.
+  private PlanReader.Shared checked(Planner.SharedPlan comparison) {
+    var built = comparison.files();
+    var result = PlanReader.readShared(comparison.claims().acting(), built.planId(), built.files());
+    assertTrue(result instanceof Reading.Accepted<?>, result.toString());
+    var checked = ((Reading.Accepted<PlanReader.Shared>) result).value();
+    assertEquals(comparison.claims().rows(), checked.rows());
+    return checked;
+  }
+
+  @Test
+  void bindsOnlyRelevantClaimsToThePlanIdentity() throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "dirt");
+    var conflict = plan();
+    assertTrue(checked(conflict).plan().blocking());
+    write("world.ae", "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
+    var comparison = plan();
+    var built = comparison.files();
+    var manifest = built.files().get("manifest.json");
+    var identity = new TreeMap<>(PlanFiles.withoutInfo(manifest).orElseThrow().members());
+    assertEquals(new JsonArray(List.of(new JsonString("shared_claims"))), identity.get("features"));
+    var claims = built.files().get("claims.json");
+    assertEquals(
+        new JsonString(Fingerprint.of(claims).text()),
+        ((JsonObject) identity.get("files")).members().get("claims.json"));
+    identity.remove("plan_id");
+    assertEquals(PlanReader.idOf(identity), built.planId());
+    assertNotEquals(conflict.files().planId(), built.planId());
+    assertTrue(
+        PlanReader.readShared(acting, built.planId(), built.files()) instanceof Reading.Refused<?>);
+    var checked = checked(comparison);
+    assertFalse(checked.plan().blocking());
+    assertEquals(Set.of("amber.b"), checked.plan().declared().elements());
+    assertEquals("amber.b", checked.plan().cells().owners().values().iterator().next().element());
+    assertEquals(
+        "blue.b",
+        checked.rows().getFirst().intended().orElseThrow().owner().orElseThrow().element());
+    assertFalse(comparison.local().files().files().containsKey("claims.json"));
+    assertFalse(
+        PlanFiles.withoutInfo(comparison.local().files().files().get("manifest.json"))
+            .orElseThrow()
+            .members()
+            .containsKey("features"));
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+
+  /// Rehash the file and the manifest to exercise the independent semantic checks.
+  private void refusesChange(PlanFiles.Built built, String path, String from, String to) {
+    var files = new TreeMap<>(built.files());
+    var old = new String(files.get(path), java.nio.charset.StandardCharsets.UTF_8);
+    var changed = old.replace(from, to);
+    assertNotEquals(old, changed);
+    var bytes = changed.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    files.put(path, bytes);
+    var manifest =
+        new TreeMap<>(
+            ((JsonObject)
+                    ((ReadResult.Accepted) CanonicalJson.read(files.get("manifest.json"))).value())
+                .members());
+    var prints = new TreeMap<>(((JsonObject) manifest.get("files")).members());
+    prints.put(path, new JsonString(Fingerprint.of(bytes).text()));
+    manifest.put("files", new JsonObject(prints));
+    var info = manifest.remove("info");
+    manifest.remove("plan_id");
+    var id = PlanReader.idOf(manifest);
+    manifest.put("plan_id", new JsonString(id));
+    manifest.put("info", info);
+    files.put("manifest.json", CanonicalJson.write(new JsonObject(manifest)));
+    assertTrue(PlanReader.readShared(acting, id, files) instanceof Reading.Refused<?>, changed);
+  }
+
+  @Test
+  void refusesRehashedStagesMissingRowsAndUnprovedForeignOwners() throws IOException {
+    var built = plan().files();
+    refusesChange(built, "claims.json", "\"stage\":0", "\"stage\":1");
+    refusesChange(built, "claims.json", "\"world\":\"hall\"", "\"world\":\"elsewhere\"");
+    refusesChange(built, "claims.json", "\"features\":[\"shared_claims\"]", "\"features\":[]");
+    refusesChange(built, "claims.json", "core:base", "test:missing");
+    refusesChange(built, "cells/c.0.0.json", "amber.b", "blue.b");
+    refusesChange(built, "cells/c.0.0.json", "minecraft:stone", "minecraft:dirt");
+    refusesChange(built, "order.json", "[1,1,1]", "[1,1,2]");
+    var missing = new TreeMap<>(built.files());
+    missing.remove("claims.json");
+    assertTrue(
+        PlanReader.readShared(acting, built.planId(), missing) instanceof Reading.Refused<?>);
   }
 
   /// A finished rival supplies the intended winner but cannot place its own block.
@@ -318,9 +410,23 @@ class SharedPlanningTest {
     Files.delete(root.resolve("amber/dabs.ae"));
     installEarlierUnit();
     header("amber", 256, 0);
+    // The surviving lower cell still holds the earlier receipt's stone.
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
+    var captured =
+        new Snapshot(
+            "minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
     var first = plan();
     assertEquals(List.of(P, R, UPPER, ABOVE), first.coverage().footprint());
     assertEquals(List.of("amber.b", "amber.c"), first.claims().releases());
+    assertEquals(first.claims().releases(), checked(first).plan().releases().names());
+    assertFalse(
+        PlanFiles.withoutInfo(first.files().files().get("manifest.json"))
+            .orElseThrow()
+            .members()
+            .containsKey("released_through"));
     assertEquals(List.of("AE4405"), first.claims().findings().stream().map(f -> f.code()).toList());
     assertTrue(first.claims().rows().get(1).after().orElseThrow().claims().isEmpty());
     assertEquals(List.of("amber"), List.copyOf(first.coverage().candidates().keySet()));
@@ -338,7 +444,7 @@ class SharedPlanningTest {
     header("blue", 0, 0);
     dab("blue", 5, 1, "stone");
     var blue = OpenedWorld.readAssembly(root, "blue");
-    planner = new Planner(blue, "test", new ComponentRegistry.Session(), new SnapshotCache());
+    planner = new Planner(blue, BUILD, new ComponentRegistry.Session(), new SnapshotCache());
     var distant = plan().claims();
     assertFalse(distant.blocked());
     assertEquals(List.of("blue.b"), distant.selected());
@@ -445,8 +551,8 @@ class SharedPlanningTest {
 
   /// Compare every file, including the manifest's metadata outside the hashed identity.
   private static void sameBytes(Planner.SharedPlan first, Planner.SharedPlan second) {
-    var before = first.local().files();
-    var after = second.local().files();
+    var before = first.files();
+    var after = second.files();
     assertEquals(before.planId(), after.planId());
     assertEquals(before.files().keySet(), after.files().keySet());
     before
@@ -540,27 +646,9 @@ class SharedPlanningTest {
     assertFalse(Files.exists(root.resolve(".ae-world/plans")));
   }
 
-  /// Supply the shared manifest members at the test boundary before shared publication exists.
+  /// Use the exact hashed manifest from the locked comparison.
   private static byte[] sharedManifest(Planner.SharedPlan comparison) {
-    var files = comparison.local().files();
-    var manifest =
-        new TreeMap<>(
-            PlanFiles.withoutInfo(files.files().get("manifest.json")).orElseThrow().members());
-    manifest.remove("plan_id");
-    var prints = new TreeMap<>(((JsonObject) manifest.get("files")).members());
-    prints.put("claims.json", new JsonString(Fingerprint.of(new byte[0]).text()));
-    manifest.put("files", new JsonObject(prints));
-    manifest.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
-    manifest.put("plan_id", new JsonString(PlanReader.idOf(manifest)));
-    manifest.put(
-        "info",
-        new JsonObject(
-            Map.of(
-                "engine",
-                    new JsonObject(
-                        Map.of("build", new JsonString(Fingerprint.of(new byte[0]).text()))),
-                "snapshot", new JsonString(files.snapshot().text()))));
-    return CanonicalJson.write(new JsonObject(manifest));
+    return comparison.files().files().get("manifest.json");
   }
 
   /// Recheck from disk without a planner or a component session.
@@ -697,6 +785,11 @@ class SharedPlanningTest {
     Files.setLastModifiedTime(path, time);
     var next = plan();
     sameBytes(first, next);
+    var manifest = first.files().files().get("manifest.json");
+    assertFalse(
+        Arrays.equals(
+            CoverageProof.build(manifest, first.coverage()),
+            CoverageProof.build(manifest, next.coverage())));
     assertNotEquals(evidence, next.coverage().candidates().get("blue"));
     write(".ae-world/bindings/blue.json", "{}");
     assertNotEquals(next.coverage().candidates(), plan().coverage().candidates());

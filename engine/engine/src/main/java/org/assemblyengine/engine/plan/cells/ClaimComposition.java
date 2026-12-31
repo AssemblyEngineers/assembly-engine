@@ -64,7 +64,7 @@ final class ClaimComposition {
   }
 
   /// A changed owner or hidden contribution can require a history row without a block write.
-  record Comparison(PlanRow row, List<Issue> issues, Content snapshot) {
+  record Comparison(PlanRow row, List<Issue> issues, Content snapshot, List<String> contenders) {
     boolean blocked() {
       return issues.stream().anyMatch(Issue::blocking);
     }
@@ -104,7 +104,8 @@ final class ClaimComposition {
     var built = replacements(selected, design, before.map(State::claims).orElse(List.of()));
 
     var issues = new LinkedHashSet<Issue>();
-    var intended = compose(at, design, issues);
+    var contenders = new TreeSet<String>(CodePointOrder.INSTANCE);
+    var intended = compose(at, design, issues, contenders);
     var legacy = before.flatMap(State::legacy);
     boolean refresh =
         legacy.isPresent() && earlier(at, scope.assembly(), before.orElseThrow(), design, issues);
@@ -115,7 +116,7 @@ final class ClaimComposition {
             || before.stream()
                 .flatMap(state -> state.claims().stream())
                 .anyMatch(c -> selected.contains(c.setter().name()));
-    var visible = affected ? compose(at, built, issues) : Optional.<Result>empty();
+    var visible = affected ? compose(at, built, issues, contenders) : Optional.<Result>empty();
     var after = before;
     if (affected && issues.stream().noneMatch(Issue::blocking)) {
       var original = before.map(State::original).orElse(initial.snapshot());
@@ -131,7 +132,7 @@ final class ClaimComposition {
         issues.stream()
             .sorted(Comparator.comparing(Issue::element, CodePointOrder.INSTANCE))
             .toList();
-    return new Comparison(row, ordered, initial.snapshot());
+    return new Comparison(row, ordered, initial.snapshot(), List.copyOf(contenders));
   }
 
   /// A foreign read alone cannot refresh a gap. Only the earlier assembly can replace its entire
@@ -272,7 +273,8 @@ final class ClaimComposition {
   }
 
   /// A yield only settles a conflict. Check every direct pair before dropping any contender.
-  private Optional<Result> compose(Position at, List<Contribution> claims, Set<Issue> issues) {
+  private Optional<Result> compose(
+      Position at, List<Contribution> claims, Set<Issue> issues, Set<String> unresolved) {
     if (claims.isEmpty()) return Optional.empty();
     var places = new LinkedHashMap<String, Place.Position>();
     var setters = claims.stream().map(Contribution::setter).toList();
@@ -289,7 +291,10 @@ final class ClaimComposition {
             places,
             issues);
     var losers = yielding(at, conflict, issues);
-    if (local || losers.isEmpty()) return Optional.empty();
+    if (local || losers.isEmpty()) {
+      unresolved.addAll(contenders);
+      return Optional.empty();
+    }
     var surviving = setters.stream().filter(setter -> !losers.contains(setter.name())).toList();
     var resolved = Composition.resolve(surviving, places, merges);
     // Complete, acyclic pairs leave one assembly, already checked by localConflicts.

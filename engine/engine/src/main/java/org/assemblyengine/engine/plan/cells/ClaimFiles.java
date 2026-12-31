@@ -80,9 +80,13 @@ final class ClaimFiles {
   /// Resolve design and built roles against the plan's declarations.
   static List<PlanRow> readPlan(
       Identity identity, String assembly, Map<String, Role> roles, byte[] bytes) {
+    return readPlan(identity, assembly, new ClaimJson(roles), bytes);
+  }
+
+  /// Track the role references on both sides of the comparison for the enclosing directory.
+  static List<PlanRow> readPlan(Identity identity, String assembly, ClaimJson json, byte[] bytes) {
     var root = read(identity, bytes, PLAN);
     checkAssembly(root, assembly);
-    var json = new ClaimJson(roles);
     return root.build(() ->
         checkPlan(assembly, root.member("rows").array().stream().map(json::readPlan).toList()));
   }

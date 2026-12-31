@@ -12,9 +12,11 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.extension.api.space.Position;
@@ -27,6 +29,8 @@ public final class ClaimPlan {
       Position at, String element, String code, String message, boolean blocking) {}
 
   private final List<PlanRow> rows;
+  private final OpenedWorld acting;
+  private final List<PlanCell> cells;
   private final List<String> selected;
   private final List<String> releases;
   private final Map<String, Role> roles;
@@ -34,14 +38,17 @@ public final class ClaimPlan {
 
   /// Validate the complete proposed rows before exposing them to review.
   private ClaimPlan(
-      String assembly,
+      OpenedWorld acting,
       SortedMap<Position, Comparison> comparisons,
       List<String> selected,
       List<String> releases,
       Map<String, Role> roles,
       List<Finding> findings) {
+    this.acting = acting;
     rows =
-        ClaimFiles.checkPlan(assembly, comparisons.values().stream().map(Comparison::row).toList());
+        ClaimFiles.checkPlan(
+            acting.assembly(), comparisons.values().stream().map(Comparison::row).toList());
+    cells = comparisons.values().stream().flatMap(c -> SharedCells.cell(c).stream()).toList();
     this.selected = selected;
     this.releases = releases;
     this.roles = Map.copyOf(roles);
@@ -56,6 +63,22 @@ public final class ClaimPlan {
   /// Include empty lookups, unchanged contenders and support reads in stage zero.
   public List<PlanRow> rows() {
     return rows;
+  }
+
+  /// The captured identity and full names are already qualified under the world lock.
+  public OpenedWorld acting() {
+    return acting;
+  }
+
+  /// Only changes to the visible content or owner require a transaction cell.
+  public List<PlanCell> cells() {
+    return cells;
+  }
+
+  /// Keep the entire comparison, including empty reads, in the hashed plan.
+  public byte[] bytes() {
+    var identity = new ClaimFiles.Identity(acting.world(), acting.dimension(), acting.features());
+    return ClaimFiles.writePlan(identity, acting.assembly(), roles, rows);
   }
 
   /// Full names whose contributions this plan replaces.
@@ -145,12 +168,7 @@ public final class ClaimPlan {
     }
     var releases = selected.stream().filter(name -> !present.contains(name)).toList();
     return new ClaimPlan(
-        assembly,
-        comparisons,
-        List.copyOf(selected),
-        releases,
-        roles(index, comparisons),
-        findings);
+        acting, comparisons, List.copyOf(selected), releases, roles(index, comparisons), findings);
   }
 
   /// A change to either half must agree with the final built partner, including any restored

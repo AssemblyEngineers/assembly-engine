@@ -1,0 +1,202 @@
+package org.assemblyengine.engine.plan.cells;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.compose.ConfirmCell;
+import org.assemblyengine.engine.plan.compose.ConflictCell;
+import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
+
+/// Project the built result into transaction cells. A finished foreign design alone can never
+/// authorize a write. Hidden changes and empty lookups remain in the rows.
+public final class SharedCells {
+  private SharedCells() {}
+
+  /// Distinguish equal-content ownership changes from hidden contribution changes.
+  static Optional<PlanCell> cell(Comparison comparison) {
+    var row = comparison.row();
+    var at = row.at();
+    if (!comparison.contenders().isEmpty()) {
+      return Optional.of(new ConflictCell(at, comparison.contenders()));
+    }
+    var result = row.after().map(State::result);
+    var owner = result.flatMap(Result::owner);
+    if (comparison.writes()) {
+      var shares = result.map(Result::coOwners).orElse(List.of());
+      return Optional.of(
+          new WriteCell(at, comparison.snapshot(), comparison.built(), owner, shares));
+    }
+    if (owner.isPresent() && !row.before().map(State::result).equals(result)) {
+      return Optional.of(new ConfirmCell(at, comparison.snapshot(), owner.orElseThrow()));
+    }
+    return Optional.empty();
+  }
+
+  /// Check both compositions, including their exact yield pairs, before trusting the cell files.
+  public static List<PlanRow> read(
+      OpenedWorld world,
+      PlanReading.Accepted plan,
+      Map<org.assemblyengine.sync.protocol.Position, List<String>> contenders,
+      byte[] bytes) {
+    var identity = new ClaimFiles.Identity(world.world(), world.dimension(), world.features());
+    var json = new ClaimJson(plan.declared().roles());
+    var rows = ClaimFiles.readPlan(identity, world.assembly(), json, bytes);
+    if (!json.usedRoles().equals(plan.declared().roles())) {
+      throw new IllegalArgumentException("The manifest lists a role no claim names.");
+    }
+    if (plan.staging().isPresent() || rows.stream().anyMatch(row -> row.stage() != 0)) {
+      throw new IllegalArgumentException(
+          "Only unstaged shared plans with stage zero are supported.");
+    }
+    var selection = selection(world, plan, rows);
+    var cells = new LinkedHashMap<Position, PlanCell>();
+    var units = new LinkedHashMap<Position, Integer>();
+    for (var unit : plan.cells().units()) {
+      int group = units.size();
+      for (var write : unit) {
+        var at = Coordinates.fromSync(write.at());
+        units.put(at, group);
+        var owner = Optional.ofNullable(plan.cells().owners().get(write.at()));
+        var shares = plan.cells().coOwners().getOrDefault(write.at(), List.of());
+        cells.put(at, new WriteCell(at, write.expect(), write.write(), owner, shares));
+      }
+    }
+    for (var confirm : plan.cells().confirms()) {
+      var at = Coordinates.fromSync(confirm.at());
+      var owner = Objects.requireNonNull(plan.cells().owners().get(confirm.at()));
+      cells.put(at, new ConfirmCell(at, confirm.from(), owner));
+    }
+    contenders.forEach((at, names) -> {
+      var position = Coordinates.fromSync(at);
+      cells.put(position, new ConflictCell(position, names));
+    });
+    var footprint = new LinkedHashSet<Position>();
+    rows.forEach(row -> footprint.add(row.at()));
+    for (var row : rows) {
+      checkRow(world, selection, row, cells.remove(row.at()), plan);
+      checkDependencies(row, footprint, units);
+    }
+    if (!cells.isEmpty()) throw new IllegalArgumentException("A plan cell lacks a claim row.");
+    return rows;
+  }
+
+  /// Every missing local name in the before states must be released, including hidden clears and
+  /// legacy shares. A design contribution must belong to a declared local element or a rival.
+  private static ClaimComposition.Selection selection(
+      OpenedWorld world, PlanReading.Accepted plan, List<PlanRow> rows) {
+    var names = new LinkedHashSet<>(plan.declared().elements());
+    var removed = new LinkedHashSet<String>();
+    var prefix = world.assembly() + ".";
+    for (var row : rows) {
+      for (var claim : row.design()) {
+        var name = claim.setter().name();
+        if (name.startsWith(prefix) && !names.contains(name)) {
+          throw new IllegalArgumentException("Undeclared local contribution " + name);
+        }
+      }
+      row.before()
+          .ifPresent(state -> {
+            state.claims().forEach(claim -> removed.add(claim.setter().name()));
+            state.result().owner().ifPresent(owner -> removed.add(owner.element()));
+            removed.addAll(state.result().coOwners());
+          });
+    }
+    removed.removeIf(name -> !name.startsWith(prefix) || names.contains(name));
+    if (!removed.equals(Set.copyOf(plan.releases().names()))) {
+      throw new IllegalArgumentException("Releases differ from the local before states.");
+    }
+    names.addAll(removed);
+    return new ClaimComposition.Selection(world.assembly(), names);
+  }
+
+  /// A new claim takes its original from the snapshot. For a cell with no transaction entry the
+  /// only available evidence is the visible before content or the newly recorded original.
+  private static void checkRow(
+      OpenedWorld world,
+      ClaimComposition.Selection selection,
+      PlanRow row,
+      @org.jspecify.annotations.Nullable PlanCell actual,
+      PlanReading.Accepted plan) {
+    var unchanged =
+        row.before()
+            .map(state -> state.result().content())
+            .orElseGet(() -> row.after().map(State::original).orElse(WriteCell.AIR));
+    var snapshot =
+        switch (actual) {
+          case WriteCell write -> write.from();
+          case ConfirmCell confirm -> confirm.from();
+          case ConflictCell _ -> unchanged;
+          case null -> unchanged;
+        };
+    var composition = new ClaimComposition(world.dimension(), world.yields(), merges(row));
+    var comparison =
+        composition.compare(
+            row.at(),
+            0,
+            selection,
+            row.design(),
+            new ClaimComposition.Initial(snapshot, row.before()));
+    if (!comparison.row().equals(row)
+        || (comparison.blocked() && !plan.blocking())
+        || !cell(comparison).equals(Optional.ofNullable(actual))) {
+      throw new IllegalArgumentException("Inconsistent shared comparison at " + row.at());
+    }
+  }
+
+  /// The reader has no extension code. Admit only a merge that reproduces the complete result from
+  /// eligible overlays, using the minimal Boolean properties witnessed in the row.
+  private static Map<String, List<String>> merges(PlanRow row) {
+    var merges = new LinkedHashMap<String, List<String>>();
+    row.intended().ifPresent(result -> merges.putAll(merge(row.design(), result)));
+    row.after()
+        .filter(state -> !row.before().equals(row.after()))
+        .ifPresent(state -> merges.putAll(merge(state.claims(), state.result())));
+    return merges;
+  }
+
+  /// Preserve file positions when testing whether the recorded shares admit a merge.
+  private static Map<String, List<String>> merge(List<Contribution> claims, Result result) {
+    if (result.coOwners().isEmpty()) return Map.of();
+    var places = new LinkedHashMap<String, Place.Position>();
+    for (var claim : claims) {
+      claim.place().ifPresent(place -> places.put(claim.setter().name(), place));
+    }
+    return ClaimJson.possibleMerge(
+        claims.stream().map(Contribution::setter).toList(), places, result);
+  }
+
+  /// A dependency cannot be omitted even when it contributed no setter. Writes within a
+  /// contribution's unit must stay together in the transaction order.
+  private static void checkDependencies(
+      PlanRow row, Set<Position> footprint, Map<Position, Integer> units) {
+    var claims = new ArrayList<>(row.design());
+    row.before().ifPresent(state -> claims.addAll(state.claims()));
+    for (var claim : claims) {
+      if (!footprint.containsAll(claim.unit()) || !footprint.containsAll(claim.supports())) {
+        throw new IllegalArgumentException("Missing unit or support row at " + row.at());
+      }
+      if (units.containsKey(row.at())
+          && claim.unit().stream()
+              .anyMatch(
+                  at -> units.containsKey(at) && !units.get(at).equals(units.get(row.at())))) {
+        throw new IllegalArgumentException("A shared unit was split at " + row.at());
+      }
+    }
+  }
+}

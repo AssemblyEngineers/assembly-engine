@@ -233,7 +233,7 @@ final class ClaimJson {
     }
     for (var c : contenders) c.place().ifPresent(place -> places.put(c.setter().name(), place));
     var outcome = Composition.resolve(setters, places, Map.of());
-    if (matches(outcome, result) || possibleMerge(setters, places, result)) return;
+    if (matches(outcome, result) || !possibleMerge(setters, places, result).isEmpty()) return;
     if (outcome instanceof Composition.Outcome.Conflict) {
       var owner =
           result
@@ -243,7 +243,7 @@ final class ClaimJson {
       var local = setters.stream().filter(s -> s.name().startsWith(prefix)).toList();
       if (local.isEmpty()) throw new IllegalArgumentException("Winner has a lower standing.");
       if (matches(Composition.resolve(local, places, Map.of()), result)
-          || possibleMerge(local, places, result)) return;
+          || !possibleMerge(local, places, result).isEmpty()) return;
     }
     throw new IllegalArgumentException("Owner or shares disagree with the highest contenders.");
   }
@@ -258,10 +258,10 @@ final class ClaimJson {
 
   /// A possible merge must cover every differing property. Test that minimal set with the same
   /// composition rules, including all participants. This proves possibility, not authorization.
-  private static boolean possibleMerge(
+  static Map<String, List<String>> possibleMerge(
       List<Setter> setters, Map<String, Place.Position> places, Result result) {
     var overlays = setters.stream().filter(s -> s.of("overlay")).toList();
-    if (overlays.size() < 2 || result.coOwners().isEmpty()) return false;
+    if (overlays.size() < 2 || result.coOwners().isEmpty()) return Map.of();
     var first = overlays.getFirst().content();
     var properties =
         first.properties().entrySet().stream()
@@ -274,7 +274,8 @@ final class ClaimJson {
       var values = overlay.content().properties();
       if (!values.keySet().equals(first.properties().keySet())
           || properties.stream()
-              .anyMatch(key -> !List.of("true", "false").contains(values.get(key)))) return false;
+              .anyMatch(key -> !List.of("true", "false").contains(values.get(key))))
+        return Map.of();
     }
     // A declared merge must name a Boolean property even when every overlay agrees.
     if (properties.isEmpty()) {
@@ -284,9 +285,10 @@ final class ClaimJson {
               .map(Map.Entry::getKey)
               .limit(1)
               .toList();
-      if (properties.isEmpty()) return false;
+      if (properties.isEmpty()) return Map.of();
     }
-    return matches(Composition.resolve(setters, places, Map.of(first.block(), properties)), result);
+    var merge = Map.of(first.block(), properties);
+    return matches(Composition.resolve(setters, places, merge), result) ? merge : Map.of();
   }
 
   /// An ownerless clear retains its element name and a null role.
