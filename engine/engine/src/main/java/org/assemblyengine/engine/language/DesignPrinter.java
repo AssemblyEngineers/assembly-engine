@@ -308,19 +308,22 @@ public final class DesignPrinter {
     var parsed =
         (Outcome.Done<Parsed>) SourceReader.readDesign(path, text.getBytes(StandardCharsets.UTF_8));
     var written = parsed.value().blocks().getFirst();
-    if (inputs.stream().noneMatch(input -> input.path().equals("world.ae"))) {
-      return Optional.of(written);
-    }
-    int slash = path.indexOf('/');
-    if (slash < 1) return Optional.empty();
-    var scope = ElementScope.of(path.substring(0, slash));
     var fields = new LinkedHashMap<String, Kinds.Declared>();
     declarations(kind).forEach((name, value) -> fields.put(name, MemberPrinter.declared(value)));
     var findings = new ArrayList<org.assemblyengine.engine.core.Finding>();
-    var local =
-        new ScopedDesign(scope, parsed.value().source(), findings)
-            .extension(written, Binder.fields(fields));
-    return findings.isEmpty() ? Optional.of(local) : Optional.empty();
+    var source = parsed.value().source();
+    var declared = Binder.fields(fields);
+    var local = written;
+    if (inputs.stream().anyMatch(input -> input.path().equals("world.ae"))) {
+      int slash = path.indexOf('/');
+      if (slash < 1) return Optional.empty();
+      var scope = ElementScope.of(path.substring(0, slash));
+      local =
+          new ScopedDesign(scope, source, findings)
+              .extension(written, declared, kind.nestedBlocks());
+    }
+    var expanded = NestedRows.expand(source, local, kind.nestedBlocks(), declared, findings);
+    return findings.isEmpty() ? Optional.of(expanded.block()) : Optional.empty();
   }
 
   /// Records what one change does to its file, and gives why it cannot, or nothing.
@@ -409,6 +412,9 @@ public final class DesignPrinter {
     if (!refused.isEmpty()) return refused;
     MemberEdit printed = proposal(target, kind.orElseThrow(), values);
     if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
+    if (NestedEdits.nested(target.block())) {
+      return replace(target, edited.block());
+    }
     var changed = changed(target.block(), edited.block(), values);
     if (changed.isEmpty()) return "";
     var block = (MemberEdit.Edited) proposal(target, kind.orElseThrow(), changed);
@@ -679,14 +685,8 @@ public final class DesignPrinter {
   private static Map<String, MemberEdit.Declaration> declarations(EditorResult.Kind kind) {
     var declarations = new LinkedHashMap<String, MemberEdit.Declaration>();
     kind.members()
-        .forEach((name, type) ->
-            declarations.put(
-                name,
-                new MemberEdit.Declaration(
-                    type,
-                    kind.optional().contains(name),
-                    kind.choices().getOrDefault(name, List.of()),
-                    kind.fields().getOrDefault(name, List.of()))));
+        .keySet()
+        .forEach(name -> declarations.put(name, MemberEdit.Declaration.of(kind, name)));
     return declarations;
   }
 

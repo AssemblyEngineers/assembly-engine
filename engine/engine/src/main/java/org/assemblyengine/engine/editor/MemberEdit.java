@@ -4,10 +4,11 @@ import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.extension.api.NestedBlock;
 
 /// The result of asking the engine to rewrite one member of a block.
 public sealed interface MemberEdit {
-  /// A canonical replacement for the block's half-open range.
+  /// A replacement for the block's half-open range.
   record Edited(Place.Position start, Place.Position end, String block, Optional<String> text)
       implements MemberEdit {}
 
@@ -44,10 +45,31 @@ public sealed interface MemberEdit {
 
   /// A declaration from the retained editor metadata.
   record Declaration(
-      String type, boolean optional, List<String> choices, List<EditorResult.Field> fields) {
+      String type,
+      boolean optional,
+      List<String> choices,
+      List<EditorResult.Field> fields,
+      List<NestedBlock> nestedBlocks) {
+    /// A member with only its ordinary spelling.
+    public Declaration(
+        String type, boolean optional, List<String> choices, List<EditorResult.Field> fields) {
+      this(type, optional, choices, fields, List.of());
+    }
+
     public Declaration {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
+      nestedBlocks = List.copyOf(nestedBlocks);
+    }
+
+    /// Retain the alternate spellings only for their declared records member.
+    public static Declaration of(EditorResult.Kind kind, String name) {
+      return new Declaration(
+          java.util.Objects.requireNonNull(kind.members().get(name)),
+          kind.optional().contains(name),
+          kind.choices().getOrDefault(name, List.of()),
+          kind.fields().getOrDefault(name, List.of()),
+          kind.nestedBlocks().stream().filter(word -> word.member().text().equals(name)).toList());
     }
   }
 }

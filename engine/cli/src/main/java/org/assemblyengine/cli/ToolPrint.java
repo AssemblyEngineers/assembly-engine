@@ -35,14 +35,8 @@ final class ToolPrint {
       Map<String, String> libraryIds) {
     var declarations = new LinkedHashMap<String, MemberEdit.Declaration>();
     kind.members()
-        .forEach((name, type) ->
-            declarations.put(
-                name,
-                new MemberEdit.Declaration(
-                    type,
-                    kind.optional().contains(name),
-                    kind.choices().getOrDefault(name, List.of()),
-                    kind.fields().getOrDefault(name, List.of()))));
+        .keySet()
+        .forEach(name -> declarations.put(name, MemberEdit.Declaration.of(kind, name)));
     var edits = new LinkedHashMap<String, String>();
     proposal.edits().forEach(edit -> edits.put(edit.member().text(), edit.text()));
     return switch (target) {
