@@ -3,4 +3,5 @@ member sketch DATA_FILE optional
 kind road
 member width INTEGER required
 solved solved
+settings test.chain labels size
 survey test.chain copy

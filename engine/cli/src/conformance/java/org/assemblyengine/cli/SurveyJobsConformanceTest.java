@@ -416,7 +416,7 @@ class SurveyJobsConformanceTest {
     var selected = SolveGuardConformanceTest.selectors(root);
     var event = SolveGuardConformanceTest.review(root, List.of(offer), open, true, selected);
     assertEquals("approved", event.path("event").asString());
-    Files.writeString(root.resolve("bay/settings.ae"), "settings roads { lanes = 3 }\n");
+    Files.writeString(root.resolve("bay/settings.ae"), "settings labels { size = 3 }\n");
     checkOffer(root, offer, open, true);
     var header = root.resolve("bay/assembly.ae");
     var bytes = Files.readAllBytes(header);
