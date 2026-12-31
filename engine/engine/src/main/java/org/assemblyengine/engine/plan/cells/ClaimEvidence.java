@@ -1,0 +1,176 @@
+package org.assemblyengine.engine.plan.cells;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.plan.compose.Composition;
+import org.assemblyengine.engine.plan.compose.Lowered.Standing;
+import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+
+/// Evidence for one dimension. Keep the original, the complete contribution set and the visible
+/// result separate so identical content can change hands without losing the earlier state.
+final class ClaimEvidence {
+  private ClaimEvidence() {}
+
+  /// The setter retains the full name even for an ownerless clear. A missing source denotes a
+  /// design contribution or a new contribution awaiting the apply's receipt.
+  record Contribution(
+      Composition.Setter setter,
+      List<Position> unit,
+      List<Position> supports,
+      Optional<String> source,
+      Optional<Place.Position> place) {
+    /// Keep even hidden contributions in the original file order for later composition.
+    Contribution {
+      fullName(setter.name());
+      if (setter.owner().isPresent()) {
+        if (!setter.owner().orElseThrow().element().equals(setter.name())) {
+          throw new IllegalArgumentException("The owner differs from the contributor.");
+        }
+      } else if (setter.standing() != Standing.AIR
+          || !setter.content().equals(new Content.Plain("minecraft:air", Map.of()))) {
+        throw new IllegalArgumentException("Only a clear can have no owner.");
+      }
+      unit = positions(unit);
+      if (unit.isEmpty()) throw new IllegalArgumentException("A contribution needs a unit.");
+      supports = positions(supports);
+    }
+  }
+
+  /// The composed content and visible ownership, including shares.
+  record Result(Content content, Optional<PlanCell.Owner> owner, List<String> coOwners) {
+    /// A primary owner is never also a co-owner.
+    Result {
+      coOwners = List.copyOf(coOwners);
+      String previous = "";
+      for (String name : coOwners) {
+        fullName(name);
+        if (CodePointOrder.INSTANCE.compare(previous, name) >= 0) {
+          throw new IllegalArgumentException("Expected distinct co-owners in name order.");
+        }
+        previous = name;
+      }
+      if (owner.isPresent()) {
+        String name = owner.orElseThrow().element();
+        fullName(name);
+        if (coOwners.contains(name)) throw new IllegalArgumentException("Repeated primary owner.");
+      }
+    }
+  }
+
+  /// Legacy marks incomplete earlier evidence. A refresh survives even when the last claim leaves.
+  record State(
+      Content original,
+      List<Contribution> claims,
+      Result result,
+      Optional<String> legacy,
+      Optional<String> refresh) {
+    /// An incomplete record cannot assert a hidden claim or a completed refresh.
+    State {
+      claims = ordered(claims);
+      if (legacy.isPresent() && (!claims.isEmpty() || refresh.isPresent())) {
+        throw new IllegalArgumentException(
+            "Incomplete claims cannot include a refresh or contributions.");
+      }
+      if (legacy.isEmpty()
+          && claims.isEmpty()
+          && !result.equals(new Result(original, Optional.empty(), List.of()))) {
+        throw new IllegalArgumentException("An empty claim set restores the original.");
+      }
+    }
+
+    /// Every contributor at this position includes it in the unit that must change together.
+    void checkUnits(Position at) {
+      if (claims.stream().anyMatch(claim -> !claim.unit().contains(at))) {
+        throw new IllegalArgumentException("The contribution's unit omits the row position.");
+      }
+    }
+  }
+
+  /// A direct rule between two assemblies, ordered by loser then winner.
+  record Yield(String loser, String winner) {
+    /// Each side names a different assembly.
+    Yield {
+      ElementScope.of(loser);
+      ElementScope.of(winner);
+      if (loser.equals(winner)) throw new IllegalArgumentException("A yield needs two assemblies.");
+    }
+  }
+
+  /// A design winner can differ from the built result. A conflict leaves the built state intact.
+  record PlanRow(
+      Position at,
+      int stage,
+      List<Contribution> design,
+      Optional<Result> intended,
+      List<Yield> yields,
+      Optional<State> before,
+      Optional<State> after) {
+    /// Do not substitute applied claims for finished design contributions.
+    PlanRow {
+      if (stage < 0) throw new IllegalArgumentException("Expected a nonnegative stage.");
+      design = ordered(design);
+      yields = List.copyOf(yields);
+      for (var claim : design) {
+        if (claim.source().isPresent() || !claim.unit().contains(at)) {
+          throw new IllegalArgumentException("Expected a design claim at the row position.");
+        }
+      }
+      before.ifPresent(state -> state.checkUnits(at));
+      after.ifPresent(state -> state.checkUnits(at));
+    }
+  }
+
+  /// Receipt and acceptance changes retain both sides for recovery and reversal.
+  record HistoryRow(Position at, Optional<State> before, Optional<State> after) {
+    /// Each recorded claim must cover its own row.
+    HistoryRow {
+      before.ifPresent(state -> state.checkUnits(at));
+      after.ifPresent(state -> state.checkUnits(at));
+    }
+  }
+
+  /// A companion row carries an existing state, including an empty refresh boundary.
+  record ChunkRow(Position at, State state) {
+    /// Match each claim to its unit even if it is hidden.
+    ChunkRow {
+      state.checkUnits(at);
+    }
+  }
+
+  private static void fullName(String element) {
+    int dot = element.indexOf('.');
+    if (dot < 0) throw new IllegalArgumentException("Expected a full element name.");
+    ElementScope.of(element.substring(0, dot)).requireFull(element);
+  }
+
+  /// Keep names in canonical order and reject multiple contributions from one element.
+  private static List<Contribution> ordered(List<Contribution> claims) {
+    var copy = List.copyOf(claims);
+    String previous = "";
+    for (var claim : copy) {
+      String name = claim.setter().name();
+      if (CodePointOrder.INSTANCE.compare(previous, name) >= 0) {
+        throw new IllegalArgumentException("Expected distinct contributions in name order.");
+      }
+      previous = name;
+    }
+    return copy;
+  }
+
+  /// Preserve the order used by the cell files and reject repeated positions.
+  private static List<Position> positions(List<Position> positions) {
+    var copy = List.copyOf(positions);
+    for (int i = 1; i < copy.size(); i++) {
+      if (copy.get(i - 1).compareTo(copy.get(i)) >= 0) {
+        throw new IllegalArgumentException("Expected distinct positions in y, z, x order.");
+      }
+    }
+    return copy;
+  }
+}

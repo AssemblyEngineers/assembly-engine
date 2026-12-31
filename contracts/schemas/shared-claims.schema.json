@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shared claim evidence",
+  "description": "The claims.json of a plan or receipt, or an ownership chunk companion. Readers also check ordering, identity, role coverage, composition and history.",
+  "type": "object",
+  "required": ["format", "features", "world", "dimension", "rows"],
+  "properties": {
+    "format": {"const": 2},
+    "features": {"enum": [["shared_claims"], ["published_values", "shared_claims"]]},
+    "world": {"$ref": "world-format.schema.json#/$defs/Name"},
+    "dimension": {"$ref": "plan-cells.schema.json#/$defs/ResourceId"},
+    "assembly": {"$ref": "world-format.schema.json#/$defs/Name"},
+    "roles": {
+      "type": "object",
+      "propertyNames": {"$ref": "plan-cells.schema.json#/$defs/ResourceId"},
+      "additionalProperties": {"$ref": "plan-manifest.schema.json#/$defs/RoleDeclaration"}
+    }
+  },
+  "oneOf": [
+    {
+      "required": ["assembly"],
+      "not": {"required": ["roles"]},
+      "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/PlanRow"}}}
+    },
+    {
+      "required": ["assembly", "roles"],
+      "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/HistoryRow"}}}
+    },
+    {
+      "not": {"anyOf": [{"required": ["assembly"]}, {"required": ["roles"]}]},
+      "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/ChunkRow"}}}
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "Receipt": {
+      "oneOf": [{"type": "null"}, {"$ref": "receipt.schema.json#/$defs/ReceiptId"}]
+    },
+    "Contribution": {
+      "type": "object",
+      "required": ["element", "role", "standing", "content", "unit", "supports", "source", "place"],
+      "additionalProperties": false,
+      "properties": {
+        "element": {"$ref": "plan-manifest.schema.json#/$defs/FullName"},
+        "role": {"oneOf": [{"type": "null"}, {"$ref": "plan-cells.schema.json#/$defs/ResourceId"}]},
+        "standing": {"enum": ["yielding_earth", "air", "firm_earth", "envelope", "structure"]},
+        "content": {"$ref": "plan-cells.schema.json#/$defs/Content"},
+        "unit": {"$ref": "#/$defs/Positions", "minItems": 1},
+        "supports": {"$ref": "#/$defs/Positions"},
+        "source": {"$ref": "#/$defs/Receipt"},
+        "place": {
+          "type": ["array", "null"],
+          "prefixItems": [
+            {"type": "string", "minLength": 1},
+            {"type": "integer", "minimum": 1},
+            {"type": "integer", "minimum": 1}
+          ],
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "if": {"properties": {"role": {"type": "null"}}},
+      "then": {
+        "properties": {
+          "standing": {"const": "air"},
+          "content": {"$ref": "plan-cells.schema.json#/$defs/Air"}
+        }
+      }
+    },
+    "Positions": {
+      "type": "array",
+      "items": {"$ref": "plan-cells.schema.json#/$defs/Position"},
+      "uniqueItems": true
+    },
+    "Contributions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/Contribution"},
+      "uniqueItems": true
+    },
+    "Result": {
+      "type": "object",
+      "required": ["content", "owner", "co_owners"],
+      "additionalProperties": false,
+      "properties": {
+        "content": {"$ref": "plan-cells.schema.json#/$defs/Content"},
+        "owner": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "$ref": "plan-cells.schema.json#/$defs/Owner",
+              "properties": {"element": {"$ref": "plan-manifest.schema.json#/$defs/FullName"}}
+            }
+          ]
+        },
+        "co_owners": {
+          "type": "array",
+          "items": {"$ref": "plan-manifest.schema.json#/$defs/FullName"},
+          "uniqueItems": true
+        }
+      }
+    },
+    "State": {
+      "type": "object",
+      "required": ["original", "claims", "result", "legacy", "refresh"],
+      "additionalProperties": false,
+      "properties": {
+        "original": {"$ref": "plan-cells.schema.json#/$defs/Content"},
+        "claims": {"$ref": "#/$defs/Contributions"},
+        "result": {"$ref": "#/$defs/Result"},
+        "legacy": {"$ref": "#/$defs/Receipt"},
+        "refresh": {"$ref": "#/$defs/Receipt"}
+      },
+      "if": {"properties": {"legacy": {"type": "string"}}},
+      "then": {"properties": {"claims": {"maxItems": 0}, "refresh": {"type": "null"}}}
+    },
+    "OptionalState": {
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/State"}]
+    },
+    "PlanRow": {
+      "type": "object",
+      "required": ["at", "stage", "design", "intended", "yields", "before", "after"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"$ref": "plan-cells.schema.json#/$defs/Position"},
+        "stage": {"type": "integer", "minimum": 0},
+        "design": {
+          "$ref": "#/$defs/Contributions",
+          "items": {"properties": {"source": {"type": "null"}}}
+        },
+        "intended": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Result"}]},
+        "yields": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "array",
+            "items": {"$ref": "world-format.schema.json#/$defs/Name"},
+            "minItems": 2,
+            "maxItems": 2,
+            "uniqueItems": true
+          }
+        },
+        "before": {"$ref": "#/$defs/OptionalState"},
+        "after": {"$ref": "#/$defs/OptionalState"}
+      }
+    },
+    "HistoryRow": {
+      "type": "object",
+      "required": ["at", "before", "after"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"$ref": "plan-cells.schema.json#/$defs/Position"},
+        "before": {"$ref": "#/$defs/OptionalState"},
+        "after": {"$ref": "#/$defs/OptionalState"}
+      }
+    },
+    "ChunkRow": {
+      "type": "object",
+      "required": ["at", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"$ref": "plan-cells.schema.json#/$defs/Position"},
+        "state": {"$ref": "#/$defs/State"}
+      }
+    }
+  }
+}

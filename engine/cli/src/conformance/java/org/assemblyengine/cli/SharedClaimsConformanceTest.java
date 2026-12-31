@@ -1,0 +1,52 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+
+/// Check the three independently specified claim files against their shared record schema.
+class SharedClaimsConformanceTest {
+  @Test
+  void acceptsCanonicalPlanReceiptAndChunkAndRejectsMalformedEvidence() throws IOException {
+    var schema =
+        SolveConformanceTest.schema(
+            "shared-claims.schema.json",
+            List.of(
+                "world-format.schema.json",
+                "plan-cells.schema.json",
+                "plan-manifest.schema.json",
+                "receipt.schema.json"));
+    var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "first.jsonl");
+    var rows = Files.readAllLines(path);
+    assertEquals(3, rows.size());
+    var json = new ObjectMapper();
+    for (String row : rows) {
+      assertInstanceOf(
+          ReadResult.Accepted.class, CanonicalJson.read(row.getBytes(StandardCharsets.UTF_8)));
+      var errors = schema.validate(json.readTree(row));
+      assertTrue(errors.isEmpty(), errors::toString);
+      for (String invalid :
+          List.of(
+              row.replace("\"shared_claims\"", "\"published_values\""),
+              row.replace("\"amber.a\"", "\"a\""),
+              row.replace("\"supports\":[]", "\"supports\":[[1,1,1],[1,1,1]]"),
+              row.replace("\"refresh\":null,", ""),
+              row.replace("\"role\":\"test:soil\"", "\"role\":null"),
+              row.replace("\"amber/dabs.ae\",1,5", "\"amber/dabs.ae\",0,5"),
+              row.replace("\"world\":", "\"extra\":null,\"world\":"))) {
+        assertFalse(schema.validate(json.readTree(invalid)).isEmpty(), invalid);
+      }
+    }
+  }
+}
