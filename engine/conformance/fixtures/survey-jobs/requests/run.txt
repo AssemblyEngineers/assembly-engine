@@ -87,3 +87,17 @@ result
 outcome stopped
 summary again
 stop again {"max":[3,64,0],"min":[3,64,0]}
+use library.txt
+start {"path":"library-check.ae"}
+started 6
+result
+outcome done
+summary taken wall true
+file 0-read.txt
+change dataFile data/notes/read.txt
+use duplicate.txt
+start {"path":"duplicate-check.ae"}
+started 7
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, new sign wall: the name belongs to a sign block

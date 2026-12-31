@@ -320,7 +320,7 @@ public final class DesignCheck {
             bound.settings(),
             bound.ownDigests(),
             bound.requires(),
-            DesignPrinter.names(sources, layout))
+            DesignPrinter.names(sources, layout, libraries()))
         .withCalculations(bound.calculations());
   }
 

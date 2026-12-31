@@ -90,16 +90,21 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
         path);
   }
 
-  /// Only the selected assembly's designs can reserve names in its local namespace.
+  /// The selected assembly binds its own designs and the locked library designs.
   Set<String> blockNames(ToolBinding binding) {
     var layout = this.layout;
     if (layout == null) return Engine.blockNames(binding.sources());
     var sources = new LinkedHashMap<String, EditorResult.Source>();
     String prefix = layout.assembly() + "/";
+    var libraries = binding.metadata().orElseThrow().libraries().keySet();
     binding
         .sources()
         .forEach((path, source) -> {
-          if (path.equals("world.ae") || path.startsWith(prefix)) sources.put(path, source);
+          if (path.equals("world.ae")
+              || path.startsWith(prefix)
+              || libraries.stream().anyMatch(library -> path.startsWith(library + "/"))) {
+            sources.put(path, source);
+          }
         });
     return Engine.blockNames(sources);
   }

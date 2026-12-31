@@ -73,7 +73,7 @@ public final class DesignPrinter {
     this.request = request;
     this.libraries = List.copyOf(request.metadata().libraries().keySet());
     this.inputs = inputs(request, layout);
-    named.putAll(index(request.sources(), layout));
+    named.putAll(index(request.sources(), layout, libraries));
   }
 
   /// The captured inputs, with the data files that a survey proposes, so that a value of a new
@@ -137,15 +137,15 @@ public final class DesignPrinter {
     };
   }
 
-  /// The named blocks of design files by name, those of a later path over those of an earlier one.
-  /// A file that does not parse has none.
+  /// Index the selected assembly and the locked libraries it binds. A library cannot shadow
+  /// a local declaration, even when its path sorts later.
   private static Map<String, Found> index(
-      Map<String, EditorResult.Source> sources, @Nullable WorldView layout) {
+      Map<String, EditorResult.Source> sources, @Nullable WorldView layout, List<String> libraries) {
     var found = new LinkedHashMap<String, Found>();
     var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
     paths.addAll(sources.keySet());
     for (String path : paths) {
-      if (layout != null && !path.startsWith(layout.assembly() + "/")) continue;
+      if (layout != null && !Language.worldFile(layout, libraries, path)) continue;
       var bytes = Objects.requireNonNull(sources.get(path)).bytes();
       boolean world = layout != null || sources.containsKey("world.ae");
       if (world
@@ -156,9 +156,15 @@ public final class DesignPrinter {
       if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       for (Syntax.Block block : done.value().blocks()) {
         if (!UNNAMED.contains(block.type().text())) {
-          var name =
-              world ? localName(path, block.name().text()) : Optional.of(block.name().text());
-          name.ifPresent(local -> found.put(local, new Found(done.value(), block)));
+          String written = block.name().text();
+          var name = world ? localName(path, written, layout) : Optional.of(written);
+          if (name.isEmpty()) continue;
+          var entry = new Found(done.value(), block);
+          if (layout != null && !path.startsWith(layout.assembly() + "/")) {
+            found.putIfAbsent(name.orElseThrow(), entry);
+          } else {
+            found.put(name.orElseThrow(), entry);
+          }
         }
       }
     }
@@ -166,8 +172,13 @@ public final class DesignPrinter {
   }
 
   /// A qualified declaration can reserve a name only in the assembly that contains its file.
-  private static Optional<String> localName(String path, String name) {
+  private static Optional<String> localName(String path, String name, @Nullable WorldView layout) {
     if (!name.contains(".")) return Optional.of(name);
+    if (layout != null) {
+      return name.startsWith(layout.assembly() + ".")
+          ? Optional.of(layout.scope().local(name))
+          : Optional.empty();
+    }
     int slash = path.indexOf('/');
     if (slash < 0 || !name.startsWith(path.substring(0, slash) + ".")) return Optional.empty();
     return Optional.of(ElementScope.of(path.substring(0, slash)).local(name));
@@ -181,7 +192,13 @@ public final class DesignPrinter {
   /// Include local names of already bound qualified declarations in the reservation namespace.
   public static Set<String> names(
       Map<String, EditorResult.Source> sources, @Nullable WorldView layout) {
-    return Collections.unmodifiableSet(index(sources, layout).keySet());
+    return names(sources, layout, List.of());
+  }
+
+  /// Reservations use the same locked declarations as the printer.
+  public static Set<String> names(
+      Map<String, EditorResult.Source> sources, @Nullable WorldView layout, List<String> libraries) {
+    return Collections.unmodifiableSet(index(sources, layout, libraries).keySet());
   }
 
   /// Why a new block cannot go to a file, or nothing. A file that the capture has takes it, unless
