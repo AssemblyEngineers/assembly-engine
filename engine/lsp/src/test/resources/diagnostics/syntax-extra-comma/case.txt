@@ -1,0 +1,3 @@
+A stray comma follows the last member of a block.
+base: shapes
+inputs: none

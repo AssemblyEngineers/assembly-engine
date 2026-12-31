@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language.explain;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,6 +34,7 @@ import org.assemblyengine.engine.language.explain.Explainer.Located;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
+import org.assemblyengine.engine.language.syntax.Utf8;
 
 /// Explains the findings of reading and binding design files: syntax, block types, members, element
 /// names, `uses` and data files.
@@ -196,6 +198,12 @@ final class SourceExplanations {
                   true));
       return;
     }
+    if (written.equals(",") && context == Context.MEMBER && !parsesWithoutComma(explainer, at)) {
+      draft
+          .summary("The comma is inside an open record.")
+          .step("Check whether the record needs a closing `}` before the comma.");
+      return;
+    }
     if ((written.equals(";") || written.equals(",")) && context == Context.MEMBER) {
       draft
           .summary(
@@ -237,6 +245,18 @@ final class SourceExplanations {
                 : "Delete the invisible character "
                     + shown
                     + "; it often arrives by copying text.");
+  }
+
+  /// A missing closing brace can leave a list separator inside a record. Only offer to remove
+  /// the comma if that edit alone makes the file readable.
+  private static boolean parsesWithoutComma(Explainer explainer, Located at) {
+    int end = at.document().orElseThrow().source().length();
+    String edited =
+        explainer.slice(at.path(), 0, at.offset())
+            + explainer.slice(at.path(), at.offset() + 1, end);
+    return Utf8.decode(at.path(), edited.getBytes(StandardCharsets.UTF_8))
+            instanceof Utf8.Decoded.Valid valid
+        && Parser.parse(valid.source()) instanceof Parser.Result.Matched;
   }
 
   /// What the grammar expects after the tokens read so far.

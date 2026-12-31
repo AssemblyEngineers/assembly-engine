@@ -1,0 +1,3 @@
+The first row is missing its closing brace. The comma belongs between the rows.
+base: shapes
+inputs: none
