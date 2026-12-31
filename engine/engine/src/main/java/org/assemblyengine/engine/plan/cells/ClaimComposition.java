@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.BiPredicate;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Yields;
@@ -132,12 +132,19 @@ final class ClaimComposition {
     return built.stream().sorted(BY_NAME).toList();
   }
 
+  /// Test the same requirement against a built cell and a possible replacement.
+  interface SupportRule {
+    /// Whether the given content at the required position supports this contribution.
+    boolean accepts(Contribution dependent, Position support, Content content);
+  }
+
   /// Check surviving dependents, including foreign ones left untouched by this plan. The physical
   /// rule tests the built view at the relevant step. Design winners only identify a possible
   /// remedy.
   List<Issue> missingSupports(
       PlanRow dependent,
-      BiPredicate<Contribution, Position> supported,
+      Function<Position, Content> built,
+      SupportRule rule,
       Map<Position, Result> intended) {
     if (dependent.after().isEmpty()) return List.of();
     var state = dependent.after().orElseThrow();
@@ -149,9 +156,10 @@ final class ClaimComposition {
       String name = claim.setter().name();
       if (!owners.contains(name)) continue;
       for (Position support : claim.supports()) {
-        if (supported.test(claim, support)) continue;
+        if (rule.accepts(claim, support, built.apply(support))) continue;
         var remedy =
             Optional.ofNullable(intended.get(support))
+                .filter(candidate -> rule.accepts(claim, support, candidate.content()))
                 .flatMap(Result::owner)
                 .map(owner ->
                     "Apply "
@@ -203,14 +211,12 @@ final class ClaimComposition {
     var outcome = Composition.resolve(setters, places, merges);
     if (outcome instanceof Outcome.Won won) return Optional.of(result(won));
     var conflict = (Outcome.Conflict) outcome;
+    boolean local = localConflicts(at, setters, places, issues);
     var losers = yielding(at, conflict, issues);
-    if (losers.isEmpty()) return Optional.empty();
+    if (local || losers.isEmpty()) return Optional.empty();
     var surviving = setters.stream().filter(setter -> !losers.contains(setter.name())).toList();
     var resolved = Composition.resolve(surviving, places, merges);
-    if (resolved instanceof Outcome.Conflict local) {
-      localConflict(at, local, issues);
-      return Optional.empty();
-    }
+    // Complete, acyclic pairs leave one assembly, already checked by localConflicts.
     var won = (Outcome.Won) resolved;
     for (String loser : losers) {
       issues.add(
@@ -226,10 +232,7 @@ final class ClaimComposition {
   private Set<String> yielding(Position at, Outcome.Conflict conflict, Set<Issue> issues) {
     var assemblies = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (String name : conflict.contenders()) assemblies.add(assembly(name));
-    if (assemblies.size() == 1) {
-      localConflict(at, conflict, issues);
-      return Set.of();
-    }
+    if (assemblies.size() == 1) return Set.of();
     var names = List.copyOf(assemblies);
     var missing = new ArrayList<String>();
     var losing = new LinkedHashSet<String>();
@@ -262,17 +265,44 @@ final class ClaimComposition {
     return losers;
   }
 
-  /// A yield cannot settle a conflict among elements of one assembly.
-  private void localConflict(Position at, Outcome.Conflict conflict, Set<Issue> issues) {
-    issues.add(
-        new Issue(
-            "AE3004",
-            conflict.contenders().getFirst(),
-            "Conflict at "
-                + location(at)
-                + " between "
-                + String.join(", ", conflict.contenders())
-                + "."));
+  /// Check each assembly before setting aside any contenders. A foreign winner cannot hide a
+  /// conflict that would have blocked the losing assembly had it been built first.
+  private boolean localConflicts(
+      Position at,
+      List<Composition.Setter> setters,
+      Map<String, Place.Position> places,
+      Set<Issue> issues) {
+    var groups = new LinkedHashMap<String, List<Composition.Setter>>();
+    for (var setter : setters) {
+      groups.computeIfAbsent(assembly(setter.name()), _ -> new ArrayList<>()).add(setter);
+    }
+    boolean found = false;
+    for (var group : groups.values()) {
+      if (group.size() < 2) continue;
+      if (Composition.resolve(group, places, merges) instanceof Outcome.Conflict conflict) {
+        found = true;
+        var standing =
+            group.stream()
+                .map(Composition.Setter::standing)
+                .max(Comparator.naturalOrder())
+                .orElseThrow();
+        var cause = Composition.conflictCause(standing);
+        for (String name : conflict.contenders()) {
+          issues.add(
+              new Issue(
+                  "AE3004",
+                  name,
+                  "The element "
+                      + name
+                      + " and another element set one cell at "
+                      + location(at)
+                      + ", and they conflict: "
+                      + cause.text()
+                      + "."));
+        }
+      }
+    }
+    return found;
   }
 
   private static String line(String loser, String winner) {

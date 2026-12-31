@@ -147,6 +147,79 @@ class ClaimCompositionTest {
   }
 
   @Test
+  void aYieldCannotHideLocalConflictsInEitherBuildOrder() {
+    var d = dab("amber.d", block("granite"), 8);
+    var separate =
+        new Contribution(
+            d.setter(),
+            d.unit(),
+            d.supports(),
+            d.source(),
+            Optional.of(new Place.Position("amber/other.ae", 8, 5)));
+    var claims = compose(AB);
+    var initial = new Initial(STONE, Optional.empty());
+    var first =
+        claims.compare(
+            P, 0, "amber", Set.of("amber.a", "amber.d"), List.of(A, separate, B), initial);
+    var blueFirst =
+        claims.compare(P, 0, "blue", Set.of("blue.b"), List.of(B, separate, A), initial);
+    var afterBlue =
+        claims.compare(
+            P,
+            0,
+            "amber",
+            Set.of("amber.a", "amber.d"),
+            List.of(B, A, separate),
+            built(List.of(B), B));
+    for (var comparison : List.of(first, blueFirst, afterBlue)) {
+      assertTrue(comparison.blocked());
+      assertEquals(comparison.row().before(), comparison.row().after());
+      assertTrue(comparison.row().intended().isEmpty());
+      assertEquals(
+          List.of("amber.a", "amber.d"),
+          comparison.issues().stream().map(ClaimComposition.Issue::element).toList());
+      assertTrue(
+          comparison.issues().stream()
+              .allMatch(
+                  issue -> issue.code().equals("AE3004") && issue.message().contains("structure")));
+    }
+  }
+
+  @Test
+  void namesTheStandingOfEachLocalContender() {
+    for (var standing : List.of(Standing.FIRM_EARTH, Standing.ENVELOPE)) {
+      var d = dab("amber.d", block("granite"), 1);
+      var local =
+          List.of(A, d).stream()
+              .map(claim ->
+                  new Contribution(
+                      new Composition.Setter(
+                          claim.setter().name(),
+                          claim.setter().content(),
+                          claim.setter().owner(),
+                          standing),
+                      claim.unit(),
+                      claim.supports(),
+                      claim.source(),
+                      Optional.empty()))
+              .toList();
+      var conflict =
+          compose()
+              .compare(
+                  P,
+                  0,
+                  "amber",
+                  Set.of("amber.a", "amber.d"),
+                  local,
+                  new Initial(STONE, Optional.empty()));
+      String cause = standing == Standing.FIRM_EARTH ? "earth" : "envelope";
+      assertEquals(2, conflict.issues().size());
+      assertTrue(
+          conflict.issues().stream().allMatch(issue -> issue.message().endsWith(cause + ".")));
+    }
+  }
+
+  @Test
   void usesRecordedPlacesWhenTheDesignOrderChangesOrDisappears() {
     var d = dab("amber.d", block("granite"), 8);
     var previous = built(List.of(A, d, B), B);
@@ -307,20 +380,26 @@ class ClaimCompositionTest {
                 List.of(dependent),
                 new Initial(AIR, Optional.empty()))
             .row();
+    ClaimComposition.SupportRule rule =
+        (claim, at, content) -> at.equals(P) && content.equals(A.setter().content());
     var missing =
         claims.missingSupports(
-            row,
-            (claim, at) -> support.row().after().isPresent(),
-            Map.of(P, support.row().intended().orElseThrow()));
+            row, at -> AIR, rule, Map.of(P, support.row().intended().orElseThrow()));
     assertEquals("AE4409", missing.getFirst().code());
     assertTrue(missing.getFirst().message().contains("Apply amber"));
     assertTrue(missing.getFirst().message().contains("[1, 1, 1]"));
-    assertTrue(claims.missingSupports(row, (claim, at) -> at.equals(P), Map.of()).isEmpty());
+    assertTrue(claims.missingSupports(row, at -> A.setter().content(), rule, Map.of()).isEmpty());
+    for (var unsuitable : List.of(AIR, GOLD)) {
+      var design = new Result(unsuitable, A.setter().owner(), List.of());
+      var invalid = claims.missingSupports(row, at -> AIR, rule, Map.of(P, design));
+      assertTrue(invalid.getFirst().message().contains("remove blue.c"));
+      assertFalse(invalid.getFirst().message().contains("Apply amber"));
+    }
     var surviving =
         claims
             .compare(R, 0, "amber", Set.of(), List.of(), built(List.of(dependent), dependent))
             .row();
-    var lost = claims.missingSupports(surviving, (claim, at) -> false, Map.of());
+    var lost = claims.missingSupports(surviving, at -> AIR, rule, Map.of());
     assertTrue(lost.getFirst().message().contains("remove blue.c"));
   }
 }

@@ -621,19 +621,22 @@ public final class Composition {
     return new Decision(new Outcome.Conflict(contenders.stream().map(Setter::name).toList()));
   }
 
+  /// AE3004 names the standing of the contenders, including firm earth as earth.
+  public static Cause conflictCause(Standing standing) {
+    return switch (standing) {
+      case STRUCTURE -> Cause.STRUCTURE;
+      case ENVELOPE -> Cause.ENVELOPE;
+      case FIRM_EARTH -> Cause.EARTH;
+      case AIR, YIELDING_EARTH ->
+          throw new EngineFault("air-and-yielding-earth-never-conflict", standing.name());
+    };
+  }
+
   /// All contenders in a conflict have the highest standing.
   private void recordConflict(Outcome.Conflict conflict, List<Setter> setters) {
     Standing standing =
         setters.stream().map(Setter::standing).max(Comparator.naturalOrder()).orElseThrow();
-    Cause cause =
-        switch (standing) {
-          case STRUCTURE -> Cause.STRUCTURE;
-          case ENVELOPE -> Cause.ENVELOPE;
-          case FIRM_EARTH -> Cause.EARTH;
-          case AIR, YIELDING_EARTH ->
-              throw new EngineFault("air-and-yielding-earth-never-conflict", standing.name());
-        };
-
+    Cause cause = conflictCause(standing);
     for (String contender : conflict.contenders()) {
       conflicting.computeIfAbsent(contender, _ -> new TreeSet<>()).add(cause);
     }
