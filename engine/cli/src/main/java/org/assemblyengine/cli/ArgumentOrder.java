@@ -282,7 +282,9 @@ final class ArgumentOrder {
       CommandSpec command, Set<String> given, SolveSubject subject) {
     Map<String, OptionSpec> options = taken(command);
     boolean scoped = given.contains(ASSEMBLY);
-    if (subject == SolveSubject.LOCAL && !scoped) return Rejection.of(UsageCause.INVALID_VALUE);
+    if (subject == SolveSubject.LOCAL && !scoped) {
+      return Optional.of(new Rejection(UsageCause.INVALID_VALUE, "", true));
+    }
     if (given.contains(STALE)) {
       return scoped
           ? Optional.empty()

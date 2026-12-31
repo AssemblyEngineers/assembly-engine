@@ -122,6 +122,21 @@ class AeTest {
     assertEquals(json, run(nested, "--json", "plan", "--registry", "ab", "--snapshot", "cd"));
     assertEquals(text, run(nested, "solve", "--stale"));
     assertEquals(json, run(nested, "--json", "solve", "--stale"));
+    assertEquals(
+        text, run(nested, "solve", "pulse", "--component", "fixture.parts", "--solver", "sample"));
+    assertEquals(
+        json,
+        run(
+            nested,
+            "--json",
+            "solve",
+            "pulse",
+            "--component",
+            "fixture.parts",
+            "--solver",
+            "sample"));
+    assertEquals(
+        2, run(site, "solve", "pulse", "--component", "bad-id", "--solver", "sample").status());
     assertEquals(2, run(site, "solve", "--stale", "--snapshot").status());
     assertEquals(2, run(site, "plan", "--unknown").status());
     assertEquals(2, run(site, "world", "convert", "--preview").status());
@@ -130,7 +145,7 @@ class AeTest {
   }
 
   @Test
-  void aWorldStillRequiresAnAssemblyForPlanAndStaleSolve() throws java.io.IOException {
+  void aWorldStillRequiresAnAssemblyForPlanAndUnscopedSolves() throws java.io.IOException {
     PlanHashTest.emptyWorld(site);
     Result missing =
         new Result(
@@ -142,6 +157,22 @@ class AeTest {
     assertEquals(missing, run(site, "--json", "plan", "--registry", "ab", "--snapshot", "cd"));
     assertEquals(missing, run(site, "solve", "--stale"));
     assertEquals(missing, run(site, "--json", "solve", "--stale"));
+    Result invalid =
+        new Result(
+            2, "", "AE1003 invalid_value: The command line is not accepted: invalid_value.\n");
+    assertEquals(
+        invalid, run(site, "solve", "pulse", "--component", "fixture.parts", "--solver", "sample"));
+    assertEquals(
+        invalid,
+        run(
+            site,
+            "--json",
+            "solve",
+            "pulse",
+            "--component",
+            "fixture.parts",
+            "--solver",
+            "sample"));
   }
 
   @Test
