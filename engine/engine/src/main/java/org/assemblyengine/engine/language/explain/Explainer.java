@@ -51,6 +51,8 @@ public final class Explainer {
   private final Map<EditorQuery.Range, Set<String>> listed = new LinkedHashMap<>();
   // The brackets open along each member of records a finding was placed in, by where the member is.
   private final Map<EditorQuery.Range, List<Opening>> openings = new LinkedHashMap<>();
+  // The declared rows and targets of each element, indexed once for all its findings.
+  private final Map<EditorQuery.Range, NestedQueries.Index> nested = new LinkedHashMap<>();
   // What reads could name, made on the first ask.
   private ReadExplanations.@Nullable Nameable nameable;
 
@@ -233,13 +235,15 @@ public final class Explainer {
   /// @param document the recovered syntax of the file, when it is a captured design file
   /// @param offset the code point offset of the finding's position, zero without one
   /// @param block the top-level block holding the position
-  /// @param member the member of that block whose name or value holds the position
+  /// @param row the closest declared nested block holding the position
+  /// @param member the member of the innermost body whose name or value holds the position
   /// @param token the token at the position
   record Located(
       String path,
       Optional<Document> document,
       int offset,
       Optional<Block> block,
+      Optional<NestedQueries.Row> row,
       Optional<Member> member,
       Optional<Token> token) {}
 
@@ -286,25 +290,7 @@ public final class Explainer {
   private Optional<RecordContext> recordContext(Located at, List<String> around) {
     if (at.block().isEmpty()) return Optional.empty();
     var block = at.block().orElseThrow();
-    if (!block.children().isEmpty()) {
-      var declaration = kind(at.path(), block);
-      if (declaration.isPresent()) {
-        var found = NestedQueries.at(declaration.orElseThrow(), block, at.offset());
-        if (found.isPresent()) {
-          var row = found.orElseThrow();
-          if (around.size() == 1
-              ? row.block().kind().start() != at.offset()
-              : at.member().isEmpty()) {
-            return Optional.empty();
-          }
-          var fields =
-              row.fields(declaration.orElseThrow()).stream()
-                  .filter(field -> !row.inferred(field.name()))
-                  .toList();
-          return Optional.of(new RecordContext(row.word().member().text(), fields, found));
-        }
-      }
-    }
+    if (at.row().isPresent()) return nestedRecord(at, block, around);
     if (at.member().isEmpty()) return Optional.empty();
 
     Member member = at.member().orElseThrow();
@@ -315,6 +301,25 @@ public final class Explainer {
     return opening(at, member).shape().equals(around)
         ? Optional.of(new RecordContext(member.name().spelling(), fields, Optional.empty()))
         : Optional.empty();
+  }
+
+  /// A missing row field points at the header. A field value can itself hold a box.
+  private Optional<RecordContext> nestedRecord(Located at, Block block, List<String> around) {
+    var row = at.row().orElseThrow();
+    if (around.size() == 1) {
+      if (row.block().kind().start() != at.offset()) return Optional.empty();
+    } else {
+      if (at.member().isEmpty()) return Optional.empty();
+      var value = at.member().orElseThrow().value();
+      if (!value.isEmpty()
+          && value.getFirst().spelling().equals("{")
+          && at.offset() > value.getFirst().start()) return Optional.empty();
+    }
+    var fields =
+        row.fields(kind(at.path(), block).orElseThrow()).stream()
+            .filter(field -> !row.inferred(field.name()))
+            .toList();
+    return Optional.of(new RecordContext(row.word().member().text(), fields, at.row()));
   }
 
   /// The nearest open delimiter identifies the particular record, even among identical siblings.
@@ -390,12 +395,14 @@ public final class Explainer {
               0,
               Optional.empty(),
               Optional.empty(),
+              Optional.empty(),
               Optional.empty());
       case Place.None _ ->
           new Located(
               Language.SITE_FILE,
               Optional.empty(),
               0,
+              Optional.empty(),
               Optional.empty(),
               Optional.empty(),
               Optional.empty());
@@ -412,6 +419,7 @@ public final class Explainer {
           0,
           Optional.empty(),
           Optional.empty(),
+          Optional.empty(),
           Optional.empty());
     }
 
@@ -420,9 +428,13 @@ public final class Explainer {
     Optional<Block> block =
         EditorSyntax.firstPassing(document.blocks(), b -> offset <= b.end())
             .filter(b -> b.kind().start() <= offset);
+    var row =
+        block
+            .filter(b -> !b.children().isEmpty())
+            .flatMap(b -> nested(position.path(), b).at(b, offset));
     Optional<Member> member =
         block
-            .map(b -> body(position.path(), b, offset))
+            .map(b -> row.map(NestedQueries.Row::block).orElse(b))
             .flatMap(b ->
                 EditorSyntax.firstPassing(b.members(), m -> offset <= memberEnd(m))
                     .filter(m -> m.name().start() <= offset));
@@ -431,17 +443,20 @@ public final class Explainer {
         Optional.of(document),
         offset,
         block,
+        row,
         member,
         EditorQueries.tokenAt(document, offset));
   }
 
-  /// Locate the innermost body before asking for a member. Parent fields can follow a child.
-  private Block body(String path, Block block, int offset) {
-    if (block.children().isEmpty()) return block;
-    return kind(path, block)
-        .flatMap(declaration -> NestedQueries.at(declaration, block, offset))
-        .map(NestedQueries.Row::block)
-        .orElse(block);
+  /// Reuse the same index for all findings in this element.
+  NestedQueries.Index nested(String path, Block block) {
+    return nested.computeIfAbsent(
+        range(path, block.kind().start(), block.end()),
+        _ ->
+            new NestedQueries.Index(
+                kind(path, block)
+                    .map(declaration -> NestedQueries.rows(declaration, block))
+                    .orElse(List.of())));
   }
 
   /// The end of a member: after its value's last token, or its name when it has no value.
