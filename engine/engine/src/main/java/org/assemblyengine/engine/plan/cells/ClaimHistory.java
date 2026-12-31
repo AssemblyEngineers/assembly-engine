@@ -1,0 +1,169 @@
+package org.assemblyengine.engine.plan.cells;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
+import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.world.Coordinates;
+
+/// Read the exact files vouched for by the checked index and receipt sequence. The planner holds
+/// the world lock throughout. Keep dimensions separate until the entire comparison succeeds.
+final class ClaimHistory {
+  private final OpenedWorld world;
+  private final IndexView index;
+  private final ReceiptStore store;
+  private final Map<String, Role> roles = new TreeMap<>();
+  private final Map<String, Map<Position, State>> states = new TreeMap<>();
+
+  /// The numerical role table supplies declarations even for hidden contributions.
+  private ClaimHistory(OpenedWorld world, IndexView index) {
+    this.world = world;
+    this.index = index;
+    store = new ReceiptStore(world);
+    index
+        .manifest()
+        .roles()
+        .forEach((name, role) ->
+            roles.put(
+                name, new Role(name, role.spatialClass(), role.scoped(), role.runningWater())));
+  }
+
+  /// Return the selected dimension only after checking the complete history.
+  static Map<Position, State> read(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
+      throws IOException {
+    var history = new ClaimHistory(world, index);
+    var prefix = history.earlier(receipts);
+    history.readChunks();
+    var shared = receipts.subList(prefix.size(), receipts.size());
+    var replay = new ClaimReplay(world, index, history.store, history.roles, prefix, shared);
+    for (var receipt : shared) {
+      history.readReceipt(replay, receipt);
+    }
+    replay.check(history.states);
+    return history.states.getOrDefault(world.dimension(), Map.of());
+  }
+
+  /// Only the initial single-assembly history can predate the feature. A missing declaration inside
+  /// the shared sequence cannot turn a recorded contribution into an earlier gap.
+  private List<StoredReceipt> earlier(List<StoredReceipt> receipts) throws Refusal {
+    String assembly = "";
+    int limit = 0;
+    for (var receipt : receipts) {
+      String path = store.directory() + "/" + receipt.id() + "/receipt.json";
+      var entry = receipt.claimEntry().orElseThrow(() -> refusal(path, "missing checked receipt"));
+      boolean failed =
+          receipt.status() instanceof StoredReceipt.Status.Failed
+              || receipt.status() instanceof StoredReceipt.Status.FailedUnanswered;
+      if (!failed && receipt.indexAfter().isEmpty()) throw refusal(path, "unsettled receipt");
+      if (entry.fingerprint().isPresent()) continue;
+      if (limit != receipt.number() - 1
+          || (!assembly.isEmpty() && !assembly.equals(entry.assembly()))) {
+        throw refusal(path, "missing shared claim evidence");
+      }
+      assembly = entry.assembly();
+      limit++;
+    }
+    if (index.manifest().writtenBy().isPresent()
+        && receipts.stream().noneMatch(r -> r.id().equals(index.manifest().receipt()))) {
+      throw refusal(
+          IndexReader.directory(world) + "/manifest.json",
+          "Missing receipt " + index.manifest().receipt());
+    }
+    if (!index.exists() && receipts.stream().anyMatch(r -> r.indexAfter().isPresent())) {
+      throw refusal(IndexReader.directory(world) + "/manifest.json", "missing ownership manifest");
+    }
+    return receipts.subList(0, limit);
+  }
+
+  /// Each companion must identify the dimension and contain only cells in its named chunk.
+  private void readChunks() throws Refusal {
+    if (!index.exists()) return;
+    String directory = IndexReader.directory(world) + "/";
+    var files =
+        index
+            .manifest()
+            .claims()
+            .orElseThrow(
+                () -> refusal(directory + "manifest.json", "missing claim companion table"));
+    for (var file : files.entrySet()) {
+      String path = directory + file.getKey();
+      var chunk =
+          Chunk.parseClaims(file.getKey()).orElseThrow(() -> refusal(path, "invalid chunk path"));
+      var bytes = checked(path, file.getValue());
+      try {
+        var rows = ClaimFiles.readChunk(identity(chunk.dimension()), roles, bytes);
+        if (rows.isEmpty()) throw refusal(path, "empty claim companion");
+        var cells = states.computeIfAbsent(chunk.dimension(), _ -> new TreeMap<>());
+        for (var row : rows) {
+          if (!chunk.holds(Coordinates.toSync(row.at()))
+              || cells.putIfAbsent(row.at(), row.state()) != null) {
+            throw refusal(path, "misplaced or repeated claim at " + row.at());
+          }
+        }
+      } catch (Abort | IllegalArgumentException e) {
+        throw refusal(path, String.valueOf(e.getMessage()));
+      }
+    }
+  }
+
+  /// A failed proposal may introduce a role that never reached the index.
+  private void readReceipt(ClaimReplay replay, StoredReceipt receipt) throws IOException {
+    var entry = receipt.claimEntry().orElseThrow();
+    String path = store.directory() + "/" + receipt.id() + "/claims.json";
+    byte[] bytes = checked(path, entry.fingerprint().orElseThrow());
+    var writes = new TreeMap<Position, Cell>();
+    var request = store.walk(receipt, cell -> writes.put(Coordinates.fromSync(cell.at()), cell));
+    try {
+      var claims =
+          ClaimFiles.readForRecovery(identity(request.dimension()), entry.assembly(), roles, bytes);
+      if (receipt.indexAfter().isPresent()
+          && !roles.keySet().containsAll(claims.roles().keySet())) {
+        throw refusal(path, "missing indexed role declaration");
+      }
+      replay.accept(path, receipt, request.dimension(), claims, writes);
+    } catch (Abort | IllegalArgumentException e) {
+      throw refusal(path, String.valueOf(e.getMessage()));
+    }
+  }
+
+  private Identity identity(String dimension) {
+    return new Identity(world.world(), dimension, world.features());
+  }
+
+  /// Check the path and bytes before parsing a companion, including for a failed receipt.
+  private byte[] checked(String path, String expected) throws Refusal {
+    var file = world.root().resolve(path);
+    try {
+      OpenedWorld.checkManagedParent(world.root(), file);
+      if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+        throw refusal(path, "missing regular file");
+      byte[] bytes = Files.readAllBytes(file);
+      if (!Fingerprint.of(bytes).text().equals(expected)) throw refusal(path, "wrong fingerprint");
+      return bytes;
+    } catch (Refusal e) {
+      throw e;
+    } catch (IOException e) {
+      throw refusal(path, "cannot read claim evidence");
+    }
+  }
+
+  static Refusal refusal(String path, String why) {
+    return new Refusal("AE4407 " + path + " " + why);
+  }
+}

@@ -33,6 +33,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.RestorationComparison.Receipt;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -450,13 +451,18 @@ public final class ReceiptStore {
   private Set<String> receiptEntries(Path directory, String name) throws EngineIoException {
     String shown = entriesPath + "/" + name;
     Set<String> present = Set.copyOf(entries(directory));
+    boolean shared =
+        layout != null
+            && layout.features().contains(WorldFormat.SHARED_CLAIMS)
+            && !imported(layout, name);
     boolean expected =
         present.contains(ReceiptFiles.RECEIPT)
             && present.stream()
                 .allMatch(file ->
                     file.equals(ReceiptFiles.RECEIPT)
                         || file.equals(ReceiptFiles.REQUEST)
-                        || file.equals(REVIEW));
+                        || file.equals(REVIEW)
+                        || (shared && file.equals("claims.json")));
     if (!expected) {
       throw new Abort(
           ReceiptReading.refusal(
@@ -477,11 +483,19 @@ public final class ReceiptStore {
                 readFile(directory.resolve(ReceiptFiles.REQUEST), shown + "/request.json"))
             : Optional.empty();
 
-    return ReceiptFiles.read(
-        name,
-        receipt,
-        new ReceiptFiles.RequestBytes(request),
-        new ReceiptReading.Context(shown + ": ", layout, name));
+    var checked =
+        ReceiptFiles.read(
+            name,
+            receipt,
+            new ReceiptFiles.RequestBytes(request),
+            new ReceiptReading.Context(shown + ": ", layout, name));
+    if (present.contains("claims.json")
+        != checked.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()) {
+      throw new Abort(
+          ReceiptReading.refusal(
+              Cause.WRONG_FILES, shown + "/claims.json must match the receipt declaration"));
+    }
+    return checked;
   }
 
   /// Checks for `review.json` by name. A live apply keeps its inspection record here so rollback

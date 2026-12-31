@@ -16,6 +16,8 @@ public record Chunk(String dimension, long cx, long cz) {
   /// The ending of a chunk file's name.
   public static final String ENDING = ".own";
 
+  static final String CLAIMS_ENDING = ".claims.json";
+
   private static final Pattern PATH =
       Pattern.compile(
           "([a-z0-9_.-]+)/([a-z0-9_./-]+)/r\\.(-?[0-9]+)\\.(-?[0-9]+)/c\\.(-?[0-9]+)\\.(-?[0-9]+)"
@@ -62,6 +64,18 @@ public record Chunk(String dimension, long cx, long cz) {
         + "."
         + cz
         + ENDING;
+  }
+
+  /// A claim companion uses the same canonical chunk coordinates, including for hidden-only cells.
+  public String claimsPath() {
+    String file = path();
+    return file.substring(0, file.length() - ENDING.length()) + CLAIMS_ENDING;
+  }
+
+  /// Accept only a companion path that round trips through the ownership chunk grammar.
+  public static Optional<Chunk> parseClaims(String path) {
+    if (!path.endsWith(CLAIMS_ENDING)) return Optional.empty();
+    return parse(path.substring(0, path.length() - CLAIMS_ENDING.length()) + ENDING);
   }
 
   /// Whether a cell is in the chunk.

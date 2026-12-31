@@ -381,11 +381,16 @@ public final class Planner {
       if (receipts instanceof Outcome.Refused<List<StoredReceipt>> refused)
         throw unproved(acting, refused);
       var history = ((Outcome.Done<List<StoredReceipt>>) receipts).value();
-      var index =
-          reads
-              .index(history, acting.dimension())
-              .orElseThrow(
-                  () -> new ClaimDesign.Refusal("AE4407 Cannot establish applied claims."));
+      var ownership = IndexReader.whole(acting, history);
+      if (ownership instanceof Reading.Refused<IndexView> refused) {
+        var reason = refused.refusal();
+        throw new ClaimDesign.Refusal(
+            "AE4407 "
+                + reason.file().orElse(IndexReader.directory(acting))
+                + " "
+                + reason.reason());
+      }
+      var index = ((Reading.Accepted<IndexView>) ownership).value();
       var projection =
           ClaimCoverage.project(
               views,

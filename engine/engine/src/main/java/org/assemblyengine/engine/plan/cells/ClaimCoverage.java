@@ -126,8 +126,7 @@ public final class ClaimCoverage {
         .rows();
   }
 
-  /// The checked earlier index supplies live positions even when a design has disappeared. Complete
-  /// companion states, once available, also carry hidden claims and dependencies.
+  /// Verify the complete claim history under the planner's world lock before selecting positions.
   public static Projection project(
       List<OpenedWorld> views,
       OpenedWorld acting,
@@ -136,7 +135,8 @@ public final class ClaimCoverage {
       List<StoredReceipt> receipts,
       Reader reader)
       throws IOException {
-    return project(views, acting, design, index, receipts, Map.of(), reader);
+    var states = ClaimHistory.read(acting, index, receipts);
+    return project(views, acting, design, index, receipts, states, reader);
   }
 
   /// Seed from every local setter, including hidden and unchanged placements, and previous claims.
@@ -158,7 +158,14 @@ public final class ClaimCoverage {
             .flatMap(List::stream)
             .filter(IndexRecord::isLive)
             .toList();
-    var coverage = new ClaimCoverage(EarlierClaims.checked(acting, scoped, receipts, live));
+    var incomplete =
+        live.stream()
+            .filter(record -> {
+              var state = states.get(Coordinates.fromSync(record.position()));
+              return state != null && state.legacy().isPresent();
+            })
+            .toList();
+    var coverage = new ClaimCoverage(EarlierClaims.checked(acting, scoped, receipts, incomplete));
     var local = CellPlanner.claims(acting, design);
     coverage.candidates.put(acting.assembly(), design.inputs());
     coverage.index(local);

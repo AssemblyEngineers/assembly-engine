@@ -6,6 +6,8 @@ import java.util.Map;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.schema.Tree;
 import org.jspecify.annotations.Nullable;
@@ -13,6 +15,10 @@ import org.jspecify.annotations.Nullable;
 /// A manifest and each acceptance can independently belong to the imported part of the history.
 record IndexScope(@Nullable WorldView layout, boolean imported) {
   static final IndexScope SITE = new IndexScope(null, false);
+
+  boolean shared() {
+    return layout != null && layout.features().contains(WorldFormat.SHARED_CLAIMS);
+  }
 
   /// Only local evidence can omit the world identity.
   Tree check(Tree root, List<String> members) {
@@ -33,8 +39,14 @@ record IndexScope(@Nullable WorldView layout, boolean imported) {
     var world = layout;
     if (world == null) return name;
     try {
+      if (!imported && shared()) {
+        int dot = name.indexOf('.');
+        if (dot < 0) throw node.mismatch("must be a full element name");
+        return ElementScope.of(name.substring(0, dot)).requireFull(name);
+      }
       if (!imported) return world.scope().requireFull(name);
       if (name.indexOf('.') >= 0) throw node.mismatch("must be a local element name");
+      if (shared()) return world.origin().orElseThrow().scope().qualify(name);
       return world.scope().qualify(name);
     } catch (IllegalArgumentException e) {
       throw node.mismatch("invalid element identity in assembly " + world.assembly());

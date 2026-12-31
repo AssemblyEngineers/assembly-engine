@@ -15,6 +15,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -219,10 +226,42 @@ class SharedPlanningTest {
               next,
               new TreeMap<>(Map.of(farChunk.path(), List.of(old.withUntil(retired.number())))));
       IndexFiles.commit(lock, root, store, List.of(committed.getFirst(), retired), updated);
+      seedEarlierCompanion(chunk, retired.id());
     }
     write(
         ".ae-world/format.json",
         "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+  }
+
+  /// Model the feature boundary with an incomplete state and an unchanged earlier apply.
+  private void seedEarlierCompanion(Chunk chunk, String latest) throws IOException {
+    var directory = root.resolve(".ae-world/ownership");
+    var companion = directory.resolve(chunk.claimsPath());
+    Files.writeString(
+        companion,
+        "{\"dimension\":\"minecraft:overworld\",\"features\":[\"shared_claims\"],\"format\":2,\"rows\":["
+            + "{\"at\":[1,2,1],\"state\":{\"claims\":[],\"legacy\":\"r-000000000001\","
+            + "\"original\":{\"block\":\"minecraft:air\",\"properties\":{}},\"refresh\":null,"
+            + "\"result\":{\"co_owners\":[\"amber.c\"],\"content\":{\"block\":\"minecraft:stone\",\"properties\":{}},"
+            + "\"owner\":{\"element\":\"amber.b\",\"role\":\"core:base\"}}}}],\"world\":\"hall\"}");
+    var manifest = directory.resolve("manifest.json");
+    var fields = fields(manifest);
+    fields.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
+    fields.put("claims", new JsonObject(Map.of(chunk.claimsPath(), fingerprint(companion))));
+    Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
+    var receipt = root.resolve(".ae-world/history/entries").resolve(latest).resolve("receipt.json");
+    var metadata = fields(receipt);
+    metadata.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
+  }
+
+  private static Map<String, JsonValue> fields(Path file) throws IOException {
+    var value = ((ReadResult.Accepted) CanonicalJson.read(Files.readAllBytes(file))).value();
+    return new TreeMap<>(((JsonObject) value).members());
+  }
+
+  private static JsonString fingerprint(Path file) throws IOException {
+    return new JsonString(Fingerprint.of(Files.readAllBytes(file)).text());
   }
 
   /// The removed setter and its support remain relevant after a move of the assembly's bounds.
@@ -239,6 +278,28 @@ class SharedPlanningTest {
         "blue/assembly.ae",
         Files.readString(root.resolve("blue/assembly.ae")).replace("15,15,15", "15,0,15"));
     assertEquals(List.of("amber", "blue"), List.copyOf(plan().coverage().candidates().keySet()));
+  }
+
+  /// Rehashing a seed cannot replace the preimage in the original request.
+  @Test
+  void rejectsARewrittenEarlierOriginal() throws IOException {
+    Files.delete(root.resolve("amber/dabs.ae"));
+    installEarlierUnit();
+    var directory = root.resolve(".ae-world/ownership");
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(R));
+    var file = directory.resolve(chunk.claimsPath());
+    var before = Files.readString(file);
+    var change = before.replace("minecraft:air", "minecraft:dirt");
+    Files.writeString(file, change);
+    var manifest = directory.resolve("manifest.json");
+    var fields = fields(manifest);
+    fields.put("claims", new JsonObject(Map.of(chunk.claimsPath(), fingerprint(file))));
+    Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
+    var receipt = root.resolve(".ae-world/history/entries/r-000000000002/receipt.json");
+    var metadata = fields(receipt);
+    metadata.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
+    assertTrue(assertThrows(ClaimDesign.Refusal.class, this::plan).getMessage().contains("AE4407"));
   }
 
   /// A retired unit's old support must never admit a stale design near that unit alone.

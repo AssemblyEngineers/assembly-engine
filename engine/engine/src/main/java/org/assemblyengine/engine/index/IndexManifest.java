@@ -1,10 +1,12 @@
 package org.assemblyengine.engine.index;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -34,13 +36,16 @@ import org.jspecify.annotations.Nullable;
 /// @param files the fingerprint of each chunk file's bytes, by its path
 /// @param writtenBy the receipt whose change wrote the manifest, and empty for the manifest of an
 ///   index that no receipt has written
+/// @param claims the checked companion fingerprints for a shared manifest, including hidden-only
+///   chunks
 public record IndexManifest(
     SortedMap<String, Integer> elements,
     SortedMap<String, Role> roles,
     int nextElement,
     int nextRole,
     SortedMap<String, String> files,
-    Optional<String> writtenBy) {
+    Optional<String> writtenBy,
+    Optional<SortedMap<String, String>> claims) {
   /// The manifest's path relative to `index/`.
   public static final String NAME = "manifest.json";
 
@@ -79,11 +84,23 @@ public record IndexManifest(
     this(elements, roles, nextElement, nextRole, files, Optional.of(receipt));
   }
 
+  /// Preserve the manifest shape of worlds without shared claims.
+  public IndexManifest(
+      SortedMap<String, Integer> elements,
+      SortedMap<String, Role> roles,
+      int nextElement,
+      int nextRole,
+      SortedMap<String, String> files,
+      Optional<String> writtenBy) {
+    this(elements, roles, nextElement, nextRole, files, writtenBy, Optional.empty());
+  }
+
   /// Copies the tables and the files into code point order.
   public IndexManifest {
     elements = sorted(elements);
     roles = sorted(roles);
     files = sorted(files);
+    claims = claims.map(IndexManifest::sorted);
   }
 
   /// The manifest of an index that holds nothing yet, which no file holds: a merge into it writes
@@ -158,7 +175,17 @@ public record IndexManifest(
 
   /// Parse the original schema before applying any name projection.
   static IndexManifest parse(Tree tree, IndexScope scope) {
-    Tree root = scope.check(tree, MEMBERS);
+    boolean shared = scope.shared() && !scope.imported();
+    var members = new ArrayList<>(MEMBERS);
+    if (shared) members.addAll(List.of("features", "claims"));
+    Tree root = scope.check(tree, members);
+    if (shared
+        && !root.member("features").array().stream()
+            .map(Tree::string)
+            .toList()
+            .equals(Objects.requireNonNull(scope.layout()).features())) {
+      throw root.member("features").mismatch("must match the world features");
+    }
 
     // The members are read in this order, and the first that is wrong is the one a refusal names.
     SortedMap<String, Integer> elements = elements(root.member("elements"), scope);
@@ -167,8 +194,27 @@ public record IndexManifest(
 
     Counters counters = counters(root);
 
+    var claims = root.optional("claims").map(IndexManifest::companions);
     return new IndexManifest(
-        elements, roles, counters.nextElement(), counters.nextRole(), files, counters.receipt());
+        elements,
+        roles,
+        counters.nextElement(),
+        counters.nextRole(),
+        files,
+        Optional.of(counters.receipt()),
+        claims);
+  }
+
+  /// A companion may exist without a numerical chunk, but never outside its canonical path.
+  private static SortedMap<String, String> companions(Tree listed) {
+    return table(
+        listed.entries(),
+        entry -> {
+          var node = entry.getValue();
+          if (Chunk.parseClaims(entry.getKey()).isEmpty())
+            throw node.mismatch("is not a claim chunk path");
+          return node.string(FINGERPRINT, "must be a fingerprint");
+        });
   }
 
   /// The id counters and receipt read after the tables.

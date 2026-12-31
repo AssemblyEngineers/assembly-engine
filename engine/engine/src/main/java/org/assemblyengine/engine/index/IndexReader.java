@@ -29,6 +29,7 @@ import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.reader.Abort;
@@ -126,7 +127,9 @@ public final class IndexReader {
   /// @param hasManifest whether `manifest.json` is there
   /// @param acceptancePaths the acceptance files' paths relative to `index/`
   /// @param chunks the chunks that the chunk files are of
-  private record Listing(boolean hasManifest, List<String> acceptancePaths, List<Chunk> chunks) {}
+  /// @param claims the paths of all shared claim companions
+  private record Listing(
+      boolean hasManifest, List<String> acceptancePaths, List<Chunk> chunks, List<String> claims) {}
 
   /// What the records of a chunk file are held against: the ids the manifest gives, and the numbers
   /// of the receipts that merged into the index.
@@ -196,6 +199,7 @@ public final class IndexReader {
       Known known = Known.of(manifest, receipts);
       SortedMap<String, List<IndexRecord>> read = chunks(manifest, known, listing.chunks());
       everyListedFileRead(manifest, read);
+      checkCompanions(manifest, listing.claims());
 
       return new Reading.Accepted<>(
           new IndexView(listing.hasManifest(), manifest, new TreeMap<>(read), acceptances));
@@ -356,19 +360,40 @@ public final class IndexReader {
     boolean hasManifest = false;
     var acceptancePaths = new ArrayList<String>();
     var chunks = new ArrayList<Chunk>();
+    var claims = new ArrayList<String>();
 
     for (String file : files) {
       if (layout != null
           && (file.equals("lock")
               || file.equals("scope.json")
               || file.matches("staged/[0-9a-f]{64}"))) continue;
+      if (layout != null
+          && layout.features().contains(WorldFormat.SHARED_CLAIMS)
+          && Chunk.parseClaims(file).isPresent()) {
+        claims.add(file);
+        continue;
+      }
       switch (member(file)) {
         case Member.Manifest _ -> hasManifest = true;
         case Member.Acceptance(String path) -> acceptancePaths.add(path);
         case Member.Chunked(Chunk chunk) -> chunks.add(chunk);
       }
     }
-    return new Listing(hasManifest, acceptancePaths, chunks);
+    return new Listing(hasManifest, acceptancePaths, chunks, claims);
+  }
+
+  /// A missing or extra companion changes what the reader could infer about hidden owners.
+  private void checkCompanions(IndexManifest manifest, List<String> files) {
+    var listed = manifest.claims().map(Map::keySet).orElseGet(Set::of);
+    for (String file : files) {
+      if (!listed.contains(file))
+        throw breaks(Cause.WRONG_FILES, indexPath + "/" + file, "unlisted claim companion");
+    }
+    var present = new TreeSet<>(files);
+    for (String file : listed) {
+      if (!present.contains(file))
+        throw breaks(Cause.WRONG_FILES, indexPath + "/" + file, "missing claim companion");
+    }
   }
 
   /// What the file at a path under `index/` is.
