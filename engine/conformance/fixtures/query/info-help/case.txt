@@ -9,6 +9,7 @@ info
 Usage: ae info --servers <file> --server <name> [--help]
 Lists the dimensions of a server, with the game, mod and protocol it reports.
 It sends one request, and writes nothing.
-      --servers <file>   The path to servers.json relative to the world root.
+Before creation, run it in the final world folder. The server must list it.
+      --servers <file>   Absolute path or path relative to the world folder.
       --server <name>    The server of servers.json to ask.
       --help             Print this help, and run nothing. Not with --json.

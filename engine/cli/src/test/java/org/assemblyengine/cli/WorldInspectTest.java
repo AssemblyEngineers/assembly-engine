@@ -132,6 +132,34 @@ class WorldInspectTest {
     assertEquals("site.ae Competing site and world headers.\n", infoRefusal());
   }
 
+  @Test
+  void infoRefusesPartialAndNestedWorldsBeforeReadingServers() throws IOException {
+    Files.writeString(root.resolve("servers.json"), "invalid");
+    Files.createDirectory(root.resolve(".ae-world"));
+    assertTrue(infoRefusal().startsWith(".ae-world "));
+    Files.delete(root.resolve(".ae-world"));
+    Path child = Files.createDirectory(root.resolve("bay"));
+    Files.writeString(child.resolve("assembly.ae"), "");
+    assertTrue(infoRefusal().startsWith("bay/assembly.ae "));
+    Files.delete(child.resolve("assembly.ae"));
+    Files.writeString(child.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    assertTrue(infoRefusal().startsWith("bay/world.ae "));
+    Files.delete(child.resolve("world.ae"));
+    Files.writeString(child.resolve("site.ae"), "site hall { language = 1 }");
+    assertTrue(infoRefusal().startsWith("bay/site.ae "));
+  }
+
+  @Test
+  void infoChecksConversionFencesEvenWithoutAHeader() throws IOException {
+    Files.writeString(root.resolve("servers.json"), "invalid");
+    Path sibling = Files.createDirectory(root.resolveSibling("." + root.getFileName() + ".ae-conversion"));
+    try {
+      assertEquals(sibling.getFileName() + " Interrupted operation. Run ae world recover.\n", infoRefusal());
+    } finally {
+      Files.delete(sibling);
+    }
+  }
+
   private String infoRefusal() {
     var errors = new ByteArrayOutputStream();
     var output = new PrintStream(errors, true, StandardCharsets.UTF_8);

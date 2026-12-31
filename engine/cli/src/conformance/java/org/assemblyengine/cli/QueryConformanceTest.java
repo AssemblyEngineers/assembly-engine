@@ -69,8 +69,21 @@ class QueryConformanceTest {
   private void run(Path directory) throws IOException {
     Map<String, String> sections = sections(CaseFiles.text(directory.resolve("case.txt")));
     List<String> arguments = lines(sections.get("command"));
+    run(sections, arguments, false, false);
+    if (arguments.contains("info") && sections.containsKey("servers")) {
+      run(sections, arguments, true, false);
+      if (arguments.contains("--json") && sections.get("exit").strip().equals("0")) {
+        run(sections, arguments, true, true);
+      }
+    }
+  }
+
+  private void run(
+      Map<String, String> sections, List<String> arguments, boolean fresh, boolean external)
+      throws IOException {
     boolean info = arguments.contains("info");
-    Path work = Files.createTempDirectory("query-case");
+    Path parent = Files.createTempDirectory("query-case");
+    Path work = Files.createDirectory(parent.resolve("hall"));
     int status =
         sections.containsKey("status") ? Integer.parseInt(sections.get("status").strip()) : 200;
     byte[] answer = answer(sections);
@@ -88,8 +101,15 @@ class QueryConformanceTest {
           lines(sections.getOrDefault("site", "")).contains("snapshot 5af2")
               ? "minecraft:the_end"
               : "minecraft:overworld";
-      var expectedFiles = new TreeMap<>(CaseFiles.world(work, dimension));
+      var expectedFiles = new TreeMap<String, byte[]>();
+      if (!fresh) expectedFiles.putAll(CaseFiles.world(work, dimension));
       layOut(sections, placeholders, work, expectedFiles);
+      if (external) {
+        Path file = Files.move(work.resolve("servers.json"), parent.resolve("servers.json"));
+        expectedFiles.remove("servers.json");
+        arguments =
+            arguments.stream().map(arg -> arg.equals("servers.json") ? file.toString() : arg).toList();
+      }
       if (!info) {
         decoys(placeholders, work, expectedFiles);
       }
@@ -128,7 +148,7 @@ class QueryConformanceTest {
       }
       CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(work));
     } finally {
-      CaseFiles.delete(work);
+      CaseFiles.delete(parent);
     }
   }
 

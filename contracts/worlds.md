@@ -144,6 +144,30 @@ how to start in a fresh directory with `ae world create`.
 Never infer a missing format from existing files or offer to recreate
 the store of a world with plans, history or ownership.
 
+## Checking a server before creation
+
+`ae info` uses the enclosing world root when one exists. Before creating a
+world, run it in the final folder. The folder may be empty or contain
+ordinary files. Apply the same directory checks as creation, except for
+the availability of a particular assembly name. Pass the path to
+`servers.json` relative to this folder
+or as an absolute path, including a file outside the folder. The selected
+server must list the final folder in `sites`. The usual file validation
+and server checks apply.
+The command sends one `GET /v1/info` on success and writes nothing.
+An enclosing site, invalid world or interrupted conversion still refuses
+the command. Other commands retain their world requirements.
+
+Use the reported dimension and choose bounds for the assembly. After
+fetching the snapshot and registry, set `snapshot` and `registry` to their
+respective hashes for the last command.
+
+```sh
+ae info --servers servers.json --server main
+ae world create hall --assembly bay --dimension minecraft:overworld --min 0,-1,0 --max 15,15,15
+ae plan --assembly bay --snapshot "$snapshot" --registry "$registry"
+```
+
 ## Public paths and version control
 
 Paths below are relative to the world root. A command that reports a

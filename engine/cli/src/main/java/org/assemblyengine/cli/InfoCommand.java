@@ -16,7 +16,8 @@ import picocli.CommandLine.Option;
     header = "Lists the dimensions of a server.",
     description = {
       "Lists the dimensions of a server, with the game, mod and protocol it reports.",
-      "It sends one request, and writes nothing."
+      "It sends one request, and writes nothing.",
+      "Before creation, run it in the final world folder. The server must list it."
     },
     customSynopsis = "ae info --servers <file> --server <name> [--help]",
     preprocessor = ArgumentOrder.Arguments.class)
@@ -26,7 +27,7 @@ final class InfoCommand implements SiteCommand {
       order = 0,
       required = true,
       paramLabel = "<file>",
-      description = "The path to servers.json relative to the world root.")
+      description = "Absolute path or path relative to the world folder.")
   String servers;
 
   @Option(
