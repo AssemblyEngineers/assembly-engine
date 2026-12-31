@@ -823,7 +823,9 @@ upgrading, tell the user that planning, applying and rollback require
 conversion. Opening an unconverted site and inspecting it both give this
 message:
 
-> This folder is a site from ae 0.5. This version works with worlds. Run ae world convert --assembly <name> --preview to see what would change; <name> is a name you choose for the design.
+```text
+This folder is a site from ae 0.5. This version works with worlds. Run ae world convert --assembly <name> --preview to see what would change; <name> is a name you choose for the design.
+```
 
 New versions of ae may inspect, preview and convert the old root.
 Never convert on open.
