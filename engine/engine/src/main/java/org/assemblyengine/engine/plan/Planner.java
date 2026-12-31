@@ -1,6 +1,5 @@
 package org.assemblyengine.engine.plan;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -314,22 +313,8 @@ public final class Planner {
     }
     try (var _ = IndexFiles.lock(world);
         var lock = StoreLocks.plan(world)) {
-      Optional<PendingOperation> pending;
-      try {
-        pending = PendingOperation.read(world);
-      } catch (IOException failure) {
-        throw new EngineIoException(".ae-world", "reading pending work", failure);
-      }
-      if (pending.isPresent()) {
-        var operation = pending.orElseThrow();
-        return new Outcome.Refused<>(
-            List.of(
-                new Finding.Named(
-                    Code.INDEX,
-                    Cause.PENDING,
-                    new Place.WholeFile(operation.path()),
-                    operation.operation() + " requires ae world settle")));
-      }
+      var pending = PendingOperation.preflight(world);
+      if (pending.isPresent()) return new Outcome.Refused<>(List.of(pending.orElseThrow()));
       return lock.keeping(publish(work.compile(), beforeWrite));
     }
   }

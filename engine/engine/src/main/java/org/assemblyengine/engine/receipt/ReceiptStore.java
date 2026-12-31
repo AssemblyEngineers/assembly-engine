@@ -1152,7 +1152,7 @@ public final class ReceiptStore {
   }
 
   /// The id with a sequence number: `r-` and 12 decimal digits.
-  static String idOf(int number) {
+  public static String idOf(int number) {
     return String.format(Locale.ROOT, "r-%012d", number);
   }
 

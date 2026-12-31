@@ -19,9 +19,12 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldInspection;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
@@ -30,8 +33,11 @@ import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.conversion.ConversionFixture;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.RestorationComparison;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
@@ -170,6 +176,90 @@ class WorldRollbackTest {
   }
 
   @Test
+  void missingWorldReceiptAndSequenceGapNameTheDamagedEntry() throws IOException {
+    var layout = WorldLayout.open(root);
+    var first = apply(layout, DIMENSION, FIRST, List.of());
+    String entry = ReceiptStore.directory(layout) + "/" + first.id();
+    Path file = root.resolve(entry + "/receipt.json");
+    byte[] bytes = Files.readAllBytes(file);
+    Files.delete(file);
+    assertHistoryDamage(layout, Cause.WRONG_FILES, entry + "/receipt.json", "missing");
+    Files.write(file, bytes);
+    String later = ReceiptStore.directory(layout) + "/" + ApplyReplies.id(3);
+    Files.createDirectory(root.resolve(later));
+    Files.copy(file, root.resolve(later + "/receipt.json"));
+    assertHistoryDamage(layout, Cause.MISNAMED, later, ApplyReplies.id(2));
+  }
+
+  @Test
+  void journalsTakePriorityAndUnreadableFilesRemainIoFailures() throws IOException {
+    var layout = WorldLayout.open(root);
+    String entry = ReceiptStore.directory(layout) + "/" + ApplyReplies.id(1);
+    Path directory = Files.createDirectories(root.resolve(entry));
+    Path index =
+        Files.createDirectories(layout.store().resolve("ownership")).resolve("pending.json");
+    Files.createFile(index);
+    assertEquals("index", PendingOperation.read(layout).orElseThrow().operation());
+    Path publish = Files.createFile(layout.store().resolve(".publish-pending"));
+    assertEquals("publish", PendingOperation.read(layout).orElseThrow().operation());
+    Files.delete(publish);
+    Files.delete(index);
+    Path file = directory.resolve("receipt.json");
+    Files.writeString(file, "{}");
+    assertHistoryDamage(layout, Cause.INVALID_MEMBERS, entry + "/receipt.json", "identity");
+    Files.delete(file);
+    Files.createDirectory(file);
+    var engine = new Engine(layout);
+    var prefix = new DigestPrefix("ab");
+    assertThrows(EngineIoException.class, () -> engine.plan(prefix, prefix));
+    assertThrows(
+        EngineIoException.class,
+        () -> engine.rollBack(ApplyReplies.id(1), "missing.json", "sandbox"));
+  }
+
+  private static void assertWriterRefusal(
+      WorldLayout layout, Cause cause, String path, String detail) throws IOException {
+    var engine = new Engine(layout);
+    var prefix = new DigestPrefix("ab");
+    var plan = (Outcome.Refused<?>) engine.plan(prefix, prefix);
+    var rollback =
+        (RollbackOutcome.Refused) engine.rollBack(ApplyReplies.id(1), "missing.json", "sandbox");
+    assertEquals(plan.findings(), rollback.findings());
+    var finding = plan.findings().getFirst();
+    assertEquals(Code.APPLY_RECEIPTS, finding.code());
+    assertEquals(cause, finding.cause());
+    assertEquals(new Place.WholeFile(path), finding.place());
+    assertTrue(finding.message().contains(path));
+    assertTrue(finding.message().contains(detail));
+  }
+
+  private static void assertHistoryDamage(
+      WorldLayout layout, Cause cause, String path, String detail) throws IOException {
+    assertWriterRefusal(layout, cause, path, detail);
+    var inspection = WorldInspection.inspect(layout.root()).members();
+    assertEquals(new JsonString("invalid"), inspection.get("kind"));
+    assertEquals(new JsonString(path), inspection.get("path"));
+    assertTrue(((JsonString) inspection.get("reason")).value().contains(detail));
+    assertEquals(JsonNull.NULL, inspection.get("settlement"));
+  }
+
+  private void assertMissingImportedHistory(WorldLayout layout, Path entry) throws IOException {
+    String path = ReceiptStore.directory(layout) + "/" + ApplyReplies.id(1);
+    Path entries = entry.getParent();
+    Path saved = Files.move(entries, root.resolve("saved"));
+    assertWriterRefusal(layout, Cause.WRONG_FILES, path, "missing");
+    Files.move(saved, entries);
+    Path moved = Files.move(entry, root.resolve("saved"));
+    assertHistoryDamage(layout, Cause.WRONG_FILES, path, "missing");
+    Files.move(moved, entry);
+    Path receipt = entry.resolve("receipt.json");
+    byte[] bytes = Files.readAllBytes(receipt);
+    Files.delete(receipt);
+    assertHistoryDamage(layout, Cause.WRONG_FILES, path + "/receipt.json", "missing");
+    Files.write(receipt, bytes);
+  }
+
+  @Test
   void aSettledImportedApplyCanBeReversedWithNoPlanDirectory() throws IOException {
     Path original = Files.createDirectory(root.resolve("source"));
     var files = new ApplyFiles(original);
@@ -207,6 +297,7 @@ class WorldRollbackTest {
       var receipt =
           layout.store().resolve("history/entries/" + ApplyReplies.id(1) + "/receipt.json");
       byte[] bytes = Files.readAllBytes(receipt);
+      assertMissingImportedHistory(layout, entry);
       Files.write(receipt, withoutSupport);
       assertTrue(importedStore.read() instanceof Reading.Refused<?>);
       Files.write(receipt, bytes);

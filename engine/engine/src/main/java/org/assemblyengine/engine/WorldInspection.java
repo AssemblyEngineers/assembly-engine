@@ -45,6 +45,8 @@ public final class WorldInspection {
         return original(root);
       }
       return opened(WorldLayout.open(root));
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      return invalid(invalid.path(), invalid.reason());
     } catch (WorldView.Invalid invalid) {
       return invalid(invalid.path(), Objects.requireNonNull(invalid.getMessage()));
     } catch (IOException failure) {

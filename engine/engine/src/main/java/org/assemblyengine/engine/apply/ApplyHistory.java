@@ -1,15 +1,11 @@
 package org.assemblyengine.engine.apply;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexFiles;
@@ -46,18 +42,7 @@ record ApplyHistory(Path root, @Nullable WorldView layout) {
 
   /// Never start a new operation over pending work. Settlement is an explicit world command.
   Optional<Finding> unsettled() throws EngineIoException {
-    if (layout == null) return Optional.empty();
-    try {
-      return PendingOperation.read(layout)
-          .map(operation ->
-              new Finding.Named(
-                  Code.INDEX,
-                  Cause.PENDING,
-                  new Place.WholeFile(operation.path()),
-                  operation.operation() + " requires ae world settle"));
-    } catch (IOException e) {
-      throw new EngineIoException(".ae-world", "reading pending work", e);
-    }
+    return layout == null ? Optional.empty() : PendingOperation.preflight(layout);
   }
 
   Reading<IndexView> whole(List<StoredReceipt> receipts) throws EngineIoException {
