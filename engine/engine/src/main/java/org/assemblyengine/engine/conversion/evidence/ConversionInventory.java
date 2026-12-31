@@ -23,6 +23,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.ownership.HistoryReads;
 
 /// The conversion baseline, before any later world changes. Readers compare their own immutable
 /// evidence to this list, including absences, without requiring a current design to be unchanged.
@@ -57,7 +58,7 @@ public final class ConversionInventory {
       if (!Files.isDirectory(layout.store(), LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
       var info = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
       ArchiveEntry.checkFile(path, info);
-      var parsed = parse(layout, Files.readAllBytes(path));
+      var parsed = parse(layout, HistoryReads.read(path));
       if (parsed.isEmpty()) return Optional.empty();
       var inventory = parsed.orElseThrow();
       if (!inventory.matches(layout)) return Optional.empty();
@@ -126,7 +127,7 @@ public final class ConversionInventory {
     var file = layout.root().resolve(FORMAT);
     ArchiveEntry.checkFile(
         file, Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
-    byte[] bytes = Files.readAllBytes(file);
+    byte[] bytes = HistoryReads.read(file);
     var current = WorldFormat.read(bytes, layout.world(), origin.scope().assembly());
     if (!current.equals(origin.declaration()))
       throw new IllegalArgumentException("Changed declaration.");

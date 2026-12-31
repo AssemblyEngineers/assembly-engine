@@ -36,6 +36,7 @@ import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.ownership.PhysicalHistoryReads;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -451,6 +452,39 @@ class SharedPlanningTest {
     before
         .files()
         .forEach((path, bytes) -> assertArrayEquals(bytes, after.files().get(path), path));
+  }
+
+  /// Settlement, replay and the local release all need the earlier unit's evidence.
+  @Test
+  void sharesHistoryOnlyWithinOneLockedPlan() throws IOException {
+    Files.delete(root.resolve("amber/dabs.ae"));
+    installEarlierUnit();
+    var entries = root.resolve(".ae-world/history/entries");
+    var request = entries.resolve("r-000000000001/request.json");
+    var expected = new ArrayList<Path>();
+    try (var files = Files.walk(root.resolve(".ae-world/ownership"))) {
+      expected.addAll(
+          files
+              .filter(Files::isRegularFile)
+              .filter(p -> p.toString().endsWith(".json") || p.toString().endsWith(Chunk.ENDING))
+              .toList());
+    }
+    expected.add(request);
+    expected.add(request.resolveSibling("receipt.json"));
+    expected.add(entries.resolve("r-000000000002/receipt.json"));
+    var reads = new ArrayList<Path>();
+    var first = PhysicalHistoryReads.observe(reads, this::plan);
+    assertEquals(expected.stream().sorted().toList(), reads.stream().sorted().toList());
+    reads.clear();
+    var second = PhysicalHistoryReads.observe(reads, this::plan);
+    assertEquals(expected.stream().sorted().toList(), reads.stream().sorted().toList());
+    sameBytes(first, second);
+    assertEquals(first.claims().rows(), second.claims().rows());
+    assertEquals(first.coverage().footprint(), second.coverage().footprint());
+    var original = Files.readString(request);
+    Files.writeString(request, original.replace("minecraft:stone", "minecraft:dirt"));
+    var refusal = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(refusal.getMessage().contains("AE4407"), refusal.getMessage());
   }
 
   /// A move into the footprint must still be detected after repeated negative checks.

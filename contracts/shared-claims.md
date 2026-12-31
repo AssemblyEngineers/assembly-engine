@@ -34,6 +34,15 @@ Keep the nested-world check even for distant assemblies. Read files named
 files. Count these reads separately from assembly headers. Other distant
 designs and data require no content reads. Never hash or compile a distant
 design for coverage, including an ordinary design named `world.ae`.
+
+The design bound is separate from the cost of history. Each locked plan
+reads the stored history, including distant applies. The volume of evidence
+grows linearly with the stored history. Share each read within that plan
+across settlement checks, saved solutions, claim replay and ownership
+checks. Keep all validation and discard the evidence when planning ends.
+Start each new plan from disk. Before an apply transaction, check the
+evidence that could have changed again under the world lock.
+
 Check the bounds of every design claim and its unit. For the candidate
 test widen each bound by the longest direct support offset in the Engine
 rules, currently one cell on each side. A support can lie outside the

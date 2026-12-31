@@ -31,6 +31,7 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 
@@ -128,6 +129,7 @@ public record PendingOperation(String operation, String path) {
     if (Files.notExists(entries, LinkOption.NOFOLLOW_LINKS)) {
       if (purpose == Purpose.WRITE || imported != null) checkImported(base, 0, last);
       return Optional.empty();
+
     }
     if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
         .isDirectory()) {
@@ -210,7 +212,7 @@ public record PendingOperation(String operation, String path) {
     byte[] bytes;
     try {
       requireRegular(file);
-      bytes = Files.readAllBytes(file);
+      bytes = HistoryReads.read(file);
       if (imported != null) checkImported(layout, imported, id, last, bytes);
     } catch (NoSuchFileException missing) {
       throw new InvalidReceipt(path, Cause.WRONG_FILES, "is missing");
@@ -293,7 +295,7 @@ public record PendingOperation(String operation, String path) {
         new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList());
     if (!features.equals(receipt.get("features"))) return false;
     requireRegular(file);
-    byte[] bytes = Files.readAllBytes(file);
+    byte[] bytes = HistoryReads.read(file);
     if (!new JsonString(Fingerprint.of(bytes).text()).equals(receipt.get("claims"))
         || !(CanonicalJson.read(bytes) instanceof ReadResult.Accepted(var value))
         || !(value instanceof JsonObject object)) return false;

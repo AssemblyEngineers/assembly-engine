@@ -28,6 +28,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.store.FileDurability;
 
 /// The packed original inputs. Never trust a header until the entire archive has been checked.
@@ -61,7 +62,9 @@ public final class UndoArchive {
               .origin()
               .flatMap(origin -> origin.declaration().legacyHistory())
               .orElseThrow(() -> new IOException("Undeclared archive."));
-      return Optional.of(read(file, new Fingerprint(history.archive()), info.size()));
+      var expected = new Fingerprint(history.archive());
+      return Optional.of(
+          HistoryReads.archive(file, expected, () -> read(file, expected, info.size())));
     } catch (IOException failure) {
       throw new EngineIoException(ARCHIVE, "Reading the undo archive", failure);
     }

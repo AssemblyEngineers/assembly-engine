@@ -196,6 +196,12 @@ include Q. Require its candidate to be visited and the earlier plan to
 refuse apply. Repeat with a same-size edit and restored modification time
 inside already overlapping bounds.
 
+Repeat with distant applies in the receipt sequence. Count history files
+separately from design reads. Each plan must read each required receipt,
+request, companion and ownership file once, including when several checks
+need it. Require identical results on a second plan, then change a request
+without updating its fingerprint and require refusal on the next plan.
+
 ## Coverage proof
 
 Use [coverage.jsonl](coverage.jsonl) for the proof codec alone. The first

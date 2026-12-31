@@ -51,6 +51,7 @@ import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
+import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
@@ -235,6 +236,12 @@ public final class Planner {
   /// Bind the selected candidate's own sources and lower only against the selected snapshot.
   ClaimDesign readClaimDesign(OpenedWorld view, Compiling compiling)
       throws EngineIoException, ClaimDesign.Refusal {
+    return readClaimDesign(view, compiling, new StoreReads(view));
+  }
+
+  /// A candidate reads its own design against the acting comparison's checked world history.
+  private ClaimDesign readClaimDesign(OpenedWorld view, Compiling compiling, StoreReads reads)
+      throws EngineIoException, ClaimDesign.Refusal {
     var capture = captureClaims(view, compiling);
     var source = capture.source();
     var compiled = capture.site();
@@ -248,7 +255,7 @@ public final class Planner {
             planSource(view, compiled, data, compiling.stored(), proof),
             data,
             binding,
-            new StoreReads(view),
+            reads,
             proof,
             source.kits());
     return lower(
@@ -336,15 +343,10 @@ public final class Planner {
             "AE4407 The world changed. Reopen " + acting.assembly() + ".");
       }
       try (var _ = StoreLocks.sharedPlan(acting)) {
-        var pending = PendingOperation.readAll(views);
-        if (pending.isPresent()) {
-          var operation = pending.orElseThrow();
-          throw new ClaimDesign.Refusal(
-              "AE4407 " + operation.path() + " requires ae world settle.");
-        }
         var planner =
             new Planner(acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
-        return planner.compileShared(views, acting, snapshot, registry);
+        return HistoryReads.sharing(
+            acting, () -> planner.compileShared(views, acting, snapshot, registry));
       }
     }
   }
@@ -354,6 +356,11 @@ public final class Planner {
   private SharedPlan compileShared(
       List<OpenedWorld> views, OpenedWorld acting, DigestPrefix snapshot, DigestPrefix registry)
       throws IOException {
+    var pending = PendingOperation.readAll(views);
+    if (pending.isPresent()) {
+      throw new ClaimDesign.Refusal(
+          "AE4407 " + pending.orElseThrow().path() + " requires ae world settle.");
+    }
     var inputs = StoredInputs.load(new SnapshotStore(acting), snapshot, registry);
     if (inputs instanceof Outcome.Refused<StoredInputs.Loaded> refused)
       throw unproved(acting, refused);
@@ -366,7 +373,9 @@ public final class Planner {
       var binding =
           solvedBinding(
               source.inspection(), source.metadata(), compiled, compiling.components(), acting);
-      var prepared = prepareCells(compiling, compiled, source.data(), source.kits(), binding);
+      var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+      var prepared =
+          prepareCells(compiling, compiled, source.data(), source.kits(), binding, reads);
       var families = declarationsOf(compiling.components().families());
       var design =
           lower(
@@ -377,12 +386,11 @@ public final class Planner {
                   prepared.declared().rules().settings())
               .requireFresh(acting)
               .captured(capture.inputs());
-      var reads = prepared.reads();
       var receipts = reads.checked();
       if (receipts instanceof Outcome.Refused<List<StoredReceipt>> refused)
         throw unproved(acting, refused);
       var history = ((Outcome.Done<List<StoredReceipt>>) receipts).value();
-      var ownership = IndexReader.whole(acting, history);
+      var ownership = reads.sharedIndex(acting, history);
       if (ownership instanceof Reading.Refused<IndexView> refused) {
         var reason = refused.refusal();
         throw new ClaimDesign.Refusal(
@@ -402,7 +410,7 @@ public final class Planner {
               view ->
                   new Planner(
                           view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache())
-                      .readClaimDesign(view, compiling));
+                      .readClaimDesign(view, compiling, reads));
       var claims = ClaimPlan.compare(projection, design, index);
       var placement = placeDesign(compiling, compiled, prepared, design);
       var result = planOutcome(compiling, prepared.source(), placement);
@@ -1442,7 +1450,8 @@ public final class Planner {
       Map<String, Kit> kits,
       SolvedBinding binding)
       throws EngineIoException {
-    var prepared = prepareCells(compiling, compiled, capturedData, kits, binding);
+    var reads = layout == null ? new StoreReads(site) : new StoreReads(layout);
+    var prepared = prepareCells(compiling, compiled, capturedData, kits, binding, reads);
     Placement placement = place(compiling, compiled, prepared);
     var solved = placement.solved();
     Outcome<CompiledPlan> outcome = planOutcome(compiling, prepared.source(), placement);
@@ -1462,7 +1471,8 @@ public final class Planner {
       Site compiled,
       Map<String, byte[]> capturedData,
       Map<String, Kit> kits,
-      SolvedBinding binding)
+      SolvedBinding binding,
+      StoreReads reads)
       throws EngineIoException {
     Loaded components = compiling.components();
     StoredInputs.Loaded stored = compiling.stored();
@@ -1475,7 +1485,6 @@ public final class Planner {
             : readData(compiled, capturedData);
     // An element reads the group of its own component, and the site's block for it.
     var settings = new GroupSettings(components.settings(), compiled.settings());
-    var reads = layout == null ? new StoreReads(site) : new StoreReads(layout);
     var proof = SolutionBindings.check(layout, compiled, binding, capturedData, proposed.keySet());
     var source = planSource(layout, compiled, data, stored, proof);
     var checked = prepare(compiling, source, data, binding, reads, proof, kits);

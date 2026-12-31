@@ -11,6 +11,7 @@ import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
@@ -153,7 +154,7 @@ final class ClaimHistory {
       OpenedWorld.checkManagedParent(world.root(), file);
       if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
         throw refusal(path, "missing regular file");
-      byte[] bytes = Files.readAllBytes(file);
+      byte[] bytes = HistoryReads.read(file);
       if (!Fingerprint.of(bytes).text().equals(expected)) throw refusal(path, "wrong fingerprint");
       return bytes;
     } catch (Refusal e) {

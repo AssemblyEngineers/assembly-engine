@@ -31,6 +31,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
@@ -914,7 +915,7 @@ public final class IndexReader {
   /// The bytes of a file of the index, with its path in the site for a failure.
   private static byte[] read(Path file, String shown) throws EngineIoException {
     try {
-      return Files.readAllBytes(file);
+      return HistoryReads.read(file);
     } catch (IOException e) {
       throw new EngineIoException(shown, "reading the index", e);
     }

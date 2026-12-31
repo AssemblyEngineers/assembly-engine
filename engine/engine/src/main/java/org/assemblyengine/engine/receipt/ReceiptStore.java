@@ -35,6 +35,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.RestorationComparison.Receipt;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
@@ -1199,7 +1200,7 @@ public final class ReceiptStore {
   private static byte[] readFile(Path file, String shown) throws EngineIoException {
     try {
       if (Files.isSymbolicLink(file)) throw new IOException("Linked receipt file");
-      return Files.readAllBytes(file);
+      return HistoryReads.read(file);
     } catch (IOException e) {
       throw new EngineIoException(shown, "reading the receipt", e);
     }

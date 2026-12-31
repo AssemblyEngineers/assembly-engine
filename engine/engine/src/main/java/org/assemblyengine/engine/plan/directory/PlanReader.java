@@ -34,6 +34,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.reader.Abort;
@@ -260,7 +261,7 @@ public final class PlanReader {
         }
 
         try {
-          raw.put(path, Files.readAllBytes(file));
+          raw.put(path, HistoryReads.read(file));
         } catch (IOException e) {
           throw new EngineIoException(relative + "/" + path, "reading the file", e);
         }

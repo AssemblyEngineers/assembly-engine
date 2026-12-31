@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.ChunkFile;
 import org.assemblyengine.engine.index.IndexFiles;
@@ -27,6 +29,8 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.ownership.HistoryReads;
+import org.assemblyengine.engine.ownership.PhysicalHistoryReads;
 import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
@@ -40,6 +44,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
@@ -169,15 +174,53 @@ class ClaimHistoryTest {
   /// Read the same metadata and numerical index that the planner supplies to the claim reader.
   private Map<Position, State> read() throws IOException {
     try (var _ = IndexFiles.planningLock(world)) {
-      var history = new ReceiptStore(world).read();
-      if (history instanceof Reading.Refused<?> refused)
-        throw new ClaimDesign.Refusal(refused.refusal().reason());
-      var receipts = ((Reading.Accepted<List<StoredReceipt>>) history).value();
-      var index = IndexReader.whole(world, receipts);
-      if (index instanceof Reading.Refused<?> refused)
-        throw new ClaimDesign.Refusal(refused.refusal().reason());
-      return ClaimHistory.read(world, ((Reading.Accepted<IndexView>) index).value(), receipts);
+      return readLocked();
     }
+  }
+
+  /// The caller holds the world lock throughout the receipt, index and companion checks.
+  private Map<Position, State> readLocked() throws IOException {
+    var history = new ReceiptStore(world).read();
+    if (history instanceof Reading.Refused<?> refused)
+      throw new ClaimDesign.Refusal(refused.refusal().reason());
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) history).value();
+    var index = IndexReader.whole(world, receipts);
+    if (index instanceof Reading.Refused<?> refused)
+      throw new ClaimDesign.Refusal(refused.refusal().reason());
+    return ClaimHistory.read(world, ((Reading.Accepted<IndexView>) index).value(), receipts);
+  }
+
+  /// Settlement and replay both need the shared companions, including the hidden contribution.
+  @Test
+  void sharesCompanionsAcrossSettlementAndReplay() throws IOException {
+    var reads = new ArrayList<Path>();
+    try (var _ = IndexFiles.planningLock(world);
+        var _ = StoreLocks.sharedPlan(world)) {
+      var result =
+          PhysicalHistoryReads.observe(
+              reads,
+              () ->
+                  HistoryReads.sharing(
+                      world,
+                      () -> {
+                        assertTrue(PendingOperation.read(world).isEmpty());
+                        return readLocked();
+                      }));
+      assertEquals(Map.of(P, hidden), result);
+    }
+    assertEquals(
+        List.of(
+                entries.resolve(FIRST).resolve("receipt.json"),
+                entries.resolve(FIRST).resolve("claims.json"),
+                entries.resolve(SECOND).resolve("receipt.json"),
+                entries.resolve(SECOND).resolve("claims.json"),
+                ownership.resolve("manifest.json"),
+                ownership.resolve(CHUNK.path()),
+                ownership.resolve(CHUNK.claimsPath()))
+            .stream()
+            .sorted()
+            .toList(),
+        reads.stream().sorted().toList());
   }
 
   @Test
