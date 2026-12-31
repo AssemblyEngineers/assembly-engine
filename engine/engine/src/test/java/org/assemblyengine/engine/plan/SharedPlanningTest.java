@@ -143,6 +143,44 @@ class SharedPlanningTest {
     return planner.planShared(snapshot, registry);
   }
 
+  /// A finished rival supplies the intended winner but cannot place its own block.
+  @Test
+  void comparesBothCompositionsUnderTheWorldLock() throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "dirt");
+    var conflict = plan().claims();
+    assertTrue(conflict.blocked());
+    assertEquals("AE4401", conflict.findings().getFirst().code());
+    assertTrue(conflict.rows().getFirst().after().isEmpty());
+    write("world.ae", "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
+    var checked = plan().claims();
+    assertFalse(checked.blocked());
+    assertEquals(List.of("amber.b"), checked.selected());
+    assertEquals(List.of("core:base"), List.copyOf(checked.roles().keySet()));
+    assertEquals("AE4402", checked.findings().getFirst().code());
+    var row = checked.rows().getFirst();
+    assertEquals(P, row.at());
+    assertEquals(0, row.stage());
+    assertEquals(PlanData.DIRT, row.intended().orElseThrow().content());
+    assertEquals(PlanData.STONE, row.after().orElseThrow().result().content());
+    assertEquals(PlanData.AIR, row.after().orElseThrow().original());
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+
+  @Test
+  void aForeignSupportMustAlreadyBeBuilt() throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "stone");
+    dab("amber", 1, 2, "grass");
+    var claims = plan().claims();
+    assertEquals(List.of(P, R), claims.rows().stream().map(row -> row.at()).toList());
+    assertTrue(claims.blocked());
+    var issue = claims.findings().getFirst();
+    assertEquals(R, issue.at());
+    assertEquals("AE4409", issue.code());
+    assertTrue(issue.message().contains("Apply blue to build blue.b first."));
+  }
+
   /// The same receipt records supports next to each unit, including the unowned upper cell.
   private static StoredReceipt applyUnits(ReceiptStore store, String dimension, Position distant)
       throws IOException {
@@ -281,12 +319,42 @@ class SharedPlanningTest {
     header("amber", 256, 0);
     var first = plan();
     assertEquals(List.of(P, R, UPPER, ABOVE), first.coverage().footprint());
+    assertEquals(List.of("amber.b", "amber.c"), first.claims().releases());
+    assertEquals(List.of("AE4405"), first.claims().findings().stream().map(f -> f.code()).toList());
+    assertTrue(first.claims().rows().get(1).after().orElseThrow().claims().isEmpty());
     assertEquals(List.of("amber"), List.copyOf(first.coverage().candidates().keySet()));
     header("blue", 0, 0);
     write(
         "blue/assembly.ae",
         Files.readString(root.resolve("blue/assembly.ae")).replace("15,15,15", "15,0,15"));
     assertEquals(List.of("amber", "blue"), List.copyOf(plan().coverage().candidates().keySet()));
+  }
+
+  @Test
+  void foreignOwnershipIsNeverALocalRelease() throws IOException {
+    Files.delete(root.resolve("amber/dabs.ae"));
+    installEarlierUnit();
+    header("blue", 0, 0);
+    dab("blue", 5, 1, "stone");
+    var blue = OpenedWorld.readAssembly(root, "blue");
+    planner = new Planner(blue, "test", new ComponentRegistry.Session(), new SnapshotCache());
+    var distant = plan().claims();
+    assertFalse(distant.blocked());
+    assertEquals(List.of("blue.b"), distant.selected());
+    assertTrue(distant.releases().isEmpty());
+    dab("blue", 1, 1, "stone");
+    var support = plan().claims();
+    assertTrue(support.blocked());
+    assertEquals("AE4409", support.findings().getFirst().code());
+    assertTrue(support.findings().getFirst().message().contains("Apply amber again"));
+    assertTrue(support.findings().getFirst().message().contains("blue"));
+    dab("blue", 1, 2, "stone");
+    var overlap = plan().claims();
+    assertTrue(overlap.blocked());
+    assertEquals("AE4404", overlap.findings().getFirst().code());
+    assertTrue(overlap.findings().getFirst().message().contains("Apply amber again"));
+    var row = overlap.rows().get(1);
+    assertEquals(row.before(), row.after());
   }
 
   /// Rehashing a seed cannot replace the preimage in the original request.

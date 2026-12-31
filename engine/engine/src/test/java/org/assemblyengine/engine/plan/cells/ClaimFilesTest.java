@@ -340,6 +340,42 @@ class ClaimFilesTest {
   }
 
   @Test
+  void permitsAnEmptyRefreshOnlyAsAProposedTransition() {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var visible =
+        new Result(air, Optional.of(new Owner("amber.a", ROLES.get("test:soil"))), List.of());
+    var legacy = new State(air, List.of(), visible, Optional.of(FIRST), Optional.empty());
+    var empty =
+        new State(
+            air,
+            List.of(),
+            new Result(air, Optional.empty(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    var row =
+        new PlanRow(
+            P, 0, List.of(), Optional.empty(), List.of(), Optional.of(legacy), Optional.of(empty));
+    var encoded = ClaimFiles.writePlan(WORLD, "amber", ROLES, List.of(row));
+    assertEquals(List.of(row), plan(new String(encoded, UTF_8)));
+    refuses(() -> ClaimFiles.writePlan(WORLD, "blue", ROLES, List.of(row)));
+    refuses(() -> ClaimFiles.writeChunk(WORLD, ROLES, List.of(new ChunkRow(P, empty))));
+    refuses(() ->
+        ClaimFiles.writePlan(
+            WORLD,
+            "amber",
+            ROLES,
+            List.of(
+                new PlanRow(
+                    P,
+                    0,
+                    List.of(),
+                    Optional.empty(),
+                    List.of(),
+                    Optional.empty(),
+                    Optional.of(empty)))));
+  }
+
+  @Test
   void keepsRefreshMarkersAndOrdersChunkRowsByLayerThenRowThenColumn() {
     var content = new Content.WithPayload("test:box", Map.of("open", "false"), "AQID");
     var result = new Result(content, Optional.empty(), List.of());

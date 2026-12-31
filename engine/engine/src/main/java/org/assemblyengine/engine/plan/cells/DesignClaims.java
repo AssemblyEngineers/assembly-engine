@@ -18,6 +18,7 @@ import org.assemblyengine.engine.plan.compose.Composition.Setter;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.plan.core.Conditions.Support;
 import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -35,7 +36,7 @@ final class DesignClaims {
   private final Map<Position, List<Checked>> claims = new TreeMap<>();
 
   /// A placement refusal matters only when the footprint actually reaches the setter.
-  record Checked(Contribution claim, List<Cause> causes) {
+  record Checked(Contribution claim, List<Cause> causes, List<Support> conditions) {
     Contribution relevant() throws Refusal {
       if (!causes.isEmpty())
         throw new Refusal("AE4407 " + claim.place().orElseThrow() + " " + causes);
@@ -114,6 +115,7 @@ final class DesignClaims {
         .ifPresent(side -> unit.add(CellPrediction.step(at, side)));
     for (var member : unit) checkBounds(new Box(member, member), place);
     var supports = new TreeSet<Position>();
+    var requirements = new ArrayList<Support>();
     traits
         .supportOf(content.properties())
         .ifPresent(side -> supports.add(CellPrediction.step(at, side)));
@@ -127,6 +129,7 @@ final class DesignClaims {
         if (extension.isOfKind(condition.component(), condition.kind())
             && role.equals(condition.role())) {
           supports.add(CellPrediction.step(at, condition.side()));
+          requirements.add(condition);
         }
       }
     }
@@ -139,7 +142,9 @@ final class DesignClaims {
             List.copyOf(supports),
             Optional.empty(),
             Optional.of(place));
-    claims.computeIfAbsent(at, _ -> new ArrayList<>()).add(new Checked(claim, causes));
+    claims
+        .computeIfAbsent(at, _ -> new ArrayList<>())
+        .add(new Checked(claim, causes, List.copyOf(requirements)));
   }
 
   private void checkBounds(Box box, Place.Position place) throws Refusal {

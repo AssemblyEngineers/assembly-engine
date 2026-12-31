@@ -205,7 +205,7 @@ final class ClaimFiles {
   }
 
   /// A position can be read in multiple stages, but its change belongs to just one.
-  private static List<PlanRow> checkPlan(String assembly, List<PlanRow> rows) {
+  static List<PlanRow> checkPlan(String assembly, List<PlanRow> rows) {
     var changed = new LinkedHashMap<Position, Integer>();
     Optional<PlanRow> previous = Optional.empty();
     for (var row : rows) {
@@ -216,6 +216,7 @@ final class ClaimFiles {
         throw new IllegalArgumentException("A position changes in more than one stage.");
       }
       row.intended().ifPresent(result -> ClaimJson.checkResult(row.design(), result));
+      checkRefresh(assembly, row);
       checkSurvivors(assembly, row);
       previous = Optional.of(row);
     }
@@ -223,6 +224,31 @@ final class ClaimFiles {
       if (!row.before().equals(row.after())) checkUnits(row, changed);
     }
     return List.copyOf(rows);
+  }
+
+  /// A plan can propose an empty state only when an acting owner is closing an earlier gap. The
+  /// pending marker is resolved by the receipt, so it cannot name a receipt yet.
+  private static void checkRefresh(String assembly, PlanRow row) {
+    if (row.after().equals(row.before())) return;
+    if (row.before().flatMap(State::legacy).isPresent()) {
+      var before = row.before().orElseThrow();
+      var after =
+          row.after().orElseThrow(() -> new IllegalArgumentException("Missing refresh state."));
+      var owner = before.result().owner().orElseThrow();
+      if (!owner.element().startsWith(assembly + ".")
+          || !before.original().equals(after.original())
+          || after.legacy().isPresent()
+          || after.refresh().isPresent()) {
+        throw new IllegalArgumentException("Invalid proposed refresh.");
+      }
+      return;
+    }
+    if (row.after().isPresent()) {
+      var after = row.after().orElseThrow();
+      if (after.claims().isEmpty() && after.refresh().isEmpty()) {
+        throw new IllegalArgumentException("An empty proposed state needs a refresh.");
+      }
+    }
   }
 
   /// A changed contribution's unit cannot be split across stages. An unchanged hidden unit need not

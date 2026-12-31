@@ -56,6 +56,7 @@ import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.cells.ClaimCoverage;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.plan.cells.ClaimPlan;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
@@ -309,9 +310,9 @@ public final class Planner {
     return new ClaimCapture(compiled, source, new ClaimDesign.Inputs(inputs, files.solved()));
   }
 
-  /// The local placement and its closed comparison are kept together until shared composition and
-  /// publication can consume both. No plan or protection file is published here.
-  record SharedPlan(CompiledPlan local, ClaimCoverage.Projection coverage) {}
+  /// Keep the local placement, closed footprint and checked comparison together for review. No plan
+  /// or protection file is published here.
+  record SharedPlan(CompiledPlan local, ClaimCoverage.Projection coverage, ClaimPlan claims) {}
 
   /// Use the existing world and snapshot locks in writer order. The retained layout selects the
   /// assembly only. Every header used for the comparison must come from this locked read.
@@ -402,10 +403,11 @@ public final class Planner {
                   new Planner(
                           view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache())
                       .readClaimDesign(view, compiling));
+      var claims = ClaimPlan.compare(projection, design, index);
       var placement = placeDesign(compiling, compiled, prepared, design);
       var result = planOutcome(compiling, prepared.source(), placement);
       if (result instanceof Outcome.Refused<CompiledPlan> refused) throw unproved(acting, refused);
-      return new SharedPlan(((Outcome.Done<CompiledPlan>) result).value(), projection);
+      return new SharedPlan(((Outcome.Done<CompiledPlan>) result).value(), projection, claims);
     }
   }
 
@@ -1911,7 +1913,7 @@ public final class Planner {
             case Reading.Refused<IndexView> refused ->
                 new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
             case Reading.Accepted<IndexView> index -> {
-              Set<String> releases = releases(index.value(), names);
+              Set<String> releases = releases(index.value(), names, layout);
               var claimed = claimedCells(planned, index.value(), releases);
 
               long through =
@@ -1989,9 +1991,11 @@ public final class Planner {
   }
 
   /// The absent names with live ownership or co-ownership in the captured dimension-wide read.
-  private static Set<String> releases(IndexView index, Set<String> names) {
+  private static Set<String> releases(
+      IndexView index, Set<String> names, @Nullable WorldView layout) {
     var absent = new LinkedHashMap<Integer, String>();
     for (var entry : index.manifest().elements().entrySet()) {
+      if (layout != null && !entry.getKey().startsWith(layout.assembly() + ".")) continue;
       if (!names.contains(entry.getKey())) {
         absent.put(entry.getValue(), entry.getKey());
       }

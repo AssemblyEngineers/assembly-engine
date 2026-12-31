@@ -20,6 +20,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Yield;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Outcome;
+import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 
@@ -45,7 +46,7 @@ final class ClaimComposition {
   /// A finding belongs to one position. A conflict names the entire ordered contender set.
   record Issue(String code, String element, String message) {
     boolean blocking() {
-      return !code.equals("AE4402");
+      return !code.equals("AE4402") && !code.equals("AE4405");
     }
   }
 
@@ -79,24 +80,31 @@ final class ClaimComposition {
     if (selected.stream().anyMatch(name -> !assembly(name).equals(assembly))) {
       throw new IllegalArgumentException("Expected only local names in the affected scope.");
     }
-    if (before.flatMap(State::legacy).isPresent()) {
-      throw new IllegalArgumentException("Expected complete applied evidence.");
-    }
     var design = finished.stream().sorted(BY_NAME).toList();
     var built = replacements(selected, design, before.map(State::claims).orElse(List.of()));
 
     var issues = new LinkedHashSet<Issue>();
     var intended = compose(at, design, issues);
-    var visible = compose(at, built, issues);
+    var legacy = before.flatMap(State::legacy);
+    boolean refresh =
+        legacy.isPresent() && earlier(at, assembly, before.orElseThrow(), design, issues);
+    // A support read alone cannot transfer ownership between other assemblies.
+    boolean affected =
+        refresh
+            || built.stream().anyMatch(c -> selected.contains(c.setter().name()))
+            || before.stream()
+                .flatMap(state -> state.claims().stream())
+                .anyMatch(c -> selected.contains(c.setter().name()));
+    var visible = affected ? compose(at, built, issues) : Optional.<Result>empty();
     var after = before;
-    if (issues.stream().noneMatch(Issue::blocking)) {
+    if (affected && issues.stream().noneMatch(Issue::blocking)) {
       var original = before.map(State::original).orElse(initial.snapshot());
       var result = visible.orElseGet(() -> new Result(original, Optional.empty(), List.of()));
-      var refresh = before.flatMap(State::refresh);
+      var marker = before.flatMap(State::refresh);
       after =
-          built.isEmpty() && refresh.isEmpty()
+          built.isEmpty() && marker.isEmpty() && !refresh
               ? Optional.empty()
-              : Optional.of(new State(original, built, result, Optional.empty(), refresh));
+              : Optional.of(new State(original, built, result, Optional.empty(), marker));
     }
     var row = new PlanRow(at, stage, design, intended, relevant(design, built), before, after);
     var ordered =
@@ -104,6 +112,42 @@ final class ClaimComposition {
             .sorted(Comparator.comparing(Issue::element, CodePointOrder.INSTANCE))
             .toList();
     return new Comparison(row, ordered, initial.snapshot());
+  }
+
+  /// A foreign read alone cannot refresh a gap. Only the earlier assembly can replace its entire
+  /// contribution set, even when the new set is empty.
+  private boolean earlier(
+      Position at, String acting, State before, List<Contribution> design, Set<Issue> issues) {
+    var owner = before.result().owner().orElseThrow().element();
+    var older = assembly(owner);
+    if (acting.equals(older)) {
+      issues.add(
+          new Issue(
+              "AE4405",
+              owner,
+              "Refreshing "
+                  + owner
+                  + " at "
+                  + location(at)
+                  + " prevents undo of earlier applies through "
+                  + before.legacy().orElseThrow()
+                  + " past this refresh at shared cells."));
+      return true;
+    }
+    if (design.stream().anyMatch(claim -> assembly(claim.setter().name()).equals(acting))) {
+      issues.add(
+          new Issue(
+              "AE4404",
+              owner,
+              "Earlier claims of "
+                  + owner
+                  + " at "
+                  + location(at)
+                  + " are incomplete. Apply "
+                  + older
+                  + " again before sharing this cell."));
+    }
+    return false;
   }
 
   /// Preserve the source receipt of an unchanged contribution, even when it is hidden.
@@ -164,6 +208,17 @@ final class ClaimComposition {
                         + owner.element()
                         + " first.")
                 .orElse("Restore the support or remove " + name + " first.");
+        if (claim.source().isPresent()
+            && !claim.setter().owner().orElseThrow().role().equals(Role.BASE)) {
+          remedy =
+              "Apply "
+                  + assembly(name)
+                  + " again to record the support condition for "
+                  + name
+                  + " before changing the support, or remove "
+                  + name
+                  + " first.";
+        }
         issues.add(
             new Issue(
                 "AE4409",
@@ -315,7 +370,8 @@ final class ClaimComposition {
     return new Result(won.source().content(), won.source().owner(), won.coOwners());
   }
 
-  private static String assembly(String name) {
+  /// Every contribution already carries a checked full name.
+  static String assembly(String name) {
     return name.substring(0, name.indexOf('.'));
   }
 

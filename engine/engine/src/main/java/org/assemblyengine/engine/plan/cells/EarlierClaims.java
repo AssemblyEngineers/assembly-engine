@@ -23,6 +23,7 @@ import org.assemblyengine.world.Coordinates;
 /// particular setter. Keep those positions separate from claims, including for legacy gaps.
 final class EarlierClaims {
   private final Map<Position, List<Set<Position>>> links = new TreeMap<>();
+  private final Map<Position, Set<Position>> required = new TreeMap<>();
 
   /// Resolve a carried share to the receipt that established its content. A later release can
   /// advance the record without repeating the original transaction or its support evidence.
@@ -66,7 +67,7 @@ final class EarlierClaims {
     var supports = new TreeSet<Position>();
     store.supports(receipt, at -> supports.add(Coordinates.fromSync(at)));
     if (receipt.indexOnly()) {
-      for (var at : live) link(Set.of(at), supports);
+      for (var at : live) link(Set.of(at), supports, live);
       return;
     }
     var request = store.request(receipt);
@@ -77,25 +78,36 @@ final class EarlierClaims {
     for (var unit : request.units()) {
       var positions = new TreeSet<Position>();
       for (var cell : unit) positions.add(Coordinates.fromSync(cell.at()));
-      if (confirmed.removeAll(positions)) link(positions, supports);
+      if (confirmed.removeAll(positions)) link(positions, supports, live);
     }
-    for (var at : confirmed) link(Set.of(at), supports);
+    for (var at : confirmed) link(Set.of(at), supports, live);
   }
 
   /// A receipt-wide support list can include retired dependents. Only a support within the direct
   /// reach of a surviving unit can still be a dependency of that unit.
-  private void link(Set<Position> unit, Set<Position> supports) {
+  private void link(Set<Position> unit, Set<Position> supports, Set<Position> live) {
     var group = new TreeSet<>(unit);
     for (var member : unit) {
       for (var direction : Registry.Direction.values()) {
         var at = member;
         for (int distance = 0; distance < DirectSupport.REACH; distance++) {
           at = CellPrediction.step(at, direction);
-          if (supports.contains(at)) group.add(at);
+          if (supports.contains(at)) {
+            group.add(at);
+            for (var position : unit) {
+              if (live.contains(position))
+                required.computeIfAbsent(position, _ -> new TreeSet<>()).add(at);
+            }
+          }
         }
       }
     }
     link(group);
+  }
+
+  /// Preserve the possible supports separately from the consumed traversal groups.
+  Set<Position> supports(Position at) {
+    return required.getOrDefault(at, Set.of());
   }
 
   /// Share each group across its positions without copying it for every member.

@@ -351,6 +351,11 @@ class ClaimCoverageTest {
     assertEquals(List.of(P, R), projection.footprint());
     assertEquals(Map.of(P, states.get(P), R, states.get(R)), projection.applied());
     assertTrue(projection.rows().isEmpty());
+    var checked = ClaimPlan.compare(projection, local, index);
+    assertEquals(List.of("amber.a"), checked.releases());
+    assertEquals(List.of(visible), checked.rows().getFirst().after().orElseThrow().claims());
+    assertEquals(states.get(R), checked.rows().getLast().after().orElseThrow());
+    assertEquals(List.of(P, R), checked.rows().stream().map(row -> row.at()).toList());
   }
 
   /// Retain the receipt and the support independently of the current assembly inventory.
@@ -371,6 +376,76 @@ class ClaimCoverageTest {
         new Result(winner.content(), winner.owner(), List.of()),
         Optional.empty(),
         Optional.empty());
+  }
+
+  @Test
+  void retainsAnUnchangedSourceAndRefusesMismatchedRoleDeclarations() throws IOException {
+    dab("amber", 1, 1, "stone");
+    var views = OpenedWorld.readAll(root);
+    var acting = views.getFirst();
+    var local = Planner.readClaimDesign(acting, snapshot, registry);
+    var index = new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of());
+    var design = CellPlanner.claims(acting, local).get(P).getFirst().claim();
+    var previous =
+        new Contribution(
+            design.setter(),
+            design.unit(),
+            design.supports(),
+            Optional.of("r-000000000001"),
+            design.place());
+    var projection =
+        ClaimCoverage.project(
+            views,
+            acting,
+            local,
+            index,
+            List.of(),
+            Map.of(P, state(List.of(previous))),
+            view -> fail("Unexpected foreign design"));
+    var checked = ClaimPlan.compare(projection, local, index);
+    var row = checked.rows().getFirst();
+    assertEquals(row.before(), row.after());
+    assertEquals(PlanData.AIR, row.after().orElseThrow().original());
+    var wrong =
+        new IndexManifest(
+            new TreeMap<>(),
+            new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, true))),
+            1,
+            2,
+            new TreeMap<>(),
+            Optional.empty());
+    var mismatched = new IndexView(false, wrong, new TreeMap<>(), List.of());
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class, () -> ClaimPlan.compare(projection, local, mismatched));
+    assertTrue(refusal.getMessage().contains("AE4407"));
+    assertTrue(refusal.getMessage().contains("core:base"));
+  }
+
+  @Test
+  void cannotInferEarlierSupportConditionsFromAnEditedDesign() throws IOException {
+    dab("amber", 1, 1, "dirt");
+    var views = OpenedWorld.readAll(root);
+    var acting = views.getFirst();
+    var local = Planner.readClaimDesign(acting, snapshot, registry);
+    var index = new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of());
+    var dependent = applied("gone.c", R, List.of(P));
+    var projection =
+        ClaimCoverage.project(
+            views,
+            acting,
+            local,
+            index,
+            List.of(),
+            Map.of(R, state(List.of(dependent))),
+            view -> fail("Unexpected foreign design"));
+    var checked = ClaimPlan.compare(projection, local, index);
+    assertTrue(checked.blocked());
+    var issue = checked.findings().getFirst();
+    assertEquals("AE4409", issue.code());
+    assertEquals(R, issue.at());
+    assertTrue(issue.message().contains("Apply gone again"));
+    assertTrue(issue.message().contains("remove gone.c"));
   }
 
   /// A support can cross the lower edge even when the dependent is wholly inside.

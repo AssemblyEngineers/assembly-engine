@@ -49,6 +49,8 @@ public final class ClaimCoverage {
     private final SortedMap<Position, List<Contribution>> rows;
     private final SortedMap<Position, State> applied;
     private final SortedMap<Position, List<IndexRecord>> earlier;
+    private final SortedMap<Position, List<DesignClaims.Checked>> setters;
+    private final Map<Position, Set<Position>> supports = new TreeMap<>();
 
     /// Preserve evidence only at positions reached by the completed comparison.
     private Projection(
@@ -62,6 +64,10 @@ public final class ClaimCoverage {
       this.rows = Collections.unmodifiableSortedMap(rows);
       applied = selected(seen, coverage.applied);
       earlier = selected(seen, coverage.earlier);
+      setters = selected(seen, coverage.setters);
+      for (var at : earlier.keySet()) {
+        supports.put(at, Set.copyOf(coverage.dependencies.supports(at)));
+      }
     }
 
     /// The footprint also records positions absent from the selected map.
@@ -90,6 +96,16 @@ public final class ClaimCoverage {
 
     SortedMap<Position, List<Contribution>> rows() {
       return rows;
+    }
+
+    /// Keep the exact conditions that produced the current design's support positions.
+    List<DesignClaims.Checked> setters(Position at) {
+      return setters.getOrDefault(at, List.of());
+    }
+
+    /// Earlier requests can prove a dependency without proving the precise condition.
+    Set<Position> earlierSupports(Position at) {
+      return supports.getOrDefault(at, Set.of());
     }
 
     SortedMap<Position, State> applied() {

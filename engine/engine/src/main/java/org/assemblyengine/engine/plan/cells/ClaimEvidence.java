@@ -16,14 +16,14 @@ import org.assemblyengine.sync.protocol.Content;
 
 /// Evidence for one dimension. Keep the original, the complete contribution set and the visible
 /// result separate so identical content can change hands without losing the earlier state.
-final class ClaimEvidence {
+public final class ClaimEvidence {
   private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
 
   private ClaimEvidence() {}
 
   /// The setter retains the full name even for an ownerless clear. A missing source denotes a
   /// design contribution or a new contribution awaiting the apply's receipt.
-  record Contribution(
+  public record Contribution(
       Composition.Setter setter,
       List<Position> unit,
       List<Position> supports,
@@ -38,7 +38,7 @@ final class ClaimEvidence {
     }
 
     /// Keep even hidden contributions in the original file order for later composition.
-    Contribution {
+    public Contribution {
       fullName(setter.name());
       if (setter.owner().isPresent()) {
         if (!setter.owner().orElseThrow().element().equals(setter.name())) {
@@ -58,9 +58,9 @@ final class ClaimEvidence {
   }
 
   /// The composed content and visible ownership, including shares.
-  record Result(Content content, Optional<PlanCell.Owner> owner, List<String> coOwners) {
+  public record Result(Content content, Optional<PlanCell.Owner> owner, List<String> coOwners) {
     /// A primary owner is never also a co-owner.
-    Result {
+    public Result {
       coOwners = List.copyOf(coOwners);
       String previous = "";
       for (String name : coOwners) {
@@ -79,14 +79,14 @@ final class ClaimEvidence {
   }
 
   /// Legacy marks incomplete earlier evidence. A refresh survives even when the last claim leaves.
-  record State(
+  public record State(
       Content original,
       List<Contribution> claims,
       Result result,
       Optional<String> legacy,
       Optional<String> refresh) {
     /// An incomplete record cannot assert a hidden claim or a completed refresh.
-    State {
+    public State {
       claims = ordered(claims);
       if (legacy.isPresent() && (!claims.isEmpty() || refresh.isPresent())) {
         throw new IllegalArgumentException(
@@ -116,13 +116,13 @@ final class ClaimEvidence {
   }
 
   /// A direct rule between two assemblies, ordered by loser then winner.
-  record Yield(String loser, String winner) {
+  public record Yield(String loser, String winner) {
     static final Comparator<Yield> ORDER =
         Comparator.comparing(Yield::loser, CodePointOrder.INSTANCE)
             .thenComparing(Yield::winner, CodePointOrder.INSTANCE);
 
     /// Each side names a different assembly.
-    Yield {
+    public Yield {
       ElementScope.of(loser);
       ElementScope.of(winner);
       if (loser.equals(winner)) throw new IllegalArgumentException("A yield needs two assemblies.");
@@ -130,7 +130,7 @@ final class ClaimEvidence {
   }
 
   /// A design winner can differ from the built result. A conflict leaves the built state intact.
-  record PlanRow(
+  public record PlanRow(
       Position at,
       int stage,
       List<Contribution> design,
@@ -139,7 +139,7 @@ final class ClaimEvidence {
       Optional<State> before,
       Optional<State> after) {
     /// Do not substitute applied claims for finished design contributions.
-    PlanRow {
+    public PlanRow {
       if (stage < 0) throw new IllegalArgumentException("Expected a nonnegative stage.");
       design = ordered(design);
       yields = List.copyOf(yields);

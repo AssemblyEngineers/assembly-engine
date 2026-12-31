@@ -39,6 +39,12 @@ import org.assemblyengine.extension.api.space.Position;
 /// One file's rows share the role table. Track references on both sides of a change so a removed or
 /// hidden claimant's declaration survives recovery.
 final class ClaimJson {
+  /// Only the proposed side of a plan can await a refresh marker.
+  private enum Side {
+    RECORDED,
+    PROPOSED
+  }
+
   private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
   private final Map<String, Role> roles;
   private final Map<String, Role> used = new LinkedHashMap<>();
@@ -64,7 +70,7 @@ final class ClaimJson {
                     row.yields(),
                     pair -> new JsonArray(List.of(string(pair.loser()), string(pair.winner())))),
             "before", row.before().map(this::state).orElse(JsonNull.NULL),
-            "after", row.after().map(this::state).orElse(JsonNull.NULL)));
+            "after", row.after().map(state -> state(state, Side.PROPOSED)).orElse(JsonNull.NULL)));
   }
 
   /// Let the row enforce source restrictions and canonical order for each list.
@@ -79,7 +85,7 @@ final class ClaimJson {
             readOptional(node.member("intended"), this::readResult),
             node.member("yields").array().stream().map(ClaimJson::readYield).toList(),
             readOptional(node.member("before"), this::readState),
-            readOptional(node.member("after"), this::readState)));
+            readOptional(node.member("after"), state -> readState(state, Side.PROPOSED))));
   }
 
   private static Yield readYield(Tree node) {
@@ -119,7 +125,12 @@ final class ClaimJson {
 
   /// Keep the original separate from the composed content and both history markers.
   private JsonValue state(State state) {
-    checkState(state);
+    return state(state, Side.RECORDED);
+  }
+
+  /// A proposed refresh can have an empty state before its receipt supplies the marker.
+  private JsonValue state(State state, Side side) {
+    checkState(state, side);
     return new JsonObject(
         Map.of(
             "original", Contents.write(state.original()),
@@ -131,6 +142,11 @@ final class ClaimJson {
 
   /// Check the complete set before admitting the visible result.
   private State readState(Tree node) {
+    return readState(node, Side.RECORDED);
+  }
+
+  /// The enclosing plan row must prove any pending refresh from its earlier state.
+  private State readState(Tree node, Side side) {
     node.object(List.of("original", "claims", "result", "legacy", "refresh"), List.of());
     return node.build(() ->
         checkState(
@@ -139,17 +155,21 @@ final class ClaimJson {
                 readContributions(node.member("claims")),
                 readResult(node.member("result")),
                 readOptional(node.member("legacy"), Tree::string),
-                readOptional(node.member("refresh"), Tree::string))));
+                readOptional(node.member("refresh"), Tree::string)),
+            side));
   }
 
   /// Only a refresh marker or incomplete evidence can keep a state without claims.
-  private static State checkState(State state) {
+  private static State checkState(State state, Side side) {
     for (var id : List.of(state.legacy(), state.refresh())) {
       if (id.isPresent() && !RECEIPT.matcher(id.orElseThrow()).matches()) {
         throw new IllegalArgumentException("Invalid state receipt.");
       }
     }
-    if (state.claims().isEmpty() && state.legacy().isEmpty() && state.refresh().isEmpty()) {
+    if (side == Side.RECORDED
+        && state.claims().isEmpty()
+        && state.legacy().isEmpty()
+        && state.refresh().isEmpty()) {
       throw new IllegalArgumentException("Expected null for an unclaimed state.");
     }
     if (state.legacy().isEmpty() && !state.claims().isEmpty())
