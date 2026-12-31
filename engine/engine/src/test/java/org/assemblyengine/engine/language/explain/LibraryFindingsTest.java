@@ -103,14 +103,14 @@ class LibraryFindingsTest {
   private static final Set<Code> ABOUT_A_SOLVED_DIRECTORY =
       EnumSet.of(Code.ORPHAN_SOLVED_FILE, Code.RESERVED_PATH_SPELLING);
 
-  // Findings of `site.ae`, of the command line, of a plan, of a server or of the files under
-  // `.ae/`, none of which is about a library's file.
+  // Findings of headers, the command line, a plan, a server or the world store.
   private static final Set<Code> IN_NEITHER =
       EnumSet.of(
           Code.NOT_CANONICAL,
           Code.COMMAND_LINE,
           Code.SITE_FILE,
           Code.USES,
+          Code.HEADER,
           Code.PLAN_APPLY,
           Code.INDEX,
           Code.INDEX_DRIFT,
