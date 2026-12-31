@@ -47,7 +47,8 @@ class WorldHeaderConformanceTest {
         root.resolve("bay/assembly.ae"),
         "assembly bay { dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [1,1,1] } }");
     var layout = WorldLayout.open(root);
-    byte[] bytes = Files.readAllBytes(FIXTURES.resolve(cause).resolve(path));
+    // These inputs replace individual headers in a valid world. They are not standalone sites.
+    byte[] bytes = Files.readAllBytes(FIXTURES.resolve(cause).resolve("source.txt"));
     Files.write(root.resolve(path), bytes);
     var invalid = assertThrows(WorldView.Invalid.class, () -> WorldLayout.open(root));
     var finding = invalid.finding().orElseThrow();

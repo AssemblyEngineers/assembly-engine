@@ -111,7 +111,7 @@ public abstract class WorldView {
 
     /// The offending header as read by the opener, when available.
     public Optional<byte[]> source() {
-      return Optional.ofNullable(source).map(bytes -> bytes.clone());
+      return source == null ? Optional.empty() : Optional.of(source.clone());
     }
 
     /// The header diagnostic, when the language supplied one.
