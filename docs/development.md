@@ -1,0 +1,87 @@
+# Working on Assembly Engine
+
+## Run it from a checkout
+
+Run the CLI from this checkout with Java 25 or newer:
+
+```sh
+./bin/ae --help
+```
+
+The launcher builds the CLI with Gradle's up-to-date checks before each run. Build
+output goes to standard error. Commands use the current directory as the site, so
+from a site directory run `/path/to/assembly-engine/bin/ae fmt --check`, or add the
+checkout's `bin/` directory to your `PATH` and run `ae fmt --check`. `JAVA_HOME`,
+when set, selects the Java runtime.
+
+`ae plan` (including `ae --json plan`) defaults to a 6 GiB maximum Java heap. For a
+larger workload, run `AE_PLAN_MAX_HEAP=8g ae plan ...`, using Java's heap size syntax.
+The override also applies to `ae batch`. The process also uses memory outside the Java heap.
+
+Tools that run several commands can keep `ae batch` open with two pipes. Send a UTF-8
+JSON line on standard input and read its reply on standard output. For example, send
+this line for a site at `/work/site` and keep the input open until the reply arrives.
+
+```json
+{"id":"first","site":"/work/site","args":["--json","solve","--stale"]}
+```
+
+Each reply has the request's `id`, its exit `status` and the complete `stdout` and
+`stderr` strings. Give each command a distinct string ID. Use an absolute site path
+and the arguments after `ae` for `solve`, `plan` without a time limit or `check`.
+Commands run in order. For concurrency start several processes. To interrupt an
+active solve send `{"cancel":"first"}`. The solve itself gives the reply. An invalid
+line gives an `error` without an ID. An unsupported command gives the ID and an
+`error`. Close either pipe to end the session and its worker. See the
+[batch protocol](../engine/conformance/fixtures/cli-batch/README.md) for details.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `engine/` | The Gradle build: engine, CLI, sync mod and the build gates |
+| `contracts/` | Schemas, the language grammar, the sync protocol and the finding catalog |
+| `engine/conformance/fixtures/` | Conformance inputs and expected outputs |
+
+## Build and check
+
+See the [contributor instructions](../AGENTS.md) for repository rules and verification.
+Use the [conformance fixture guide](../engine/conformance/fixtures/README.md) to look up a
+case or requirement ID, read its expected result, and run its suite locally.
+
+Format and verify the build from `engine/`. The check needs a C compiler on the path as `cc`,
+for the client of the test host.
+
+```sh
+./gradlew spotlessApply
+./gradlew check
+```
+
+## Releases
+
+A release holds `ae` for macOS and Linux, on arm64 and x64, the sync mod for Minecraft 1.20.1,
+the script that installs `ae`, and their checksums. Each package of `ae` has its own Java
+runtime and the vanilla block pack. `releaseVersion` in `engine/gradle.properties` is the
+version of all of them.
+
+To package `ae` for the system you are on, run this from `engine/`. The archive is written to
+`engine/cli/build/release`. `packageCheck` also installs it in a temporary folder and plans a
+site with it, and is part of `check`.
+
+```sh
+./gradlew :cli:packageAe
+./gradlew :cli:packageCheck
+```
+
+To release, set `releaseVersion`, then start the Release workflow by hand on `main`. It packages
+every system and drafts a release tagged `ae-<version>`, which a maintainer reads and publishes.
+Before the draft it starts a new Minecraft server with the sync mod, on the oldest Fabric Loader the
+mod names, and plans, applies and rolls back on it. The same check runs by hand with Java 17 or 21
+as `java`, since that loader does not start on the Java 25 that the build needs. It downloads the
+server and accepts the Minecraft EULA for it. Give it one package and one mod.
+
+```sh
+./gradlew :cli:packageAe :sync-mod-1.20.1:remapJar
+sh sync-mod-1.20.1/src/package/check.sh cli/build/release/ae-*.tar.gz \
+  sync-mod-1.20.1/build/libs/assembly-sync-mc1.20.1-*.jar
+```
