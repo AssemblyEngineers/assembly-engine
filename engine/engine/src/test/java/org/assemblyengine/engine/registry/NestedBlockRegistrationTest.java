@@ -1,15 +1,23 @@
 package org.assemblyengine.engine.registry;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.language.TestSites;
 import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.plan.element.Digests;
+import org.assemblyengine.engine.plan.element.ElementBlock;
+import org.assemblyengine.engine.plan.element.ReadLog;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -38,11 +46,26 @@ class NestedBlockRegistrationTest {
                   Member.required(new Name("beats"), Member.Type.INTEGER))));
 
   @Test
-  void resolvesTheDeclarationAfterTheComponentRegistersItsKind() {
+  void resolvesTheDeclarationAfterTheComponentRegistersItsKind() throws Exception {
+    var seen = new java.util.ArrayList<String>();
+    var kind =
+        new ElementKind(
+            SEQUENCE,
+            KIND.members(),
+            List.of(),
+            List.of(),
+            element -> {
+              for (int index = 0; index < element.count(STEPS); index++) {
+                var row = element.record(STEPS, index);
+                seen.add(row.name(KEY).text() + " " + row.integer(new Name("beats")));
+              }
+              assertEquals(new Name("dawn_high"), element.record(STEPS, 1).name(PARENT));
+              return List.of();
+            });
     Component fixture =
         registry -> {
           registry.nestedBlock(BLOCK);
-          registry.elementKind(KIND);
+          registry.elementKind(kind);
         };
     var recorder = new Recorder("pulses");
     fixture.register(recorder);
@@ -78,6 +101,29 @@ class NestedBlockRegistrationTest {
             Map.of());
     assertEquals(List.of(BLOCK), loaded.kinds().nestedBlocks("example.pulses", "sequence"));
     assertEquals(KIND.members(), registration.members());
+    String site =
+        "site test { language = 1 dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"example.pulses\"] }";
+    String design =
+        "sequence dawn { pulse high { beats = 4 pulse echo { beats = 2 } } "
+            + "pulse low { beats = 3 } }";
+    var files =
+        Map.of(
+            "site.ae",
+            site.getBytes(StandardCharsets.UTF_8),
+            "design.ae",
+            design.getBytes(StandardCharsets.UTF_8));
+    var compiled = TestSites.compile(files, loaded.kinds());
+    var bound = (Site) assertInstanceOf(Outcome.Done.class, compiled, compiled.toString()).value();
+    var element =
+        new ElementBlock(
+            bound.extensions().getFirst(),
+            registration.members(),
+            new ElementBlock.Reads(List.of(), Map.of(), Map.of(), Map.of(), new ReadLog()),
+            Map.of(),
+            new Digests(bound.extensions(), Map.of()));
+    assertInstanceOf(Lowers.Forms.class, registration.lowers()).lowerer().lower(element);
+    assertEquals(List.of("dawn_high 4", "dawn_high_echo 2", "dawn_low 3"), seen);
   }
 
   @Test

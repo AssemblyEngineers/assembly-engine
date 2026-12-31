@@ -24,16 +24,15 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 /// The grammar step of the syntax stage: matches a file against the symbol `file` of the language
 /// grammar, written out one method to a production. A record entry reads its first name and the
 /// following space before choosing a member or a block. A descent that fails at the first code
-/// point no continuation accepts fails exactly where a
-/// syntax finding belongs: at the first code point at which the file stops being the start of a
-/// sentence of the grammar.
+/// point no continuation accepts fails exactly where a syntax finding belongs: at the first code
+/// point at which the file stops being the start of a sentence of the grammar.
 ///
 /// A list holds scalars and lists of scalars, or records, and a comment may stand among the items
 /// of an outer list.
 ///
-/// Lists and records, including nested block bodies, nest at most [#NESTING_LIMIT] deep. The
-/// parser and everything that walks its tree recurse once for each level, so it stops at the first
-/// list or record that is too deep and never descends into it.
+/// Lists and records, including nested block bodies, nest at most [#NESTING_LIMIT] deep. The parser
+/// and everything that walks its tree recurse once for each level, so it stops at the first list or
+/// record that is too deep and never descends into it.
 ///
 /// Every parse method returns empty once the parser has failed, and the failure is the offset it
 /// recorded first, so the parser never reports a later offset for the same file.
@@ -183,25 +182,21 @@ public final class Parser {
       return Optional.empty();
     }
 
-    return block(type.orElseThrow(), true);
+    return candidate().flatMap(name -> block(type.orElseThrow(), name));
   }
 
   /// The first word and separating space are already consumed. Only top-level names can qualify.
-  private Optional<Block> block(Name type, boolean topLevel) {
-    Optional<Name> name = topLevel ? candidate() : name();
-    if (name.isEmpty()) {
-      return Optional.empty();
-    }
+  private Optional<Block> block(Name type, Name name) {
     skipSpace();
     if (failed()) {
       return Optional.empty();
     }
     if (isNameStart(peek())) {
-      fail("Expected `{` after `" + name.get().text() + "`.");
+      fail("Expected `{` after `" + name.text() + "`.");
       return Optional.empty();
     }
 
-    return recordValue(name.get().text()).map(body -> new Block(type, name.get(), body, pos));
+    return recordValue(name.text()).map(body -> new Block(type, name, body, pos));
   }
 
   /// A record holds members and nested blocks separated by gaps.
@@ -253,7 +248,7 @@ public final class Parser {
 
     int space = skipSpace();
     if (!failed() && space > 0 && isNameStart(peek())) {
-      return block(name.get(), false).map(block -> block);
+      return name().flatMap(child -> block(name.get(), child));
     }
     if (failed() || !assignment(name.get())) {
       return Optional.empty();

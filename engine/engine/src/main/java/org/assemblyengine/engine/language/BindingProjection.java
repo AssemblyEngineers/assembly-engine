@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.SourceText;
@@ -52,12 +53,19 @@ final class BindingProjection {
       var accepted = block.members().byName().get(member.name().text());
       if (accepted != null) {
         Syntax.Value syntax = member.value();
+        var origins =
+            block instanceof BoundFile.Classified.Extension extension
+                ? extension.rowSources().getOrDefault(member.name().text(), List.of())
+                : List.<RowSource>of();
+        var start =
+            origins.isEmpty() ? position(source, syntax.offset()) : origins.getFirst().block();
+        var end =
+            origins.isEmpty()
+                ? position(source, Objects.requireNonNull(ends.get(syntax.offset())))
+                : origins.getLast().end();
         result.put(
             member.name().text(),
-            new EditorResult.Value(
-                value(accepted.value(), syntax),
-                position(source, syntax.offset()),
-                position(source, Objects.requireNonNull(ends.get(syntax.offset())))));
+            new EditorResult.Value(value(accepted.value(), syntax), start, end, origins));
       }
     }
     return Map.copyOf(result);
@@ -67,18 +75,24 @@ final class BindingProjection {
   static Map<String, Map<Integer, Integer>> ends(List<BoundFile> files) {
     var filesByPath = new LinkedHashMap<String, Map<Integer, Integer>>();
     for (BoundFile file : files) {
-      var ends = new LinkedHashMap<Integer, Integer>();
-      var open = new ArrayDeque<Tokens.Token>();
-      for (Tokens.Token token : Tokens.scan(file.parsed().source())) {
-        String spelling = token.spelling();
-        if (spelling.equals("[") || spelling.equals("{")) open.push(token);
-        else if (spelling.equals("]") || spelling.equals("}"))
-          ends.put(open.pop().start(), token.end());
-        else ends.put(token.start(), token.end());
-      }
-      filesByPath.put(file.parsed().source().path(), Map.copyOf(ends));
+      var source = file.parsed().source();
+      filesByPath.put(source.path(), ends(source));
     }
     return Map.copyOf(filesByPath);
+  }
+
+  /// The same token limits let a tool replace a value without moving its surrounding comments.
+  static Map<Integer, Integer> ends(SourceText source) {
+    var ends = new LinkedHashMap<Integer, Integer>();
+    var open = new ArrayDeque<Tokens.Token>();
+    for (Tokens.Token token : Tokens.scan(source)) {
+      String spelling = token.spelling();
+      if (spelling.equals("[") || spelling.equals("{")) open.push(token);
+      else if (spelling.equals("]") || spelling.equals("}"))
+        ends.put(open.pop().start(), token.end());
+      else ends.put(token.start(), token.end());
+    }
+    return Map.copyOf(ends);
   }
 
   private static Place.Position position(SourceText source, int offset) {

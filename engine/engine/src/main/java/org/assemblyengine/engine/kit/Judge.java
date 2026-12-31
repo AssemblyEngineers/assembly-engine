@@ -15,6 +15,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
@@ -80,6 +81,11 @@ final class Judge {
 
   /// The members of a record, with a finding at each place a repeated key is written.
   List<Member> members(RecordValue record) {
+    for (var entry : record.entries()) {
+      if (entry instanceof Block child) {
+        fault(child.type().offset(), Code.MEMBER, Cause.UNKNOWN, child.type().text());
+      }
+    }
     List<Member> members = written(record);
     Map<String, Long> counts =
         members.stream()
