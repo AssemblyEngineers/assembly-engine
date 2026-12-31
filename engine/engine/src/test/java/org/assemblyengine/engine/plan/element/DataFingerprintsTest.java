@@ -36,11 +36,7 @@ class DataFingerprintsTest {
     var original = Files.readAllBytes(file);
     var time = Files.getLastModifiedTime(file);
     var count = new AtomicInteger();
-    var review =
-        new DataFingerprints(bytes -> {
-          count.incrementAndGet();
-          return Fingerprint.of(bytes);
-        });
+    var review = counting(count);
 
     review.during(() -> {
       var first = engine.compileWithProposals(inputs, Map.of(), Map.of());
@@ -74,11 +70,7 @@ class DataFingerprintsTest {
   void aReusedArrayCannotChangeTheRetainedCapture() {
     var bytes = new byte[] {1, 2};
     var count = new AtomicInteger();
-    var review =
-        new DataFingerprints(data -> {
-          count.incrementAndGet();
-          return Fingerprint.of(data);
-        });
+    var review = counting(count);
     review.during(() -> {
       var first = DataFingerprints.of(bytes);
       bytes[1] = 3;
@@ -88,8 +80,51 @@ class DataFingerprintsTest {
       assertEquals(2, count.get());
       return null;
     });
-    DataFingerprints.of(bytes);
+    var unseen = new byte[] {4, 5};
+    assertEquals(Fingerprint.of(unseen), DataFingerprints.of(unseen));
     assertEquals(2, count.get());
+  }
+
+  @Test
+  void aFullReviewStillHashesNewFilesAndKeepsEarlierCaptures() {
+    var count = new AtomicInteger();
+    var review = counting(count);
+    review.during(() -> {
+      int limit = 4096;
+      for (int i = 0; i < limit; i++) {
+        DataFingerprints.of(new byte[] {(byte) (i >>> 8), (byte) i});
+      }
+      var extra = new byte[] {1};
+      assertEquals(Fingerprint.of(extra), DataFingerprints.of(extra));
+      assertEquals(Fingerprint.of(extra), DataFingerprints.of(extra));
+      DataFingerprints.of(new byte[] {0, 0});
+      assertEquals(limit + 2, count.get());
+      return null;
+    });
+  }
+
+  @Test
+  void anOversizedFileDoesNotConsumeTheRemainingBudget() {
+    var count = new AtomicInteger();
+    var review = counting(count);
+    review.during(() -> {
+      var large = new byte[64 * 1024 * 1024 + 1];
+      var expected = Fingerprint.of(large);
+      assertEquals(expected, DataFingerprints.of(large));
+      assertEquals(expected, DataFingerprints.of(large));
+      var small = new byte[] {1};
+      assertEquals(Fingerprint.of(small), DataFingerprints.of(small));
+      assertEquals(Fingerprint.of(small), DataFingerprints.of(small));
+      assertEquals(3, count.get());
+      return null;
+    });
+  }
+
+  private static DataFingerprints counting(AtomicInteger count) {
+    return new DataFingerprints(bytes -> {
+      count.incrementAndGet();
+      return Fingerprint.of(bytes);
+    });
   }
 
   private static EditorResult.Source named(EditorResult result) {
