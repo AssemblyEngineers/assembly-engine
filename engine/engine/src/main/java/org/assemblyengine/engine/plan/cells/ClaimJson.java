@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -271,20 +272,42 @@ final class ClaimJson {
 
   /// Recorded places remain usable after deletion. Check the spelling without consulting disk.
   private static void checkPath(String element, String path) {
-    int dot = element.indexOf('.');
-    if (dot < 0
-        || !path.startsWith(element.substring(0, dot) + "/")
-        || !path.endsWith(".ae")
+    if (!path.endsWith(".ae")
         || path.indexOf('\\') >= 0
         || path.indexOf(':') >= 0
         || path.chars().anyMatch(Character::isISOControl)) {
       throw new IllegalArgumentException("Expected a world-relative design path for " + element);
     }
-    for (String part : path.split("/", -1)) {
+    String[] parts = path.split("/", -1);
+    int root = designRoot(element, parts);
+    for (int i = root; i < parts.length; i++) {
+      String part = parts[i];
       if (part.isEmpty() || part.equals(".") || part.equals("..")) {
         throw new IllegalArgumentException("Invalid design path.");
       }
+      if (i < parts.length - 1 && (part.startsWith(".") || (i == root && part.equals("data")))) {
+        throw new IllegalArgumentException("A design cannot come from a skipped directory.");
+      }
     }
+  }
+
+  /// Directory exclusions start below the assembly or library root. Only the assembly's own header
+  /// is reserved. A library can supply elements from its root site.ae.
+  private static int designRoot(String element, String[] parts) {
+    if (parts.length >= 4
+        && parts[0].equals(".ae-world")
+        && parts[1].equals("libraries")
+        && Fingerprint.parse("sha256:" + parts[2]).isPresent()) {
+      return 3;
+    }
+    int dot = element.indexOf('.');
+    if (dot > 0
+        && parts.length >= 2
+        && parts[0].equals(element.substring(0, dot))
+        && !(parts.length == 2 && parts[1].equals("assembly.ae"))) {
+      return 1;
+    }
+    throw new IllegalArgumentException("Expected an assembly or locked library design path.");
   }
 
   /// A matching identifier alone cannot establish the owner's declaration.

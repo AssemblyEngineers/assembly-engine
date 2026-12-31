@@ -101,6 +101,14 @@ class ClaimFilesTest {
             text.replace("amber.a", "a"),
             text.replace("amber/dabs.ae", "blue/dabs.ae"),
             text.replace("amber/dabs.ae", "amber/../dabs.ae"),
+            text.replace("amber/dabs.ae", "amber/assembly.ae"),
+            text.replace("amber/dabs.ae", "amber/data/dabs.ae"),
+            text.replace("amber/dabs.ae", "amber/.hidden/dabs.ae"),
+            text.replace("amber/dabs.ae", ".ae-world/libraries/abc/site.ae"),
+            text.replace(
+                "amber/dabs.ae", ".ae-world/libraries/" + "a".repeat(64) + "/data/site.ae"),
+            text.replace(
+                "amber/dabs.ae", ".ae-world/libraries/" + "a".repeat(64) + "/.hidden/site.ae"),
             text.replace("dabs.ae\",1,5", "dabs.ae\",0,5"),
             text.replace("dabs.ae\",1,5", "dabs.ae\",1,5,7"),
             text.replace("yielding_earth", "YIELDING_EARTH"),
@@ -112,6 +120,21 @@ class ClaimFilesTest {
             text.replace("\"properties\":{}", "\"payload\":null,\"properties\":{}"),
             text.replace("\"properties\":{}", "\"properties\":{\"x\":false}"))) {
       refuses(() -> chunk(bad));
+    }
+  }
+
+  @Test
+  void keepsDesignPlacesRelativeToTheirAssemblyOrLockedLibrary() {
+    var library = ".ae-world/libraries/" + "a".repeat(64) + "/";
+    for (var path :
+        List.of(
+            library + "site.ae",
+            library + "nested/dabs.ae",
+            "amber/nested/assembly.ae",
+            "amber/nested/data/dabs.ae",
+            "amber/world.ae")) {
+      var text = files.get(2).replace("amber/dabs.ae", path);
+      assertArrayEquals(text.getBytes(UTF_8), ClaimFiles.writeChunk(WORLD, ROLES, chunk(text)));
     }
   }
 
