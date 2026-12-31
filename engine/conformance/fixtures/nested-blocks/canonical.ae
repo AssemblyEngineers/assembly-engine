@@ -1,0 +1,7 @@
+sequence dawn {
+  pulse high {
+    beats = 4
+    pulse echo { beats = 2 }
+  }
+  pulse low { beats = 3 }
+}
