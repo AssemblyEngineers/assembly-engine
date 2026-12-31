@@ -146,15 +146,15 @@ final class SurveyOffer {
     if ((jobs.layout() != null) != (guard != null)) {
       return WorkerResult.refused(result, "content_modified");
     }
+    if (DesignOffer.Retained.read(acceptance).stream()
+        .anyMatch(design -> documents.syntax().contains(design.path()))) {
+      return WorkerResult.refused(result, "syntax");
+    }
     Set<String> paths = documents.open().map(Map::keySet).orElse(Set.of());
     if (guard != null
         && (!matches(jobs, acceptance, paths)
             || !guard.matchesLayout(jobs, documents.open().orElse(Map.of())))) {
       return WorkerResult.refused(result, "content_modified");
-    }
-    if (DesignOffer.Retained.read(acceptance).stream()
-        .anyMatch(design -> documents.syntax().contains(design.path()))) {
-      return WorkerResult.refused(result, "syntax");
     }
 
     var designs = WorkerResult.designFiles(site, acceptance, documents);

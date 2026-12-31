@@ -506,6 +506,24 @@ class SurveyJobsConformanceTest {
   }
 
   @Test
+  void reportsTouchedSyntaxBeforeANewDesignConflict() throws Exception {
+    var c = StaleCase.read(ROOT.resolve("accepted"));
+    var root = site(c, temp.resolve("syntax"));
+    try (var run = new Run(c, root, temp.resolve("syntax.stderr"))) {
+      run.start("");
+      run.result("");
+      assertTrue(run.result.path("edit").has("documentChanges"));
+      run.write(new String[] {"extra.ae", "after/extra.ae"});
+      run.result("");
+      assertEquals("content_modified", run.result.at("/refused/reason").asString());
+      run.open(new String[] {"design.ae", "changes/broken.ae"});
+      run.result("");
+      assertEquals("syntax", run.result.at("/refused/reason").asString());
+      run.shutdown();
+    }
+  }
+
+  @Test
   void checksTouchedBuffersAndAllowsAnUnrelatedEdit() throws Exception {
     var c = StaleCase.read(ROOT.resolve("changed"));
     var root = site(c, temp.resolve("open"));
