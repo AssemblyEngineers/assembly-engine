@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Firmness;
@@ -370,6 +371,57 @@ class SpatialValuesTest {
     assertEquals(
         CODE_POINT_ORDER,
         List.copyOf(new BlockState("minecraft:lever", supplementary).properties().keySet()));
+  }
+
+  @Test
+  void aTakeCoversOnlyItsListedPositionsAndKeepsOverlappingDeclarations() {
+    var p = new Position(2, 1, 3);
+    var q = new Position(3, 1, 3);
+    var parts = Map.of(p, PART, q, PART, ORIGIN, PART);
+    var base = Member.optional(new Name("base"), Member.Type.ELEMENT);
+    var positions = new HashSet<>(List.of(q, p));
+    var both = new Form.Take(base, positions);
+    var other = new Form.Take(Member.required(new Name("other"), Member.Type.ELEMENT), Set.of(p));
+    var takes = new ArrayList<>(List.of(both, other, new Form.Take(base, Set.of(p, q))));
+    var cells = new Form.Cells(parts, takes);
+    var stamp = new Form.Stamp(new Anchor.At(q), 1, parts, takes);
+
+    positions.clear();
+    takes.clear();
+    assertEquals(base, both.member());
+    assertEquals(List.of(p, q), List.copyOf(both.positions()));
+    assertEquals(List.of(both, other), cells.takes());
+    assertEquals(cells.takes(), stamp.takes());
+    assertThrows(UnsupportedOperationException.class, () -> both.positions().clear());
+    assertThrows(UnsupportedOperationException.class, () -> cells.takes().clear());
+    assertThrows(UnsupportedOperationException.class, () -> stamp.takes().clear());
+    assertEquals(List.of(), new Form.Cells(parts).takes());
+    assertEquals(List.of(), new Form.Stamp(new Anchor.At(q), 1, parts).takes());
+  }
+
+  @Test
+  void aTakeNeedsASingleElementMemberAndPositionsInItsForm() {
+    var name = new Name("base");
+    var base = Member.required(name, Member.Type.ELEMENT);
+    var parts = Map.of(ORIGIN, PART);
+    var at = new Position(2, 1, 3);
+    var outside = new Form.Take(base, Set.of(at, ORIGIN));
+    for (Member member : List.of(Member.elements(name), Member.openName(name, new Name("local")))) {
+      assertThrows(IllegalArgumentException.class, () -> new Form.Take(member, Set.of(at)));
+    }
+    assertThrows(IllegalArgumentException.class, () -> new Form.Take(base, Set.of()));
+    assertThrows(IllegalArgumentException.class, () -> new Form.Cells(parts, List.of(outside)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new Form.Stamp(new Anchor.At(at), 1, parts, List.of(outside)));
+    assertThrows(NullPointerException.class, () -> new Form.Take(null, Set.of(at)));
+    assertThrows(NullPointerException.class, () -> new Form.Take(base, null));
+    assertThrows(
+        NullPointerException.class,
+        () -> new Form.Take(base, new HashSet<>(Arrays.asList(at, null))));
+    assertThrows(NullPointerException.class, () -> new Form.Cells(parts, null));
+    assertThrows(
+        NullPointerException.class, () -> new Form.Cells(parts, Arrays.asList((Form.Take) null)));
   }
 
   @Test

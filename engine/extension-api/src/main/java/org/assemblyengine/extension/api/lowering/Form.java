@@ -2,11 +2,15 @@ package org.assemblyengine.extension.api.lowering;
 
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.read.Value;
 import org.assemblyengine.extension.api.space.Box;
@@ -60,16 +64,57 @@ public sealed interface Form {
     }
   }
 
+  /// Declares a take at each of some positions of one [Cells] or [Stamp] form. At equal standing
+  /// the element wins over the target there. Each position needs a cell the target sets. The plan
+  /// checks the target and standing separately at each position.
+  ///
+  /// @param member a declaration equal to a single element member of the taker's own kind. Its
+  ///   value, including a default, must name another element in the same assembly.
+  /// @param positions the cells, or the offsets before rotation for a stamp, in [Position] order
+  record Take(Member member, Set<Position> positions) {
+    /// Checks the member type and copies the positions in cell order.
+    ///
+    /// @throws NullPointerException when the member, set or a position is null
+    /// @throws IllegalArgumentException when the member is not of type [Member.Type#ELEMENT] or the
+    ///   set is empty
+    public Take {
+      Objects.requireNonNull(member, "a take needs a member");
+      if (member.type() != Member.Type.ELEMENT) {
+        throw new IllegalArgumentException("a take needs a single element member");
+      }
+
+      var ordered = new TreeSet<Position>();
+      for (Position position : positions) {
+        ordered.add(Objects.requireNonNull(position, "a take needs a position"));
+      }
+      if (ordered.isEmpty()) {
+        throw new IllegalArgumentException("a take needs at least one position");
+      }
+      positions = Collections.unmodifiableSortedSet(new TreeSet<>(ordered));
+    }
+  }
+
   /// Gives each of some cells a part of its own.
   ///
   /// @param parts what it gives each cell, by position, iterating in ascending order of y, then z,
   ///   then x, whatever order the map it was made from iterates in
-  record Cells(Map<Position, Part> parts) implements Form {
-    /// Copies the parts into the order the map iterates in.
+  /// @param takes the declarations for these cells, in order of first occurrence
+  record Cells(Map<Position, Part> parts, List<Take> takes) implements Form {
+    /// Copies the parts and checks the takes against their positions.
     ///
-    /// @throws NullPointerException when the map, a position or a part is null
+    /// @throws NullPointerException when the map, a position, a part, the list or a take is null
+    /// @throws IllegalArgumentException when a take names a position outside the form
     public Cells {
       parts = Collections.unmodifiableSortedMap(new TreeMap<>(inCellOrder(parts)));
+      takes = List.copyOf(checkedTakes(parts, takes));
+    }
+
+    /// Gives each cell its part without declaring any takes.
+    ///
+    /// @param parts the parts by position
+    /// @throws NullPointerException when the map, a position or a part is null
+    public Cells(Map<Position, Part> parts) {
+      this(parts, List.of());
     }
   }
 
@@ -96,11 +141,16 @@ public sealed interface Form {
   /// @param parts what it gives each cell, by its offset from the origin before the turns,
   ///   iterating in ascending order of y, then z, then x, whatever order the map it was made from
   ///   iterates in
-  record Stamp(Anchor origin, int turns, Map<Position, Part> parts) implements Form {
-    /// Checks the origin and the turns, and copies the parts into the order the map iterates in.
+  /// @param takes the declarations by offset before the turns, in order of first occurrence. Each
+  ///   copy carries its takes to the positions where the corresponding parts land.
+  record Stamp(Anchor origin, int turns, Map<Position, Part> parts, List<Take> takes)
+      implements Form {
+    /// Checks the origin and the turns, copies the parts and checks the takes against their
+    /// offsets.
     ///
-    /// @throws NullPointerException when the origin, the map, an offset or a part is null
-    /// @throws IllegalArgumentException when the turns are below 0 or above 3
+    /// @throws NullPointerException when the origin, map, offset, part, list or a take is null
+    /// @throws IllegalArgumentException when the turns are below 0 or above 3 or a take names an
+    ///   offset outside the form
     public Stamp {
       Objects.requireNonNull(origin, "a stamp needs an origin");
       parts = Collections.unmodifiableSortedMap(new TreeMap<>(inCellOrder(parts)));
@@ -108,6 +158,18 @@ public sealed interface Form {
       if (turns < 0 || turns > 3) {
         throw new IllegalArgumentException("a stamp turns 0 to 3 times, not " + turns);
       }
+      takes = List.copyOf(checkedTakes(parts, takes));
+    }
+
+    /// Stamps the parts without declaring any takes.
+    ///
+    /// @param origin the anchor the offsets are from
+    /// @param turns how many quarter turns, from 0 to 3
+    /// @param parts the parts by offset before the turns
+    /// @throws NullPointerException when the origin, map, offset or a part is null
+    /// @throws IllegalArgumentException when the turns are below 0 or above 3
+    public Stamp(Anchor origin, int turns, Map<Position, Part> parts) {
+      this(origin, turns, parts, List.of());
     }
   }
 
@@ -389,6 +451,19 @@ public sealed interface Form {
       Objects.requireNonNull(element, "a carrier needs an element");
       Objects.requireNonNull(box, "a carrier needs a box");
     }
+  }
+
+  /// Keep overlapping declarations for the plan to check after resolving the members. Two different
+  /// members can name the same target.
+  private static Set<Take> checkedTakes(Map<Position, Part> parts, List<Take> takes) {
+    var distinct = new LinkedHashSet<Take>();
+    for (Take take : takes) {
+      if (!parts.keySet().containsAll(take.positions())) {
+        throw new IllegalArgumentException("a take needs a part at each of its positions");
+      }
+      distinct.add(take);
+    }
+    return distinct;
   }
 
   /// Collects parts by position into ascending order of y, then z, then x, the order of a plan's
