@@ -83,12 +83,14 @@ public abstract class WorldView {
     private static final long serialVersionUID = 1L;
     private final String path;
     private final transient @Nullable Finding finding;
+    private final transient byte @Nullable [] source;
 
     /// Associate a refusal with its offending path.
     public Invalid(String path, String reason) {
       super(reason);
       this.path = path;
       this.finding = null;
+      this.source = null;
     }
 
     /// Opening a header can refuse a language finding before a compile is available.
@@ -96,6 +98,20 @@ public abstract class WorldView {
       super(finding.message());
       this.path = path;
       this.finding = finding;
+      this.source = null;
+    }
+
+    /// Retain the bytes that actually failed. A later read might show a different header.
+    public Invalid(String path, Finding finding, String reason, byte[] source) {
+      super(reason);
+      this.path = path;
+      this.finding = finding;
+      this.source = source.clone();
+    }
+
+    /// The offending header as read by the opener, when available.
+    public Optional<byte[]> source() {
+      return Optional.ofNullable(source).map(bytes -> bytes.clone());
     }
 
     /// The header diagnostic, when the language supplied one.

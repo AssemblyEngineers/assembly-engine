@@ -74,6 +74,14 @@ are immutable once opened for writing. A dimension change with history requires 
 separate migration. The world name retains the
 old protection list identity and must be unique on its server.
 
+An error in a header carries the same finding and source position as in a design.
+Use AE2002 for a block of the wrong type, AE2003 for member names, AE2004 for
+member values and AE2006 for a repeated component. AE2007 covers a header with
+no block or a repeated block, an unsupported format, a malformed component ID
+and an assembly name that cannot name its directory. The opener reports the
+first refusal. A missing file or a conflicting world store is an opening failure
+with a path and reason.
+
 Use the canonical JSON and fingerprint conventions of the current schemas.
 Except where specified, reject unknown fields, duplicate keys, noncanonical JSON,
 bad paths, unknown versions and inconsistent references. Require `format.json` to

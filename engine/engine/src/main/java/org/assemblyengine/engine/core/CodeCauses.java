@@ -96,6 +96,14 @@ final class CodeCauses {
     define(definitions, Code.USES, Cause.DUPLICATE, Cause.NOT_LOCKED);
     define(
         definitions,
+        Code.HEADER,
+        Cause.DIRECTORY_MISMATCH,
+        Cause.MALFORMED_COMPONENT_ID,
+        Cause.MISSING_BLOCK,
+        Cause.REPEATED_BLOCK,
+        Cause.UNSUPPORTED_FORMAT);
+    define(
+        definitions,
         Code.OWNS,
         Cause.DUPLICATE_ROLE,
         Cause.NO_ROLES,

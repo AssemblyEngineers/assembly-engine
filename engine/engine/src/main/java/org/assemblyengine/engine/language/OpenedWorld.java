@@ -9,7 +9,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Objects;
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
-import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
@@ -279,10 +278,12 @@ public final class OpenedWorld extends WorldView {
 
   /// Associate language refusals with the root header.
   private static Headers.World worldHeader(Path root) throws IOException {
+    byte[] bytes = read(root, WORLD);
     try {
-      return Headers.world(WORLD, read(root, WORLD));
+      return Headers.world(WORLD, bytes);
     } catch (Headers.Refusal invalid) {
-      throw new Invalid(WORLD, invalid.finding);
+      throw new Invalid(
+          WORLD, invalid.finding, Objects.requireNonNull(invalid.getMessage()), bytes);
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
     }
@@ -341,15 +342,11 @@ public final class OpenedWorld extends WorldView {
 
   /// Match the actual directory spelling before using the name as a path segment.
   private static Headers.Assembly assembly(Path root, String path) throws IOException {
+    byte[] bytes = read(root, path);
     try {
-      var header = Headers.assembly(path, read(root, path));
-      ElementScope.of(header.name());
-      if (!path.equals(header.name() + "/" + ASSEMBLY)) {
-        throw new Invalid(path, "The assembly name must match the directory.");
-      }
-      return header;
+      return Headers.assemblyInDirectory(path, bytes);
     } catch (Headers.Refusal invalid) {
-      throw new Invalid(path, invalid.finding);
+      throw new Invalid(path, invalid.finding, Objects.requireNonNull(invalid.getMessage()), bytes);
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(path, Objects.requireNonNull(invalid.getMessage()));
     }

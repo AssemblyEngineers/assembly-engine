@@ -1,0 +1,5 @@
+AE2007 missing_block world.ae 2:1
+AE2007 repeated_block world.ae 2:1
+AE2007 unsupported_format world.ae 2:12
+AE2007 malformed_component_id world.ae 4:22
+AE2007 directory_mismatch bay/assembly.ae 1:10

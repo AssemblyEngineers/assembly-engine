@@ -2,6 +2,9 @@ package org.assemblyengine.engine.language;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.BuiltIn.Field;
@@ -9,6 +12,7 @@ import org.assemblyengine.engine.language.BuiltIn.Kind;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Utf8;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.extension.api.space.Box;
 
@@ -22,7 +26,11 @@ public final class Headers {
     final transient Finding finding;
 
     Refusal(Finding finding) {
-      super(finding.message());
+      this(finding, finding.message());
+    }
+
+    Refusal(Finding finding, String message) {
+      super(message);
       this.finding = finding;
     }
   }
@@ -52,21 +60,33 @@ public final class Headers {
     String name = name(parsed, "world");
     var members = Binder.header(parsed, worldFields());
     if (!members.get("format").value().equals(new Site.MemberValue.IntegerValue(2))) {
-      throw new IllegalArgumentException("Expected format 2.");
+      throw new Refusal(
+          new Finding.Plain(Code.HEADER, Cause.UNSUPPORTED_FORMAT, members.get("format").at()),
+          "Expected format 2.");
     }
-    return new World(name, checkUses(members));
+    return new World(name, checkUses(parsed, members));
   }
 
   /// A header can be inspected independently of which components are installed.
-  private static List<String> checkUses(BoundFile.Members members) {
-    List<String> uses = members.has(Language.USES) ? members.get(Language.USES).texts() : List.of();
+  private static List<String> checkUses(Parsed parsed, BoundFile.Members members) {
+    if (!members.has(Language.USES)) return List.of();
+    var member = Shapes.only(parsed.blocks().getFirst().body(), Language.USES).orElseThrow();
     var seen = new LinkedHashSet<String>();
-    for (String id : uses) {
-      if (!Forms.COMPONENT_ID.matcher(id).matches() || !seen.add(id)) {
-        throw new IllegalArgumentException("Invalid or repeated component in uses.");
+    for (var item : MemberChecks.strings(member).orElseThrow()) {
+      String id = item.text();
+      var place = Positions.at(parsed.source(), item.offset());
+      if (!Forms.COMPONENT_ID.matcher(id).matches()) {
+        throw new Refusal(
+            new Finding.Plain(Code.HEADER, Cause.MALFORMED_COMPONENT_ID, place),
+            "Invalid or repeated component in uses.");
+      }
+      if (!seen.add(id)) {
+        throw new Refusal(
+            new Finding.Named(Code.USES, Cause.DUPLICATE, place, id),
+            "Invalid or repeated component in uses.");
       }
     }
-    return uses;
+    return members.get(Language.USES).texts();
   }
 
   /// Recognizes an original header for inspection without opening it as a world.
@@ -91,14 +111,38 @@ public final class Headers {
                 Field.optional(Language.USES, Kind.ROLES)));
     return new Original(
         name,
-        checkUses(members),
+        checkUses(parsed, members),
         members.get(Language.DIMENSION).resourceId(),
         members.get(Language.BOUNDS).box());
   }
 
   /// Checks dimension spelling and inclusive bounds with the design language's rules.
   public static Assembly assembly(String path, byte[] bytes) {
+    return assembly(parse(path, bytes));
+  }
+
+  /// Match the actual directory spelling before using the name as a path segment.
+  static Assembly assemblyInDirectory(String path, byte[] bytes) {
     Parsed parsed = parse(path, bytes);
+    Assembly header = assembly(parsed);
+    var place = Positions.at(parsed.source(), parsed.blocks().getFirst().name().offset());
+    try {
+      ElementScope.of(header.name());
+    } catch (IllegalArgumentException invalid) {
+      throw new Refusal(
+          new Finding.Plain(Code.HEADER, Cause.DIRECTORY_MISMATCH, place),
+          Objects.requireNonNull(invalid.getMessage()));
+    }
+    if (!path.equals(header.name() + "/assembly.ae")) {
+      throw new Refusal(
+          new Finding.Plain(Code.HEADER, Cause.DIRECTORY_MISMATCH, place),
+          "The assembly name must match the directory.");
+    }
+    return header;
+  }
+
+  /// Bind the assembly before comparing its identity with the directory.
+  private static Assembly assembly(Parsed parsed) {
     String name = name(parsed, "assembly");
     var members = Binder.header(parsed, assemblyFields());
     return new Assembly(
@@ -138,9 +182,24 @@ public final class Headers {
 
   /// Only comments may accompany the header block.
   private static String name(Parsed parsed, String kind) {
-    if (parsed.blocks().size() != 1 || !parsed.blocks().getFirst().type().text().equals(kind)) {
-      throw new IllegalArgumentException("Expected exactly one " + kind + " block.");
+    String message = "Expected exactly one " + kind + " block.";
+    var blocks = parsed.blocks();
+    if (blocks.isEmpty()) {
+      var end = Positions.at(parsed.source(), parsed.source().length());
+      throw new Refusal(new Finding.Plain(Code.HEADER, Cause.MISSING_BLOCK, end), message);
     }
-    return parsed.blocks().getFirst().name().text();
+    for (int index = 0; index < blocks.size(); index++) {
+      var block = blocks.get(index);
+      var place = Positions.at(parsed.source(), block.type().offset());
+      if (!block.type().text().equals(kind)) {
+        throw new Refusal(
+            new Finding.Named(Code.BLOCK_TYPE, Cause.NOT_ACCEPTED, place, block.type().text()),
+            message);
+      }
+      if (index > 0) {
+        throw new Refusal(new Finding.Plain(Code.HEADER, Cause.REPEATED_BLOCK, place), message);
+      }
+    }
+    return blocks.getFirst().name().text();
   }
 }

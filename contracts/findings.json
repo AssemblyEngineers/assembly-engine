@@ -73,7 +73,7 @@
     "causes": ["duplicate", "missing", "unknown"],
     "message": "The member {member} is {cause}.",
     "remedy": "Give each block and box exactly the members its type lists in the language reference, each once.",
-    "explanation": "Each block type and each box has a fixed set of members, and every one of them is required. An unknown member is refused because a misspelled name would otherwise be ignored, and a repeated member is refused because the design would not say which value it means.",
+    "explanation": "Each block type and each box has a fixed set of members. A missing required member is marked at the block type, or at the box member's name for a missing min or max. An unknown member is refused because a misspelled name would otherwise be ignored, and a repeated member is refused because the design would not say which value it means.",
     "example": "cells floor {\n  box = {\n    min = [0, 64, 0]\n    max = [15, 64, 15]\n  }\n  blok = \"minecraft:stone\"\n}\n"
   },
   "AE2004": {
@@ -112,6 +112,17 @@
     "remedy": "Name in uses only components that world.lock locks, each once. To use a new component, lock it first.",
     "explanation": "The uses list in world.ae names the components whose element kinds the design files may use. not_locked is a string that names no component world.lock locks, so the world would depend on a component no fingerprint pins. duplicate is a component named twice in one uses, and the finding is placed at each string of that text.",
     "example": "world hall {\n  format = 2\n  language = 1\n  uses = [\"example.shapes\", \"example.shapes\"]\n}\n"
+  },
+  "AE2007": {
+    "name": "bind.header",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["directory_mismatch", "malformed_component_id", "missing_block", "repeated_block", "unsupported_format"],
+    "message": "The header is not accepted: {cause}.",
+    "remedy": "Give world.ae one world block with format = 2 and language = 1. Give assembly.ae one assembly block named for its directory, with dimension and bounds. Check the component ids in uses.",
+    "explanation": "Each header holds exactly one block. missing_block marks the end of a header with no block. repeated_block marks the second block of the expected kind. A different block type has AE2002. unsupported_format marks the value of format in world.ae, which must be 2. malformed_component_id marks a string in uses. Each component id consists of names separated by dots, each starting with a lowercase letter and continuing with lowercase letters, digits or underscores. A repeated id has AE2006. directory_mismatch marks the assembly name, which must match the directory holding assembly.ae. The name shared is reserved.",
+    "example": "world hall {\n  format = 1\n  language = 1\n}\n"
   },
   "AE2320": {
     "name": "bind.owns",

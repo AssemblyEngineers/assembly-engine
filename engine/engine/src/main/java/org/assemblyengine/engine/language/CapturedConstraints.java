@@ -47,12 +47,8 @@ public final class CapturedConstraints {
         sources.keySet().stream().filter(path -> path.matches("[^/]+/assembly[.]ae")).toList();
     if (paths.size() != 1) throw new IllegalArgumentException("Expected one captured assembly.");
     String path = paths.getFirst();
-    var header =
-        Headers.assembly(path, java.util.Objects.requireNonNull(sources.get(path)).bytes());
-    if (!path.equals(ElementScope.of(header.name()).assembly() + "/assembly.ae")) {
-      throw new IllegalArgumentException("Captured assembly does not match its directory.");
-    }
-    return header;
+    return Headers.assemblyInDirectory(
+        path, java.util.Objects.requireNonNull(sources.get(path)).bytes());
   }
 
   /// The checkpoint may carry incomplete or malformed headers.

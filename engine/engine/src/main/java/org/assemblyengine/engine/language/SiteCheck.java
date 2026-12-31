@@ -150,6 +150,8 @@ public final class SiteCheck {
         return SourceReader.readDesign(path, bytes);
       }
       return SourceReader.read(path, bytes);
+    } catch (Headers.Refusal invalid) {
+      return new Outcome.Refused<>(List.of(invalid.finding));
     } catch (IllegalArgumentException invalid) {
       return new Outcome.Refused<>(
           List.of(
@@ -170,7 +172,7 @@ public final class SiteCheck {
 
   /// Validate the assembly header and its identity before using its dimension or bounds.
   static Headers.Assembly assembly(WorldView layout, String path, byte[] bytes) {
-    var assembly = Headers.assembly(path, bytes);
+    var assembly = Headers.assemblyInDirectory(path, bytes);
     if (!assembly.name().equals(layout.assembly())) {
       throw new IllegalArgumentException("The assembly header changed during capture.");
     }

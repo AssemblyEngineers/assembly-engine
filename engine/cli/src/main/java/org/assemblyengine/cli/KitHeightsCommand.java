@@ -76,7 +76,7 @@ final class KitHeightsCommand implements SiteCommand {
                     events, new Engine(layout).kitHeights(query), Event.HeightsAnswered::new));
       }
     } catch (WorldView.Invalid interrupted) {
-      events.worldFailure(interrupted.path(), interrupted.getMessage());
+      events.worldFailure(interrupted);
       return ExitCode.REFUSED;
     }
     return SiteCommand.reportingFailure(

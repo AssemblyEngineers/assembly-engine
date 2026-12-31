@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -104,8 +105,13 @@ final class EventSink {
 
   /// Keep the original failure event. Only the human diagnostic uses the header finding's prose.
   void worldFailure(WorldView.Invalid invalid) {
-    if (explanations != null && rendering != Rendering.JSON && invalid.finding().isPresent()) {
-      worldFailure(invalid.path(), FindingContext.openingMessage(invalid.finding().orElseThrow()));
+    if (rendering != Rendering.JSON && invalid.finding().isPresent()) {
+      var header = new TerminalFindings();
+      invalid
+          .source()
+          .ifPresent(
+              bytes -> header.capture(FindingContext.sources(Map.of(invalid.path(), bytes))));
+      err.print(header.text(invalid.finding().orElseThrow(), rendering));
       return;
     }
     worldFailure(invalid.path(), invalid.getMessage());

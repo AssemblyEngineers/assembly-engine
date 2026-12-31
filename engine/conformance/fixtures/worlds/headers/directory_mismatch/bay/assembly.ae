@@ -1,0 +1,4 @@
+assembly other {
+  dimension = "minecraft:overworld"
+  bounds = { min = [0,0,0] max = [1,1,1] }
+}

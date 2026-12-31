@@ -28,6 +28,37 @@ class WorldServeTest {
   @TempDir Path root;
 
   @Test
+  void reportsAHeaderFindingBeforeOpeningTheEditor() throws IOException {
+    createWorld();
+    Files.writeString(root.resolve("world.ae"), "world hall {\n  format = 2\n  language = 9\n}");
+    var input = new ByteArrayOutputStream();
+    var output = new ByteArrayOutputStream();
+    String request =
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
+            + "\"params\":{\"rootUri\":\""
+            + root.toUri()
+            + "\"}}";
+    LspProtocol.write(input, request.getBytes(StandardCharsets.UTF_8));
+    LspProtocol.write(
+        input, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}".getBytes(StandardCharsets.UTF_8));
+    var streams =
+        new Ae.Output(
+            new PrintStream(output, true, StandardCharsets.UTF_8),
+            new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
+            Ansi.OFF);
+    assertEquals(
+        1, Ae.run(List.of("lsp"), root, new ByteArrayInputStream(input.toByteArray()), streams));
+    var replies = new ByteArrayInputStream(output.toByteArray());
+    var response =
+        (ReadResult.Accepted) CanonicalJson.read(LspProtocol.read(replies).orElseThrow());
+    var error = (JsonObject) ((JsonObject) response.value()).members().get("error");
+    assertEquals(new JsonInteger(-32602), error.members().get("code"));
+    var message = ((JsonString) error.members().get("message")).value();
+    assertTrue(message.contains("AE2004 at world.ae:3:14"), message);
+    assertTrue(LspProtocol.read(replies).isEmpty());
+  }
+
+  @Test
   void rejectsAChangedFolderBeforeOpeningAnySessionStorage() throws IOException {
     createWorld();
     var input = new ByteArrayOutputStream();

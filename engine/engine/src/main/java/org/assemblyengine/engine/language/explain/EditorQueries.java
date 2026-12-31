@@ -55,7 +55,8 @@ public final class EditorQueries {
 
   /// Use only the selected top-level assembly directory, even when a buffer is incomplete.
   private static Optional<ElementScope> scope(Map<String, Document> files) {
-    if (!files.containsKey("world.ae")) return Optional.empty();
+    // An opening failure can supply just the refused assembly header.
+    if (!files.containsKey("world.ae") && files.size() != 1) return Optional.empty();
     var headers =
         files.keySet().stream().filter(path -> path.matches("[^/]+/assembly[.]ae")).toList();
     if (headers.size() != 1) return Optional.empty();
@@ -90,7 +91,7 @@ public final class EditorQueries {
     return new Near.Names(identities, elementPrefix());
   }
 
-  private boolean header(String path) {
+  boolean header(String path) {
     return path.equals(Language.SITE_FILE)
         || path.equals("world.ae")
         || (!assembly.isEmpty() && path.equals(assembly + "/assembly.ae"));

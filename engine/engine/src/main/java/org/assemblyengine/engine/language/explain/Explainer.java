@@ -94,6 +94,7 @@ public final class Explainer {
       case SYNTAX -> SourceExplanations.syntax(this, draft, at);
       case NUMBER_SYNTAX -> SourceExplanations.number(draft, at);
       case SITE_FILE -> SourceExplanations.siteFile(this, draft, at);
+      case HEADER -> SourceExplanations.header(draft, at);
       case BLOCK_TYPE -> SourceExplanations.blockType(this, draft, at);
       case MEMBER -> SourceExplanations.member(this, draft, at);
       case VALUE, CHOICE -> ValueExplanations.value(this, draft, at);

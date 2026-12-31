@@ -42,6 +42,15 @@ class AeTest {
   }
 
   @Test
+  void explainsWorldHeaderErrorsWithoutOpeningAWorld() {
+    var result = run(site, "explain", "AE2007");
+    assertEquals(0, result.status(), result.err());
+    assertTrue(result.out().contains("world.ae"), result.out());
+    assertTrue(result.out().contains("assembly.ae"), result.out());
+    assertTrue(result.out().contains("format = 2"), result.out());
+  }
+
+  @Test
   void aSiteDirectoryThatIsMissingFailsWithExitFourAndTheDirectoryAsPath() {
     Result result = run(site.resolve("gone"), "fmt");
 

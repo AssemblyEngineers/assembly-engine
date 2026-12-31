@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.explain.Explainer;
@@ -63,9 +64,16 @@ public final class FindingContext {
     return explain(finding);
   }
 
-  /// An opening failure has no compile. Use the same one-line prose as a draft begins with.
+  /// An opening failure has no compile. Give a protocol client the point and the one-line prose.
   public static String openingMessage(Finding finding) {
-    return Prose.summary(finding);
+    String location =
+        switch (finding.place()) {
+          case Place.None _ -> "";
+          case Place.WholeFile file -> " at " + file.path();
+          case Place.Position point ->
+              " at " + point.path() + ":" + point.line() + ":" + point.column();
+        };
+    return finding.code().text() + location + ": " + Prose.summary(finding);
   }
 
   /// A position in the original bytes, using the grammar's code point offsets and line feeds.

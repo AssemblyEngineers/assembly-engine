@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.workspace.KeptErrors;
 import org.assemblyengine.workspace.MessageBound;
 
@@ -298,11 +299,12 @@ final class LspSession {
         return;
       }
     } catch (org.assemblyengine.engine.layout.WorldView.Invalid invalid) {
-      channel.write(
-          JsonRpc.error(
-              request.id(),
-              -32602,
-              java.util.Objects.toString(invalid.getMessage(), "Invalid world")));
+      var finding = invalid.finding();
+      String message =
+          finding.isPresent()
+              ? FindingContext.openingMessage(finding.orElseThrow())
+              : Objects.toString(invalid.getMessage(), "Invalid world");
+      channel.write(JsonRpc.error(request.id(), -32602, message));
       return;
     }
     operations.initialize(accepted, this::sendNotification);

@@ -384,6 +384,35 @@ final class SourceExplanations {
     }
   }
 
+  /// `AE2007`: a header-specific rule that binding a design block cannot check.
+  static void header(Draft draft, Located at) {
+    String kind = at.path().equals("world.ae") ? "world" : "assembly";
+    String file = "`" + at.path() + "`";
+    Cause cause = draft.finding().cause();
+    if (cause == Cause.MISSING_BLOCK) {
+      draft
+          .summary(file + " has no `" + kind + "` block.")
+          .step("Add one `" + kind + "` block to " + file + ".");
+    } else if (cause == Cause.REPEATED_BLOCK) {
+      draft
+          .summary(file + " has more than one `" + kind + "` block.")
+          .step("Keep the `" + kind + "` block you mean and delete the others.");
+    } else if (cause == Cause.UNSUPPORTED_FORMAT) {
+      draft
+          .summary("This engine reads world format 2.")
+          .step("For a format 2 world, write `format = 2` in `world.ae`.");
+    } else if (cause == Cause.MALFORMED_COMPONENT_ID) {
+      draft
+          .summary("This string in `uses` is not a component ID.")
+          .step(
+              "Use a component ID such as `\"example.shapes\"` with lowercase names separated by dots.");
+    } else if (cause == Cause.DIRECTORY_MISMATCH) {
+      draft
+          .summary("The assembly name must match its directory. The name `shared` is reserved.")
+          .step("Check the name after `assembly` in " + file + " against its directory.");
+    }
+  }
+
   /// `AE2002`: a block type the file does not accept.
   static void blockType(Explainer explainer, Draft draft, Located at) {
     String type = ((Finding.Named) draft.finding()).name();
@@ -409,6 +438,10 @@ final class SourceExplanations {
       return;
     }
 
+    if (explainer.queries().header(at.path()) && !at.path().equals(Language.SITE_FILE)) {
+      wrongHeaderBlock(draft, at.path(), type);
+      return;
+    }
     if (at.path().equals(Language.SITE_FILE)) {
       draft
           .summary("`site.ae` holds only the site block, so a `" + type + "` block cannot be here.")
@@ -583,14 +616,15 @@ final class SourceExplanations {
       return;
     }
 
-    // A finding inside a member's value, where that value is a record, is about the box's own
-    // `min` and `max`, not about the block's members.
+    // A missing corner is placed at the box member's name. A written corner has its own position.
+    Map<String, String> fields = explainer.queries().members(at.path(), block);
     boolean inBox =
         at.member().isPresent()
-            && at.offset() >= at.member().orElseThrow().name().end()
+            && (at.offset() >= at.member().orElseThrow().name().end()
+                || kind == Cause.MISSING
+                    && "BOX".equals(fields.get(at.member().orElseThrow().name().spelling())))
             && at.member().orElseThrow().value().stream().anyMatch(t -> t.spelling().equals("{"));
-    Map<String, String> declared =
-        inBox ? Binder.editorBoxMembers() : explainer.queries().members(at.path(), block);
+    Map<String, String> declared = inBox ? Binder.editorBoxMembers() : fields;
     String owner =
         inBox
             ? "The box `"
@@ -607,6 +641,11 @@ final class SourceExplanations {
     Cause cause = draft.finding().cause();
     if (cause == Cause.UNKNOWN) {
       unknownMember(draft, at, owner, name, declared, names);
+    } else if (cause == Cause.MISSING && inBox) {
+      draft
+          .summary(owner + " is missing `" + name + "`, a position written `[x, y, z]`.")
+          .fact("expected_type", declared.get(name))
+          .step("Add `" + name + " = [x, y, z]` inside the box, using the coordinates of that corner.");
     } else if (cause == Cause.MISSING) {
       missingMember(explainer, draft, at, block, owner, name, declared);
     } else if (cause == Cause.DUPLICATE) {
@@ -657,6 +696,21 @@ final class SourceExplanations {
                   + "` more than once, so it does not say which value applies.")
           .step("Keep the `" + name + "` you mean in the record and delete the others.");
     }
+  }
+
+  /// The type in a header is fixed even if a component declares a kind with that spelling.
+  private static void wrongHeaderBlock(Draft draft, String path, String type) {
+    String kind = path.equals("world.ae") ? "world" : "assembly";
+    draft
+        .summary(
+            "`"
+                + path
+                + "` holds only a `"
+                + kind
+                + "` block, so a `"
+                + type
+                + "` block cannot be here.")
+        .step("Keep just one `" + kind + "` block in this file.");
   }
 
   /// A member the block's type does not declare.

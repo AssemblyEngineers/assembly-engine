@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
@@ -50,12 +51,21 @@ class FixConformanceTest {
 
       if (directory.getFileName().toString().equals("uses-word")) {
         // An invalid world header cannot be used to select components or to edit another file.
-        var expected =
-            new CaseFiles.Run(1, "", "world.ae The value of uses is not accepted: wrong type.\n");
-        assertEquals(expected, CaseFiles.run(arguments, work));
+        var full = CaseFiles.run(arguments, work);
+        assertEquals(1, full.status());
+        assertEquals("", full.out());
+        assertTrue(full.err().startsWith("error[AE2004]: "), full.err());
+        assertTrue(full.err().contains("world.ae:4:11"), full.err());
+        assertTrue(full.err().contains("uses = ["), full.err());
+        assertTrue(full.err().contains("^"), full.err());
+        assertTrue(full.err().contains("help:"), full.err());
         var shortArgs = new java.util.ArrayList<>(arguments);
         shortArgs.addFirst("--short");
-        assertEquals(expected, CaseFiles.run(shortArgs, work));
+        var summary =
+            full.err().lines().findFirst().orElseThrow().substring("error[AE2004]".length());
+        assertEquals(
+            new CaseFiles.Run(1, "", "error[AE2004] at world.ae:4:11" + summary + "\n"),
+            CaseFiles.run(shortArgs, work));
         var jsonArgs = new java.util.ArrayList<>(arguments);
         jsonArgs.addFirst("--json");
         assertEquals(

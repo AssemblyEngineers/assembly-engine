@@ -35,7 +35,7 @@ final class ServeCommand implements SiteCommand {
           ServeServer.runWorld(streams, new RelayedProtocol(world.root()), launcher, world);
       return status == 0 ? ExitCode.FINISHED : ExitCode.REFUSED;
     } catch (WorldView.Invalid invalid) {
-      events.error().println(invalid.path() + " " + invalid.getMessage());
+      events.worldFailure(invalid);
       return ExitCode.REFUSED;
     } catch (EngineIoException failure) {
       throw failure;

@@ -25,6 +25,7 @@ public enum Code {
   VALUE("AE2004", "The value of {member} is not accepted: {cause}."),
   DUPLICATE_ELEMENT("AE2005", "Another block of the design files is also named {name}."),
   USES("AE2006", "The world cannot use the component {name}: {cause}."),
+  HEADER("AE2007", "The header is not accepted: {cause}."),
   OWNS("AE2320", "The owns block for {name} cannot be used: {cause}."),
   DATA_FILE("AE2340", "The data file {name} cannot be used: {cause}."),
   WRITTEN_SOLVED_MEMBER(

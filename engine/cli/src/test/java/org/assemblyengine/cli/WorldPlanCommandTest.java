@@ -37,6 +37,57 @@ class WorldPlanCommandTest {
   }
 
   @Test
+  void headerErrorsUseTheSameExplanationsAsDesigns() throws IOException {
+    create();
+    var header = "bay/assembly.ae";
+    String assembly =
+        "assembly bay {\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0,0,0] }\n}";
+    Files.writeString(root.resolve(header), assembly);
+    var missing = headerError("plan", "AE2003", header + ":3:3", "bounds = { min = [0,0,0] }");
+    assertTrue(missing.contains("`max = [x, y, z]` inside the box"), missing);
+    Files.writeString(root.resolve(header), assembly.replace("dimension", "dimensoin"));
+    var unknown = headerError("solve", "AE2003", header + ":2:3", "dimensoin =");
+    assertTrue(unknown.contains("`dimension`"), unknown);
+    Files.writeString(root.resolve(header), assembly.replace("0,0,0]", "0,0,0"));
+    headerError("plan", "AE1001", header + ":3:27", "bounds = { min = [0,0,0 }");
+    Files.writeString(root.resolve("world.ae"), "world hall { format = 2\n  language = 9\n}");
+    var language = headerError("solve", "AE2004", "world.ae:2:14", "language = 9");
+    assertTrue(language.contains("language = 1"), language);
+    Files.writeString(root.resolve("world.ae"), "world hall {}\nworld other {}");
+    headerError("plan", "AE2007", "world.ae:2:1", "world other {}");
+    failedJson(List.of("--json", "solve", "--assembly", "bay", "--stale"));
+    Files.writeString(
+        root.resolve("world.ae"),
+        "world hall { format = 2 language = 1\n  uses = [\"one\", \"one\"]\n}");
+    headerError("solve", "AE2006", "world.ae:2:18", "uses = [\"one\", \"one\"]");
+    Files.writeString(root.resolve("world.ae"), "assembly hall {}");
+    var wrongBlock = headerError("plan", "AE2002", "world.ae:1:1", "assembly hall {}");
+    assertTrue(wrongBlock.contains("`world`"), wrongBlock);
+    Files.writeString(root.resolve("world.ae"), "world hall { format = 2 }");
+    var missingLanguage = headerError("solve", "AE2003", "world.ae:1:1", "world hall { format = 2 }");
+    assertTrue(missingLanguage.contains("is missing `language`"), missingLanguage);
+    assertTrue(missingLanguage.contains("language = 1"), missingLanguage);
+  }
+
+  private String headerError(String command, String code, String location, String source) {
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    var arguments =
+        command.equals("plan")
+            ? List.of("plan", "--assembly", "bay", "--snapshot", "ab", "--registry", "cd")
+            : List.of("solve", "--assembly", "bay", "--stale");
+    int status = Ae.run(arguments, root, new PrintStream(out), new PrintStream(err));
+    var text = err.toString(StandardCharsets.UTF_8);
+    assertEquals(1, status, text);
+    assertTrue(text.contains("error[" + code + "]"), text);
+    assertTrue(text.contains(location), text);
+    assertTrue(text.contains(source), text);
+    assertTrue(text.contains("^"), text);
+    assertTrue(text.contains("help:"), text);
+    return text;
+  }
+
+  @Test
   void invalidWorldsAndForeignAssembliesEmitOneTerminalJsonEvent() throws IOException {
     create();
     failedJson(List.of("--json", "solve", "--assembly", "other", "--stale"));
