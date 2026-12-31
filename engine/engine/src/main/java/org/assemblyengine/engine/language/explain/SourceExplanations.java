@@ -245,8 +245,8 @@ final class SourceExplanations {
                     + "; it often arrives by copying text.");
   }
 
-  /// A missing closing brace can leave a list separator inside a record. Only offer to remove
-  /// the comma if that edit alone makes the file readable.
+  /// A missing closing brace can leave a list separator inside a record. Only offer to remove the
+  /// comma if that edit alone makes the file readable.
   private static boolean parsesWithoutComma(Explainer explainer, Located at) {
     int end = at.document().orElseThrow().source().length();
     String edited =
