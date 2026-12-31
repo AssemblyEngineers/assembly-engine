@@ -1,142 +1,148 @@
 # Explicit cell takes
 
-Draft for Coordination (ASS-420). The [fixture proposal](../engine/conformance/fixtures/explicit-cell-takes/README.md)
-uses abstract inputs and expected outcomes. Decisions below need agreement before implementation.
+An element can take a cell from one other element in its assembly. The lowerer
+declares the take for a set of positions of one cells form. The element that declares
+the take is the taker. The element whose cell it takes is the target.
+The [conformance cases](../engine/conformance/fixtures/explicit-cell-takes/README.md)
+give the inputs and expected results.
 
-## Required behavior
+## Declaration
 
-A lowerer may explicitly declare that one cell it sets takes the place of a cell set by one
-other element. The lowerer's own element declaration must name that element through a member.
-The declaration identifies the member and the particular cell. A reference alone, including
-one used to read another element, gives no precedence. A take at one position gives no
-precedence at any other position.
+The declaration names a single element member of the taker's own kind. Resolve
+that member on the taker, including its default when the member is omitted.
+The value must name one other element in the same assembly. A list, a record
+field, a free name or a member from another kind cannot declare a take.
+Between assemblies the rule is `yields`.
 
-At equal standing the taker wins over the named setter in either source order and across
-design files. Every other element keeps its ordinary relationship to both. The plan and its
-review identify the position, taker and element whose cell it took. A successful rollback
-restores the content from before the plan, including state and payload. A design with no
-explicit takes keeps its existing output bytes for identical inputs.
+Naming an element alone gives no precedence. The lowerer must declare each
+take. Check each listed position separately. Other cells of the form keep
+their ordinary precedence.
+Each stamped copy carries its declaration through placement and rotation to
+its final position.
 
-## Existing rules
+Check the setters at that position after each element has settled its own
+cells and before the elements compose. The target can be any setter in the
+assembly, including a box, an element of a locked library or a part bound
+to a host. A skipped form sets no cell. A matching block in the world or a
+cell set by another element cannot supply the target's cell.
 
-Source references below are relative to
-[the engine package](../engine/engine/src/main/java/org/assemblyengine/engine/) at
-`6b70ac90`. The [finding catalog](findings.json#L347) and [taken cells rules](../engine/conformance/fixtures/taken-cells/README.md)
-describe ordinary overlaps.
+If the target sets nothing there, the plan blocks. Report the member, target
+and position at the taker. Group the positions for one pair in one finding.
+If another finding holds or refuses the target, report that reason alone
+for the failed take. A partial view during lowering can lack a setter that
+the complete design supplies. Check absence against the complete design.
 
-* `plan/compose/Composition.java:354-412,435-457` collects setters, including boxes, and
-  selects the highest standing. Air and yielding earth use first name. Envelope and firm
-  earth use first name for equal content. Structure tries merge, then overlay on surface
-  (`517-602`). Remaining ties go to the last name by line and column if all contenders
-  share one file (`478-515)). Otherwise each contender gets AE3004 with the standing as
-  cause. `plan/cells/CellPlanner.java:619-650` holds all conflicting elements.
-* `Composition.taken()` at `199-204` records only final source order losses, one winner per
-  loser and position. `plan/cells/TakenCells.java:36-103` issues AE3006 at both names for
-  changed, non-air structure cells lost by a solved element outside a locked library, with
-  neither party held and neither naming the other. `plan/cells/SpanFindings.java:139-146`
-  includes lists and nested records among effective members. Keep this warning for ordinary
-  losses. An explicit pair already satisfies the naming exclusion. A cross-file take needs
-  its own evidence even though it produces neither finding.
-* `plan/lower/Lowering.java:237,531` and `plan/lower/Settler.java:652-733` use composition
-  for facets during lowering. `plan/EditorCells.java:61` and `plan/cells/CellPlanner.java:200`
-  also compose. A take must give consistent awards wherever the same setters are available.
-  Check missing targets against the complete set, since an intermediate view may lack one.
+## Composition
 
-## Decisions for Coordination
+At equal standing the taker wins over its target in either source order,
+whether the elements are in one file or different files. This applies even
+where the ordinary rules would choose the first name, select equal content,
+merge overlays or share ownership of a surface and an overlay.
 
-### Declaration and validation
+When the taker has higher standing it wins by standing alone. When it has
+lower standing the plan blocks with a finding at the taker. A declaration
+never raises a cell's standing.
 
-Propose using a single element member of the declaring kind, resolved on the declaring
-instance. [Element.elementOrDefault](../engine/extension-api/src/main/java/org/assemblyengine/extension/api/Element.java#L80)
-already checks the member and admits a default. Decide whether to admit defaults, list
-entries and record fields, and how to select exactly one entry. Reject a foreign member,
-an absent value, a self reference and a name supplied independently of that member.
-Use the same site identity as composition. Decide whether a target can be a box setter,
-an element in a locked library or a part bound to a host.
+At each position collapse identical declarations. Refuse a self reference,
+a cycle, two different targets of one taker or two takers of one target.
+Report the error at the earliest stage that can establish it. The finding
+and its text are the same in every order. A declaration error blocks the
+plan and holds the offending element out of placement. Each message names
+the problem and says how to change the design. Use a new finding code where
+none fits. AE3004 is for a conflict between contenders.
 
-Propose checking the final site position after placement, transformation and selection
-within each element. Require a surviving setter of the taker and a setter of the named
-element at that exact position before inter-element composition. A box contains the cell
-only if it actually sets it. A skipped form, an unresolved element, a nearby cell, a
-matching block from a third element or existing world content cannot establish the match.
-For a missing setter propose a blocking finding at the declaring element with the member,
-target and position, holding the declarer and preventing apply. Decide the code, cause,
-aggregation and treatment of conditional forms, held setters and already refused targets.
-Decide whether to reject a standing mismatch or ignore the take and apply ordinary standing.
-Either way the declaration cannot promote a lower standing.
+Among setters of the highest standing, remove each target of an equal-standing
+take. Compose the survivors by the ordinary rules, including merging, overlay
+co-ownership, source order and AE3004. A take gives no priority over an
+unrelated setter. If the survivors conflict, the plan blocks and each
+conflicting survivor gets AE3004. For example, in `d a / b`, with `d` and
+`a` in that order in one file and `b` in another, `a` takes `b` and wins
+over `d` by source order. Removing `a` exposes the conflict between `d`
+and `b`.
 
-### Shared cells and multiple contenders
+A chain can have several direct steps. If `a` takes `b` and `b` takes `c`,
+`a` wins over both. The declaration by `a` names only `b`. Apply the same
+composition to facets, editor cells and placement whenever they have the
+same setters.
 
-Decide whether explicit precedence applies to every equal standing, including first-name
-ties, equal content and normally shared overlays, or only to ties that would otherwise
-use source order or conflict. The literal equal-standing requirement favors the former.
-In that case propose a sole winner for the explicit pair and ordinary sharing among
-remaining contenders. Preserve merge, surface co-ownership and scoped-role restrictions
-for unrelated pairs. Check the consequences for adoption and the `alike` test in
-`CellPlanner.java:306-332` when the content is identical.
+Keep the [ordinary rules for AE3006](../engine/conformance/fixtures/taken-cells/README.md).
+A pair linked by a take already meets the naming exclusion. The warning
+continues to cover ordinary losses by source order. A take leaves all
+checks for paired blocks, support, scoped claims, adoption and held
+elements in force.
 
-For each position consider directed declarations from taker to target. Propose retaining
-each direct relation for review and composing the highest-standing setters that have no
-incoming take, using the existing rules among them. For A takes B and B takes C, A wins
-and the evidence shows both steps. Decide whether the intermediate loss counts as a take
-and whether to show the final winner separately. A never acquires a declaration naming C.
+## Plan and review
 
-Removing a setter can change the outcome for an unrelated contender. For example, A and D
-share a file with A last, while B is in another file. If A takes B, removing B lets A win
-over D although D and B would conflict. Decide whether ordinary composition of the survivors
-is sufficient or whether to preserve the conflict with B. Likewise decide whether to report
-a direct take when its taker loses to an unrelated setter. Never grant the taker priority
-over that setter merely because it took another cell.
+The plan and its review show the position and both element names for every
+direct take leading to the final winner. In a chain show each step. If an
+unrelated setter wins or the cell conflicts, there is no take to show.
+Include a take even when the block is already in place.
 
-Propose rejecting multiple distinct targets for one setter at one position, competing
-takers of one target, self references and cycles with a deterministic blocking finding.
-Decide whether identical declarations collapse, whether competing takers instead use
-ordinary composition, which elements are held and whether an ordinary AE3004 can express
-any of these cases. A cycle has no winner even when source order would break a tie.
-Check whether existing reference or read dependency checks reject cycles before lowering.
+Store the evidence in a dedicated optional plan file. Order records by
+position (y, z, x), then by taker and target in code point order. Use
+canonical JSON and include the file's fingerprint in the plan ID. Check
+the positions, names, order, uniqueness and consistency with the recorded
+outcome when reading the plan. Omit the file when there are no takes.
+Ordinary designs keep their existing bytes for identical inputs. Existing
+plans remain readable.
 
-### API and evidence
+## World feature
 
-[`Lowerer`](../engine/extension-api/src/main/java/org/assemblyengine/extension/api/lowering/Lowerer.java)
-returns ordered forms. [`PartLowerer`](../engine/extension-api/src/main/java/org/assemblyengine/extension/api/lowering/PartLowerer.java)
-returns parts by offset. Choose the declaration site, supported lowerers and how a declaration
-follows a transformed or repeated cell into `Lowered.SetCell` (`plan/compose/Lowered.java:227-247`).
-Preserve existing callers and compiled components. Require a new published extension API
-level for opt-in and declare it in `component.json` (`api`). The current level is 0.5.30
-([version policy](../README.md#L171)). Decide the release number and refusal for an older
-engine or a component declaring an older level. Check dependency ordering and facet
-settlement for a forward reference without requiring an extra read.
+A design that declares a take requires the world feature for explicit cell
+takes, even when no take wins. Without the feature the plan blocks and says
+how to enable it. Ordinary designs need no such feature. An `ae` or Studio
+that lacks support refuses the world and names the version needed before
+reading its history. A reader that lacks support for the plan file refuses
+that plan and names the version needed.
 
-Propose canonical plan evidence keyed by position (y, z, x), then by taker and target
-in code point order. Show the same relations in review, including an effective take
-whose final content was already in place. Distinguish direct takes, ordinary losses and
-failed attempts. Decide the review surface and whether blocked plans show attempted
-relations. `apply/InspectionRecord.java:32-54` binds a plan id, snapshot and renders.
-An inspection record alone cannot explain a take.
+For a converted world, verify the sealed conversion against the canonical
+form of `format.json` with `features` set to `[]`. Only the features list
+may differ. Preserve the archive and check the world and assembly identities.
+Before enabling the feature, tell the user that conversion cannot be undone
+afterward.
 
-Choose a versioned representation. A dedicated optional file can cover positions without
-a write or confirmation. A field on a [plan cell](schemas/plan-cells.schema.json#L102)
-alone cannot. Both the cell and [manifest](schemas/plan-manifest.schema.json#L6) schemas
-are closed. `plan/PlanFiles.java:204-244` fingerprints files into the plan identity and
-`plan/directory/PlanReader.java:270-302` checks file names and canonical JSON. Include the
-evidence in that identity, omit it entirely for ordinary designs and keep old plans readable.
-Decide format negotiation, reader validation of names, positions, duplicates and consistency
-with outcomes, and behavior on unsupported evidence. Verify that changing evidence invalidates
-the original plan id and review.
+Receipts keep the plan ID and ownership record. Ownership history preserves
+the target's evidence independently of the taker's plan. Applying, checking
+and rolling back use stored evidence without running the lowerer or resolving
+the member again.
 
-### Ownership and replay
+Components that declare takes require the next free extension API level
+at release. They declare that level in `component.json`. An older engine
+refuses the component under the usual version rule. Existing components
+keep their previous behavior.
 
-A taken cell has the winning setter's ordinary content, role and ownership, including
-ordinary co-owners where applicable. The displaced element gains no co-ownership from
-the declaration. Retain the existing checks for held elements, scoped claims, paired
-blocks and adoption (`plan/cells/CellPlanner.java:466-497,921-984`). Decide how to
-represent a change of owner when the snapshot already matches, including a former
-record of the displaced element. Check the index after apply, replan, release and
-rollback. A reference grants no authority to bypass a live claim.
+## Ownership, solve and rollback
 
-The plan's `from` is the snapshot content. The losing setter describes proposed content
-and may never have been built. Use the actual applied changes and the receipt's ownership
-history for reversal, including partial or staged application. Keep existing rollback
-checks for intervening changes. Decide whether evidence must travel into receipts or
-whether the plan id suffices. Applying, checking and rolling back must work without
-loading the lowerer or resolving the member again.
+The winner supplies the cell's content and ownership under its ordinary
+role, with any co-owners awarded among the survivors. A take grants the
+target no share. When the winner changes and the content stays equal, use
+the shared claims handover. Move ownership without a block write, keep the
+original and record the handover in history. This applies in both directions.
+Without a take the ordinary rule for equal content continues to apply.
+
+The target sees the taken cell as its own even when both elements were
+built in one plan and the target never wrote there. The snapshot gives
+the target's own block and state. `ownBlocks` includes the cell.
+`firstBlocks` gives the ground before any build under the rules for the
+target's other cells. `builders` has no entry there. The solve sees neither
+the taker's identity nor its design. Other elements see the taker and
+its block. Record and replay the target's reads against these same answers.
+Taking, moving or giving back a cell alone leaves the result of solving
+the target unchanged and its saved solution current. The same holds
+through an equal handover.
+
+The engine predicts neighbor states across elements, including connections.
+A neighboring cell of the target stays its own when a take changes that
+state. The predicted change causes neither drift nor a stale solution.
+
+Check and drift compare the cell with the taker's block while the take
+holds. The target has no drift there. When the taker moves or goes away,
+the next plan gives the cell back to the target and restores its block.
+The original remains what stood there before any build. If the target
+later leaves and the cell is restored, the restoration uses that original.
+
+Each rollback restores the content immediately before the plan, including
+state and payload, and reverses the corresponding ownership change. A
+handover alone needs no block write in either direction. A partial or
+staged rollback uses the changes actually applied. The ordinary checks
+for intervening changes still apply.
