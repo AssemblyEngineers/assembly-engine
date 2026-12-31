@@ -66,6 +66,7 @@ class QueryConformanceTest {
         .map(directory -> dynamicTest(directory.getFileName().toString(), () -> run(directory)));
   }
 
+  /// Where the command runs and where it finds the server configuration.
   private enum Directory {
     WORLD,
     FRESH,
