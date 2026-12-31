@@ -8,10 +8,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
-import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
@@ -166,11 +164,12 @@ public final class SharedCells {
   /// eligible overlays, using the minimal Boolean properties witnessed in the row.
   static Map<String, List<String>> merges(PlanRow row) {
     var merges = new LinkedHashMap<String, List<String>>();
-    row.intended().ifPresent(result -> merges.putAll(merge(row.design(), result)));
+    row.intended()
+        .ifPresent(result -> merges.putAll(ClaimJson.requiredMerge(row.design(), result)));
     row.after()
-        .filter(state -> !row.before().equals(row.after()))
+        .filter(state -> !row.before().equals(row.after()) && !state.claims().isEmpty())
         .ifPresent(state ->
-            merge(state.claims(), state.result())
+            ClaimJson.requiredMerge(state.claims(), state.result())
                 .forEach(
                     (block, properties) -> merges.merge(block, properties, SharedCells::combine)));
     return merges;
@@ -181,17 +180,6 @@ public final class SharedCells {
     var properties = new LinkedHashSet<>(intended);
     properties.addAll(built);
     return List.copyOf(properties);
-  }
-
-  /// Preserve file positions when testing whether the recorded shares admit a merge.
-  private static Map<String, List<String>> merge(List<Contribution> claims, Result result) {
-    if (result.coOwners().isEmpty()) return Map.of();
-    var places = new LinkedHashMap<String, Place.Position>();
-    for (var claim : claims) {
-      claim.place().ifPresent(place -> places.put(claim.setter().name(), place));
-    }
-    return ClaimJson.possibleMerge(
-        claims.stream().map(Contribution::setter).toList(), places, result);
   }
 
   /// A hidden or unbuilt pair still needs both rows, but only visible partners join writes.

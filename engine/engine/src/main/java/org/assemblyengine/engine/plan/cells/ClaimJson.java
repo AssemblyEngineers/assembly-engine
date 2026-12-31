@@ -212,19 +212,26 @@ final class ClaimJson {
 
   /// An overlay can merge properties, but every named owner still needs a contribution.
   static void checkResult(List<Contribution> claims, Result result) {
+    requiredMerge(claims, result);
+  }
+
+  /// Recover the properties needed to explain a checked result, including a merge within the
+  /// winning assembly after a yield. The plan reader replays the actual yield directions.
+  static Map<String, List<String>> requiredMerge(List<Contribution> claims, Result result) {
     var top =
         claims.stream()
             .map(c -> c.setter().standing())
             .max(Comparator.naturalOrder())
             .orElseThrow(() -> new IllegalArgumentException("Expected a winning contribution."));
     var contenders = claims.stream().filter(c -> c.setter().standing() == top).toList();
-    checkContenders(contenders, result);
+    return checkContenders(contenders, result);
   }
 
   /// The stored state lacks historical yield directions and family declarations. Check the ordinary
   /// rules directly, allowing a foreign conflict to resolve within the recorded winning assembly. A
   /// yield can only settle a conflict among contenders of the highest standing.
-  private static void checkContenders(List<Contribution> contenders, Result result) {
+  private static Map<String, List<String>> checkContenders(
+      List<Contribution> contenders, Result result) {
     var places = new LinkedHashMap<String, Place.Position>();
     var setters = contenders.stream().map(Contribution::setter).toList();
     if (result.owner().isPresent()
@@ -233,7 +240,9 @@ final class ClaimJson {
     }
     for (var c : contenders) c.place().ifPresent(place -> places.put(c.setter().name(), place));
     var outcome = Composition.resolve(setters, places, Map.of());
-    if (matches(outcome, result) || !possibleMerge(setters, places, result).isEmpty()) return;
+    if (matches(outcome, result)) return Map.of();
+    var merge = possibleMerge(setters, places, result);
+    if (!merge.isEmpty()) return merge;
     if (outcome instanceof Composition.Outcome.Conflict) {
       var owner =
           result
@@ -242,8 +251,9 @@ final class ClaimJson {
       String prefix = owner.element().substring(0, owner.element().indexOf('.') + 1);
       var local = setters.stream().filter(s -> s.name().startsWith(prefix)).toList();
       if (local.isEmpty()) throw new IllegalArgumentException("Winner has a lower standing.");
-      if (matches(Composition.resolve(local, places, Map.of()), result)
-          || !possibleMerge(local, places, result).isEmpty()) return;
+      if (matches(Composition.resolve(local, places, Map.of()), result)) return Map.of();
+      merge = possibleMerge(local, places, result);
+      if (!merge.isEmpty()) return merge;
     }
     throw new IllegalArgumentException("Owner or shares disagree with the highest contenders.");
   }
@@ -258,7 +268,7 @@ final class ClaimJson {
 
   /// A possible merge must cover every differing property. Test that minimal set with the same
   /// composition rules, including all participants. This proves possibility, not authorization.
-  static Map<String, List<String>> possibleMerge(
+  private static Map<String, List<String>> possibleMerge(
       List<Setter> setters, Map<String, Place.Position> places, Result result) {
     var overlays = setters.stream().filter(s -> s.of("overlay")).toList();
     if (overlays.size() < 2 || result.coOwners().isEmpty()) return Map.of();

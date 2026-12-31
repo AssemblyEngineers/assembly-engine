@@ -80,6 +80,39 @@ class ClaimCompositionTest {
   }
 
   @Test
+  void replaysWinningAssemblyMergesAfterAYieldInEitherComposition() {
+    var blue = List.of(overlay("blue.b", "false", "false"), overlay("blue.c", "true", "false"));
+    var declared =
+        new ClaimComposition(
+            "minecraft:overworld", List.of(AB), Map.of("test:tile", List.of("east")));
+    var empty = new Initial(AIR, Optional.empty());
+    var design = List.of(A, blue.getFirst(), blue.getLast());
+    var intended = declared.compare(P, 0, "amber", Set.of("amber.a"), design, empty).row();
+    assertEquals(List.of("blue.c"), intended.intended().orElseThrow().coOwners());
+    assertEquals(A.setter().owner(), intended.after().orElseThrow().result().owner());
+    var inferred =
+        new ClaimComposition("minecraft:overworld", List.of(AB), SharedCells.merges(intended));
+    assertEquals(intended, inferred.compare(P, 0, "amber", Set.of("amber.a"), design, empty).row());
+
+    var winner = intended.intended().orElseThrow();
+    var before =
+        new State(
+            AIR,
+            blue.stream().map(ClaimCompositionTest::applied).toList(),
+            winner,
+            Optional.empty(),
+            Optional.empty());
+    var initial = new Initial(winner.content(), Optional.of(before));
+    var built = declared.compare(P, 0, "amber", Set.of("amber.a"), List.of(A), initial).row();
+    assertEquals(A.setter().owner(), built.intended().orElseThrow().owner());
+    assertEquals(winner, built.after().orElseThrow().result());
+    var replay =
+        new ClaimComposition("minecraft:overworld", List.of(AB), SharedCells.merges(built));
+    assertEquals(
+        built, replay.compare(P, 0, "amber", Set.of("amber.a"), List.of(A), initial).row());
+  }
+
+  @Test
   void replaysBothOverlayResultsWithTheUnionOfTheirProperties() {
     var design =
         List.of(
