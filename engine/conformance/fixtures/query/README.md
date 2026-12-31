@@ -11,7 +11,7 @@ for the directory.
 The info cases with a server file also run before world creation. They
 use the same expected output, requests and unchanged files. The JSON
 success case also runs in an empty destination with an absolute path to
-the server file outside it. See [Checking a server before creation](../../../contracts/worlds.md#checking-a-server-before-creation).
+the server file outside it. See [Checking a server before creation](../../../../contracts/worlds.md#checking-a-server-before-creation).
 
 `findings.txt` is read by the finding catalog check, which wants a fixture that expects each code:
 it holds one line for each cause of `AE8024` that some case refuses a run with, without a path or a
