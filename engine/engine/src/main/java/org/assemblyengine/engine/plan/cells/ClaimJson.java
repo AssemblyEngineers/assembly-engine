@@ -253,6 +253,16 @@ final class ClaimJson {
           || properties.stream()
               .anyMatch(key -> !List.of("true", "false").contains(values.get(key)))) return false;
     }
+    // A declared merge must name a Boolean property even when every overlay agrees.
+    if (properties.isEmpty()) {
+      properties =
+          first.properties().entrySet().stream()
+              .filter(entry -> List.of("true", "false").contains(entry.getValue()))
+              .map(Map.Entry::getKey)
+              .limit(1)
+              .toList();
+      if (properties.isEmpty()) return false;
+    }
     return matches(Composition.resolve(setters, places, Map.of(first.block(), properties)), result);
   }
 

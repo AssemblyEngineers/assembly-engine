@@ -93,6 +93,33 @@ class ClaimFilesTest {
   }
 
   @Test
+  void rejectsIdenticalPropertylessOverlaysWithShares() {
+    var content = new Content.Plain("test:tile", Map.of());
+    assertThrows(IllegalArgumentException.class, () -> checkOverlayShares(content));
+  }
+
+  @Test
+  void acceptsIdenticalBooleanOverlaysWithShares() {
+    checkOverlayShares(new Content.Plain("test:tile", Map.of("lit", "false")));
+  }
+
+  /// A merge of identical overlays still requires a property that could be declared mergeable.
+  private static void checkOverlayShares(Content content) {
+    var role = new Role("test:cover", "overlay", false);
+    var claims =
+        List.of("amber.a", "blue.b").stream()
+            .map(name -> {
+              var owner = new Owner(name, role);
+              var setter = new Setter(name, content, Optional.of(owner), Standing.STRUCTURE);
+              return new Contribution(
+                  setter, List.of(P), List.of(), Optional.of(FIRST), Optional.empty());
+            })
+            .toList();
+    ClaimJson.checkResult(
+        claims, new Result(content, claims.getFirst().setter().owner(), List.of("blue.b")));
+  }
+
+  @Test
   void rejectsUnknownMissingAndMismatchedIdentityAndNoncanonicalBytes() {
     var text = files.get(0);
     for (var bad :
