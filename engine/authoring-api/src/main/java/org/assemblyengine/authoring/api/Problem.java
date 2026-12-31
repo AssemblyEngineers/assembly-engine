@@ -10,6 +10,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.ValueKey;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -22,6 +23,43 @@ import org.assemblyengine.extension.api.space.Position;
 /// current, it compares settings and assembly constraints and replays recorded queries. See
 /// [SnapshotWorld] for cell reads and the methods below for peer areas and physical checks.
 public interface Problem extends ProblemWorld {
+  /// A source returned by this problem. Its selection grants access only to the named element.
+  interface ValueSource {
+    /// The selected element's local name.
+    Name name();
+  }
+
+  /// Select a written reference in member order, using index zero for a single reference.
+  default ValueSource reference(Name member, int index) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// Select eligible peers by kind, with the same membership as [#peerNames(Name)].
+  default List<ValueSource> valueSources(Name kind) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// Select eligible peers by place without taking a view or its digest.
+  default List<ValueSource> valueSourcesNear(Name kind, List<Box> boxes) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// An optional question can return absence or oversize. Both modes require currency.
+  enum ValueMode {
+    REQUIRED,
+    OPTIONAL
+  }
+
+  /// Read the exact declared value. A required missing or oversized value refuses the attempt.
+  default ValueAnswer value(ValueSource source, ValueKey key, ValueMode mode) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// Supply a typed value once for the returned solved member that owns it.
+  default void publish(Name member, ValueKey key, ValueAnswer value) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
   /// Gives the target of this solve. As with [#named(Name)], the engine provides captured element
   /// values and data files. Reads of features and facets require a plan and throw
   /// [IllegalStateException] in the solver.

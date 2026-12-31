@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.LibraryPath;
@@ -49,6 +50,7 @@ import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.AreaObservation;
 import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.engine.solve.SurfaceReads;
+import org.assemblyengine.engine.solve.ValueEvidence;
 import org.assemblyengine.engine.solve.WholeOwnership;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -61,6 +63,7 @@ public final class SolvedData {
   private static final int MAGIC_SIZE = 8;
   private static final int VERSION_OFFSET = 8;
   private static final int FORMAT_VERSION = 1;
+  private static final int VALUES_VERSION = 2;
   private static final int CONTEXT_LENGTH_OFFSET = 9;
   private static final int CONTEXT_LENGTH_SIZE = 4;
   private static final int PAIR_SIZE = 2;
@@ -115,6 +118,7 @@ public final class SolvedData {
     private final Header header;
     private final int end;
     private final @Nullable WorldRuns runs;
+    private final @Nullable ValueEvidence values;
     private @Nullable SnapshotTiles snapshot;
     private WorldObservations.Comparison cells;
 
@@ -123,18 +127,21 @@ public final class SolvedData {
         Header header,
         int end,
         @Nullable WorldRuns runs,
+        @Nullable ValueEvidence values,
         @Nullable SnapshotTiles snapshot,
         WorldObservations.Comparison cells) {
       this.header = header;
       this.end = end;
       this.runs = runs;
+      this.values = values;
       this.snapshot = snapshot;
       this.cells = cells;
     }
 
-    /// The runs must refer to the same immutable bytes as the key.
+    /// Version 2 runs already refer to a private copy of the nested context.
     private Checked onCopy(byte[] copy) {
-      return new Checked(header, end, runs == null ? null : runs.onCopy(copy), snapshot, cells);
+      if (runs == null || values != null) return this;
+      return new Checked(header, end, runs.onCopy(copy), null, snapshot, cells);
     }
 
     /// Each envelope still exposes the current bytes, even when an earlier read checked the header.
@@ -157,7 +164,7 @@ public final class SolvedData {
           && !matchesCapturedInputs(header, world)) {
         comparison = WorldObservations.Comparison.STALE;
       }
-      return new Envelope(header.context(), comparison, bytes, end);
+      return new Envelope(header.context(), comparison, bytes, end, values);
     }
   }
 
@@ -169,15 +176,26 @@ public final class SolvedData {
     private final WorldObservations.Comparison comparison;
     private final byte[] file;
     private final int payloadStart;
+    private final @Nullable ValueEvidence values;
 
     /// Holds the checked header and a slice of the compile-owned file until a lowerer needs its
     /// payload.
     private Envelope(
-        Context context, WorldObservations.Comparison comparison, byte[] file, int payloadStart) {
+        Context context,
+        WorldObservations.Comparison comparison,
+        byte[] file,
+        int payloadStart,
+        @Nullable ValueEvidence values) {
       this.context = context;
       this.comparison = comparison;
       this.file = file;
       this.payloadStart = payloadStart;
+      this.values = values;
+    }
+
+    /// The feature record is mandatory in version 2.
+    public Optional<ValueEvidence> values() {
+      return Optional.ofNullable(values);
     }
 
     /// Returns the validated base context fields.
@@ -375,10 +393,25 @@ public final class SolvedData {
 
   /// Writes the framing around a kernel-produced context and the solver's payload.
   public static byte[] write(byte[] context, byte[] payload) {
+    return write(FORMAT_VERSION, context, payload);
+  }
+
+  /// Version 2 keeps the old context intact inside its authenticated record.
+  public static byte[] write(byte[] context, byte[] payload, ValueEvidence evidence) {
+    var parsed = CanonicalJson.read(context);
+    if (!(parsed instanceof ReadResult.Accepted accepted)) {
+      throw invalid();
+    }
+    var combined = new JsonObject(Map.of("context", accepted.value(), "values", evidence.encode()));
+    return write(VALUES_VERSION, CanonicalJson.write(combined), payload);
+  }
+
+  /// The context length bounds both formats and leaves the payload opaque.
+  private static byte[] write(int version, byte[] context, byte[] payload) {
     return ByteBuffer.allocate(
             Math.addExact(HEADER_SIZE, Math.addExact(context.length, payload.length)))
         .put(MAGIC)
-        .put((byte) FORMAT_VERSION)
+        .put((byte) version)
         .putInt(context.length)
         .put(context)
         .put(payload)
@@ -414,7 +447,7 @@ public final class SolvedData {
       @Nullable Review review) {
     if (bytes.length < HEADER_SIZE
         || !Arrays.equals(MAGIC, 0, MAGIC_SIZE, bytes, 0, MAGIC_SIZE)
-        || bytes[VERSION_OFFSET] != FORMAT_VERSION) {
+        || (bytes[VERSION_OFFSET] != FORMAT_VERSION && bytes[VERSION_OFFSET] != VALUES_VERSION)) {
       return Optional.empty();
     }
     long length =
@@ -429,7 +462,10 @@ public final class SolvedData {
         if (saved != null) return Optional.of(saved.replay(bytes, world, snapshot));
       }
       var input = CanonicalJson.stream(bytes, HEADER_SIZE, (int) length);
-      var saved = decode(bytes, input, end, world, snapshot);
+      var saved =
+          bytes[VERSION_OFFSET] == VALUES_VERSION
+              ? checkedValues(world, snapshot, end, input)
+              : decode(bytes, input, end, null, world, snapshot);
       if (review != null && (saved.runs != null || !saved.header.hasWorld())) {
         review.retain(bytes, saved);
       }
@@ -439,12 +475,37 @@ public final class SolvedData {
     }
   }
 
+  /// Require both fields, in canonical order, before exposing the opaque payload.
+  private static Checked checkedValues(
+      @Nullable CapturedWorld world,
+      @Nullable SnapshotTiles snapshot,
+      int end,
+      CanonicalStream input)
+      throws NotCanonical {
+    require(input, Token.START_OBJECT);
+    require(input, Token.KEY);
+    field(input, "context", Token.START_OBJECT);
+    var context = CanonicalJson.write(input.value());
+    require(input, Token.KEY);
+    field(input, "values", Token.START_OBJECT);
+    ValueEvidence evidence;
+    try {
+      evidence = ValueEvidence.read(input.value());
+    } catch (IllegalArgumentException | ArithmeticException malformed) {
+      throw new InvalidContext(malformed);
+    }
+    require(input, Token.END_OBJECT);
+    require(input, Token.END);
+    return decode(context, CanonicalJson.stream(context), end, evidence, world, snapshot);
+  }
+
   /// Only a fully validated record can serve the next staged compile. The original row format
   /// streams every question, including those after a mismatch, and retains no record.
   private static Checked decode(
       byte[] bytes,
       CanonicalStream input,
       int end,
+      @Nullable ValueEvidence values,
       @Nullable CapturedWorld world,
       @Nullable SnapshotTiles snapshot)
       throws NotCanonical {
@@ -466,7 +527,7 @@ public final class SolvedData {
     }
     if (tail != Token.END_OBJECT) throw invalid();
     require(input, Token.END);
-    return new Checked(header, end, runs, snapshot, comparison);
+    return new Checked(header, end, runs, values, snapshot, comparison);
   }
 
   /// The original row format streams each question, including the rows after a mismatch.

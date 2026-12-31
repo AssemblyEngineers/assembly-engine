@@ -825,9 +825,14 @@ public final class ComponentRegistry {
 
     if (findings.isEmpty()) {
       for (var registration : gathered.registrations) {
-        if (registration.referencePlace().isPresent()
-            && !gathered.fits(registration, closure(held, registration.component()))) {
-          var refusal = new Recorder.Refusal(Cause.INVALID_PEER_PLACE, registration.name());
+        var reach = closure(held, registration.component());
+        boolean invalidPlace =
+            registration.referencePlace().isPresent() && !gathered.fits(registration, reach);
+        if (invalidPlace || !valueReach(registration, reach)) {
+          var refusal =
+              new Recorder.Refusal(
+                  invalidPlace ? Cause.INVALID_PEER_PLACE : Cause.INVALID_VALUE_DECLARATION,
+                  registration.name());
           var path = known(held, registration.component()).path();
           findings.add(
               new Finding.Named(
@@ -875,6 +880,13 @@ public final class ComponentRegistry {
 
   static Set<String> closure(SortedMap<String, Jar.Held> held, String id) {
     return Closure.of(id, member -> known(held, member).descriptor().requires());
+  }
+
+  /// A publisher may implement another component's value only through its declared dependencies.
+  private static boolean valueReach(Registration registration, Set<String> reach) {
+    var values = registration.values();
+    return values.publications().stream().allMatch(p -> reach.contains(p.key().component()))
+        && values.reads().stream().allMatch(key -> reach.contains(key.component()));
   }
 
   /// Gives each component a class loader over its jar, and lets it see the packages that the
@@ -1273,7 +1285,8 @@ public final class ComponentRegistry {
                       kind.place(),
                       kind.referencePlace().map(place -> isolate(id, name, place)),
                       recorder.nestedBlocks(name),
-                      kind.aspects())));
+                      kind.aspects(),
+                      kind.values())));
     }
 
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.

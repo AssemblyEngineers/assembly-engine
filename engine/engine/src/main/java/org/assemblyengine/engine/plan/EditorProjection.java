@@ -35,6 +35,7 @@ import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Registry;
@@ -424,7 +425,8 @@ final class EditorProjection {
                             EditorResult.Presentation.EMPTY,
                             Optional.empty(),
                             Optional.empty(),
-                            kinds.nestedBlocks(component, name))))));
+                            kinds.nestedBlocks(component, name),
+                            ValueDeclarations.NONE)))));
     var groups = new ArrayList<EditorResult.Group>();
     kinds
         .groups()
@@ -557,7 +559,8 @@ final class EditorProjection {
                 .map(place ->
                     new EditorResult.ReferenceDeclaration(
                         place.implementation(), place.inputs(), requires)),
-            registration.nestedBlocks()));
+            registration.nestedBlocks(),
+            registration.values()));
   }
 
   /// What a registration adds to a kind's declared members.
@@ -568,7 +571,8 @@ final class EditorProjection {
       EditorResult.Presentation presentation,
       Optional<PeerPlace> peerPlace,
       Optional<EditorResult.ReferenceDeclaration> referencePlace,
-      List<NestedBlock> nestedBlocks) {}
+      List<NestedBlock> nestedBlocks,
+      ValueDeclarations values) {}
 
   /// One kind's members with the annotations a registration, if any, gives.
   private static EditorResult.Kind kind(
@@ -604,7 +608,8 @@ final class EditorProjection {
         annotations.peerPlace(),
         annotations.referencePlace(),
         annotations.nestedBlocks(),
-        rules);
+        rules,
+        annotations.values());
   }
 
   /// Retains only the declarations explicitly marked for other solvers.

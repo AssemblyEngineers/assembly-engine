@@ -1,0 +1,345 @@
+package org.assemblyengine.engine.solve;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiFunction;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.ValueDeclarations;
+import org.assemblyengine.extension.api.ValueKey;
+import org.jspecify.annotations.Nullable;
+
+/// Selection and value reads share their authority checks with replay.
+public final class ValueQueries {
+  private final EditorResult.SolvedBinding binding;
+  private final ElementScope scope;
+  private final String target;
+  private final String solver;
+  private final ValueDeclarations declarations;
+  private final BiFunction<String, String, Optional<ValueEvidence>> current;
+  private final Map<JsonArray, JsonValue> observations = new LinkedHashMap<>();
+
+  /// The lookup supplies only current files from this capture, using local element names.
+  public ValueQueries(
+      EditorResult.SolvedBinding binding,
+      ElementScope scope,
+      String target,
+      String solver,
+      BiFunction<String, String, Optional<ValueEvidence>> current) {
+    this.binding = binding;
+    this.scope = scope;
+    this.target = target;
+    this.solver = solver;
+    this.current = current;
+    declarations = kind(element(target)).values();
+  }
+
+  /// The declared kind is resolved again on each binding.
+  private EditorResult.Kind kind(EditorResult.Element element) {
+    return PeerSelections.declaration(binding, element.component(), element.kind());
+  }
+
+  /// Only elements of this assembly can participate.
+  private EditorResult.Element element(String name) {
+    return binding.elements().stream()
+        .filter(e -> e.name().equals(name) && !e.component().equals("kernel"))
+        .findFirst()
+        .orElseThrow(ValueCodec::invalid);
+  }
+
+  /// A local name is bound to the selection that supplied it.
+  public record Source(JsonArray origin, String name) {}
+
+  /// Resolve the written reference in declaration order, without reading its file.
+  public Source reference(Name member, int index) {
+    var question =
+        new JsonArray(
+            List.of(
+                new JsonString("reference"),
+                new JsonString(member.text()),
+                new JsonInteger(index)));
+    return select(question).getFirst();
+  }
+
+  /// An empty result is still evidence about membership.
+  public List<Source> members(Name kind) {
+    return select(
+        new JsonArray(
+            List.of(
+                new JsonString("members"), new JsonString(solver), new JsonString(kind.text()))));
+  }
+
+  /// Use the existing place rules, keeping the unexpanded question.
+  public List<Source> near(Name kind, PeerAreaIntersections.Query boxes) {
+    return select(
+        new JsonArray(
+            List.of(
+                new JsonString("near"),
+                new JsonString(solver),
+                new JsonString(kind.text()),
+                boxes.encodedSubjects())));
+  }
+
+  /// Recheck the exact origin before granting access to the source.
+  private List<Source> select(JsonArray question) {
+    var row = question.elements();
+    var tag = ValueCodec.text(row.getFirst());
+    if (tag.equals("reference")) {
+      var member = ValueCodec.text(row.get(1));
+      var reader = element(target);
+      var kind = kind(reader);
+      if (!Set.of("ELEMENT", "ELEMENTS").contains(kind.members().getOrDefault(member, ""))) {
+        throw ValueCodec.invalid();
+      }
+      var value = kind.named(reader, member).orElseThrow(ValueCodec::invalid);
+      var names = value instanceof JsonArray array ? array.elements() : List.of(value);
+      int index = ValueCodec.number(row.getLast());
+      if (index < 0 || index >= names.size()) throw ValueCodec.invalid();
+      var name = ValueCodec.text(names.get(index));
+      if (name.equals(target)) throw ValueCodec.invalid();
+      element(name);
+      observations.put(question, new JsonString(scope.qualify(name)));
+      return List.of(new Source(question, name));
+    }
+    var peers = new PeerSelections(binding, solver, target);
+    String kind = ValueCodec.text(row.get(2));
+    var names =
+        tag.equals("members")
+            ? peers.names(kind)
+            : peers.near(kind, PeerAreaIntersections.canonical((JsonArray) row.getLast())).stream()
+                .map(EditorResult.Element::name)
+                .toList();
+    observations.put(
+        question,
+        new JsonArray(
+            names.stream().<JsonValue>map(name -> new JsonString(scope.qualify(name))).toList()));
+    return names.stream().map(name -> new Source(question, name)).toList();
+  }
+
+  /// The required and optional questions have distinct evidence.
+  public enum Mode {
+    REQUIRED,
+    OPTIONAL
+  }
+
+  /// A stale prerequisite has no usable projection and must stop the attempt.
+  public static final class Wait extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+    private final String producer;
+
+    /// Include the actual producer in the diagnostic and the wait graph.
+    private Wait(String producer, String message) {
+      super(message);
+      this.producer = producer;
+    }
+
+    /// The element whose current solution is needed.
+    public String producer() {
+      return producer;
+    }
+  }
+
+  /// Resolve from the defining component, then check the specific owning slot.
+  public Optional<PublishedValue> ask(Source source, ValueKey key, Mode mode) {
+    var full = scope.qualify(source.name());
+    var question = question(source, full, key, mode);
+    if (!declarations.reads().contains(key) || !includes(observations.get(source.origin()), full))
+      throw ValueCodec.invalid();
+    var publication =
+        kind(element(source.name())).values().publications().stream()
+            .filter(p -> p.key().sameName(key))
+            .findFirst();
+    var subject =
+        scope.qualify(target) + " reads " + full + " " + key.component() + ":" + key.name().text();
+    if (publication.isEmpty()) {
+      if (mode == Mode.REQUIRED) throw new IllegalArgumentException(subject + " is absent");
+      observations.put(question, new JsonArray(List.of(new JsonString("absent"))));
+      return Optional.empty();
+    }
+    var declared = publication.orElseThrow();
+    if (!declared.key().equals(key)) {
+      throw new IllegalArgumentException(
+          subject
+              + " expected "
+              + key.type()
+              + " version "
+              + key.version()
+              + ", producer has "
+              + declared.key().type()
+              + " version "
+              + declared.key().version());
+    }
+    String member = declared.member().text();
+    var record =
+        current
+            .apply(source.name(), member)
+            .orElseThrow(() -> new Wait(full, subject + " is stale. Solve " + full + " first."));
+    var value = record.publication(key);
+    var pair = ValueEvidence.pair(full, member);
+    if (value.unavailable()) {
+      if (mode == Mode.REQUIRED) {
+        throw new IllegalArgumentException(
+            subject + " needs " + value.size() + " bytes, limit " + declared.limit());
+      }
+      observations.put(
+          question,
+          new JsonArray(
+              List.of(
+                  new JsonString("unavailable"),
+                  pair,
+                  new JsonInteger(value.size()),
+                  new JsonInteger(declared.limit()))));
+    } else {
+      observations.put(
+          question,
+          new JsonArray(
+              List.of(new JsonString("known"), pair, new JsonString(value.fingerprint().text()))));
+    }
+    return Optional.of(value);
+  }
+
+  /// Keep the producer kind out of the reader's identity.
+  private static JsonArray question(Source source, String full, ValueKey key, Mode mode) {
+    var identity = ValueCodec.key(key).elements();
+    return new JsonArray(
+        List.of(
+            new JsonString("value"),
+            source.origin(),
+            new JsonString(full),
+            identity.getFirst(),
+            identity.get(1),
+            identity.get(2),
+            identity.getLast(),
+            new JsonString(mode == Mode.REQUIRED ? "required" : "optional")));
+  }
+
+  private static boolean includes(@Nullable JsonValue answer, String full) {
+    var name = new JsonString(full);
+    return name.equals(answer)
+        || (answer instanceof JsonArray names && names.elements().contains(name));
+  }
+
+  /// A snapshot is attached to every returned member.
+  public Map<JsonArray, JsonValue> observations() {
+    return Map.copyOf(observations);
+  }
+
+  /// Resolve all authority before following any producer, even for saved negative lookups.
+  public boolean matches(ValueEvidence evidence) {
+    try {
+      for (var entry : evidence.observations().entrySet()) {
+        var question = entry.getKey();
+        if (tag(question).equals("value")) continue;
+        select(question);
+        if (!entry.getValue().equals(observations.get(question))) return false;
+      }
+      for (var question : evidence.observations().keySet()) {
+        if (!tag(question).equals("value")) continue;
+        var row = question.elements();
+        var source = new Source((JsonArray) row.get(1), scope.local(ValueCodec.text(row.get(2))));
+        ask(source, key(row), mode(row));
+      }
+      return observations.equals(evidence.observations());
+    } catch (IllegalArgumentException | Wait _) {
+      return false;
+    }
+  }
+
+  private static String tag(JsonArray question) {
+    return ValueCodec.text(question.elements().getFirst());
+  }
+
+  private static ValueKey key(List<JsonValue> row) {
+    return ValueCodec.readKey(new JsonArray(row.subList(3, 7)));
+  }
+
+  /// The mode is part of the question and must be exact.
+  private static Mode mode(List<JsonValue> row) {
+    return switch (ValueCodec.text(row.getLast())) {
+      case "required" -> Mode.REQUIRED;
+      case "optional" -> Mode.OPTIONAL;
+      default -> throw ValueCodec.invalid();
+    };
+  }
+
+  /// A stored origin must be present and must grant this exact source.
+  static void validate(
+      String element,
+      String solver,
+      ValueDeclarations declarations,
+      Map<JsonArray, JsonValue> observations) {
+    var scope = ElementScope.of(element.substring(0, element.indexOf('.')));
+    for (var entry : observations.entrySet()) {
+      var question = entry.getKey();
+      var row = question.elements();
+      var answer = entry.getValue();
+      switch (tag(question)) {
+        case "reference" -> {
+          if (row.size() != 3 || ValueCodec.number(row.getLast()) < 0) throw ValueCodec.invalid();
+          new Name(ValueCodec.text(row.get(1)));
+          scope.requireFull(ValueCodec.text(answer));
+        }
+        case "near", "members" -> {
+          boolean near = tag(question).equals("near");
+          if (row.size() != (near ? 4 : 3) || !solver.equals(ValueCodec.text(row.get(1)))) {
+            throw ValueCodec.invalid();
+          }
+          new Name(ValueCodec.text(row.get(2)));
+          if (near) PeerAreaIntersections.canonical((JsonArray) row.getLast());
+          String previous = "";
+          for (var item : ValueCodec.array(answer)) {
+            String name = scope.requireFull(ValueCodec.text(item));
+            if (name.equals(element) || CodePointOrder.INSTANCE.compare(name, previous) <= 0) {
+              throw ValueCodec.invalid();
+            }
+            previous = name;
+          }
+        }
+        case "value" -> validateValue(row, answer, element, declarations, observations);
+        default -> throw ValueCodec.invalid();
+      }
+    }
+  }
+
+  /// Do not admit a stale wait or a fabricated selection into an accepted record.
+  private static void validateValue(
+      List<JsonValue> row,
+      JsonValue answer,
+      String element,
+      ValueDeclarations declarations,
+      Map<JsonArray, JsonValue> observations) {
+    if (row.size() != 8 || !declarations.reads().contains(key(row))) throw ValueCodec.invalid();
+    var origin = (JsonArray) row.get(1);
+    var full = ValueCodec.text(row.get(2));
+    if (full.equals(element)
+        || tag(origin).equals("value")
+        || !includes(observations.get(origin), full)) throw ValueCodec.invalid();
+    var parts = ValueCodec.array(answer);
+    var mode = mode(row);
+    var state = ValueCodec.text(parts.getFirst());
+    if (state.equals("absent") && parts.size() == 1 && mode == Mode.OPTIONAL) return;
+    var pair = ValueCodec.array(parts.get(1));
+    if (pair.size() != 2 || !full.equals(ValueCodec.text(pair.getFirst())))
+      throw ValueCodec.invalid();
+    new Name(ValueCodec.text(pair.getLast()));
+    if (state.equals("known")
+        && parts.size() == 3
+        && Fingerprint.parse(ValueCodec.text(parts.getLast())).isPresent()) return;
+    if (state.equals("unavailable")
+        && parts.size() == 4
+        && mode == Mode.OPTIONAL
+        && ValueCodec.number(parts.getLast()) > 0
+        && ((JsonInteger) parts.get(2)).value() > ValueCodec.number(parts.getLast())) return;
+    throw ValueCodec.invalid();
+  }
+}

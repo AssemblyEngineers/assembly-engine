@@ -18,6 +18,7 @@ import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -40,6 +41,7 @@ import org.assemblyengine.world.Coordinates;
 /// @param peerPlace the conservative bound for nearby peer questions, if given
 /// @param nestedBlocks alternate spellings declared for this kind's records members
 /// @param aspects checked claims, in declaration order
+/// @param values solved value questions and publications
 public record Registration(
     String name,
     String component,
@@ -53,7 +55,8 @@ public record Registration(
     Optional<PeerPlace> peerPlace,
     Optional<ReferencePlace> referencePlace,
     List<NestedBlock> nestedBlocks,
-    List<Aspect.Id> aspects) {
+    List<Aspect.Id> aspects,
+    ValueDeclarations values) {
   /// Copies the members, the features, the reads and the roles.
   public Registration {
     members = List.copyOf(members);
@@ -62,6 +65,7 @@ public record Registration(
     nestedBlocks = List.copyOf(nestedBlocks);
     aspects = List.copyOf(aspects);
     Objects.requireNonNull(peerPlace);
+    Objects.requireNonNull(values);
     if (referencePlace.isPresent() && peerPlace.isPresent()) {
       throw new IllegalArgumentException("a kind has only one place");
     }
@@ -70,7 +74,7 @@ public record Registration(
     roles = Collections.unmodifiableSortedMap(copy);
   }
 
-  /// A registration without aspect claims.
+  /// A registration without aspect claims or published values.
   public Registration(
       String name,
       String component,
@@ -95,10 +99,11 @@ public record Registration(
         peerPlace,
         referencePlace,
         nestedBlocks,
-        List.of());
+        List.of(),
+        ValueDeclarations.NONE);
   }
 
-  /// A registration without alternate record spellings.
+  /// A registration without alternate record spellings or published values.
   public Registration(
       String name,
       String component,
@@ -122,7 +127,8 @@ public record Registration(
         peerPlace,
         referencePlace,
         List.of(),
-        List.of());
+        List.of(),
+        ValueDeclarations.NONE);
   }
 
   /// A registration with an ordinary peer place.
@@ -148,7 +154,8 @@ public record Registration(
         peerPlace,
         Optional.empty(),
         List.of(),
-        List.of());
+        List.of(),
+        ValueDeclarations.NONE);
   }
 
   /// A registration without a declared peer place.

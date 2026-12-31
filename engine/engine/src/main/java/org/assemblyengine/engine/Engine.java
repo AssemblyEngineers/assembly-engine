@@ -145,6 +145,7 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.ValueEvidence;
 import org.assemblyengine.engine.store.BoxReader;
 import org.assemblyengine.engine.store.DecodedSnapshots;
 import org.assemblyengine.engine.store.PlanLayout;
@@ -624,6 +625,16 @@ public final class Engine {
   /// Frames a solver's payload with the context retained for its solve.
   public static byte[] solvedEnvelope(byte[] context, byte[] payload) {
     return SolvedData.write(context, payload);
+  }
+
+  /// Frame the old context and the new evidence together for an opted-in solution.
+  public static byte[] solvedEnvelope(byte[] context, byte[] payload, ValueEvidence evidence) {
+    return SolvedData.write(context, payload, evidence);
+  }
+
+  /// Only a structurally valid feature record can supply a publication.
+  public static Optional<ValueEvidence> solvedValues(byte[] bytes) {
+    return SolvedData.read(bytes).flatMap(SolvedData.Envelope::values);
   }
 
   /// A guarded job must still see its original peer answers before applying its own edits.

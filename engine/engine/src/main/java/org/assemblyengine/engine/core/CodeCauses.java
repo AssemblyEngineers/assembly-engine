@@ -714,7 +714,8 @@ final class CodeCauses {
         Cause.DATA_FILE_FEATURE,
         Cause.NAME_FEATURE,
         Cause.UNDEFINED_SCOPE,
-        Cause.INVALID_PEER_PLACE);
+        Cause.INVALID_PEER_PLACE,
+        Cause.INVALID_VALUE_DECLARATION);
     define(definitions, Code.NUMBER_REGISTRATION, Cause.NUMBER_FEATURE);
     define(
         definitions,

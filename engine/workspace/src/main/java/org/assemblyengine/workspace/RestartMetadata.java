@@ -19,11 +19,13 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.ValueCodec;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
+import org.assemblyengine.extension.api.ValueDeclarations;
 
 /// The component declarations captured by a bound compile, without component code.
 final class RestartMetadata {
@@ -243,6 +245,9 @@ final class RestartMetadata {
       result.put("peerAreas", new JsonObject(areas));
     }
     kind.peerPlace().ifPresent(place -> result.put("peerPlace", peerPlace(kind, place)));
+    if (!kind.values().equals(ValueDeclarations.NONE)) {
+      result.put("values", ValueCodec.declarations(kind.values()));
+    }
     kind.referencePlace()
         .ifPresent(place ->
             result.put(
@@ -645,7 +650,10 @@ final class RestartMetadata {
         Optional.ofNullable(kind.members().get("referencePlace"))
             .map(RestartMetadata::readReferencePlace),
         readNestedBlocks(kind, shape),
-        shape.rules());
+        shape.rules(),
+        Optional.ofNullable(kind.members().get("values"))
+            .map(ValueCodec::readDeclarations)
+            .orElse(ValueDeclarations.NONE));
   }
 
   /// A recovered spelling must still identify one records member of the captured kind.
