@@ -174,7 +174,11 @@ tasks.test {
         compileObserverRuntime.get().destinationDirectory.get().asFile.absolutePath)
     inputs.files(compileObserverRuntime).withPropertyName("observerRuntime")
         .withNormalizer(ClasspathNormalizer::class)
-    systemProperty("assembly.gradleUserHome", gradle.gradleUserHomeDir.absolutePath)
+    // Nested daemons stay between cases and keep locks on the caches of their Gradle home. A machine
+    // that runs other builds beside this one gives them a home of their own, so those don't wait.
+    systemProperty("assembly.gradleUserHome",
+        providers.environmentVariable("ASSEMBLY_NESTED_GRADLE_HOME")
+            .orElse(gradle.gradleUserHomeDir.absolutePath).get())
     // A real build loads the plugin from this jar, whose resource directory is listed differently
     // from the class directory the tests run on, so one test reads the gates from the jar itself.
     dependsOn(tasks.jar)
