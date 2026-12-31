@@ -6,9 +6,10 @@ and what an older `ae` can no longer read.
 ## Inherited settings
 
 After upgrading the Engine, old solved files with omitted members that inherit settings
-may need one more solve, even on an unchanged built site. Upgrade the Engine first,
-run `ae solve --stale` and accept the results before replacing components that change
-inherited bindings. If you already changed both, explicitly solve the affected elements
+may need one more solve, even on an unchanged built site. Upgrade the Engine first, and
+convert the site with `ae world convert` if the new version asks for it. Then run
+`ae solve --assembly <name> --stale` and accept the results before replacing components
+that change inherited bindings. If you already changed both, explicitly solve the affected elements
 and their readers before planning.
 
 To return to an older Engine, keep a backup, restore compatible components and remove
@@ -61,8 +62,9 @@ Extension API 0.5.29 adds `Kit.surfaces()`, `Kit.surface(name)` and
 file digest and the registry evidence of every candidate. Older engines reject
 solved files with this evidence. Existing version 1 kits need no new solve.
 
-Run `ae kit heights data/kits/sample.aekit --registry <digest> --role top --height 4/3`
-to inspect the declared variants and nearest stack. Without a registry the command
+Run `ae kit heights bay/data/kits/sample.aekit --registry <digest> --role top --height 4/3`
+to inspect the declared variants and nearest stack, where `bay` is the assembly that has
+the kit. Without a registry the command
 shows unverified values. The [surface heights contract](../contracts/surface-heights.md)
 describes the workspace request and exact rounding.
 

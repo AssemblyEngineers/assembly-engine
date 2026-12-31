@@ -20,10 +20,11 @@ The override also applies to `ae batch`. The process also uses memory outside th
 
 Tools that run several commands can keep `ae batch` open with two pipes. Send a UTF-8
 JSON line on standard input and read its reply on standard output. For example, send
-this line for a site at `/work/site` and keep the input open until the reply arrives.
+this line for the assembly `bay` in `/work/world` and keep the input open until the reply
+arrives. The member is still called `site`.
 
 ```json
-{"id":"first","site":"/work/site","args":["--json","solve","--stale"]}
+{"id":"first","site":"/work/world","args":["--json","solve","--assembly","bay","--stale"]}
 ```
 
 Each reply has the request's `id`, its exit `status` and the complete `stdout` and

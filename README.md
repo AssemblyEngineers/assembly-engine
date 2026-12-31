@@ -57,8 +57,8 @@ Once your project is connected to a server, three commands take it into the worl
   stays as it is.
 - `ae apply` makes the changes in the plan and writes a receipt. If the blocks there no longer
   match the ones you planned against, it stops and changes nothing.
-- `ae rollback` uses the receipt to put back what was there before. It never overwrites a
-  block that somebody has changed since.
+- `ae rollback` uses the receipt to put back what was there before. It leaves blocks alone that
+  have changed since, but doesn't count a swap between grass, mycelium and dirt as a change.
 
 [Your first plan](https://assemblyengine.org/docs/latest/guides/first-plan/) walks through all of
 it on a test world.
