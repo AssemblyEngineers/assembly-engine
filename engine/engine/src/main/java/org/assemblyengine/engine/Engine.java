@@ -321,14 +321,20 @@ public final class Engine {
     return DataFingerprints.of(bytes);
   }
 
+  /// Associate the committed file with its checked bytes for the final store read.
+  public static Fingerprint guardedStoreFingerprint(Path path, byte[] bytes) {
+    return DataFingerprints.store(path, bytes);
+  }
+
   /// Compare the pinned store file against retained bytes before streaming a fresh digest.
   public static Fingerprint guardedStoreFingerprint(
+      Path path,
       SeekableByteChannel channel,
       int size,
       ByteBuffer block,
       ScopedValue.CallableOp<Fingerprint, IOException> fallback)
       throws IOException {
-    return DataFingerprints.store(channel, size, block, fallback);
+    return DataFingerprints.store(path, channel, size, block, fallback);
   }
 
   /// Recheck the observed ownership answers before returning a guarded decision.

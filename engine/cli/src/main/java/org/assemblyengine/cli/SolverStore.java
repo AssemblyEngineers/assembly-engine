@@ -215,9 +215,9 @@ final class SolverStore {
       throws IOException {
     if (!COMPONENT.matcher(component).matches()) throw invalid();
     if (org.assemblyengine.engine.Engine.reservedPathSpelling(site).isPresent()) throw invalid();
-    var scan = new Scan(mode);
+    var path = site.getFileSystem().getPath("data", "stores", component);
+    var scan = new Scan(mode, site.resolve(path));
     try (var root = StoreDescriptor.root(site)) {
-      var path = site.getFileSystem().getPath("data", "stores", component);
       descend(root, path.iterator(), scan);
     }
     scan.stage(staged);
@@ -281,14 +281,16 @@ final class SolverStore {
   /// Accumulates sizes and name-ordered digests; a capture takes ownership of the byte map.
   private static final class Scan {
     private final Mode mode;
+    private final Path directory;
     private final Map<String, byte[]> files;
     private final Set<String> directories = new LinkedHashSet<>();
     private int count;
     private final TreeMap<String, JsonValue> digests = new TreeMap<>(CodePointOrder.INSTANCE);
     private long bytes;
 
-    private Scan(Mode mode) {
+    private Scan(Mode mode, Path directory) {
       this.mode = mode;
+      this.directory = directory;
       files = mode == Mode.CAPTURE ? new LinkedHashMap<>() : Map.of();
     }
 
@@ -393,10 +395,11 @@ final class SolverStore {
           fill(channel, target);
         }
         files.put(name, captured);
-        fingerprint = Engine.guardedFingerprint(captured).text();
+        fingerprint = Engine.guardedStoreFingerprint(directory.resolve(name), captured).text();
       } else {
         fingerprint =
             Engine.guardedStoreFingerprint(
+                    directory.resolve(name),
                     channel,
                     size,
                     block,

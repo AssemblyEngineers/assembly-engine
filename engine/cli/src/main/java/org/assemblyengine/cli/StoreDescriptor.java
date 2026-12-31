@@ -31,6 +31,7 @@ import java.util.function.IntUnaryOperator;
 /// itself, so they describe the object that was opened even if its last name is removed or
 /// replaced. Each descendant open names one entry of its held parent.
 final class StoreDescriptor implements Closeable {
+  static final ScopedValue<java.util.function.IntConsumer> READ_BYTES = ScopedValue.newInstance();
   private static final int ENOENT = 2;
   private static final int F_SETFL = 4;
   private static final int SEEK_SET = 0;
@@ -225,6 +226,7 @@ final class StoreDescriptor implements Closeable {
         if (count < 0) throw failure("cannot read solver entry", state);
         if (count == 0) return -1;
         target.put(block.asSlice(0, count).asByteBuffer());
+        if (READ_BYTES.isBound()) READ_BYTES.get().accept((int) count);
         return (int) count;
       }
     }

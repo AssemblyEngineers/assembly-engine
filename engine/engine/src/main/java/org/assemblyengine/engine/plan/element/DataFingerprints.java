@@ -6,8 +6,10 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -23,7 +25,8 @@ public final class DataFingerprints {
   static final ScopedValue<Consumer<Fingerprint>> STREAMED = ScopedValue.newInstance();
   private static final int BYTE_LIMIT = 64 * 1024 * 1024;
   private static final int FILE_LIMIT = 4096;
-  private final Map<byte[], Fingerprint> captured =
+  private final Map<Path, Map.Entry<byte[], Fingerprint>> storeFiles = new LinkedHashMap<>();
+  private final TreeMap<byte[], Fingerprint> captured =
       new TreeMap<>(
           Comparator.<byte[]>comparingInt(bytes -> bytes.length)
               .thenComparing(Arrays::compareUnsigned));
@@ -70,21 +73,36 @@ public final class DataFingerprints {
     return fingerprint;
   }
 
+  /// Index only the review's private byte keys, within its existing file count limit.
+  public static Fingerprint store(Path path, byte[] bytes) {
+    if (!REVIEW.isBound()) return Fingerprint.of(bytes);
+    var review = REVIEW.get();
+    var fingerprint = review.fingerprint(bytes);
+    var entry = review.captured.ceilingEntry(bytes);
+    if (entry != null
+        && Arrays.equals(entry.getKey(), bytes)
+        && (review.storeFiles.size() < FILE_LIMIT || review.storeFiles.containsKey(path))) {
+      review.storeFiles.put(path, entry);
+    }
+    return fingerprint;
+  }
+
   /// Compare a store file to exact retained bytes with the store's existing scratch buffer. A miss
   /// leaves the channel at its start so the ordinary bounded stream digest can run.
   public static Fingerprint store(
+      Path path,
       SeekableByteChannel channel,
       int size,
       ByteBuffer block,
       ScopedValue.CallableOp<Fingerprint, IOException> fallback)
       throws IOException {
     if (REVIEW.isBound()) {
-      var captured = REVIEW.get().captured;
-      for (var entry : captured.entrySet()) {
-        var bytes = entry.getKey();
-        if (bytes.length == size && matches(channel, block, bytes)) return entry.getValue();
+      var review = REVIEW.get();
+      var entry = review.storeFiles.get(path);
+      if (entry != null && entry.getKey().length == size) {
+        if (matches(channel, block, entry.getKey())) return entry.getValue();
+        channel.position(0);
       }
-      channel.position(0);
     }
     var fingerprint = fallback.call();
     if (STREAMED.isBound()) STREAMED.get().accept(fingerprint);
@@ -94,7 +112,6 @@ public final class DataFingerprints {
   /// Read from the pinned file itself, even when its size and path are unchanged.
   private static boolean matches(SeekableByteChannel channel, ByteBuffer block, byte[] bytes)
       throws IOException {
-    channel.position(0);
     for (int offset = 0; offset < bytes.length; ) {
       block.clear().limit(Math.min(bytes.length - offset, block.capacity()));
       int count = channel.read(block);
