@@ -32,6 +32,15 @@ public record ClaimDesign(
   public ClaimDesign requireFresh(OpenedWorld view) throws Refusal {
     for (var element : input.lowered()) {
       if (!(element instanceof Lowered.Unresolved refused)) continue;
+      if (refused.causes().contains(Cause.UNKNOWN_GROUND)) {
+        throw new Refusal(
+            "AE4407 "
+                + refused.element().place().path()
+                + " "
+                + view.scope().qualify(refused.element().name())
+                + " has unknown_ground. "
+                + "Capture the missing ground before checking claims.");
+      }
       var members = solved.getOrDefault(element.element().name(), Map.of());
       for (var member : members.entrySet()) {
         if (member.getValue() == SolveState.STALE

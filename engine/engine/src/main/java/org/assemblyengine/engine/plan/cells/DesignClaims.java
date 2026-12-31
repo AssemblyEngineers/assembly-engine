@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.engine.core.Cause;
@@ -33,25 +32,28 @@ final class DesignClaims {
   private final Composition composition;
   private final CellPrediction prediction;
   private final Conditions conditions;
-  private final Set<Position> touched;
-  private final Map<Position, List<Contribution>> claims = new TreeMap<>();
+  private final Map<Position, List<Checked>> claims = new TreeMap<>();
+
+  /// A placement refusal matters only when the footprint actually reaches the setter.
+  record Checked(Contribution claim, List<Cause> causes) {
+    Contribution relevant() throws Refusal {
+      if (!causes.isEmpty())
+        throw new Refusal("AE4407 " + claim.place().orElseThrow() + " " + causes);
+      return claim;
+    }
+  }
 
   /// Use the same resolved content and physical declarations as the cell planner.
   DesignClaims(
-      OpenedWorld view,
-      Composition composition,
-      CellPrediction prediction,
-      Conditions conditions,
-      Set<Position> touched) {
+      OpenedWorld view, Composition composition, CellPrediction prediction, Conditions conditions) {
     this.view = view;
     this.composition = composition;
     this.prediction = prediction;
     this.conditions = conditions;
-    this.touched = touched;
   }
 
   /// Validate the complete candidate before treating an empty result as proof of absence.
-  Map<Position, List<Contribution>> collect(
+  Map<Position, List<Checked>> collect(
       List<Site.Element> elements, List<Lowered.Composed> composed, Map<String, List<Cause>> causes)
       throws Refusal {
     for (var element : elements) {
@@ -119,11 +121,6 @@ final class DesignClaims {
         }
       }
     }
-    if (unit.stream().noneMatch(touched::contains)
-        && supports.stream().noneMatch(touched::contains)) {
-      return;
-    }
-    if (!causes.isEmpty()) throw new Refusal("AE4407 " + place + " " + causes);
     var name = view.scope().qualify(setter.name());
     var owner = setter.owner().map(local -> new PlanCell.Owner(name, local.role()));
     var claim =
@@ -133,7 +130,7 @@ final class DesignClaims {
             List.copyOf(supports),
             Optional.empty(),
             Optional.of(place));
-    claims.computeIfAbsent(at, _ -> new ArrayList<>()).add(claim);
+    claims.computeIfAbsent(at, _ -> new ArrayList<>()).add(new Checked(claim, causes));
   }
 
   private void checkBounds(Box box, Place.Position place) throws Refusal {

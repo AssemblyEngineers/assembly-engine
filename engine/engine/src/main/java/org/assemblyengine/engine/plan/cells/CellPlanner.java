@@ -185,16 +185,15 @@ public final class CellPlanner {
 
   /// Predict each setter's content from its own design, retaining even the setters that lost local
   /// composition. A placement round would discard these along with unchanged cells.
-  static Map<Position, List<ClaimEvidence.Contribution>> claims(
-      OpenedWorld view, ClaimDesign design, Set<Position> touched) throws ClaimDesign.Refusal {
+  static Map<Position, List<DesignClaims.Checked>> claims(OpenedWorld view, ClaimDesign design)
+      throws ClaimDesign.Refusal {
     var planner =
         new CellPlanner(design.input(), design.stored(), design.families(), design.conditions());
     var causes = new TreeMap<String, List<Cause>>(CodePointOrder.INSTANCE);
     var places = new TreeMap<String, Place.Position>(CodePointOrder.INSTANCE);
     var composed = Lowered.composed(design.input().lowered());
     planner.findSettingElements(planner.elements, composed, causes, places);
-    return new DesignClaims(
-            view, planner.composition, planner.prediction, planner.conditions, touched)
+    return new DesignClaims(view, planner.composition, planner.prediction, planner.conditions)
         .collect(planner.elements, composed, causes);
   }
 

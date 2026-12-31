@@ -9,13 +9,31 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.PlanData;
+import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.plan.lower.Lowering;
+import org.assemblyengine.engine.registry.Lowers;
+import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.junit.jupiter.api.BeforeEach;
@@ -154,6 +172,7 @@ class ClaimCoverageTest {
         root.resolve("blue/pair.ae"),
         "cells blue.a { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:tall_grass\" }");
     var rows = ClaimCoverage.read(root, "amber", Set.of(R), snapshot, registry);
+    assertEquals(rows, ClaimCoverage.read(root, "amber", Set.of(P), snapshot, registry));
     var upper = new Position(1, 3, 1);
     assertEquals(Set.of(R, upper), rows.keySet());
     assertEquals(
@@ -161,6 +180,73 @@ class ClaimCoverageTest {
         rows.get(R).stream().map(claim -> claim.setter().name()).toList());
     assertEquals(List.of(R, upper), rows.get(upper).getFirst().unit());
     assertEquals(List.of(P), rows.get(R).getFirst().supports());
+  }
+
+  /// The upper half reaches a second assembly outside the support's widened bounds. Its contender
+  /// must be collected even if that assembly's header was checked first.
+  @Test
+  void aDiscoveredUnitReachesAnotherAssembly() throws IOException {
+    header("cyan", 0, 2);
+    header("blue", 0, 3);
+    Files.writeString(
+        root.resolve("cyan/pair.ae"),
+        "cells cyan.a { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:tall_grass\" }");
+    dab("blue", 1, 3, "stone");
+    var rows = ClaimCoverage.read(root, "amber", Set.of(P), snapshot, registry);
+    assertEquals(
+        List.of("blue.b", "cyan.a"),
+        rows.get(new Position(1, 3, 1)).stream().map(claim -> claim.setter().name()).toList());
+  }
+
+  /// A form spanning two chunks cannot establish absence in the captured chunk when the other
+  /// column has no ground observation.
+  @Test
+  void unknownGroundInAnUncapturedColumnBlocksCoverage() throws IOException {
+    header("blue", 15, 0);
+    var captured = new Position(15, 1, 1);
+    var columns = new Box(captured, new Position(16, 1, 1));
+    var role = new Role(new RoleName("dabs:body"), SpatialClass.BODY, Scope.UNSCOPED);
+    var part = Part.of(role, "a", new BlockState("minecraft:stone", Map.of()));
+    var registration =
+        new Registration(
+            "pin",
+            "test.dabs",
+            List.of(),
+            List.of(),
+            List.of(),
+            new Lowers.Forms(_ -> List.of(new Form.Columns(columns, part, List.of()))),
+            new TreeMap<>(Map.of(role.name().text(), role)));
+    var element =
+        new Site.Extension(
+            "pin", new Place.Position("blue/pin.ae", 1, 5), "test.dabs", "pin", Map.of(), Map.of());
+    var views = OpenedWorld.readAll(root);
+    var blue =
+        views.stream().filter(view -> view.assembly().equals("blue")).findFirst().orElseThrow();
+    var site =
+        new Site(
+            blue.dimension(), blue.bounds(), List.of(), List.of(element), List.of(), List.of());
+    var stored = new CellPlanner.Stored(PlanData.airChunk(), PlanData.supported());
+    var inputs =
+        new Lowering.Inputs(
+            site, stored.snapshot(), stored.registry(), Map.of(), Map.of(), Map.of());
+    var lowered = Lowering.lower(List.of(registration), inputs);
+    assertEquals(Set.of(Cause.UNKNOWN_GROUND), ((Lowered.Unresolved) lowered.getFirst()).causes());
+    var design =
+        new ClaimDesign(
+            new CellPlanner.SiteInput(site, lowered),
+            stored,
+            FamilyDeclarations.NONE,
+            Conditions.NONE,
+            Map.of());
+    var refused =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () ->
+                ClaimCoverage.read(
+                    views, "amber", Set.of(captured), view -> design.requireFresh(view)));
+    assertTrue(refused.getMessage().contains("AE4407"));
+    assertTrue(refused.getMessage().contains("blue/pin.ae"));
+    assertTrue(refused.getMessage().contains("unknown_ground"));
   }
 
   /// A unit cannot extend outside its assembly even when the claim itself lies inside.
