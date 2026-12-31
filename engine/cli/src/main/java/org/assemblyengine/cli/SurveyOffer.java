@@ -91,9 +91,10 @@ final class SurveyOffer {
       }
       accepted.put(ACCEPTANCE, new JsonArray(staged));
       accepted.put(DesignOffer.ACCEPTANCE, new JsonArray(designs));
-      if (jobs.layout() != null) {
-        accepted.put("world", new JsonString(jobs.layout().world()));
-        accepted.put("assembly", new JsonString(jobs.layout().assembly()));
+      var layout = jobs.layout();
+      if (layout != null) {
+        accepted.put("world", new JsonString(layout.world()));
+        accepted.put("assembly", new JsonString(layout.assembly()));
         staging = "survey.json";
         var proof =
             SurveyGuard.retain(

@@ -54,8 +54,9 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
 
   /// A path supplied by a request cannot establish the session's assembly.
   boolean matches(SurveyParams request, Delivery.Retained retained) {
+    var layout = this.layout;
     if (layout == null) return request.assembly().isEmpty();
-    if (!request.assembly().filter(layout.assembly()::equals).isPresent()) return false;
+    if (request.assembly().filter(layout.assembly()::equals).isEmpty()) return false;
     if (retained.load().isEmpty()) return true;
     var initialization = retained.load().orElseThrow().current().initialization();
     return initialization instanceof JsonObject params
@@ -68,6 +69,7 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
   /// A replacement worker must still have the assembly and relocation table of this session.
   boolean captures(ToolBinding binding) throws IOException {
     var sources = binding.sources();
+    var layout = this.layout;
     if (layout == null) return !sources.containsKey("world.ae");
     if (!sources.containsKey("world.ae")
         || !sources.containsKey(layout.assembly() + "/assembly.ae")) {
@@ -90,6 +92,7 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
 
   /// Only the selected assembly's designs can reserve names in its local namespace.
   Set<String> blockNames(ToolBinding binding) {
+    var layout = this.layout;
     if (layout == null) return Engine.blockNames(binding.sources());
     var sources = new LinkedHashMap<String, EditorResult.Source>();
     String prefix = layout.assembly() + "/";
