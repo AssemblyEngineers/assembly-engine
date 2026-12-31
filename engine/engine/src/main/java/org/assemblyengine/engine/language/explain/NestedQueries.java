@@ -1,8 +1,12 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.extension.api.Name;
@@ -23,6 +27,42 @@ final class NestedQueries {
 
     List<EditorResult.Field> fields(EditorResult.Kind kind) {
       return kind.fields().getOrDefault(word.member().text(), List.of());
+    }
+  }
+
+  /// Cache the declared rows once per element. Siblings have disjoint ranges in source order.
+  static final class Index {
+    private final Map<Integer, Row> byStart = new LinkedHashMap<>();
+    private final Set<String> targets = new LinkedHashSet<>();
+
+    /// Index the declared headers by their offsets and remember which lists they supply.
+    Index(List<Row> rows) {
+      for (Row row : rows) {
+        byStart.put(row.block().kind().start(), row);
+        targets.add(row.word().member().text());
+      }
+    }
+
+    boolean supplies(String name) {
+      return targets.contains(name);
+    }
+
+    /// Descend only through the containing child at each depth, including an unfinished end.
+    Optional<Row> at(Block root, int offset) {
+      Optional<Row> found = Optional.empty();
+      Block enclosing = root;
+      while (true) {
+        var child =
+            EditorSyntax.firstPassing(
+                    enclosing.children(),
+                    block -> offset < block.end() || (!block.complete() && offset == block.end()))
+                .filter(block -> block.kind().start() <= offset);
+        if (child.isEmpty()) return found;
+        var next = byStart.get(child.orElseThrow().kind().start());
+        if (next == null) return found;
+        found = Optional.of(next);
+        enclosing = next.block();
+      }
     }
   }
 

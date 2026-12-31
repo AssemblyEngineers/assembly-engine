@@ -48,7 +48,8 @@ class NestedBlocksConformanceTest {
           List.of(
               field(Member.definesName(new Name("key"), SCOPE)),
               field(Member.optional(Member.refersToName(new Name("parent"), SCOPE))),
-              new Kinds.Field("beats", Kinds.Type.INTEGER, List.of())),
+              new Kinds.Field("beats", Kinds.Type.INTEGER, List.of()),
+              new Kinds.Field("bounds", Kinds.Type.BOX, true, List.of())),
           false);
   private static final Kinds KINDS =
       new Kinds(
@@ -208,6 +209,29 @@ class NestedBlocksConformanceTest {
   }
 
   @Test
+  void explainsMissingAndUnknownCornersInsideTheNestedBox() {
+    var missing = explain("pulse high { beats = 4 bounds = { min = [0, 0, 0] } }");
+    assertTrue(missing.summary().contains("box `bounds` of `pulse high`"), missing.summary());
+    assertTrue(missing.summary().contains("missing `max`"), missing.summary());
+    assertTrue(missing.steps().getFirst().text().contains("inside the box"));
+    var unknown =
+        explain("pulse high { beats = 4 bounds = { min = [0, 0, 0] max = [2, 2, 2] key = 1 } }");
+    assertTrue(unknown.summary().contains("box `bounds` of `pulse high`"), unknown.summary());
+    assertTrue(unknown.summary().contains("`min`"), unknown.summary());
+    assertTrue(unknown.summary().contains("`max`"), unknown.summary());
+    assertTrue(!unknown.summary().contains("beats"), unknown.summary());
+    assertEquals(List.of(), unknown.fixes());
+  }
+
+  @Test
+  void normalizesANumberInsideANestedBlock() {
+    String source = "sequence dawn { pulse high { ratio = 2/4 } }";
+    assertEquals(
+        "sequence dawn {\n  pulse high { ratio = 1/2 }\n}\n",
+        new String(format(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
+  }
+
+  @Test
   void appliesAQuotedWordFixAtTheWrittenFieldInTheChild() {
     String source = "pulse high { beats = 4 } pulse low { parent = \"dawn_high\" beats = 2 }";
     var explanation = explain(source);
@@ -230,7 +254,8 @@ class NestedBlocksConformanceTest {
         List.of(
             new EditorResult.Field("key", "NAME", List.of()),
             new EditorResult.Field("parent", "NAME", true, List.of()),
-            new EditorResult.Field("beats", "INTEGER", List.of()));
+            new EditorResult.Field("beats", "INTEGER", List.of()),
+            new EditorResult.Field("bounds", "BOX", true, List.of()));
     var kind =
         new EditorResult.Kind(
             COMPONENT,

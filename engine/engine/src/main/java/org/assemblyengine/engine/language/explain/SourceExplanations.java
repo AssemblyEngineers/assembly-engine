@@ -604,6 +604,7 @@ final class SourceExplanations {
 
     Block block = at.block().orElseThrow();
     Cause kind = draft.finding().cause();
+    if (nestedBox(explainer, draft, at, block, name, kind)) return;
     if (nestedSpelling(explainer, draft, at, block, name, kind)) return;
     Optional<Explainer.RecordContext> record =
         kind == Cause.MISSING ? explainer.recordAtBrace(at) : explainer.recordAtField(at);
@@ -673,6 +674,46 @@ final class SourceExplanations {
         : Optional.empty();
   }
 
+  /// A missing corner is reported at the box field's name, an unknown one inside its braces.
+  private static boolean nestedBox(
+      Explainer explainer, Draft draft, Located at, Block block, String name, Cause cause) {
+    if (at.row().isEmpty() || at.member().isEmpty()) return false;
+    var member = at.member().orElseThrow();
+    if (member.value().isEmpty() || !member.value().getFirst().spelling().equals("{")) return false;
+    if (cause != Cause.MISSING && at.offset() <= member.name().end()) return false;
+    var row = at.row().orElseThrow();
+    String field = member.name().spelling();
+    var fields = row.fields(explainer.kind(at.path(), block).orElseThrow());
+    if (fields.stream().noneMatch(f -> f.name().equals(field) && f.type().equals("BOX"))) {
+      return false;
+    }
+    var corners = Binder.editorBoxMembers();
+    String owner = "The box `" + field + "` of " + Explainer.label(row.block());
+    draft.fact("declared_members", describe(corners));
+    if (cause == Cause.MISSING) {
+      String type = corners.getOrDefault(name, "");
+      draft
+          .summary(owner + " is missing `" + name + "`, " + Explainer.typeText(type, null) + ".")
+          .fact("expected_type", type)
+          .step(
+              "Add `"
+                  + name
+                  + " = "
+                  + Explainer.exampleValue(type)
+                  + "` inside the box, with the position you mean.");
+    } else if (cause == Cause.UNKNOWN) {
+      draft
+          .summary(
+              owner + " has no member `" + name + "`; it takes only " + describe(corners) + ".")
+          .step("Remove `" + name + "`, or rename it to the corner you mean.");
+    } else if (cause == Cause.DUPLICATE) {
+      draft
+          .summary(owner + " gives `" + name + "` more than once.")
+          .step("Keep the `" + name + "` you mean and delete the others.");
+    }
+    return true;
+  }
+
   /// A mixed spelling is reported at the later list name or block word.
   private static boolean nestedSpelling(
       Explainer explainer, Draft draft, Located at, Block block, String name, Cause cause) {
@@ -685,18 +726,14 @@ final class SourceExplanations {
       return true;
     }
     if (cause != Cause.DUPLICATE) return false;
-    var target =
-        explainer.kind(at.path(), block).stream()
-            .flatMap(kind -> NestedQueries.rows(kind, block).stream())
-            .filter(row ->
-                row.block().kind().start() == at.offset()
-                    || row.word().member().text().equals(name))
-            .map(row -> row.word().member().text())
-            .filter(list ->
-                block.members().stream().anyMatch(member -> member.name().spelling().equals(list)))
-            .findFirst();
-    if (target.isEmpty()) return false;
-    String list = target.orElseThrow();
+    if (at.row().isPresent() && at.row().orElseThrow().block().kind().start() != at.offset()) {
+      return false;
+    }
+    String list = at.row().map(row -> row.word().member().text()).orElse(name);
+    if (!explainer.nested(at.path(), block).supplies(list)) return false;
+    if (block.members().stream().noneMatch(member -> member.name().spelling().equals(list))) {
+      return false;
+    }
     draft
         .summary(Explainer.label(block) + " writes `" + list + "` both as a list and as blocks.")
         .step("Keep the list or the blocks for `" + list + "`, and remove the other spelling.");
