@@ -203,13 +203,16 @@ public final class Explainer {
   }
 
   /// Adds the catalog's background to every explanation. A handler that wrote no step but offered a
-  /// fix gets the fix as its step; otherwise the catalog's remedy is the step.
+  /// fix gets the fix as its step; otherwise the catalog supplies the next step for this cause.
   private Draft catalog(Draft draft) {
     var entry = Prose.catalog(draft.finding().code());
     if (!draft.hasSteps() && draft.firstFix().isPresent()) {
       draft.step(draft.firstFix().orElseThrow().title() + ".");
     }
-    if (!draft.hasSteps() && !entry.remedy().isEmpty()) draft.step(entry.remedy());
+    if (!draft.hasSteps()) {
+      String step = Prose.step(draft.finding());
+      if (!step.isEmpty()) draft.step(step);
+    }
     if (!entry.explanation().isEmpty()) draft.detail(entry.explanation());
     return draft.reference("contracts/findings.json#" + draft.finding().code().text());
   }

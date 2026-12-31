@@ -17,7 +17,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.build.findings.Finding;
 
 /// The finding-catalog gate. The catalog, `findings.json` in the contracts, is valid against its
-/// schema; no entry's message, remedy, explanation or example cites a requirement id or a
+/// schema; no entry's message, remedy, step, explanation or example cites a requirement id or a
 /// documentation path; every code and cause a fixture expects is in it; every entry is expected by
 /// a fixture, which is its test; every code raised in main source is in it; and every code a
 /// fixture of a contract whose conformance run is on expects has a raiser.
@@ -35,6 +35,7 @@ public final class FindingCatalog {
   private static final Pattern CITATION =
       Pattern.compile("\\b(?:R-[A-Z]+|QG|QS)-[1-9]\\d*\\b|\\b[\\w./-]+\\.md\\b");
   private static final Set<String> PROSE = Set.of("message", "remedy", "explanation", "example");
+  private static final Pattern WORD = Pattern.compile("\\S+", Pattern.UNICODE_CHARACTER_CLASS);
 
   private FindingCatalog() {}
 
@@ -86,7 +87,7 @@ public final class FindingCatalog {
     }
 
     Map<String, Entry> entries = entries((ReferenceJson.JsonObject) catalog);
-    findings.addAll(citations((ReferenceJson.JsonObject) catalog));
+    checkProse((ReferenceJson.JsonObject) catalog, entries, findings);
 
     Expected result = expected(repository, entries);
     findings.addAll(result.findings());
@@ -170,30 +171,50 @@ public final class FindingCatalog {
     return entries;
   }
 
-  // The requirement ids and documentation paths in the prose of the entries. `ae explain` prints
-  // that prose to users, who have neither the documents nor the ids.
-  private static List<Finding> citations(ReferenceJson.JsonObject catalog) {
-    var findings = new ArrayList<Finding>();
+  // The prose reaches users who have neither the documents nor the requirement ids.
+  private static void checkProse(
+      ReferenceJson.JsonObject catalog, Map<String, Entry> entries, List<Finding> findings) {
     for (ReferenceJson.Member member : catalog.members()) {
       for (ReferenceJson.Member field : ((ReferenceJson.JsonObject) member.value()).members()) {
         if (field.value() instanceof ReferenceJson.Text text && PROSE.contains(field.key())) {
-          Matcher citation = CITATION.matcher(text.chars());
-          while (citation.find()) {
-            findings.add(
-                new Finding(
-                    CATALOG,
-                    text.line(),
-                    member.key()
-                        + " "
-                        + field.key()
-                        + " cites "
-                        + citation.group()
-                        + ", which a user who reads it cannot follow"));
-          }
+          checkCitations(member.key() + " " + field.key(), text, findings);
+        } else if (field.key().equals("steps")) {
+          checkSteps(member.key(), entries.get(member.key()), field.value(), findings);
         }
       }
     }
-    return findings;
+  }
+
+  private static void checkSteps(
+      String code, Entry entry, ReferenceJson.Json value, List<Finding> findings) {
+    for (var step : ((ReferenceJson.JsonObject) value).members()) {
+      var text = (ReferenceJson.Text) step.value();
+      String label = code + " step for " + step.key();
+      if (!entry.causes().contains(step.key())) {
+        findings.add(
+            new Finding(
+                CATALOG, text.line(), code + " has a step for unknown cause " + step.key()));
+      }
+      long words = WORD.matcher(text.chars()).results().limit(61).count();
+      if (words == 0) {
+        findings.add(new Finding(CATALOG, text.line(), label + " is blank"));
+      } else if (words > 60) {
+        findings.add(new Finding(CATALOG, text.line(), label + " exceeds 60 words"));
+      }
+      checkCitations(label, text, findings);
+    }
+  }
+
+  private static void checkCitations(
+      String label, ReferenceJson.Text text, List<Finding> findings) {
+    Matcher citation = CITATION.matcher(text.chars());
+    while (citation.find()) {
+      findings.add(
+          new Finding(
+              CATALOG,
+              text.line(),
+              label + " cites " + citation.group() + ", which a user who reads it cannot follow"));
+    }
   }
 
   // Every code a fixture expects, where, checking each against the catalog on the way.

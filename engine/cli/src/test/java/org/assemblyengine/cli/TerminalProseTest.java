@@ -21,6 +21,7 @@ import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -92,9 +93,9 @@ class TerminalProseTest {
             Code.PLAN_UNDESCRIBED)) {
       for (Cause cause : code.causes()) {
         var finding = new Finding.Named(code, cause, Place.NONE, "sample");
+        String step = FindingCatalog.step(code, cause).orElseThrow();
         String full = new TerminalFindings().text(finding, Rendering.TEXT);
-        assertTrue(full.contains(HELP), full);
-        assertFalse(full.contains("See ae explain"), full);
+        assertTrue(full.contains(HELP + step + "\n"), full);
       }
     }
   }
@@ -106,6 +107,20 @@ class TerminalProseTest {
     assertEquals(
         List.of(HELP + "See ae explain AE5002 for the next step."),
         full.lines().filter(line -> line.startsWith(HELP)).toList());
+  }
+
+  @Test
+  void usageFallsBackButSolverAdviceTakesPriorityAcrossCodes() {
+    var terminal = new TerminalFindings();
+    var usage = new Finding.Plain(Code.COMMAND_LINE, Cause.MISSING_COMMAND, Place.NONE);
+    var solve = new Finding.Named(Code.SOLVE, Cause.CYCLE, Place.NONE, "sample");
+    var stale = new Finding.Named(Code.STALE_SOLVE, Cause.CYCLE, Place.NONE, "sample");
+    assertTrue(terminal.text(usage, Rendering.TEXT).contains(HELP + "See ae explain AE1003"));
+    assertFalse(terminal.text(solve, Rendering.SHORT).contains(HELP));
+    assertTrue(terminal.text(solve, Rendering.TEXT).contains(HELP + "Break the loop"));
+    String repeated = terminal.text(stale, Rendering.TEXT);
+    assertTrue(repeated.startsWith("error[AE8029]: "));
+    assertFalse(repeated.contains(HELP));
   }
 
   @Test
@@ -130,12 +145,11 @@ class TerminalProseTest {
     assertEquals(3, findings.size());
     var steps =
         findings.stream()
-            .map(
-                item -> {
-                  var original = (JsonObject) item;
-                  var explanation = (JsonObject) original.members().get("explanation");
-                  return assertInstanceOf(JsonArray.class, explanation.members().get("steps"));
-                })
+            .map(item -> {
+              var original = (JsonObject) item;
+              var explanation = (JsonObject) original.members().get("explanation");
+              return assertInstanceOf(JsonArray.class, explanation.members().get("steps"));
+            })
             .toList();
     assertFalse(steps.getFirst().elements().isEmpty());
     assertEquals(steps.getFirst(), steps.get(1));

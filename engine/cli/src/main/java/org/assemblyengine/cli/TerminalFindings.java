@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 
 /// An operation's evidence stays with the command, including when a job replaces a capture.
 final class TerminalFindings {
+  private final TerminalText text = new TerminalText();
   private EditorResult result = FindingContext.sources(Map.of());
   private @Nullable FindingContext context;
 
@@ -52,7 +53,7 @@ final class TerminalFindings {
   }
 
   String text(Finding finding, Rendering rendering, int index) {
-    return TerminalText.render(explain(finding, index), rendering);
+    return text.render(explain(finding, index), rendering);
   }
 
   /// Keep the original event and finding members, including solve choices, exactly as encoded.

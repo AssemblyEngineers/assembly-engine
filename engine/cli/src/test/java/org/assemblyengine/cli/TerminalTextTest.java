@@ -96,7 +96,7 @@ class TerminalTextTest {
            | ---
           = help: Rename both
         """,
-        TerminalText.render(explained, Rendering.TEXT));
+        new TerminalText().render(explained, Rendering.TEXT));
     String json =
         new String(CanonicalJson.write(TerminalJson.of(explained)), StandardCharsets.UTF_8);
     assertTrue(
@@ -133,9 +133,10 @@ class TerminalTextTest {
             fixes,
             Optional.empty(),
             List.of());
-    return TerminalText.render(
-        new TerminalFindings.Explained(context, explanation, "error", Optional.empty()),
-        Rendering.TEXT);
+    return new TerminalText()
+        .render(
+            new TerminalFindings.Explained(context, explanation, "error", Optional.empty()),
+            Rendering.TEXT);
   }
 
   @Test

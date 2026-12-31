@@ -1,6 +1,9 @@
 package org.assemblyengine.cli;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
 import org.assemblyengine.engine.FindingContext;
+import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.Explanation;
 import org.jspecify.annotations.Nullable;
@@ -8,10 +11,11 @@ import org.jspecify.annotations.Nullable;
 /// Plain finding output. Only the primary point and related ranges supplied by the engine are
 /// marked. A missing source still leaves its location and the explanation visible.
 final class TerminalText {
-  private TerminalText() {}
+  // One command can capture several sources and print several lists of findings.
+  private final Set<String> shown = new LinkedHashSet<>();
 
   /// Write the heading in both forms and the evidence only in full text.
-  static String render(TerminalFindings.Explained finding, Rendering rendering) {
+  String render(TerminalFindings.Explained finding, Rendering rendering) {
     boolean shortForm = rendering == Rendering.SHORT;
     var explanation = finding.explanation();
     var place = explanation.finding().place();
@@ -54,7 +58,10 @@ final class TerminalText {
           .append(Lines.printable(fact.value()))
           .append('\n');
     }
-    help(text, explanation);
+    String instruction = help(explanation);
+    if (!instruction.isEmpty() && shown.add(instruction)) {
+      text.append("  = help: ").append(instruction).append('\n');
+    }
     return text.toString();
   }
 
@@ -121,16 +128,16 @@ final class TerminalText {
   }
 
   /// Prefer the editor's first step and its example to the title of a suggested edit.
-  private static void help(StringBuilder text, Explanation explanation) {
+  private static String help(Explanation explanation) {
+    String instruction;
     if (!explanation.steps().isEmpty()) {
       var step = explanation.steps().getFirst();
-      text.append("  = help: ").append(Lines.printable(step.text()));
-      step.example().ifPresent(example -> text.append(' ').append(Lines.printable(example)));
-      text.append('\n');
+      instruction = step.text() + step.example().map(example -> " " + example).orElse("");
     } else if (!explanation.fixes().isEmpty()) {
-      text.append("  = help: ")
-          .append(Lines.printable(explanation.fixes().getFirst().title()))
-          .append('\n');
+      instruction = explanation.fixes().getFirst().title();
+    } else {
+      return "";
     }
+    return FindingCatalog.boundedStep(explanation.finding().code(), Lines.printable(instruction));
   }
 }

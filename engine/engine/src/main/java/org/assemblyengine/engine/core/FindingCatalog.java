@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -20,9 +21,13 @@ import org.assemblyengine.canonical.json.ReadResult;
 /// into this package's resources, and this reads that copy, so the editor's guidance for a code is
 /// the catalog's own words rather than a second copy of them.
 public final class FindingCatalog {
-  private static final Map<String, Entry> ENTRIES = read();
+  private static final Pattern WORD = Pattern.compile("\\S+", Pattern.UNICODE_CHARACTER_CLASS);
+  private static final Map<String, CatalogEntry> ENTRIES = read();
 
   private FindingCatalog() {}
+
+  /// Keep the cause-specific instructions alongside the public entry.
+  private record CatalogEntry(Entry entry, Map<String, String> steps) {}
 
   /// What the catalog says about one code.
   ///
@@ -47,7 +52,21 @@ public final class FindingCatalog {
 
   /// The catalog's entry for a code.
   public static Optional<Entry> entry(Code code) {
-    return Optional.ofNullable(ENTRIES.get(code.text()));
+    return Optional.ofNullable(ENTRIES.get(code.text())).map(CatalogEntry::entry);
+  }
+
+  /// The step for this cause alone, when the catalog supplies one.
+  public static Optional<String> step(Code code, Cause cause) {
+    return Optional.ofNullable(ENTRIES.get(code.text()))
+        .map(entry -> entry.steps().get(cause.text()));
+  }
+
+  /// Keep an instruction whole. An absent or oversized instruction points to the full remedy.
+  public static String boundedStep(Code code, String instruction) {
+    if (instruction.isEmpty() || WORD.matcher(instruction).results().limit(61).count() > 60) {
+      return "See ae explain " + code.text() + " for the next step.";
+    }
+    return instruction;
   }
 
   /// The fix the catalog lists for a cause of a code, when it lists one.
@@ -59,7 +78,7 @@ public final class FindingCatalog {
   }
 
   /// Reads the copied catalog once.
-  private static Map<String, Entry> read() {
+  private static Map<String, CatalogEntry> read() {
     try (InputStream input = FindingCatalog.class.getResourceAsStream("findings.json")) {
       if (input == null) {
         throw new EngineFault("finding-catalog-is-packaged", "findings.json is not a resource");
@@ -68,17 +87,30 @@ public final class FindingCatalog {
           || !(accepted.value() instanceof JsonObject catalog)) {
         throw new EngineFault("finding-catalog-is-packaged", "findings.json is not an object");
       }
-      var entries = new TreeMap<String, Entry>(CodePointOrder.INSTANCE);
+      var entries = new TreeMap<String, CatalogEntry>(CodePointOrder.INSTANCE);
       catalog
           .members()
           .forEach((code, value) ->
               entries.put(
                   code,
-                  new Entry(text(value, "remedy"), text(value, "explanation"), fixes(value))));
+                  new CatalogEntry(
+                      new Entry(text(value, "remedy"), text(value, "explanation"), fixes(value)),
+                      steps(value))));
       return entries;
     } catch (IOException failure) {
       throw new UncheckedIOException(failure);
     }
+  }
+
+  /// The instructions keyed by the cause spelling used in the catalog.
+  private static Map<String, String> steps(JsonValue entry) {
+    if (!(entry instanceof JsonObject object
+        && object.members().get("steps") instanceof JsonObject listed)) {
+      return Map.of();
+    }
+    var steps = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    listed.members().forEach((cause, value) -> steps.put(cause, ((JsonString) value).value()));
+    return Map.copyOf(steps);
   }
 
   /// The fixes of an entry, which are none when it lists none.

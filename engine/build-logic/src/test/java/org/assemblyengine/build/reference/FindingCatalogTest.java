@@ -43,7 +43,9 @@ class FindingCatalogTest {
   @Test
   void checksTheCausesAndLengthOfCatalogSteps() throws IOException {
     String steps =
-        "\"steps\": {\"missing\": \"" + "word ".repeat(60) + "extra\", \"other\": \"See example.md.\"}";
+        "\"steps\": {\"missing\": \""
+            + "word ".repeat(60)
+            + "extra\", \"other\": \"See example.md.\"}";
     write(
         FindingCatalog.CATALOG,
         catalog("AE2003").replace("\"example\":", steps + ", \"example\":"));

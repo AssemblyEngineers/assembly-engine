@@ -83,6 +83,18 @@ public final class Prose {
     return Objects.requireNonNull(CATALOG.get(code));
   }
 
+  /// A code-wide remedy only describes this finding when the code takes one cause.
+  static String step(Finding finding) {
+    Code code = finding.code();
+    return FindingCatalog.step(code, finding.cause()).orElseGet(() -> fallback(code));
+  }
+
+  private static String fallback(Code code) {
+    String remedy = catalog(code).remedy();
+    if (remedy.isEmpty()) return "";
+    return FindingCatalog.boundedStep(code, code.causes().size() == 1 ? remedy : "");
+  }
+
   /// Use ordinary words for each cause the catalog discusses.
   private static String readable(String text) {
     return CAUSES

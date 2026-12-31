@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -103,12 +104,13 @@ final class TerminalAssertions {
       }
     }
     int index = 0;
+    var shown = new LinkedHashSet<String>();
     var output = new StringBuilder();
     for (String line : expected.lines().toList()) {
       if (line.matches("AE[0-9]{4} .*")) {
         var finding = findings.get(index++);
         assertEquals(line, original(finding));
-        output.append(full(finding, originals));
+        output.append(full(finding, originals, shown));
       } else {
         output.append(line).append('\n');
       }
@@ -155,7 +157,7 @@ final class TerminalAssertions {
   }
 
   /// The plain text layout of the stored cases, which use single-line ASCII source.
-  private static String full(JsonObject finding, Map<String, byte[]> originals) {
+  private static String full(JsonObject finding, Map<String, byte[]> originals, Set<String> shown) {
     var explanation = assertInstanceOf(JsonObject.class, finding.members().get("explanation"));
     check(explanation);
     var fields = explanation.members();
@@ -181,16 +183,19 @@ final class TerminalAssertions {
           .append('\n');
     }
     var steps = assertInstanceOf(JsonArray.class, fields.get("steps")).elements();
+    String help = "";
     if (!steps.isEmpty()) {
       var step = assertInstanceOf(JsonObject.class, steps.getFirst());
-      output.append("  = help: ").append(Lines.printable(string(step, "text")));
+      help = Lines.printable(string(step, "text"));
       if (step.members().get("example") instanceof JsonString example) {
-        output.append(' ').append(Lines.printable(example.value()));
+        help += " " + Lines.printable(example.value());
       }
-      output.append('\n');
     } else if (fields.get("fixes") instanceof JsonArray fixes && !fixes.elements().isEmpty()) {
       var fix = assertInstanceOf(JsonObject.class, fixes.elements().getFirst());
-      output.append("  = help: ").append(Lines.printable(string(fix, "title")));
+      help = Lines.printable(string(fix, "title"));
+    }
+    if (!help.isEmpty() && shown.add(help)) {
+      output.append("  = help: ").append(help);
       output.append('\n');
     }
     return output.toString();
