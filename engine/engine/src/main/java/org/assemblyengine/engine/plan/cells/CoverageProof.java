@@ -6,6 +6,7 @@ import java.nio.file.LinkOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -19,6 +20,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.ClaimInputs;
 import org.assemblyengine.engine.plan.cells.ClaimCoverage.Projection;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Inputs;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -36,18 +38,18 @@ public final class CoverageProof {
 
   /// Supply the complete current inventory without loading registrations or lowering a design.
   @FunctionalInterface
-  public interface InventoryReader {
+  interface InventoryReader {
     /// Return every observation for this assembly or refuse the check.
-    Inputs read(OpenedWorld candidate) throws IOException;
+    Inputs read(OpenedWorld candidate, Identity plan, List<String> absentData) throws IOException;
   }
 
   /// Bind the completed comparison to the actual checked manifest, including its snapshot.
   public static byte[] build(byte[] manifest, Projection comparison) throws Refusal {
     var plan = identity(comparison.acting(), manifest, comparison.footprint());
-    var candidates = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    var candidates = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     for (var entry : comparison.candidates().entrySet()) {
       candidates.put(
-          entry.getKey(), ClaimInventory.fingerprint(plan, entry.getKey(), entry.getValue()));
+          entry.getKey(), ClaimInventory.evidence(plan, entry.getKey(), entry.getValue()));
     }
     return CanonicalJson.write(document(plan, candidates));
   }
@@ -55,6 +57,18 @@ public final class CoverageProof {
   /// The caller holds the world lock. Use all headers from this check and all positions in the
   /// checked claims file, including reads with no contributors. Never select from proof data.
   public static void verify(
+      OpenedWorld acting, byte[] manifest, Set<Position> checkedPositions, List<OpenedWorld> views)
+      throws IOException {
+    verify(
+        acting,
+        manifest,
+        checkedPositions,
+        views,
+        (view, plan, missing) -> ClaimInputs.read(view, plan.snapshot(), plan.registry(), missing));
+  }
+
+  /// Keep synthetic inventories available to the codec fixture without exposing them to callers.
+  static void verify(
       OpenedWorld acting,
       byte[] manifest,
       Set<Position> checkedPositions,
@@ -73,8 +87,13 @@ public final class CoverageProof {
     }
     for (var entry : candidates.entrySet()) {
       var name = entry.getKey();
-      var current = ClaimInventory.fingerprint(plan, name, reader.read(entry.getValue()));
-      if (!current.equals(recorded.get(name))) throw plan.changed(name, "has changed inputs");
+      var expected = Objects.requireNonNull(recorded.get(name), "checked candidate set");
+      var missing =
+          RecipeJson.readList(
+              Tree.of(expected, Cause.INVALID_RECORD, plan.path()).member("absent_data"));
+      var inputs = reader.read(entry.getValue(), plan, missing);
+      var current = ClaimInventory.evidence(plan, name, inputs);
+      if (!current.equals(expected)) throw plan.changed(name, "has changed inputs");
     }
   }
 
@@ -164,9 +183,9 @@ public final class CoverageProof {
   }
 
   /// Cover the plan ID, identity, footprint and every candidate with one checksum.
-  private static JsonObject document(Identity plan, Map<String, String> candidates) {
+  private static JsonObject document(Identity plan, Map<String, JsonValue> candidates) {
     var fields = new LinkedHashMap<>(plan.fields().members());
-    fields.put("candidates", RecipeJson.strings(candidates));
+    fields.put("candidates", new JsonObject(candidates));
     var payload = new JsonObject(fields);
     return new JsonObject(
         Map.of(
@@ -175,7 +194,7 @@ public final class CoverageProof {
 
   /// Regeneration checks every field, including ordering and duplicates in the footprint. The
   /// candidate values are checked independently against the locked inventories by verify.
-  private static Map<String, String> read(OpenedWorld acting, Identity plan) throws Refusal {
+  private static Map<String, JsonValue> read(OpenedWorld acting, Identity plan) throws Refusal {
     var path = acting.root().resolve(plan.path());
     byte[] bytes;
     try {
@@ -200,11 +219,19 @@ public final class CoverageProof {
       if (!digest(root.member("fingerprint")).equals(Fingerprint.of(payload.value()))) {
         throw plan.invalid("Coverage fingerprint differs");
       }
-      var recorded = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+      var recorded = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
       payload
           .member("candidates")
           .nameEntries()
-          .forEach((name, value) -> recorded.put(name, digest(value).text()));
+          .forEach((name, value) -> {
+            value.object(List.of("fingerprint", "absent_data"), List.of());
+            digest(value.member("fingerprint"));
+            var order = new Tree.Ascending();
+            for (var missing : value.member("absent_data").array()) {
+              order.accept(missing, missing.nonEmptyString(), "must follow the preceding absence");
+            }
+            recorded.put(name, value.value());
+          });
       if (!document(plan, recorded).equals(accepted.value())) {
         throw plan.invalid("Coverage identity, footprint or members differ");
       }

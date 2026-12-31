@@ -198,7 +198,7 @@ class ClaimCoverageTest {
     assertArrayEquals(expected, CoverageProof.build(manifest, projection));
     var proof = root.resolve(".ae-world/plans/p-9c9ddb0e22b5d93f.coverage.json");
     Files.createDirectories(proof.getParent());
-    CoverageProof.InventoryReader capture = view -> inputs.get(view.assembly());
+    CoverageProof.InventoryReader capture = (view, plan, missing) -> inputs.get(view.assembly());
     var missing =
         assertThrows(
             ClaimDesign.Refusal.class,

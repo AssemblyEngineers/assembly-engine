@@ -31,7 +31,7 @@ final class ClaimInventory {
   private ClaimInventory() {}
 
   /// Sorting lets a fresh inventory use a different traversal order without changing the proof.
-  static String fingerprint(Identity plan, String assembly, Inputs inputs) throws Refusal {
+  static JsonObject evidence(Identity plan, String assembly, Inputs inputs) throws Refusal {
     var files = inputs.files().stream().sorted(ORDER).toList();
     var reserved =
         inputs.reserved().stream()
@@ -50,7 +50,15 @@ final class ClaimInventory {
             Map.of(
                 "files", RecipeJson.array(files, ClaimInventory::file),
                 "reserved", RecipeJson.array(reserved, ClaimInventory::reserved)));
-    return Fingerprint.of(inventory).text();
+    var missing =
+        files.stream()
+            .filter(input -> input.kind().equals("data") && input.digest().isEmpty())
+            .map(Input::path)
+            .toList();
+    return new JsonObject(
+        Map.of(
+            "fingerprint", RecipeJson.string(Fingerprint.of(inventory).text()),
+            "absent_data", RecipeJson.array(missing, RecipeJson::string)));
   }
 
   /// Require the observations common to every complete capture, even when all designs are empty.

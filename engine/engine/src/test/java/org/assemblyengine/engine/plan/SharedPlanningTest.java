@@ -35,7 +35,6 @@ import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
-import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
@@ -462,15 +461,10 @@ class SharedPlanningTest {
     return CanonicalJson.write(new JsonObject(manifest));
   }
 
-  /// Use the captured observations as the inventory reader for the standalone check.
-  private void verify(byte[] manifest, Planner.SharedPlan current) throws IOException {
+  /// Recheck from disk without a planner or a component session.
+  private void verify(byte[] manifest) throws IOException {
     var views = OpenedWorld.readAll(root);
-    CoverageProof.verify(
-        views.getFirst(),
-        manifest,
-        Set.of(P),
-        views,
-        view -> current.coverage().candidates().get(view.assembly()));
+    CoverageProof.verify(views.getFirst(), manifest, Set.of(P), views);
   }
 
   /// Only a fresh comparison can renew evidence for an unchanged plan ID.
@@ -488,55 +482,50 @@ class SharedPlanningTest {
     var path = root.resolve(".ae-world/plans/" + id + ".coverage.json");
     Files.createDirectories(path.getParent());
     Files.write(path, proof);
-    verify(manifest, first);
+    verify(manifest);
     header("far", 256, 0);
     dab("far", 256, 1, "grass");
+    verify(manifest);
     var distant = plan();
     sameBytes(first, distant);
     assertArrayEquals(proof, CoverageProof.build(sharedManifest(distant), distant.coverage()));
-    verify(manifest, distant);
     var design = root.resolve("blue/dabs.ae");
     var time = Files.getLastModifiedTime(design);
     dab("blue", 2, 1, "grass");
     Files.setLastModifiedTime(design, time);
+    var changed = assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest));
+    assertTrue(changed.getMessage().contains("blue"));
     var next = plan();
     sameBytes(first, next);
     assertArrayEquals(manifest, sharedManifest(next));
-    var changed = assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, next));
-    assertTrue(changed.getMessage().contains("blue"));
     var renewed = CoverageProof.build(manifest, next.coverage());
     assertFalse(Arrays.equals(proof, renewed));
     Files.write(path, renewed);
-    verify(manifest, next);
+    verify(manifest);
+    var reserved = Files.createDirectories(root.resolve("blue/data/solved/unused"));
+    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest));
+    Files.delete(reserved);
+    verify(manifest);
     var views = OpenedWorld.readAll(root);
-    var blue = next.coverage().candidates().get("blue");
-    var reserved =
-        new ClaimDesign.Inputs(
-            blue.files(), List.of(new SolvedFiles.Entry("data/solved/unused", false, "")));
-    assertThrows(
-        ClaimDesign.Refusal.class,
-        () ->
-            CoverageProof.verify(
-                views.getFirst(),
-                manifest,
-                Set.of(P),
-                views,
-                view ->
-                    view.assembly().equals("blue")
-                        ? reserved
-                        : next.coverage().candidates().get("amber")));
+    var directory = root.resolve("blue");
+    Files.move(directory, root.resolve("moved"));
+    var failure =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> CoverageProof.verify(views.getFirst(), manifest, Set.of(P), views));
+    assertTrue(failure.getMessage().contains("AE4407 blue blue/"), failure.getMessage());
+    Files.move(root.resolve("moved"), directory);
     write(".ae-world/bindings/blue.json", "{}");
+    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest));
     var bound = plan();
-    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, bound));
     assertFalse(Arrays.equals(renewed, CoverageProof.build(manifest, bound.coverage())));
     header("blue", 256, 0);
+    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest));
     var removed = plan();
-    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, removed));
     header("far", 0, 0);
     dab("far", 2, 1, "stone");
-    var added = plan();
     Files.write(path, CoverageProof.build(manifest, removed.coverage()));
-    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, added));
+    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest));
   }
 
   /// An edit with the same size and timestamp still changes coverage evidence.

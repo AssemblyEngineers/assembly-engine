@@ -197,7 +197,8 @@ and blue. The last line gives the exact bytes of
 The input fingerprints use the literal UTF-8 strings `snapshot`,
 `registry`, `claims`, `test`, `world hall`, `assembly amber` and `assembly blue`.
 Blue has no row. The empty reserved arrays and the absent lock and tables
-are part of the evidence.
+are part of the evidence. Each candidate's `absent_data` lists its
+missing bindings table. The absent lock is checked independently.
 
 Recompute each inventory fingerprint, the full manifest fingerprint and
 the payload fingerprint separately. Refuse a missing proof, a link, a
@@ -205,7 +206,7 @@ noncanonical spelling, an unknown member, a changed fingerprint or a
 different plan. With a recomputed payload fingerprint, omit blue, add a
 candidate, duplicate P, remove P or change an identity field. Require
 refusal against the independent plan and current headers. Add an empty
-reserved directory to blue's synthetic inventory. Require refusal with
+reserved directory to blue's inventory. Require refusal with
 the old proof. A real undeclared solved entry can also block planning.
 Add a bindings table to blue and require a different proof after a fresh
 comparison. Move blue out of reach and require refusal even though it

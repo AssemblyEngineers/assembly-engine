@@ -243,7 +243,7 @@ members.
 | `manifest` | Fingerprint of the complete canonical manifest including `info` |
 | `snapshot`, `registry` | Manifest `info.snapshot` and the fingerprint of `registry.json` |
 | `footprint` | Sorted distinct positions of all checked claim rows across stages, including empty lookups |
-| `candidates` | Map from each admitted assembly name, including the acting assembly, to its inventory fingerprint |
+| `candidates` | Map from each admitted assembly name, including the acting assembly, to an object with exactly `fingerprint` and `absent_data` |
 
 Fingerprint the canonical object with exactly `files` and `reserved` for
 each candidate. Files is the complete checked input inventory. Use triples
@@ -258,6 +258,13 @@ Reserved is the complete solved-file inventory, with triples
 `[path,regular,required_spelling]` in code point path order. Retain the
 captured path, boolean and spelling string, including an empty spelling.
 Reject duplicate keys in either inventory.
+
+Use the inventory fingerprint for each candidate's `fingerprint`. Its
+`absent_data` array lists every null data path in code point order,
+including a missing bindings table. Binding can discover absent members
+that a directory walk alone cannot name. On recheck, enumerate all data
+independently and use these names only as keys for checking absences.
+Never open a path supplied by the proof.
 
 Build only from the locked comparison that produced the plan. Check the
 full plan, including the claim rows, independently of the proof. On reuse
