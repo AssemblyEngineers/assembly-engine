@@ -14,6 +14,10 @@ import picocli.CommandLine.Parameters;
 @Command(
     name = "heights",
     description = "Shows the heights offered by a kit and optionally the nearest stack.",
+    customSynopsis = {
+      "ae kit heights <path> [--registry <hash>]",
+      "                      [--role <name> --height <number>] [--help]"
+    },
     preprocessor = ArgumentOrder.Arguments.class)
 final class KitHeightsCommand implements SiteCommand {
   @Parameters(

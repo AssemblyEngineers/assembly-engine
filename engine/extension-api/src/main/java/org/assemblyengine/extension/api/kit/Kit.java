@@ -33,12 +33,16 @@ public interface Kit {
   List<Name> roles();
 
   /// Names of roles with partial heights, in file order. Requires extension API 0.5.29.
+  ///
+  /// @return the names of the roles with declared partial heights
   default List<Name> surfaces() {
     return List.of();
   }
 
   /// The declared surface of a role. Requires extension API 0.5.29.
   ///
+  /// @param role the name of a role with partial heights
+  /// @return the full block and partial variants for the role
   /// @throws IllegalStateException when the kit has no surface of the name or there is no registry
   default Surface surface(Name role) {
     throw new IllegalStateException("the kit " + name().text() + " has no surface " + role.text());
@@ -47,6 +51,8 @@ public interface Kit {
   /// The caller declares a role without partial heights to be a full block. Requires extension API
   /// 0.5.29.
   ///
+  /// @param role the name of a role without partial heights
+  /// @return a surface offering only the role's full block
   /// @throws IllegalStateException when the role is missing, has partial heights or there is no
   ///   registry for the engine's kit
   default Surface wholeSurface(Name role) {

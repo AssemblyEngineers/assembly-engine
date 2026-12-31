@@ -14,8 +14,13 @@ public final class Surface {
   public static final int MAX_CELLS = 262_144;
 
   /// A block as written and its height above the cell's base.
+  ///
+  /// @param height the height of the top above the cell's base
+  /// @param block the block state that supplies this top
   public record Variant(Rational height, BlockState block) {
     /// Heights come from the kit or the caller's assertion for a whole role.
+    ///
+    /// @return the source label `declared`
     public String source() {
       return "declared";
     }
@@ -23,6 +28,14 @@ public final class Surface {
 
   /// The nearest top, with a reduced signed fraction for actual minus requested. The stack runs
   /// from bottom to top, with a partial block only at the end.
+  ///
+  /// @param requested the height asked for
+  /// @param actual the height reached by the stack
+  /// @param difference the reduced fraction for actual minus requested
+  /// @param fullCount the number of full blocks in the stack
+  /// @param fullBlock the role's full block
+  /// @param top the partial variant above the full blocks, empty for a whole height
+  /// @param stack the blocks in placement order from bottom to top
   public record Answer(
       Rational requested,
       Rational actual,
@@ -41,6 +54,11 @@ public final class Surface {
   private final List<Variant> variants;
 
   /// A full block and the partial variants in any order.
+  ///
+  /// @param full the block that fills one cell
+  /// @param partials the variants with distinct heights strictly between zero and one
+  /// @throws IllegalArgumentException for a repeated height or one outside the open interval
+  ///   from zero to one
   public Surface(BlockState full, List<Variant> partials) {
     this.full = full;
     var sorted = new ArrayList<>(partials);
@@ -61,17 +79,27 @@ public final class Surface {
   }
 
   /// The offered tops within one cell, in increasing order, ending with the full block.
+  ///
+  /// @return an unmodifiable list of variants in height order
   public List<Variant> variants() {
     return variants;
   }
 
   /// The nearest realizable positive height, choosing the higher candidate at a tie.
+  ///
+  /// @param request the positive height to approximate
+  /// @return the nearest height and its stack
+  /// @throws IllegalArgumentException for a nonpositive request, more than `MAX_CELLS` cells
+  ///   or an actual height outside the range of a Rational
   public Answer nearest(Rational request) {
     return nearest(request, MAX_CELLS);
   }
 
   /// Apply a caller's remaining cell budget before allocating a stack.
   ///
+  /// @param request the positive height to approximate
+  /// @param maxCells the caller's remaining cell budget, capped at `MAX_CELLS`
+  /// @return the nearest height and its stack if it fits the budget
   /// @throws IllegalArgumentException for a nonpositive request, too many cells or an actual height
   ///   outside the range of a Rational
   public Answer nearest(Rational request, int maxCells) {

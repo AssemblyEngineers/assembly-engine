@@ -7,6 +7,7 @@ mod and rolls them back. Works on the site in the current directory.
       --help      Print this help, and run nothing. Not with --json.
 Commands:
   fmt          Writes every file of the site in canonical form.
+  kit          Inspects a kit.
   fix          Applies the mechanical fixes of the site's findings, then writes
                  every design file of the site in canonical form. ae fmt
                  formats kits.
