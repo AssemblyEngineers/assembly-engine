@@ -109,7 +109,7 @@ public record PendingOperation(String operation, String path) {
             .map(WorldView.LegacyHistory::receipts)
             .orElse(0L);
     var imported =
-        layout.features().contains(WorldFormat.SHARED_CLAIMS) && layout.origin().isPresent()
+        !layout.features().isEmpty() && layout.origin().isPresent()
             ? ConversionInventory.read(layout)
                 .orElseThrow(() -> new IOException("Missing checked conversion inventory."))
             : null;
@@ -126,16 +126,19 @@ public record PendingOperation(String operation, String path) {
     String base = ReceiptStore.directory(layout);
     Path entries = layout.root().resolve(base);
     if (Files.notExists(entries, LinkOption.NOFOLLOW_LINKS)) {
-      if (purpose == Purpose.WRITE) checkImported(base, 0, last);
+      if (purpose == Purpose.WRITE || imported != null) checkImported(base, 0, last);
       return Optional.empty();
     }
     if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
         .isDirectory()) {
+
       throw new IOException("Expected a receipt directory at " + entries);
     }
     int count = 0;
     try (var files = Files.list(entries)) {
-      for (Path directory : files.sorted().toList()) {
+      var directories = files.sorted().toList();
+      if (imported != null) checkImported(base, directories.size(), last);
+      for (Path directory : directories) {
         String id = directory.getFileName().toString();
         if (!ReceiptStore.isReceiptId(id)
             || !Files.readAttributes(
@@ -148,13 +151,12 @@ public record PendingOperation(String operation, String path) {
           throw new InvalidReceipt(base + "/" + id, Cause.MISNAMED, "is not the id " + expected);
         }
         Optional<PendingOperation> pending = receipt(layout, base + "/" + id + "/receipt.json", id, last, imported);
-
-
         if (pending.isPresent()) return pending;
       }
     }
     checkImported(base, count, last);
     return Optional.empty();
+
   }
 
   /// The conversion record also detects a missing final entry with no later ID to expose the gap.

@@ -243,6 +243,11 @@ class ConversionTest {
           format, original.replace("\"features\":[]", "\"features\":[\"" + feature + "\"]"));
       var view = org.assemblyengine.engine.language.OpenedWorld.readAssembly(world, "bay");
       assertTrue(ConversionInventory.read(view).isPresent());
+      assertEquals(new JsonString("world"), WorldInspection.inspect(world).members().get("kind"));
+      String enabled = Files.readString(format);
+      Files.writeString(format, enabled.replace("\"receipts\":1", "\"receipts\":0"));
+      assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
+      Files.writeString(format, enabled);
       var refusal = Conversion.undo(world, "stale").members();
       assertEquals(new JsonString("refused"), refusal.get("status"));
       assertTrue(refusal.toString().contains(feature));
@@ -260,6 +265,14 @@ class ConversionTest {
     Files.writeString(format, enabled.replace("\"assembly\":\"bay\"", "\"assembly\":\"amber\""));
     assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
     Files.writeString(format, enabled);
+    var entries = world.resolve(".ae-world/history/entries");
+    var first = entries.resolve("r-000000000001");
+    for (Path removed : List.of(first, entries)) {
+      var saved = Files.move(removed, parent.resolve("saved"));
+      assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
+      Files.move(saved, removed);
+      assertEquals(new JsonString("world"), WorldInspection.inspect(world).members().get("kind"));
+    }
     var receipt = world.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
     Files.writeString(receipt, Files.readString(receipt).replace("done", "failed"));
     assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
