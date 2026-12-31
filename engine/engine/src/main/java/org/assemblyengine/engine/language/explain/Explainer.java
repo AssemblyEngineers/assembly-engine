@@ -614,7 +614,7 @@ public final class Explainer {
       case "LOOK" -> "the word `top` or `iso`";
       case "WORLD_FORMAT" -> "the world format, `2`";
       case "COMPONENT_IDS" -> "a list of component ids in quotes, such as `[\"example.shapes\"]`";
-      case "USES" -> "a list of component ids in quotes, such as `[\"example.roads\"]`";
+      case "USES" -> "a list of component ids in quotes, such as `[\"example.pulses\"]`";
       case "ROLES" -> "a list of role names in quotes, such as `[\"core:base\"]`";
       default -> "a value of type " + type;
     };

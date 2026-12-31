@@ -79,7 +79,7 @@ final class KernelDocs {
               "A box: the only cells any plan of this assembly may write.",
               "uses",
               "Optional. The ids of the locked components whose element kinds the design"
-                  + " files may use, such as `[\"example.roads\"]`."),
+                  + " files may use, such as `[\"example.pulses\"]`."),
           "site hall {\n  language = 1\n  dimension = \"minecraft:overworld\"\n"
               + "  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}");
 
@@ -120,7 +120,7 @@ final class KernelDocs {
               "A box: the cells no plan may write.",
               "allows",
               "Optional. The names of the `cells` and extension elements that may write in the"
-                  + " box, such as `[north_tunnel]`. Every other element is held out, including"
+                  + " box, such as `[north_pulse]`. Every other element is held out, including"
                   + " what a named element carries, requires or is composed with. The server is"
                   + " not told of a protection with this member, so it guards only the plans of"
                   + " this assembly. Two protections that both have it may share cells."),
@@ -149,7 +149,7 @@ final class KernelDocs {
               "reason",
                   "Why the element is as the design means it to be. The plan records it,"
                       + " so it must not be blank."),
-          "downgrade bridge {\n  code = \"AE4170\"\n  reason = \"The far end meets the next"
+          "downgrade pulse {\n  code = \"AE4170\"\n  reason = \"The far end meets the next"
               + " stage.\"\n}");
 
   private static final Block SETTINGS =
