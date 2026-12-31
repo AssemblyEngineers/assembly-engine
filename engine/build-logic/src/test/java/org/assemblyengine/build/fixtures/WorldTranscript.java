@@ -119,7 +119,8 @@ final class WorldTranscript {
   }
 
   /// Only the catalog's typed element names carry an assembly qualifier. Source-level examples and
-  /// correction candidates keep their local spelling.
+  /// correction candidates keep their local spelling. In particular, data_files lists spellings
+  /// relative to the member's data directory.
   private void projectDiagnostic(ObjectNode diagnostic) {
     var data = (ObjectNode) diagnostic.path("data");
     String code = diagnostic.path("code").asString();
@@ -146,17 +147,6 @@ final class WorldTranscript {
             ((ObjectNode) fact).put("value", "bay." + value.replace(", ", ", bay."));
           }
         }
-        case "data_files" ->
-            ((ObjectNode) fact)
-                .put(
-                    "value",
-                    String.join(
-                        ", ",
-                        java.util.Arrays.stream(value.split(", "))
-                            .map(path ->
-                                FixtureWorld.visible(
-                                    path.startsWith(".ae/") ? path : "data/" + path))
-                            .toList()));
         default -> {}
       }
     }
