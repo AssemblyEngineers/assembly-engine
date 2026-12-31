@@ -24,6 +24,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.Explanation.Category;
 import org.assemblyengine.engine.language.Binder;
+import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Language;
 import org.assemblyengine.engine.language.LibraryPath;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 import org.assemblyengine.engine.language.syntax.Utf8;
+import org.assemblyengine.engine.schema.Forms;
 
 /// Explains the findings of reading and binding design files: syntax, block types, members, element
 /// names, `uses` and data files.
@@ -1110,11 +1112,12 @@ final class SourceExplanations {
     }
     Optional<String> owner = explainer.queries().library(at.path());
     if (owner.isPresent()) {
-      missingOwnFile(explainer, draft, path, owner.orElseThrow());
+      missingOwnFile(explainer, draft, at, path, owner.orElseThrow());
       return;
     }
 
-    List<String> present = captured(explainer, draft, explainer.queries().dataDirectory(at.path()));
+    List<String> present =
+        captured(explainer, draft, at, explainer.queries().dataDirectory(at.path()));
     draft
         .category(Category.ENVIRONMENT)
         .summary("`" + path + "` names `data/" + path + "`, which does not exist.")
@@ -1169,8 +1172,10 @@ final class SourceExplanations {
         .step("Write the path relative to `data/`.");
   }
 
-  /// The paths of the files the compile captured below a prefix, without it.
-  private static List<String> captured(Explainer explainer, Draft draft, String prefix) {
+  /// A regular file may have a name that the member cannot take. Filter before listing or ranking
+  /// the paths, so an invalid spelling cannot hide the closest usable file.
+  private static List<String> captured(
+      Explainer explainer, Draft draft, Located at, String prefix) {
     var paths = draft.diagnostic().dataPaths().stream();
     if (draft.diagnostic().dataPaths().isEmpty()) {
       paths =
@@ -1178,10 +1183,23 @@ final class SourceExplanations {
               .filter(input -> input.kind().equals("data") && input.digest().isPresent())
               .map(EditorResult.Input::path);
     }
+    boolean kit = kitMember(explainer, at);
     return paths
         .filter(path -> path.startsWith(prefix))
         .map(path -> path.substring(prefix.length()))
+        .filter(path -> Forms.DATA_PATH.matcher(path).matches())
+        .filter(path -> !kit || Formatter.isKit(path))
         .toList();
+  }
+
+  /// Only the declared kind distinguishes a kit member from a raw data member naming a kit.
+  private static boolean kitMember(Explainer explainer, Located at) {
+    if (at.block().isEmpty() || at.member().isEmpty()) return false;
+    String member = at.member().orElseThrow().name().spelling();
+    return explainer
+        .kind(at.path(), at.block().orElseThrow())
+        .map(kind -> kind.kits().contains(member))
+        .orElse(false);
   }
 
   /// A string that names a library's file: one of a library the lock does not name, or of a file
@@ -1223,7 +1241,7 @@ final class SourceExplanations {
   private static void missingLibraryFile(
       Explainer explainer, Draft draft, Located at, LibraryPath named, String directory) {
     List<String> present =
-        shipped(explainer, draft, directory).stream()
+        captured(explainer, draft, at, directory + "/data/").stream()
             .filter(path -> new LibraryPath(named.library(), path).file(directory).isPresent())
             .toList();
     String file = "`data/" + named.path() + "` of the library `" + named.library() + "`";
@@ -1256,8 +1274,8 @@ final class SourceExplanations {
   /// A path in a library's design names a file under that library's `data/`, so only the files the
   /// library ships are suggested.
   private static void missingOwnFile(
-      Explainer explainer, Draft draft, String path, String directory) {
-    List<String> present = shipped(explainer, draft, directory);
+      Explainer explainer, Draft draft, Located at, String path, String directory) {
+    List<String> present = captured(explainer, draft, at, directory + "/data/");
     String file = "`data/" + path + "` of this file's library";
     draft
         .category(Category.ENVIRONMENT)
@@ -1266,11 +1284,6 @@ final class SourceExplanations {
                 .map(near -> file + " does not exist. Did you mean `" + near + "`, which does?")
                 .orElseGet(() -> "`" + path + "` names " + file + ", which does not exist."))
         .fact("data_files", String.join(", ", present));
-  }
-
-  /// The paths below `data/` of the data files the compile captured in a library's directory.
-  private static List<String> shipped(Explainer explainer, Draft draft, String directory) {
-    return captured(explainer, draft, directory + "/data/");
   }
 
   /// The directory of the library a string names, when the lock names it.

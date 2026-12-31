@@ -161,6 +161,33 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
+  void onlyPathsTheMemberAcceptsCompeteForAnAssemblyCorrection() throws IOException {
+    installDataFiles();
+    Files.writeString(root.resolve("bay/data/stone-s.txt"), "stone\n");
+    Files.writeString(root.resolve("bay/data/beam-s.txt"), "beam\n");
+    var command = COMMANDS.get(2);
+    for (String path : List.of("stone_s.txt", "beam_s.txt")) {
+      String source = "pulse tick { file = \"" + path + "\" }\n";
+      Files.writeString(root.resolve(FILE), source);
+      var item = finding(run(command, "--json"));
+      assertEquals("AE2340", item.get("code").asString());
+      var explanation = item.get("explanation");
+      assertEquals(editor("AE2340"), explanation);
+      assertEquals("beams.txt", explanation.at("/facts/1/value").asString());
+      if (path.equals("stone_s.txt")) {
+        assertTrue(explanation.get("fixes").isEmpty());
+        assertFalse(run(command, "--short").out().contains("Did you mean"));
+      } else {
+        assertEquals("\"beams.txt\"", explanation.at("/fixes/0/edits/0/text").asString());
+        assertEquals("pulse tick { file = \"beams.txt\" }", editedLine(item));
+        assertTrue(run(command, "--short").out().contains("Did you mean `beams.txt`"));
+      }
+      assertFalse(run(command, "").out().contains(path.replace('_', '-')));
+      assertEquals(source, Files.readString(root.resolve(FILE)));
+    }
+  }
+
+  @Test
   void aWorldRelativeSpellingCannotOfferAnInvalidAssemblyEdit() throws IOException {
     installDataFiles();
     String source = "pulse tick { file = \"bay/data/beans.txt\" }\n";

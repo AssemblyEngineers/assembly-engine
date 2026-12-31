@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language.explain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -36,6 +37,11 @@ class LibraryFileEditorTest {
 
   /// The same compile with the design at the given path written as `text`.
   private static EditorResult compileText(String path, String text) {
+    return compileText(path, text, Set.of());
+  }
+
+  /// A kit member accepts only kit files, even when a raw data member could name a closer file.
+  private static EditorResult compileText(String path, String text, Set<String> kits) {
     var kind =
         new EditorResult.Kind(
             "example.roads",
@@ -46,7 +52,12 @@ class LibraryFileEditorTest {
             Optional.empty(),
             Set.of(),
             Map.of(),
-            Map.of());
+            Map.of(),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            kits);
     var metadata =
         new EditorResult.Metadata(
             List.of(kind),
@@ -58,7 +69,10 @@ class LibraryFileEditorTest {
     var inputs =
         List.of(
             data("data/hall.txt"),
+            data("data/stone.aeki"),
+            data("data/stony.aekit"),
             data(LIBRARY + "/data/beams.txt"),
+            data(LIBRARY + "/data/beam-s.txt"),
             data(LIBRARY + "/data/stores/list.txt"),
             data(LIBRARY + "/data/solved/route.grade"));
     return new EditorResult(
@@ -199,6 +213,33 @@ class LibraryFileEditorTest {
             .findFirst());
     assertEquals(
         "\"fixture.halls:beams.txt\"", explanation.fixes().getFirst().edits().getFirst().text());
+  }
+
+  @Test
+  void aMalformedPathCannotDisplaceAValidLibraryFile() {
+    var own = explain(Cause.MISSING, "fixture.halls:beam_s.txt");
+    assertEquals("\"fixture.halls:beams.txt\"", own.fixes().getFirst().edits().getFirst().text());
+    assertFalse(own.facts().toString().contains("beam-s.txt"));
+    var library = explain(LIBRARY_DESIGN, Cause.MISSING, "beam_s.txt");
+    assertForTheAuthor(library);
+    assertFalse(library.facts().toString().contains("beam-s.txt"));
+    assertFalse(library.summary().contains("beam-s.txt"));
+  }
+
+  @Test
+  void onlyKitsAreCandidatesForADeclaredKitMember() {
+    String written = "stone.aekit";
+    String text = design(written);
+    var place = new Place.Position("a.ae", 1, text.indexOf('"') + 1);
+    var finding = new Finding.Named(Code.DATA_FILE, Cause.MISSING, place, written);
+    var explanation = new Explainer(compileText("a.ae", text, Set.of("file"))).explain(finding);
+    assertEquals(
+        Optional.of("stony.aekit"),
+        explanation.facts().stream()
+            .filter(fact -> fact.name().equals("data_files"))
+            .map(Explanation.Fact::value)
+            .findFirst());
+    assertEquals("\"stony.aekit\"", explanation.fixes().getFirst().edits().getFirst().text());
   }
 
   @Test
