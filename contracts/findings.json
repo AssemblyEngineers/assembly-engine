@@ -719,7 +719,7 @@
     "message": "The plan cannot be split into stages with --stage {name}: {cause}.",
     "remedy": "Plan again with a larger --stage, at least the cells of the largest unit, or without --stage. A unit too large in bytes needs smaller payloads in its cells.",
     "explanation": "ae plan --stage splits the plan it makes into stages of consecutive units, each holding at most the cells --stage gives and at most 66,060,288 request bytes, so that each stage fits one transaction. A unit is written in one tick and is never split across stages. unit_cells is a unit that holds more cells than --stage gives, and unit_bytes is a unit that has more than 66,060,288 request bytes on its own, so no stage can hold it. Either refuses the run after the compile, and ae plan writes no plan and no .ae-world/protections.json. The finding names the number --stage gave and is placed nowhere, since it is about the command line.",
-    "example": "ae plan --snapshot 7bdb --registry f72c --stage 1\n"
+    "example": "ae plan --assembly bay --snapshot 7bdb --registry f72c --stage 1\n"
   },
   "AE5270": {
     "name": "plan.post",
@@ -852,7 +852,7 @@
     "downgradable": false,
     "causes": ["inconsistent", "invalid_members", "misnamed", "not_canonical", "wrong_files"],
     "message": "The receipt store is invalid: {name} ({cause}).",
-    "remedy": "If a newer ae may have worked on this site, update ae and leave the receipts directory as it is: a newer ae can write receipts that an older one refuses, and nothing is wrong with them. An older copy of the directory lacks the newest receipts, and with them the record of what stands in the world. Never delete or edit a receipt. If no newer ae was used here, a file is damaged: recover the receipt the finding names from a copy that also holds every receipt after it.",
+    "remedy": "If a newer ae may have worked on this world, update ae and leave .ae-world/history/entries as it is: a newer ae can write receipts that an older one refuses, and nothing is wrong with them. An older copy of the directory lacks the newest receipts, and with them the record of what stands in the world. Never delete or edit a receipt. If no newer ae was used here, a file is damaged: recover the receipt the finding names from a copy that also holds every receipt after it.",
     "explanation": "ae apply and ae rollback read the whole receipt store with the receipt reader before they allocate a receipt id, and ae plan and ae index verify read it before the ownership index, and each refuses when the store breaks a rule of the reader, because a new receipt must follow the store's sequence, a rollback is built from the store alone, and the index is checked against the store. ae check and ae index diff read the store the same way and answer not checked with this finding when the reader refuses it, and ae index accept-drift refuses with it. The name says in words what is wrong with the store, and a rule that relates one receipt to another starts it with the path of the receipt the rule is broken at and names the other receipts it involves by id. wrong_files is an entry that is not a receipt directory or a receipt directory with other files than receipt.json and request.json; misnamed is ids that are not the sequence from r-000000000001 or a receipt that does not name its directory; not_canonical and invalid_members are files that are not canonical JSON or do not match their schemas; inconsistent is a request, key, result or rollback that disagrees with the receipt it belongs to or names.",
     "example": "ae apply p-fa33de085ac59a25 --servers servers.json --server sandbox\n"
   },
@@ -1118,7 +1118,7 @@
     "message": "The stored file {name} cannot be used: {cause}.",
     "remedy": "Name a stored snapshot and a stored registry dump of the world by their hash or a prefix of it that only one file has, and fetch them again if a stored file was changed by hand. For other_dimension, the plan was published but blocks and has no cells: fetch a snapshot of the assembly's dimension and plan again.",
     "explanation": "ae plan reads only the files ae fetch stored in .ae-world/snapshots and .ae-world/registry, and reads each with the snapshot store's rules. unknown and ambiguous are a hash that names no file or several. not_canonical, misnamed, invalid_members and invalid_chunks are a stored file the reader refuses at the stage of that name. other_dimension is a stored snapshot of a dimension other than the assembly's: it gives the assembly's cells no content, so for a design that compiles the plan is still published, with no cells, and blocks. The other causes refuse the plan. ae check and ae index diff answer not checked with the finding ae plan raises for the --snapshot they are given, and ae index accept-drift refuses with it. ae query raises unknown and ambiguous for the --snapshot it is given, and the causes of a stored snapshot the reader refuses, but never other_dimension, since it has no assembly dimension to compare. The scene request ae/scene/tiles reads the stored snapshot its snapshot parameter names by the same rules and refuses with the same finding, and a snapshot parameter that is not a hash or a prefix of one names no file. It reads the stored registry dump its registry parameter names the same way, after the snapshot and before the asset archive, and a registry parameter that is not a hash or a prefix of one names no file. The finding names the hash by its digits as the command line or the request gave them, without any sha256:, and its place is the file when there is one.",
-    "example": "ae plan --snapshot 0000 --registry 0000\n"
+    "example": "ae plan --assembly bay --snapshot 0000 --registry 0000\n"
   },
   "AE8004": {
     "name": "environment.family",
@@ -1272,7 +1272,7 @@
     "message": "The manifest {name} cannot be used: {cause}.",
     "remedy": "Fetch the regions again, which stores the tiles and writes a new manifest, and do not edit a manifest or a tile by hand. For missing_tile, restore the tile file or fetch again.",
     "explanation": "A manifest lists the tiles of one large snapshot, and a command that selects it reads the manifest and every tile before the plan begins, so a refusal never comes in the middle of a plan. The manifest is refused with the first of these that holds, in this order. misnamed is a file whose name is not the digest of its bytes. not_canonical is a file that is not canonical JSON. invalid_members is a file that does not match the manifest schema. unordered is a tile with a lower key than the tile before it, the key being cz and then cx, or the same box as it. overlap is two tiles that share a chunk, which includes two different boxes with one key, and which could hold different contents there and so make the plan depend on which tile is read first. missing_tile is a tile with no file in .ae-world/snapshots, tile_refused a tile file the stored snapshot reader refuses, and tile_differs a tile whose dimension, min_y or height is not the manifest's or whose box is not the box the manifest lists it under. wrong_tick is a tick that is not the least tick of the tiles. The finding names the manifest by the hash as the command line gave it, and is placed at the manifest file, or at the tile file for the three causes about a tile. ae prune snapshots reads a manifest as far as invalid_members and stops with the finding if it is refused up to there.",
-    "example": "ae plan --snapshot 5dec65 --registry 0000\n"
+    "example": "ae plan --assembly bay --snapshot 5dec65 --registry 0000\n"
   },
   "AE8018": {
     "name": "environment.unreadable",
@@ -1380,9 +1380,9 @@
     "downgradable": false,
     "causes": ["not_accepted"],
     "message": "Move .ae/stores/{name}/ to data/stores/{name}/ by hand.",
-    "remedy": "Move the named component's store by hand. If both locations exist, reconcile their contents before removing the old directory.",
-    "explanation": "Solve admission found the selected component's store at its old location. It does not open either store or choose between them. The finding names the component and has no place. Planning does not inspect this location.",
-    "example": "ae solve hill --component example.solver --solver grade\n"
+    "remedy": "In the selected assembly, move the named component's store from .ae/stores/ to data/stores/ by hand. If both locations exist, reconcile their contents before removing the old directory.",
+    "explanation": "Solve admission found the selected component's store under .ae/stores/ in the assembly. Both paths are relative to that assembly's directory. It does not open either store or choose between them. The finding names the component and has no place. Planning does not inspect this location.",
+    "example": "ae solve hill --assembly bay --component example.solver --solver grade\n"
   },
   "AE8028": {
     "name": "environment.orphan_solver_store",
@@ -1404,6 +1404,6 @@
     "message": "The pending solves cannot run: {cause} for {name}.",
     "remedy": "For cycle, change the elements named so that no element reads the digest of an element that reads its own, directly or through others. For no_solver, use a component that registers a solver for the element's kind, or remove the element. For ambiguous_solver, use only one component whose solver lists the element's kind, or follow the finding's steps: run the command of each earlier element in turn and accept its result, and then run one of the commands for the element the finding names.",
     "explanation": "ae solve --stale solves every element the compile reports as pending, each after the elements whose digests it reads, and starts no job when it cannot order or select them. cycle names, in code point order, every element of a loop of digest reads, one finding for each loop. no_solver means no component the world uses registers a solver for the element's kind, and ambiguous_solver that more than one does. The steps of an ambiguous_solver finding are commands that each run one solver on one element alone: first one for each element the run had picked a solver for before it reached this one, in the order of the run, and then one for each solver of this element. An element in a locked library, which no solve writes to, has no steps. The finding has no place.",
-    "example": "ae solve --stale\n"
+    "example": "ae solve --assembly bay --stale\n"
   }
 }
