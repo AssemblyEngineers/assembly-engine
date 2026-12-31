@@ -6,13 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.world.Coordinates;
 
-/// A disjoint union without expanding a protection into cells. The order of the input
-/// shares and their protections determines which box keeps an intersection intact.
+/// A disjoint union without expanding a protection into cells. The order of the input shares and
+/// their protections determines which box keeps an intersection intact.
 final class ProtectionBoxes {
   private static final Comparator<org.assemblyengine.sync.protocol.Box> ORDER =
       Comparator.comparing(
@@ -23,7 +23,7 @@ final class ProtectionBoxes {
   private final Map<String, List<Box>> dimensions = new TreeMap<>(CodePointOrder.INSTANCE);
 
   void add(String dimension, Box box) {
-    var covered = dimensions.computeIfAbsent(dimension, unused -> new ArrayList<>());
+    var covered = dimensions.computeIfAbsent(dimension, _ -> new ArrayList<>());
     covered.addAll(uncovered(box, covered));
   }
 
@@ -34,18 +34,21 @@ final class ProtectionBoxes {
     }
   }
 
+  /// Order disjoint pieces by minimum corner, using dimension only to break ties.
   List<org.assemblyengine.sync.protocol.Box> ordered() {
     var result = new ArrayList<org.assemblyengine.sync.protocol.Box>();
     dimensions.forEach((dimension, boxes) -> {
       for (Box box : boxes) {
-        result.add(new org.assemblyengine.sync.protocol.Box(
-            dimension, Coordinates.toSync(box.min()), Coordinates.toSync(box.max())));
+        result.add(
+            new org.assemblyengine.sync.protocol.Box(
+                dimension, Coordinates.toSync(box.min()), Coordinates.toSync(box.max())));
       }
     });
     result.sort(ORDER);
     return List.copyOf(result);
   }
 
+  /// Each subtraction leaves only pieces outside all the boxes visited so far.
   private static List<Box> uncovered(Box box, List<Box> covered) {
     List<Box> pieces = List.of(box);
     for (Box existing : covered) {
@@ -63,8 +66,8 @@ final class ProtectionBoxes {
     return pieces;
   }
 
-  /// Clip the middle on one axis at a time. A strict comparison ensures that moving
-  /// one cell past a cut remains representable even at the ends of the long range.
+  /// Clip the middle on one axis at a time. A strict comparison ensures that moving one cell past a
+  /// cut remains representable even at the ends of the long range.
   private static void subtract(Box piece, Box existing, List<Box> result) {
     Position min = piece.min();
     Position max = piece.max();

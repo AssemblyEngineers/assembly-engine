@@ -18,9 +18,10 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Position;
 
-/// The complete checked publication state. A caller replacing a share must start
-/// from the record read under the world lock, including shares of absent assemblies.
+/// The complete checked publication state. A caller replacing a share must start from the record
+/// read under the world lock, including shares of absent assemblies.
 record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
+  /// Fix the assembly order for both the record and the geometry.
   ProtectionShares {
     new Name(world);
     var ordered = new TreeMap<String, ProtectionShare>(CodePointOrder.INSTANCE);
@@ -33,13 +34,14 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     shares = Collections.unmodifiableMap(ordered);
   }
 
-  /// The activation input is the result of checking the current design. The old
-  /// server list cannot supply the conditional protections.
+  /// The activation input is the result of checking the current design. The old server list cannot
+  /// supply the conditional protections.
   static Outcome<ProtectionShares> seed(String assembly, Outcome<Site> current) {
-    return current.map(site -> new ProtectionShares(
-        site.name(), Map.of(assembly, ProtectionShare.from(assembly, site))));
+    return current.map(site ->
+        new ProtectionShares(site.name(), Map.of(assembly, ProtectionShare.from(assembly, site))));
   }
 
+  /// Replace just the acting assembly, retaining even absent siblings.
   ProtectionShares replace(String assembly, Site checked) {
     if (!world.equals(checked.name())) {
       throw new IllegalArgumentException("Wrong world for protection share " + assembly);
@@ -49,15 +51,21 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     return new ProtectionShares(world, updated);
   }
 
+  /// An explicit empty share counts as a publication.
   List<String> unplannedCandidates(Set<String> candidates) {
-    return candidates.stream().filter(name -> !shares.containsKey(name))
-        .sorted(CodePointOrder.INSTANCE).toList();
+    return candidates.stream()
+        .filter(name -> !shares.containsKey(name))
+        .sorted(CodePointOrder.INSTANCE)
+        .toList();
   }
 
-  /// Only current candidates need a design check. Published protections still
-  /// apply outside those bounds and after an assembly disappears.
+  /// Only current candidates need a design check. Published protections still apply outside those
+  /// bounds and after an assembly disappears.
   List<String> conflicts(
-      String acting, String element, String dimension, Position at,
+      String acting,
+      String element,
+      String dimension,
+      Position at,
       Map<String, ProtectionShare> currentCandidates) {
     String full = ElementScope.of(acting).qualify(element);
     var names = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -71,10 +79,21 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
         names.add(candidate.assembly());
       }
     }
-    return names.stream().map(name -> "Assembly " + acting + " cannot write " + at
-        + " in " + dimension + " protected by assembly " + name + ".").toList();
+    return names.stream()
+        .map(name ->
+            "Assembly "
+                + acting
+                + " cannot write "
+                + at
+                + " in "
+                + dimension
+                + " protected by assembly "
+                + name
+                + ".")
+        .toList();
   }
 
+  /// The server cannot identify elements, so only unconditional boxes belong here.
   ProtectionsFile.Content serverList() {
     var boxes = new ProtectionBoxes();
     for (var share : shares.values()) {
@@ -85,21 +104,24 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     return new ProtectionsFile.Content(world, boxes.ordered());
   }
 
-  /// The preview binds the entire publication, even when other changes leave
-  /// the uncovered cells unchanged.
+  /// The preview binds the entire publication, even when other changes leave the uncovered cells
+  /// unchanged.
   record Removal(String assembly, Fingerprint record, List<Box> uncovered) {
     Removal {
       uncovered = List.copyOf(uncovered);
     }
   }
 
+  /// Report the cells that lose all protection if this absent assembly is removed.
   Reading<Removal> previewRemoval(String assembly, Set<String> present) {
     if (present.contains(assembly)) {
-      return new Reading.Refused<>(new Refusal(Cause.INVALID, "Assembly " + assembly + " still exists."));
+      return new Reading.Refused<>(
+          new Refusal(Cause.INVALID, "Assembly " + assembly + " still exists."));
     }
     var removed = shares.get(assembly);
     if (removed == null) {
-      return new Reading.Refused<>(new Refusal(Cause.MISSING, "No published share for " + assembly + "."));
+      return new Reading.Refused<>(
+          new Refusal(Cause.MISSING, "No published share for " + assembly + "."));
     }
     var remaining = new ProtectionBoxes();
     for (var share : shares.values()) {
@@ -110,22 +132,24 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     for (var guard : removed.protections()) {
       lost.addUncovered(removed.dimension(), guard.box(), remaining);
     }
-    return new Reading.Accepted<>(new Removal(
-        assembly, Fingerprint.of(ProtectionShareFile.write(this)), lost.ordered()));
+    return new Reading.Accepted<>(
+        new Removal(assembly, Fingerprint.of(ProtectionShareFile.write(this)), lost.ordered()));
   }
 
+  /// Require the exact name and a fresh preview against the current assembly inventory.
   Reading<ProtectionShares> remove(Removal preview, String confirmed, Set<String> present) {
     if (!preview.assembly().equals(confirmed)) {
-      return new Reading.Refused<>(new Refusal(Cause.NAME_MISMATCH,
-          "Confirm removal by naming " + preview.assembly() + "."));
+      return new Reading.Refused<>(
+          new Refusal(
+              Cause.NAME_MISMATCH, "Confirm removal by naming " + preview.assembly() + "."));
     }
     var checked = previewRemoval(confirmed, present);
     if (checked instanceof Reading.Refused<Removal> refused) {
       return new Reading.Refused<>(refused.refusal());
     }
     if (!checked.equals(new Reading.Accepted<>(preview))) {
-      return new Reading.Refused<>(new Refusal(Cause.FINGERPRINT_MISMATCH,
-          "Preview removal of " + confirmed + " again."));
+      return new Reading.Refused<>(
+          new Refusal(Cause.FINGERPRINT_MISMATCH, "Preview removal of " + confirmed + " again."));
     }
     var updated = new TreeMap<>(shares);
     updated.remove(confirmed);

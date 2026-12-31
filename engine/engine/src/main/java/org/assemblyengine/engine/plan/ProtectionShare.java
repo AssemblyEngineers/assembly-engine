@@ -16,6 +16,7 @@ import org.assemblyengine.world.Coordinates;
 
 /// The checked protections of one assembly. A present share may have no protections.
 record ProtectionShare(String assembly, String dimension, List<Guard> protections) {
+  /// An empty exception list represents a protection with no allows member.
   record Guard(String name, Box box, List<String> allows) {
     Guard {
       new Name(name);
@@ -27,6 +28,7 @@ record ProtectionShare(String assembly, String dimension, List<Guard> protection
     }
   }
 
+  /// Only protections with exceptions can overlap within one assembly.
   ProtectionShare {
     var scope = ElementScope.of(assembly);
     if (!ResourceLocation.isValid(dimension)) {
@@ -50,6 +52,7 @@ record ProtectionShare(String assembly, String dimension, List<Guard> protection
     }
   }
 
+  /// Require full names so a local exception cannot authorize a foreign element.
   private static void checkAllows(ElementScope scope, Guard guard) {
     String previous = "";
     for (String name : guard.allows()) {
@@ -61,6 +64,7 @@ record ProtectionShare(String assembly, String dimension, List<Guard> protection
     }
   }
 
+  /// Preserve the association between each named box and its own exceptions.
   static ProtectionShare from(String assembly, Site site) {
     var scope = ElementScope.of(assembly);
     var named = site.namedProtections();

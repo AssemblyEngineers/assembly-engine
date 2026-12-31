@@ -27,6 +27,7 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 import org.junit.jupiter.api.Test;
 
+/// Exercise the versioned record and combined geometry without publishing to a world.
 class ProtectionSharesTest {
   private static final String LAND = "minecraft:overworld";
   private static final String CAVE = "minecraft:the_nether";
@@ -42,7 +43,8 @@ class ProtectionSharesTest {
     var first = EMPTY.replace("amber", amber).replace("blue", blue).replace("cyan", cyan);
     var second = EMPTY.replace("cyan", cyan).replace("blue", blue).replace("amber", amber);
     assertArrayEquals(ProtectionShareFile.write(first), ProtectionShareFile.write(second));
-    assertArrayEquals(ProtectionShareFile.serverBytes(first), ProtectionShareFile.serverBytes(second));
+    assertArrayEquals(
+        ProtectionShareFile.serverBytes(first), ProtectionShareFile.serverBytes(second));
     var boxes = first.serverList().boxes();
     assertEquals(8, boxes.size());
     assertEquals(LAND, boxes.getFirst().dimension());
@@ -64,9 +66,11 @@ class ProtectionSharesTest {
     var full = box(Long.MIN_VALUE, 0, 0, Long.MAX_VALUE, 0, 0);
     var left = box(Long.MIN_VALUE, 0, 0, Long.MIN_VALUE, 0, 0);
     var right = box(Long.MAX_VALUE, 0, 0, Long.MAX_VALUE, 0, 0);
-    var shares = EMPTY.replace("a", site(LAND, Map.of("left", left, "right", right), Map.of()))
-        .replace("b", site(LAND, Map.of("whole", full), Map.of()))
-        .replace("c", site(LAND, Map.of("whole", full), Map.of()));
+    var shares =
+        EMPTY
+            .replace("a", site(LAND, Map.of("left", left, "right", right), Map.of()))
+            .replace("b", site(LAND, Map.of("whole", full), Map.of()))
+            .replace("c", site(LAND, Map.of("whole", full), Map.of()));
     var boxes = shares.serverList().boxes();
     assertEquals(3, boxes.size());
     assertEquals(Long.MIN_VALUE + 1, boxes.get(1).min().x());
@@ -75,8 +79,11 @@ class ProtectionSharesTest {
 
   @Test
   void checkedSeedKeepsLocalExceptionsAndMatchesOrdinaryBytes() {
-    var site = site(LAND, Map.of("inside", SMALL, "outside", box(6, 0, 0, 6, 0, 0)),
-        Map.of("inside", Set.of("gate", "door")));
+    var site =
+        site(
+            LAND,
+            Map.of("inside", SMALL, "outside", box(6, 0, 0, 6, 0, 0)),
+            Map.of("inside", Set.of("gate", "door")));
     var seeded = ProtectionShares.seed("amber", new Outcome.Done<>(site));
     var original = ((Outcome.Done<ProtectionShares>) seeded).value();
     var bytes = ProtectionShareFile.write(original);
@@ -94,13 +101,18 @@ class ProtectionSharesTest {
     assertEquals(1, conflicts.size());
     assertTrue(conflicts.getFirst().contains("blue"));
     assertTrue(conflicts.getFirst().contains("amber"));
-    assertThrows(IllegalArgumentException.class, () -> EMPTY.replace("blue", site(
-        LAND, Map.of("inside", SMALL), Map.of("inside", Set.of("amber.door")))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            EMPTY.replace(
+                "blue",
+                site(LAND, Map.of("inside", SMALL), Map.of("inside", Set.of("amber.door")))));
   }
 
   @Test
   void brokenDesignRefusesActivation() {
-    var bad = SiteCheck.inspect(Map.of("site.ae", "broken".getBytes(UTF_8)), Kinds.NONE, path -> false);
+    var bad =
+        SiteCheck.inspect(Map.of("site.ae", "broken".getBytes(UTF_8)), Kinds.NONE, path -> false);
     assertInstanceOf(Outcome.Refused.class, ProtectionShares.seed("amber", bad.outcome()));
   }
 
@@ -136,25 +148,32 @@ class ProtectionSharesTest {
     var changed = field(amber, "dimension", new JsonString(CAVE));
     assertDamaged(field(root, "shares", field(shares, "amber", changed)));
     var omitted = field(missing, "published", new JsonObject(Map.of()));
-    assertInstanceOf(Reading.Refused.class, ProtectionShareFile.read("hall", CanonicalJson.write(omitted)));
+    assertInstanceOf(
+        Reading.Refused.class, ProtectionShareFile.read("hall", CanonicalJson.write(omitted)));
     var malformed = field(amber, "dimension", new JsonString("not_a_dimension"));
     var forged = field(root, "shares", field(shares, "amber", malformed));
-    var published = new JsonObject(Map.of("amber", new JsonString(Fingerprint.of(malformed).text())));
+    var published =
+        new JsonObject(Map.of("amber", new JsonString(Fingerprint.of(malformed).text())));
     assertDamaged(field(forged, "published", published));
   }
 
   @Test
   void removalRequiresAbsencePreviewAndMatchingConfirmation() {
-    var initial = EMPTY.replace("amber", site(LAND, Map.of("outside", LARGE), Map.of()))
-        .replace("blue", site(LAND, Map.of("inside", SMALL), Map.of()));
+    var initial =
+        EMPTY
+            .replace("amber", site(LAND, Map.of("outside", LARGE), Map.of()))
+            .replace("blue", site(LAND, Map.of("inside", SMALL), Map.of()));
     var present = Set.of("blue");
     assertInstanceOf(Reading.Refused.class, initial.previewRemoval("blue", present));
     assertInstanceOf(Reading.Refused.class, initial.previewRemoval("cyan", present));
     var preview = accepted(initial.previewRemoval("amber", present));
     assertEquals(6, preview.uncovered().size());
-    assertTrue(preview.uncovered().stream().noneMatch(box -> box.contains(LAND, Coordinates.toSync(SMALL.min()))));
+    assertTrue(
+        preview.uncovered().stream()
+            .noneMatch(box -> box.contains(LAND, Coordinates.toSync(SMALL.min()))));
     assertInstanceOf(Reading.Refused.class, initial.remove(preview, "blue", present));
-    assertInstanceOf(Reading.Refused.class, initial.remove(preview, "amber", Set.of("amber", "blue")));
+    assertInstanceOf(
+        Reading.Refused.class, initial.remove(preview, "amber", Set.of("amber", "blue")));
     var changed = initial.replace("cyan", site(LAND, Map.of(), Map.of()));
     assertInstanceOf(Reading.Refused.class, changed.remove(preview, "amber", present));
     var after = accepted(initial.remove(preview, "amber", present));
@@ -181,10 +200,24 @@ class ProtectionSharesTest {
     };
   }
 
-  private static Site site(String dimension, Map<String, Box> boxes, Map<String, Set<String>> allows) {
-    return new Site("hall", dimension, box(0, 0, 0, 10, 10, 10), List.of(), List.of(),
-        boxes.values().stream().sorted(java.util.Comparator.comparing(Box::min, Coordinates.BOTTOM_UP)).toList(),
-        List.of(), Map.of(), List.of(), List.of(), Map.of(), boxes, allows);
+  private static Site site(
+      String dimension, Map<String, Box> boxes, Map<String, Set<String>> allows) {
+    return new Site(
+        "hall",
+        dimension,
+        box(0, 0, 0, 10, 10, 10),
+        List.of(),
+        List.of(),
+        boxes.values().stream()
+            .sorted(java.util.Comparator.comparing(Box::min, Coordinates.BOTTOM_UP))
+            .toList(),
+        List.of(),
+        Map.of(),
+        List.of(),
+        List.of(),
+        Map.of(),
+        boxes,
+        allows);
   }
 
   private static Box box(long x, long y, long z, long maxX, long maxY, long maxZ) {

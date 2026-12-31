@@ -23,22 +23,25 @@ import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.world.Coordinates;
 
-/// Both the inventory and the contents are required. In particular, an empty
-/// share must remain distinguishable from a missing share and a first plan.
+/// Both the inventory and the contents are required. In particular, an empty share must remain
+/// distinguishable from a missing share and a first plan.
 final class ProtectionShareFile {
   static final String PATH = ".ae-world/protection-shares.json";
   private static final long FORMAT = 1;
 
   private ProtectionShareFile() {}
 
+  /// Cover the inventory as a whole so losing both entries for a share is detectable.
   static byte[] write(ProtectionShares record) {
     var published = new TreeMap<String, JsonValue>();
     var shares = new TreeMap<String, JsonValue>();
-    record.shares().forEach((name, share) -> {
-      var body = share(share);
-      shares.put(name, body);
-      published.put(name, new JsonString(Fingerprint.of(body).text()));
-    });
+    record
+        .shares()
+        .forEach((name, share) -> {
+          var body = share(share);
+          shares.put(name, body);
+          published.put(name, new JsonString(Fingerprint.of(body).text()));
+        });
     var fields = new TreeMap<String, JsonValue>();
     fields.put("format", JsonInteger.of(FORMAT));
     fields.put("published", new JsonObject(published));
@@ -48,21 +51,25 @@ final class ProtectionShareFile {
     return CanonicalJson.write(new JsonObject(fields));
   }
 
-  /// Use the same members as ordinary protections.json, including the world as
-  /// the single server identity.
+  /// Use the same members as ordinary protections.json, including the world as the single server
+  /// identity.
   static byte[] serverBytes(ProtectionShares record) {
     var list = record.serverList();
     var boxes = new ArrayList<JsonValue>();
     for (var box : list.boxes()) {
-      boxes.add(new JsonObject(Map.of(
-          "dimension", new JsonString(box.dimension()),
-          "max", PositionJson.write(box.max()),
-          "min", PositionJson.write(box.min()))));
+      boxes.add(
+          new JsonObject(
+              Map.of(
+                  "dimension", new JsonString(box.dimension()),
+                  "max", PositionJson.write(box.max()),
+                  "min", PositionJson.write(box.min()))));
     }
-    return CanonicalJson.write(new JsonObject(Map.of(
-        "protections", new JsonArray(boxes), "site", new JsonString(list.site()))));
+    return CanonicalJson.write(
+        new JsonObject(
+            Map.of("protections", new JsonArray(boxes), "site", new JsonString(list.site()))));
   }
 
+  /// Omit allows for unconditional boxes. An explicit empty list is invalid.
   private static JsonObject share(ProtectionShare share) {
     var protections = new ArrayList<JsonValue>();
     for (Guard guard : share.protections()) {
@@ -77,10 +84,15 @@ final class ProtectionShareFile {
       }
       protections.add(new JsonObject(fields));
     }
-    return new JsonObject(Map.of(
-        "dimension", new JsonString(share.dimension()), "protections", new JsonArray(protections)));
+    return new JsonObject(
+        Map.of(
+            "dimension",
+            new JsonString(share.dimension()),
+            "protections",
+            new JsonArray(protections)));
   }
 
+  /// Check individual shares first so a damaged entry can name the assembly to plan again.
   static Reading<ProtectionShares> read(String world, byte[] bytes) {
     if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)) {
       return refused(Cause.NOT_CANONICAL, PATH + " is not canonical JSON.");
@@ -109,9 +121,17 @@ final class ProtectionShareFile {
       }
       var fields = new TreeMap<>(((JsonObject) root.value()).members());
       fields.remove("fingerprint");
-      if (!Fingerprint.of(new JsonObject(fields)).text().equals(root.member("fingerprint").string())) {
-        return refused(Cause.FINGERPRINT_MISMATCH, PATH + " has an altered inventory for world "
-            + world + ". Check the published shares of " + String.join(", ", published.keySet()) + ".");
+      if (!Fingerprint.of(new JsonObject(fields))
+          .text()
+          .equals(root.member("fingerprint").string())) {
+        return refused(
+            Cause.FINGERPRINT_MISMATCH,
+            PATH
+                + " has an altered inventory for world "
+                + world
+                + ". Check the published shares of "
+                + String.join(", ", published.keySet())
+                + ".");
       }
       return new Reading.Accepted<>(root.build(() -> new ProtectionShares(world, checked)));
     } catch (Abort e) {
@@ -119,15 +139,24 @@ final class ProtectionShareFile {
     }
   }
 
+  /// Identify the assembly whose publication needs repair.
   private static Reading<ProtectionShares> damaged(Cause cause, String name, String reason) {
-    return refused(cause, "The protection share of " + name + " is " + reason
-        + ". Plan assembly " + name + " again.");
+    return refused(
+        cause,
+        "The protection share of "
+            + name
+            + " is "
+            + reason
+            + ". Plan assembly "
+            + name
+            + " again.");
   }
 
   private static Reading<ProtectionShares> refused(Cause cause, String message) {
     return new Reading.Refused<>(new Refusal(cause, message, Optional.of(PATH)));
   }
 
+  /// Check the shape before the model checks names, ordering and overlaps.
   private static ProtectionShare readShare(String name, Tree body) {
     body.object(List.of("dimension", "protections"), List.of());
     var dimension = body.member("dimension").resourceId();
@@ -140,7 +169,8 @@ final class ProtectionShareFile {
       if (node.has("allows")) {
         for (Tree element : node.member("allows").array(1)) allowed.add(element.string());
       }
-      guards.add(node.build(() -> new Guard(node.member("name").string(), new Box(min, max), allowed)));
+      guards.add(
+          node.build(() -> new Guard(node.member("name").string(), new Box(min, max), allowed)));
     }
     return body.build(() -> new ProtectionShare(name, dimension, guards));
   }
