@@ -41,9 +41,13 @@ final class SolveAcceptance {
       throws IOException {
     var entries = SolveReview.read(jobs, request.offers());
     var result = Engine.sharingPhysicalReplay(() -> replay(jobs, inputs, request, entries));
-    if (jobs.layout() != null) {
+    var layout = jobs.layout();
+    if (layout != null) {
       var binding = BindingOffer.of(jobs, result, entries);
       for (var entry : entries) binding.verify(entry.job());
+      Engine.verifyGuardedComponents(layout, result);
+    } else {
+      Engine.verifyGuardedComponents(jobs.root(), result);
     }
     return SolveGuard.claimed(request.offers().getFirst());
   }
