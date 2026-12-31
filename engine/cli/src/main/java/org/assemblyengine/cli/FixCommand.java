@@ -26,6 +26,7 @@ final class FixCommand implements SiteCommand, ArgumentOrder.DashWordIsAnOption 
   /// refusal leaves the whole site as it was.
   @Override
   public ExitCode run(Path site, EventSink events) {
+    events.explainFindings();
     events.emit(new Event.FixStarted());
     return WorldCommand.run(
         site,
@@ -34,7 +35,9 @@ final class FixCommand implements SiteCommand, ArgumentOrder.DashWordIsAnOption 
             SiteCommand.finish(
                 events,
                 new Engine(layout)
-                    .fix((done, total) -> events.emit(new Event.Progress(done, total))),
+                    .fix(
+                        (done, total) -> events.emit(new Event.Progress(done, total)),
+                        events::capture),
                 fixed -> new Event.FixFinished(fixed.files(), fixed.rewritten(), fixed.fixed())));
   }
 }

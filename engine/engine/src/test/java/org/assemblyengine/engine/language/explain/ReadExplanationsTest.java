@@ -166,7 +166,7 @@ class ReadExplanationsTest {
     assertEquals(Optional.of(refusedBySetting), actual.root());
     assertTrue(
         actual.summary().contains("fix `r1` and this finding clears with it"), actual.summary());
-    assertEquals(expected.summary().replace("(refused)", "(missing_setting)"), actual.summary());
+    assertEquals(expected.summary().replace("(refused)", "(missing setting)"), actual.summary());
   }
 
   @Test
@@ -375,7 +375,7 @@ class ReadExplanationsTest {
       assertEquals(Explanation.Category.COMPONENT, explanation.category(), cause.text());
       assertEquals(
           "The `example.seams` component broke the extension contract while lowering `bad` ("
-              + cause.text()
+              + cause.text().replace('_', ' ')
               + "). This is a defect in the component, not in the design, and no change to `bad` is"
               + " known to fix it.",
           explanation.summary());

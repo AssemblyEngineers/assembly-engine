@@ -1,0 +1,1 @@
+error[AE1001] at pulse.ae:2:7: Members are written with `=`, so `rate:` should be `rate =`.

@@ -158,7 +158,8 @@ class ExtensionPlanDeterminismTest {
     assertEquals("planned: .ae-world/plans/" + PLAN_ID, lines.getLast(), variant.directory());
     List<String> codes =
         lines.subList(0, lines.size() - 1).stream()
-            .map(line -> line.substring(0, line.indexOf(' ')))
+            .filter(line -> line.matches("(error|warning|pending)\\[AE[0-9]{4}\\]: .*"))
+            .map(line -> line.substring(line.indexOf('[') + 1, line.indexOf(']')))
             .toList();
     assertEquals(CODES, codes, variant.directory());
   }

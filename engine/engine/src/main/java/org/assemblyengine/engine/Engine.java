@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -702,12 +703,20 @@ public final class Engine {
   ///   them. A path that [#formats] does not accept is passed over.
   public Outcome<Formatted> format(FormatMode mode, List<String> files, Progress progress)
       throws EngineIoException {
+    return format(mode, files, progress, _ -> {});
+  }
+
+  /// Retain the original text of refused files for explaining their findings.
+  public Outcome<Formatted> format(
+      FormatMode mode, List<String> files, Progress progress, Consumer<EditorResult> capture)
+      throws EngineIoException {
     List<String> paths =
         formattable(files).stream()
             .filter(path -> files.isEmpty() || files.contains(path))
             .toList();
     var rewrites = new LinkedHashMap<String, byte[]>();
     var syntax = new ArrayList<Finding>();
+    var originals = new LinkedHashMap<String, byte[]>();
 
     for (int i = 0; i < paths.size(); i++) {
       String path = paths.get(i);
@@ -722,11 +731,15 @@ public final class Engine {
             rewrites.put(path, canonical.bytes());
           }
         }
-        case Outcome.Refused<CanonicalText>(var findings) -> syntax.addAll(findings);
+        case Outcome.Refused<CanonicalText>(var findings) -> {
+          syntax.addAll(findings);
+          originals.put(path, original);
+        }
       }
       progress.reached(i + 1, paths.size());
     }
 
+    if (!syntax.isEmpty()) capture.accept(FindingContext.sources(originals));
     return finishFormat(mode, paths.size(), rewrites, syntax);
   }
 
@@ -747,7 +760,13 @@ public final class Engine {
   /// loading the lock and its components. A locked library's files are left as they are, and so are
   /// kits, which [#format] writes.
   public Outcome<Fixed> fix(Progress progress) throws EngineIoException {
-    return (layout == null ? new SiteFixer(site) : new SiteFixer(layout)).fix(progress);
+    return fix(progress, _ -> {});
+  }
+
+  /// Retain the original designs for explaining a refusal.
+  public Outcome<Fixed> fix(Progress progress, Consumer<EditorResult> capture)
+      throws EngineIoException {
+    return (layout == null ? new SiteFixer(site) : new SiteFixer(layout)).fix(progress, capture);
   }
 
   /// Refuses on a syntax finding, or in check mode on a file that would change, and otherwise
@@ -870,6 +889,17 @@ public final class Engine {
   public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry, Runnable beforeWrite)
       throws EngineIoException {
     return planner().plan(snapshot, registry, beforeWrite);
+  }
+
+  /// Publish the selected plan and retain the same compile's evidence for its findings.
+  public Outcome<Planned> plan(
+      DigestPrefix snapshot,
+      DigestPrefix registry,
+      OptionalInt stage,
+      Runnable beforeWrite,
+      Consumer<EditorResult> capture)
+      throws EngineIoException {
+    return planner().plan(snapshot, registry, stage, beforeWrite, capture);
   }
 
   /// Compiles against open design buffers with whichever stored files are selected, running only

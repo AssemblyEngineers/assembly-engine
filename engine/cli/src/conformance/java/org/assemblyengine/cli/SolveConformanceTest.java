@@ -124,13 +124,14 @@ class SolveConformanceTest {
     assertEquals("", run.err());
     var lines = run.out().lines().toList();
     assertTrue(lines.getFirst().startsWith("result: "));
-    assertEquals("AE8026 stopped: The solve for bay.track cannot finish: stopped.", lines.get(1));
+    assertEquals(
+        "error[AE8026]: The solve for bay.track cannot finish: the solver stopped.", lines.get(1));
     String result = lines.getFirst().substring("result: ".length());
     String job = JSON.readTree(result).path("job").stringValue();
     String kept = ".ae-world/jobs/" + job + "/result.json";
-    assertEquals("stopped: bay.track, job " + job + ", result in " + kept, lines.get(2));
+    assertEquals("stopped: bay.track, job " + job + ", result in " + kept, lines.get(3));
     String summary = JSON.readTree(result).path("report").path("summary").stringValue();
-    assertEquals("  " + summary, lines.get(3));
+    assertEquals("  " + summary, lines.get(4));
     assertTrue(Files.exists(site.resolve(kept)));
     assertEquals(
         result + "\n",

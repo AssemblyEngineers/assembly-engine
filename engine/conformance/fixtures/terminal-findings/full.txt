@@ -1,0 +1,8 @@
+error[AE1001]: Members are written with `=`, so `rate:` should be `rate =`.
+ --> pulse.ae:2:7
+  |
+2 |   rate: 4
+  |       ^
+  = note: Character `:`
+  = note: Expected a member such as `block = "minecraft:stone"`, or `}` to close the block
+  = help: Write `rate =` instead of `rate:`.

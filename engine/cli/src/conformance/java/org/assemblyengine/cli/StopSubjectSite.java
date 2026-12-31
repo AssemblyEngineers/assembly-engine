@@ -33,7 +33,7 @@ record StopSubjectSite(Path root) {
   /// Gives one isolated site with the design values from the corpus's captured binding.
   static StopSubjectSite install(Path path, JsonNode bindings) throws IOException {
     Path root = Files.createDirectory(path).toRealPath();
-    installComponent(root);
+    installComponent(root, COMPONENT);
     installStored(root);
     WorkerListFixtures.world(root, "min = [0, 0, 0] max = [9, 9, 9]", "\"fixture.stopsubjects\"");
 
@@ -43,18 +43,20 @@ record StopSubjectSite(Path root) {
   }
 
   /// Packages the separately loaded engine and authoring entry classes at their declared levels.
-  private static void installComponent(Path root) throws IOException {
+  static void installComponent(Path root, String component) throws IOException {
     String descriptor =
         """
         {"id":"fixture.stopsubjects","api":"0.5.15","entry":"fixture.stopsubjects.engine.Entry",
          "requires":[],"exports":[],"authoring":{"api":"0.2.1",
          "entry":"fixture.stopsubjects.authoring.Entry","exports":[]}}
-        """;
-    byte[] nested = FixtureZip.write(List.of(entry("fixture/stopsubjects/authoring/Entry.class")));
+        """
+            .replace(COMPONENT, component);
+    String prefix = component.replace('.', '/');
+    byte[] nested = FixtureZip.write(List.of(entry(prefix + "/authoring/Entry.class")));
     byte[] jar =
         FixtureZip.write(
             List.of(
-                entry("fixture/stopsubjects/engine/Entry.class"),
+                entry(prefix + "/engine/Entry.class"),
                 new FixtureZip.Entry(
                     "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(nested)),
                 new FixtureZip.Entry(
@@ -69,7 +71,7 @@ record StopSubjectSite(Path root) {
         CanonicalJson.write(
             new JsonObject(
                 Map.of(
-                    "components", new JsonObject(Map.of(COMPONENT, new JsonString(print.text()))),
+                    "components", new JsonObject(Map.of(component, new JsonString(print.text()))),
                     "libraries", new JsonObject(Map.of())))));
   }
 
@@ -81,7 +83,7 @@ record StopSubjectSite(Path root) {
   }
 
   /// Reuses the stored registry and snapshot independently pinned by the solve admission cases.
-  private static void installStored(Path root) throws IOException {
+  static void installStored(Path root) throws IOException {
     Path snapshots = Files.createDirectories(root.resolve(".ae-world/snapshots"));
     Path registries = Files.createDirectories(root.resolve(".ae-world/registry"));
     Files.copy(

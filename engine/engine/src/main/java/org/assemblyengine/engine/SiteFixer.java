@@ -6,12 +6,14 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.Fixed;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
@@ -40,7 +42,7 @@ final class SiteFixer {
 
   /// Fixes the site, or refuses with the syntax findings of its files or the findings of loading
   /// its lock and components.
-  Outcome<Fixed> fix(Progress progress) throws EngineIoException {
+  Outcome<Fixed> fix(Progress progress, Consumer<EditorResult> capture) throws EngineIoException {
     List<String> paths =
         layout == null ? SiteDirectory.list(site) : SiteDirectory.list(layout, List.of());
     var original = new LinkedHashMap<String, byte[]>();
@@ -51,12 +53,14 @@ final class SiteFixer {
 
     List<Finding> syntax = SiteFixes.syntax(original, layout);
     if (!syntax.isEmpty()) {
+      capture.accept(FindingContext.sources(original));
       return new Outcome.Refused<>(syntax);
     }
 
     Outcome<Loaded> loaded =
         layout == null ? ComponentRegistry.load(site) : ComponentRegistry.load(layout);
     if (loaded instanceof Outcome.Refused<Loaded> refused) {
+      capture.accept(FindingContext.sources(original));
       return new Outcome.Refused<>(refused.findings());
     }
     Kinds kinds = ((Outcome.Done<Loaded>) loaded).value().kinds();

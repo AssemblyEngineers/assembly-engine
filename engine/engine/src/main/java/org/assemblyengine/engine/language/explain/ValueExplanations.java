@@ -202,6 +202,7 @@ final class ValueExplanations {
   /// Choice advice uses the field's own vocabulary inside a record, in declaration order.
   private static void unsupportedChoice(
       Explainer explainer, Draft draft, Located at, ValueContext value) {
+    if (at.block().isEmpty()) return;
     List<String> words =
         value
             .field()
@@ -211,6 +212,7 @@ final class ValueExplanations {
                     .queries()
                     .choices(at.path(), at.block().orElseThrow())
                     .getOrDefault(value.name(), List.of()));
+    if (words.isEmpty()) return;
     String listed = String.join(", ", words.stream().map(word -> "`" + word + "`").toList());
     draft
         .summary(

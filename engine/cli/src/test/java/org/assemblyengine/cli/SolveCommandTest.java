@@ -63,6 +63,7 @@ class SolveCommandTest {
               --snapshot <hash>  The stored snapshot or manifest, by a hash prefix.
               --registry <hash>  The stored registry dump, by a hash prefix.
               --help             Print this help, and run nothing. Not with --json.
+        Use ae --short before the command word for one line per finding.
         """,
         out.toString(StandardCharsets.UTF_8));
     out.reset();

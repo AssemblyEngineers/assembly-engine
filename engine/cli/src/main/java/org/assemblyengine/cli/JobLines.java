@@ -23,7 +23,7 @@ final class JobLines {
       String id = text(result, "job");
       return outcome.value()
           + ": "
-          + solve.name()
+          + Lines.printable(solve.name())
           + ", job "
           + id
           + ", result in "

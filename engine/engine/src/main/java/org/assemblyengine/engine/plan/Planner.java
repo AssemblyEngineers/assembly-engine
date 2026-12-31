@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -218,6 +219,47 @@ public final class Planner {
       DigestPrefix snapshot, DigestPrefix registry, int stage, Runnable beforeWrite)
       throws EngineIoException {
     return planUnderLock(() -> compile(snapshot, registry, stage), beforeWrite);
+  }
+
+  /// Project the already compiled plan for the caller, without a second read or compile.
+  public Outcome<Planned> plan(
+      DigestPrefix snapshot,
+      DigestPrefix registry,
+      OptionalInt stage,
+      Runnable beforeWrite,
+      Consumer<EditorResult> capture)
+      throws EngineIoException {
+    return planUnderLock(
+        () -> {
+          var store = layout == null ? new SnapshotStore(site) : new SnapshotStore(layout);
+          var selection =
+              StoredInputs.select(
+                  store, new EditorInputs(Optional.of(snapshot), Optional.of(registry)));
+          var compiled = compileSelected(snapshot, stage, selection);
+          if (compiled.outcome() instanceof Outcome.Refused<CompiledPlan>
+              || !((Outcome.Done<CompiledPlan>) compiled.outcome()).value().findings().isEmpty()) {
+            capture.accept(
+                EditorProjection.of(
+                    compiled, EditorStatus.planned(selection, compiled), selection, layout));
+          }
+          return compiled.outcome();
+        },
+        beforeWrite);
+  }
+
+  /// Read both selectors once, retaining which input refused even if neither could be loaded.
+  private Compilation compileSelected(
+      DigestPrefix snapshot, OptionalInt stage, StoredInputs.Selection selection)
+      throws EngineIoException {
+    if (selection.loaded().isEmpty()) return refused(selection.findings());
+    var loaded = selection.loaded().orElseThrow();
+    if (stage.isPresent()) return components(snapshot, loaded, stage.getAsInt());
+    return components(
+        snapshot,
+        loaded,
+        Map.of(),
+        CompileMode.PLAN,
+        new Sources(loadComponents(), List.of(), null));
   }
 
   /// Delay reading the selected inputs until the shared history is known to be settled.
@@ -857,7 +899,7 @@ public final class Planner {
         result.lowered(),
         Optional.of(designs),
         Optional.of(compiling.stored()),
-        compiling.mode() == CompileMode.EDITOR ? Optional.of(capturedData) : Optional.empty(),
+        Optional.of(capturedData),
         result.cells(),
         result.design(),
         source.inputs(),

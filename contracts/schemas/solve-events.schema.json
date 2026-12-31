@@ -88,7 +88,38 @@
         "line": {"type": "integer", "minimum": 1}, "column": {"type": "integer", "minimum": 1},
         "cells": {"type": "array", "items": {"$ref": "#/$defs/point"}},
         "cells_omitted": {"type": "integer", "minimum": 1},
-        "steps": {"$ref": "#/$defs/steps"}}
+        "steps": {"$ref": "#/$defs/steps"},
+        "explanation": {"$ref": "#/$defs/explanation"}}
+    },
+    "explanation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["standing", "category", "summary", "source", "facts", "details", "steps", "related", "fixes", "root", "references"],
+      "properties": {
+        "standing": {"enum": ["error", "warning", "pending"]},
+        "category": {"enum": ["source", "input", "component", "environment", "engine"]},
+        "summary": {"type": "string"}, "source": {"type": ["string", "null"]},
+        "facts": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["name", "value"], "properties": {"name": {"type": "string"}, "value": {"type": "string"}}}},
+        "details": {"type": "array", "items": {"type": "string"}},
+        "steps": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["text", "example"], "properties": {"text": {"type": "string"}, "example": {"type": ["string", "null"]}}}},
+        "related": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["path", "start", "end", "message"], "properties": {"path": {"type": "string"},
+            "start": {"$ref": "#/$defs/sourcePosition"}, "end": {"$ref": "#/$defs/sourcePosition"},
+            "message": {"type": "string"}}}},
+        "fixes": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["title", "effect", "preferred", "edits"], "properties": {
+            "title": {"type": "string"}, "effect": {"type": "string"}, "preferred": {"type": "boolean"},
+            "edits": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+              "required": ["path", "start", "end", "text"], "properties": {"path": {"type": "string"},
+                "start": {"$ref": "#/$defs/sourcePosition"}, "end": {"$ref": "#/$defs/sourcePosition"},
+                "text": {"type": "string"}}}}}}},
+        "root": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/finding"}]},
+        "references": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "sourcePosition": {
+      "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}
     },
     "steps": {
       "description": "The commands an ambiguous_solver finding names: one for each element the run had picked a solver for before the ambiguous one, then one for each solver of that element.",

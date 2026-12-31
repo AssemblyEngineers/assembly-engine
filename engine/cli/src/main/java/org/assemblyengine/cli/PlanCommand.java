@@ -104,6 +104,7 @@ final class PlanCommand implements SiteCommand {
   /// exit status 5 if the limit runs out first.
   @Override
   public ExitCode run(Path directory, EventSink events) {
+    events.explainFindings();
     var started =
         new Started(
             events,
@@ -152,9 +153,7 @@ final class PlanCommand implements SiteCommand {
     var engine = new Engine(layout);
 
     Outcome<Planned> outcome =
-        stage.cells().isPresent()
-            ? engine.planInStages(snapshot, registry, stage.cells().getAsInt(), started::emit)
-            : engine.plan(snapshot, registry, started::emit);
+        engine.plan(snapshot, registry, stage.cells(), started::emit, events::capture);
 
     started.emit();
     if (outcome instanceof Outcome.Refused<Planned>(var findings)

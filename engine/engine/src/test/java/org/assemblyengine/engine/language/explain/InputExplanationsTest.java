@@ -59,7 +59,9 @@ class InputExplanationsTest {
     Explanation original = explain(withoutReason);
     Explanation explanation = explain(finding);
 
-    assertEquals(finding.message(), explanation.summary());
+    assertEquals(
+        "The component example.roads cannot be loaded: unlisted member: " + finding.reason(),
+        explanation.summary());
     assertEquals(Explanation.Category.COMPONENT, explanation.category());
     assertEquals(original.steps(), explanation.steps());
     assertEquals(original.details(), explanation.details());
@@ -71,7 +73,7 @@ class InputExplanationsTest {
     Explanation explanation = explain(unmetRequirement());
 
     assertEquals(
-        "the component `example.widgets` cannot be loaded (unknown_requirement), so no kind it"
+        "the component `example.widgets` cannot be loaded (unknown requirement), so no kind it"
             + " would register is available and no design file can be bound.",
         explanation.summary());
     assertEquals(Explanation.Category.COMPONENT, explanation.category());

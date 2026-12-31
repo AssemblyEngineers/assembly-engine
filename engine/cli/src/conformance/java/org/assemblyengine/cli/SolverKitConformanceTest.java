@@ -395,7 +395,7 @@ class SolverKitConformanceTest {
         Files.readAllLines(CASES.resolve("kit-solve-broken/findings.txt")).stream()
             .map(line -> line.replace(" data/", " bay/data/").replace(" walls.ae", " bay/walls.ae"))
             .toList(),
-        CaseFiles.printedFindings(run.printed()),
+        refusedFindings(run),
         run::printed);
     assertFalse(Files.exists(site.resolve(".ae-world/jobs")), "no job was made");
   }
@@ -412,11 +412,24 @@ class SolverKitConformanceTest {
 
     assertNotEquals(0, run.status(), run::printed);
     assertTrue(
-        CaseFiles.printedFindings(run.printed()).stream()
+        refusedFindings(run).stream()
             .anyMatch(finding -> finding.startsWith("AE2601 undescribed_state bay/data/kits/")),
         run::printed);
     assertTrue(run.printed().contains("minecraft:oak_stairs"), run::printed);
     assertFalse(Files.exists(site.resolve(".ae-world/jobs")), "no job was made");
+  }
+
+  /// A refused kit starts no solver. Check its text against its machine findings, including the
+  /// original path, point, code and cause that the stored case lists.
+  private List<String> refusedFindings(CaseFiles.Run run) throws IOException {
+    var command = new java.util.ArrayList<>(arguments("eastward", "cells"));
+    command.addFirst("--json");
+    var machine = CaseFiles.run(command, site);
+    assertEquals(run.status(), machine.status());
+    String original = TerminalAssertions.originalFindings(machine.out());
+    assertEquals(
+        TerminalAssertions.expanded(original, machine.out(), CaseFiles.read(site)), run.out());
+    return CaseFiles.printedFindings(original);
   }
 
   private static List<String> arguments(String element, String solver) throws IOException {

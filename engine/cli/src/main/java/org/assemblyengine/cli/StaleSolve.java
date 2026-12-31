@@ -226,6 +226,7 @@ final class StaleSolve {
   private ExitCode execute(Path site, EventSink events)
       throws IOException, ExecutionException, InterruptedException {
     var captured = compile(Map.of());
+    events.capture(captured.result());
     var result = captured.result();
     var compiled = result.blocking().findings();
     if (result.bound().isEmpty() || result.metadata().isEmpty()) return refuse(events, compiled);
@@ -341,6 +342,7 @@ final class StaleSolve {
             return refuse(events, List.of(refusal));
           }
           run = run.recaptured(next);
+          events.capture(next.result());
           owned.pipe().forgetCapture();
           noteInterruption();
         }

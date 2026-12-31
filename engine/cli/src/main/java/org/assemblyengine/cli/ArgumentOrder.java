@@ -104,6 +104,12 @@ final class ArgumentOrder {
       // The root reads `--json` before any command under it is read, so only the root itself
       // finds it among its own flags.
       boolean json = flags.contains(Ae.JSON) || chosenJson(command);
+      if (flags.contains(Ae.SHORT)
+          && (json
+              || next >= ordered.size()
+              || !List.of("fmt", "fix", "plan", "solve").contains(ordered.get(next)))) {
+        throw new UsageError(command, UsageCause.UNKNOWN_OPTION, "");
+      }
       if (!json && next < ordered.size() && ordered.get(next).equals(Ae.HELP)) {
         info.put(USAGE_HELP_REQUESTED, true);
         return true;

@@ -1,0 +1,98 @@
+package org.assemblyengine.engine.language.explain;
+
+import java.util.Arrays;
+import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+
+/// Turn catalog language into reader-facing words before inserting names and external evidence. The
+/// catalog and the machine message retain their original spelling.
+final class Prose {
+  private static final Pattern CAUSES =
+      Pattern.compile(
+          Arrays.stream(Cause.values())
+              .map(Cause::text)
+              .filter(text -> text.contains("_"))
+              .collect(Collectors.joining("|", "\\b(?:", ")\\b")));
+
+  private static final Map<Cause, String> WORDS =
+      Map.ofEntries(
+          Map.entry(Cause.NESTED_TOO_DEEP, "excessive nesting"),
+          Map.entry(Cause.UNEXPECTED_CHARACTER, "an unexpected character"),
+          Map.entry(Cause.UNEXPECTED_END, "the file ends too soon"),
+          Map.entry(Cause.INVALID_ENCODING, "the file is not valid UTF-8"),
+          Map.entry(Cause.INTEGER_OUT_OF_RANGE, "an integer is out of range"),
+          Map.entry(Cause.UNKNOWN_ELEMENT, "the element is unknown"),
+          Map.entry(Cause.UNKNOWN_SOLVER, "the solver is unknown"),
+          Map.entry(Cause.WRONG_KIND, "the solver handles a different kind"),
+          Map.entry(Cause.INCOMPLETE_CAPTURE, "the captured inputs are incomplete"),
+          Map.entry(Cause.SOLVER_FAILED, "the solver failed"),
+          Map.entry(Cause.STOPPED, "the solver stopped"),
+          Map.entry(Cause.LOCKED_LIBRARY, "the element is in a locked library"),
+          Map.entry(Cause.MALFORMED_PATH, "the path is malformed"),
+          Map.entry(Cause.NOT_A_KIT, "the file is not a kit"),
+          Map.entry(Cause.UNLOCKED_LIBRARY, "the library is not locked"),
+          Map.entry(Cause.UNREADABLE_KIT, "the kit cannot be read"),
+          Map.entry(Cause.UNDEFINED_NAME, "the name is undefined"),
+          Map.entry(Cause.NO_SOLVER, "no solver is registered"),
+          Map.entry(Cause.AMBIGUOUS_SOLVER, "more than one solver is registered"),
+          Map.entry(Cause.UNKNOWN_SHAPE, "the shape is unknown"),
+          Map.entry(Cause.UNKNOWN_NEIGHBOR, "the neighbor is unknown"),
+          Map.entry(Cause.UNSETTLED_NEIGHBOR, "the neighbor has not settled"),
+          Map.entry(Cause.UNDESCRIBED_STATE, "the block state is not described"),
+          Map.entry(Cause.UNKNOWN_READ, "a required element cannot be read"),
+          Map.entry(Cause.DEPENDENCY, "a prerequisite failed"),
+          Map.entry(Cause.NOT_ACCEPTED, "the value is not accepted"),
+          Map.entry(Cause.MISSING_PART, "a part is missing"),
+          Map.entry(Cause.SETS_NO_CELLS, "the element sets no cells"),
+          Map.entry(Cause.BLOCK_NOT_LISTED, "the existing block is outside the list"),
+          Map.entry(Cause.NOTHING_WRITTEN, "all the cells are already in place"));
+
+  private Prose() {}
+
+  /// Use ordinary words for each cause the catalog discusses.
+  static String catalog(String text) {
+    return CAUSES
+        .matcher(text.replace(Cause.NESTED_TOO_DEEP.text(), words(Cause.NESTED_TOO_DEEP)))
+        .replaceAll(match -> match.group().replace('_', ' '));
+  }
+
+  /// A cause as it reads in a sentence.
+  static String words(Cause cause) {
+    return WORDS.getOrDefault(cause, cause.text().replace('_', ' '));
+  }
+
+  /// Preserve a grammar expectation or fill a template without changing the name or reason.
+  static String summary(Finding finding) {
+    if (finding instanceof Finding.Plain plain && !plain.expectation().isEmpty()) {
+      return plain.expectation();
+    }
+    if (finding instanceof Finding.Named named && finding.code() == Code.STALE_SOLVE) {
+      return staleSolve(named);
+    }
+    String template = catalog(finding.code().template()).replace("{cause}", words(finding.cause()));
+    if (!(finding instanceof Finding.Named named)) return template;
+    String message =
+        template
+            .replace("{member}", named.name())
+            .replace("{type}", named.name())
+            .replace("{name}", named.name());
+    if (named.reason().isEmpty()) return message;
+    return message.substring(0, message.length() - 1) + ": " + named.reason();
+  }
+
+  /// A stale run may be missing a solver, have multiple choices, or have no valid order.
+  private static String staleSolve(Finding.Named finding) {
+    if (finding.cause() == Cause.CYCLE) {
+      return "The pending solves for " + finding.name() + " form a cycle of digest reads.";
+    }
+    return "The pending solves cannot run because "
+        + words(finding.cause())
+        + " for "
+        + finding.name()
+        + ".";
+  }
+}

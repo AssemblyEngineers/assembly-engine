@@ -215,6 +215,54 @@ final class CaseFiles {
     assertFindings(directory, arguments, run.printed(), expansion);
   }
 
+  /// Keep each terminal fixture's complete original assertions. Text cases with findings run a
+  /// second command on a disposable copy, so the machine evidence is independent of the text.
+  static Run terminal(
+      Path directory, List<String> arguments, Path site, UnaryOperator<String> expansion)
+      throws IOException {
+    String expected = expansion.apply(text(directory.resolve("stdout.txt")));
+    String json = "";
+    Map<String, byte[]> originals = Map.of();
+    if (expected.lines().anyMatch(line -> FINDING_LINE.matcher(line).matches())) {
+      originals = read(site);
+      Path copy = Files.createTempDirectory("finding-case");
+      try {
+        copy(site, copy);
+        var command = new ArrayList<>(arguments);
+        command.addFirst("--json");
+        json = run(command, copy).out();
+      } finally {
+        delete(copy);
+      }
+    }
+    Run run = run(arguments, site);
+    assertTerminal(directory, arguments, run, expansion, json, originals);
+    return run;
+  }
+
+  /// Compare the original event fields and every non-finding line before checking the new text.
+  static void assertTerminal(
+      Path directory,
+      List<String> arguments,
+      Run run,
+      UnaryOperator<String> expansion,
+      String json,
+      Map<String, byte[]> originals)
+      throws IOException {
+    String expected = expansion.apply(text(directory.resolve("stdout.txt")));
+    if (!arguments.isEmpty() && arguments.getFirst().equals("--json")) {
+      assertEquals(expected, TerminalAssertions.legacy(run.out()), "stdout");
+    } else if (!json.isEmpty()) {
+      assertEquals(TerminalAssertions.expanded(expected, json, originals), run.out(), "stdout");
+    } else {
+      assertEquals(expected, run.out(), "stdout");
+    }
+    assertEquals(expansion.apply(text(directory.resolve("stderr.txt"))), run.err(), "stderr");
+    assertEquals(
+        Integer.parseInt(text(directory.resolve("exit.txt")).strip()), run.status(), "exit status");
+    assertFindings(directory, arguments, expected + run.err(), expansion);
+  }
+
   /// A case that prints text states its findings, and they are the finding lines it printed.
   static void assertFindings(Path directory, List<String> arguments, String printed)
       throws IOException {

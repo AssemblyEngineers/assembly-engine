@@ -992,7 +992,8 @@ final class SourceExplanations {
     near.ifPresent(other -> renamedAllowance(draft, at.path(), token, other));
     removedAllowance(draft, at.path(), list, token);
     if (near.isEmpty()) {
-      draft.step(FindingCatalog.entry(draft.finding().code()).orElseThrow().remedy());
+      draft.step(
+          Prose.catalog(FindingCatalog.entry(draft.finding().code()).orElseThrow().remedy()));
     }
   }
 

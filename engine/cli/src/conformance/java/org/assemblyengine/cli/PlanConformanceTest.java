@@ -193,17 +193,15 @@ class PlanConformanceTest {
       var arguments = new java.util.ArrayList<>(CaseFiles.lines(directory.resolve("command.txt")));
       arguments.addAll(arguments.indexOf("plan") + 1, List.of("--assembly", "bay"));
 
-      CaseFiles.Run run = CaseFiles.run(arguments, work);
-
       if (directory.getFileName().toString().equals("blocking-other-dimension")) {
-        wrongDimension(directory, before, work, run);
+        wrongDimension(directory, before, work, arguments);
         return;
       }
       if (directory.getFileName().toString().equals("refused-receipt-store")) {
-        unsettled(before, work, run);
+        unsettled(before, work, arguments);
         return;
       }
-      CaseFiles.assertOutputs(directory, arguments, run, WorldPlanOutputs::project);
+      CaseFiles.terminal(directory, arguments, work, WorldPlanOutputs::project);
       assertFiles(directory, before, CaseFiles.read(work));
       assertReadsBack(directory, work);
     } finally {
@@ -213,24 +211,35 @@ class PlanConformanceTest {
 
   /// A world refuses a selector of another dimension before it can publish a blocking plan.
   private static void wrongDimension(
-      Path directory, Map<String, byte[]> before, Path work, CaseFiles.Run run) throws IOException {
+      Path directory, Map<String, byte[]> before, Path work, List<String> arguments)
+      throws IOException {
     String finding = CaseFiles.lines(directory.resolve("stdout.txt")).getFirst();
-    assertEquals(new CaseFiles.Run(1, WorldPlanOutputs.project(finding) + "\n", ""), run);
+    checkRefusal(work, arguments, WorldPlanOutputs.project(finding) + "\n");
     CaseFiles.assertSameFiles(before, CaseFiles.read(work));
   }
 
   /// Preflight sees the answered apply without its recorded index change before reading the
   /// malformed receipt. The refusal must identify the pending path and leave every byte intact.
-  private static void unsettled(Map<String, byte[]> before, Path work, CaseFiles.Run run)
+  private static void unsettled(Map<String, byte[]> before, Path work, List<String> arguments)
       throws IOException {
-    assertEquals(
-        new CaseFiles.Run(
-            1,
-            "AE5003 pending at .ae-world/history/entries/r-000000000001/receipt.json: "
-                + "The ownership index is invalid: apply requires ae world settle (pending).\n",
-            ""),
-        run);
+    checkRefusal(
+        work,
+        arguments,
+        "AE5003 pending at .ae-world/history/entries/r-000000000001/receipt.json: "
+            + "The ownership index is invalid: apply requires ae world settle (pending).\n");
     CaseFiles.assertSameFiles(before, CaseFiles.read(work));
+  }
+
+  /// Check the original finding and the full human refusal, including its exit and streams.
+  private static void checkRefusal(Path work, List<String> arguments, String original) {
+    var machine = new java.util.ArrayList<>(arguments);
+    machine.addFirst("--json");
+    var json = CaseFiles.run(machine, work);
+    assertEquals(1, json.status());
+    assertEquals("", json.err());
+    assertEquals(
+        new CaseFiles.Run(1, TerminalAssertions.expanded(original, json.out()), ""),
+        CaseFiles.run(arguments, work));
   }
 
   /// Preserve the original case inputs. Corrupt history is introduced after conversion, so the

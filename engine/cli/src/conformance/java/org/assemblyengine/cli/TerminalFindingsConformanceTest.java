@@ -1,0 +1,245 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.engine.FindingContext;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.language.Formatter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/// The same syntax refusal through each command, including the original file and the offered edit.
+class TerminalFindingsConformanceTest {
+  private static final Path CASES = StopSubjectSite.FIXTURES.resolve("terminal-findings");
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final String FILE = "bay/pulse.ae";
+  private static final List<List<String>> COMMANDS =
+      List.of(
+          List.of("fmt", "--check"),
+          List.of("fix"),
+          List.of(
+              "plan",
+              "--assembly",
+              "bay",
+              "--snapshot",
+              StopSubjectSite.SNAPSHOT,
+              "--registry",
+              StopSubjectSite.REGISTRY),
+          List.of("solve", "--assembly", "bay", "--stale"));
+
+  @TempDir Path root;
+
+  @BeforeEach
+  void world() throws IOException {
+    WorkerListFixtures.world(root, "min = [0,0,0] max = [15,15,15]", "");
+    StopSubjectSite.installStored(root);
+    Files.copy(CASES.resolve("pulse.ae"), root.resolve(FILE));
+  }
+
+  @Test
+  void aBlockedPlanCarriesTheRuleText() throws IOException {
+    installPulse();
+    var expected = JSON.readTree(expected("component.json")).get("rule");
+    var editor = editor("AE4360");
+    for (var mode : List.of("", "--short", "--json")) {
+      var run = invoke(COMMANDS.get(2), mode);
+      assertEquals(ExitCode.FINISHED.status(), run.status(), run.out() + run.err());
+      assertTrue(run.out().contains(expected.get("message").asString()), run.out());
+      if (mode.equals("--json")) {
+        var finding = JSON.readTree(run.out().lines().toList().getLast()).at("/findings/0");
+        assertEquals(expected.get("message"), finding.get("message"));
+        assertEquals(expected.get("code"), finding.get("code"));
+        assertEquals(expected.get("cause"), finding.get("cause"));
+        assertEquals(expected.get("message"), finding.at("/explanation/summary"));
+        assertEquals(editor, finding.get("explanation"));
+      } else {
+        assertTrue(run.out().contains("error[AE4360]"), run.out());
+        assertTrue(run.out().contains("planned: "), run.out());
+      }
+    }
+  }
+
+  @Test
+  void stoppedJobRetainsTheReasonAndTheReport() throws IOException {
+    installPulse();
+    var expected = JSON.readTree(expected("component.json")).get("stop");
+    var command = List.of("solve", "bay.tick", "--component", "fixture.pulses", "--solver", "pace");
+    for (var mode : List.of("", "--short", "--json")) {
+      var run = run(command, mode);
+      assertTrue(run.out().contains(expected.get("reason").asString()), run.out());
+      if (mode.equals("--json")) {
+        var event = JSON.readTree(run.out().lines().toList().getLast());
+        var finding = event.at("/findings/0");
+        assertEquals(expected.get("code"), finding.get("code"));
+        assertEquals(expected.get("cause"), finding.get("cause"));
+        assertEquals(
+            expected.get("message").asString().replace("tick", "bay.tick"),
+            finding.get("message").asString());
+        var stop = event.at("/result/report/stops/0");
+        assertEquals(expected.get("reason"), stop.get("reason"));
+        assertEquals(expected.get("box"), stop.get("box"));
+        assertEquals(expected.get("subject").get("member"), stop.at("/subject/member"));
+        String job = event.at("/result/job").asString();
+        assertEquals(
+            event.get("result"), JSON.readTree(Files.readString(root.resolve(JobLines.path(job)))));
+      } else {
+        String heading = "error[AE8026]: The solve for bay.tick cannot finish: the solver stopped.";
+        assertEquals(heading, run.out().lines().toList().get(1));
+        assertTrue(run.out().contains("The pulse could not be placed."), run.out());
+        assertTrue(run.out().contains("2 4 6 to 3 4 6"), run.out());
+        assertTrue(run.out().contains("tick.rate"), run.out());
+        String result = run.out().lines().findFirst().orElseThrow().substring("result: ".length());
+        String job = JSON.readTree(result).get("job").asString();
+        String path = JobLines.path(job);
+        assertTrue(
+            run.out().contains("stopped: bay.tick, job " + job + ", result in " + path), run.out());
+        assertEquals(result + "\n", Files.readString(root.resolve(path)));
+      }
+    }
+  }
+
+  /// Give this case one synthetic component, with no external registry or solver service.
+  private void installPulse() throws IOException {
+    StopSubjectSite.installComponent(root, "fixture.pulses");
+    WorkerListFixtures.world(root, "min = [0,0,0] max = [15,15,15]", "\"fixture.pulses\"");
+    Files.writeString(root.resolve(FILE), "pulse tick { rate = 4 }\n");
+  }
+
+  @Test
+  void sameFindingInAllForms() throws IOException {
+    var editor = editor("AE1001");
+    for (var command : COMMANDS) {
+      assertEquals(expected("full.txt"), run(command, "").out(), command.toString());
+      assertEquals(expected("short.txt"), run(command, "--short").out(), command.toString());
+      var finding = finding(run(command, "--json"));
+      assertEquals(JSON.readTree(expected("finding.json")), finding, command.toString());
+      assertEquals(editor, finding.get("explanation"), command.toString());
+      assertEquals(
+          Files.readString(CASES.resolve("pulse.ae")), Files.readString(root.resolve(FILE)));
+      assertEquals("  rate = 4", editedLine(finding));
+    }
+  }
+
+  @Test
+  void editsUseCodePointsAndMarksUseDisplayColumns() throws IOException {
+    checkSeparator("\tlabel = \"界😀\" rate: 4", "\r\n", 19, "\\tlabel = \"界😀\" rate: 4", 21);
+    checkSeparator(
+        " ".repeat(140) + "rate: 4", "\n", 145, "..." + " ".repeat(110) + "rate: 4", 117);
+  }
+
+  /// Reapply each edit to the original, preserving the line endings and lack of a final LF.
+  private void checkSeparator(String line, String ending, int column, String display, int offset)
+      throws IOException {
+    String original = "pulse tick {" + ending + line + ending + "}";
+    Files.writeString(root.resolve(FILE), original);
+    var command = COMMANDS.getFirst();
+    var finding = finding(run(command, "--json"));
+    assertEquals(column, finding.path("column").asInt());
+    assertEquals(line, finding.at("/explanation/source").asString());
+    assertEquals(line.replace("rate:", "rate ="), editedLine(finding));
+    String repaired = original.replace(line, editedLine(finding));
+    assertInstanceOf(
+        Outcome.Done.class,
+        Formatter.formatDesign(FILE, repaired.getBytes(StandardCharsets.UTF_8)));
+    String output = run(command, "").out();
+    assertTrue(output.contains("2 | " + display + "\n  | " + " ".repeat(offset) + "^\n"), output);
+    assertEquals(original, Files.readString(root.resolve(FILE)));
+  }
+
+  /// Apply the recorded edit to a copy of the original line, counting code points.
+  private static String editedLine(JsonNode finding) {
+    var edit = finding.at("/explanation/fixes/0/edits/0");
+    String line = finding.at("/explanation/source").asString();
+    int start = line.offsetByCodePoints(0, edit.at("/start/1").asInt() - 1);
+    int end = line.offsetByCodePoints(0, edit.at("/end/1").asInt() - 1);
+    return line.substring(0, start) + edit.path("text").asString() + line.substring(end);
+  }
+
+  /// Compile independently for the editor. The CLI must supply the same explanation and line,
+  /// including each edit, without rereading or recompiling during its own rendering.
+  private JsonNode editor(String code) throws IOException {
+    var engine = WorldSolverFixture.jobs(root).engine();
+    var inputs =
+        new EditorInputs(
+            Optional.of(new DigestPrefix(StopSubjectSite.SNAPSHOT)),
+            Optional.of(new DigestPrefix(StopSubjectSite.REGISTRY)));
+    var result = engine.compileForEditor(inputs, Map.of());
+    var context = new FindingContext(result);
+    var explanation =
+        engine.editorExplanations(result).stream()
+            .filter(item -> item.finding().code().text().equals(code))
+            .findFirst()
+            .orElseThrow();
+    var point = explanation.finding().place();
+    var source =
+        point instanceof org.assemblyengine.engine.core.Place.Position at
+            ? context.line(at.path(), at.line())
+            : Optional.<String>empty();
+    var explained =
+        new TerminalFindings.Explained(
+            context, explanation, context.standing(explanation.finding()).text(), source);
+    return JSON.readTree(
+        org.assemblyengine.canonical.json.CanonicalJson.write(TerminalJson.of(explained)));
+  }
+
+  @Test
+  void shortIsGlobalAndExclusive() {
+    for (var command : COMMANDS) {
+      String word = command.getFirst();
+      assertTrue(CaseFiles.run(List.of(word, "--help"), root).out().contains("--short"));
+      for (var invalid :
+          List.of(
+              List.of("--short", "--short", word),
+              List.of("--json", "--short", word),
+              List.of("--short", "--json", word),
+              List.of("--short=true", word),
+              List.of(word, "--short"))) {
+        var run = CaseFiles.run(invalid, root);
+        assertEquals(ExitCode.USAGE.status(), run.status(), invalid.toString());
+        assertTrue(run.out().isEmpty());
+        assertFalse(run.err().isEmpty());
+      }
+    }
+  }
+
+  private static String expected(String file) throws IOException {
+    return Files.readString(CASES.resolve(file)).replace("pulse.ae", FILE);
+  }
+
+  private CaseFiles.Run run(List<String> command, String mode) {
+    var run = invoke(command, mode);
+    assertEquals(ExitCode.REFUSED.status(), run.status(), command + " " + run.out() + run.err());
+    assertEquals("", run.err());
+    return run;
+  }
+
+  private CaseFiles.Run invoke(List<String> command, String mode) {
+    var args = new ArrayList<String>();
+    if (!mode.isEmpty()) args.add(mode);
+    args.addAll(command);
+    return CaseFiles.run(args, root);
+  }
+
+  private static JsonNode finding(CaseFiles.Run run) {
+    var last = JSON.readTree(run.out().lines().toList().getLast());
+    assertEquals("refused", last.get("event").asString());
+    assertEquals(1, last.get("findings").size());
+    return last.at("/findings/0");
+  }
+}

@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language.syntax;
 
 import java.util.Arrays;
+import java.util.Optional;
 
 /// The code points of one file, with the path it was read from. An offset is an index into the code
 /// points, and a line and column are derived from it, counted from 1 in code points.
@@ -49,6 +50,18 @@ public final class SourceText {
     int found = Arrays.binarySearch(lineStarts, offset);
     int line = found >= 0 ? found : -found - 2;
     return new LineColumn(line + 1, offset - lineStarts[line] + 1);
+  }
+
+  /// A complete line, without the LF or the CR of a CRLF. A trailing LF starts an empty line.
+  public Optional<String> line(int number) {
+    if (number < 1 || number > lineStarts.length) return Optional.empty();
+    int start = lineStarts[number - 1];
+    int end = codePoints.length;
+    if (number < lineStarts.length) {
+      end = lineStarts[number] - 1;
+      if (end > start && codePoints[end - 1] == '\r') end--;
+    }
+    return Optional.of(spelling(start, end));
   }
 
   /// The offset of a line and column counted from 1, or the end of the file for a place the file

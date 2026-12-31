@@ -66,6 +66,7 @@ final class SolveCommand implements SiteCommand {
             --snapshot <hash>  The stored snapshot or manifest, by a hash prefix.
             --registry <hash>  The stored registry dump, by a hash prefix.
             --help             Print this help, and run nothing. Not with --json.
+      Use ae --short before the command word for one line per finding.
       """;
 
   @Parameters(
@@ -131,6 +132,7 @@ final class SolveCommand implements SiteCommand {
 
   /// Allows a sequential caller to retain a successful child across commands.
   ExitCode run(Path site, EventSink events, StandaloneWorkers workers) {
+    events.explainFindings();
     var exit = execute(site, events, workers);
     if (exit != ExitCode.FINISHED) workers.close();
     return exit;
@@ -183,6 +185,7 @@ final class SolveCommand implements SiteCommand {
       throws IOException, ExecutionException, InterruptedException {
     events.emit(new Event.SolveStarted(element, component, solver));
     var captured = StandaloneCapture.compile(jobs.engine(), inputs, Map.of());
+    events.capture(captured.result());
     if (!SolveAdmission.admits(captured.result())) {
       var findings =
           captured.result().findings().stream()

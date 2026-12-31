@@ -47,7 +47,7 @@ final class Lines {
         case '\r' -> out.append("\\r");
         case '\t' -> out.append("\\t");
         default -> {
-          if (Character.isISOControl(c)) {
+          if (escaped(c)) {
             out.append("\\u").append(HexFormat.of().toHexDigits(c));
           } else {
             out.append(c);
@@ -56,6 +56,16 @@ final class Lines {
       }
     }
     return out.toString();
+  }
+
+  /// Escape controls and Unicode line and direction controls in untrusted terminal text.
+  static boolean escaped(int point) {
+    return Character.isISOControl(point)
+        || point == 0x061c
+        || point == 0x200e
+        || point == 0x200f
+        || (point >= 0x2028 && point <= 0x202e)
+        || (point >= 0x2066 && point <= 0x2069);
   }
 
   /// A fault as a line, without its line feed.

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +26,8 @@ import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.jspecify.annotations.Nullable;
 
 /// Writes a command's events in the rendering the command line chose. With `--json`, standard
 /// output carries only canonical JSON event lines. Otherwise findings print as finding lines on
@@ -36,6 +39,16 @@ final class EventSink {
   private final PrintStream err;
   private final InputStream in;
   private final OutputStream protocol;
+  private @Nullable TerminalFindings explanations;
+
+  /// The four commands that explain findings share one context for their operation.
+  void explainFindings() {
+    explanations = new TerminalFindings();
+  }
+
+  void capture(EditorResult result) {
+    if (explanations != null) explanations.capture(result);
+  }
 
   /// Holds the streams and rendering selected for a command invocation, a protocol session writing
   /// to `out` itself.
@@ -90,7 +103,7 @@ final class EventSink {
     if (rendering == Rendering.JSON) {
       emit(new Event.Failed(new Event.Fault.Io(path, detail)));
     } else {
-      err.print(path + " " + detail + "\n");
+      err.print(Lines.printable(path) + " " + Lines.printable(detail) + "\n");
     }
   }
 
@@ -106,13 +119,15 @@ final class EventSink {
   void emit(Event event) {
     switch (rendering) {
       case JSON -> json(event);
-      case TEXT -> text(event);
+      case TEXT, SHORT -> text(event);
     }
   }
 
   /// Writes an event as the bytes of its canonical JSON and a line feed.
   private void json(Event event) {
-    out.writeBytes(CanonicalJson.write(EventJson.of(event)));
+    var encoded = EventJson.of(event);
+    if (explanations != null) encoded = explanations.addTo(event, encoded);
+    out.writeBytes(CanonicalJson.write(encoded));
     out.print("\n");
   }
 
@@ -256,7 +271,11 @@ final class EventSink {
 
   /// Draws a finding as its line, and after it the cells the user has to act on.
   private void finding(Finding finding) {
-    out.print(Lines.finding(finding) + "\n");
+    if (explanations != null) {
+      out.print(explanations.text(finding, rendering));
+    } else {
+      out.print(Lines.finding(finding) + "\n");
+    }
     if (finding.code() == Code.APPLY_NOT_PUT_BACK) {
       notPutBack(finding);
     }
@@ -352,9 +371,11 @@ final class EventSink {
     json(conversion);
   }
 
+  /// Keep the complete result in the human report, escaping any controls inside its strings.
   private void result(JsonObject result) {
     out.print("result: ");
-    out.writeBytes(CanonicalJson.write(result));
+    String json = new String(CanonicalJson.write(result), StandardCharsets.UTF_8);
+    out.print(Lines.printable(json));
     out.print("\n");
   }
 

@@ -78,6 +78,7 @@ final class SettingExplanations {
   static void missing(Draft draft, Located at) {
     String named = ((Finding.Named) draft.finding()).name();
     int split = named.indexOf(SEPARATOR);
+    if (split < 0) return;
     String setting = named.substring(0, split);
     String group = named.substring(split + SEPARATOR.length());
     String element = at.token().map(token -> "`" + token.spelling() + "`").orElse("The element");

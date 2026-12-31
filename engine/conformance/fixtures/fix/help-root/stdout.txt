@@ -1,8 +1,9 @@
-Usage: ae [--json] [--version] [--help] COMMAND
+Usage: ae [--json] [--short] [--version] [--help] COMMAND
 Compiles .ae design files into exact world edits, applies them through the sync
 mod and rolls them back. Finds the world at or above the current directory.
       --json      Write the events as canonical JSON lines on standard output.
                     Given before the command word.
+      --short     Write one line per finding for fmt, fix, plan or solve.
       --version   Print the version of ae, and run nothing. Not with --json.
       --help      Print this help, and run nothing. Not with --json.
 Commands:

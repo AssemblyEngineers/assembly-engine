@@ -37,10 +37,8 @@ class FmtConformanceTest {
       Map<String, byte[]> expectedFiles = WorldEditCases.install(directory, work);
       List<String> arguments = WorldEditCases.arguments(directory);
 
-      CaseFiles.Run run = CaseFiles.run(arguments, work);
-
-      CaseFiles.assertOutputs(
-          directory, arguments, run, text -> WorldEditCases.project(directory, arguments, text));
+      CaseFiles.terminal(
+          directory, arguments, work, text -> WorldEditCases.project(directory, arguments, text));
       CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(work));
     } finally {
       CaseFiles.delete(work);

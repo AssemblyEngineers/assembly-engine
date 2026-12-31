@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCatalog;
@@ -118,7 +119,8 @@ public final class Explainer {
       case NOT_CANONICAL, COMMAND_LINE -> {}
       case WRITTEN_SOLVED_MEMBER, ORPHAN_SOLVED_FILE, RESERVED_PATH_SPELLING, VIEW -> {}
       case KIT_ENTRY, KIT_BLOCK, KIT_NAME, KIT_SECTION, KIT_PART, KIT_SURFACE -> {}
-      case OVERLAPPING_PROTECTIONS, CONFLICT, TAKEN_FROM_SOLVED -> {}
+      case CONFLICT -> conflict(draft);
+      case OVERLAPPING_PROTECTIONS, TAKEN_FROM_SOLVED -> {}
       case VIEW_OUTSIDE_BOUNDS, LOCAL_NAME -> {}
       case PHYSICAL_COMPONENT, PHYSICAL_FLOATING_BUILD -> {}
       case PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
@@ -137,9 +139,53 @@ public final class Explainer {
       case SCENE_REQUEST, SCENE_PRUNE, ASSETS_BUILD -> {}
       case SERVERS_FILE, UNKNOWN_SERVER, FAMILY, CONFIRM, MANIFEST -> {}
       case ENVIRONMENT_UNREADABLE, ENVIRONMENT_BUSY, QUERY_SIZE, SNAPSHOT_PRUNE, UNKNOWN_CODE -> {}
-      case SOLVE, MISPLACED_SOLVER_STORE, ORPHAN_SOLVER_STORE, STALE_SOLVE -> {}
+      case SOLVE, STALE_SOLVE -> solve(draft);
+      case MISPLACED_SOLVER_STORE, ORPHAN_SOLVER_STORE -> {}
       case DISTRIBUTION_INDEX, DISTRIBUTION_COMPONENT -> {}
     }
+  }
+
+  /// Use the reason for this refusal to select the step. A stopped job's report and a list of
+  /// commands for an ambiguous solver stay with the operation, apart from the finding.
+  private static void solve(Draft draft) {
+    var cause = draft.finding().cause();
+    if (cause == Cause.STOPPED || cause == Cause.SOLVER_FAILED) {
+      draft.step("Read the report and correct the inputs or the solver.");
+    } else if (cause == Cause.UNKNOWN_ELEMENT) {
+      draft.step("Name an extension element in the assembly.");
+    } else if (cause == Cause.UNKNOWN_SOLVER) {
+      draft.step("Choose a solver registered by a component the world uses.");
+    } else if (cause == Cause.WRONG_KIND) {
+      draft.step("Choose a solver that accepts this element's kind.");
+    } else if (cause == Cause.LOCKED_LIBRARY) {
+      draft.step("Choose an element outside a locked library.");
+    } else if (cause == Cause.INCOMPLETE_CAPTURE) {
+      draft.step("Compile the current assembly again.");
+    } else if (cause == Cause.CANCELLED) {
+      draft.step("Run the command again.");
+    } else if (cause == Cause.NO_SOLVER) {
+      draft.step(
+          "Use a component that registers a solver for the element's kind, or remove the element.");
+    } else if (cause == Cause.AMBIGUOUS_SOLVER) {
+      draft.step(
+          "Run the commands for the earlier elements in order, accepting each result, then choose one solver for this element.");
+    } else if (cause == Cause.CYCLE) {
+      draft.step("Break the loop of elements that read each other's digests.");
+    }
+  }
+
+  /// The winning layer matters: two structures cannot share the cell, while envelopes and firm
+  /// earth may share it if they agree on its content.
+  private static void conflict(Draft draft) {
+    String name = ((Finding.Named) draft.finding()).name();
+    String reason =
+        Map.of(
+                Cause.STRUCTURE, "both put a structure part in the same cell",
+                Cause.EARTH, "put different firm earth in the same cell",
+                Cause.ENVELOPE, "put different envelope parts in the same cell")
+            .get(draft.finding().cause());
+    if (reason != null)
+      draft.summary("`" + name + "` and another element conflict because they " + reason + ".");
   }
 
   /// A solve the element waits for is the environment's to resolve, by running the solver; invalid
@@ -159,10 +205,10 @@ public final class Explainer {
     }
     if (entry.isPresent()) {
       if (!draft.hasSteps() && !entry.orElseThrow().remedy().isEmpty()) {
-        draft.step(entry.orElseThrow().remedy());
+        draft.step(Prose.catalog(entry.orElseThrow().remedy()));
       }
       if (!entry.orElseThrow().explanation().isEmpty()) {
-        draft.detail(entry.orElseThrow().explanation());
+        draft.detail(Prose.catalog(entry.orElseThrow().explanation()));
       }
     }
     return draft.reference("contracts/findings.json#" + draft.finding().code().text());
@@ -170,6 +216,7 @@ public final class Explainer {
 
   /// Who can resolve a finding of a code, before a handler refines it.
   private static Category category(Code code) {
+    if (code == Code.RULE_EXTENSION || code == Code.RULE_FINISHED) return Category.COMPONENT;
     return switch (code.text().charAt(2)) {
       case '1', '2', '3', '4' -> Category.SOURCE;
       case '5' -> code == Code.PLAN_MERGE ? Category.INPUT : Category.SOURCE;

@@ -21,7 +21,7 @@ import picocli.CommandLine.Option;
 /// The `ae` command: reads a command line, runs the command and returns the exit status. A usage
 /// error emits no event and writes one finding line on standard error, in either rendering, and a
 /// line that asks for help prints it on standard output and emits no event either. It is the root
-/// of the picocli commands, and owns the one global option, `--json`.
+/// of the picocli commands, and owns the global options `--json` and `--short`.
 @Command(
     name = "ae",
     description =
@@ -59,6 +59,8 @@ final class Ae {
   /// The global option that writes the events as JSON lines.
   static final String JSON = "--json";
 
+  static final String SHORT = "--short";
+
   /// The option that asks for the help of a command, without `--json`.
   static final String HELP = "--help";
 
@@ -83,6 +85,9 @@ final class Ae {
           "Write the events as canonical JSON lines on standard output. Given before the command"
               + " word.")
   private boolean json;
+
+  @Option(names = SHORT, description = "Write one line per finding for fmt, fix, plan or solve.")
+  private boolean shortFindings;
 
   /// Where `ae` writes: standard output and standard error, and whether help on standard output is
   /// styled with ANSI color ([Ansi#ON]) or plain ([Ansi#OFF]), which only the process that owns the
@@ -168,9 +173,10 @@ final class Ae {
     return ExitCode.USAGE.status();
   }
 
-  /// The rendering `--json` selects.
+  /// The rendering the global options select.
   Rendering rendering() {
-    return json ? Rendering.JSON : Rendering.TEXT;
+    if (json) return Rendering.JSON;
+    return shortFindings ? Rendering.SHORT : Rendering.TEXT;
   }
 
   /// The picocli command line of `ae`, which binds its arguments to this command and to new
@@ -231,6 +237,12 @@ final class Ae {
               SOLVE_HELP_SECTION,
               renderer -> renderer.colorScheme().ansi().string(SolveCommand.HELP));
       line.setHelpSectionKeys(List.of(SOLVE_HELP_SECTION));
+    } else if (line.getCommand() instanceof FmtCommand
+        || line.getCommand() instanceof FixCommand
+        || line.getCommand() instanceof PlanCommand) {
+      line.getCommandSpec()
+          .usageMessage()
+          .footer("Use ae --short before the command word for one line per finding.");
     }
 
     for (CommandLine command : line.getSubcommands().values()) {

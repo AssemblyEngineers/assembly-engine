@@ -48,9 +48,8 @@ class FixConformanceTest {
                 work, directory.resolve("kinds.txt"), Files.exists(libraries) ? libraries : null);
       }
 
-      CaseFiles.Run run = CaseFiles.run(arguments, work);
-
       if (directory.getFileName().toString().equals("uses-word")) {
+        var run = CaseFiles.run(arguments, work);
         // An invalid world header cannot be used to select components or to edit another file.
         assertEquals(
             new CaseFiles.Run(1, "", "world.ae The value of uses is not accepted: wrong_type.\n"),
@@ -59,8 +58,12 @@ class FixConformanceTest {
         CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(work));
         return;
       }
-      CaseFiles.assertOutputs(
-          directory, arguments, run, text -> WorldEditCases.project(directory, arguments, text));
+      var run =
+          CaseFiles.terminal(
+              directory,
+              arguments,
+              work,
+              text -> WorldEditCases.project(directory, arguments, text));
       if (written != null) {
         // The second run reads the site as the first left it, with the components it was given.
         Map<String, byte[]> first = CaseFiles.read(work);

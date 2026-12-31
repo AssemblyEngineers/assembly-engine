@@ -53,6 +53,7 @@ final class FmtCommand implements SiteCommand {
   /// refusal leaves the whole site as it was.
   @Override
   public ExitCode run(Path site, EventSink events) {
+    events.explainFindings();
     FormatMode mode = check ? FormatMode.CHECK : FormatMode.REWRITE;
     events.emit(new Event.Started(mode));
     return WorldCommand.run(
@@ -63,7 +64,10 @@ final class FmtCommand implements SiteCommand {
                 events,
                 new Engine(layout)
                     .format(
-                        mode, files, (done, total) -> events.emit(new Event.Progress(done, total))),
+                        mode,
+                        files,
+                        (done, total) -> events.emit(new Event.Progress(done, total)),
+                        events::capture),
                 formatted -> new Event.Finished(formatted.files(), formatted.rewritten())));
   }
 }

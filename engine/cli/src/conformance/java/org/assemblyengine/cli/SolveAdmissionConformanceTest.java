@@ -385,7 +385,8 @@ class SolveAdmissionConformanceTest {
               .replace(name + " cannot be lowered", "bay." + name + " cannot be lowered")
               .replace("for " + name, "for bay." + name));
     }
-    assertEquals(expected, JSON.readTree(events.getLast()));
+    assertEquals(
+        expected, JSON.readTree(TerminalAssertions.legacy(output).lines().toList().getLast()));
   }
 
   /// Plans the case to distinguish a successful re-solve from a plan safe to apply, and compares
@@ -535,7 +536,7 @@ class SolveAdmissionConformanceTest {
         new String(
             CanonicalJson.write(EventJson.of(new Event.SolveRefused(before, Optional.empty()))),
             StandardCharsets.UTF_8);
-    assertEquals(terminal, output.lines().toList().getLast());
+    assertEquals(terminal, TerminalAssertions.legacy(output).lines().toList().getLast());
     assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
   }
 

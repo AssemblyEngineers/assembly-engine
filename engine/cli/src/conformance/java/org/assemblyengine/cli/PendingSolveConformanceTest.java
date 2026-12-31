@@ -312,7 +312,8 @@ class PendingSolveConformanceTest {
           expected.path(arguments.contains("--stage") ? "stagedExit" : "unstagedExit").asInt();
       assertEquals(exit, run.status(), run.printed());
       assertEquals("", run.err());
-      JsonNode terminal = JSON.readTree(run.out().lines().toList().getLast());
+      JsonNode terminal =
+          JSON.readTree(TerminalAssertions.legacy(run.out()).lines().toList().getLast());
       for (JsonNode entry : terminal.path("findings")) {
         ObjectNode finding = (ObjectNode) entry;
         String name = finding.path("name").asString();
@@ -322,6 +323,14 @@ class PendingSolveConformanceTest {
         finding.put("path", finding.path("path").asString().substring("bay/".length()));
       }
       assertEquals(expected.path("event"), terminal, run.out());
+      JsonNode explained = JSON.readTree(run.out().lines().toList().getLast());
+      for (JsonNode entry : explained.path("findings")) {
+        String standing =
+            entry.has("standing")
+                ? entry.path("standing").asString()
+                : entry.path("code").asString().equals("AE5007") ? "warning" : "error";
+        assertEquals(standing, entry.at("/explanation/standing").asString());
+      }
     }
 
     var text = new ArrayList<>(List.of("plan", "--assembly", "bay"));

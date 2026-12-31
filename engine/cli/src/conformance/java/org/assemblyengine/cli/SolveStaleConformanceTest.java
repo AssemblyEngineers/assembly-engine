@@ -138,10 +138,12 @@ class SolveStaleConformanceTest {
         {"command":"solve","event":"started","stale":true}
         {"event":"refused","findings":[{"cause":"not_accepted","code":"AE2343","message":"Reserved path spelling is invalid: data/Stores must be spelled data/stores.","name":"data/Stores must be spelled data/stores","path":"site.ae"}],"result":null}
         """,
-        run.out());
+        TerminalAssertions.legacy(run.out()));
     assertEquals(
-        "AE2343 not_accepted at site.ae: Reserved path spelling is invalid: data/Stores must be"
-            + " spelled data/stores.\n",
+        TerminalAssertions.expanded(
+            "AE2343 not_accepted at site.ae: Reserved path spelling is invalid: data/Stores must be"
+                + " spelled data/stores.\n",
+            run.out()),
         text.out());
     assertEquals(before, tree(site));
     assertTrue(Files.notExists(site.resolve(".ae-world/jobs/serve-1")));
@@ -242,7 +244,8 @@ class SolveStaleConformanceTest {
       arguments.addAll(stored);
       var run = CaseFiles.run(arguments, site);
       assertEquals(1, run.status(), run.printed());
-      assertTrue(run.out().contains("AE3003 refused at bay/design.ae"), run.printed());
+      assertTrue(run.out().contains("error[AE3003]"), run.printed());
+      assertTrue(run.out().contains(" --> bay/design.ae:"), run.printed());
       assertTrue(run.out().contains("too narrow for \uFFFD"), run.printed());
     }
   }
@@ -337,14 +340,20 @@ class SolveStaleConformanceTest {
     if (Files.exists(events)) {
       String expected = Files.readString(events);
       assertEquals(
-          StaleGolden.world(c, expected, snapshot), StaleGolden.project(site, root(site, json)));
+          StaleGolden.world(c, expected, snapshot),
+          StaleGolden.project(site, root(site, TerminalAssertions.legacy(json))));
     }
     Path stdout = c.directory().resolve("stdout.txt");
     if (Files.exists(stdout)) {
       Path again = prepare(c, temp.resolve(c.name() + "-text"));
       var text = StaleRun.run(again, Rendering.TEXT, interruptionOf(c));
       assertEquals("", text.err());
-      assertEquals(StaleGolden.world(c, Files.readString(stdout), snapshot), text.out());
+      assertEquals(
+          TerminalAssertions.expanded(
+              StaleGolden.world(c, Files.readString(stdout), snapshot),
+              json,
+              CaseFiles.read(again)),
+          text.out());
     }
   }
 

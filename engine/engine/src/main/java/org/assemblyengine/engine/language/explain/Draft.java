@@ -29,7 +29,7 @@ final class Draft {
   Draft(Finding finding, Category category) {
     this.finding = finding;
     this.category = category;
-    this.summary = finding.message();
+    this.summary = Prose.summary(finding);
   }
 
   Finding finding() {

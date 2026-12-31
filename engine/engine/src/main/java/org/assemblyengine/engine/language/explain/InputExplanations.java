@@ -78,7 +78,7 @@ final class InputExplanations {
                   + " `"
                   + name
                   + "` cannot be read ("
-                  + cause.text()
+                  + Prose.words(cause)
                   + "): it is damaged, or was not written by `ae fetch`.")
           .step("Fetch it again with `ae fetch`, or select another stored " + input + ".");
     }
@@ -134,7 +134,7 @@ final class InputExplanations {
       draft.summary(
           what
               + " cannot be loaded ("
-              + cause.text()
+              + Prose.words(cause)
               + "), so no kind it would register is available and no design file can be bound.");
     }
 
@@ -241,7 +241,7 @@ final class InputExplanations {
                     ? "lacks a part its `component.json` declares"
                     : "holds a part it does not declare")
                 + " ("
-                + draft.finding().cause().text()
+                + Prose.words(draft.finding().cause())
                 + "), so nothing is loaded: a load with any finding registers no component.")
         .step(
             missing
@@ -266,7 +266,7 @@ final class InputExplanations {
             "The worker cannot load the authoring part of the component `"
                 + name
                 + "` ("
-                + draft.finding().cause().text()
+                + Prose.words(draft.finding().cause())
                 + "), so it loads no authoring part of the world and no tool or solver runs. Plans"
                 + " are not affected.")
         .step(
@@ -288,7 +288,7 @@ final class InputExplanations {
             "A locked component or block pack cannot register `"
                 + name
                 + "` ("
-                + draft.finding().cause().text()
+                + Prose.words(draft.finding().cause())
                 + "). This is a problem in the component, not in the designs; until it loads, none"
                 + " of its kinds can be bound.")
         .fact("registration", name)

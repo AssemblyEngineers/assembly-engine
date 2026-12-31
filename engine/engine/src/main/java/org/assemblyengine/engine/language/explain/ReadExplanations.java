@@ -534,7 +534,7 @@ final class ReadExplanations {
                   + "` cannot be lowered because it reads `"
                   + publisher
                   + "`, which cannot be lowered itself ("
-                  + root.cause().text()
+                  + Prose.words(root.cause())
                   + "). This is a consequence"
                   + (locked
                       ? " of the finding on `"
@@ -673,7 +673,7 @@ final class ReadExplanations {
                 + " `"
                 + element.name()
                 + "` ("
-                + draft.finding().cause().text()
+                + Prose.words(draft.finding().cause())
                 + "). This is a defect in the component, not in the design, and no change to `"
                 + element.name()
                 + "` is known to fix it.")

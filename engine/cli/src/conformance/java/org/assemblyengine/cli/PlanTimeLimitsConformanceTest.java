@@ -68,7 +68,15 @@ class PlanTimeLimitsConformanceTest {
       arguments.addAll(arguments.indexOf("plan") + 1, List.of("--assembly", "bay"));
       CaseFiles.Run run = launch(arguments, work, output);
 
-      CaseFiles.assertOutputs(directory, arguments, run, PlanTimeLimitsConformanceTest::worldText);
+      String expected = worldText(CaseFiles.text(directory.resolve("stdout.txt")));
+      String json = "";
+      if (expected.startsWith("AE")) {
+        var machine = new ArrayList<>(arguments);
+        machine.addFirst("--json");
+        json = launch(machine, work, output).out();
+      }
+      CaseFiles.assertTerminal(
+          directory, arguments, run, PlanTimeLimitsConformanceTest::worldText, json, before);
       assertFiles(directory, before, directories, work);
     } finally {
       CaseFiles.delete(work);

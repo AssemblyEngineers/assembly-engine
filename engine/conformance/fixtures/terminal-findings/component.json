@@ -1,0 +1,19 @@
+{
+  "rule": {
+    "component": "fixture.pulses",
+    "name": "spacing",
+    "problem": "Leave one empty cell between pulses.",
+    "code": "AE4360",
+    "cause": "failed",
+    "message": "fixture.pulses/spacing: Leave one empty cell between pulses."
+  },
+  "stop": {
+    "element": "tick",
+    "code": "AE8026",
+    "cause": "stopped",
+    "message": "The solve for tick cannot finish: stopped.",
+    "reason": "The interval is too short for two pulses.",
+    "box": {"min": [2, 4, 6], "max": [3, 4, 6]},
+    "subject": {"element": "tick", "member": "rate"}
+  }
+}

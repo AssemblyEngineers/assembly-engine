@@ -1,0 +1,80 @@
+package org.assemblyengine.cli;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.FindingContext;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation;
+import org.jspecify.annotations.Nullable;
+
+/// An operation's evidence stays with the command, including when a job replaces a capture.
+final class TerminalFindings {
+  private EditorResult result = FindingContext.sources(Map.of());
+  private @Nullable FindingContext context;
+
+  void capture(EditorResult result) {
+    this.result = result;
+    context = null;
+  }
+
+  /// Delay recovering the editor's syntax until a finding actually needs it.
+  private FindingContext context() {
+    if (context == null) context = new FindingContext(result);
+    return context;
+  }
+
+  /// The explanation and the operation's standing and source line, shared by the three forms.
+  record Explained(
+      FindingContext context, Explanation explanation, String standing, Optional<String> source) {}
+
+  /// Resolve the source line only for a finding with a point.
+  private Explained explain(Finding finding) {
+    var captured = context();
+    Optional<String> line =
+        finding.place() instanceof Place.Position point
+            ? captured.line(point.path(), point.line())
+            : Optional.empty();
+    return new Explained(
+        captured, captured.explain(finding), captured.standing(finding).text(), line);
+  }
+
+  String text(Finding finding, Rendering rendering) {
+    return TerminalText.render(explain(finding), rendering);
+  }
+
+  /// Keep the original event and finding members, including solve choices, exactly as encoded.
+  JsonValue addTo(Event event, JsonValue encoded) {
+    List<Finding> findings = findings(event);
+    if (findings.isEmpty()) return encoded;
+    var members = new LinkedHashMap<>(((JsonObject) encoded).members());
+    var originals = ((JsonArray) Objects.requireNonNull(members.get("findings"))).elements();
+    var updated = new ArrayList<JsonValue>();
+    for (int index = 0; index < findings.size(); index++) {
+      var fields = new LinkedHashMap<>(((JsonObject) originals.get(index)).members());
+      fields.put("explanation", TerminalJson.of(explain(findings.get(index))));
+      updated.add(new JsonObject(fields));
+    }
+    members.put("findings", new JsonArray(updated));
+    return new JsonObject(members);
+  }
+
+  /// The finding lists of these commands, in the same order as the event encoder writes them.
+  private static List<Finding> findings(Event event) {
+    if (event instanceof Event.Planned planned) return planned.findings();
+    if (event instanceof Event.Refused refused) return refused.findings();
+    if (event instanceof Event.WaitingForSolve waiting) return waiting.findings();
+    if (event instanceof Event.SolveRefused refused) return refused.findings();
+    if (event instanceof Event.StaleSolveRefused refused) return refused.findings();
+    if (event instanceof Event.Warned warned) return warned.findings();
+    return List.of();
+  }
+}

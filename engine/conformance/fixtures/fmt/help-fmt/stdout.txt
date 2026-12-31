@@ -5,3 +5,4 @@ Writes the world's headers, design files and kits in canonical form.
       --check       Refuse when a file is not in canonical form, and write
                       nothing.
       --help        Print this help, and run nothing. Not with --json.
+Use ae --short before the command word for one line per finding.

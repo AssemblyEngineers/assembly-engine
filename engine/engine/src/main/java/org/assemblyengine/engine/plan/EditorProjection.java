@@ -183,7 +183,7 @@ final class EditorProjection {
             .elements()
             .map(elements ->
                 new EditorResult.Bound(
-                    compilation.inputs().orElseThrow(),
+                    compilation.inputs().orElse(List.of()),
                     elements.stream()
                         .map(element ->
                             element(
@@ -197,6 +197,7 @@ final class EditorProjection {
                     compilation.registeredLoad(),
                     compilation
                         .site()
+                        .filter(_ -> compilation.inputs().isPresent())
                         .flatMap(site ->
                             compilation
                                 .data()

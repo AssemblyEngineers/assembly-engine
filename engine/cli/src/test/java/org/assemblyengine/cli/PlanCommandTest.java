@@ -252,7 +252,7 @@ class PlanCommandTest {
         {"command":"plan","event":"started","registry":"0fd2","snapshot":"bda5"}
         {"event":"finished","findings":[{"cause":"unlisted_block","code":"AE5001","column":7,"line":1,"message":"The cells of bay.floor cannot be planned: unlisted_block.","name":"bay.floor","path":"bay/floor.ae"}],"path":".ae-world/plans/p-ee68a6a369e56da5","plan_id":"p-ee68a6a369e56da5"}
         """,
-        result.out());
+        TerminalAssertions.legacy(result.out()));
     assertEquals("", result.err());
   }
 
@@ -271,8 +271,7 @@ class PlanCommandTest {
         result
             .out()
             .contains(
-                "AE1001 nested_too_deep at bay/floor.ae:2:391: Lists and records nest at most 64"
-                    + " deep."),
+                "error[AE1001]: Lists and records nest at most 64 deep.\n --> bay/floor.ae:2:391"),
         result.out());
   }
 
@@ -299,7 +298,7 @@ class PlanCommandTest {
         {"command":"plan","event":"started","registry":"0fd2","snapshot":"0000"}
         {"event":"refused","findings":[{"cause":"unknown","code":"AE8003","message":"The stored file 0000 cannot be used: unknown.","name":"0000"},{"cause":"unknown","code":"AE8003","message":"The stored file 0fd2 cannot be used: unknown.","name":"0fd2"}]}
         """,
-        result.out());
+        TerminalAssertions.legacy(result.out()));
     assertEquals(
         result,
         run(
