@@ -74,6 +74,10 @@ class NestedQueriesTest {
           List.of(ROOT, LEAF));
 
   private static EditorQueries queries(String text) {
+    return queries(text, KIND);
+  }
+
+  private static EditorQueries queries(String text, EditorResult.Kind kind) {
     return new EditorQueries(
         new EditorResult(
             List.of(),
@@ -84,7 +88,7 @@ class NestedQueriesTest {
                 new EditorResult.Source(text.getBytes(StandardCharsets.UTF_8))),
             List.of(),
             Optional.empty(),
-            Optional.of(new EditorResult.Metadata(List.of(KIND), Map.of(), List.of())),
+            Optional.of(new EditorResult.Metadata(List.of(kind), Map.of(), List.of())),
             Optional.empty(),
             new EditorResult.Status(
                 new EditorResult.Stored.Unselected(),
@@ -108,6 +112,44 @@ class NestedQueriesTest {
     assertEquals(List.of("beats", "tone"), labels(pulse + "chime echo { "));
     assertEquals(List.of("soft", "bright"), labels(pulse + "chime echo { tone = "));
     assertEquals(List.of("dawn_high"), labels(outer + "pulse high { parent = "));
+  }
+
+  @Test
+  void hidesListsSuppliedByDescendantsOfAnotherList() {
+    var chime =
+        new NestedBlock(
+            new Name("sequence"),
+            new Name("tones"),
+            new Name("chime"),
+            new Name("key"),
+            false,
+            Map.of(PULSE, new Name("parent")));
+    var fields = KIND.fields().get("steps");
+    var kind =
+        new EditorResult.Kind(
+            "example.pulses",
+            "sequence",
+            Map.of("steps", "RECORDS", "tones", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of("steps", fields, "tones", fields),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of(),
+            Optional.empty(),
+            Optional.empty(),
+            List.of(ROOT, chime));
+    String source = "sequence dawn { pulse high { chime soft {} } ";
+    assertEquals(
+        List.of("pulse"),
+        queries(source, kind).completion(PATH, source.length()).stream()
+            .map(EditorQuery.Completion::label)
+            .toList());
   }
 
   @Test

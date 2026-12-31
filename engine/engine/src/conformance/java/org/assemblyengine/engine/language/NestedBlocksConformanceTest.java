@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,9 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.language.explain.Explainer;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
@@ -178,6 +182,88 @@ class NestedBlocksConformanceTest {
     assertEquals(2, findings.size(), findings.toString());
     assertEquals(
         List.of(Cause.UNKNOWN, Cause.UNKNOWN), findings.stream().map(Finding::cause).toList());
+  }
+
+  @Test
+  void explainsTheOwningRowAndNeverOffersAListMemberInsideIt() {
+    var unknown = explain("pulse high { beats = 4 step = 1 }");
+    assertTrue(unknown.summary().contains("pulse high"), unknown.summary());
+    assertTrue(unknown.summary().contains("beats"), unknown.summary());
+    assertEquals(List.of(), unknown.fixes());
+    var explicit = explain("pulse high { key = manual beats = 4 }");
+    assertTrue(explicit.summary().contains("header"), explicit.summary());
+    assertTrue(explicit.steps().getFirst().text().contains("explicit"));
+    var missing = explain("pulse high {}");
+    assertTrue(missing.summary().contains("pulse high"), missing.summary());
+    assertTrue(missing.steps().getFirst().text().contains("beats ="));
+    var wrong = explain("pulse high { beats = bad }");
+    assertTrue(wrong.summary().contains("integer"), wrong.summary());
+    for (String mixed :
+        List.of("steps = [] pulse high { beats = 4 }", "pulse high { beats = 4 } steps = []")) {
+      var explanation = explain(mixed);
+      assertTrue(
+          explanation.summary().contains("both as a list and as blocks"), explanation.summary());
+      assertEquals(List.of(), explanation.fixes());
+    }
+  }
+
+  @Test
+  void appliesAQuotedWordFixAtTheWrittenFieldInTheChild() {
+    String source = "pulse high { beats = 4 } pulse low { parent = \"dawn_high\" beats = 2 }";
+    var explanation = explain(source);
+    var fix = explanation.fixes().getFirst().edits().getFirst();
+    String design = "sequence dawn { " + source + " }";
+    String repaired =
+        design.substring(0, fix.range().start()) + fix.text() + design.substring(fix.range().end());
+    assertEquals(
+        List.of(), TestSites.check(files(repaired.getBytes(StandardCharsets.UTF_8)), KINDS));
+  }
+
+  private static Explanation explain(String body) {
+    String source = "sequence dawn { " + body + " }";
+    var inputs = files(source.getBytes(StandardCharsets.UTF_8));
+    var findings = TestSites.check(inputs, KINDS);
+    assertEquals(1, findings.size(), findings.toString());
+    var sources = new java.util.LinkedHashMap<String, EditorResult.Source>();
+    inputs.forEach((path, bytes) -> sources.put(path, new EditorResult.Source(bytes)));
+    var fields =
+        List.of(
+            new EditorResult.Field("key", "NAME", List.of()),
+            new EditorResult.Field("parent", "NAME", true, List.of()),
+            new EditorResult.Field("beats", "INTEGER", List.of()));
+    var kind =
+        new EditorResult.Kind(
+            COMPONENT,
+            "sequence",
+            Map.of("steps", "RECORDS"),
+            List.of(),
+            List.of(),
+            java.util.Optional.empty(),
+            java.util.Set.of(),
+            Map.of(),
+            Map.of("steps", fields),
+            java.util.Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            java.util.Set.of(),
+            java.util.Optional.empty(),
+            java.util.Optional.empty(),
+            List.of(BLOCK));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of());
+    var status =
+        new EditorResult.Status(
+            new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of());
+    var result =
+        new EditorResult(
+            List.of(),
+            sources,
+            List.of(),
+            java.util.Optional.empty(),
+            java.util.Optional.of(metadata),
+            java.util.Optional.empty(),
+            status);
+    return new Explainer(result).explain(findings.getFirst());
   }
 
   @Test

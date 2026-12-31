@@ -156,9 +156,11 @@ public final class Binder {
       Kinds kinds,
       Predicate<String> dataFile) {
     var binder = new Binder(kinds, dataFile, List.of());
-    var members =
-        binder.checkMembers(file.source(), block.body(), fields(declared), block.type().offset());
+    var fields = fields(declared);
+    var members = binder.checkMembers(file.source(), block.body(), fields, block.type().offset());
     if (!binder.findings.isEmpty()) return Optional.empty();
+    if (!LocalNameChecks.check(file.source(), block.body(), fields).isEmpty())
+      return Optional.empty();
     var values = new LinkedHashMap<String, JsonValue>();
     for (var member : Shapes.members(block.body())) {
       String name = member.name().text();

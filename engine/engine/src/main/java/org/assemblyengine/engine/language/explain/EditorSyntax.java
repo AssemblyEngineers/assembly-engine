@@ -71,23 +71,14 @@ final class EditorSyntax {
     int at = 0;
     while (at + 2 < tokens.size()) {
       Token kind = tokens.get(at);
-      Token name = tokens.get(at + 1);
-      if (kind.kind() != Tokens.Kind.NAME
-          || name.kind() != Tokens.Kind.NAME
-          || !tokens.get(at + 2).spelling().equals("{")) {
+      if (!header(tokens, at)) {
         at++;
         continue;
       }
 
       // A block still open at the next header ends there. The search for its closer stops there
       // too, or headers without an end would each search the rest of the file.
-      var words = new java.util.LinkedHashSet<String>();
-      for (var declaration : kinds) {
-        if (declaration.name().equals(kind.spelling())) {
-          declaration.nestedBlocks().forEach(word -> words.add(word.word().text()));
-        }
-      }
-      int header = matched ? tokens.size() : nextHeader(tokens, at + 3, words);
+      int header = matched ? tokens.size() : nextHeader(tokens, at + 3, words(kinds, kind));
       int close = closing(tokens, at + 2, header);
       if (close == -1 && header < tokens.size()) {
         blocks.add(block(tokens, at, header, tokens.get(header).start(), -1, 0));
@@ -105,6 +96,17 @@ final class EditorSyntax {
     }
 
     return new Document(source, all, List.copyOf(blocks));
+  }
+
+  /// Collect all possible child headers, including those that require another block as parent.
+  private static Set<String> words(List<EditorResult.Kind> kinds, Token kind) {
+    var words = new java.util.LinkedHashSet<String>();
+    for (var declaration : kinds) {
+      if (declaration.name().equals(kind.spelling())) {
+        declaration.nestedBlocks().forEach(word -> words.add(word.word().text()));
+      }
+    }
+    return words;
   }
 
   /// A declared child word continues the current block, including in an unfinished body.

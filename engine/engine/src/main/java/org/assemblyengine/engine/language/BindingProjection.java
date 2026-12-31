@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +63,12 @@ final class BindingProjection {
         var end =
             origins.isEmpty()
                 ? position(source, Objects.requireNonNull(ends.get(syntax.offset())))
-                : origins.getLast().end();
+                : origins.stream()
+                    .map(RowSource::end)
+                    .max(
+                        Comparator.comparingInt(Place.Position::line)
+                            .thenComparingInt(Place.Position::column))
+                    .orElseThrow();
         result.put(
             member.name().text(),
             new EditorResult.Value(value(accepted.value(), syntax), start, end, origins));

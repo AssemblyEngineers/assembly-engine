@@ -604,6 +604,7 @@ final class SourceExplanations {
 
     Block block = at.block().orElseThrow();
     Cause kind = draft.finding().cause();
+    if (nestedSpelling(explainer, draft, at, block, name, kind)) return;
     Optional<Explainer.RecordContext> record =
         kind == Cause.MISSING ? explainer.recordAtBrace(at) : explainer.recordAtField(at);
     if (record.isPresent()) {
@@ -672,6 +673,36 @@ final class SourceExplanations {
         : Optional.empty();
   }
 
+  /// A mixed spelling is reported at the later list name or block word.
+  private static boolean nestedSpelling(
+      Explainer explainer, Draft draft, Located at, Block block, String name, Cause cause) {
+    if (block.children().isEmpty()) return false;
+    if (cause == Cause.UNKNOWN && at.member().isEmpty() && at.offset() != block.kind().start()) {
+      draft
+          .summary(
+              "The block word `" + name + "` cannot stand here in " + Explainer.label(block) + ".")
+          .step("Remove the block or move it to a position its declaration permits.");
+      return true;
+    }
+    if (cause != Cause.DUPLICATE) return false;
+    var target =
+        explainer.kind(at.path(), block).stream()
+            .flatMap(kind -> NestedQueries.rows(kind, block).stream())
+            .filter(row ->
+                row.block().kind().start() == at.offset()
+                    || row.word().member().text().equals(name))
+            .map(row -> row.word().member().text())
+            .filter(list ->
+                block.members().stream().anyMatch(member -> member.name().spelling().equals(list)))
+            .findFirst();
+    if (target.isEmpty()) return false;
+    String list = target.orElseThrow();
+    draft
+        .summary(Explainer.label(block) + " writes `" + list + "` both as a list and as blocks.")
+        .step("Keep the list or the blocks for `" + list + "`, and remove the other spelling.");
+    return true;
+  }
+
   /// A field of a record in a list that is unknown, missing or repeated. The record is the one the
   /// finding is placed in, and its fields are the ones its member declares.
   private static void recordField(
@@ -679,6 +710,12 @@ final class SourceExplanations {
     var declared = new LinkedHashMap<String, String>();
     record.fields().forEach(field -> declared.put(field.name(), field.type()));
     String owner = record.subject(block);
+    if (cause == Cause.DUPLICATE && record.row().filter(row -> row.inferred(name)).isPresent()) {
+      draft
+          .summary(owner + " already supplies `" + name + "` from its header.")
+          .step("Remove the explicit `" + name + "` assignment in that block.");
+      return;
+    }
     draft
         .fact("block", Explainer.label(block).replace("`", ""))
         .fact("declared_fields", describe(declared));
@@ -705,7 +742,8 @@ final class SourceExplanations {
                   + name
                   + " = "
                   + Explainer.exampleValue(type).replace("\n", " ").replaceAll(" +", " ")
-                  + "` to the record, with the value you mean.");
+                  + (record.row().isPresent() ? "` to that block" : "` to the record")
+                  + ", with the value you mean.");
     } else if (cause == Cause.DUPLICATE) {
       draft
           .summary(
