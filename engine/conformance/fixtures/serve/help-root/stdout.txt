@@ -35,7 +35,8 @@ Commands:
                  disk.
   explain      Prints what a finding code means and how to fix it.
   solve        Runs one solver and saves its result for review.
-  check-solve  Checks a guarded solve review from standard input.
+  check-solve  Checks a guarded solve review or world survey from standard
+                 input.
   lsp          Serves editor features on standard input and output.
   serve        Serves editor features, tools and jobs on standard input and
                  output.
