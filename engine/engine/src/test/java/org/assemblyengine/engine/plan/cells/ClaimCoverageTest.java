@@ -45,6 +45,10 @@ class ClaimCoverageTest {
   private static final Position P = new Position(1, 1, 1);
   private static final Position Q = new Position(2, 1, 1);
   private static final Position R = new Position(1, 2, 1);
+  private static final Position SUPPORT = new Position(15, 1, 1);
+  private static final Position OUTSIDE = new Position(16, 1, 1);
+  private static final Role BODY =
+      new Role(new RoleName("dabs:body"), SpatialClass.BODY, Scope.UNSCOPED);
   @TempDir Path root;
   private DigestPrefix snapshot;
   private DigestPrefix registry;
@@ -202,11 +206,47 @@ class ClaimCoverageTest {
   /// column has no ground observation.
   @Test
   void unknownGroundInAnUncapturedColumnBlocksCoverage() throws IOException {
+    var part = Part.of(BODY, "a", new BlockState("minecraft:stone", Map.of()));
+    var columns = new Form.Columns(new Box(SUPPORT, OUTSIDE), part, List.of());
+    var design = lower(columns);
+    assertEquals(
+        Set.of(Cause.UNKNOWN_GROUND),
+        ((Lowered.Unresolved) design.input().lowered().getFirst()).causes());
+    assertUncertain(design, "unknown_ground");
+  }
+
+  /// The missing cell can hold a dependent of the touched support, even when no setter survives.
+  @Test
+  void aGuardedLeverOutsideTheSnapshotCannotProveAbsence() throws IOException {
+    var lever =
+        Part.of(
+            BODY, "a", new BlockState("minecraft:lever", Map.of("face", "wall", "facing", "east")));
+    var guard = new Form.GuardedSolid(new Box(OUTSIDE, OUTSIDE), lever, List.of("minecraft:air"));
+    var design = lower(guard);
+    var composed = (Lowered.Composed) design.input().lowered().getFirst();
+    assertTrue(composed.guardedFill().unknown());
+    assertTrue(composed.cells().isEmpty());
+    assertUncertain(design, "unknown_content");
+  }
+
+  /// A guard that sees an explicitly excluded block has a known empty result.
+  @Test
+  void aKnownSkippedGuardLeavesNoClaim() throws IOException {
+    var part = Part.of(BODY, "a", new BlockState("minecraft:stone", Map.of()));
+    var guard = new Form.GuardedSolid(new Box(SUPPORT, SUPPORT), part, List.of("minecraft:dirt"));
+    var design = lower(guard);
+    assertTrue(
+        ClaimCoverage.read(
+                OpenedWorld.readAll(root),
+                "amber",
+                Set.of(SUPPORT),
+                view -> design.requireFresh(view))
+            .isEmpty());
+  }
+
+  /// Lower the form against the single captured chunk at the edge of the assembly.
+  private ClaimDesign lower(Form form) throws IOException {
     header("blue", 15, 0);
-    var captured = new Position(15, 1, 1);
-    var columns = new Box(captured, new Position(16, 1, 1));
-    var role = new Role(new RoleName("dabs:body"), SpatialClass.BODY, Scope.UNSCOPED);
-    var part = Part.of(role, "a", new BlockState("minecraft:stone", Map.of()));
     var registration =
         new Registration(
             "pin",
@@ -214,8 +254,8 @@ class ClaimCoverageTest {
             List.of(),
             List.of(),
             List.of(),
-            new Lowers.Forms(_ -> List.of(new Form.Columns(columns, part, List.of()))),
-            new TreeMap<>(Map.of(role.name().text(), role)));
+            new Lowers.Forms(_ -> List.of(form)),
+            new TreeMap<>(Map.of(BODY.name().text(), BODY)));
     var element =
         new Site.Extension(
             "pin", new Place.Position("blue/pin.ae", 1, 5), "test.dabs", "pin", Map.of(), Map.of());
@@ -230,23 +270,26 @@ class ClaimCoverageTest {
         new Lowering.Inputs(
             site, stored.snapshot(), stored.registry(), Map.of(), Map.of(), Map.of());
     var lowered = Lowering.lower(List.of(registration), inputs);
-    assertEquals(Set.of(Cause.UNKNOWN_GROUND), ((Lowered.Unresolved) lowered.getFirst()).causes());
-    var design =
-        new ClaimDesign(
-            new CellPlanner.SiteInput(site, lowered),
-            stored,
-            FamilyDeclarations.NONE,
-            Conditions.NONE,
-            Map.of());
+    return new ClaimDesign(
+        new CellPlanner.SiteInput(site, lowered),
+        stored,
+        FamilyDeclarations.NONE,
+        Conditions.NONE,
+        Map.of());
+  }
+
+  /// Both the saved design check and the spatial projection must reject incomplete evidence.
+  private void assertUncertain(ClaimDesign design, String cause) throws IOException {
+    var views = OpenedWorld.readAll(root);
     var refused =
         assertThrows(
             ClaimDesign.Refusal.class,
             () ->
                 ClaimCoverage.read(
-                    views, "amber", Set.of(captured), view -> design.requireFresh(view)));
+                    views, "amber", Set.of(SUPPORT), view -> design.requireFresh(view)));
     assertTrue(refused.getMessage().contains("AE4407"));
     assertTrue(refused.getMessage().contains("blue/pin.ae"));
-    assertTrue(refused.getMessage().contains("unknown_ground"));
+    assertTrue(refused.getMessage().contains(cause));
   }
 
   /// A unit cannot extend outside its assembly even when the claim itself lies inside.

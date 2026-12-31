@@ -72,6 +72,15 @@ final class DesignClaims {
     for (var element : composed) {
       var source = element.element();
       if (element.outside()) throw outside(source.place());
+      // A guard skips uncaptured cells, so even an empty setter map can hide a dependent.
+      if (element.guardedFill().unknown()) {
+        throw new Refusal(
+            "AE4407 "
+                + source.place().path()
+                + " "
+                + view.scope().qualify(source.name())
+                + " has unknown_content in a guarded fill. Capture the missing cells before checking claims.");
+      }
       for (var entry : element.cells().entrySet()) {
         var at = entry.getKey();
         checkBounds(new Box(at, at), source.place());
