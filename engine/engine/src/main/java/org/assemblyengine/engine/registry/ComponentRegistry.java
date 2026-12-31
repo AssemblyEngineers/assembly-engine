@@ -155,7 +155,8 @@ public final class ComponentRegistry {
   }
 
   /// The last guarded check reads the lock and each named archive again, without running component
-  /// code. A link must still name the captured source, even for identical bytes.
+  /// code. Each link must still name its captured source and supply the fingerprint locked for that
+  /// path. Another retained source can have the right bytes for a different component.
   public static boolean matchesSite(Path site, EditorResult.RegisteredLoad capture)
       throws EngineIoException {
     var current = Lock.inspect(site);
@@ -168,9 +169,9 @@ public final class ComponentRegistry {
     for (var fingerprint : fingerprints) {
       var source = ArchiveSource.read(site, Jar.path(fingerprint));
       var retained = jars.get(source.inputPath());
-      if (retained == null
-          || source.bytes().isEmpty()
-          || !retained.sameBytes(source.bytes().orElseThrow())) return false;
+      if (retained == null || source.bytes().isEmpty()) return false;
+      byte[] bytes = source.bytes().orElseThrow();
+      if (!retained.sameBytes(bytes) || !fingerprint.equals(Fingerprint.of(bytes))) return false;
     }
     return true;
   }

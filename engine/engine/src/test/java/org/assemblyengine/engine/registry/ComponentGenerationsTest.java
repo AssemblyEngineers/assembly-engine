@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
@@ -107,6 +108,59 @@ class ComponentGenerationsTest {
         assertNotSame(generation(firstCapture), generation(secondCapture));
       }
     }
+  }
+
+  @Test
+  void finalCheckRefusesAnExternalLinkRedirectedToAnotherLockedArchive() throws Exception {
+    var links = linkedArchives();
+    var result = compile();
+    Engine.guardedBinding(result);
+    Engine.verifyGuardedComponents(site, result);
+    Files.delete(links.first());
+    Files.createSymbolicLink(links.first(), links.second().toRealPath());
+    assertThrows(
+        IllegalArgumentException.class, () -> Engine.verifyGuardedComponents(site, result));
+  }
+
+  @Test
+  void finalCheckRefusesSwappedExternalLinksEvenWithTheSameTargets() throws Exception {
+    var links = linkedArchives();
+    var result = compile();
+    Engine.guardedBinding(result);
+    Engine.verifyGuardedComponents(site, result);
+    Path first = links.first().toRealPath();
+    Path second = links.second().toRealPath();
+    Files.delete(links.first());
+    Files.delete(links.second());
+    Files.createSymbolicLink(links.first(), second);
+    Files.createSymbolicLink(links.second(), first);
+    assertThrows(
+        IllegalArgumentException.class, () -> Engine.verifyGuardedComponents(site, result));
+  }
+
+  /// Two distinct locked archives, each reached through its own external link.
+  private record Links(Path first, Path second) {}
+
+  /// Capture both external targets even though the design uses only the first component.
+  private Links linkedArchives() throws IOException {
+    Path first = lay();
+    Path other = FIXTURE.resolveSibling("shapes-optional-choice");
+    var components =
+        new TreeMap<>(Engine.capturedComponents(Files.readAllBytes(site.resolve("ae.lock"))));
+    components.putAll(Engine.capturedComponents(Files.readAllBytes(other.resolve("ae.lock"))));
+    Files.writeString(
+        site.resolve("ae.lock"),
+        """
+        {"components":{"fixture.fresh":"%s","fixture.declared":"%s"},"libraries":{}}
+        """
+            .formatted(components.get("fixture.fresh"), components.get("fixture.declared")));
+    String path = Jar.path(new Fingerprint(components.get("fixture.declared")));
+    Path second = site.resolve(path);
+    Path firstTarget = Files.move(first, external.resolve("first.jar"));
+    Path secondTarget = Files.copy(other.resolve(path), external.resolve("second.jar"));
+    return new Links(
+        Files.createSymbolicLink(first, firstTarget),
+        Files.createSymbolicLink(second, secondTarget));
   }
 
   @Test

@@ -360,7 +360,8 @@ public final class Engine {
         generation.loaded().referencePlaces());
   }
 
-  /// Recheck the site after the last guarded registration, before returning an approval.
+  /// Recheck the lock and jars after the last guarded registration. The host must keep the site
+  /// stable during these separate reads and through commit, including external link targets.
   public static void verifyGuardedComponents(Path site, EditorResult result)
       throws EngineIoException {
     var load = result.bound().orElseThrow().registeredLoad().orElseThrow();
