@@ -5,6 +5,10 @@
   </picture>
 </h1>
 
+[![CI status](https://img.shields.io/github/actions/workflow/status/AssemblyEngineers/assembly-engine/verify.yml?branch=main&label=CI)](https://github.com/AssemblyEngineers/assembly-engine/actions/workflows/verify.yml?query=branch%3Amain)
+[![Latest release](https://img.shields.io/github/v/release/AssemblyEngineers/assembly-engine?label=release&color=c93a28)](https://github.com/AssemblyEngineers/assembly-engine/releases/latest)
+[![Apache License 2.0](https://img.shields.io/github/license/AssemblyEngineers/assembly-engine?label=license&color=blue)](LICENSE)
+
 Assembly Engine builds in Minecraft from code. You describe what should stand in the world in text
 files. The engine compares that with the blocks already there, shows you every block it would
 change, and makes the changes together. If you don't like the result, one command rolls it back.
