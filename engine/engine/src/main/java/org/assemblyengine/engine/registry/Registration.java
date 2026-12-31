@@ -13,6 +13,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.Role;
@@ -36,6 +37,7 @@ import org.assemblyengine.world.Coordinates;
 ///   name
 /// @param presentation facts for the kind's writable declarations
 /// @param peerPlace the conservative bound for nearby peer questions, if given
+/// @param nestedBlocks alternate spellings declared for this kind's records members
 public record Registration(
     String name,
     String component,
@@ -47,12 +49,14 @@ public record Registration(
     SortedMap<String, Role> roles,
     MemberPresentation.Kind presentation,
     Optional<PeerPlace> peerPlace,
-    Optional<ReferencePlace> referencePlace) {
+    Optional<ReferencePlace> referencePlace,
+    List<NestedBlock> nestedBlocks) {
   /// Copies the members, the features, the reads and the roles.
   public Registration {
     members = List.copyOf(members);
     features = List.copyOf(features);
     reads = List.copyOf(reads);
+    nestedBlocks = List.copyOf(nestedBlocks);
     Objects.requireNonNull(peerPlace);
     if (referencePlace.isPresent() && peerPlace.isPresent()) {
       throw new IllegalArgumentException("a kind has only one place");
@@ -60,6 +64,32 @@ public record Registration(
     var copy = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
     copy.putAll(roles);
     roles = Collections.unmodifiableSortedMap(copy);
+  }
+
+  /// A registration without alternate record spellings.
+  public Registration(
+      String name,
+      String component,
+      List<Member> members,
+      List<Member> features,
+      List<Read> reads,
+      Lowers lowers,
+      SortedMap<String, Role> roles,
+      MemberPresentation.Kind presentation,
+      Optional<PeerPlace> peerPlace,
+      Optional<ReferencePlace> referencePlace) {
+    this(
+        name,
+        component,
+        members,
+        features,
+        reads,
+        lowers,
+        roles,
+        presentation,
+        peerPlace,
+        referencePlace,
+        List.of());
   }
 
   /// A registration with an ordinary peer place.
@@ -83,7 +113,8 @@ public record Registration(
         roles,
         presentation,
         peerPlace,
-        Optional.empty());
+        Optional.empty(),
+        List.of());
   }
 
   /// A registration without a declared peer place.

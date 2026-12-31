@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.registry;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.assemblyengine.extension.api.MemberPresentation.DataFileValue;
 import org.assemblyengine.extension.api.MemberPresentation.ElementValue;
 import org.assemblyengine.extension.api.MemberPresentation.IntegerValue;
 import org.assemblyengine.extension.api.MemberPresentation.NumberValue;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
@@ -160,8 +162,14 @@ public record Loaded(
     var byComponent =
         new TreeMap<String, Map<String, Map<String, Kinds.Declared>>>(CodePointOrder.INSTANCE);
     components.forEach(id -> byComponent.put(id, new TreeMap<>(CodePointOrder.INSTANCE)));
+    var blocks = new TreeMap<String, List<NestedBlock>>(CodePointOrder.INSTANCE);
 
     for (Registration registration : registrations) {
+      if (!registration.nestedBlocks().isEmpty()) {
+        blocks
+            .computeIfAbsent(registration.component(), _ -> new ArrayList<>())
+            .addAll(registration.nestedBlocks());
+      }
       // The editor lists a kind's members in the order the kind declares them.
       var members = new LinkedHashMap<String, Kinds.Declared>();
       var presentation = registration.presentation().members();
@@ -189,7 +197,7 @@ public record Loaded(
       groups.put(component, new Kinds.Group(declaration.group().text(), members));
     });
 
-    return new Kinds(byComponent, roles, libraries, groups, libraryIds());
+    return new Kinds(byComponent, roles, libraries, groups, libraryIds(), blocks);
   }
 
   /// The directory of each locked library by its id, from the lock this load parsed.
