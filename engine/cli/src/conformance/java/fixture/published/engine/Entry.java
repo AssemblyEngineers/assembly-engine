@@ -10,11 +10,12 @@ import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.ValueKey;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// A kind with a solved value, an optional second slot and independent digest references.
-public final class Entry implements Component {
+public final class Entry implements Component, Lowerer {
   private static final Name RESULT = new Name("result");
   private static final Name REVISION = new Name("revision");
   private static final Name SOURCES = new Name("sources");
@@ -36,12 +37,13 @@ public final class Entry implements Component {
                     Member.optional(INPUT, Member.Type.ELEMENT)),
                 List.of(),
                 List.of(new Read.OfDigest(INPUT)),
-                Entry::lower)
+                this)
             .withValues(values));
   }
 
   /// A different revision makes the opaque payload stale while the level remains equal.
-  private static List<Form> lower(Element element) throws LoweringRefusal {
+  @Override
+  public List<Form> lower(Element element) throws LoweringRefusal {
     if (!element.has(RESULT)) throw new LoweringRefusal("missing_solution");
     if (element.dataFile(RESULT).get() != element.integer(REVISION)) {
       throw new LoweringRefusal("stale_solution");

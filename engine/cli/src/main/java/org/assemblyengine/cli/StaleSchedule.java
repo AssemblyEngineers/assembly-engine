@@ -286,7 +286,7 @@ final class StaleSchedule {
     return pending;
   }
 
-  private static Finding named(Cause cause, String name) {
+  static Finding named(Cause cause, String name) {
     return new Finding.Named(Code.STALE_SOLVE, cause, Place.NONE, name);
   }
 }

@@ -159,7 +159,7 @@ final class StaleSolve {
       var ordering = ordering();
       var loops = ordering.loops();
       if (!loops.isEmpty()) {
-        return Optional.of(StaleSchedule.solve(Cause.CYCLE, String.join(", ", loops.getFirst())));
+        return Optional.of(StaleSchedule.named(Cause.CYCLE, String.join(", ", loops.getFirst())));
       }
       for (var producer : producers) {
         if (pending.stream().noneMatch(step -> step.element().equals(producer))) {
@@ -487,7 +487,7 @@ final class StaleSolve {
     waiting.graph = ValueOrder.of(paths, waiting.current);
     var loops = waiting.ordering().loops();
     if (!loops.isEmpty()) {
-      return Optional.of(StaleSchedule.solve(Cause.CYCLE, String.join(", ", loops.getFirst())));
+      return Optional.of(StaleSchedule.named(Cause.CYCLE, String.join(", ", loops.getFirst())));
     }
     return Optional.empty();
   }
