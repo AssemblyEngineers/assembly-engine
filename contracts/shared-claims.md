@@ -227,6 +227,57 @@ that refreshes a cell has a non-null before.legacy and null after.legacy
 and after.refresh. Resolve after.refresh at receipt creation. A missing
 before state takes its original from the checked pre-claim snapshot.
 
+### Coverage proof
+
+Use one canonical JSON file at `.ae-world/plans/<id>.coverage.json` for
+each new shared plan. The file is a sibling of the plan directory. Never
+look for it in imported history. Require a regular file without links in
+the path. The exact members are `payload` and `fingerprint`, the SHA-256
+fingerprint of the canonical payload bytes. The payload has exactly these
+members.
+
+| Member | Value |
+| --- | --- |
+| `format`, `world`, `assembly`, `dimension`, `features` | Format 2 and the exact checked world and plan identity |
+| `plan_id` | Full plan ID from the directory and manifest |
+| `manifest` | Fingerprint of the complete canonical manifest including `info` |
+| `snapshot`, `registry` | Manifest `info.snapshot` and the fingerprint of `registry.json` |
+| `footprint` | Sorted distinct positions of all checked claim rows across stages, including empty lookups |
+| `candidates` | Map from each admitted assembly name, including the acting assembly, to its inventory fingerprint |
+
+Fingerprint the canonical object with exactly `files` and `reserved` for
+each candidate. Files is the complete checked input inventory. Use triples
+`[kind,path,fingerprint]` in code point order by kind then path. Use the
+captured paths and kinds `disk`, `data`, `lock`, `jar`, `snapshot` and
+`registry`. Include the world and assembly headers, designs, kits, data
+and the assembly's bindings table. Use null for each observed absence,
+including a missing table or lock. Require the selected snapshot and
+registry once each, with the same fingerprints as in the payload.
+Reserved is the complete solved-file inventory, with triples
+`[path,regular,required_spelling]` in code point path order. Retain the
+captured path, boolean and spelling string, including an empty spelling.
+Reject duplicate keys in either inventory.
+
+Build only from the locked comparison that produced the plan. Check the
+full plan, including the claim rows, independently of the proof. On reuse
+compare the complete plan identity and all covered files with the new
+build. Require the stored snapshot to equal the one used for the new
+comparison. Bind the proof to the manifest that actually stands. Replace
+the whole proof atomically under the publication lock, even for an
+unchanged ID. Never bless an old comparison by updating just its checksum
+or fingerprints. A missing or invalid proof precludes apply until a fresh
+comparison publishes a replacement.
+
+Use the checked claim rows as the independent source of the footprint.
+Select again from all current headers and compare the exact candidate
+set. Capture all their inventories again without running extension code.
+Require the proof to equal the canonical bytes regenerated from these
+checks. Report AE4407 with the path and reason for invalid or missing
+evidence. For a candidate difference name the assembly and require a
+new plan. The checksum detects damage. As for other world records, the
+store must be trusted against deliberate replacement of both the payload
+and its checksum. The checksum alone cannot authenticate a comparison.
+
 ### Plan
 
 Add `features` to the manifest and cover `claims.json` in `files` and

@@ -194,6 +194,7 @@ with the changes below. A digest in a path is 64 lowercase hex digits.
 | `.ae-world/snapshots/<digest>.json`, `.ae-world/manifests/<digest>.json` | snapshot, snapshot-manifest | Preserve referenced evidence, fetch new captures separately |
 | `.ae-world/registry/<digest>.json` | registry-dump | Preserve referenced evidence |
 | `.ae-world/plans/<id>/`, `.ae-world/history/legacy/plans/<id>/` | plan-manifest, plan-cells, plan-order, plan-stages, plan-views, plan-floating, plan-downgrades, registry-dump | Keep historical evidence, rebuild unused plans |
+| `.ae-world/plans/<id>.coverage.json` | [Shared claim coverage proof](shared-claims.md#coverage-proof) | Renew with the same checked plan ID after a fresh comparison |
 | `.ae-world/reviews/<id>.json`, `.ae-world/reviews/<id>.rollback.json` | inspection-record | Preserve, create notes through the Engine |
 | Both plan directories under `renders/` | renders and PNG files | Rebuild only unreferenced images |
 | `.ae-world/history/entries/<id>/` | receipt, receipt-request, inspection-record | Keep intact with the world |
