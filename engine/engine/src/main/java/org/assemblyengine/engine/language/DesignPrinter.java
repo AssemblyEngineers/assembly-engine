@@ -137,10 +137,12 @@ public final class DesignPrinter {
     };
   }
 
-  /// Index the selected assembly and the locked libraries it binds. A library cannot shadow
-  /// a local declaration, even when its path sorts later.
+  /// Index the selected assembly and the locked libraries it binds. A library cannot shadow a local
+  /// declaration, even when its path sorts later.
   private static Map<String, Found> index(
-      Map<String, EditorResult.Source> sources, @Nullable WorldView layout, List<String> libraries) {
+      Map<String, EditorResult.Source> sources,
+      @Nullable WorldView layout,
+      List<String> libraries) {
     var found = new LinkedHashMap<String, Found>();
     var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
     paths.addAll(sources.keySet());
@@ -197,7 +199,9 @@ public final class DesignPrinter {
 
   /// Reservations use the same locked declarations as the printer.
   public static Set<String> names(
-      Map<String, EditorResult.Source> sources, @Nullable WorldView layout, List<String> libraries) {
+      Map<String, EditorResult.Source> sources,
+      @Nullable WorldView layout,
+      List<String> libraries) {
     return Collections.unmodifiableSet(index(sources, layout, libraries).keySet());
   }
 
