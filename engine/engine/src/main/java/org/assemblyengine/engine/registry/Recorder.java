@@ -272,6 +272,10 @@ final class Recorder implements Registry {
       }
     }
     for (var member : kind.values().valuesOnly()) {
+      if (kind.reads().stream()
+          .anyMatch(read -> read instanceof Read.OfDigest && read.member().equals(member))) {
+        return Optional.of(Cause.INVALID_VALUE_DECLARATION);
+      }
       if (kind.members().stream()
           .noneMatch(m ->
               m.name().equals(member)

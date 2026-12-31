@@ -136,6 +136,7 @@ All stages are private until the complete set passes review and acceptance.
 | Same start, stage a changed set | Solve `b` after `a`. Skip `d` |
 | `a` fails or is outside the batch | Stop with the prerequisite named. No partial review or retry on unchanged input |
 | `b` reads `a`, then a later edit changes `b`'s own input or selected names | Refuse the set before review. Repeat the change after review and refuse acceptance |
+| `a` reads `b`, then proposes adding `c` of a kind that `b` selects. The edit makes `b` stale | Refuse the offer. Name the addition of `east.c` and the stale source `east.b` and explain that this change is unsupported. Preserve the old design, solutions and bindings |
 | Change the producer's write target or substitute a different staged file with equal projection | Refuse the write or modified offer |
 | Change `b`'s query to `e` with an equal set and solve `b` | Replace the edge. A later change to `e` invalidates `b`. A change to `a` alone does not |
 | Two unsolved sources `east.a` and `east.e` each require the other's set | Separate attempts report waits. One run discovers both waits and refuses with `AE8029 cycle`, names `east.a, east.e` |

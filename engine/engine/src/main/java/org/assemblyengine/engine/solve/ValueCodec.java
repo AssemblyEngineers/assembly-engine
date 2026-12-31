@@ -47,7 +47,9 @@ public final class ValueCodec {
           new ValueDeclarations(
               array(field(fields, "publications")).stream().map(ValueCodec::publication).toList(),
               array(field(fields, "reads")).stream().map(ValueCodec::readKey).toList(),
-              array(field(fields, "valuesOnly")).stream().map(item -> new Name(text(item))).toList());
+              array(field(fields, "valuesOnly")).stream()
+                  .map(item -> new Name(text(item)))
+                  .toList());
       if (!declarations(declarations).equals(value)) throw invalid();
       return declarations;
     } catch (ClassCastException | NullPointerException | ArithmeticException malformed) {

@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,11 +13,16 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.layout.WorldFormat;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.ElementData;
@@ -25,6 +31,9 @@ import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.OriginalBlocks;
 import org.assemblyengine.engine.solve.SurfaceReads;
+import org.assemblyengine.engine.solve.ValueEvidence;
+import org.assemblyengine.engine.solve.ValueQueries;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -57,6 +66,14 @@ final class SolvedPreflight {
   private final @Nullable Store store;
   private final Use use;
   private final Set<String> staleBindings;
+  private final @Nullable ElementScope valueScope;
+  private final Map<Slot, SolveState> states = new LinkedHashMap<>();
+  private final Set<Slot> visiting = new LinkedHashSet<>();
+  private final Map<Replay, Boolean> replays = new LinkedHashMap<>();
+
+  /// The same path can be named by several members, each with its own binding.
+  private record Slot(String element, String member) {}
+
   private final Map<String, CheckedFile> checkedFiles = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, byte[]> payloads = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, Cause> failures = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -79,7 +96,8 @@ final class SolvedPreflight {
       CapturedWorld world,
       @Nullable Store store,
       Use use,
-      Set<String> staleBindings) {
+      Set<String> staleBindings,
+      @Nullable WorldView layout) {
     this.site = site;
     this.files = files;
     // An edited design must replay against its staged files, just as the plan does.
@@ -88,6 +106,10 @@ final class SolvedPreflight {
     this.store = store;
     this.use = use;
     this.staleBindings = staleBindings;
+    valueScope =
+        layout != null && layout.features().contains(WorldFormat.PUBLISHED_VALUES)
+            ? layout.scope()
+            : null;
   }
 
   /// Stops at the first failing member of each element, since only that cause reaches lowering.
@@ -108,7 +130,19 @@ final class SolvedPreflight {
       CapturedWorld world,
       @Nullable Store store,
       Set<String> staleBindings) {
-    return new SolvedPreflight(site, files, binding, world, store, Use.PLAN, staleBindings)
+    return forPlan(site, files, binding, world, store, staleBindings, null);
+  }
+
+  /// The world declaration authorizes feature envelopes only for the selected assembly.
+  static Prepared forPlan(
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      @Nullable Store store,
+      Set<String> staleBindings,
+      @Nullable WorldView layout) {
+    return new SolvedPreflight(site, files, binding, world, store, Use.PLAN, staleBindings, layout)
         .checked()
         .prepared();
   }
@@ -131,7 +165,20 @@ final class SolvedPreflight {
       CapturedWorld world,
       @Nullable Store store,
       Set<String> staleBindings) {
-    return new SolvedPreflight(site, files, binding, world, store, Use.EDITOR, staleBindings)
+    return forEditor(site, files, binding, world, store, staleBindings, null);
+  }
+
+  /// The editor and the planner must agree on the feature declaration.
+  static Prepared forEditor(
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      @Nullable Store store,
+      Set<String> staleBindings,
+      @Nullable WorldView layout) {
+    return new SolvedPreflight(
+            site, files, binding, world, store, Use.EDITOR, staleBindings, layout)
         .checked()
         .prepared();
   }
@@ -150,7 +197,19 @@ final class SolvedPreflight {
       SolvedBinding binding,
       CapturedWorld world,
       Set<String> staleBindings) {
-    var pass = new SolvedPreflight(site, files, binding, world, null, Use.FACTS, staleBindings);
+    return editorFacts(site, files, binding, world, staleBindings, null);
+  }
+
+  /// A partial compile still checks the feature before a solver can read any saved value.
+  static Map<String, Map<String, SolveState>> editorFacts(
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      Set<String> staleBindings,
+      @Nullable WorldView layout) {
+    var pass =
+        new SolvedPreflight(site, files, binding, world, null, Use.FACTS, staleBindings, layout);
     return Collections.unmodifiableMap(pass.checked().facts);
   }
 
@@ -192,9 +251,24 @@ final class SolvedPreflight {
     return kind.solved().orElseThrow().stream().sorted(CodePointOrder.INSTANCE).toList();
   }
 
+  /// A dependency can be reached before its element's normal turn. A cycle cannot prove currency.
+  private SolveState checkMember(Site.Extension element, String member) {
+    var slot = new Slot(element.name(), member);
+    var prior = states.get(slot);
+    if (prior != null) return prior;
+    if (!visiting.add(slot)) return SolveState.STALE;
+    try {
+      var result = checkSlot(element, member);
+      states.put(slot, result);
+      return result;
+    } finally {
+      visiting.remove(slot);
+    }
+  }
+
   /// Absence leaves the lowering decision to the component. Only a well-formed envelope can be
   /// stale.
-  private SolveState checkMember(Site.Extension element, String member) {
+  private SolveState checkSlot(Site.Extension element, String member) {
     var value = element.members().get(member);
     if (value == null) return SolveState.ABSENT;
 
@@ -202,10 +276,16 @@ final class SolvedPreflight {
     var decoded = decoded(path);
     if (decoded.isEmpty()) return SolveState.INVALID;
     var envelope = decoded.orElseThrow();
+    var kind = SolvedContext.kindOf(binding, element.component(), element.kind());
+    var evidence = envelope.values();
+    if (evidence.isPresent() && valueScope == null) return SolveState.INVALID;
+    if (evidence.isEmpty() && !kind.values().equals(ValueDeclarations.NONE))
+      return SolveState.STALE;
     if (staleBindings.contains(path)
         || !SolvedContext.matches(binding, element.name(), member, envelope)
         || !envelope.surfaceReads().stream().allMatch(this::surfaceMatches)
-        || !confirmed(element.name(), envelope)) {
+        || !confirmed(element.name(), envelope)
+        || !valuesMatch(element, member, envelope)) {
       return SolveState.STALE;
     }
 
@@ -235,6 +315,44 @@ final class SolvedPreflight {
             instanceof Site.MemberValue.DataFileValue file)) return false;
     byte[] bytes = files.get(file.path());
     return bytes != null && Fingerprint.of(bytes).equals(read.digest());
+  }
+
+  /// A record belongs to one slot. Check its declarations before reusing a shared replay.
+  private boolean valuesMatch(Site.Extension element, String member, Envelope envelope) {
+    var record = envelope.values();
+    if (record.isEmpty()) return true;
+    var evidence = record.orElseThrow();
+    var scope = Objects.requireNonNull(valueScope);
+    var kind = SolvedContext.kindOf(binding, element.component(), element.kind());
+    if (!evidence.element().equals(scope.qualify(element.name()))
+        || !evidence.member().equals(member)
+        || !evidence.component().equals(element.component())
+        || !evidence.kind().equals(element.kind())
+        || !evidence.declarations().equals(kind.values())) return false;
+    if (evidence.observations().isEmpty()) return true;
+    var key = new Replay(element.name(), evidence.solver(), evidence.observations());
+    var cached = replays.get(key);
+    if (cached != null) return cached;
+    var questions =
+        new ValueQueries(binding, scope, element.name(), evidence.solver(), this::current);
+    boolean matches = questions.mismatch(evidence).isEmpty();
+    replays.put(key, matches);
+    return matches;
+  }
+
+  /// A replay is shared by returned members of the same reader and solver only.
+  private record Replay(String element, String solver, Map<JsonArray, JsonValue> observations) {}
+
+  /// A source's complete checked slot, including its transitive dependencies, supplies the answer.
+  private Optional<ValueEvidence> current(String name, String member) {
+    var source = site.extensions().stream().filter(e -> e.name().equals(name)).findFirst();
+    if (source.isEmpty()) return Optional.empty();
+    var element = source.orElseThrow();
+    if (checkMember(element, member) != SolveState.CURRENT) return Optional.empty();
+    var path =
+        ((Site.MemberValue.DataFileValue) Objects.requireNonNull(element.members().get(member)))
+            .path();
+    return decoded(path).flatMap(Envelope::values);
   }
 
   private Optional<Envelope> decoded(String path) {

@@ -33,6 +33,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
@@ -50,6 +51,7 @@ import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.PartLowerer;
 import org.assemblyengine.extension.api.report.ReportContributor;
@@ -376,7 +378,7 @@ public final class ComponentRegistry {
     try {
       latch.captured();
       Inspection result =
-          finishLoad(checked, findings, libraries, libraryCaptures, session, generation);
+          finishLoad(checked, findings, libraries, libraryCaptures, session, generation, files);
       completed = true;
       return result;
     } finally {
@@ -391,7 +393,8 @@ public final class ComponentRegistry {
       Map<String, List<String>> libraries,
       Map<String, EditorResult.LibraryCapture> libraryCaptures,
       Session session,
-      Generation generation) {
+      Generation generation,
+      RegistryFiles files) {
     if (!findings.isEmpty()) {
       return new Inspection(refused(findings), checked, session, generation);
     }
@@ -403,6 +406,17 @@ public final class ComponentRegistry {
           case Outcome.Done<List<Family>> declared ->
               run(checked, declared.value(), libraries, libraryCaptures);
         };
+    if (outcome instanceof Outcome.Done<Loaded> loaded
+        && !files.features().contains(WorldFormat.PUBLISHED_VALUES)) {
+      for (var registration : loaded.value().registrations()) {
+        if (!registration.values().equals(ValueDeclarations.NONE)) {
+          var path = known(checked.held(), registration.component()).path();
+          findings.add(new Finding.Named(Code.MEMBER_SHAPE, Cause.INVALID_VALUE_DECLARATION,
+              new Place.WholeFile(path), registration.name()));
+        }
+      }
+      if (!findings.isEmpty()) return new Inspection(refused(findings), checked, session, generation);
+    }
     return new Inspection(outcome, checked, session, generation);
   }
 
@@ -883,7 +897,7 @@ public final class ComponentRegistry {
   }
 
   /// A publisher may implement another component's value only through its declared dependencies.
-  private static boolean valueReach(Registration registration, Set<String> reach) {
+  static boolean valueReach(Registration registration, Set<String> reach) {
     var values = registration.values();
     return values.publications().stream().allMatch(p -> reach.contains(p.key().component()))
         && values.reads().stream().allMatch(key -> reach.contains(key.component()));

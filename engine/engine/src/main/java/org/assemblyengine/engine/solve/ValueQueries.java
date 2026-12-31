@@ -3,11 +3,13 @@ package org.assemblyengine.engine.solve;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BiFunction;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonString;
@@ -234,14 +236,44 @@ public final class ValueQueries {
     return Map.copyOf(observations);
   }
 
+  /// Only a still-authorized source supplies an ordering edge. Absence supplies no edge.
+  public Set<String> dependencies(ValueEvidence evidence) {
+    var result = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (var entry : evidence.observations().entrySet()) {
+      var question = entry.getKey();
+      if (!tag(question).equals("value")) continue;
+      if (tag((JsonArray) entry.getValue()).equals("absent")) continue;
+      var row = question.elements();
+      var origin = (JsonArray) row.get(1);
+      var full = ValueCodec.text(row.get(2));
+      if (stillSelected(origin, full, evidence)) result.add(full);
+    }
+    return Set.copyOf(result);
+  }
+
+  /// A changed selection invalidates the previous authority before scheduling.
+  private boolean stillSelected(JsonArray origin, String full, ValueEvidence evidence) {
+    try {
+      select(origin);
+      return Objects.requireNonNull(evidence.observations().get(origin))
+              .equals(observations.get(origin))
+          && includes(observations.get(origin), full);
+    } catch (IllegalArgumentException _) {
+      observations.remove(origin);
+      return false;
+    }
+  }
+
   /// Resolve all authority before following any producer, even for saved negative lookups.
-  public boolean matches(ValueEvidence evidence) {
+  public Optional<String> mismatch(ValueEvidence evidence) {
     try {
       for (var entry : evidence.observations().entrySet()) {
         var question = entry.getKey();
         if (tag(question).equals("value")) continue;
         select(question);
-        if (!entry.getValue().equals(observations.get(question))) return false;
+        if (!entry.getValue().equals(observations.get(question))) {
+          return Optional.of("Published value selection changed");
+        }
       }
       for (var question : evidence.observations().keySet()) {
         if (!tag(question).equals("value")) continue;
@@ -249,9 +281,11 @@ public final class ValueQueries {
         var source = new Source((JsonArray) row.get(1), scope.local(ValueCodec.text(row.get(2))));
         ask(source, key(row), mode(row));
       }
-      return observations.equals(evidence.observations());
-    } catch (IllegalArgumentException | Wait _) {
-      return false;
+      return observations.equals(evidence.observations())
+          ? Optional.empty()
+          : Optional.of("Published value answer changed");
+    } catch (IllegalArgumentException | Wait failure) {
+      return Optional.of(Objects.toString(failure.getMessage(), "Published value unavailable"));
     }
   }
 

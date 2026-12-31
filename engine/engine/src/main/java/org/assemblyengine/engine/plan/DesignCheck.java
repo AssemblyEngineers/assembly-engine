@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
@@ -364,7 +365,7 @@ public final class DesignCheck {
       CapturedWorld world)
       throws EngineIoException {
     var bound = edited.boundSite().orElseThrow();
-    var facts = SolvedPreflight.editorFacts(bound, data, binding, world);
+    var facts = SolvedPreflight.editorFacts(bound, data, binding, world, Set.of(), layout);
     var states = facts.getOrDefault(localName(solve.element().name()), Map.of());
     boolean current =
         solve.files().stream().allMatch(file -> states.get(file.member()) == SolveState.CURRENT);

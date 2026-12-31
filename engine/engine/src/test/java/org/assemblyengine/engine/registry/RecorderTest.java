@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.FinishedRuleDeclaration;
@@ -22,6 +23,8 @@ import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SeamCondition;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.SupportCondition;
+import org.assemblyengine.extension.api.ValueDeclarations;
+import org.assemblyengine.extension.api.ValueKey;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.PartLowerer;
 import org.assemblyengine.extension.api.read.Read;
@@ -60,6 +63,23 @@ class RecorderTest {
 
   private static Recorder.Refusal refusal(Cause cause, String kind) {
     return new Recorder.Refusal(cause, kind);
+  }
+
+  @Test
+  void requiresTheDefiningComponentInThePublishersClosure() {
+    var marks = new ValueKey("test.spark", new Name("marks"), ValueKey.Type.POSITIONS, 1);
+    var result = new Name("result");
+    var publication = new ValueDeclarations.Publication(result, marks, 17);
+    var values = new ValueDeclarations(List.of(publication), List.of(), List.of());
+    var recorder = new Recorder("glow");
+    recorder.elementKind(kind(new Name("source"), List.of(Member.solvedDataFile(result)))
+        .withValues(values));
+    var accepted = recorder.accepted().get("source");
+    var registration = new Registration("source", "test.glow", accepted.members(),
+        accepted.features(), accepted.reads(), accepted.lowers(), new TreeMap<>(),
+        accepted.presentation(), accepted.place(), accepted.referencePlace(), accepted.values());
+    assertTrue(ComponentRegistry.valueReach(registration, Set.of("test.spark", "test.glow")));
+    assertEquals(false, ComponentRegistry.valueReach(registration, Set.of("test.glow")));
   }
 
   @Test

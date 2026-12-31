@@ -99,6 +99,11 @@ public record ElementValues(
     return new WorkerElement(this, settings, () -> {}, WorkerElement.Access.NO_FILES);
   }
 
+  /// The reader can inspect the design through this reference, but any file read refuses the job.
+  public Element valuesOnly(SiteSettings settings, Runnable refused) {
+    return new WorkerElement(this, settings, () -> {}, WorkerElement.Access.VALUES_ONLY, refused);
+  }
+
   private static Map<String, ByteBuffer> copiedValues(Map<String, ByteBuffer> buffers) {
     var copied = new TreeMap<String, ByteBuffer>(CodePointOrder.INSTANCE);
     buffers.forEach((key, bytes) -> copied.put(key, copied(bytes)));

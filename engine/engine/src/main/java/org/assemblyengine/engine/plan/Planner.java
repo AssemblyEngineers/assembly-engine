@@ -1151,7 +1151,7 @@ public final class Planner {
     var site = inspection.boundSite().orElseThrow();
     var binding = solvedBinding(inspection, metadata, site, components, layout);
     var proof = SolutionBindings.check(layout, site, binding, data, proposed.keySet());
-    return SolvedPreflight.editorFacts(site, data, binding, world, proof.stale());
+    return SolvedPreflight.editorFacts(site, data, binding, world, proof.stale(), layout);
   }
 
   /// The same bound declarations and constraints govern lowering and editor facts.
@@ -1223,9 +1223,9 @@ public final class Planner {
     var checked =
         (compiling.mode() == CompileMode.EDITOR
                 ? SolvedPreflight.forEditor(
-                    compiled, data, binding, solveWorld, ownership, proof.stale())
+                    compiled, data, binding, solveWorld, ownership, proof.stale(), layout)
                 : SolvedPreflight.forPlan(
-                    compiled, data, binding, solveWorld, ownership, proof.stale()))
+                    compiled, data, binding, solveWorld, ownership, proof.stale(), layout))
             .withKits(views(kits, stored.registry()));
     var declared =
         new CellPlanner.Declared(

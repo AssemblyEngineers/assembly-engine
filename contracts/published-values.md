@@ -279,6 +279,9 @@ the consumer's own inputs and edits, before offering the set and under the
 operation lock before accepting it. Keep existing proposal guards. Reject
 changed membership, changed consumer inputs, changed
 answers, lost authority, newly stale prerequisites or a changed write target.
+If an edit would put a source of the reader out of date, refuse the offer.
+Name the edit, the source and the unsupported change. An edit with no
+reader solution to keep is a separate operation outside this feature.
 Check existing captured inputs and publication integrity independently of
 projection equality. An equal fact cannot excuse a conflicting write or
 an altered offer. Publish the whole set or none. Report any other affected
