@@ -26,15 +26,28 @@ results before planning. Never start a foreign solve or give a solver access
 to another assembly's claims.
 
 Use both the new footprint and the acting assembly's previous contributions,
-including hidden ones. Include affected units and supports. Reuse checked
-spatial coverage to exclude distant work. Lookup work must be bounded by
-the cells touched and their actual candidates, independent of the number
-of assemblies. Maintain a world-wide spatial index when inputs change.
-Invalidate old and new coverage before publishing an edit. For an external
-edit require checked coverage again before planning. If freshness cannot be
-proved, refuse rather than treating a cached absence as current.
-An empty result must prove absence, including after a move into the area.
-Never scan assembly headers, designs or history to establish absence.
+including hidden ones. Include affected units and supports. Read the files
+under the world lock at plan and again before the transaction at apply.
+Read each assembly's name, dimension and inclusive bounds once per check.
+Check the bounds of every design claim and its unit. For the candidate
+test widen each bound by the longest direct support offset in the Engine
+rules, currently one cell on each side. A support can lie outside the
+assembly. Exclude a foreign design only when its dimension differs or
+none of the affected cells meets the widened bounds. Check actual claims
+and dependencies for each candidate. The existing physical checks on the
+snapshot, including the search for a grounded component, still run.
+Look up applied claims and dependencies by cell in ownership, regardless
+of whether the current header has changed or disappeared.
+
+For each remaining assembly hash all inputs its claims depend on. Reuse its
+spatial index only on an exact fingerprint match. Otherwise recompute its
+claims without solving and replace its part of the index. A stale or missing
+solution blocks with AE4403 naming the assembly and what to solve. File size
+and modification time cannot prove freshness. The index is a cache. Deleting
+it changes speed only. An empty result must prove absence, including after a
+move into the area. A design edit after the second read affects subsequent
+plans and cannot change what this apply writes.
+
 Bind only relevant foreign evidence
 to the plan, in canonical order. A change outside this set leaves the plan
 bytes and ID identical with otherwise identical inputs. Recheck coverage,
@@ -304,7 +317,7 @@ local conflict, support, protection and live-state findings.
 | AE4400 | Error | Invalid yield. Name the declaration and reason. |
 | AE4401 | Error | Cross-assembly conflict. List contenders and both possible yield lines for each unresolved pair. |
 | AE4402 | Warning | Yielded cells. Name the losing element and winner. |
-| AE4403 | Error | Missing or stale coverage. Name the assembly to refresh. |
+| AE4403 | Error | Missing or stale solution for a relevant assembly. Name the assembly and what to solve. |
 | AE4404 | Error | Incomplete earlier claims. Name the older assembly to apply again before sharing. |
 | AE4405 | Warning | Refresh limits rollback. Name affected cells and earlier receipts before confirmation. |
 | AE4406 | Error | Changed claim projection. Identify the cell and require a new plan. |

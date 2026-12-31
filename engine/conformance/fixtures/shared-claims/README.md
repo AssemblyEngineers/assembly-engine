@@ -139,8 +139,8 @@ Move B to Q. Save amber's plan bytes and ID. Change only B's content,
 refresh blue and plan amber again against the same snapshot. Compare all
 plan files byte for byte, with zero amber solves. Move B to P with
 structure A and require a conflict. An earlier amber plan must now refuse
-apply. With stale or missing coverage for the overlap, require a refresh
-of blue with AE4403 and start no blue solve. In the A then B ranking run,
+apply. With a stale or missing solution for the overlap, require AE4403
+naming blue and what to solve and start no blue solve. In the A then B ranking run,
 remove the record of hidden A after both applies. Refuse removal and rollback of B
 without writing, with AE4407.
 
@@ -153,11 +153,11 @@ stay identical. Repeat with a separate receipt touching only R and
 expect the original release to remain valid.
 
 Measure moving A from P to Q with no blue elements, then with 24 finished
-blue dabs at [256 + 16i, 1, 1] for i from 0 through 23. Repeat with each
-dab in a separate assembly named `far_0` through `far_23`. Warm all runs,
-alternate the same move and its reverse and compare paired timings against
-repeat runs of the baseline. Expect no slowdown beyond normal variation,
-no distant solves or lowering and identical amber plans for each direction.
+dabs at [256 + 16i, 1, 1] for i from 0 through 23. Put each dab in its own
+assembly named `far_0` through `far_23`, with bounds from [256 + 16i, 0, 0]
+to [271 + 16i, 15, 15]. Keep these bounds disjoint from P and Q. Warm all
+runs and alternate the move and its reverse. Require identical amber plans
+for each direction.
 
 For each direction count from plan entry through publication, then separately
 from apply entry through the last preflight check. Include coverage checks
@@ -165,11 +165,29 @@ on cache hits. Count spatial queries, visited cell keys, candidate rows,
 assembly headers, foreign design and result reads, history rows inspected,
 lowerings and solves. Count every visit, including repeated visits. Exclude
 setup and maintenance of the index before the move. Use the same fixed
-snapshot and applied A for each paired plan. Assert equal counts in all
-three runs for each direction, with zero visits to distant headers, cells
-or evidence. A scan of all assemblies to prove no overlap fails even if
-the timings match. As a positive control move one distant dab to Q and
-require its candidate to be visited and the earlier plan to refuse apply.
+snapshot and applied A for each paired plan. Require exactly 24 additional
+header reads at each check, with zero distant design hashes, result reads,
+cell visits, compiles or solves. Change a distant design and repeat. Delete
+the spatial cache and compare plan bytes, findings and apply decisions again.
+As a positive control move one distant dab to Q and extend its bounds to
+include Q. Require its candidate to be visited and the earlier plan to
+refuse apply. Repeat with a same-size edit and restored modification time
+inside already overlapping bounds.
+
+## Bounds at a dependency
+
+Set blue's minimum y to 2. Place C at R with its support P outside blue's
+bounds. Expect a candidate at P and allow the placement with P built.
+Repeat with a built-in cell using the same support rule and with a falling
+block that needs P. Check that a plan removing A at P cannot strand the
+dependent. Move the dependent two cells above P and verify the exact
+support check excludes P. A different dimension never qualifies.
+
+With blue's minimum y restored to 0, place C at R and apply. Narrow the
+header to y = 3 through 15, then repeat with the header removed. Require
+the same dependency check at P from applied evidence even when the
+current header excludes blue. Compare the receipt and ownership records
+before and after refusal.
 
 Open the feature world with a reader lacking shared claims and initialize
 with a format 2 client that omits feature support. Both refuse before any
