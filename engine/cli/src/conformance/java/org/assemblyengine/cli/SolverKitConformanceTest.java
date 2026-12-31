@@ -285,6 +285,21 @@ class SolverKitConformanceTest {
   }
 
   @Test
+  void aCaughtMissingSurfaceBecomesStaleWhenAdded() throws Exception {
+    lay("kit-solve-record");
+    accept("own", "fallback");
+    assertEquals(List.of(), stale(digits("registry")));
+    Path kit = site.resolve("data/kits/wall.aekit");
+    Files.writeString(
+        kit,
+        Files.readString(kit)
+            .replace(
+                "version = 1",
+                "version = 2\n  surfaces = { stone = [ { block = \"fixture:vane\" height = 1/2 } ] }"));
+    assertEquals(List.of("own"), stale(digits("registry")));
+  }
+
+  @Test
   void aWholeSurfaceOfAVersionOneKitDependsOnItsBytes() throws Exception {
     lay("kit-solve-record");
     accept("south", "whole");

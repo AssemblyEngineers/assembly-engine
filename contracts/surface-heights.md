@@ -100,8 +100,10 @@ Show any nonzero difference with its sign. Do not round a second time.
 
 Use one resolver for `SiteKits`, `OpenKits`, `CapturedKits` and `KitView`. Both
 solver and lowerer see the same frozen answers. When a solver asks for a surface
-or whole surface, record the effective kit reference, the digest of the kit bytes
-and registry evidence for all candidates, including unchosen ones. A change to
+or whole surface, record the effective kit reference and digest before lookup.
+For a found surface, record registry evidence for all candidates, including
+unchosen ones. With no registry, record its absence and refuse the resolved answer.
+These observations survive a refusal the solver catches. A change to
 any of these makes the solve stale. Ordinary role lookup keeps the existing
 `dataFileDigest` contract for extensions that save a kit's digest in their payload.
 A change that could alter the answer invalidates reuse. Keep existing files and extension

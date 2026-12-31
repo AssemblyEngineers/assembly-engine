@@ -51,10 +51,8 @@ class KitHeightsTest {
     var result = result(run(args));
     var expected =
         CanonicalJson.readValue(
-            Files.readAllBytes(FIXTURES.resolve("surface-heights/answer.json")));
-    assertEquals(
-        assertInstanceOf(ReadResult.Accepted.class, expected).value(),
-        result.members().get("answer"));
+            Files.readAllBytes(FIXTURES.resolve("surface-heights/result.json")));
+    assertEquals(assertInstanceOf(ReadResult.Accepted.class, expected).value(), result);
     assertTrue(run(args.subList(1, args.size())).contains("difference +1/6"));
     var unverified = result(run(List.of("--json", "kit", "heights", KIT)));
     assertEquals(JsonNull.NULL, unverified.members().get("answer"));

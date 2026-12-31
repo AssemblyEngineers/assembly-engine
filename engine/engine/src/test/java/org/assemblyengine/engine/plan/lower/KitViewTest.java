@@ -39,6 +39,30 @@ import org.junit.jupiter.api.Test;
 /// has, the length of a refusal, and a site with no registry.
 class KitViewTest {
   @Test
+  void aMissingRegistryRefusesBothSurfaceQueriesAndRecordsItsAbsence() {
+    var kit =
+        read(
+            """
+            kit sample {
+              version = 2
+              roles = { top = "t:flat" plain = "t:a" }
+              legend = {}
+              surfaces = { top = [ { block = "t:gentle" height = 1/2 } ] }
+            }
+            """);
+    var evidence = new LoweredBlockObservations(new NoRegistry());
+    var reads = new ArrayList<String>();
+    var view = new KitView(kit, null, evidence::turned, () -> reads.add("kit"));
+    assertEquals(List.of(new Name("top")), view.surfaces());
+    assertEquals(List.of(), reads);
+    assertEquals(Optional.empty(), evidence.observation());
+    assertThrows(IllegalStateException.class, () -> view.surface(new Name("top")));
+    assertEquals(Optional.of(JsonNull.NULL), evidence.observation());
+    assertThrows(IllegalStateException.class, () -> view.wholeSurface(new Name("plain")));
+    assertEquals(List.of("kit", "kit"), reads);
+  }
+
+  @Test
   void surfaceEvidenceIsRecordedOnlyOnAccess() {
     var observed = new ArrayList<String>();
     var kit =
@@ -183,6 +207,29 @@ class KitViewTest {
       assertEquals(heading.getKey(), facing(cell(heading.getKey(), 0, 4)));
       assertEquals(heading.getValue(), facing(cell(heading.getKey(), -1, 4)));
     }
+  }
+
+  @Test
+  void aSurfaceRoleKeepsItsFullBlockOnEachOrientedLine() throws LoweringRefusal {
+    String original = KIT.replace("p = a", "p = stair");
+    String extended =
+        original.replace(
+            "version = 1",
+            """
+            version = 2
+              surfaces = { stair = [ { block = "t:flat" height = 1/2 } ] }\
+            """);
+    var ordinary = view(read(original));
+    var surface = view(read(extended));
+    var column = new Name("column");
+    for (Side direction : List.of(Side.NORTH, Side.EAST, Side.SOUTH, Side.WEST)) {
+      assertEquals(
+          ordinary.section(column, direction, 0, 1, TAGGED),
+          surface.section(column, direction, 0, 1, TAGGED));
+    }
+    assertEquals(
+        ordinary.role(new Name("stair")),
+        surface.surface(new Name("stair")).variants().getLast().block());
   }
 
   @Test

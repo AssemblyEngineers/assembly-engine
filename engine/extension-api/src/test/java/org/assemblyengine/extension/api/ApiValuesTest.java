@@ -8,15 +8,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Modifier;
-import java.lang.reflect.Proxy;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.tools.ToolProvider;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Brace;
@@ -42,6 +44,7 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /// Pins what the API's records check of what they are given.
 class ApiValuesTest {
@@ -115,24 +118,60 @@ class ApiValuesTest {
   }
 
   @Test
-  void anOrdinaryKitInheritsTheSurfaceDefaults() {
+  void anOrdinaryKitInheritsTheSurfaceDefaults(@TempDir java.nio.file.Path output)
+      throws Exception {
     var block = new BlockState("demo:solid", Map.of());
-    var kit =
-        (Kit)
-            Proxy.newProxyInstance(
-                Kit.class.getClassLoader(),
-                new Class<?>[] {Kit.class},
-                (proxy, method, args) -> {
-                  if (method.isDefault())
-                    return InvocationHandler.invokeDefault(proxy, method, args);
-                  if (method.getName().equals("name")) return new Name("sample");
-                  if (method.getName().equals("role") && AREA.equals(args[0])) return block;
-                  throw new IllegalStateException("no such role");
-                });
-    assertEquals(List.of(), kit.surfaces());
-    assertThrows(IllegalStateException.class, () -> kit.surface(AREA));
-    assertEquals(List.of(block, block), kit.wholeSurface(AREA).nearest(new Rational(3, 2)).stack());
-    assertThrows(IllegalStateException.class, () -> kit.wholeSurface(new Name("missing")));
+    // Compile against the earlier descriptors, then let the parent loader supply the running API.
+    var original =
+        Files.writeString(
+            output.resolve("Kit.java"),
+            """
+            package org.assemblyengine.extension.api.kit;
+            import org.assemblyengine.extension.api.Name;
+            import org.assemblyengine.extension.api.space.BlockState;
+            public interface Kit {
+              Name name();
+              BlockState role(Name role);
+            }
+            """);
+    var implementation =
+        Files.writeString(
+            output.resolve("Legacy.java"),
+            """
+            import org.assemblyengine.extension.api.Name;
+            import org.assemblyengine.extension.api.kit.Kit;
+            import org.assemblyengine.extension.api.space.BlockState;
+            public final class Legacy implements Kit {
+              public Name name() { return new Name("sample"); }
+              public BlockState role(Name role) {
+                if (!role.text().equals("area")) throw new IllegalStateException("no such role");
+                return new BlockState("demo:solid", java.util.Map.of());
+              }
+            }
+            """);
+    assertEquals(
+        0,
+        ToolProvider.getSystemJavaCompiler()
+            .run(
+                null,
+                null,
+                null,
+                "-proc:none",
+                "-classpath",
+                System.getProperty("java.class.path"),
+                "-d",
+                output.toString(),
+                original.toString(),
+                implementation.toString()));
+    try (var loader =
+        new URLClassLoader(new URL[] {output.toUri().toURL()}, Kit.class.getClassLoader())) {
+      Kit kit = (Kit) loader.loadClass("Legacy").getConstructor().newInstance();
+      assertEquals(List.of(), kit.surfaces());
+      assertThrows(IllegalStateException.class, () -> kit.surface(AREA));
+      assertEquals(
+          List.of(block, block), kit.wholeSurface(AREA).nearest(new Rational(3, 2)).stack());
+      assertThrows(IllegalStateException.class, () -> kit.wholeSurface(new Name("missing")));
+    }
   }
 
   @Test

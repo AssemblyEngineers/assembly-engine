@@ -81,20 +81,22 @@ class KitRequestsTest {
                       "capabilities",
                       new JsonObject(Map.of())))));
       client.read();
-      var fields = new LinkedHashMap<String, JsonValue>();
-      fields.put("path", new JsonString("data/kits/sample.aekit"));
-      fields.put("role", new JsonString("top"));
-      fields.put("height", new JsonString("4/3"));
+      var params =
+          CanonicalJson.readValue(
+              Files.readAllBytes(FIXTURES.resolve("surface-heights/request.json")));
+      var fields =
+          new LinkedHashMap<>(
+              assertInstanceOf(
+                      JsonObject.class, assertInstanceOf(ReadResult.Accepted.class, params).value())
+                  .members());
       client.write(request(2, "ae/workspace/kitHeights", new JsonObject(fields)));
       var response = client.read();
       var resolved =
           assertInstanceOf(JsonObject.class, response.members().get("result"), response::toString);
       var expected =
           CanonicalJson.readValue(
-              Files.readAllBytes(FIXTURES.resolve("surface-heights/answer.json")));
-      assertEquals(
-          assertInstanceOf(ReadResult.Accepted.class, expected).value(),
-          resolved.members().get("answer"));
+              Files.readAllBytes(FIXTURES.resolve("surface-heights/result.json")));
+      assertEquals(assertInstanceOf(ReadResult.Accepted.class, expected).value(), resolved);
       fields.put("text", new JsonString(saved));
       client.write(request(3, "ae/workspace/kitHeights", new JsonObject(fields)));
       assertEquals(resolved, client.read().members().get("result"));

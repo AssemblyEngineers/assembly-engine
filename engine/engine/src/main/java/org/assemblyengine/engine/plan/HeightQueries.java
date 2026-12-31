@@ -26,6 +26,7 @@ import org.assemblyengine.engine.kit.KitJson;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.plan.StoredInputs.RegistryInput;
 import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Families;
@@ -35,6 +36,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.kit.Surface;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /// Both interfaces use the kit reader and the same surface lookup as an element.
 public final class HeightQueries {
@@ -60,25 +62,26 @@ public final class HeightQueries {
                 site, path, query.text().orElseThrow().getBytes(StandardCharsets.UTF_8))
             : SiteDirectory.read(site, path);
     if (query.registry().isEmpty()) {
-      return resolve(query, KitReader.read(path, bytes, null, null), JsonNull.NULL);
+      return resolve(query, KitReader.read(path, bytes, null, null), null);
     }
     var stored = new StoredInputs(new SnapshotStore(site)).registry(query.registry().orElseThrow());
-    if (stored instanceof Outcome.Refused<StoredInputs.RegistryInput> refused)
-      return refused.refusedAs();
-    var dump = ((Outcome.Done<StoredInputs.RegistryInput>) stored).value();
+    if (stored instanceof Outcome.Refused<RegistryInput> refused) return refused.refusedAs();
+    var dump = ((Outcome.Done<RegistryInput>) stored).value();
     var packs = ComponentRegistry.read(site);
     if (packs instanceof Outcome.Refused<?> refused) return refused.refusedAs();
     var families = Planner.declarationsOf(((Outcome.Done<Families>) packs).value().families());
     var kit = KitReader.read(path, bytes, dump.registry(), families);
-    return resolve(query, kit, new JsonString(Fingerprint.of(dump.file().bytes()).text()));
+    return resolve(query, kit, dump);
   }
 
   /// Resolve only after all written values are checked. An absent dump leaves a written preview.
   private static Outcome<KitHeights> resolve(
-      KitHeights.Query query, Outcome<Kit> read, JsonValue registry) {
+      KitHeights.Query query, Outcome<Kit> read, @Nullable RegistryInput dump) {
     if (read instanceof Outcome.Refused<Kit> refused) return refused.refusedAs();
     Kit kit = ((Outcome.Done<Kit>) read).value();
-    var view = new KitView(kit, null, _ -> {});
+    var view = new KitView(kit, dump == null ? null : dump.registry(), _ -> {});
+    JsonValue registry =
+        dump == null ? JsonNull.NULL : new JsonString(Fingerprint.of(dump.file().bytes()).text());
     var display = new Display(query.path(), kit, registry);
     if (registry != JsonNull.NULL) {
       view.surfaces().forEach(name -> display.add(name, view.surface(name)));

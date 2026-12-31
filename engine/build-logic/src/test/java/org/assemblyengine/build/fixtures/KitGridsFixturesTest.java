@@ -39,6 +39,21 @@ class KitGridsFixturesTest {
   // A finding's range ends where its token does: a string, a word, or else one character.
   private static final Pattern TOKEN = Pattern.compile("\"[^\"\\r\\n]*\"?|[a-z0-9_]+\"?|.|");
 
+  @Test
+  void theSharedHeightQueryAndResultMeetTheirContracts() throws IOException {
+    var directory = CASES.resolveSibling("surface-heights");
+    var request = JSON.readTree(Files.readString(directory.resolve("request.json")));
+    var result = JSON.readTree(Files.readString(directory.resolve("result.json")));
+    assertValid("serve-kit-heights-params.schema.json", request);
+    assertValid("serve-kit-heights.schema.json", result);
+    assertValid("kit.schema.json", result.path("kit"));
+    var preview = (ObjectNode) result.deepCopy();
+    preview.putNull("answer");
+    preview.putNull("registry");
+    preview.putArray("surfaces");
+    assertValid("serve-kit-heights.schema.json", preview);
+  }
+
   @ParameterizedTest
   @MethodSource("cases")
   void aReadCaseHoldsWhatItsTextReadsAs(String name) throws IOException {

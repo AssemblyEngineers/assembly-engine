@@ -39,7 +39,7 @@ public interface Kit {
 
   /// The declared surface of a role. Requires extension API 0.5.29.
   ///
-  /// @throws IllegalStateException when the kit has no surface of the name
+  /// @throws IllegalStateException when the kit has no surface of the name or there is no registry
   default Surface surface(Name role) {
     throw new IllegalStateException("the kit " + name().text() + " has no surface " + role.text());
   }
@@ -47,7 +47,8 @@ public interface Kit {
   /// The caller declares a role without partial heights to be a full block. Requires extension API
   /// 0.5.29.
   ///
-  /// @throws IllegalStateException when the role is missing or has partial heights
+  /// @throws IllegalStateException when the role is missing, has partial heights or there is no
+  ///   registry for the engine's kit
   default Surface wholeSurface(Name role) {
     if (surfaces().contains(role)) {
       throw new IllegalStateException("the role " + role.text() + " has partial heights");

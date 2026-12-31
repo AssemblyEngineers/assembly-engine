@@ -36,6 +36,19 @@ public final class Entry implements Authoring {
   public void register(AuthoringRegistry registry) {
     registry.solver(
         new SolverDeclaration(
+            new Name("fallback"),
+            List.of(new Name("probe")),
+            (problem, _) -> {
+              var kit = problem.element().kit(new Name("kit"));
+              try {
+                return solution(
+                    kit.surface(new Name("stone")).nearest(new Rational(1, 2)).difference());
+              } catch (IllegalStateException missing) {
+                return solution("fallback");
+              }
+            }));
+    registry.solver(
+        new SolverDeclaration(
             new Name("whole"),
             List.of(new Name("wall")),
             (problem, _) ->

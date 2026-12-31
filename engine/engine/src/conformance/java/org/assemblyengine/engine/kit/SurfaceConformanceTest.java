@@ -8,8 +8,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.extension.api.Rational;
@@ -46,6 +49,16 @@ class SurfaceConformanceTest {
     var request = number(fields[1]);
     var answer = new Surface(FULL, partials).nearest(request);
     assertEquals(answer, new Surface(FULL, partials.reversed()).nearest(request));
+    Locale before = Locale.getDefault();
+    try {
+      Locale.setDefault(Locale.forLanguageTag("tr-TR-u-nu-arab"));
+      for (long seed : List.of(1L, 574L)) {
+        Collections.shuffle(partials, new Random(seed));
+        assertEquals(answer, new Surface(FULL, partials).nearest(request));
+      }
+    } finally {
+      Locale.setDefault(before);
+    }
     assertEquals(request, answer.requested());
     assertEquals(number(fields[3]), answer.actual());
     var difference = number(fields[4].replace("+", ""));

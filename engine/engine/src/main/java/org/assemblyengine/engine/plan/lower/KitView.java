@@ -72,6 +72,7 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
   /// A solver depends on every candidate, including the ones its request misses.
   @Override
   public Surface surface(Name role) {
+    surfaceRead.run();
     var written = entry("surface", role, kit.surfaces(), Kit.Surface::name);
     var variants =
         written.variants().stream()
@@ -82,12 +83,14 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
 
   @Override
   public Surface wholeSurface(Name role) {
+    surfaceRead.run();
     return observe(org.assemblyengine.extension.api.kit.Kit.super.wholeSurface(role));
   }
 
+  /// A solver can catch a refusal and finish. Its evidence must still include an absent registry.
   private Surface observe(Surface surface) {
-    surfaceRead.run();
     surface.variants().forEach(variant -> turning.accept(variant.block().block()));
+    if (registry == null) throw new IllegalStateException("No stored block registry");
     return surface;
   }
 

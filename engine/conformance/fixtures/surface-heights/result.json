@@ -1,0 +1,39 @@
+{
+  "path": "data/kits/sample.aekit",
+  "registry": "sha256:cadad530c776b4570c01e988e5d9b8c7d0813f1c1bec6188fc4d64e269178615",
+  "kit": {
+    "name": "sample",
+    "version": 2,
+    "surfaces": [
+      {"name":"top","variants":[
+        {"block":{"id":"demo:tile","properties":{"side":"bottom"}},"height":"1/2"},
+        {"block":{"id":"demo:layer","properties":{}},"height":"1/8"}
+      ]}
+    ],
+    "roles": [
+      {"name":"top","block":{"id":"demo:solid","properties":{}}},
+      {"name":"plain","block":{"id":"demo:plain","properties":{}}}
+    ],
+    "legend": [{"letter":"t","paint":"top"}],
+    "braces": [],
+    "sections": [],
+    "parts": []
+  },
+  "surfaces": [
+    {"name":"top","variants":[
+      {"block":{"id":"demo:layer","properties":{}},"height":"1/8","source":"declared"},
+      {"block":{"id":"demo:tile","properties":{"side":"bottom"}},"height":"1/2","source":"declared"},
+      {"block":{"id":"demo:solid","properties":{}},"height":"1/1","source":"declared"}
+    ]}
+  ],
+  "answer": {
+    "actual":"3/2",
+    "difference":"1/6",
+    "fullBlock":{"id":"demo:solid","properties":{}},
+    "fullCount":1,
+    "requested":"4/3",
+    "role":"top",
+    "stack":[{"id":"demo:solid","properties":{}},{"id":"demo:tile","properties":{"side":"bottom"}}],
+    "top":{"block":{"id":"demo:tile","properties":{"side":"bottom"}},"height":"1/2","source":"declared"}
+  }
+}

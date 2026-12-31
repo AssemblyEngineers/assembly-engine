@@ -1,1 +1,0 @@
-{"actual":"3/2","difference":"1/6","fullBlock":{"id":"demo:solid","properties":{}},"fullCount":1,"requested":"4/3","role":"top","stack":[{"id":"demo:solid","properties":{}},{"id":"demo:tile","properties":{"side":"bottom"}}],"top":{"block":{"id":"demo:tile","properties":{"side":"bottom"}},"height":"1/2","source":"declared"}}
