@@ -790,6 +790,9 @@ public final class Engine {
   public Outcome<Formatted> format(
       FormatMode mode, List<String> files, Progress progress, Consumer<EditorResult> capture)
       throws EngineIoException {
+
+    if (layout != null) OpenedWorld.requireWritable(layout);
+
     List<String> paths =
         formattable(files).stream()
             .filter(path -> files.isEmpty() || files.contains(path))
@@ -846,7 +849,9 @@ public final class Engine {
   /// Retain the original designs for explaining a refusal.
   public Outcome<Fixed> fix(Progress progress, Consumer<EditorResult> capture)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new SiteFixer(site) : new SiteFixer(layout)).fix(progress, capture);
+
   }
 
   /// Refuses on a syntax finding, or in check mode on a file that would change, and otherwise
@@ -882,6 +887,7 @@ public final class Engine {
   ///   it
   public Outcome<ComponentsAdded> addComponents(ComponentSource source, Duration readTimeout)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null
             ? new ComponentAdder(site, readTimeout)
             : new ComponentAdder(layout, readTimeout))
@@ -919,6 +925,7 @@ public final class Engine {
   /// Fetches the registry dump of the server `server` of the `servers` file, and stores it in the
   /// site under its hash. Gives the stored path, relative to the site.
   public Outcome<String> fetchRegistry(String servers, String server) throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return snapshots().fetchRegistry(servers, server);
   }
 
@@ -927,6 +934,7 @@ public final class Engine {
   /// chunks of the snapshot that hold no blocks.
   public Outcome<FetchedSnapshot> fetchSnapshot(String servers, String server, SnapshotBox box)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return snapshots().fetchSnapshot(servers, server, box);
   }
 
@@ -949,6 +957,7 @@ public final class Engine {
   /// fetches too, or with its `dryRun` only lists them. Writes nothing else, and refuses while a
   /// fetch, a plan or another prune runs on the site.
   public Outcome<Pruned> pruneSnapshots(PruneRequest request) throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     var plans = new PlanLayout(PlanPaths.PLANS, PlanPaths.MANIFEST);
     return layout == null
         ? new SnapshotPruner(site, plans).prune(request)
@@ -962,6 +971,7 @@ public final class Engine {
   public Outcome<FetchedSnapshot> fetchTiles(
       String servers, String server, TileFetch request, TileListener listener)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return snapshots().fetchTiles(servers, server, request, listener);
   }
 
@@ -1370,6 +1380,7 @@ public final class Engine {
 
   /// Draws one view of a plan as one image kind into the plan's renders.
   public RenderOutcome render(RenderRequest request) throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new Renderer(site) : new Renderer(layout)).render(request);
   }
 
@@ -1392,6 +1403,7 @@ public final class Engine {
   /// none given twice.
   public Outcome<Noted> note(String plan, String by, List<String> renders)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new InspectionNote(site) : new InspectionNote(layout))
         .note(plan, by, renders);
   }
@@ -1410,6 +1422,7 @@ public final class Engine {
   /// [#isRollbackNoteRender] accepts and none given twice.
   public Outcome<Noted> noteRollback(String plan, String by, List<String> renders)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new InspectionNote(site) : new InspectionNote(layout))
         .noteRollback(plan, by, renders);
   }
@@ -1437,6 +1450,7 @@ public final class Engine {
 
   /// Recover only the selected world's scratch files after a matching Studio handshake.
   public static void recoverScene(WorldLayout layout) throws EngineIoException {
+    OpenedWorld.requireWritable(layout);
     new SceneStore(layout).recover();
   }
 
@@ -1464,7 +1478,8 @@ public final class Engine {
     return new TilesRequest(sceneStore(), selected).answer(params, retained);
   }
 
-  private SceneStore sceneStore() {
+  private SceneStore sceneStore() throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return layout == null ? new SceneStore(site) : new SceneStore(layout);
   }
 
@@ -1506,6 +1521,7 @@ public final class Engine {
   /// @param progress told after each source of the request has been read
   public Outcome<AssetsBuilt> buildAssets(AssetsRequest request, Progress progress)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return new AssetsBuilder(site).build(request, progress);
   }
 }

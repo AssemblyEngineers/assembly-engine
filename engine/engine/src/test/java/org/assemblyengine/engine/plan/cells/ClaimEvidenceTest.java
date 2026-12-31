@@ -126,6 +126,32 @@ class ClaimEvidenceTest {
   }
 
   @Test
+  void requiresResolvedSourcesOutsideTheProposedAfterState() {
+    var state = new State(STONE, List.of(claim(A)), result(A), Optional.empty(), Optional.empty());
+    var held = Optional.of(state);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new PlanRow(P, 0, List.of(), Optional.empty(), List.of(), held, held));
+    assertThrows(IllegalArgumentException.class, () -> new HistoryRow(P, held, Optional.empty()));
+    assertThrows(IllegalArgumentException.class, () -> new HistoryRow(P, Optional.empty(), held));
+    assertThrows(IllegalArgumentException.class, () -> new ChunkRow(P, state));
+    assertThrows(IllegalArgumentException.class, () -> applied(A, "unknown"));
+  }
+
+  @Test
+  void rejectsRepeatedAndUnsortedYieldPairs() {
+    var first = new ClaimEvidence.Yield("amber", "blue");
+    var second = new ClaimEvidence.Yield("amber", "cyan");
+    for (var yields : List.of(List.of(first, first), List.of(second, first))) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              new PlanRow(
+                  P, 0, List.of(), Optional.empty(), yields, Optional.empty(), Optional.empty()));
+    }
+  }
+
+  @Test
   void keepsARefreshBoundaryAfterReleaseAndRejectsInventedLegacyClaims() {
     var restored = new Result(STONE, Optional.empty(), List.of());
     var after = new State(STONE, List.of(), restored, Optional.empty(), Optional.of(FIRST));

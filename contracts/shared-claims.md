@@ -121,6 +121,15 @@ apply does not block. A rollback never recompiles or edits either design.
 
 ## Earlier history
 
+For every enabled feature, verify the original conversion declaration by
+rebuilding canonical `format.json` with `features` set to `[]`. Compare
+its fingerprint with the sealed conversion inventory. Check every other
+field, the original assembly identity and archive as before. Keep the
+original identity in history even if its header disappears. Before enabling
+a feature, tell the person that later work depends on it and undoing the
+conversion will be refused. Undo requires the exact converted layout and
+names the enabled features in the refusal.
+
 Conversion alone establishes no hidden claims. Keep the checked original,
 visible owner, content and supports of earlier records. Treat their
 contribution sets as incomplete. An assembly can still plan and apply

@@ -17,6 +17,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.plan.core.DirectSupport;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.sync.Servers;
@@ -75,8 +76,7 @@ final class RequestSupports {
     for (List<Cell> unit : request.cells().units()) {
       for (Cell cell : unit) {
         if (falling.contains(cell.write().block())) {
-          Position at = cell.at();
-          supports.add(new Position(at.x(), at.y() - 1, at.z()));
+          supports.add(DirectSupport.below(cell.at()));
         }
       }
     }

@@ -273,7 +273,68 @@ class WorldLayoutTest {
         "{\"assembly\":\"bay\",\"format\":2,\"kind\":\"apply\","
             + "\"receipt_id\":\"r-000000000001\",\"state\":\"prepared\",\"world\":\"hall\"}");
     assertEquals(new JsonString(receipt), WorldInspection.inspect(root).members().get("path"));
-    write(receipt, Files.readString(root.resolve(receipt)).replace("bay", "other"));
+    Files.delete(root.resolve(HEADER));
+    assertEquals(new JsonString(receipt), WorldInspection.inspect(root).members().get("path"));
+    write(receipt, Files.readString(root.resolve(receipt)).replace("bay", "bad.name"));
+    assertEquals(new JsonString("invalid"), WorldInspection.inspect(root).members().get("kind"));
+  }
+
+  @Test
+  void staleLayoutCannotCreateALockOrRecoverAPublication() throws IOException {
+    var layout = WorldLayout.open(root);
+    var pending = root.resolve(".ae-world/.publish-pending");
+    write(root.relativize(pending).toString(), "pending");
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    assertThrows(
+        org.assemblyengine.engine.core.EngineIoException.class,
+        () -> Engine.settle(layout, "servers.json"));
+    assertTrue(Files.notExists(root.resolve(".ae-world/ownership")));
+    assertTrue(Files.notExists(root.resolve(".ae-world/.publish.lock")));
+    assertEquals("pending", Files.readString(pending));
+  }
+
+  @Test
+  void rechecksTheDeclarationUnderAnAlreadyHeldIndexLock() throws IOException {
+    var layout = WorldLayout.open(root);
+    var store = new org.assemblyengine.engine.receipt.ReceiptStore(layout);
+    try (var lock = org.assemblyengine.engine.index.IndexFiles.lock(layout)) {
+      write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+      assertThrows(
+          org.assemblyengine.engine.core.EngineIoException.class,
+          () ->
+              org.assemblyengine.engine.index.IndexFiles.completePending(
+                  lock, root, store, List.of()));
+    }
+  }
+
+  @Test
+  void checksRemovedAssemblyAgainstItsReceiptCompanion() throws IOException {
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var directory = ".ae-world/history/entries/r-000000000001/";
+    var bytes =
+        Files.readAllLines(
+                Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "first.jsonl"))
+            .get(1)
+            .replace("amber", "bay");
+    write(directory + "claims.json", bytes);
+    var hash =
+        org.assemblyengine.canonical.json.Fingerprint.of(
+                Files.readAllBytes(root.resolve(directory + "claims.json")))
+            .text();
+    var receipt =
+        "{\"assembly\":\"bay\",\"claims\":\""
+            + hash
+            + "\",\"features\":[\"shared_claims\"],\"format\":2,\"index\":{\"after\":\""
+            + hash
+            + "\"},\"kind\":\"apply\",\"receipt_id\":\"r-000000000001\",\"state\":\"done\",\"world\":\"hall\"}";
+    write(directory + "receipt.json", receipt);
+    Files.delete(root.resolve(HEADER));
+    assertEquals(new JsonString("world"), WorldInspection.inspect(root).members().get("kind"));
+    write(directory + "receipt.json", receipt.replace("bay", "other"));
+    assertEquals(new JsonString("invalid"), WorldInspection.inspect(root).members().get("kind"));
+    write(directory + "receipt.json", receipt);
+    write(directory + "claims.json", bytes.replace("bay", "other"));
     assertEquals(new JsonString("invalid"), WorldInspection.inspect(root).members().get("kind"));
   }
 

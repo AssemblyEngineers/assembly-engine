@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
+import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
@@ -44,7 +45,7 @@ public final class OpenedWorld extends WorldView {
 
   /// Keep the validated identities together so paths and selectors share a single scope.
   private OpenedWorld(
-      Path root, Headers.World world, Headers.Assembly assembly, WorldFormat format) {
+      Path root, Headers.World world, Headers.Assembly assembly, Map<String, WorldFormat> formats) {
     super(
         root,
         world.name(),
@@ -52,13 +53,31 @@ public final class OpenedWorld extends WorldView {
         assembly.name(),
         assembly.dimension(),
         assembly.bounds(),
-        format);
+        formats);
   }
 
   /// Require the final opener's own view or its direct publication before reading any files.
   public static void requireValidated(WorldView view) {
     if (!issuedBy(view, OpenedWorld.class)) {
       throw new IllegalArgumentException("Expected a validated world.");
+    }
+  }
+
+  /// A retained layout cannot authorize writes after the declaration changes. Check before creating
+  /// a lock and again after waiting for another writer to release it.
+  public static void requireWritable(WorldView view) throws EngineIoException {
+    requireValidated(view);
+    try {
+      checkManagedParent(view.root(), view.store());
+      var current = WorldFormat.read(read(view.root(), FORMAT), view.world(), view.assembly());
+      if (current.features().contains(WorldFormat.SHARED_CLAIMS)
+          || !current.features().equals(view.features())
+          || !current.legacyHistory().equals(view.legacyHistory())
+          || !current.designPaths().equals(view.designPaths())) {
+        throw new Invalid(FORMAT, "The world declaration changed. Reopen the world.");
+      }
+    } catch (IOException | IllegalArgumentException failure) {
+      throw new EngineIoException(FORMAT, "checking write access", new IOException(failure));
     }
   }
 
@@ -270,9 +289,7 @@ public final class OpenedWorld extends WorldView {
       }
     }
     return assemblies.stream()
-        .map(assembly ->
-            new OpenedWorld(
-                root, world, assembly, Objects.requireNonNull(formats.get(assembly.name()))))
+        .map(assembly -> new OpenedWorld(root, world, assembly, formats))
         .toList();
   }
 

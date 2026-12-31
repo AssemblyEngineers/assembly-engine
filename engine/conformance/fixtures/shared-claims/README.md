@@ -197,6 +197,11 @@ world with an empty feature list keeps its previous behavior.
 
 ## Earlier evidence
 
+Reject a null source in a plan's before state, either side of a history
+row or a chunk state. A new contribution in a plan's after state may
+still await a receipt. Reject repeated yield pairs and pairs out of
+lexicographic order, including a reversed order of winners for one loser.
+
 Start with an earlier amber receipt `r-000000000001` for A at P, stone
 original and dirt visible. Enable the feature and add blue. With B at Q
 both assemblies can work independently. Reset, then put B at P. Blue

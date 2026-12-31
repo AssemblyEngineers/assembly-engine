@@ -33,6 +33,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Abort;
@@ -117,6 +118,7 @@ public final class IndexFiles {
 
   /// The same journal is used when exercising interruption at a durability boundary.
   static Lock lock(WorldView layout, FileDurability durability) throws EngineIoException {
+    OpenedWorld.requireWritable(layout);
     String directory = IndexReader.directory(layout);
     if (Files.isSymbolicLink(layout.root().resolve(directory))) {
       throw new EngineIoException(
@@ -142,7 +144,9 @@ public final class IndexFiles {
           FileChannel.open(
               file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
       try {
-        return new Lock(channel, channel.lock(), files, path);
+        var held = channel.lock();
+        if (files.layout != null) OpenedWorld.requireWritable(files.layout);
+        return new Lock(channel, held, files, path);
       } catch (IOException | OverlappingFileLockException e) {
         channel.close();
         throw e;
@@ -173,6 +177,7 @@ public final class IndexFiles {
   public static List<StoredReceipt> completePending(
       Lock held, Path site, ReceiptStore store, List<StoredReceipt> receipts)
       throws EngineIoException {
+    if (held.files.layout != null) OpenedWorld.requireWritable(held.files.layout);
     Path file = site.resolve(held.files.pendingPath);
     if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
       return receipts;
@@ -201,6 +206,7 @@ public final class IndexFiles {
   public static List<StoredReceipt> commit(
       Lock held, Path site, ReceiptStore store, List<StoredReceipt> receipts, IndexChange change)
       throws EngineIoException {
+    if (held.files.layout != null) OpenedWorld.requireWritable(held.files.layout);
     return held.files.make(
         site,
         store,
@@ -222,6 +228,7 @@ public final class IndexFiles {
       String path,
       IndexAcceptance acceptance)
       throws EngineIoException {
+    if (held.files.layout != null) OpenedWorld.requireWritable(held.files.layout);
     if (!acceptance
         .after()
         .equals(Fingerprint.of(change.manifest().bytes(held.files.layout)).text())) {

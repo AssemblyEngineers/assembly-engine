@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.Headers;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 
 /// The conversion baseline, before any later world changes. Readers compare their own immutable
@@ -50,7 +51,7 @@ public final class ConversionInventory {
   /// but leaves the separately recorded baseline available for history checks.
   public static Optional<ConversionInventory> read(WorldView layout) throws EngineIoException {
     var path = layout.root().resolve(Baseline.PATH);
-    if (!layout.legacy() || Files.notExists(path, LinkOption.NOFOLLOW_LINKS))
+    if (layout.origin().isEmpty() || Files.notExists(path, LinkOption.NOFOLLOW_LINKS))
       return Optional.empty();
     try {
       if (!Files.isDirectory(layout.store(), LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
@@ -118,17 +119,31 @@ public final class ConversionInventory {
         && new JsonString(layout.world()).equals(object.members().get("world"));
   }
 
+  /// Only the feature list may differ from the sealed conversion declaration. Validate the current
+  /// bytes first so normalization cannot hide an unsupported feature or a changed scope.
+  private static String originalFormat(WorldView layout) throws IOException {
+    var origin = layout.origin().orElseThrow();
+    var file = layout.root().resolve(FORMAT);
+    ArchiveEntry.checkFile(
+        file, Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+    byte[] bytes = Files.readAllBytes(file);
+    var current = WorldFormat.read(bytes, layout.world(), origin.scope().assembly());
+    if (!current.equals(origin.declaration()))
+      throw new IllegalArgumentException("Changed declaration.");
+    var object = (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(bytes)).value();
+    var fields = new TreeMap<>(object.members());
+    fields.put("features", new JsonArray(List.of()));
+    return Fingerprint.of(new JsonObject(fields)).text();
+  }
+
   /// Match the original declarations independently of any later design or ownership changes.
   private boolean matches(WorldView layout) throws IOException {
-    var history = layout.legacyHistory().orElseThrow();
+    var origin = layout.origin().orElseThrow();
+    var history = origin.declaration().legacyHistory().orElseThrow();
     if (!files.containsKey("world.ae")
-        || !files.containsKey(layout.assembly() + "/assembly.ae")
+        || !files.containsKey(origin.scope().assembly() + "/assembly.ae")
         || !history.archive().equals(files.get(UndoArchive.ARCHIVE))
-        || !ArchiveEntry.inspect(layout.root(), FORMAT)
-            .fingerprint()
-            .orElseThrow()
-            .text()
-            .equals(files.get(FORMAT))
+        || !originalFormat(layout).equals(files.get(FORMAT))
         || !history
             .manifest()
             .equals(Optional.ofNullable(files.get(".ae-world/ownership/manifest.json")))
@@ -150,9 +165,11 @@ public final class ConversionInventory {
   /// rewritten inventory to hide an original gap or replace an original receipt.
   private boolean matchesArchive(WorldView layout, UndoArchive.Checked archive) throws IOException {
     var original = Headers.original("site.ae", archive.header());
-    var target = new Projection(original, layout.assembly(), archive.entries(), files);
+    var origin = layout.origin().orElseThrow();
+    var target = new Projection(original, origin.scope().assembly(), archive.entries(), files);
+
     if (!original.name().equals(layout.world())
-        || !target.designPaths().equals(layout.designPaths())) {
+        || !target.designPaths().equals(origin.declaration().designPaths())) {
       return false;
     }
     var expected = new TreeMap<String, String>(CodePointOrder.INSTANCE);
@@ -164,8 +181,8 @@ public final class ConversionInventory {
     }
     originalEvidence(layout, archive, target);
     target.generated().forEach((path, bytes) -> expected.put(path, Fingerprint.of(bytes).text()));
-    expected.put(UndoArchive.ARCHIVE, layout.legacyHistory().orElseThrow().archive());
-    String bindings = ".ae-world/bindings/" + layout.assembly() + ".json";
+    expected.put(UndoArchive.ARCHIVE, origin.declaration().legacyHistory().orElseThrow().archive());
+    String bindings = ".ae-world/bindings/" + origin.scope().assembly() + ".json";
     // Solution rows are mutable authoring evidence. Undo rebinds the verified original inputs
     // independently. A historical query cannot load extension code to derive those rows.
     var immutable = new TreeMap<String, String>(CodePointOrder.INSTANCE);
@@ -219,12 +236,13 @@ public final class ConversionInventory {
           || !(index.members().get("elements") instanceof JsonObject elements)) {
         throw new IOException("Invalid original owner table.");
       }
-      elements.members().forEach((name, id) -> owners.put(layout.scope().qualify(name), id));
+      var scope = layout.origin().orElseThrow().scope();
+      elements.members().forEach((name, id) -> owners.put(scope.qualify(name), id));
     }
     target.publishLegacy(
         layout.world(),
-        layout.legacyHistory().orElseThrow().archive(),
-        layout.scope(),
+        layout.origin().orElseThrow().declaration().legacyHistory().orElseThrow().archive(),
+        layout.origin().orElseThrow().scope(),
         manifest,
         owners,
         receipts,

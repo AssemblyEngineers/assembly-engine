@@ -31,6 +31,17 @@ class SharedClaimsConformanceTest {
     var rows = Files.readAllLines(path);
     assertEquals(3, rows.size());
     var json = new ObjectMapper();
+    for (String row : rows.subList(1, 3)) {
+      var missing = row.replace("\"source\":\"r-000000000001\"", "\"source\":null");
+      assertFalse(schema.validate(json.readTree(missing)).isEmpty());
+    }
+    var plan = json.readTree(rows.getFirst()).path("rows").get(0);
+    var before = rows.getFirst().replace("\"before\":null", "\"before\":" + plan.path("after"));
+    assertFalse(schema.validate(json.readTree(before)).isEmpty());
+    var duplicate =
+        rows.getFirst()
+            .replace("\"yields\":[]", "\"yields\":[[\"amber\",\"blue\"],[\"amber\",\"blue\"]]");
+    assertFalse(schema.validate(json.readTree(duplicate)).isEmpty());
     for (String row : rows) {
       assertInstanceOf(
           ReadResult.Accepted.class, CanonicalJson.read(row.getBytes(StandardCharsets.UTF_8)));

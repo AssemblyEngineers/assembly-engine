@@ -22,6 +22,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.core.DirectSupport;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.Contents;
@@ -202,11 +203,7 @@ final class PlanCellLayout {
           .optional(write.block())
           .flatMap(block -> block.member("traits").optional("support"))
           .flatMap(rules -> supportOf(rules, write.properties()))
-          .map(direction ->
-              new Position(
-                  cell.at().x() + direction.dx(),
-                  cell.at().y() + direction.dy(),
-                  cell.at().z() + direction.dz()))
+          .map(direction -> DirectSupport.at(cell.at(), direction))
           .filter(at -> !writes.containsKey(at))
           .ifPresent(supports::add);
     }

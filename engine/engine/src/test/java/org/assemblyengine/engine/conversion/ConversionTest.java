@@ -232,6 +232,40 @@ class ConversionTest {
   }
 
   @Test
+  void checksTheSealedOriginAfterFeaturesAndRemovalOfTheConvertedAssembly(@TempDir Path parent)
+      throws IOException {
+    var world = Files.createDirectory(parent.resolve("world"));
+    convertedDoorway(world);
+    var format = world.resolve(".ae-world/format.json");
+    String original = Files.readString(format);
+    for (String feature : List.of("published_values", "shared_claims")) {
+      Files.writeString(
+          format, original.replace("\"features\":[]", "\"features\":[\"" + feature + "\"]"));
+      var view = org.assemblyengine.engine.language.OpenedWorld.readAssembly(world, "bay");
+      assertTrue(ConversionInventory.read(view).isPresent());
+      var refusal = Conversion.undo(world, "stale").members();
+      assertEquals(new JsonString("refused"), refusal.get("status"));
+      assertTrue(refusal.toString().contains(feature));
+    }
+    var header = world.resolve("bay/assembly.ae");
+    Files.createDirectory(world.resolve("amber"));
+    Files.writeString(
+        world.resolve("amber/assembly.ae"), Files.readString(header).replace("bay", "amber"));
+    Files.delete(header);
+    var sibling = org.assemblyengine.engine.language.OpenedWorld.readAssembly(world, "amber");
+    assertEquals("bay", sibling.origin().orElseThrow().scope().assembly());
+    assertTrue(sibling.designPaths().isEmpty());
+    assertEquals(new JsonString("world"), WorldInspection.inspect(world).members().get("kind"));
+    var enabled = Files.readString(format);
+    Files.writeString(format, enabled.replace("\"assembly\":\"bay\"", "\"assembly\":\"amber\""));
+    assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
+    Files.writeString(format, enabled);
+    var receipt = world.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
+    Files.writeString(receipt, Files.readString(receipt).replace("done", "failed"));
+    assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
+  }
+
+  @Test
   void refusesAnExtraOriginalHeader(@TempDir Path parent) throws IOException {
     Path world = Files.createDirectory(parent.resolve("world"));
     convertedDoorway(world);

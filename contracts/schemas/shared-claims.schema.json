@@ -116,6 +116,17 @@
     "OptionalState": {
       "oneOf": [{"type": "null"}, {"$ref": "#/$defs/State"}]
     },
+    "RecordedState": {
+      "$ref": "#/$defs/State",
+      "properties": {
+        "claims": {
+          "items": {"properties": {"source": {"$ref": "receipt.schema.json#/$defs/ReceiptId"}}}
+        }
+      }
+    },
+    "OptionalRecordedState": {
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/RecordedState"}]
+    },
     "PlanRow": {
       "type": "object",
       "required": ["at", "stage", "design", "intended", "yields", "before", "after"],
@@ -139,7 +150,7 @@
             "uniqueItems": true
           }
         },
-        "before": {"$ref": "#/$defs/OptionalState"},
+        "before": {"$ref": "#/$defs/OptionalRecordedState"},
         "after": {"$ref": "#/$defs/OptionalState"}
       }
     },
@@ -149,8 +160,8 @@
       "additionalProperties": false,
       "properties": {
         "at": {"$ref": "plan-cells.schema.json#/$defs/Position"},
-        "before": {"$ref": "#/$defs/OptionalState"},
-        "after": {"$ref": "#/$defs/OptionalState"}
+        "before": {"$ref": "#/$defs/OptionalRecordedState"},
+        "after": {"$ref": "#/$defs/OptionalRecordedState"}
       }
     },
     "ChunkRow": {
@@ -159,7 +170,7 @@
       "additionalProperties": false,
       "properties": {
         "at": {"$ref": "plan-cells.schema.json#/$defs/Position"},
-        "state": {"$ref": "#/$defs/State"}
+        "state": {"$ref": "#/$defs/RecordedState"}
       }
     }
   }

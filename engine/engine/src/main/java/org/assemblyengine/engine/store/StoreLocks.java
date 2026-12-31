@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
@@ -128,6 +129,7 @@ public final class StoreLocks {
 
   /// Protects the world's snapshots through plan publication.
   public static Hold plan(WorldView layout) throws EngineIoException {
+    OpenedWorld.requireWritable(layout);
     return plan(layout.root(), StorePaths.world(layout));
   }
 
@@ -148,7 +150,15 @@ public final class StoreLocks {
 
   /// Serializes publication of world protections and plans.
   public static Publication publish(WorldView layout) throws EngineIoException {
-    return publication(layout.root(), publicationPath(layout), PublicationAccess.WRITE);
+    OpenedWorld.requireWritable(layout);
+    var held = publication(layout.root(), publicationPath(layout), PublicationAccess.WRITE);
+    try {
+      OpenedWorld.requireWritable(layout);
+      return held;
+    } catch (EngineIoException failure) {
+      held.close();
+      throw failure;
+    }
   }
 
   /// Takes a shared publication lock on an existing lock file. The file is opened for reading so a

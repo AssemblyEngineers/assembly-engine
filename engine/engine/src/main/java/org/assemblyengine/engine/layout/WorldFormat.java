@@ -98,9 +98,10 @@ public record WorldFormat(
     if (fields.size() != FIELDS.size() + 1
         || !(fields.get("legacy") instanceof JsonObject legacy)
         || !(legacy.members().get("assembly") instanceof JsonString assembly)
-        || !formats.containsKey(assembly.value())) {
+        || (!formats.containsKey(assembly.value()) && !required.contains(SHARED_CLAIMS))) {
       throw new IllegalArgumentException("Unexpected world format fields.");
     }
+    ElementScope.of(assembly.value());
     formats.put(assembly.value(), legacy(legacy.members(), required));
     return Map.copyOf(formats);
   }

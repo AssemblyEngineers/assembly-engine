@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.engine.language.Headers;
+import org.assemblyengine.engine.plan.core.DirectSupport;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Registry;
@@ -33,11 +34,16 @@ class ClaimCandidatesTest {
 
   @Test
   void everyRegistrySupportAndPartnerDirectionFitsTheCandidateReach() {
+    var cell = new org.assemblyengine.sync.protocol.Position(R.x(), R.y(), R.z());
     for (var direction : Registry.Direction.values()) {
-      var support = CellPrediction.step(R, direction);
+      var at = DirectSupport.at(cell, direction);
+      var support = new Position(at.x(), at.y(), at.z());
+      assertEquals(CellPrediction.step(R, direction), support);
       assertEquals(List.of(BLUE), ClaimCandidates.select(AMBER, List.of(BLUE), List.of(support)));
     }
-    assertEquals(P, CellPrediction.step(R, Registry.Direction.DOWN));
+    var gravity = DirectSupport.below(cell);
+    assertEquals(P, new Position(gravity.x(), gravity.y(), gravity.z()));
+    assertEquals(List.of(BLUE), ClaimCandidates.select(AMBER, List.of(BLUE), List.of(P)));
   }
 
   @Test

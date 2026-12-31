@@ -1,8 +1,10 @@
 package org.assemblyengine.engine.plan.cells;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.layout.ElementScope;
@@ -15,6 +17,8 @@ import org.assemblyengine.sync.protocol.Content;
 /// Evidence for one dimension. Keep the original, the complete contribution set and the visible
 /// result separate so identical content can change hands without losing the earlier state.
 final class ClaimEvidence {
+  private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
+
   private ClaimEvidence() {}
 
   /// The setter retains the full name even for an ownerless clear. A missing source denotes a
@@ -39,6 +43,9 @@ final class ClaimEvidence {
       unit = positions(unit);
       if (unit.isEmpty()) throw new IllegalArgumentException("A contribution needs a unit.");
       supports = positions(supports);
+      if (source.isPresent() && !RECEIPT.matcher(source.orElseThrow()).matches()) {
+        throw new IllegalArgumentException("Invalid contribution receipt.");
+      }
     }
   }
 
@@ -90,10 +97,22 @@ final class ClaimEvidence {
         throw new IllegalArgumentException("The contribution's unit omits the row position.");
       }
     }
+
+    /// Only the proposed after state can contain contributions awaiting a receipt.
+    void checkRecorded(Position at) {
+      checkUnits(at);
+      if (claims.stream().anyMatch(claim -> claim.source().isEmpty())) {
+        throw new IllegalArgumentException("A recorded contribution needs a receipt.");
+      }
+    }
   }
 
   /// A direct rule between two assemblies, ordered by loser then winner.
   record Yield(String loser, String winner) {
+    private static final Comparator<Yield> ORDER =
+        Comparator.comparing(Yield::loser, CodePointOrder.INSTANCE)
+            .thenComparing(Yield::winner, CodePointOrder.INSTANCE);
+
     /// Each side names a different assembly.
     Yield {
       ElementScope.of(loser);
@@ -116,12 +135,17 @@ final class ClaimEvidence {
       if (stage < 0) throw new IllegalArgumentException("Expected a nonnegative stage.");
       design = ordered(design);
       yields = List.copyOf(yields);
+      for (int i = 1; i < yields.size(); i++) {
+        if (Yield.ORDER.compare(yields.get(i - 1), yields.get(i)) >= 0) {
+          throw new IllegalArgumentException("Expected distinct yields in pair order.");
+        }
+      }
       for (var claim : design) {
         if (claim.source().isPresent() || !claim.unit().contains(at)) {
           throw new IllegalArgumentException("Expected a design claim at the row position.");
         }
       }
-      before.ifPresent(state -> state.checkUnits(at));
+      before.ifPresent(state -> state.checkRecorded(at));
       after.ifPresent(state -> state.checkUnits(at));
     }
   }
@@ -130,8 +154,8 @@ final class ClaimEvidence {
   record HistoryRow(Position at, Optional<State> before, Optional<State> after) {
     /// Each recorded claim must cover its own row.
     HistoryRow {
-      before.ifPresent(state -> state.checkUnits(at));
-      after.ifPresent(state -> state.checkUnits(at));
+      before.ifPresent(state -> state.checkRecorded(at));
+      after.ifPresent(state -> state.checkRecorded(at));
     }
   }
 
@@ -139,7 +163,7 @@ final class ClaimEvidence {
   record ChunkRow(Position at, State state) {
     /// Match each claim to its unit even if it is hidden.
     ChunkRow {
-      state.checkUnits(at);
+      state.checkRecorded(at);
     }
   }
 
