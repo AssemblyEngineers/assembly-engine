@@ -22,10 +22,12 @@ import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.space.CellTree;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
+import org.jspecify.annotations.Nullable;
 
 /// Close an affected footprint over finished designs and applied evidence under the world lock.
 public final class ClaimCoverage {
@@ -34,11 +36,13 @@ public final class ClaimCoverage {
   private final Map<Position, State> applied = new TreeMap<>();
   private final Map<Position, List<IndexRecord>> earlier = new TreeMap<>();
   private final EarlierClaims dependencies;
+  private final @Nullable CellPartners partners;
   private final SortedMap<String, ClaimDesign.Inputs> candidates =
       new TreeMap<>(CodePointOrder.INSTANCE);
 
-  private ClaimCoverage(EarlierClaims dependencies) {
+  private ClaimCoverage(EarlierClaims dependencies, @Nullable CellPartners partners) {
     this.dependencies = dependencies;
+    this.partners = partners;
   }
 
   /// Keep empty lookups and empty candidates for rechecking independently of the plan rows.
@@ -147,7 +151,9 @@ public final class ClaimCoverage {
     if (!selected.features().contains(WorldFormat.SHARED_CLAIMS)) {
       throw new Refusal("AE4407 Expected shared_claims in .ae-world/format.json.");
     }
-    return new ClaimCoverage(new EarlierClaims()).close(selected, views, touched, reader).rows();
+    return new ClaimCoverage(new EarlierClaims(), null)
+        .close(selected, views, touched, reader)
+        .rows();
   }
 
   /// Verify the complete claim history under the planner's world lock before selecting positions.
@@ -189,7 +195,10 @@ public final class ClaimCoverage {
               return state != null && state.legacy().isPresent();
             })
             .toList();
-    var coverage = new ClaimCoverage(EarlierClaims.checked(acting, scoped, receipts, incomplete));
+    var partners =
+        new CellPartners(design.stored().registry(), WorldFaults.view(design.stored().snapshot()));
+    var coverage =
+        new ClaimCoverage(EarlierClaims.checked(acting, scoped, receipts, incomplete), partners);
     var local = CellPlanner.claims(acting, design);
     coverage.candidates.put(acting.assembly(), design.inputs());
     coverage.index(local);
@@ -254,10 +263,12 @@ public final class ClaimCoverage {
       }
       var next = new TreeSet<Position>();
       for (var at : pending) {
+        if (partners != null) partners.snapshotPartner(at).ifPresent(next::add);
         dependencies.extend(at, next);
         next.addAll(dependents.getOrDefault(at, List.of()));
         var state = applied.get(at);
         if (state != null) {
+          if (partners != null) partners.partner(at, state.original()).ifPresent(next::add);
           for (var claim : state.claims()) extend(next, claim);
         }
         for (var setter : setters.getOrDefault(at, List.of())) {

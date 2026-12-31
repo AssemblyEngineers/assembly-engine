@@ -44,7 +44,7 @@ final class ClaimSupports {
   List<Issue> check(ClaimComposition composition, PlanRow row) {
     if (row.after().flatMap(State::legacy).isPresent()) return earlier(row);
     return composition.missingSupports(
-        row, this::built, (claim, at, content) -> accepts(row.at(), claim, at, content), intended);
+        row, this::built, (claim, at, content) -> accepts(row, claim, at, content), intended);
   }
 
   /// An earlier request gives possible dependencies for the whole unit. A change of any such input
@@ -55,12 +55,7 @@ final class ClaimSupports {
     var acting = projection.acting();
     for (var at : projection.earlierSupports(row.at()).stream().sorted().toList()) {
       var neighbor = Objects.requireNonNull(comparisons.get(at));
-      if (neighbor.snapshot().equals(built(at))
-          && neighbor
-              .row()
-              .before()
-              .flatMap(ClaimSupports::owner)
-              .equals(neighbor.row().after().flatMap(ClaimSupports::owner))) continue;
+      if (unchanged(neighbor)) continue;
       issues.add(
           new Issue(
               "AE4409",
@@ -85,16 +80,49 @@ final class ClaimSupports {
 
   /// A released position restores the saved original, while an empty read uses the snapshot.
   private Content built(Position at) {
-    var comparison = Objects.requireNonNull(comparisons.get(at));
-    var row = comparison.row();
-    return row.after()
-        .map(state -> state.result().content())
-        .orElseGet(() -> row.before().map(State::original).orElse(comparison.snapshot()));
+    return Objects.requireNonNull(comparisons.get(at)).built();
+  }
+
+  /// An unmodified support still needs a snapshot that agrees with its recorded content.
+  private static boolean drifted(Comparison neighbor) {
+    return neighbor
+        .row()
+        .before()
+        .filter(state -> !state.result().content().equals(neighbor.snapshot()))
+        .isPresent();
+  }
+
+  /// A handover can invalidate a same-owner exception even without a block write.
+  private static boolean unchanged(Comparison neighbor) {
+    return !drifted(neighbor)
+        && neighbor.snapshot().equals(neighbor.built())
+        && neighbor
+            .row()
+            .before()
+            .flatMap(ClaimSupports::owner)
+            .equals(neighbor.row().after().flatMap(ClaimSupports::owner));
+  }
+
+  /// A hidden contribution has never proved that this support suffices for its placement.
+  private boolean alreadySupported(PlanRow dependent, Contribution claim) {
+    var name = claim.setter().name();
+    if (drifted(Objects.requireNonNull(comparisons.get(dependent.at())))) return false;
+    return dependent
+        .before()
+        .filter(state -> state.claims().contains(claim))
+        .filter(state ->
+            owner(state).filter(name::equals).isPresent()
+                || state.result().coOwners().contains(name))
+        .isPresent();
   }
 
   /// A recorded position proves a dependency, but the receipt cannot recover a retired condition's
   /// block list or same-owner exception. Preserve its proven input.
-  private boolean accepts(Position at, Contribution claim, Position support, Content content) {
+  private boolean accepts(
+      PlanRow dependent, Contribution claim, Position support, Content content) {
+    var at = dependent.at();
+    var neighbor = Objects.requireNonNull(comparisons.get(support));
+    if (drifted(neighbor)) return false;
     var registry = design.stored().registry();
     var block = claim.setter().content();
     var family = registry.blocks().get(block.block());
@@ -109,12 +137,7 @@ final class ClaimSupports {
     if (physical && PhysicsRules.free(registry, content)) return false;
     if (claim.source().isEmpty()) return meetsConditions(at, claim, support, content);
     if (physical && claim.setter().owner().orElseThrow().role().equals(Role.BASE)) return true;
-    var name = claim.setter().name();
-    var neighbor = Objects.requireNonNull(comparisons.get(support));
-    var next = neighbor.row().after().flatMap(ClaimSupports::owner);
-    var old = neighbor.row().before().flatMap(ClaimSupports::owner);
-    return next.filter(name::equals).isPresent()
-        || (neighbor.snapshot().equals(content) && old.filter(name::equals).isEmpty());
+    return alreadySupported(dependent, claim) && unchanged(neighbor);
   }
 
   /// A new contribution has the actual conditions that produced its support list.

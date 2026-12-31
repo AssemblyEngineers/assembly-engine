@@ -9,6 +9,8 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -107,6 +109,7 @@ public final class ClaimPlan {
     }
     var composition =
         new ClaimComposition(acting.dimension(), acting.yields(), design.families().merges());
+    var scope = new ClaimComposition.Selection(assembly, selected);
     var snapshot = WorldFaults.view(design.stored().snapshot());
     var comparisons = new TreeMap<Position, Comparison>();
     var findings = new ArrayList<Finding>();
@@ -124,15 +127,16 @@ public final class ClaimPlan {
       var initial =
           new ClaimComposition.Initial(content, Optional.ofNullable(projection.applied().get(at)));
       var comparison =
-          composition.compare(
-              at, 0, assembly, selected, projection.rows().getOrDefault(at, List.of()), initial);
+          composition.compare(at, 0, scope, projection.rows().getOrDefault(at, List.of()), initial);
       comparisons.put(at, comparison);
       add(findings, at, comparison.issues());
     }
     var supports = new ClaimSupports(projection, design, comparisons);
+    var partners = new CellPartners(design.stored().registry(), snapshot);
     for (var comparison : comparisons.values()) {
       var at = comparison.row().at();
       if (!comparison.blocked()) {
+        checkPartners(acting.dimension(), scope, comparison, comparisons, partners, findings);
         for (var issue : supports.check(composition, comparison.row())) {
           var message = "Planning " + assembly + ". " + issue.message();
           findings.add(new Finding(at, issue.element(), issue.code(), message, issue.blocking()));
@@ -147,6 +151,62 @@ public final class ClaimPlan {
         releases,
         roles(index, comparisons),
         findings);
+  }
+
+  /// A change to either half must agree with the final built partner, including any restored
+  /// original or foreign winner. Attribute a release to the local name that caused it.
+  private static void checkPartners(
+      String dimension,
+      ClaimComposition.Selection scope,
+      Comparison comparison,
+      Map<Position, Comparison> comparisons,
+      CellPartners partners,
+      List<Finding> findings) {
+    var row = comparison.row();
+    if (row.before().equals(row.after())) return;
+    var at = row.at();
+    if (!partners.leavesHalf(
+        at,
+        comparison.snapshot(),
+        comparison.built(),
+        next ->
+            Optional.ofNullable(comparisons.get(next))
+                .filter(Comparison::writes)
+                .map(Comparison::built))) {
+      return;
+    }
+    var name =
+        row.design().stream()
+            .map(claim -> claim.setter().name())
+            .filter(scope.names()::contains)
+            .findFirst()
+            .orElseGet(() -> releasedName(row, scope));
+    findings.add(
+        new Finding(
+            at,
+            name,
+            Code.PLAN_CELLS.text(),
+            "The cells of "
+                + name
+                + " cannot be planned in "
+                + dimension
+                + " at "
+                + at
+                + ". "
+                + Cause.LONE_HALF.text()
+                + ".",
+            true));
+  }
+
+  /// A removed hidden claim or ownerless clear can also expose an incomplete pair.
+  private static String releasedName(PlanRow row, ClaimComposition.Selection scope) {
+    var before = row.before().orElseThrow();
+    if (before.legacy().isPresent()) return before.result().owner().orElseThrow().element();
+    return before.claims().stream()
+        .map(claim -> claim.setter().name())
+        .filter(scope.names()::contains)
+        .findFirst()
+        .orElseThrow();
   }
 
   /// Preserve the cell for sorting even when the message names several contenders.

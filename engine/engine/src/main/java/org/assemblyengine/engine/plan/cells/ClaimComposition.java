@@ -13,6 +13,7 @@ import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Yields;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
@@ -53,17 +54,33 @@ final class ClaimComposition {
   /// A snapshot cell can be unclaimed even when the design contains several contenders.
   record Initial(Content snapshot, Optional<State> state) {}
 
+  /// Validate the full selection once and keep it fixed across the complete footprint.
+  record Selection(String assembly, Set<String> names) {
+    /// Only names qualified by the acting assembly may be replaced.
+    Selection {
+      var scope = ElementScope.of(assembly);
+      names = Set.copyOf(names);
+      names.forEach(scope::requireFull);
+    }
+  }
+
   /// A changed owner or hidden contribution can require a history row without a block write.
   record Comparison(PlanRow row, List<Issue> issues, Content snapshot) {
     boolean blocked() {
       return issues.stream().anyMatch(Issue::blocking);
     }
 
+    /// An unchanged position can supply only the captured content. A final release restores the
+    /// original, even if its state has disappeared.
+    Content built() {
+      if (row.before().equals(row.after())) return snapshot;
+      var restored = row.before().map(State::original).orElse(snapshot);
+      return row.after().map(state -> state.result().content()).orElse(restored);
+    }
+
     /// Compare the visible content with the checked snapshot, including restoration on release.
     boolean writes() {
-      if (blocked()) return false;
-      var restored = row.before().map(State::original).orElse(snapshot);
-      return !row.after().map(state -> state.result().content()).orElse(restored).equals(snapshot);
+      return !blocked() && !built().equals(snapshot);
     }
   }
 
@@ -76,10 +93,14 @@ final class ClaimComposition {
       Set<String> selected,
       List<Contribution> finished,
       Initial initial) {
+    return compare(at, stage, new Selection(assembly, selected), finished, initial);
+  }
+
+  /// Reuse the already checked scope for all positions of one plan.
+  Comparison compare(
+      Position at, int stage, Selection scope, List<Contribution> finished, Initial initial) {
     var before = initial.state();
-    if (selected.stream().anyMatch(name -> !assembly(name).equals(assembly))) {
-      throw new IllegalArgumentException("Expected only local names in the affected scope.");
-    }
+    var selected = scope.names();
     var design = finished.stream().sorted(BY_NAME).toList();
     var built = replacements(selected, design, before.map(State::claims).orElse(List.of()));
 
@@ -87,7 +108,7 @@ final class ClaimComposition {
     var intended = compose(at, design, issues);
     var legacy = before.flatMap(State::legacy);
     boolean refresh =
-        legacy.isPresent() && earlier(at, assembly, before.orElseThrow(), design, issues);
+        legacy.isPresent() && earlier(at, scope.assembly(), before.orElseThrow(), design, issues);
     // A support read alone cannot transfer ownership between other assemblies.
     boolean affected =
         refresh

@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan.cells;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -57,7 +58,10 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.world.Coordinates;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -446,6 +450,146 @@ class ClaimCoverageTest {
     assertEquals(R, issue.at());
     assertTrue(issue.message().contains("Apply gone again"));
     assertTrue(issue.message().contains("remove gone.c"));
+  }
+
+  @Test
+  void rejectsDriftedForeignSupportEvenWhenTheReceiptSaysStone() throws IOException {
+    dab("amber", 1, 2, "grass");
+    var held = Map.of(P, state(List.of(applied("gone.b", P, List.of()))));
+    var missing = compare(held);
+    assertEquals("AE4409", missing.findings().getFirst().code());
+    assertEquals(R, missing.findings().getFirst().at());
+    capture(PlanData.STONE);
+    assertFalse(compare(held).blocked());
+  }
+
+  /// A hidden claimant cannot rely on the support of the winner it replaces.
+  @Test
+  void requiresPreviouslyVisibleDependentsForIncompleteSupportEvidence() throws IOException {
+    capture(PlanData.STONE);
+    var support = state(List.of(applied("gone.b", P, List.of())));
+    var dependent = applied("gone.c", R, List.of(P));
+    var hidden = state(List.of(applied("amber.a", R, List.of()), dependent));
+    var visible =
+        new State(
+            hidden.original(),
+            hidden.claims(),
+            new Result(PlanData.STONE, hidden.claims().getFirst().setter().owner(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    var exposed = compare(Map.of(P, support, R, visible));
+    assertEquals("AE4409", exposed.findings().getFirst().code());
+    assertEquals("gone.c", exposed.findings().getFirst().element());
+    assertFalse(compare(Map.of(P, support, R, hidden)).blocked());
+  }
+
+  /// Identical blocks can change hands between two owners unrelated to the dependent.
+  @Test
+  void checksUnrelatedOwnershipHandoversAtAnUnchangedSupport() throws IOException {
+    capture(PlanData.STONE);
+    header("blue", 0, 0);
+    Files.writeString(
+        root.resolve("world.ae"),
+        "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    dab("amber", 1, 1, "stone");
+    var held =
+        Map.of(
+            P,
+            state(List.of(applied("blue.b", P, List.of()))),
+            R,
+            state(List.of(applied("gone.c", R, List.of(P)))));
+    var handover = compare(held);
+    var row = handover.rows().getFirst();
+    assertEquals(
+        row.before().orElseThrow().result().content(),
+        row.after().orElseThrow().result().content());
+    assertEquals("amber.b", row.after().orElseThrow().result().owner().orElseThrow().element());
+    assertTrue(handover.findings().stream().anyMatch(issue -> issue.code().equals("AE4409")));
+  }
+
+  @Test
+  void refusesAnAppliedForeignWinnerThatSplitsAPair() throws IOException {
+    capture(PlanData.STONE);
+    header("blue", 0, 0);
+    Files.writeString(
+        root.resolve("world.ae"),
+        "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
+    Files.writeString(
+        root.resolve("amber/pair.ae"),
+        "cells amber.a { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:tall_grass\" }");
+    var upper = new Position(1, 3, 1);
+    assertFalse(compare(Map.of()).blocked());
+    var split = compare(Map.of(upper, state(List.of(applied("blue.b", upper, List.of())))));
+    assertTrue(split.blocked());
+    var issue = split.findings().getFirst();
+    assertEquals("AE5001", issue.code());
+    assertEquals(R, issue.at());
+    assertEquals("amber.a", issue.element());
+  }
+
+  @Test
+  void checksRestoredOriginalsAndStrandedSnapshotPartners() throws IOException {
+    capture(PlanData.STONE);
+    var prior = state(List.of(applied("amber.b", P, List.of())));
+    var lower = PlanData.tallGrass("lower");
+    var restoring =
+        new State(lower, prior.claims(), prior.result(), Optional.empty(), Optional.empty());
+    var release = compare(Map.of(P, restoring));
+    assertEquals(List.of(P, R), release.rows().stream().map(row -> row.at()).toList());
+    assertEquals("AE5001", release.findings().getFirst().code());
+    assertEquals("amber.b", release.findings().getFirst().element());
+    capture(lower, PlanData.tallGrass("upper"));
+    dab("amber", 1, 1, "stone");
+    var stranded = compare(Map.of());
+    assertEquals(List.of(P, R), stranded.rows().stream().map(row -> row.at()).toList());
+    assertEquals("AE5001", stranded.findings().getFirst().code());
+  }
+
+  /// Use the checked local design with synthetic applied evidence at the indicated positions.
+  private ClaimPlan compare(Map<Position, State> applied) throws IOException {
+    var views = OpenedWorld.readAll(root);
+    var acting = views.getFirst();
+    var local = Planner.readClaimDesign(acting, snapshot, registry);
+    var index = new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of());
+    var projection =
+        ClaimCoverage.project(
+            views,
+            acting,
+            local,
+            index,
+            List.of(),
+            applied,
+            view -> Planner.readClaimDesign(view, snapshot, registry));
+    return ClaimPlan.compare(projection, local, index);
+  }
+
+  /// A uniform chunk makes the recorded support and dependent visible in the same snapshot.
+  private void capture(Content content) throws IOException {
+    capture(
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0), List.of(content), List.of(new SnapshotChunk.Run(0, 4096))));
+  }
+
+  /// A column of two halves at P and R with air elsewhere.
+  private void capture(Content lower, Content upper) throws IOException {
+    capture(
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0),
+            List.of(PlanData.AIR, lower, upper),
+            List.of(
+                new SnapshotChunk.Run(0, 273),
+                new SnapshotChunk.Run(1, 1),
+                new SnapshotChunk.Run(0, 255),
+                new SnapshotChunk.Run(2, 1),
+                new SnapshotChunk.Run(0, 3566))));
+  }
+
+  /// Store the exact captured bytes that both projection and composition will read.
+  private void capture(SnapshotChunk chunk) throws IOException {
+    var captured =
+        new Snapshot(
+            "minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
   }
 
   /// A support can cross the lower edge even when the dependent is wholly inside.

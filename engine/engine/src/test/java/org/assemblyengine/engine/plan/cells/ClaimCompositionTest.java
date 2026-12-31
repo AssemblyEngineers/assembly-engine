@@ -2,12 +2,14 @@ package org.assemblyengine.engine.plan.cells;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Yields;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Initial;
@@ -75,6 +77,18 @@ class ClaimCompositionTest {
 
   private static ClaimComposition compose(Yields.Pair... pairs) {
     return new ClaimComposition("minecraft:overworld", List.of(pairs), Map.of());
+  }
+
+  @Test
+  void validatesAndFreezesTheSelectionBeforeComparingAnyPositions() {
+    var names = new TreeSet<>(Set.of("amber.a"));
+    var selection = new ClaimComposition.Selection("amber", names);
+    names.add("blue.b");
+    assertEquals(Set.of("amber.a"), selection.names());
+    assertThrows(
+        IllegalArgumentException.class, () -> new ClaimComposition.Selection("amber", names));
+    assertThrows(
+        IllegalArgumentException.class, () -> new ClaimComposition.Selection("amber", Set.of("a")));
   }
 
   @Test
