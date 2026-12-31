@@ -623,14 +623,12 @@ final class SourceExplanations {
     }
 
     Map<String, String> fields = explainer.queries().members(at.path(), block);
-    boolean inBox = inBox(at, kind, fields);
+    Optional<String> box = boxName(explainer, at, kind, fields);
+    boolean inBox = box.isPresent();
     Map<String, String> declared = inBox ? Binder.editorBoxMembers() : fields;
     String owner =
         inBox
-            ? "The box `"
-                + at.member().orElseThrow().name().spelling()
-                + "` of "
-                + Explainer.label(block)
+            ? "The box `" + box.orElseThrow() + "` of " + Explainer.label(block)
             : Explainer.label(block);
     draft
         .fact("block", Explainer.label(block).replace("`", ""))
@@ -658,12 +656,20 @@ final class SourceExplanations {
   }
 
   /// A missing corner is placed at the box member's name. A written corner has its own position.
-  private static boolean inBox(Located at, Cause cause, Map<String, String> fields) {
-    if (at.member().isEmpty()) return false;
+  private static Optional<String> boxName(
+      Explainer explainer, Located at, Cause cause, Map<String, String> fields) {
+    if (at.member().isEmpty()) return Optional.empty();
     Member member = at.member().orElseThrow();
-    if (cause == Cause.MISSING) return "BOX".equals(fields.get(member.name().spelling()));
+    String name = member.name().spelling();
+    if ("RECORDS".equals(fields.get(name))) {
+      return explainer.recordBox(at, cause);
+    }
+    if (cause == Cause.MISSING)
+      return "BOX".equals(fields.get(name)) ? Optional.of(name) : Optional.empty();
     return at.offset() >= member.name().end()
-        && member.value().stream().anyMatch(t -> t.spelling().equals("{"));
+            && member.value().stream().anyMatch(t -> t.spelling().equals("{"))
+        ? Optional.of(name)
+        : Optional.empty();
   }
 
   /// A field of a record in a list that is unknown, missing or repeated. The record is the one the
@@ -858,24 +864,11 @@ final class SourceExplanations {
   /// A repeated property or box corner. Count only names immediately inside the member's braces.
   private static void duplicateNestedMember(
       Explainer explainer, Draft draft, Located at, Block block, String subject, String name) {
-    List<Token> tokens =
-        at.member().orElseThrow().value().stream()
-            .filter(token -> token.kind() != Tokens.Kind.COMMENT)
+    List<Token> names =
+        explainer.nestedMembers(at).stream()
+            .map(Member::name)
+            .filter(token -> token.spelling().equals(name))
             .toList();
-    var names = new ArrayList<Token>();
-    int depth = 0;
-    for (int i = 0; i < tokens.size(); i++) {
-      String spelling = tokens.get(i).spelling();
-      if (tokens.get(i).kind() == Tokens.Kind.PUNCTUATION) {
-        if (spelling.equals("{") || spelling.equals("[")) depth++;
-        if (spelling.equals("}") || spelling.equals("]")) depth--;
-      } else if (depth == 1
-          && spelling.equals(name)
-          && i + 1 < tokens.size()
-          && tokens.get(i + 1).spelling().equals("=")) {
-        names.add(tokens.get(i));
-      }
-    }
 
     var lines = new ArrayList<String>();
     for (Token occurrence : names) {

@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.TreeMap;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -284,6 +287,31 @@ class RecordsBindingTest {
         """;
 
     assertEquals(List.of("AE2003 missing 5:7 max"), findings(design));
+    var finding = TestSites.check(files(design), KINDS).getFirst();
+    var explanation = RecordsEditorTest.explain(design, finding);
+    assertTrue(explanation.facts().contains(new Explanation.Fact("expected_type", "POINT")));
+    assertTrue(explanation.steps().getFirst().text().contains("`max = [x, y, z]` inside the box"));
+  }
+
+  @Test
+  void eachDuplicateCornerPointsToTheOtherInItsOwnRecord() {
+    String repeated = LOT.replace("min = [0, 0, 0]", "min = [0, 0, 0] min = [1, 1, 1]");
+    String design = plot("[" + LOT + ", " + repeated + ", " + LOT + "]");
+    var findings = TestSites.check(files(design), KINDS);
+    assertEquals(2, findings.size());
+    int first = design.indexOf("min = [0", design.indexOf(", { area"));
+    int second = design.indexOf("min = [1");
+    var ranges =
+        List.of(
+            new EditorQuery.Range("design.ae", second, second + 3),
+            new EditorQuery.Range("design.ae", first, first + 3));
+    for (int i = 0; i < findings.size(); i++) {
+      var explanation = RecordsEditorTest.explain(design, findings.get(i));
+      assertTrue(explanation.facts().contains(new Explanation.Fact("occurrences", "2")));
+      assertEquals(
+          List.of(ranges.get(i)),
+          explanation.related().stream().map(Explanation.Related::range).toList());
+    }
   }
 
   @Test

@@ -53,15 +53,17 @@ class RecordsEditorTest {
   }
 
   private static EditorQueries queries(String design) {
-    return new EditorQueries(result(design));
+    return new EditorQueries(result("a.ae", design));
   }
 
-  private static EditorResult result(String design) {
+  private static EditorResult result(String path, String design) {
     return new EditorResult(
         List.of(),
         Map.of(
-            "site.ae", new EditorResult.Source(SITE.getBytes(StandardCharsets.UTF_8)),
-            "a.ae", new EditorResult.Source(design.getBytes(StandardCharsets.UTF_8))),
+            "site.ae",
+            new EditorResult.Source(SITE.getBytes(StandardCharsets.UTF_8)),
+            path,
+            new EditorResult.Source(design.getBytes(StandardCharsets.UTF_8))),
         List.of(),
         Optional.empty(),
         Optional.of(new EditorResult.Metadata(List.of(PLOT), Map.of(), List.of())),
@@ -180,8 +182,9 @@ class RecordsEditorTest {
     assertEquals(List.of(), completion("plot p { lots = [ { area = { "));
   }
 
-  private static Explanation explain(String design, Finding finding) {
-    return new Explainer(result(design)).explain(finding);
+  static Explanation explain(String design, Finding finding) {
+    String path = ((Place.Position) finding.place()).path();
+    return new Explainer(result(path, design)).explain(finding);
   }
 
   private static Finding.Named at(Code code, Cause cause, String design, int offset, String name) {
@@ -236,8 +239,33 @@ class RecordsEditorTest {
     Explanation explanation =
         explain(design, at(Code.MEMBER, Cause.MISSING, design, design.indexOf("area"), "max"));
 
-    assertTrue(explanation.summary().contains("`max`"), explanation.summary());
-    assertTrue(!explanation.summary().contains("A record of"), explanation.summary());
+    assertTrue(explanation.summary().contains("The box `area`"), explanation.summary());
+    assertTrue(explanation.facts().contains(new Explanation.Fact("expected_type", "POINT")));
+    assertTrue(explanation.steps().getFirst().text().contains("`max = [x, y, z]` inside the box"));
+  }
+
+  @Test
+  void aRepeatedCornerIsRelatedOnlyToOthersInItsOwnBox() {
+    String design =
+        """
+        plot p {
+          lots = [
+            { area = { min = [0,0,0] max = [1,1,1] } },
+            { area = { min = [0,0,0] max = [2,2,2]
+                       max = [3,3,3] } },
+            { area = { min = [0,0,0] max = [4,4,4] } }
+          ]
+        }
+        """;
+    int first = design.indexOf("max = [2");
+    int second = design.indexOf("max = [3");
+    Explanation explanation =
+        explain(design, at(Code.MEMBER, Cause.DUPLICATE, design, second, "max"));
+    assertTrue(explanation.summary().contains("The box `area`"), explanation.summary());
+    assertTrue(explanation.facts().contains(new Explanation.Fact("occurrences", "2")));
+    assertEquals(
+        List.of(new EditorQuery.Range("a.ae", first, first + 3)),
+        explanation.related().stream().map(Explanation.Related::range).toList());
   }
 
   @Test

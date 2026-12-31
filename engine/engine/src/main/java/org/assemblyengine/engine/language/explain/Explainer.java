@@ -50,7 +50,7 @@ public final class Explainer {
   // The names each list of allowed elements holds, by where its member is.
   private final Map<EditorQuery.Range, Set<String>> listed = new LinkedHashMap<>();
   // The brackets open along each member of records a finding was placed in, by where the member is.
-  private final Map<EditorQuery.Range, List<List<String>>> openings = new LinkedHashMap<>();
+  private final Map<EditorQuery.Range, List<Opening>> openings = new LinkedHashMap<>();
   // What reads could name, made on the first ask.
   private ReadExplanations.@Nullable Nameable nameable;
 
@@ -283,33 +283,68 @@ public final class Explainer {
         queries.recordFields(at.path(), at.block().orElseThrow()).get(member.name().spelling());
     if (fields == null || at.offset() < member.name().end()) return Optional.empty();
 
-    List<List<String>> open =
-        openings.computeIfAbsent(
-            range(at.path(), member.name().start(), member.name().end()),
-            _ -> openings(member.value()));
-    int before = EditorSyntax.firstIndex(member.value(), token -> at.offset() <= token.start());
-
-    return open.get(before).equals(around)
+    return opening(at, member).shape().equals(around)
         ? Optional.of(new RecordContext(member.name().spelling(), fields))
         : Optional.empty();
   }
 
-  /// The brackets and braces open before each token of a value and after its last. No record is
-  /// asked about where more than two are open, so none is listed there. Kept for the member, since
-  /// each finding inside it asks and a walk from its start for each takes the square of their
-  /// number.
-  private static List<List<String>> openings(List<Token> value) {
-    var open = new ArrayList<String>();
-    var before = new ArrayList<List<String>>(value.size() + 1);
-    List<String> now = List.of();
+  /// The nearest open delimiter identifies the particular record, even among identical siblings.
+  private record Opening(List<String> shape, int index) {}
+
+  /// Find the delimiters in effect just before the token at this position.
+  private Opening opening(Located at, Member member) {
+    List<Opening> open =
+        openings.computeIfAbsent(
+            range(at.path(), member.name().start(), member.name().end()),
+            _ -> openings(member.value()));
+    int before = EditorSyntax.firstIndex(member.value(), token -> at.offset() <= token.start());
+    return open.get(before);
+  }
+
+  /// The field that holds a box, at its name for a missing corner or inside its braces for a
+  /// written one. The latter has a name and equals sign immediately before the opening brace.
+  Optional<String> recordBox(Located at, Cause cause) {
+    Member member = at.member().orElseThrow();
+    if (cause == Cause.MISSING) {
+      return recordAtField(at)
+          .flatMap(record -> at.token().flatMap(token -> record.field(token.spelling())))
+          .filter(field -> field.type().equals("BOX"))
+          .map(EditorResult.Field::name);
+    }
+    Opening open = opening(at, member);
+    if (!open.shape().equals(List.of("[", "{", "{")) || open.index() < 2) return Optional.empty();
+    return Optional.of(member.value().get(open.index() - 2).spelling());
+  }
+
+  /// Read only the members of the braces immediately enclosing the finding.
+  List<Member> nestedMembers(Located at) {
+    Member member = at.member().orElseThrow();
+    List<Token> tokens = member.value();
+    int start = opening(at, member).index();
+    if (start < 0) return List.of();
+    int end = EditorSyntax.closing(tokens, start, tokens.size());
+    return end < 0 ? List.of() : EditorSyntax.members(tokens, start + 1, end);
+  }
+
+  /// Index each member once. The deepest shape a finding needs is the box of a field in a record.
+  private static List<Opening> openings(List<Token> value) {
+    var open = new ArrayList<Integer>();
+    var before = new ArrayList<Opening>(value.size() + 1);
+    Opening now = new Opening(List.of(), -1);
     before.add(now);
-    for (Token token : value) {
-      String text = token.spelling();
+    for (int i = 0; i < value.size(); i++) {
+      String text = value.get(i).spelling();
       boolean opens = text.equals("{") || text.equals("[");
       boolean closes = (text.equals("}") || text.equals("]")) && !open.isEmpty();
-      if (opens) open.add(text);
+      if (opens) open.add(i);
       if (closes) open.removeLast();
-      if (opens || closes) now = open.size() > 2 ? List.of() : List.copyOf(open);
+      if (opens || closes) {
+        List<String> shape =
+            open.size() > 3
+                ? List.of()
+                : open.stream().map(index -> value.get(index).spelling()).toList();
+        now = new Opening(shape, open.isEmpty() ? -1 : open.getLast());
+      }
       before.add(now);
     }
     return before;
