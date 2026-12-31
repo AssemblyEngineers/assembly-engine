@@ -14,6 +14,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -25,6 +26,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.SupportCondition;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Yield;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Setter;
@@ -35,6 +37,7 @@ import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Registry;
 
 /// One file's rows share the role table. Track references on both sides of a change so a removed or
 /// hidden claimant's declaration survives recovery.
@@ -289,17 +292,51 @@ final class ClaimJson {
   /// An ownerless clear retains its element name and a null role.
   private JsonValue contribution(Contribution claim) {
     var setter = claim.setter();
+    var fields =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "element", string(setter.name()),
+                "role", setter.owner().map(this::roleName).orElse(JsonNull.NULL),
+                "standing", string(setter.standing().name().toLowerCase(Locale.ROOT)),
+                "content", Contents.write(setter.content()),
+                "unit", array(claim.unit(), PositionJson::write),
+                "supports", array(claim.supports(), PositionJson::write),
+                "source", claim.source().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL),
+                "place",
+                    claim.place().map(place -> place(setter.name(), place)).orElse(JsonNull.NULL)));
+    if (!claim.conditions().isEmpty()) {
+      fields.put("conditions", array(claim.conditions(), ClaimJson::condition));
+    }
+    return new JsonObject(fields);
+  }
+
+  /// Keep each alternative explicit so a missing flag cannot widen a rule.
+  private static JsonValue condition(SupportCondition condition) {
     return new JsonObject(
         Map.of(
-            "element", string(setter.name()),
-            "role", setter.owner().map(this::roleName).orElse(JsonNull.NULL),
-            "standing", string(setter.standing().name().toLowerCase(Locale.ROOT)),
-            "content", Contents.write(setter.content()),
-            "unit", array(claim.unit(), PositionJson::write),
-            "supports", array(claim.supports(), PositionJson::write),
-            "source", claim.source().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL),
-            "place",
-                claim.place().map(place -> place(setter.name(), place)).orElse(JsonNull.NULL)));
+            "side", string(condition.side().name().toLowerCase(Locale.ROOT)),
+            "non_free", condition.nonFree() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "blocks", array(condition.blocks(), RecipeJson::string),
+            "sturdy", condition.sturdy() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "same_owner", condition.sameOwner() ? JsonBoolean.TRUE : JsonBoolean.FALSE));
+  }
+
+  /// Restore only the kernel's data, without loading the component that declared the rule.
+  private static SupportCondition readCondition(Tree node) {
+    node.object(List.of("side", "non_free", "blocks", "sturdy", "same_owner"), List.of());
+    var side = node.member("side");
+    var direction =
+        side.build(() -> Registry.Direction.valueOf(side.string().toUpperCase(Locale.ROOT)));
+    if (!direction.name().toLowerCase(Locale.ROOT).equals(side.string())) {
+      throw side.mismatch("must be a canonical direction");
+    }
+    return node.build(() ->
+        new SupportCondition(
+            direction,
+            node.member("non_free").bool(),
+            node.member("blocks").array().stream().map(Tree::resourceId).toList(),
+            node.member("sturdy").bool(),
+            node.member("same_owner").bool()));
   }
 
   private List<Contribution> readContributions(Tree node) {
@@ -310,7 +347,14 @@ final class ClaimJson {
   private Contribution readContribution(Tree node) {
     node.object(
         List.of("element", "role", "standing", "content", "unit", "supports", "source", "place"),
-        List.of());
+        List.of("conditions"));
+    var conditions =
+        node.optional("conditions")
+            .map(value -> value.array().stream().map(ClaimJson::readCondition).toList())
+            .orElse(List.of());
+    if (node.has("conditions") && conditions.isEmpty()) {
+      throw node.member("conditions").mismatch("must be omitted when empty");
+    }
     String element = node.member("element").string();
     var owner =
         readOptional(node.member("role"), role -> new Owner(element, role(role.resourceId())));
@@ -326,7 +370,8 @@ final class ClaimJson {
             positions(node.member("unit")),
             positions(node.member("supports")),
             readOptional(node.member("source"), Tree::string),
-            readOptional(node.member("place"), place -> readPlace(element, place))));
+            readOptional(node.member("place"), place -> readPlace(element, place)),
+            conditions));
   }
 
   private static List<Position> positions(Tree node) {

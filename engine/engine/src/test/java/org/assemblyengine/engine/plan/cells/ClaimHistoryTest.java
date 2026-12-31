@@ -189,6 +189,50 @@ class ClaimHistoryTest {
     assertThrows(ClaimDesign.Refusal.class, this::read);
   }
 
+  /// The numerical owner stays live even when only the condition's source changes.
+  @Test
+  void conditionOnlyChangeAndInversePreserveTheOwnerSpan() throws IOException {
+    var prior = visible.claims().getFirst();
+    var support = new Position(P.x(), P.y() - 1, P.z());
+    var old =
+        new Contribution(
+            prior.setter(), prior.unit(), List.of(support), prior.source(), prior.place());
+    visible =
+        new State(
+            visible.original(), List.of(old), visible.result(), Optional.empty(), Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(visible)));
+    var condition =
+        new ClaimEvidence.SupportCondition(
+            org.assemblyengine.sync.protocol.Registry.Direction.DOWN,
+            false,
+            List.of("minecraft:stone"),
+            false,
+            true);
+    var updated =
+        new Contribution(
+            old.setter(),
+            old.unit(),
+            old.supports(),
+            Optional.of(SECOND),
+            old.place(),
+            List.of(condition));
+    var refreshed =
+        new State(
+            visible.original(),
+            List.of(updated),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(
+        SECOND, "gone", "done", new HistoryRow(P, Optional.of(visible), Optional.of(refreshed)));
+    install(SECOND, refreshed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    assertEquals(Map.of(P, refreshed), read());
+    install(SECOND, visible, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
+    install(SECOND, refreshed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    inverse(refreshed, "gone");
+  }
+
   /// A rollback of an index-only change restores the exact earlier source without a request.
   @Test
   void checksTheInverseOfAHiddenChange() throws IOException {
@@ -222,11 +266,16 @@ class ClaimHistoryTest {
 
   /// A successful inverse restores the earlier numerical record and the exact contribution set.
   private void inverse(State after) throws IOException {
+    inverse(after, "amber");
+  }
+
+  /// The inverse belongs to the assembly that made the original change.
+  private void inverse(State after, String assembly) throws IOException {
     var second = entries.resolve(SECOND).resolve("receipt.json");
     var target = fields(Files.readAllBytes(second));
     target.put("state", new JsonString("rolled_back"));
     Files.write(second, CanonicalJson.write(new JsonObject(target)));
-    receipt(THIRD, "amber", "done", new HistoryRow(P, Optional.of(after), Optional.of(visible)));
+    receipt(THIRD, assembly, "done", new HistoryRow(P, Optional.of(after), Optional.of(visible)));
     var third = entries.resolve(THIRD).resolve("receipt.json");
     var inverse = fields(Files.readAllBytes(third));
     inverse.put("kind", new JsonString("rollback"));

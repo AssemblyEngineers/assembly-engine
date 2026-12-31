@@ -12,7 +12,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
-import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.SupportCondition;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -116,8 +116,8 @@ final class ClaimSupports {
         .isPresent();
   }
 
-  /// A recorded position proves a dependency, but the receipt cannot recover a retired condition's
-  /// block list or same-owner exception. Preserve its proven input.
+  /// Only the dependent's own evidence can authorize a new support. Older records prove just the
+  /// unchanged input of a previously visible dependent.
   private boolean accepts(
       PlanRow dependent, Contribution claim, Position support, Content content) {
     var at = dependent.at();
@@ -127,40 +127,43 @@ final class ClaimSupports {
     var block = claim.setter().content();
     var family = registry.blocks().get(block.block());
     if (family == null || !registry.blocks().containsKey(content.block())) return false;
-    var trait = family.traits().supportOf(block.properties());
-    var physics = design.families().physics().get(block.block());
-    boolean physical =
-        trait.filter(side -> CellPrediction.step(at, side).equals(support)).isPresent()
-            || (physics != null
-                && physics.role() == Physics.Role.FALLS
-                && CellPrediction.step(at, Registry.Direction.DOWN).equals(support));
-    if (physical && PhysicsRules.free(registry, content)) return false;
-    if (claim.source().isEmpty()) return meetsConditions(at, claim, support, content);
-    if (physical && claim.setter().owner().orElseThrow().role().equals(Role.BASE)) return true;
-    return alreadySupported(dependent, claim) && unchanged(neighbor);
-  }
-
-  /// A new contribution has the actual conditions that produced its support list.
-  private boolean meetsConditions(
-      Position at, Contribution claim, Position support, Content content) {
-    var next =
-        Objects.requireNonNull(comparisons.get(support))
-            .row()
-            .after()
-            .flatMap(ClaimSupports::owner);
-    var setter =
-        projection.setters(at).stream()
-            .filter(checked -> checked.claim().equals(claim))
-            .findFirst()
-            .orElseThrow();
-    for (var condition : setter.conditions()) {
+    if (claim.conditions().isEmpty()) {
+      return alreadySupported(dependent, claim)
+          && unchanged(neighbor)
+          && validEarlierSupport(at, block, support, content);
+    }
+    var next = neighbor.row().after().flatMap(ClaimSupports::owner);
+    for (var condition : claim.conditions()) {
       if (!CellPrediction.step(at, condition.side()).equals(support)) continue;
-      if (next.filter(claim.setter().name()::equals).isPresent()
-          || condition.blocks().contains(content.block())) continue;
-      var face = new Connection.Neighbor.Sturdy(CellPrediction.opposite(condition.side()));
-      if (!condition.sturdy() || !face.matches(content, design.stored().registry())) return false;
+      if (condition.sameOwner() && next.filter(claim.setter().name()::equals).isPresent()) continue;
+      if (!meets(condition, content)) return false;
     }
     return true;
+  }
+
+  /// Preserve the physical check for a previously visible placement even when its older receipt can
+  /// only prove that the input is unchanged.
+  private boolean validEarlierSupport(
+      Position at, Content block, Position support, Content content) {
+    var registry = design.stored().registry();
+    if (!PhysicsRules.free(registry, content)) return true;
+    var family = Objects.requireNonNull(registry.blocks().get(block.block()));
+    var trait = family.traits().supportOf(block.properties());
+    if (trait.filter(side -> CellPrediction.step(at, side).equals(support)).isPresent())
+      return false;
+    var physics = design.families().physics().get(block.block());
+    return physics == null
+        || physics.role() != Physics.Role.FALLS
+        || !CellPrediction.step(at, Registry.Direction.DOWN).equals(support);
+  }
+
+  /// Evaluate the content alternatives after ruling out the same-owner exception.
+  private boolean meets(SupportCondition condition, Content content) {
+    var registry = design.stored().registry();
+    if (condition.nonFree()) return !PhysicsRules.free(registry, content);
+    if (condition.blocks().contains(content.block())) return true;
+    var face = new Connection.Neighbor.Sturdy(CellPrediction.opposite(condition.side()));
+    return condition.sturdy() && face.matches(content, registry);
   }
 
   /// Same-owner exceptions depend on the primary owner at the support.

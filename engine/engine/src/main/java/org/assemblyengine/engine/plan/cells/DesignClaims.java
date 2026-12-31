@@ -13,12 +13,12 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.SupportCondition;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Setter;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Conditions;
-import org.assemblyengine.engine.plan.core.Conditions.Support;
 import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -36,7 +36,7 @@ final class DesignClaims {
   private final Map<Position, List<Checked>> claims = new TreeMap<>();
 
   /// A placement refusal matters only when the footprint actually reaches the setter.
-  record Checked(Contribution claim, List<Cause> causes, List<Support> conditions) {
+  record Checked(Contribution claim, List<Cause> causes) {
     Contribution relevant() throws Refusal {
       if (!causes.isEmpty())
         throw new Refusal("AE4407 " + claim.place().orElseThrow() + " " + causes);
@@ -114,37 +114,46 @@ final class DesignClaims {
         .partnerOf(content.properties())
         .ifPresent(side -> unit.add(CellPrediction.step(at, side)));
     for (var member : unit) checkBounds(new Box(member, member), place);
-    var supports = new TreeSet<Position>();
-    var requirements = new ArrayList<Support>();
+    var requirements = new ArrayList<SupportCondition>();
     traits
         .supportOf(content.properties())
-        .ifPresent(side -> supports.add(CellPrediction.step(at, side)));
+        .ifPresent(side -> requirements.add(SupportCondition.physical(side)));
     var physics = prediction.physics().get(content.block());
     if (physics != null && physics.role() == Physics.Role.FALLS) {
-      supports.add(CellPrediction.step(at, Registry.Direction.DOWN));
+      requirements.add(SupportCondition.physical(Registry.Direction.DOWN));
     }
     if (extension != null && setter.owner().isPresent()) {
       var role = setter.owner().orElseThrow().role().name();
       for (var condition : conditions.supports()) {
         if (extension.isOfKind(condition.component(), condition.kind())
             && role.equals(condition.role())) {
-          supports.add(CellPrediction.step(at, condition.side()));
-          requirements.add(condition);
+          requirements.add(
+              new SupportCondition(
+                  condition.side(),
+                  false,
+                  List.copyOf(condition.blocks()),
+                  condition.sturdy(),
+                  true));
         }
       }
     }
+    var supports =
+        requirements.stream()
+            .map(condition -> CellPrediction.step(at, condition.side()))
+            .distinct()
+            .sorted()
+            .toList();
     var name = view.scope().qualify(setter.name());
     var owner = setter.owner().map(local -> new PlanCell.Owner(name, local.role()));
     var claim =
         new Contribution(
             new Setter(name, content, owner, setter.standing()),
             List.copyOf(unit),
-            List.copyOf(supports),
+            supports,
             Optional.empty(),
-            Optional.of(place));
-    claims
-        .computeIfAbsent(at, _ -> new ArrayList<>())
-        .add(new Checked(claim, causes, List.copyOf(requirements)));
+            Optional.of(place),
+            requirements.stream().distinct().toList());
+    claims.computeIfAbsent(at, _ -> new ArrayList<>()).add(new Checked(claim, causes));
   }
 
   private void checkBounds(Box box, Place.Position place) throws Refusal {

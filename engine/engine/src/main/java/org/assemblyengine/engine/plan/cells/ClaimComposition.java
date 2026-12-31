@@ -21,7 +21,6 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Yield;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Outcome;
-import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 
@@ -229,8 +228,7 @@ final class ClaimComposition {
                         + owner.element()
                         + " first.")
                 .orElse("Restore the support or remove " + name + " first.");
-        if (claim.source().isPresent()
-            && !claim.setter().owner().orElseThrow().role().equals(Role.BASE)) {
+        if (claim.source().isPresent() && claim.conditions().isEmpty()) {
           remedy =
               "Apply "
                   + assembly(name)

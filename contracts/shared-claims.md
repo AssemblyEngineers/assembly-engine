@@ -126,6 +126,19 @@ existing dependent. Record support positions even when the request leaves
 them untouched. Commit the contribution changes with the existing transaction
 and recovery rules, including offline index-only changes.
 
+Check each visible dependent and share against the proposed built support.
+Keep hidden conditions for later exposure. Use only the contribution's
+recorded conditions, never the dependent's current design, to prove a
+change of content or primary owner. Check every condition independently.
+An older contribution without conditions can retain an unchanged support
+if the dependent was already visible and neither cell has drifted. For an
+unproved change name both assemblies and both positions. Ask for a repeat
+apply of the dependent first, with removal as the last remedy.
+
+Changing only the conditions replaces the contribution and records a new
+source without writing the block. An identical repeat preserves that source.
+An inverse restores the exact earlier evidence, including missing conditions.
+
 ## Rolling back
 
 Use recorded before and after evidence, including hidden claims, shares and
@@ -187,7 +200,7 @@ the enclosing dimension.
 
 | Record | Members |
 | --- | --- |
-| Contribution | `element, role, standing, content, unit, supports, source, place` |
+| Contribution | `element, role, standing, content, unit, supports, source, place`, optionally `conditions` |
 | Result | `content, owner, co_owners` |
 | State | `original, claims, result, legacy, refresh` |
 | Plan row | `at, stage, design, intended, yields, before, after` |
@@ -204,6 +217,20 @@ Source is the receipt that introduced this contribution, null for a
 design or a new contribution awaiting the current apply. Sort claims by
 element, one per element per cell. Retain the existing role declarations
 and merge and overlay inputs in the checked registry and role table.
+
+For a contribution with supports, record a nonempty `conditions` array in
+declaration order, with physical rules first. Deduplicate identical conditions.
+Each has exactly `side, non_free, blocks, sturdy, same_owner`. Side is the
+lowercase direction from the dependent. Its one-step offsets must give
+exactly the supports, allowing several conditions on one support. Blocks
+is a sorted distinct array of block IDs. For direct physical support and
+gravity set `non_free` true, use empty blocks and set both other flags false.
+The support must then be non-free under the checked physics rules. Otherwise
+require a listed block, a sturdy face toward the dependent when allowed,
+or the same primary element when `same_owner` is true. Require at least one
+listed block or the sturdy alternative. Omit conditions for empty supports.
+Older records can omit the array even with supports. Preserve that absence
+when reading and writing those records.
 
 Place is `[path,line,column]` for the element name in its design, using
 the checked world-relative design path and one-based source coordinates,

@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.plan.compose.Composition;
@@ -13,6 +14,7 @@ import org.assemblyengine.engine.plan.compose.Lowered.Standing;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Registry;
 
 /// Evidence for one dimension. Keep the original, the complete contribution set and the visible
 /// result separate so identical content can change hands without losing the earlier state.
@@ -21,6 +23,34 @@ public final class ClaimEvidence {
 
   private ClaimEvidence() {}
 
+  /// Each condition is independent, even when several refer to the same neighbor.
+  public record SupportCondition(
+      Registry.Direction side,
+      boolean nonFree,
+      List<String> blocks,
+      boolean sturdy,
+      boolean sameOwner) {
+    /// A physical rule has no exemptions. A captured rule needs a block or face alternative.
+    public SupportCondition {
+      blocks = List.copyOf(blocks);
+      if (nonFree ? !blocks.isEmpty() || sturdy || sameOwner : blocks.isEmpty() && !sturdy) {
+        throw new IllegalArgumentException("Invalid support condition.");
+      }
+      String previous = "";
+      for (var block : blocks) {
+        if (!ResourceLocation.isValid(block)
+            || CodePointOrder.INSTANCE.compare(previous, block) >= 0) {
+          throw new IllegalArgumentException("Expected distinct support blocks in name order.");
+        }
+        previous = block;
+      }
+    }
+
+    static SupportCondition physical(Registry.Direction side) {
+      return new SupportCondition(side, true, List.of(), false, false);
+    }
+  }
+
   /// The setter retains the full name even for an ownerless clear. A missing source denotes a
   /// design contribution or a new contribution awaiting the apply's receipt.
   public record Contribution(
@@ -28,12 +58,24 @@ public final class ClaimEvidence {
       List<Position> unit,
       List<Position> supports,
       Optional<String> source,
-      Optional<Place.Position> place) {
+      Optional<Place.Position> place,
+      List<SupportCondition> conditions) {
+    /// Older records carry positions alone.
+    public Contribution(
+        Composition.Setter setter,
+        List<Position> unit,
+        List<Position> supports,
+        Optional<String> source,
+        Optional<Place.Position> place) {
+      this(setter, unit, supports, source, place, List.of());
+    }
+
     /// Reapplying an unchanged contribution cannot replace its source receipt.
     boolean sameContribution(Contribution other) {
       return setter.equals(other.setter)
           && unit.equals(other.unit)
           && supports.equals(other.supports)
+          && conditions.equals(other.conditions)
           && place.equals(other.place);
     }
 
@@ -51,8 +93,33 @@ public final class ClaimEvidence {
       unit = positions(unit);
       if (unit.isEmpty()) throw new IllegalArgumentException("A contribution needs a unit.");
       supports = positions(supports);
+      conditions = List.copyOf(conditions);
+      if (!conditions.isEmpty()
+          && (setter.owner().isEmpty()
+              || supports.isEmpty()
+              || conditions.stream().distinct().count() != conditions.size())) {
+        throw new IllegalArgumentException("Invalid support conditions.");
+      }
       if (source.isPresent() && !RECEIPT.matcher(source.orElseThrow()).matches()) {
         throw new IllegalArgumentException("Invalid contribution receipt.");
+      }
+    }
+
+    /// A condition cannot authorize a change at a different position or omit a dependency.
+    void checkAt(Position at) {
+      if (!unit.contains(at)) {
+        throw new IllegalArgumentException("The contribution's unit omits the row position.");
+      }
+      if (conditions.isEmpty()) return;
+      var required =
+          conditions.stream()
+              .map(condition -> CellPrediction.step(at, condition.side()))
+              .distinct()
+              .sorted()
+              .toList();
+      if (!required.equals(supports)) {
+        throw new IllegalArgumentException(
+            "Support conditions differ from the required positions.");
       }
     }
   }
@@ -101,9 +168,7 @@ public final class ClaimEvidence {
 
     /// Every contributor at this position includes it in the unit that must change together.
     void checkUnits(Position at) {
-      if (claims.stream().anyMatch(claim -> !claim.unit().contains(at))) {
-        throw new IllegalArgumentException("The contribution's unit omits the row position.");
-      }
+      claims.forEach(claim -> claim.checkAt(at));
     }
 
     /// Only the proposed after state can contain contributions awaiting a receipt.
@@ -149,7 +214,8 @@ public final class ClaimEvidence {
         }
       }
       for (var claim : design) {
-        if (claim.source().isPresent() || !claim.unit().contains(at)) {
+        claim.checkAt(at);
+        if (claim.source().isPresent()) {
           throw new IllegalArgumentException("Expected a design claim at the row position.");
         }
       }

@@ -279,6 +279,9 @@ final class ClaimFiles {
       if (claim.source().isPresent() && !before.contains(claim)) {
         throw new IllegalArgumentException("A recorded source must survive from the before state.");
       }
+      if (claim.source().isEmpty() && !row.design().contains(claim)) {
+        throw new IllegalArgumentException("A new contribution must match its design evidence.");
+      }
     }
   }
 

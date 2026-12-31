@@ -17,6 +17,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.SupportCondition;
 import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
 import org.assemblyengine.engine.plan.compose.Composition.Setter;
 import org.assemblyengine.engine.plan.compose.Lowered.Standing;
@@ -25,6 +26,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Registry.Direction;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +62,67 @@ class ClaimFilesTest {
     assertArrayEquals(bytes(0), ClaimFiles.writePlan(WORLD, "amber", ROLES, plan));
     assertArrayEquals(bytes(1), ClaimFiles.writeReceipt(WORLD, "amber", ROLES, receipt));
     assertArrayEquals(bytes(2), ClaimFiles.writeChunk(WORLD, ROLES, chunk));
+  }
+
+  /// A rule can refer to the same support as a physical requirement.
+  @Test
+  void preservesConditionsAcrossAllThreeFilesAndRejectsTampering() {
+    var base = plan(files.get(0)).getFirst().after().orElseThrow();
+    var setter = base.claims().getFirst().setter();
+    var conditions =
+        List.of(
+            SupportCondition.physical(Direction.DOWN),
+            new SupportCondition(
+                Direction.DOWN, false, List.of("minecraft:dirt", "minecraft:stone"), true, true));
+    var supports = List.of(new Position(1, 0, 1));
+    var design =
+        new Contribution(
+            setter, List.of(P), supports, Optional.empty(), Optional.empty(), conditions);
+    var applied =
+        new Contribution(
+            setter, List.of(P), supports, Optional.of(FIRST), Optional.empty(), conditions);
+    var proposed =
+        new State(
+            base.original(), List.of(design), base.result(), Optional.empty(), Optional.empty());
+    var recorded =
+        new State(
+            base.original(), List.of(applied), base.result(), Optional.empty(), Optional.empty());
+    var plans =
+        List.of(
+            new PlanRow(
+                P,
+                0,
+                List.of(design),
+                Optional.of(base.result()),
+                List.of(),
+                Optional.empty(),
+                Optional.of(proposed)));
+    var receipts = List.of(new HistoryRow(P, Optional.empty(), Optional.of(recorded)));
+    var chunks = List.of(new ChunkRow(P, recorded));
+    var planBytes = ClaimFiles.writePlan(WORLD, "amber", ROLES, plans);
+    var receiptBytes = ClaimFiles.writeReceipt(WORLD, "amber", ROLES, receipts);
+    var chunkBytes = ClaimFiles.writeChunk(WORLD, ROLES, chunks);
+    var text = new String(receiptBytes, UTF_8);
+    assertEquals(plans, plan(new String(planBytes, UTF_8)));
+    assertEquals(receipts, receipt(text));
+    assertEquals(chunks, chunk(new String(chunkBytes, UTF_8)));
+    assertArrayEquals(receiptBytes, ClaimFiles.writeReceipt(WORLD, "amber", ROLES, receipt(text)));
+    for (var bad :
+        List.of(
+            text.replace("\"side\":\"down\"", "\"side\":\"up\""),
+            text.replace("\"side\":\"down\"", "\"side\":\"DOWN\""),
+            text.replace("\"sturdy\":true", "\"sturdy\":1"),
+            text.replace("\"same_owner\":true,", ""),
+            text.replace("\"same_owner\":false", "\"same_owner\":true"),
+            text.replace("minecraft:dirt", "minecraft:stone"),
+            text.replace("minecraft:dirt", "invalid"),
+            text.replace("\"supports\":[[1,0,1]]", "\"supports\":[[1,0,1],[1,1,2]]"),
+            text.replaceFirst("\"conditions\":\\[.*?\\}\\]", "\"conditions\":[]"))) {
+      refuses(() -> receipt(bad));
+    }
+    var changed =
+        new String(planBytes, UTF_8).replaceFirst("\"same_owner\":true", "\"same_owner\":false");
+    refuses(() -> plan(changed));
   }
 
   /// Equal air content cannot make a clear win over a structure or give it a share.

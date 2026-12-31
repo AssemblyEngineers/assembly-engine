@@ -38,6 +38,7 @@ import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.SupportCondition;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PlanCell;
@@ -60,6 +61,8 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.sync.protocol.Registry.Direction;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.world.Coordinates;
@@ -427,6 +430,153 @@ class ClaimCoverageTest {
   }
 
   @Test
+  void repeatsAnOlderDependentOnceWithoutChangingTheBuiltCell() throws IOException {
+    dab("amber", 1, 2, "grass");
+    capture(PlanData.STONE, PlanData.grass());
+    var design = compare(Map.of()).rows().getLast().design().getFirst();
+    assertEquals(List.of(SupportCondition.physical(Direction.DOWN)), design.conditions());
+    var old =
+        new Contribution(
+            design.setter(),
+            design.unit(),
+            design.supports(),
+            Optional.of("r-000000000001"),
+            design.place());
+    var repeat = compare(Map.of(R, state(List.of(old))));
+    assertFalse(repeat.blocked());
+    var changed = repeat.rows().getLast();
+    assertEquals(changed.before().orElseThrow().result(), changed.after().orElseThrow().result());
+    assertEquals(List.of(design), changed.after().orElseThrow().claims());
+    var recorded =
+        new Contribution(
+            design.setter(),
+            design.unit(),
+            design.supports(),
+            Optional.of("r-000000000002"),
+            design.place(),
+            design.conditions());
+    var again = compare(Map.of(R, state(List.of(recorded))));
+    assertFalse(again.blocked());
+    assertTrue(again.rows().stream().allMatch(row -> row.before().equals(row.after())));
+  }
+
+  /// A registry trait alone cannot prove which other conditions were in effect at apply.
+  @Test
+  void refusesAnUnprovedChangeEvenForAnOlderBaseRole() throws IOException {
+    dab("amber", 1, 1, "dirt");
+    capture(PlanData.STONE, PlanData.grass());
+    var owner = new PlanCell.Owner("blue.b", PlanCell.Role.BASE);
+    var setter =
+        new Composition.Setter(
+            owner.element(), PlanData.grass(), Optional.of(owner), Lowered.Standing.STRUCTURE);
+    var old =
+        new Contribution(
+            setter, List.of(R), List.of(P), Optional.of("r-000000000001"), Optional.empty());
+    var held = Map.of(R, state(List.of(old)));
+    var refused = compare(held);
+    assertTrue(refused.blocked());
+    assertTrue(refused.findings().getFirst().message().contains("Apply blue again"));
+    var recorded =
+        new Contribution(
+            setter,
+            old.unit(),
+            old.supports(),
+            old.source(),
+            old.place(),
+            List.of(SupportCondition.physical(Direction.DOWN)));
+    assertFalse(compare(Map.of(R, state(List.of(recorded)))).blocked());
+    dab("amber", 1, 1, "air");
+    assertTrue(compare(Map.of(R, state(List.of(recorded)))).blocked());
+  }
+
+  @Test
+  void provesChangesFromAppliedConditionsEvenWhenTheForeignDesignDisagrees() throws IOException {
+    capture(PlanData.STONE);
+    header("blue", 0, 2);
+    dab("blue", 1, 2, "grass");
+    dab("amber", 1, 1, "dirt");
+    var stone =
+        new SupportCondition(Direction.DOWN, false, List.of("minecraft:stone"), false, true);
+    var dirt = new SupportCondition(Direction.DOWN, false, List.of("minecraft:dirt"), false, true);
+    var denied = compare(Map.of(R, supported("blue.b", stone)));
+    assertTrue(denied.blocked());
+    var issue = denied.findings().getFirst();
+    assertEquals("AE4409", issue.code());
+    assertTrue(issue.message().contains("Planning amber"));
+    assertTrue(issue.message().contains("blue.b"));
+    assertTrue(issue.message().contains("[1, 2, 1]"));
+    assertTrue(issue.message().contains("[1, 1, 1]"));
+    assertFalse(compare(Map.of(R, supported("blue.b", dirt))).blocked());
+    assertTrue(compare(Map.of(R, supported("blue.b", dirt, stone))).blocked());
+    assertFalse(
+        compare(Map.of(R, supported("blue.b", SupportCondition.physical(Direction.DOWN))))
+            .blocked());
+  }
+
+  /// Give an applied dependent a complete set of rules for the cell below it.
+  private static State supported(String name, SupportCondition... conditions) {
+    var claim = applied(name, R, List.of(P));
+    return state(
+        List.of(
+            new Contribution(
+                claim.setter(),
+                claim.unit(),
+                claim.supports(),
+                claim.source(),
+                claim.place(),
+                List.of(conditions))));
+  }
+
+  @Test
+  void checksTheSturdyFaceTowardTheDependent() throws IOException {
+    capture(PlanData.STONE);
+    dab("amber", 1, 1, "dirt");
+    var dump = PlanData.supported();
+    var blocks = new TreeMap<>(dump.blocks());
+    var dirt = blocks.get("minecraft:dirt");
+    var condition = new SupportCondition(Direction.DOWN, false, List.of(), true, true);
+    for (var direction : List.of(Direction.DOWN, Direction.UP)) {
+      var face = new Registry.FaceRule(List.of(direction), Map.of());
+      var traits = new Registry.Traits(false, List.of(), List.of(), List.of(face), false, false);
+      blocks.put("minecraft:dirt", new Registry.Family(dirt.mod(), dirt.states(), traits));
+      registry =
+          store(StoredKind.REGISTRY, new Registry(dump.game(), dump.mods(), blocks).toBytes());
+      assertEquals(
+          direction == Direction.DOWN,
+          compare(Map.of(R, supported("blue.b", condition))).blocked());
+    }
+  }
+
+  @Test
+  void checksSameOwnerExceptionOnHandoverAndHiddenExposure() throws IOException {
+    capture(PlanData.STONE);
+    var condition =
+        new SupportCondition(Direction.DOWN, false, List.of("minecraft:dirt"), false, true);
+    var dependent = supported("blue.b", condition);
+    var owner = state(List.of(applied("blue.b", P, List.of())));
+    var hidden =
+        new State(
+            dependent.original(),
+            List.of(applied("amber.a", R, List.of()), dependent.claims().getFirst()),
+            new Result(
+                PlanData.STONE, applied("amber.a", R, List.of()).setter().owner(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    assertFalse(compare(Map.of(P, owner, R, hidden)).blocked());
+    assertTrue(
+        compare(Map.of(P, state(List.of(applied("blue.a", P, List.of()))), R, hidden)).blocked());
+    header("blue", 0, 0);
+    Files.writeString(
+        root.resolve("world.ae"),
+        "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    dab("amber", 1, 1, "stone");
+    assertTrue(compare(Map.of(P, owner, R, dependent)).blocked());
+    var stone =
+        new SupportCondition(Direction.DOWN, false, List.of("minecraft:stone"), false, true);
+    assertFalse(compare(Map.of(P, owner, R, supported("blue.b", stone))).blocked());
+  }
+
+  @Test
   void cannotInferEarlierSupportConditionsFromAnEditedDesign() throws IOException {
     dab("amber", 1, 1, "dirt");
     var views = OpenedWorld.readAll(root);
@@ -449,6 +599,8 @@ class ClaimCoverageTest {
     assertEquals("AE4409", issue.code());
     assertEquals(R, issue.at());
     assertTrue(issue.message().contains("Apply gone again"));
+    assertTrue(
+        issue.message().indexOf("Apply gone again") < issue.message().indexOf("remove gone.c"));
     assertTrue(issue.message().contains("remove gone.c"));
   }
 
@@ -690,6 +842,36 @@ class ClaimCoverageTest {
 
   /// Lower the form against the single captured chunk at the edge of the assembly.
   private ClaimDesign lower(Form form) throws IOException {
+    return lower(form, Conditions.NONE);
+  }
+
+  @Test
+  void capturesOnlyApplicableConditionsWithoutComponentNames() throws IOException {
+    var part = Part.of(BODY, "a", new BlockState("minecraft:grass", Map.of()));
+    var at = new Position(15, 2, 1);
+    var form = new Form.Solid(new Box(at, at), part);
+    var blocks = new java.util.TreeSet<>(Set.of("minecraft:stone", "minecraft:dirt"));
+    var condition =
+        new Conditions.Support(
+            "test.dabs", "pin", BODY.name().text(), Direction.DOWN, blocks, true);
+    var other =
+        new Conditions.Support(
+            "test.dabs", "other", BODY.name().text(), Direction.UP, blocks, false);
+    var design = lower(form, new Conditions(List.of(), List.of(condition, other)));
+    var rows =
+        ClaimCoverage.read(OpenedWorld.readAll(root), "amber", Set.of(SUPPORT), view -> design);
+    var claim = rows.get(at).getFirst();
+    assertEquals(List.of(SUPPORT), claim.supports());
+    assertEquals(
+        List.of(
+            SupportCondition.physical(Direction.DOWN),
+            new SupportCondition(
+                Direction.DOWN, false, List.of("minecraft:dirt", "minecraft:stone"), true, true)),
+        claim.conditions());
+  }
+
+  /// Keep the component declarations alongside the lowered form for claim capture.
+  private ClaimDesign lower(Form form, Conditions conditions) throws IOException {
     header("blue", 15, 0);
     var registration =
         new Registration(
@@ -718,7 +900,7 @@ class ClaimCoverageTest {
         new CellPlanner.SiteInput(site, lowered),
         stored,
         FamilyDeclarations.NONE,
-        Conditions.NONE,
+        conditions,
         Map.of());
   }
 

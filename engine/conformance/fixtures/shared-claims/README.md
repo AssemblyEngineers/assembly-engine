@@ -124,6 +124,16 @@ and air at P. Repeat with both elements in blue, applied in separate
 steps. Repeat with both added in one plan. Place P before R and undo R
 before P.
 
+Give C a condition allowing gold or dirt at P. With C already built, change
+P from gold to dirt. Allow the change even if an edit to C's design now
+requires gold. With only gold in C's applied condition, refuse the same
+change even if today's design allows dirt. Repeat with an earlier receipt
+that records only P. Keep an unchanged support, but refuse a change,
+naming both assemblies and positions. Apply blue again to record C's
+condition without writing R. Expect no change on the next identical
+repeat. Undo the condition change and check that the earlier evidence
+is restored exactly.
+
 Use the B then A ranking run. Refuse rollback of B while the later
 index-only A receipt survives. Expect AE4408 naming that receipt, amber,
 P and the claim change. Undo A offline, then undo B. Expect stone and no owner.

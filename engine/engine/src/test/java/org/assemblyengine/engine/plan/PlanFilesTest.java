@@ -745,6 +745,11 @@ class PlanFilesTest {
   @Test
   void aPlanOfNoCellsHasNoCellFileAndAnEmptyOrder() throws IOException {
     PlanFiles.Built plan = build(SITE, SNAPSHOT, BUILD, List.of());
+    var repeat = build(SITE, SNAPSHOT, BUILD, List.of());
+    assertEquals(plan.planId(), repeat.planId());
+    for (var file : plan.files().entrySet()) {
+      assertArrayEquals(file.getValue(), repeat.files().get(file.getKey()));
+    }
 
     assertEquals(
         List.of("manifest.json", "order.json", "registry.json"),
