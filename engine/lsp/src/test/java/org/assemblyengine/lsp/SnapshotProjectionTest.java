@@ -24,6 +24,11 @@ import org.assemblyengine.engine.editor.EditorResult.Cell;
 import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.Role;
 import org.assemblyengine.engine.editor.EditorResult.Source;
+import org.assemblyengine.engine.language.Kinds;
+import org.assemblyengine.engine.language.SiteCheck;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.lsp.SnapshotProjection.Freshness;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.workspace.BoundSnapshot;
@@ -34,6 +39,100 @@ import org.junit.jupiter.api.Test;
 class SnapshotProjectionTest {
   /// Pairs a declaration with its expected retained value in declaration order.
   private record RetainedMember(String name, String type, JsonValue value) {}
+
+  @Test
+  void includesParentFieldsAndClosingBraceAfterTheLastChildInTheListRange() {
+    String source = "sequence dawn { pulse high { pulse echo { beats = 2 } beats = 4 } }";
+    var members =
+        projectMembers(
+            sequenceKind(),
+            new BoundSnapshot.Entry(sequence(source), Optional.empty()),
+            source,
+            Map.of("design.ae", 1),
+            1);
+    var range = (JsonObject) members.getFirst().get("range");
+    var end = (JsonObject) range.members().get("end");
+    assertEquals(new JsonInteger(source.lastIndexOf('}') - 1), end.members().get("character"));
+  }
+
+  private static Element sequence(String source) {
+    var pulse = new Name("pulse");
+    var word =
+        new NestedBlock(
+            new Name("sequence"),
+            new Name("steps"),
+            pulse,
+            new Name("key"),
+            true,
+            Map.of(pulse, new Name("parent")));
+    var scope = new Name("tempo");
+    var fields =
+        List.of(
+            new Kinds.Field(
+                "key",
+                Kinds.Type.NAME,
+                false,
+                List.of(),
+                Member.definesName(new Name("key"), scope).names()),
+            new Kinds.Field(
+                "parent",
+                Kinds.Type.NAME,
+                true,
+                List.of(),
+                Member.refersToName(new Name("parent"), scope).names()),
+            new Kinds.Field("beats", Kinds.Type.INTEGER, List.of()));
+    var steps = new Kinds.Declared(Kinds.Type.RECORDS, false, List.of(), fields, false);
+    var kinds =
+        new Kinds(
+            Map.of("example.pulses", Map.of("sequence", Map.of("steps", steps))),
+            Map.of(),
+            Map.of(),
+            Map.of(),
+            Map.of(),
+            Map.of("example.pulses", List.of(word)));
+    String site =
+        "site sample { language = 1 dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"example.pulses\"] }";
+    var inspection =
+        SiteCheck.inspect(
+            Map.of(
+                "site.ae",
+                site.getBytes(StandardCharsets.UTF_8),
+                "design.ae",
+                source.getBytes(StandardCharsets.UTF_8)),
+            kinds,
+            _ -> false);
+    var bound = inspection.elements().orElseThrow().getFirst();
+    return new Element(
+        bound.name(),
+        bound.kind(),
+        bound.component(),
+        bound.start(),
+        bound.end(),
+        bound.nameStart(),
+        bound.nameEnd(),
+        Optional.empty(),
+        Optional.empty(),
+        bound.members());
+  }
+
+  private static EditorResult.Kind sequenceKind() {
+    return new EditorResult.Kind(
+        "example.pulses",
+        "sequence",
+        Map.of("steps", "RECORDS"),
+        List.of(),
+        List.of(),
+        Optional.empty(),
+        Set.of(),
+        Map.of(),
+        Map.of(
+            "steps",
+            List.of(
+                new EditorResult.Field("key", "NAME", List.of()),
+                new EditorResult.Field("parent", "NAME", true, List.of()),
+                new EditorResult.Field("beats", "INTEGER", List.of()))));
+  }
 
   @Test
   void projectsEveryRetainedValueTypeAndPartMembers() {

@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -161,17 +160,11 @@ final class SnapshotRequests {
                 value.component().equals(target.component()) && value.name().equals(target.kind()))
             .findFirst()
             .orElseThrow();
-    return printBlock(
-        workspace,
-        view,
-        snapshot,
-        query,
-        target.start(),
-        kind.editableMembers(),
-        kind.optional(),
-        kind.choices(),
-        kind.fields(),
-        kind.nestedBlocks());
+    var declarations = new LinkedHashMap<String, MemberEdit.Declaration>();
+    kind.editableMembers()
+        .keySet()
+        .forEach(name -> declarations.put(name, MemberEdit.Declaration.of(kind, name)));
+    return printBlock(workspace, view, snapshot, query, target.start(), declarations);
   }
 
   /// Resolves a group's block and declarations against the same retained checkpoint.
@@ -214,17 +207,19 @@ final class SnapshotRequests {
       return printFirstSettings(
           workspace, view, snapshot, declaration, values, SettingsForm.SINGLE);
     }
-    return printBlock(
-        workspace,
-        view,
-        snapshot,
-        single,
-        setting.orElseThrow().start(),
-        declaration.members(),
-        declaration.optional(),
-        declaration.choices(),
-        declaration.fields(),
-        List.of());
+    var members = new LinkedHashMap<String, MemberEdit.Declaration>();
+    var group = declaration;
+    group
+        .members()
+        .forEach((name, type) ->
+            members.put(
+                name,
+                new MemberEdit.Declaration(
+                    type,
+                    group.optional().contains(name),
+                    group.choices().getOrDefault(name, List.of()),
+                    group.fields().getOrDefault(name, List.of()))));
+    return printBlock(workspace, view, snapshot, single, setting.orElseThrow().start(), members);
   }
 
   /// Offers the first write without modifying a file on the server.
@@ -298,26 +293,12 @@ final class SnapshotRequests {
       BoundSnapshot snapshot,
       QueryParameters.Print query,
       Place.Position start,
-      Map<String, String> types,
-      Set<String> optional,
-      Map<String, List<String>> choices,
-      Map<String, List<EditorResult.Field>> fields,
-      List<org.assemblyengine.extension.api.NestedBlock> nestedBlocks) {
+      Map<String, MemberEdit.Declaration> declarations) {
     String path = start.path();
     var metadata = snapshot.metadata().orElseThrow();
     if (metadata.libraries().keySet().stream().anyMatch(root -> path.startsWith(root + "/"))) {
       return failure(-32803, "Locked library", "path", path);
     }
-    var declarations = new LinkedHashMap<String, MemberEdit.Declaration>();
-    types.forEach((name, type) ->
-        declarations.put(
-            name,
-            new MemberEdit.Declaration(
-                type,
-                optional.contains(name),
-                choices.getOrDefault(name, List.of()),
-                fields.getOrDefault(name, List.of()),
-                nestedBlocks.stream().filter(word -> word.member().text().equals(name)).toList())));
     var edit =
         workspace
             .engine()
@@ -337,7 +318,9 @@ final class SnapshotRequests {
       case MemberEdit.RequiredMember _ ->
           failure(-32602, "Required member", "member", query.member());
       case MemberEdit.InvalidValue _ ->
-          invalidValue(query.member(), java.util.Objects.requireNonNull(types.get(query.member())));
+          invalidValue(
+              query.member(),
+              java.util.Objects.requireNonNull(declarations.get(query.member())).type());
       case MemberEdit.UnknownBlock _, MemberEdit.InvalidSettingValue _ ->
           throw new IllegalStateException("retained block missing");
       case MemberEdit.Edited changed -> printed(workspace, view, snapshot, changed);

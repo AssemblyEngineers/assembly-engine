@@ -267,11 +267,7 @@ public final class EditorQueries {
     var presentation = presentation(path, block);
     var optional = optional(path, block);
     kind.ifPresent(found -> {
-      for (var child : block.children()) {
-        found.nestedBlocks().stream()
-            .filter(word -> word.word().text().equals(child.kind().spelling()))
-            .forEach(word -> assigned.add(word.member().text()));
-      }
+      NestedQueries.rows(found, block).forEach(row -> assigned.add(row.word().member().text()));
       for (var word : found.nestedBlocks()) {
         if (word.root()
             && block.members().stream()

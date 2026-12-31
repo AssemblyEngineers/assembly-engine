@@ -285,13 +285,24 @@ public final class MemberPrinter {
                     field.name(),
                     Kinds.Type.valueOf(field.type()),
                     field.optional(),
-                    field.choices()))
+                    field.choices(),
+                    field.names().map(MemberPrinter::localNames)))
             .toList();
     return new Kinds.Declared(
         Kinds.Type.valueOf(declaration.type()),
         declaration.optional(),
         declaration.choices(),
         fields,
+        false,
+        declaration.names().map(MemberPrinter::localNames),
         false);
+  }
+
+  /// Use the same scope and direction when checking references in the original and edited rows.
+  private static org.assemblyengine.extension.api.Member.LocalNames localNames(
+      EditorResult.LocalNames names) {
+    return new org.assemblyengine.extension.api.Member.LocalNames(
+        new org.assemblyengine.extension.api.Name(names.scope()),
+        org.assemblyengine.extension.api.Member.LocalNames.Use.valueOf(names.use().name()));
   }
 }

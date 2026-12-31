@@ -51,8 +51,20 @@ class NestedEditsTest {
                   false,
                   List.of(),
                   List.of(
-                      new EditorResult.Field("key", "NAME", false, List.of()),
-                      new EditorResult.Field("parent", "NAME", true, List.of()),
+                      new EditorResult.Field(
+                          "key",
+                          "NAME",
+                          false,
+                          List.of(),
+                          java.util.Optional.of(
+                              new EditorResult.LocalNames("tempo", EditorResult.NameUse.DEFINES))),
+                      new EditorResult.Field(
+                          "parent",
+                          "NAME",
+                          true,
+                          List.of(),
+                          java.util.Optional.of(
+                              new EditorResult.LocalNames("tempo", EditorResult.NameUse.REFERS))),
                       new EditorResult.Field("beats", "INTEGER", false, List.of()),
                       new EditorResult.Field("target", "ELEMENT", true, List.of())),
                   List.of(PULSE)),
@@ -105,6 +117,40 @@ class NestedEditsTest {
     assertEquals(changed.block(), assertInstanceOf(MemberEdit.Edited.class, result).block());
     var count = assertInstanceOf(MemberEdit.Edited.class, proposal(Map.of("count", "5")));
     assertEquals(SOURCE.replace("count = 9", "count = 5"), count.block());
+  }
+
+  @Test
+  void refusesDanglingWrittenParentBeforeAndAfterEditingInBothToolPaths() {
+    String design =
+        "sequence dawn { count = 2 pulse high { beats = 4 } "
+            + "pulse low { parent = dawn_high beats = 2 } }";
+    for (String parent : List.of("dawn_high", "dawn_missing")) {
+      String proposed = parent.equals("dawn_high") ? "dawn_missing" : "dawn_high";
+      byte[] bytes = design.replace("dawn_high", parent).getBytes(StandardCharsets.UTF_8);
+      String rows =
+          "[{ key = dawn_high beats = 4 }, { key = dawn_low parent = " + proposed + " beats = 2 }]";
+      assertInstanceOf(
+          MemberEdit.InvalidValue.class,
+          MemberPrinter.proposal(
+              PATH, bytes, START, MEMBERS, Map.of("steps", rows), List.of(), Map.of(), Map.of()));
+      var json =
+          new JsonArray(
+              List.of(
+                  new JsonObject(
+                      Map.of("key", new JsonString("dawn_high"), "beats", new JsonInteger(4))),
+                  new JsonObject(
+                      Map.of(
+                          "key",
+                          new JsonString("dawn_low"),
+                          "parent",
+                          new JsonString(proposed),
+                          "beats",
+                          new JsonInteger(2)))));
+      assertInstanceOf(
+          MemberEdit.InvalidValue.class,
+          MemberPrinter.edit(
+              PATH, bytes, START, MEMBERS, "steps", json, List.of(), Map.of(), Map.of()));
+    }
   }
 
   @Test
