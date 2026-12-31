@@ -152,9 +152,11 @@ class WorldInspectTest {
   @Test
   void infoChecksConversionFencesEvenWithoutAHeader() throws IOException {
     Files.writeString(root.resolve("servers.json"), "invalid");
-    Path sibling = Files.createDirectory(root.resolveSibling("." + root.getFileName() + ".ae-conversion"));
+    Path sibling =
+        Files.createDirectory(root.resolveSibling("." + root.getFileName() + ".ae-conversion"));
     try {
-      assertEquals(sibling.getFileName() + " Interrupted operation. Run ae world recover.\n", infoRefusal());
+      assertEquals(
+          sibling.getFileName() + " Interrupted operation. Run ae world recover.\n", infoRefusal());
     } finally {
       Files.delete(sibling);
     }

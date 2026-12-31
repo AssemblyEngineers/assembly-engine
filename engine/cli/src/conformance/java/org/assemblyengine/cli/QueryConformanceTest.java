@@ -66,20 +66,28 @@ class QueryConformanceTest {
         .map(directory -> dynamicTest(directory.getFileName().toString(), () -> run(directory)));
   }
 
+  private enum Directory {
+    WORLD,
+    FRESH,
+    EMPTY_WITH_EXTERNAL_SERVERS
+  }
+
+  /// Reuse the same expectations for info with and without published headers.
   private void run(Path directory) throws IOException {
     Map<String, String> sections = sections(CaseFiles.text(directory.resolve("case.txt")));
     List<String> arguments = lines(sections.get("command"));
-    run(sections, arguments, false, false);
+    run(sections, arguments, Directory.WORLD);
     if (arguments.contains("info") && sections.containsKey("servers")) {
-      run(sections, arguments, true, false);
+      run(sections, arguments, Directory.FRESH);
       if (arguments.contains("--json") && sections.get("exit").strip().equals("0")) {
-        run(sections, arguments, true, true);
+        run(sections, arguments, Directory.EMPTY_WITH_EXTERNAL_SERVERS);
       }
     }
   }
 
+  /// Each run gets its own root and fake mod to isolate requests and file changes.
   private void run(
-      Map<String, String> sections, List<String> arguments, boolean fresh, boolean external)
+      Map<String, String> sections, List<String> arguments, Directory directory)
       throws IOException {
     boolean info = arguments.contains("info");
     Path parent = Files.createTempDirectory("query-case");
@@ -102,13 +110,14 @@ class QueryConformanceTest {
               ? "minecraft:the_end"
               : "minecraft:overworld";
       var expectedFiles = new TreeMap<String, byte[]>();
-      if (!fresh) expectedFiles.putAll(CaseFiles.world(work, dimension));
+      if (directory == Directory.WORLD) expectedFiles.putAll(CaseFiles.world(work, dimension));
       layOut(sections, placeholders, work, expectedFiles);
-      if (external) {
+      if (directory == Directory.EMPTY_WITH_EXTERNAL_SERVERS) {
         Path file = Files.move(work.resolve("servers.json"), parent.resolve("servers.json"));
-        expectedFiles.remove("servers.json");
         arguments =
-            arguments.stream().map(arg -> arg.equals("servers.json") ? file.toString() : arg).toList();
+            arguments.stream()
+                .map(arg -> arg.equals("servers.json") ? file.toString() : arg)
+                .toList();
       }
       if (!info) {
         decoys(placeholders, work, expectedFiles);
@@ -146,7 +155,8 @@ class QueryConformanceTest {
       } else {
         assertTrue(watch.requests.isEmpty(), "addresses reached: " + watch.requests);
       }
-      CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(work));
+      Path checked = directory == Directory.EMPTY_WITH_EXTERNAL_SERVERS ? parent : work;
+      CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(checked));
     } finally {
       CaseFiles.delete(parent);
     }

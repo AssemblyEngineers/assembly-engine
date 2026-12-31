@@ -151,6 +151,7 @@ class WorldLayoutTest {
     write("world.ae", "world hall { language = 1 format = 2 uses = [\"fixture.parts\"] }");
     Path nested = root.resolve("bay/sub");
     assertEquals(root, WorldLayout.discover(nested).root());
+    assertEquals(root, WorldLayout.infoRoot(nested));
     assertEquals(List.of("fixture.parts"), WorldLayout.open(root).uses());
     assertThrows(WorldView.Invalid.class, () -> WorldLayout.open(nested));
     assertTrue(Files.notExists(root.resolve("world.lock")));
@@ -222,6 +223,7 @@ class WorldLayoutTest {
     }
     write("bay/sub/world.ae", WORLD);
     assertThrows(WorldView.Invalid.class, () -> WorldLayout.discover(root.resolve("bay/sub")));
+    assertThrows(WorldView.Invalid.class, () -> WorldLayout.infoRoot(root.resolve("bay/sub")));
   }
 
   @Test

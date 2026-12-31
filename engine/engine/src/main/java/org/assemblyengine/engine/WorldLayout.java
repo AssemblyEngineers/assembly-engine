@@ -17,6 +17,11 @@ public final class WorldLayout extends WorldView {
     return new WorldLayout(OpenedWorld.discover(directory));
   }
 
+  /// Select the server allow-list path for info, including before a world is created.
+  public static Path infoRoot(Path directory) throws IOException {
+    return OpenedWorld.infoRoot(directory);
+  }
+
   /// Opens exactly the given root. Does not acquire locks, recover work or create files.
   public static WorldLayout open(Path directory) throws IOException {
     return new WorldLayout(OpenedWorld.open(directory));

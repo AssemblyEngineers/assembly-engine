@@ -55,7 +55,23 @@ public final class OpenedWorld extends WorldView {
 
   /// Finds the enclosing root without treating a lock or a store as a header.
   public static OpenedWorld discover(Path directory) throws IOException {
-    Path candidate = checkedDirectory(directory);
+    Path found = enclosing(checkedDirectory(directory));
+    if (found == null) throw new Invalid(WORLD, "No enclosing world header.");
+    return open(found);
+  }
+
+  /// Only the absence of an enclosing header permits checking a prospective world.
+  /// A failed open must still refuse the request.
+  public static Path infoRoot(Path directory) throws IOException {
+    Path root = checkedDirectory(directory);
+    Path found = enclosing(root);
+    if (found != null) return open(found).root();
+    checkNewRoot(root, null);
+    return root;
+  }
+
+  /// Choose the outermost marker so a nested world cannot hide its enclosing root.
+  private static @Nullable Path enclosing(Path candidate) {
     Path found = null;
     for (Path current = candidate; current != null; current = current.getParent()) {
       if (exists(current.resolve(MARKER))
@@ -64,18 +80,27 @@ public final class OpenedWorld extends WorldView {
         found = current;
       }
     }
-    if (found == null) throw new Invalid(WORLD, "No enclosing world header.");
-    return open(found);
+    return found;
   }
 
   /// Check the same root boundaries as discovery before reserving a new world store.
   public static Path requireNew(Path directory, String assembly) throws IOException {
     Path root = checkedDirectory(directory);
+    checkNewRoot(root, assembly);
+    return root;
+  }
+
+  /// Before choosing an assembly, info can check only the fixed reservations.
+  private static void checkNewRoot(Path root, @Nullable String assembly) throws IOException {
     checkAncestors(root);
     Path physical = root.toRealPath();
     if (!physical.equals(root)) checkAncestors(physical);
     checkFence(root);
-    for (String name : List.of(STORE, assembly, "world.lock", ASSEMBLY, "ae.lock")) {
+    var reserved =
+        assembly == null
+            ? List.of(STORE, "world.lock", ASSEMBLY, "ae.lock")
+            : List.of(STORE, assembly, "world.lock", ASSEMBLY, "ae.lock");
+    for (String name : reserved) {
       if (present(root.resolve(name))) throw new Invalid(name, "Path already exists.");
     }
     if (oldStore(root)) {
@@ -84,7 +109,6 @@ public final class OpenedWorld extends WorldView {
     checkCompeting(root);
     String existing = findAssembly(root, Scan.CREATE);
     if (existing != null) throw new Invalid(existing, "Existing assembly header.");
-    return root;
   }
 
   /// An alias such as the system temporary directory can have two sets of enclosing roots.

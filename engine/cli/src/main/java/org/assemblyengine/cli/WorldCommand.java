@@ -25,16 +25,33 @@ import picocli.CommandLine.Command;
 final class WorldCommand {
   /// A command on the selected world, retaining the root for every relative argument.
   @FunctionalInterface
-  interface Operation {
-    /// Execute against the selected layout and report the command's outcome.
-    ExitCode run(WorldLayout layout) throws EngineIoException;
+  interface Operation<T> {
+    /// Execute against the selected target and report the command's outcome.
+    ExitCode run(T target) throws EngineIoException;
+  }
+
+  /// Select the validated target before emitting a command's started event.
+  @FunctionalInterface
+  private interface Selection<T> {
+    T select(Path directory) throws IOException;
   }
 
   /// Reject an invalid or original root before starting work or acquiring the world lock.
-  static ExitCode run(Path directory, EventSink events, Operation operation) {
-    WorldLayout layout;
+  static ExitCode run(Path directory, EventSink events, Operation<WorldLayout> operation) {
+    return run(directory, events, WorldLayout::discover, operation);
+  }
+
+  /// Only info can run against a directory ready for creation.
+  static ExitCode runInfo(Path directory, EventSink events, Operation<Path> operation) {
+    return run(directory, events, WorldLayout::infoRoot, operation);
+  }
+
+  /// Use the same refusal and I/O diagnostics for both kinds of selection.
+  private static <T> ExitCode run(
+      Path directory, EventSink events, Selection<T> selection, Operation<T> operation) {
+    T target;
     try {
-      layout = WorldLayout.discover(directory);
+      target = selection.select(directory);
     } catch (WorldView.Invalid invalid) {
       if (Files.notExists(directory)) {
         events.emit(
@@ -48,6 +65,6 @@ final class WorldCommand {
       events.worldFailure(".", "Could not open the world.");
       return ExitCode.IO;
     }
-    return SiteCommand.reportingFailure(events, () -> operation.run(layout));
+    return SiteCommand.reportingFailure(events, () -> operation.run(target));
   }
 }

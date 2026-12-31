@@ -7,8 +7,7 @@ import picocli.CommandLine.Option;
 
 /// `ae info`: asks a server of `servers.json` for its info and prints its game, mod, protocol and
 /// dimensions. It is a shown command that holds the server's key for its one request, `GET
-/// /v1/info`, which it reads as a fetch reads it, and it stores nothing, takes no lock and reads no
-/// file but `servers.json`.
+/// /v1/info`, which it reads as a fetch reads it. It stores nothing and takes no lock.
 @Command(
     name = "info",
     // The line the command list of `ae` shows. The help of this command starts with its usage line,
@@ -20,6 +19,14 @@ import picocli.CommandLine.Option;
       "Before creation, run it in the final world folder. The server must list it."
     },
     customSynopsis = "ae info --servers <file> --server <name> [--help]",
+    footer = {
+      "",
+      "Example with snapshot and registry hashes set after fetching them",
+      "ae info --servers servers.json --server main",
+      "ae world create hall --assembly bay --dimension minecraft:overworld \\",
+      "  --min 0,-1,0 --max 15,15,15",
+      "ae plan --assembly bay --snapshot \"$snapshot\" --registry \"$registry\""
+    },
     preprocessor = ArgumentOrder.Arguments.class)
 final class InfoCommand implements SiteCommand {
   @Option(
@@ -41,13 +48,13 @@ final class InfoCommand implements SiteCommand {
   /// Runs the command and returns how it ended, after emitting the event that says so.
   @Override
   public ExitCode run(Path site, EventSink events) {
-    return WorldCommand.run(
+    return WorldCommand.runInfo(
         site,
         events,
-        layout -> {
+        root -> {
           events.emit(new Event.InfoStarted(server));
           return SiteCommand.finish(
-              events, new Engine(layout).info(servers, server), info -> new Event.Informed(info));
+              events, new Engine(root).info(servers, server), info -> new Event.Informed(info));
         });
   }
 }
