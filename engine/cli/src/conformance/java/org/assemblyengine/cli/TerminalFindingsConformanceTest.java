@@ -53,6 +53,76 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
+  void identicalSelectorsRetainTheInputAndTheChecksThatActuallyRan() throws IOException {
+    String missing = "0".repeat(64);
+    var command =
+        List.of("plan", "--assembly", "bay", "--snapshot", missing, "--registry", missing);
+    var full = run(command, "").out();
+    var headings =
+        List.of(
+            "error[AE8003]: No stored snapshot has a digest that starts with `" + missing + "`.",
+            "error[AE8003]: No stored registry dump has a digest that starts with `"
+                + missing
+                + "`.");
+    assertEquals(headings, run(command, "--short").out().lines().toList());
+    assertEquals(headings, full.lines().filter(line -> line.startsWith("error[")).toList());
+    assertTrue(full.contains("ae fetch snapshot"), full);
+    assertTrue(full.contains("ae fetch registry"), full);
+    var event = JSON.readTree(run(command, "--json").out().lines().toList().getLast());
+    var findings = event.get("findings");
+    assertEquals(2, findings.size());
+    for (int index = 0; index < 2; index++) {
+      var item = findings.get(index);
+      assertEquals(
+          "The stored file " + missing + " cannot be used: unknown.",
+          item.get("message").asString());
+      assertEquals(
+          headings.get(index), "error[AE8003]: " + item.at("/explanation/summary").asString());
+      String detail = item.at("/explanation/details/0").asString();
+      assertTrue(detail.contains("stopped before checking the design files"), detail);
+      assertFalse(detail.contains("bound and checked"), detail);
+    }
+    var engine = WorldSolverFixture.jobs(root).engine();
+    var selected = Optional.of(new DigestPrefix(missing));
+    var editor = engine.compileForEditor(new EditorInputs(selected, selected), Map.of());
+    var explanations = engine.editorExplanations(editor);
+    assertEquals(headings.getFirst(), "error[AE8003]: " + explanations.get(0).summary());
+    assertEquals(headings.getLast(), "error[AE8003]: " + explanations.get(1).summary());
+    assertTrue(
+        explanations.getFirst().details().getFirst().contains("source checks found problems"));
+  }
+
+  @Test
+  void planAndEditorOfferTheSameCorrectionForALibraryFile() throws IOException {
+    WorkerListFixtures.world(root, "min = [0,0,0] max = [15,15,15]", "\"fixture.pulses\"");
+    Path kinds =
+        Files.writeString(
+            root.resolve("kinds.txt"),
+            "component fixture.pulses\nkind pulse\nmember file DATA_FILE required\n");
+    Path libraries = Files.writeString(root.resolve("libraries.txt"), "fixture.halls halls\n");
+    Path data = Files.createDirectories(root.resolve(".ae-world/libraries/halls/data"));
+    Files.writeString(data.resolve("beams.txt"), "beam\n");
+    KindsComponents.write(root, kinds, libraries);
+    String source = "pulse tick { file = \"fixture.halls:beans.txt\" }\n";
+    Files.writeString(root.resolve(FILE), source);
+    var command = COMMANDS.get(2);
+    var item = finding(run(command, "--json"));
+    assertEquals("AE2340", item.get("code").asString());
+    assertEquals(
+        "The data file fixture.halls:beans.txt cannot be used: missing.",
+        item.get("message").asString());
+    assertEquals(editor("AE2340"), item.get("explanation"));
+    assertEquals(
+        "\"fixture.halls:beams.txt\"", item.at("/explanation/fixes/0/edits/0/text").asString());
+    assertEquals(source.stripTrailing().replace("beans", "beams"), editedLine(item));
+    for (var mode : List.of("", "--short")) {
+      var output = run(command, mode).out();
+      assertTrue(output.contains("Did you mean `beams.txt`"), output);
+    }
+    assertEquals(source, Files.readString(root.resolve(FILE)));
+  }
+
+  @Test
   void aBlockedPlanCarriesTheRuleText() throws IOException {
     installPulse();
     var expected = JSON.readTree(expected("component.json")).get("rule");

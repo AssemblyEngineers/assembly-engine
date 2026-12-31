@@ -20,6 +20,7 @@ import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,58 @@ class TerminalProseTest {
             .get("summary")
             .toString()
             .contains("undefined_name"));
+  }
+
+  @Test
+  void translatesEveryClassRuleButKeepsQuotedEvidenceAndTheMachineMessage() {
+    var terminal = new TerminalFindings();
+    String evidence = "\"fixture.pulses.unlisted_member; run_dependent in \\\"entry\\\"\"";
+    String reason =
+        "unlisted_class in "
+            + evidence
+            + ": \"java.io.File\"; "
+            + "unlisted_member in \"fixture.pulses.Entry\": \"java.lang.String.charAt:(I)C\"; "
+            + "run_dependent in \"fixture.pulses.Entry\"";
+    var finding =
+        new Finding.Named(
+            Code.LOCK_COMPONENT,
+            Cause.UNLISTED_CLASS,
+            Place.NONE,
+            "fixture.pulses",
+            FindingCells.NONE,
+            reason);
+    assertEquals(
+        "The component fixture.pulses cannot be loaded: unlisted_class: " + reason,
+        finding.message());
+    for (var mode : List.of(Rendering.TEXT, Rendering.SHORT)) {
+      String text = terminal.text(finding, mode);
+      assertTrue(text.contains(evidence), text);
+      assertTrue(text.contains("unlisted member in \"fixture.pulses.Entry\""), text);
+      check(text.replace(evidence, "sample"));
+    }
+    String summary = ((JsonString) explanation(terminal, finding).members().get("summary")).value();
+    assertTrue(summary.contains(evidence), summary);
+    check(summary.replace(evidence, "sample"));
+  }
+
+  @Test
+  void identifiesTheRequiredComponentInEveryForm() {
+    var terminal = new TerminalFindings();
+    var finding =
+        Finding.Named.unmetRequirement(
+            new Place.WholeFile("component.jar"),
+            "fixture.pulses",
+            "it requires fixture.gears, which the world does not lock, so add that component first");
+    for (var mode : List.of(Rendering.TEXT, Rendering.SHORT)) {
+      assertTrue(
+          terminal.text(finding, mode).lines().findFirst().orElseThrow().contains("fixture.gears"));
+    }
+    assertTrue(
+        explanation(terminal, finding)
+            .members()
+            .get("summary")
+            .toString()
+            .contains("fixture.gears"));
   }
 
   @Test

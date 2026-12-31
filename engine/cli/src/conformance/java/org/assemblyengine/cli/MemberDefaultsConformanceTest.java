@@ -306,13 +306,13 @@ class MemberDefaultsConformanceTest {
   /// Compares the printed findings of a plan with a case's file, in which `<digest>` stands for the
   /// digits of the jar or the library, which the compiler and the case's files decide.
   private void assertFindings(String file) throws Exception {
+    var originals = CaseFiles.read(site);
+    var machine = CaseFiles.machineCopy(stored("plan"), site);
+    assertEquals("", machine.err());
     var run = CaseFiles.run(stored("plan"), site);
-
-    var findings = new StringBuilder();
-    run.printed()
-        .lines()
-        .filter(line -> line.startsWith("AE"))
-        .forEach(line -> findings.append(line.replaceAll("[0-9a-f]{64}", "<digest>")).append('\n'));
+    assertEquals(machine.status(), run.status(), run::printed);
+    assertEquals("", run.err());
+    String findings = TerminalAssertions.originalFindings(machine.out());
     String wanted =
         expected(file)
             .replace(" at posts.ae:", " at bay/posts.ae:")
@@ -322,7 +322,13 @@ class MemberDefaultsConformanceTest {
     for (String local : List.of("first", "loop", "left", "plain_style", "tall_style")) {
       wanted = wanted.replace(": " + local + " ", ": bay." + local + " ");
     }
-    assertEquals(wanted, findings.toString(), run::printed);
+    assertEquals(wanted, findings.replaceAll("[0-9a-f]{64}", "<digest>"), run::printed);
+    var event = JSON.readTree(machine.out().lines().toList().getLast());
+    String result = event.has("path") ? "planned: " + event.get("path").asString() + "\n" : "";
+    assertEquals(
+        TerminalAssertions.expanded(findings, machine.out(), originals) + result,
+        run.out(),
+        run::printed);
   }
 
   /// The site with the default element among its own designs, so that it can be solved and edited.

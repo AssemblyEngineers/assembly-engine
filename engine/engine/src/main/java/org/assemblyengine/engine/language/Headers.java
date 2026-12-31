@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
@@ -13,6 +14,17 @@ import org.assemblyengine.extension.api.space.Box;
 /// Reads the two header grammars without depending on a lock or a loaded component.
 public final class Headers {
   private Headers() {}
+
+  /// Keep the language finding with the header refusal, including the original machine message.
+  static final class Refusal extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+    final transient Finding finding;
+
+    Refusal(Finding finding) {
+      super(finding.message());
+      this.finding = finding;
+    }
+  }
 
   /// The world identity and its ordered component declarations.
   public record World(String name, List<String> uses) {}
@@ -108,8 +120,7 @@ public final class Headers {
   private static Parsed parse(String path, byte[] bytes) {
     return switch (SourceReader.read(path, bytes)) {
       case Outcome.Done<Parsed> accepted -> accepted.value();
-      case Outcome.Refused<Parsed> refusal ->
-          throw new IllegalArgumentException(refusal.findings().getFirst().message());
+      case Outcome.Refused<Parsed> refusal -> throw new Refusal(refusal.findings().getFirst());
     };
   }
 

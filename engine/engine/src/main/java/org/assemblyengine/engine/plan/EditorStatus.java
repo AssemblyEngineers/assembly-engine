@@ -26,6 +26,10 @@ final class EditorStatus {
   /// The status of a compile made with both stored files, as `ae plan` makes it.
   static Status planned(StoredInputs.Selection selection, Planner.Compilation compilation) {
     List<Finding> findings = findings(compilation);
+    // A plan refused by the selectors stopped before loading components or checking designs.
+    if (selection.loaded().isEmpty()) {
+      return new Status(snapshot(selection, findings), registry(selection, findings), List.of());
+    }
     boolean merges = findings.stream().anyMatch(f -> f.code() == Code.PLAN_MERGE);
     boolean components = compilation.metadata().isPresent() || merges;
     boolean bound = compilation.site().isPresent();

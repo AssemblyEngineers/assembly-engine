@@ -14,6 +14,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.editor.EditorResult.StoredName;
 import org.assemblyengine.engine.editor.StoredResolution;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
@@ -87,6 +88,16 @@ final class StoredInputs {
 
     private static List<Finding> refusals(Outcome<?> outcome) {
       return outcome instanceof Outcome.Refused<?> refused ? refused.findings() : List.of();
+    }
+
+    /// Both the plan and the source-only compile start with [#findings]. Match by position, since
+    /// both selected files may give identical refusals.
+    Optional<StoredName> origin(int index) {
+      int snapshots = snapshot.map(read -> refusals(read.outcome()).size()).orElse(0);
+      if (index < snapshots) return Optional.of(StoredName.SNAPSHOT);
+      int registries = registry.map(read -> refusals(read.outcome()).size()).orElse(0);
+      if (index < snapshots + registries) return Optional.of(StoredName.REGISTRY);
+      return Optional.empty();
     }
   }
 

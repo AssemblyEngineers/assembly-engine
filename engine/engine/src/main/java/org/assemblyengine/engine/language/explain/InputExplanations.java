@@ -10,10 +10,6 @@ import org.assemblyengine.engine.editor.Explanation.Category;
 /// that cannot be used, a lock or jar that cannot be read, and a component that cannot register.
 /// Each names the input, what the engine could not do with it, and where the fix belongs.
 final class InputExplanations {
-  private static final String UNRUN =
-      "The checks that need it, lowering, composition, physical checks and planning, did not run;"
-          + " the design files were still read, bound and checked.";
-
   private InputExplanations() {}
 
   /// `AE8003` and `AE5380`: a stored file that cannot be used for this site.
@@ -33,11 +29,11 @@ final class InputExplanations {
           .step(
               "Select a registry dump fetched from the server and game version the block pack"
                   + " targets, or lock a version of the block pack written for this server.")
-          .detail(UNRUN);
+          .detail(unrun(explainer.result().status()));
       return;
     }
 
-    String input = input(explainer.result().status(), name);
+    String input = input(explainer, draft, name);
     draft.fact("input", input).fact("selector", name);
     Cause cause = draft.finding().cause();
     if (cause == Cause.UNKNOWN) {
@@ -82,11 +78,35 @@ final class InputExplanations {
                   + "): it is damaged, or was not written by `ae fetch`.")
           .step("Fetch it again with `ae fetch`, or select another stored " + input + ".");
     }
-    draft.detail(UNRUN);
+    draft.detail(unrun(explainer.result().status()));
   }
 
-  /// Which selection a stored file finding is about, judged by the selectors in the status.
-  private static String input(EditorResult.Status status, String selector) {
+  /// Report only the checks that this operation reached. An editor can continue without a stored
+  /// file, whereas a plan stops before it loads components.
+  private static String unrun(EditorResult.Status status) {
+    String skipped = "Lowering, composition, physical checks and planning did not run.";
+    for (var check : status.checks()) {
+      if (check.name() == EditorResult.CheckName.SOURCE) {
+        return switch (check.state()) {
+          case PASSED -> skipped + " The design files were read, bound and checked.";
+          case PROBLEMS -> skipped + " The source checks found problems.";
+          case UNAVAILABLE, BLOCKED -> skipped + " The design files were not bound.";
+        };
+      }
+    }
+    return skipped + " The operation stopped before checking the design files.";
+  }
+
+  /// Prefer the original selection. A placed incompatibility or a standalone finding can still be
+  /// identified by the status when it did not originate in a refused read.
+  private static String input(Explainer explainer, Draft draft, String selector) {
+    var selection = draft.diagnostic().selection();
+    if (selection.isPresent()) {
+      return selection.orElseThrow() == EditorResult.StoredName.SNAPSHOT
+          ? "snapshot"
+          : "registry dump";
+    }
+    var status = explainer.result().status();
     boolean snapshot =
         switch (status.snapshot()) {
           case EditorResult.Stored.Unusable unusable -> unusable.selector().equals(selector);
@@ -117,25 +137,14 @@ final class InputExplanations {
         draft.finding() instanceof Finding.Named named && named.hasClassScanReason();
 
     boolean componentManifest = code == Code.LOCK_COMPONENT && cause == Cause.INVALID_MEMBERS;
-    // The finding's message already carries the class scan reason.
+    // The finding's message already carries the class scan reason or the missing prerequisite.
     if (!hasClassScanReason) {
       if (componentManifest) {
         draft.category(Category.COMPONENT).reference("contracts/schemas/component.schema.json");
       } else {
         draft.category(Category.ENVIRONMENT).reference("contracts/schemas/lock.schema.json");
       }
-      String what =
-          code == Code.LOCK_FILE
-              ? "`world.lock`"
-              : code == Code.LOCK_COMPONENT
-                  ? "the component `" + name + "`"
-                  : "the library `" + name + "`";
-
-      draft.summary(
-          what
-              + " cannot be loaded ("
-              + Prose.words(cause)
-              + "), so no kind it would register is available and no design file can be bound.");
+      lockSummary(draft, name);
     }
 
     if (code == Code.LOCK_LIBRARY) {
@@ -167,6 +176,25 @@ final class InputExplanations {
           .step(
               "The jar itself is malformed. Get a fresh build from its author and lock that one.");
     }
+  }
+
+  /// The default summary already identifies the missing dependency, when the loader knows it.
+  private static void lockSummary(Draft draft, String name) {
+    var finding = draft.finding();
+    if (finding.cause() == Cause.UNKNOWN_REQUIREMENT
+        && finding instanceof Finding.Named named
+        && !named.reason().isEmpty()) return;
+    String what =
+        finding.code() == Code.LOCK_FILE
+            ? "`world.lock`"
+            : finding.code() == Code.LOCK_COMPONENT
+                ? "the component `" + name + "`"
+                : "the library `" + name + "`";
+    draft.summary(
+        what
+            + " cannot be loaded ("
+            + Prose.words(finding.cause())
+            + "), so no kind it would register is available and no design file can be bound.");
   }
 
   /// The next step for a library that cannot be used. A component's library is locked under the

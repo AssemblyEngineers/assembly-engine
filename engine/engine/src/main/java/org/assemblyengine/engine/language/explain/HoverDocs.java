@@ -76,7 +76,7 @@ final class HoverDocs {
       int start = EditorQueries.offset(document, position);
       if (start < under.orElseThrow().start() || start > offset) continue;
 
-      Explanation explanation = new Explainer(result).explain(diagnostic.finding());
+      Explanation explanation = new Explainer(result).explain(diagnostic);
       var steps = new ArrayList<String>();
       explanation.steps().forEach(step -> steps.add(step.text()));
       String title = diagnostic.finding().code().text() + " " + diagnostic.finding().cause().text();

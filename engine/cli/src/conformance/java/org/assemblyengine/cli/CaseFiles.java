@@ -225,19 +225,25 @@ final class CaseFiles {
     Map<String, byte[]> originals = Map.of();
     if (expected.lines().anyMatch(line -> FINDING_LINE.matcher(line).matches())) {
       originals = read(site);
-      Path copy = Files.createTempDirectory("finding-case");
-      try {
-        copy(site, copy);
-        var command = new ArrayList<>(arguments);
-        command.addFirst("--json");
-        json = run(command, copy).out();
-      } finally {
-        delete(copy);
-      }
+      json = machineCopy(arguments, site).out();
     }
     Run run = run(arguments, site);
     assertTerminal(directory, arguments, run, expansion, json, originals);
     return run;
+  }
+
+  /// The JSON command sees the same initial files as the text command, including the history of any
+  /// previously published plans.
+  static Run machineCopy(List<String> arguments, Path site) throws IOException {
+    Path copy = Files.createTempDirectory("finding-case");
+    try {
+      copy(site, copy);
+      var command = new ArrayList<>(arguments);
+      command.addFirst("--json");
+      return run(command, copy);
+    } finally {
+      delete(copy);
+    }
   }
 
   /// Compare the original event fields and every non-finding line before checking the new text.

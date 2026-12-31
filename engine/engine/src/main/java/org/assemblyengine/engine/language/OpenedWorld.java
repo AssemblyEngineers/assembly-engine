@@ -179,6 +179,8 @@ public final class OpenedWorld extends WorldView {
   private static Headers.World worldHeader(Path root) throws IOException {
     try {
       return Headers.world(WORLD, read(root, WORLD));
+    } catch (Headers.Refusal invalid) {
+      throw new Invalid(WORLD, invalid.finding);
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
     }
@@ -234,6 +236,8 @@ public final class OpenedWorld extends WorldView {
         throw new Invalid(path, "The assembly name must match the directory.");
       }
       return header;
+    } catch (Headers.Refusal invalid) {
+      throw new Invalid(path, invalid.finding);
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(path, Objects.requireNonNull(invalid.getMessage()));
     }

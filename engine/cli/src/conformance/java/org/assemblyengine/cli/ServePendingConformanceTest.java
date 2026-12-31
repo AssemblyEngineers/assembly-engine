@@ -133,7 +133,8 @@ class ServePendingConformanceTest {
   /// The findings of the event the command ends a run with, none when it ends without any.
   private static JsonNode findingsOfRun(Path site, EditorInputs inputs) throws Exception {
     var run = StaleRun.run(site, inputs, Rendering.JSON, StaleRun.Interruption.NONE, _ -> {});
-    JsonNode last = JSON.readTree(run.out().lines().toList().getLast());
+    // The command explains each finding. The worker returns the checkpoint's machine fields.
+    JsonNode last = JSON.readTree(TerminalAssertions.legacy(run.out()).lines().toList().getLast());
     return last.has("findings") ? last.path("findings") : JSON.createArrayNode();
   }
 

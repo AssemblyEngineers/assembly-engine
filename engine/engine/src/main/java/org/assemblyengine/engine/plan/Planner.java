@@ -240,11 +240,39 @@ public final class Planner {
               || !((Outcome.Done<CompiledPlan>) compiled.outcome()).value().findings().isEmpty()) {
             capture.accept(
                 EditorProjection.of(
-                    compiled, EditorStatus.planned(selection, compiled), selection, layout));
+                    compiled,
+                    EditorStatus.planned(selection, compiled),
+                    selection,
+                    layout,
+                    missingDataInventory(compiled)));
           }
           return compiled.outcome();
         },
         beforeWrite);
+  }
+
+  /// Only a refused data reference needs the editor's candidate names. Keep the ordinary plan's
+  /// reads and decisions intact, and never read unrelated file contents to explain a refusal.
+  private List<String> missingDataInventory(Compilation compiled) {
+    if (!(compiled.outcome() instanceof Outcome.Refused<CompiledPlan> refused)
+        || refused.findings().stream()
+            .noneMatch(f -> f.code() == Code.DATA_FILE && f.cause() == Cause.MISSING)) {
+      return List.of();
+    }
+    var libraries = List.copyOf(compiled.metadata().orElseThrow().libraries().keySet());
+    try {
+      var paths =
+          SiteDirectory.dataPaths(site, layout == null ? site : layout.assemblyRoot(), libraries);
+      paths.addAll(compiled.data().orElseThrow().keySet());
+      return paths.stream()
+          .map(this::visiblePath)
+          .distinct()
+          .sorted(CodePointOrder.INSTANCE)
+          .toList();
+    } catch (EngineIoException unavailable) {
+      // An incomplete listing cannot establish a unique correction. Keep the original refusal.
+      return List.of();
+    }
   }
 
   /// Read both selectors once, retaining which input refused even if neither could be loaded.

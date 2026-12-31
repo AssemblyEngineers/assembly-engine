@@ -37,18 +37,22 @@ final class TerminalFindings {
       FindingContext context, Explanation explanation, String standing, Optional<String> source) {}
 
   /// Resolve the source line only for a finding with a point.
-  private Explained explain(Finding finding) {
+  private Explained explain(Finding finding, int index) {
     var captured = context();
     Optional<String> line =
         finding.place() instanceof Place.Position point
             ? captured.line(point.path(), point.line())
             : Optional.empty();
     return new Explained(
-        captured, captured.explain(finding), captured.standing(finding).text(), line);
+        captured, captured.explain(finding, index), captured.standing(finding).text(), line);
   }
 
   String text(Finding finding, Rendering rendering) {
-    return TerminalText.render(explain(finding), rendering);
+    return text(finding, rendering, 0);
+  }
+
+  String text(Finding finding, Rendering rendering, int index) {
+    return TerminalText.render(explain(finding, index), rendering);
   }
 
   /// Keep the original event and finding members, including solve choices, exactly as encoded.
@@ -60,7 +64,7 @@ final class TerminalFindings {
     var updated = new ArrayList<JsonValue>();
     for (int index = 0; index < findings.size(); index++) {
       var fields = new LinkedHashMap<>(((JsonObject) originals.get(index)).members());
-      fields.put("explanation", TerminalJson.of(explain(findings.get(index))));
+      fields.put("explanation", TerminalJson.of(explain(findings.get(index), index)));
       updated.add(new JsonObject(fields));
     }
     members.put("findings", new JsonArray(updated));

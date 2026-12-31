@@ -239,6 +239,17 @@ class LspFixturesTest {
     mutate(
         fixture,
         "textDocument/publishDiagnostics",
+        node -> {
+          var details =
+              (tools.jackson.databind.node.ArrayNode)
+                  node.path("params").path("diagnostics").get(0).path("data").path("details");
+          details.set(details.size() - 1, JSON.getNodeFactory().stringNode("Raw catalog text"));
+        });
+    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "catalog background");
+    restore(fixture, "token-range");
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
         node ->
             ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data"))
                 .put("catalogMessage", "wrong"));

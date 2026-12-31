@@ -43,6 +43,7 @@ final class LspFixtures {
   private static final int RESPONSE_BOUND = 64 * 1024 * 1024;
   private static final Pattern CITATION = Pattern.compile("R-LSP-[1-9][0-9]*");
   private static final Pattern SELECTOR = Pattern.compile("[0-9a-f]{1,64}");
+  private static final Pattern CAUSE_WORD = Pattern.compile("\\b[a-z]+(?:_[a-z]+)+\\b");
   private static final Comparator<String> ORDER = ReferenceJson::compareCodePoints;
 
   /// The external planning boundary, independent of the server whose examples are checked.
@@ -257,6 +258,8 @@ final class LspFixtures {
     private Optional<JsonNode> currentFamilies = Optional.empty();
     // The findings of the compile, then those of open kits it does not hold.
     private JsonNode shownFindings = JSON.createArrayNode();
+    private JsonNode catalog;
+    private final Set<String> causes = new HashSet<>();
     private JsonNode currentLowered = JSON.createObjectNode();
     private JsonNode downgraded = JSON.createArrayNode();
     private JsonNode retainedLowered = JSON.createObjectNode();
@@ -297,6 +300,10 @@ final class LspFixtures {
         return;
       }
       recordCitations(cited);
+      catalog = JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
+      for (JsonNode entry : catalog) {
+        entry.path("causes").forEach(cause -> causes.add(cause.asString()));
+      }
       JsonNode scenario = JSON.readTree(Files.readAllBytes(directory.resolve("scenario.json")));
       if (!scenario.path("base").isArray()
           || !scenario.path("turns").isArray()
@@ -644,9 +651,6 @@ final class LspFixtures {
       if (lines.isEmpty()) {
         lines = KitReference.findings(reading.source(), registry(), currentFamilies);
       }
-      JsonNode catalog =
-          JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
-
       var found = new ArrayList<ObjectNode>();
       for (String line : lines) {
         String[] parts = line.split(" ", 5);
@@ -1594,11 +1598,25 @@ final class LspFixtures {
       }
       explanationCells(data);
       explanationEntries(data);
+      catalogBackground(diagnostic.path("code").asString(), data.path("details"));
       JsonNode root = data.path("root");
       if (!root.isNull()
           && !(root.path("code").isString() && root.path("uri").asString().startsWith(URI))) {
         fail("a root is neither null nor a finding with a location");
       }
+    }
+
+    /// The last detail is the catalog background. Only its cause terms change spelling, not
+    /// identifiers such as design_set or the catalog message used for the identity comparison.
+    private void catalogBackground(String code, JsonNode details) {
+      String background = catalog.path(code).path("explanation").asString("");
+      if (background.isEmpty()) return;
+      String expected =
+          CAUSE_WORD
+              .matcher(background.replace("nested_too_deep", "excessive nesting"))
+              .replaceAll(word ->
+                  causes.contains(word.group()) ? word.group().replace('_', ' ') : word.group());
+      equal(expected, details.path(details.size() - 1).asString(""), "catalog background");
     }
 
     private void explanationHeader(JsonNode messageNode, JsonNode data) {
@@ -1658,8 +1676,6 @@ final class LspFixtures {
     /// Projects the planner's exact ordered findings and clears documents no longer diagnosed.
     private Map<String, JsonNode> expectedDiagnostics() throws IOException {
       var next = new TreeMap<String, JsonNode>(ORDER);
-      JsonNode catalog =
-          JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
       for (JsonNode finding : shownFindings) {
         String path = finding.path("path").asString("site.ae");
         ObjectNode params = (ObjectNode) next.computeIfAbsent(path, this::publication);

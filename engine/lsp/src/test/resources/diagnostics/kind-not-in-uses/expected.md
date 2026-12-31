@@ -64,4 +64,4 @@ Code actions:
 
 Details:
 
-- world.ae holds only the world block and assembly.ae only the assembly block, and design files hold elements: cells and protection blocks, and blocks of an element kind that a component in uses in world.ae registers. not_accepted is a block whose type the language does not accept in its file, which is refused rather than ignored, so a misspelled type cannot silently drop part of a design. ambiguous is a block of a design file whose type two or more components in uses register, so no one component's kind can be chosen for it.
+- world.ae holds only the world block and assembly.ae only the assembly block, and design files hold elements: cells and protection blocks, and blocks of an element kind that a component in uses in world.ae registers. not accepted is a block whose type the language does not accept in its file, which is refused rather than ignored, so a misspelled type cannot silently drop part of a design. ambiguous is a block of a design file whose type two or more components in uses register, so no one component's kind can be chosen for it.

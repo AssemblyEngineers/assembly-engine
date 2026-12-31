@@ -19,7 +19,6 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
@@ -992,8 +991,7 @@ final class SourceExplanations {
     near.ifPresent(other -> renamedAllowance(draft, at.path(), token, other));
     removedAllowance(draft, at.path(), list, token);
     if (near.isEmpty()) {
-      draft.step(
-          Prose.catalog(FindingCatalog.entry(draft.finding().code()).orElseThrow().remedy()));
+      draft.step(Prose.catalog(draft.finding().code()).remedy());
     }
   }
 
@@ -1116,7 +1114,7 @@ final class SourceExplanations {
       return;
     }
 
-    List<String> present = captured(explainer, "data/");
+    List<String> present = captured(explainer, draft, "data/");
     draft
         .category(Category.ENVIRONMENT)
         .summary("`" + path + "` names `data/" + path + "`, which does not exist.")
@@ -1172,7 +1170,13 @@ final class SourceExplanations {
   }
 
   /// The paths of the files the compile captured below a prefix, without it.
-  private static List<String> captured(Explainer explainer, String prefix) {
+  private static List<String> captured(Explainer explainer, Draft draft, String prefix) {
+    var paths = draft.diagnostic().dataPaths();
+    if (!paths.isEmpty()) {
+      return paths.stream()
+          .map(path -> path.startsWith(prefix) ? path.substring(prefix.length()) : path)
+          .toList();
+    }
     return explainer.result().inputs().orElse(List.of()).stream()
         .filter(input -> input.kind().equals("data") && input.digest().isPresent())
         .map(EditorResult.Input::path)
@@ -1219,7 +1223,7 @@ final class SourceExplanations {
   private static void missingLibraryFile(
       Explainer explainer, Draft draft, Located at, LibraryPath named, String directory) {
     List<String> present =
-        shipped(explainer, directory).stream()
+        shipped(explainer, draft, directory).stream()
             .filter(path -> new LibraryPath(named.library(), path).file(directory).isPresent())
             .toList();
     String file = "`data/" + named.path() + "` of the library `" + named.library() + "`";
@@ -1253,7 +1257,7 @@ final class SourceExplanations {
   /// library ships are suggested.
   private static void missingOwnFile(
       Explainer explainer, Draft draft, String path, String directory) {
-    List<String> present = shipped(explainer, directory);
+    List<String> present = shipped(explainer, draft, directory);
     String file = "`data/" + path + "` of this file's library";
     draft
         .category(Category.ENVIRONMENT)
@@ -1265,9 +1269,9 @@ final class SourceExplanations {
   }
 
   /// The paths below `data/` of the data files the compile captured in a library's directory.
-  private static List<String> shipped(Explainer explainer, String directory) {
+  private static List<String> shipped(Explainer explainer, Draft draft, String directory) {
     String prefix = directory + "/data/";
-    return captured(explainer, "").stream()
+    return captured(explainer, draft, "").stream()
         .filter(path -> path.startsWith(prefix))
         .map(path -> path.substring(prefix.length()))
         .toList();

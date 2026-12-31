@@ -51,4 +51,4 @@ Code actions:
 
 Details:
 
-- The uses list in world.ae names the components whose element kinds the design files may use. not_locked is a string that names no component world.lock locks, so the world would depend on a component no fingerprint pins. duplicate is a component named twice in one uses, and the finding is placed at each string of that text.
+- The uses list in world.ae names the components whose element kinds the design files may use. not locked is a string that names no component world.lock locks, so the world would depend on a component no fingerprint pins. duplicate is a component named twice in one uses, and the finding is placed at each string of that text.

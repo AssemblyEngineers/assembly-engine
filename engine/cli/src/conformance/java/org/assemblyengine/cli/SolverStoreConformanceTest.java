@@ -2332,7 +2332,7 @@ class SolverStoreConformanceTest {
   private static JsonObject terminal(CaseFiles.Run run, int status) {
     assertEquals(status, run.status(), run.printed());
     assertEquals("", run.err());
-    return json(run.out().lines().toList().getLast());
+    return json(TerminalAssertions.legacy(run.out()).lines().toList().getLast());
   }
 
   private static void assertRefusal(JsonObject result, String reason) {

@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.extension.api.space.Box;
+import org.jspecify.annotations.Nullable;
 
 /// Immutable identities and paths shared by readers. Only a validated WorldLayout authorizes
 /// construction of an Engine.
@@ -80,11 +82,25 @@ public abstract class WorldView {
   public static final class Invalid extends IOException {
     private static final long serialVersionUID = 1L;
     private final String path;
+    private final transient @Nullable Finding finding;
 
     /// Associate a refusal with its offending path.
     public Invalid(String path, String reason) {
       super(reason);
       this.path = path;
+      this.finding = null;
+    }
+
+    /// Opening a header can refuse a language finding before a compile is available.
+    public Invalid(String path, Finding finding) {
+      super(finding.message());
+      this.path = path;
+      this.finding = finding;
+    }
+
+    /// The header diagnostic, when the language supplied one.
+    public Optional<Finding> finding() {
+      return Optional.ofNullable(finding);
     }
 
     /// The path that refused the open.

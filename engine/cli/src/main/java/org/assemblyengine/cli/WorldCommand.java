@@ -41,7 +41,7 @@ final class WorldCommand {
                 new Event.Fault.Io(".", "opening the world failed: NoSuchFileException")));
         return ExitCode.IO;
       }
-      events.worldFailure(invalid.path(), invalid.getMessage());
+      events.worldFailure(invalid);
       return ExitCode.REFUSED;
     } catch (IOException failure) {
       events.worldFailure(".", "Could not open the world.");

@@ -49,11 +49,23 @@ class FixConformanceTest {
       }
 
       if (directory.getFileName().toString().equals("uses-word")) {
-        var run = CaseFiles.run(arguments, work);
         // An invalid world header cannot be used to select components or to edit another file.
+        var expected =
+            new CaseFiles.Run(1, "", "world.ae The value of uses is not accepted: wrong type.\n");
+        assertEquals(expected, CaseFiles.run(arguments, work));
+        var shortArgs = new java.util.ArrayList<>(arguments);
+        shortArgs.addFirst("--short");
+        assertEquals(expected, CaseFiles.run(shortArgs, work));
+        var jsonArgs = new java.util.ArrayList<>(arguments);
+        jsonArgs.addFirst("--json");
         assertEquals(
-            new CaseFiles.Run(1, "", "world.ae The value of uses is not accepted: wrong_type.\n"),
-            run);
+            new CaseFiles.Run(
+                1,
+                "{\"command\":\"fix\",\"event\":\"started\"}\n"
+                    + "{\"event\":\"failed\",\"fault\":{\"kind\":\"io\",\"message\":"
+                    + "\"The value of uses is not accepted: wrong_type.\",\"path\":\"world.ae\"}}\n",
+                ""),
+            CaseFiles.run(jsonArgs, work));
         KindsComponents.remove(work, java.util.Objects.requireNonNull(written));
         CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(work));
         return;

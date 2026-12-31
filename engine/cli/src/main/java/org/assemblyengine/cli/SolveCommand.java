@@ -155,7 +155,7 @@ final class SolveCommand implements SiteCommand {
         return refuse(events, Cause.UNKNOWN_ELEMENT);
       return solveOne(jobs, events, inputs, workers);
     } catch (WorldView.Invalid invalid) {
-      events.worldFailure(invalid.path(), invalid.getMessage());
+      events.worldFailure(invalid);
       return ExitCode.REFUSED;
     } catch (IOException failure) {
       events.emit(

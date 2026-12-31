@@ -6,12 +6,13 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.Explanation.Category;
 
 /// One explanation as it is written: each handler adds what it knows, and [#done] freezes it.
 final class Draft {
-  private final Finding finding;
+  private final EditorResult.Diagnostic diagnostic;
   private Category category;
   private String summary;
   private final List<Explanation.Fact> facts = new ArrayList<>();
@@ -26,14 +27,18 @@ final class Draft {
   private final List<Finding> roots = new ArrayList<>();
 
   /// Starts a draft whose summary is the catalog message until a handler writes a better one.
-  Draft(Finding finding, Category category) {
-    this.finding = finding;
+  Draft(EditorResult.Diagnostic diagnostic, Category category) {
+    this.diagnostic = diagnostic;
     this.category = category;
-    this.summary = Prose.summary(finding);
+    this.summary = Prose.summary(diagnostic.finding());
+  }
+
+  EditorResult.Diagnostic diagnostic() {
+    return diagnostic;
   }
 
   Finding finding() {
-    return finding;
+    return diagnostic.finding();
   }
 
   Draft category(Category value) {
@@ -133,7 +138,7 @@ final class Draft {
   /// The finished explanation.
   Explanation done() {
     return new Explanation(
-        finding,
+        finding(),
         category,
         summary,
         facts,

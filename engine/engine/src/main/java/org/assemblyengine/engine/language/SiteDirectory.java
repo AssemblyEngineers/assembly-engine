@@ -721,10 +721,7 @@ public final class SiteDirectory {
   /// A world capture keeps data keys in the same namespace as the assembly's bound members.
   public static Data captureData(WorldView layout, List<String> libraries)
       throws EngineIoException {
-    var paths = new ArrayList<String>();
-    collectData(layout.assemblyRoot(), "", paths);
-    for (String library : libraries)
-      collectData(layout.root().resolve(library), library + "/", paths);
+    var paths = dataPaths(layout.root(), layout.assemblyRoot(), libraries);
     var bytes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     for (String path : paths) {
       readListed(layout.root(), dataPath(layout, path))
@@ -738,12 +735,7 @@ public final class SiteDirectory {
   /// Captures regular data files other than private stores under the site and locked libraries,
   /// without following links below either root. A library directory itself may be a link.
   public static Data captureData(Path site, List<String> libraries) throws EngineIoException {
-    var paths = new ArrayList<String>();
-    collectData(site, "", paths);
-    for (String library : libraries) {
-      collectData(site.resolve(library), library + "/", paths);
-    }
-
+    var paths = dataPaths(site, site, libraries);
     var bytes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     for (String path : paths) {
       readListed(site, path).ifPresent(listed -> bytes.put(path, listed));
@@ -751,6 +743,18 @@ public final class SiteDirectory {
     var solved = SolvedFiles.capture(site, libraries);
     bytes.putAll(solved.bytes());
     return new Data(bytes, solved.solved());
+  }
+
+  /// List ordinary data under the assembly and locked libraries, without reading file contents. The
+  /// names use the namespace of the bound members, as in a full editor capture.
+  public static List<String> dataPaths(Path site, Path assembly, List<String> libraries)
+      throws EngineIoException {
+    var paths = new ArrayList<String>();
+    collectData(assembly, "", paths);
+    for (String library : libraries) {
+      collectData(site.resolve(library), library + "/", paths);
+    }
+    return paths;
   }
 
   /// Adds paths of regular files below one root's data directory.

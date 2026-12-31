@@ -12,7 +12,6 @@ import java.util.stream.Collectors;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -64,13 +63,19 @@ public final class Explainer {
   /// One explanation for each diagnostic of the compile, in the order of
   /// [EditorResult#diagnostics()].
   public List<Explanation> explainAll() {
-    return result.diagnostics().stream().map(diagnostic -> explain(diagnostic.finding())).toList();
+    return result.diagnostics().stream().map(this::explain).toList();
   }
 
   /// The explanation of one finding of the compile.
   public Explanation explain(Finding finding) {
+    return explain(new EditorResult.Diagnostic(finding, Finding.Standing.of(finding, Set.of())));
+  }
+
+  /// Carry the original diagnostic through the handlers, including evidence specific to its input.
+  public Explanation explain(EditorResult.Diagnostic diagnostic) {
+    Finding finding = diagnostic.finding();
     Located at = locate(finding);
-    var draft = new Draft(finding, category(finding.code()));
+    var draft = new Draft(diagnostic, category(finding.code()));
     explainInContext(draft, at);
     // This runs before the catalog, whose remedy may be to change a file that is locked.
     LibraryExplanations.apply(this, draft, at);
@@ -199,18 +204,12 @@ public final class Explainer {
   /// Adds the catalog's background to every explanation. A handler that wrote no step but offered a
   /// fix gets the fix as its step; otherwise the catalog's remedy is the step.
   private Draft catalog(Draft draft) {
-    Optional<FindingCatalog.Entry> entry = FindingCatalog.entry(draft.finding().code());
+    var entry = Prose.catalog(draft.finding().code());
     if (!draft.hasSteps() && draft.firstFix().isPresent()) {
       draft.step(draft.firstFix().orElseThrow().title() + ".");
     }
-    if (entry.isPresent()) {
-      if (!draft.hasSteps() && !entry.orElseThrow().remedy().isEmpty()) {
-        draft.step(Prose.catalog(entry.orElseThrow().remedy()));
-      }
-      if (!entry.orElseThrow().explanation().isEmpty()) {
-        draft.detail(Prose.catalog(entry.orElseThrow().explanation()));
-      }
-    }
+    if (!draft.hasSteps() && !entry.remedy().isEmpty()) draft.step(entry.remedy());
+    if (!entry.explanation().isEmpty()) draft.detail(entry.explanation());
     return draft.reference("contracts/findings.json#" + draft.finding().code().text());
   }
 

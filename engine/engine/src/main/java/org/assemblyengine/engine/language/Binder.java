@@ -142,7 +142,7 @@ public final class Binder {
     Members members =
         binder.checkMembers(file.source(), block.body(), fields, block.type().offset());
     if (!binder.findings.isEmpty()) {
-      throw new IllegalArgumentException(binder.findings.getFirst().message());
+      throw new Headers.Refusal(binder.findings.getFirst());
     }
     return members;
   }

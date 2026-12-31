@@ -30,7 +30,7 @@ class InputExplanationsTest {
             Code.LOCK_COMPONENT,
             Cause.INVALID_MEMBERS,
             new Place.WholeFile(".ae/components/" + "0".repeat(64) + ".jar"),
-            "example.roads");
+            "fixture.pulses");
 
     Explanation explanation = explain(finding);
 
@@ -44,7 +44,7 @@ class InputExplanationsTest {
   @Test
   void aClassScanRefusalKeepsTheFindingReferenceAndAdvice() {
     var place = new Place.WholeFile(".ae/components/" + "0".repeat(64) + ".jar");
-    String component = "example.roads";
+    String component = "fixture.pulses";
     var withoutReason =
         new Finding.Named(Code.LOCK_COMPONENT, Cause.UNLISTED_MEMBER, place, component);
     var finding =
@@ -54,13 +54,14 @@ class InputExplanationsTest {
             place,
             component,
             FindingCells.NONE,
-            "unlisted_member in \"example.roads.Road\": \"java.lang.String.charAt:(I)C\"");
+            "unlisted_member in \"fixture.pulses.Entry\": \"java.lang.String.charAt:(I)C\"");
 
     Explanation original = explain(withoutReason);
     Explanation explanation = explain(finding);
 
     assertEquals(
-        "The component example.roads cannot be loaded: unlisted member: " + finding.reason(),
+        "The component fixture.pulses cannot be loaded: unlisted member: "
+            + "unlisted member in \"fixture.pulses.Entry\": \"java.lang.String.charAt:(I)C\"",
         explanation.summary());
     assertEquals(Explanation.Category.COMPONENT, explanation.category());
     assertEquals(original.steps(), explanation.steps());
@@ -73,8 +74,8 @@ class InputExplanationsTest {
     Explanation explanation = explain(unmetRequirement());
 
     assertEquals(
-        "the component `example.widgets` cannot be loaded (unknown requirement), so no kind it"
-            + " would register is available and no design file can be bound.",
+        "The component example.widgets cannot be loaded: unknown requirement: it requires"
+            + " example.gears, which the world does not lock, so add that component first",
         explanation.summary());
     assertEquals(Explanation.Category.COMPONENT, explanation.category());
     assertEquals(
@@ -148,7 +149,8 @@ class InputExplanationsTest {
       String first = explain(library(cause)).steps().getFirst().text();
 
       assertTrue(
-          first.contains("`ae component add example.roads --distribution <file> --version"), first);
+          first.contains("`ae component add fixture.pulses --distribution <file> --version"),
+          first);
     }
 
     var steps = explain(library(Cause.FINGERPRINT_MISMATCH)).steps();
@@ -160,7 +162,7 @@ class InputExplanationsTest {
         Code.LOCK_LIBRARY,
         cause,
         new Place.WholeFile(".ae/libraries/" + "0".repeat(64)),
-        "example.roads");
+        "fixture.pulses");
   }
 
   @Test

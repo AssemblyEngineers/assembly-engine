@@ -985,8 +985,23 @@ public record EditorResult(
     }
   }
 
-  /// A finding and its effective standing, a downgrade included.
-  public record Diagnostic(Finding finding, Finding.Standing standing) {}
+  /// A finding and its effective standing, a downgrade included. Keep the original selection even
+  /// when two refusals compare equal. A plan may have names of data files without their bytes.
+  public record Diagnostic(
+      Finding finding,
+      Finding.Standing standing,
+      Optional<StoredName> selection,
+      List<String> dataPaths) {
+    /// Retain only the paths observed by the operation.
+    public Diagnostic {
+      dataPaths = List.copyOf(dataPaths);
+    }
+
+    /// A finding with neither a stored selection nor a separate inventory of data paths.
+    public Diagnostic(Finding finding, Finding.Standing standing) {
+      this(finding, standing, Optional.empty(), List.of());
+    }
+  }
 
   /// Effective design bytes, retained independently of the caller and the filesystem.
   public static final class Source {

@@ -262,7 +262,7 @@ class StillBuiltConformanceTest {
         checkPending(command, snapshot);
         return;
       }
-      var run = CaseFiles.run(command, site.root());
+      var run = checkedPlan(command);
       Optional<Path> planned = Optional.empty();
       for (String printed : run.out().lines().toList()) {
         if (printed.startsWith("planned: ")) {
@@ -282,12 +282,50 @@ class StillBuiltConformanceTest {
       }
     }
 
+    /// Keep the case's original finding comparisons and verify the new text independently.
+    private CaseFiles.Run checkedPlan(List<String> command) throws IOException {
+      var originals = CaseFiles.read(site.root());
+      var machine = CaseFiles.machineCopy(command, site.root());
+      var run = CaseFiles.run(command, site.root());
+      assertEquals(machine.status(), run.status(), run::printed);
+      assertEquals("", machine.err());
+      assertEquals("", run.err());
+      String findings = TerminalAssertions.originalFindings(machine.out());
+      var event = JSON.readTree(machine.out().lines().toList().getLast());
+      String suffix = planOutcome(command, event);
+      assertEquals(
+          TerminalAssertions.expanded(findings, machine.out(), originals) + suffix,
+          run.out(),
+          run::printed);
+      return new CaseFiles.Run(run.status(), findings + suffix, run.err());
+    }
+
+    /// An existing plan keeps the original snapshot, even when the command selected a new one.
+    private String planOutcome(List<String> command, JsonNode event) throws IOException {
+      if (event.path("reason").asString().equals("needs_solve")) {
+        return "Planning is waiting for a solve.\n";
+      }
+      if (!event.has("path")) return "";
+      String path = event.get("path").asString();
+      var manifest =
+          JSON.readTree(Files.readString(site.root().resolve(path).resolve("manifest.json")));
+      String snapshot = manifest.at("/info/snapshot").asString();
+      String selected = command.get(command.indexOf("--snapshot") + 1);
+      String reused =
+          snapshot.substring("sha256:".length()).startsWith(selected)
+              ? ""
+              : "Reused an existing plan. Rendering and review still use its original snapshot "
+                  + snapshot
+                  + ".\n";
+      return reused + "planned: " + path + "\n";
+    }
+
     /// While the answer is outstanding the CLI refuses publication. The editor still checks the
     /// last settled ownership. Once the failed transaction is accounted for, the snapshot can
     /// establish that the old blocks are gone. The release must survive both judgments.
     private void checkPending(List<String> command, String snapshot) throws Exception {
       var before = CaseFiles.read(site.root());
-      var refusal = CaseFiles.run(command, site.root());
+      var refusal = checkedPlan(command);
       assertEquals(
           new CaseFiles.Run(
               1,
@@ -303,7 +341,7 @@ class StillBuiltConformanceTest {
               "{\"command\":\"world settle\",\"event\":\"started\"}\n{\"event\":\"finished\"}\n",
               ""),
           site.settleAsFailed(unanswered, "[]"));
-      var settled = CaseFiles.run(command, site.root());
+      var settled = checkedPlan(command);
       assertEquals(0, settled.status(), settled::printed);
       assertEquals("", settled.err());
       var lines = settled.out().lines().toList();

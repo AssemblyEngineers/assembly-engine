@@ -126,7 +126,7 @@ final class PlanCommand implements SiteCommand {
       layout = WorldLayout.discover(directory);
     } catch (WorldView.Invalid invalid) {
       started.decideWithoutStarting();
-      events.worldFailure(invalid.path(), invalid.getMessage());
+      events.worldFailure(invalid);
       return ExitCode.REFUSED;
     } catch (IOException failure) {
       started.decideWithoutStarting();

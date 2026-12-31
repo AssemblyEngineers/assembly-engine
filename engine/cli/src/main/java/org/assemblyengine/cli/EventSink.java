@@ -15,6 +15,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.Pruned;
@@ -27,6 +28,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
 /// Writes a command's events in the rendering the command line chose. With `--json`, standard
@@ -94,6 +96,15 @@ final class EventSink {
 
   PrintStream error() {
     return err;
+  }
+
+  /// Keep the original failure event. Only the human diagnostic uses the header finding's prose.
+  void worldFailure(WorldView.Invalid invalid) {
+    if (explanations != null && rendering != Rendering.JSON && invalid.finding().isPresent()) {
+      worldFailure(invalid.path(), FindingContext.openingMessage(invalid.finding().orElseThrow()));
+      return;
+    }
+    worldFailure(invalid.path(), invalid.getMessage());
   }
 
   /// Opening failures have no compiled findings. Retain the path and explanation in the machine
@@ -266,13 +277,17 @@ final class EventSink {
   }
 
   private void findings(List<Finding> findings) {
-    findings.forEach(this::finding);
+    for (int index = 0; index < findings.size(); index++) finding(findings.get(index), index);
+  }
+
+  private void finding(Finding finding) {
+    finding(finding, 0);
   }
 
   /// Draws a finding as its line, and after it the cells the user has to act on.
-  private void finding(Finding finding) {
+  private void finding(Finding finding, int index) {
     if (explanations != null) {
-      out.print(explanations.text(finding, rendering));
+      out.print(explanations.text(finding, rendering, index));
     } else {
       out.print(Lines.finding(finding) + "\n");
     }

@@ -13,6 +13,7 @@ import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
@@ -67,10 +68,7 @@ final class EditorProjection {
   /// cells, since no element was lowered.
   static EditorResult of(
       Planner.SourceOnly compile, StoredInputs.Selection selection, @Nullable WorldView layout) {
-    List<EditorResult.Diagnostic> findings =
-        compile.findings().stream()
-            .map(f -> new EditorResult.Diagnostic(f, Finding.Standing.of(f, Set.of())))
-            .toList();
+    List<EditorResult.Diagnostic> findings = diagnostics(compile.findings(), selection, List.of());
     Planner.Captured captured = compile.captured();
     Optional<EditorResult.Bound> bound =
         captured
@@ -163,12 +161,20 @@ final class EditorProjection {
       EditorResult.Status status,
       StoredInputs.Selection selection,
       @Nullable WorldView layout) {
+    return of(compilation, status, selection, layout, List.of());
+  }
+
+  /// The operation may have observed file names without reading the bytes of unrelated data.
+  static EditorResult of(
+      Planner.Compilation compilation,
+      EditorResult.Status status,
+      StoredInputs.Selection selection,
+      @Nullable WorldView layout,
+      List<String> dataPaths) {
     List<EditorResult.Diagnostic> findings =
         switch (compilation.outcome()) {
           case Outcome.Refused<CompiledPlan> refused ->
-              refused.findings().stream()
-                  .map(f -> new EditorResult.Diagnostic(f, Finding.Standing.of(f, Set.of())))
-                  .toList();
+              diagnostics(refused.findings(), selection, dataPaths);
           case Outcome.Done<CompiledPlan> done ->
               done.value().findings().stream()
                   .map(f ->
@@ -211,6 +217,22 @@ final class EditorProjection {
         bound,
         status,
         kits(findings, sources, compilation.data().orElse(Map.of()), layout));
+  }
+
+  /// Attach only the evidence relevant to this diagnostic's originating operation.
+  private static List<EditorResult.Diagnostic> diagnostics(
+      List<Finding> findings, StoredInputs.Selection selection, List<String> dataPaths) {
+    var diagnostics = new ArrayList<EditorResult.Diagnostic>();
+    for (int index = 0; index < findings.size(); index++) {
+      Finding finding = findings.get(index);
+      diagnostics.add(
+          new EditorResult.Diagnostic(
+              finding,
+              Finding.Standing.of(finding, Set.of()),
+              finding.code() == Code.STORED_FILE ? selection.origin(index) : Optional.empty(),
+              finding.code() == Code.DATA_FILE ? dataPaths : List.of()));
+    }
+    return List.copyOf(diagnostics);
   }
 
   /// The captured bytes of each file that is no design and that a finding is placed in, which is a

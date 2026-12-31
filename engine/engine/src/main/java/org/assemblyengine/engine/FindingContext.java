@@ -9,6 +9,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.explain.Explainer;
+import org.assemblyengine.engine.language.explain.Prose;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Utf8;
 
@@ -50,6 +51,21 @@ public final class FindingContext {
   /// Explain a finding using the facts of this operation.
   public Explanation explain(Finding finding) {
     return explainer.explain(finding);
+  }
+
+  /// A command publishes its compile's findings in order. Distinguish identical failures by their
+  /// position and fall back to standalone advice for a finding added after the compile.
+  public Explanation explain(Finding finding, int index) {
+    if (index < result.findings().size()) {
+      var diagnostic = result.findings().get(index);
+      if (diagnostic.finding().equals(finding)) return explainer.explain(diagnostic);
+    }
+    return explain(finding);
+  }
+
+  /// An opening failure has no compile. Use the same one-line prose as a draft begins with.
+  public static String openingMessage(Finding finding) {
+    return Prose.summary(finding);
   }
 
   /// A position in the original bytes, using the grammar's code point offsets and line feeds.

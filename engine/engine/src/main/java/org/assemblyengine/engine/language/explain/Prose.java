@@ -1,16 +1,22 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCatalog;
 
 /// Turn catalog language into reader-facing words before inserting names and external evidence. The
 /// catalog and the machine message retain their original spelling.
-final class Prose {
+public final class Prose {
+  // Reach joins examples with "; " and quotes and escapes each entry and reference. Match only
+  // a rule introducing a quoted entry, leaving every character inside the quotes alone.
+  private static final Pattern CLASS_RULE = Pattern.compile("(?:^|; )([a-z_]+)(?= in \")");
   private static final Pattern CAUSES =
       Pattern.compile(
           Arrays.stream(Cause.values())
@@ -51,10 +57,34 @@ final class Prose {
           Map.entry(Cause.BLOCK_NOT_LISTED, "the existing block is outside the list"),
           Map.entry(Cause.NOTHING_WRITTEN, "all the cells are already in place"));
 
+  /// Prepare the catalog once. A single compile can explain many findings of the same code.
+  record Text(String template, String remedy, String explanation) {}
+
+  private static final Map<Code, Text> CATALOG = prepare();
+
   private Prose() {}
 
+  /// Prepare human prose for every code, including codes without catalog advice.
+  private static Map<Code, Text> prepare() {
+    var catalog = new EnumMap<Code, Text>(Code.class);
+    for (var code : Code.values()) {
+      var entry = FindingCatalog.entry(code);
+      catalog.put(
+          code,
+          new Text(
+              readable(code.template()),
+              entry.map(FindingCatalog.Entry::remedy).map(Prose::readable).orElse(""),
+              entry.map(FindingCatalog.Entry::explanation).map(Prose::readable).orElse("")));
+    }
+    return Map.copyOf(catalog);
+  }
+
+  static Text catalog(Code code) {
+    return Objects.requireNonNull(CATALOG.get(code));
+  }
+
   /// Use ordinary words for each cause the catalog discusses.
-  static String catalog(String text) {
+  private static String readable(String text) {
     return CAUSES
         .matcher(text.replace(Cause.NESTED_TOO_DEEP.text(), words(Cause.NESTED_TOO_DEEP)))
         .replaceAll(match -> match.group().replace('_', ' '));
@@ -66,14 +96,14 @@ final class Prose {
   }
 
   /// Preserve a grammar expectation or fill a template without changing the name or reason.
-  static String summary(Finding finding) {
+  public static String summary(Finding finding) {
     if (finding instanceof Finding.Plain plain && !plain.expectation().isEmpty()) {
       return plain.expectation();
     }
     if (finding instanceof Finding.Named named && finding.code() == Code.STALE_SOLVE) {
       return staleSolve(named);
     }
-    String template = catalog(finding.code().template()).replace("{cause}", words(finding.cause()));
+    String template = catalog(finding.code()).template().replace("{cause}", words(finding.cause()));
     if (!(finding instanceof Finding.Named named)) return template;
     String message =
         template
@@ -81,7 +111,11 @@ final class Prose {
             .replace("{type}", named.name())
             .replace("{name}", named.name());
     if (named.reason().isEmpty()) return message;
-    return message.substring(0, message.length() - 1) + ": " + named.reason();
+    String reason = named.reason();
+    if (named.hasClassScanReason()) {
+      reason = CLASS_RULE.matcher(reason).replaceAll(rule -> rule.group().replace('_', ' '));
+    }
+    return message.substring(0, message.length() - 1) + ": " + reason;
   }
 
   /// A stale run may be missing a solver, have multiple choices, or have no valid order.
