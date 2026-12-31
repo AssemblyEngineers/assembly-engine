@@ -30,12 +30,13 @@ design, or change the file without changing the fact.
 ## One question
 
 The component declares publications on a kind and identifies the solved
-member that supplies them. A reader declares the component, kind, name,
+member that supplies them. A reader declares the defining component, name,
 type and exact version it understands. The reader asks a question during a
 solve. A declaration alone establishes no dependency. A publication travels
 with its producer's solution and becomes visible with that solution.
 
-For a local question the source is a peer returned in this problem.
+For a local question the source is a peer returned in this problem
+or an element identified by a written reference on the reader.
 Resolve it to a full element name and solved member.
 Project one declaration and one answer. Return immutable typed data only.
 The Engine alone resolves the binding, checks freshness and records evidence.
@@ -47,8 +48,12 @@ A change to a second value `level` alone leaves that answer current.
 
 ## Declarations and bytes
 
-Use a local Name for the value and the existing component and kind identities.
-One kind has at most one declaration per name, with exactly one owning solved
+Use a local Name for the value and the existing component identity.
+A component defines the value. A kind in that component or a component
+depending on it may publish the value. A reader needs access to the defining
+component alone. Reject claims without that dependency. A kind can publish
+the same local name from distinct defining components. One kind has at most
+one declaration per defining component and name, with exactly one owning solved
 member. Reject duplicates, ambiguous slots, unknown types, missing versions,
 versions outside 1 through 2147483647 and missing or invalid size limits.
 A version identifies the meaning and representation. Change it when either
@@ -65,7 +70,9 @@ Each declaration sets an inclusive byte limit for the canonical UTF-8 JSON
 value alone. Proposed range 1 through 1048576, with a total declared budget
 of 4194304 bytes and at most 64 names per element across its solved members.
 Require at least 2 bytes for a set. Check limits before allocating from untrusted lengths,
-while decoding and before staging. Refuse the entire result on overflow.
+while decoding and before staging. A well-typed value above the limit
+publishes only `["unavailable",size,limit]` with its exact canonical byte
+count. The producer succeeds. Validate the entire output even on overflow.
 For example, `[[1,4,2],[3,4,2]]` needs exactly 17 bytes. A set of n positions
 needs 2 bytes when empty and otherwise 1 plus the sum of each triple's
 canonical byte length plus one per triple. Confirm the practical ceiling
@@ -74,21 +81,22 @@ the use case. Never clip or sample a set to fit.
 
 For each solved member returned by a successful solve, supply every value
 declared on that member exactly once. Reject omitted, extra, duplicate,
-mistyped or oversized outputs. A solution can leave other members untouched.
+or mistyped outputs. A solution can leave other members untouched.
 Keep each omitted member's file, publications and observations intact, or
 leave it unsolved if it had no file. Check its currency independently.
 An omitted member cannot acquire a new publication from this solve.
 There is no implicit publication from an old payload. The canonical projection
-is `[name,version,type,limit,value]`. Its fingerprint is `sha256:` and the
+is `[component,name,version,type,limit,value]`, using the defining component
+and substituting the unavailable record for an oversized value. Its fingerprint is `sha256:` and the
 lowercase SHA-256 of those canonical bytes alone. Keep the publisher's identity
 separate. For the example the projection is
 
 ```json
-["marks",1,"positions",17,[[1,4,2],[3,4,2]]]
+["test.spark","marks",1,"positions",17,[[1,4,2],[3,4,2]]]
 ```
 
 Its fingerprint is
-`sha256:f927dcfd2bae30cc9208fa392f913cc35c53ed30966d608036487fcb280dc537`.
+`sha256:2cbff2df29921e537071902f208d2ec7ecd9c0158057fb47afb83a22bb1c0bf8`.
 The fingerprint of another declaration or of the complete file never substitutes
 for this one.
 
@@ -117,6 +125,14 @@ immutable identities. A library result must pass the same checks in the
 consuming assembly. A missing library solve cannot be scheduled locally.
 Keep existing peer restrictions on files, kits and dependent digests.
 
+A written reference grants access through its member and zero-based index
+in design order. Use index zero for a single reference. Require a resolved
+reference in this problem and recheck the exact target on replay. Apply the
+same declaration, currency and cycle checks. A member may declare values-only
+access. Its references add no whole-file digest and any attempt to read a file
+through that member refuses the solve. Other members keep their existing
+behavior, including whole-file digests when applicable.
+
 ## Answers and refusals
 
 Check authority and the exact reader declaration first. For a declared
@@ -131,6 +147,7 @@ expected and producer versions.
 | `absent` | The kind has no such declaration | No payload or producer wait. An optional reader may proceed. A required reader refuses the missing value. |
 | `stale` | The declaration exists but the solution is missing, pending, failed or not demonstrably current | No payload. Record the unavailable answer and block this attempt. |
 | `known` | A matching publication passes all currentness and integrity checks | Return the typed value, including an empty set or zero. |
+| `unavailable` | A current publication exceeds its declared limit | Return the measured size and limit to an optional reader. Refuse a required reader with the producer, value, size and limit. |
 
 An omitted question records nothing. An omitted publication on a returned
 member is invalid. An old file predating a new declaration requires
@@ -168,13 +185,14 @@ first member would leave another output current after a dependency changed.
 For review, use the following logical records. All element names in
 evidence are full names. A selection uses the solver's component and an
 eligible kind. The origin is the exact selection question, including its
-arguments. The source is a selected peer.
+arguments. The source is a selected peer or the referenced element.
 
 | Question | Answer |
 | --- | --- |
 | `[members,component,kind]` | Ordered full names |
 | `[near,component,kind,boxes]` | Ordered full names |
-| `[value,origin,source,component,kind,name,type,version,mode]` | `[absent]`, `[stale,reason]` or `[known,binding,fingerprint]` |
+| `[reference,member,index]` | Full name |
+| `[value,origin,source,component,name,type,version,mode]` | `[absent]`, `[stale,reason]`, `[known,binding,fingerprint]` or `[unavailable,binding,size,limit]` |
 
 Tags and names are strings. The reader and its slot come from the enclosing
 record. The mode is `optional` or `required`. The internal binding is the
@@ -184,7 +202,7 @@ binding. Never store a stale answer as accepted evidence.
 Use a stale reason of `missing`, `pending`, `failed` or `out_of_date`.
 Keep the actual producer in the run's wait graph. Require an exact origin
 row for every value row. For `members` and `near`, require the source in the
-ordered answer. Reject invented origins, duplicate rows, missing selections,
+ordered answer. For `reference`, require the exact source. Reject invented origins, duplicate rows, missing selections,
 extra fields and contradictory answers.
 
 Replay the original question against the new binding, including negative
@@ -197,7 +215,9 @@ new file with the same current projection leaves the reader current if
 its other observations match. Replaying questions starts no solver.
 Existing whole-file readers still depend on the entire file.
 
-Replay of an unavailable answer can confirm continued unavailability.
+An optional unavailable answer stays current only while its binding,
+size and limit match. A value that fits again invalidates that answer.
+Replay of a stale answer can confirm continued blockage.
 That comparison never proves a solution current. A stale prerequisite
 blocks use until it is current. Once it is current compare the last accepted
 known answer again before deciding to solve the reader. A changed answer
@@ -208,7 +228,7 @@ observation to match a new answer without a successful solve.
 ## Ordering and guarded progress
 
 Extend the existing digest graph with an edge from reader to actual producer
-for each known read or declared stale wait. A selection alone, absence or
+for each known or unavailable read or declared stale wait. A selection alone, absence or
 unasked declaration adds no edge. Recheck saved edges against the current binding.
 Keep the existing digest edges, including defaults and lists. At element level take the union
 of the edges from every member, including untouched members. A proposal
@@ -229,7 +249,7 @@ acceptance. A loop refuses the run and discards its stage.
 A batch covers exactly one assembly. Reject mixed targets before starting
 work. An earlier checked proposal can supply a local read within that batch.
 
-A single solve that encounters an unavailable prerequisite stops and names
+A single solve that encounters a stale prerequisite stops and names
 what must be solved first. A local run covering both targets can discover a loop
 even with no saved files. If `east.a` waits for `east.b`, keep that edge
 while trying `east.b`. If it waits for `east.a`, refuse both immediately.
@@ -247,7 +267,7 @@ producer. If a producer solves again in the batch and a saved reader's
 answers and other inputs still match, keep the reader's accepted solution.
 Start no reader job, even if the producer's complete file changed.
 A successful element
-stages at most once per run. Never retry an unchanged wait. An unavailable
+stages at most once per run. Never retry an unchanged wait. A stale
 producer outside the run, an unresolvable wait, a failed job or a cycle
 stops the batch without a partial review. Do not run unrelated elements
 to resolve a wait.

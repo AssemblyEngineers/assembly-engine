@@ -27,7 +27,7 @@ corners are both `[1,4,2]`. It requires `marks` version 1 of type
 
 ```jsonl
 [["near","test.spark","source",[[[1,4,2],[1,4,2]]]],["east.a"]]
-[["value",["near","test.spark","source",[[[1,4,2],[1,4,2]]]],"east.a","test.spark","source","marks","positions",1,"required"],["known",["east.a","result"],"sha256:f927dcfd2bae30cc9208fa392f913cc35c53ed30966d608036487fcb280dc537"]]
+[["value",["near","test.spark","source",[[[1,4,2],[1,4,2]]]],"east.a","test.spark","marks","positions",1,"required"],["known",["east.a","result"],"sha256:2cbff2df29921e537071902f208d2ec7ecd9c0158057fb47afb83a22bb1c0bf8"]]
 ```
 
 Check the value returned to the solver against the first projection.
@@ -43,17 +43,39 @@ set tests y, z, x ordering. No query may return mutable state.
 | Change to declaration, output or stored bytes | Expected |
 | --- | --- |
 | Set limit 17, first set | Known, exactly 17 bytes |
-| Set limit 16, first set | Refuse entire result, including `level` |
+| Set limit 16, first set | Publish `["unavailable",17,16]` and keep `level` known. Required `b` refuses with `east.a`, `marks`, 17 and 16 |
+| Read the same oversized set optionally | Record `["unavailable",["east.a","result"],17,16]`. A later empty set makes this reader stale |
 | Empty set with limit 2 | Known empty set |
 | Integer 0 with limit 1 | Known zero |
-| Integer -1 with limit 1 | Refuse overflow |
+| Integer -1 with limit 1 | Publish `["unavailable",2,1]` |
 | Integer 9223372036854775808, fractional number or quoted digit | Refuse type or range |
 | Stored set reversed, duplicate position, short triple or null | Refuse invalid evidence |
 | Missing version, version 0, version above 2147483647 or unknown type | Refuse declaration |
 | Missing limit, limit 0, limit 1048577, 65 names or combined element budget 4194305 | Refuse declaration |
 | Duplicate declaration, conflicting slot, duplicate output, extra or missing output | Refuse, no partial publication |
 | Split 65 names or 4194305 declared bytes across two members of one element | Refuse the element even if each member fits |
-| Expand the bounds through `[199,15,15]`. Publish 200 consecutive positions from `[0,4,2]` through `[199,4,2]` with a 1891-byte limit | Known, exactly 1891 bytes. Refuse at 1890. Measure the actual envelope and replay cost during implementation |
+| Expand the bounds through `[199,15,15]`. Publish 200 consecutive positions from `[0,4,2]` through `[199,4,2]` with a 1891-byte limit | Known, exactly 1891 bytes. Unavailable at 1890. Measure the actual envelope and replay cost during implementation |
+
+## Written references
+
+Let `test.glow` depend on `test.spark` and supply a new kind for `east.a`.
+The kind publishes `test.spark`'s `marks` on `result`. The reader in
+`test.spark` has no dependency on `test.glow`. Give `east.b` a values-only
+member `sources` with `east.a` as its second reference. Replace the common
+observations with these.
+
+```jsonl
+[["reference","sources",1],"east.a"]
+[["value",["reference","sources",1],"east.a","test.spark","marks","positions",1,"required"],["known",["east.a","result"],"sha256:2cbff2df29921e537071902f208d2ec7ecd9c0158057fb47afb83a22bb1c0bf8"]]
+```
+
+| Action | Expected |
+| --- | --- |
+| Remove the dependency of `test.glow` on `test.spark` | Refuse the declaration |
+| Publish only `test.glow`'s own `marks` | Absent for `test.spark`'s value |
+| Read the solved file through `sources` | Refuse the attempt |
+| Change the target at index 1 to an equal producer | Invalidate the reader |
+| Replace `a`'s file with a current solve with equal marks | Keep the values-only reader current. An ordinary reference retains its whole-file dependency |
 
 ## Answer and replay cases
 
@@ -75,7 +97,7 @@ row. Replaying a question never executes its solver.
 | Unavailable replay | Replay the blocked first solve before and after `a` is accepted | Stale again, then known. Neither replay turns the blocked attempt into an offer |
 | Reader version | Ask for version 2 of the producer version 1 | Refuse with expected 2 and producer 1, even with an unsolved producer |
 | Missing version | Omit it from a request or a stored projection | Refuse, never infer 1 |
-| Type | Ask for integer `marks` or a different declared publisher kind | Refuse before returning a value |
+| Type | Ask for integer `marks` | Refuse before returning a value |
 | New bytes | Replace `a` with a current solve having a different payload and the same projections | `b` and `d` remain current. A whole-file reader becomes stale |
 | Unasked | Change only `level` to 7 in a current new solve | `b` and `d` stay current. A local reader of `level` becomes stale |
 | Changed | Change `marks` to the second set in the vectors and solve `a` | `b` becomes stale. `d` remains current |
