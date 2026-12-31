@@ -347,17 +347,19 @@ final class Settler {
                 resolution.carrying()));
   }
 
-  /// Give a member error precedence over the temporary refusal of unsupported placement.
+  /// Choose the first invalid member by name so the refusal survives a change of form order.
   private static String takeRefusal(Resolution resolution) {
-    for (Resolution.Take take : resolution.takes()) {
-      if (take.target().isEmpty()) {
-        return "Use a single element member of this kind naming another element in this assembly"
-            + " for the take through "
-            + take.member().name().text()
-            + ".";
-      }
-    }
-    return "Explicit cell takes require placement support. Remove the take to plan this design.";
+    return resolution.takes().stream()
+        .filter(take -> take.target().isEmpty())
+        .map(take -> take.member().name().text())
+        .min(CodePointOrder.INSTANCE)
+        .map(name ->
+            "Use a single element member of this kind naming another element in this assembly"
+                + " for the take through "
+                + name
+                + ".")
+        .orElse(
+            "Explicit cell takes require placement support. Remove the take to plan this design.");
   }
 
   /// Preserves the lowerer's refusal message for `refused`, or the setting and group name for

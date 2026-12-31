@@ -58,6 +58,7 @@ class ResolvingTest {
   private static final Part STONE_PART = Part.of(BODY, "a", STONE);
   private static final Part DIRT_PART = Part.of(BODY, "a", DIRT);
   private static final Member BASE = Member.optional(new Name("base"), Member.Type.ELEMENT);
+  private static final Member OTHER = Member.optional(new Name("other"), Member.Type.ELEMENT);
 
   /// The cells of two chunks side by side, 16 layers from y 0.
   private static final Box BOUNDS = new Box(new Position(0, 0, 0), new Position(31, 15, 15));
@@ -155,6 +156,23 @@ class ResolvingTest {
     assertTrue(refused.reason().contains("base"));
   }
 
+  @Test
+  void reversingSelfReferencesKeepsTheSameRefusal() {
+    var self = new Site.MemberValue.ElementValue("a");
+    var site = site(inset("a", Map.of("base", self, "other", self), Map.of()));
+    var parts = new TreeMap<Position, Part>();
+    parts.put(new Position(1, 0, 0), STONE_PART);
+    var takes = List.of(new Form.Take(OTHER, parts.keySet()), new Form.Take(BASE, parts.keySet()));
+    var refusals = new ArrayList<Lowered.Unresolved>();
+    for (var order : List.of(takes, takes.reversed())) {
+      var kind = insetKind(List.of(new Form.Cells(parts, order)));
+      var lowered = TestLowering.lower(site, List.of(kind), GROUND, registry());
+      refusals.add(assertInstanceOf(Lowered.Unresolved.class, lowered.getFirst()));
+    }
+    assertEquals(refusals.getFirst(), refusals.getLast());
+    assertTrue(refusals.getFirst().reason().contains("base"));
+  }
+
   /// An insetlet with its explicit and default member values already bound.
   private static Site.Extension inset(
       String name, Map<String, Site.MemberValue> members, Map<String, Site.Default> defaults) {
@@ -168,7 +186,7 @@ class ResolvingTest {
         defaults);
   }
 
-  /// The kind publishes both roles and declares one optional target.
+  /// The kind publishes both roles and declares two optional targets.
   private static Registration insetKind(List<Form> forms) {
     var roles = new TreeMap<String, Role>();
     roles.put(BODY.name().text(), BODY);
@@ -176,7 +194,7 @@ class ResolvingTest {
     return new Registration(
         "insetlet",
         COMPONENT,
-        List.of(BASE),
+        List.of(BASE, OTHER),
         List.of(),
         List.of(),
         new Lowers.Forms(_ -> forms),
