@@ -167,6 +167,9 @@ public final class ClaimEvidence {
     /// An incomplete record cannot assert a hidden claim or a completed refresh.
     public State {
       claims = ordered(claims);
+      if (legacy.isPresent() && result.owner().isEmpty()) {
+        throw new IllegalArgumentException("Incomplete evidence needs its recorded owner.");
+      }
       if (legacy.isPresent() && (!claims.isEmpty() || refresh.isPresent())) {
         throw new IllegalArgumentException(
             "Incomplete claims cannot include a refresh or contributions.");

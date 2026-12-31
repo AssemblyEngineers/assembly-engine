@@ -54,6 +54,7 @@ import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -218,6 +219,45 @@ class SharedPlanningTest {
     manifest.put("info", info);
     files.put("manifest.json", CanonicalJson.write(new JsonObject(manifest)));
     assertTrue(PlanReader.readShared(acting, id, files) instanceof Reading.Refused<?>, changed);
+  }
+
+  @Test
+  void refusesLegacyEvidenceWithoutAnOwnerBeforeReplayingIt() throws IOException {
+    var legacy =
+        "{\"claims\":[],\"legacy\":\"r-000000000001\","
+            + "\"original\":{\"block\":\"minecraft:air\",\"properties\":{}},\"refresh\":null,"
+            + "\"result\":{\"co_owners\":[],\"content\":{\"block\":\"minecraft:stone\","
+            + "\"properties\":{}},\"owner\":null}}";
+    refusesChange(plan().files(), "claims.json", "\"before\":null", "\"before\":" + legacy);
+  }
+
+  /// The unbuilt door's two halves belong to the comparison, not the local stone transaction.
+  @Test
+  void keepsIndependentStoneWritesWhenAForeignDoorYields() throws IOException {
+    var base = PlanData.supported();
+    var blocks = new TreeMap<>(base.blocks());
+    blocks.put("minecraft:oak_door", blocks.get("minecraft:tall_grass"));
+    registry = store(StoredKind.REGISTRY, new Registry(base.game(), base.mods(), blocks).toBytes());
+    header("blue", 0, 0);
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    write(
+        "amber/dabs.ae",
+        "cells amber.b { box = { min = [1,1,1] max = [1,2,1] } block = \"minecraft:stone\" }");
+    write(
+        "blue/dabs.ae",
+        "cells blue.b { box = { min = [1,1,1] max = [1,2,1] } block = \"minecraft:oak_door\" }");
+    var checked = checked(plan());
+    assertFalse(checked.plan().blocking());
+    assertEquals(List.of(1, 1), checked.plan().cells().units().stream().map(List::size).toList());
+    assertEquals(
+        List.of(P, R),
+        checked.rows().stream()
+            .filter(row -> !row.design().isEmpty())
+            .map(row -> row.at())
+            .toList());
+    for (var row : checked.rows()) {
+      if (!row.design().isEmpty()) assertEquals(List.of(P, R), row.design().getLast().unit());
+    }
   }
 
   @Test

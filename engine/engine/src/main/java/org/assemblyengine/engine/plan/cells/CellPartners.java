@@ -53,6 +53,11 @@ final class CellPartners {
 
   /// The direction from a content to the cell of its other half, if it is a half.
   private Optional<Registry.Direction> partnerOf(Content content) {
+    return partnerOf(registry, content);
+  }
+
+  /// The transaction order depends on visible halves in the checked registry.
+  static Optional<Registry.Direction> partnerOf(Registry registry, Content content) {
     var family = registry.blocks().get(content.block());
     return family == null ? Optional.empty() : family.traits().partnerOf(content.properties());
   }

@@ -80,6 +80,35 @@ class ClaimCompositionTest {
   }
 
   @Test
+  void replaysBothOverlayResultsWithTheUnionOfTheirProperties() {
+    var design =
+        List.of(
+            overlay("amber.a", "false", "false"),
+            overlay("amber.b", "true", "false"),
+            overlay("blue.c", "false", "true"));
+    var selected = Set.of("amber.a", "amber.b");
+    var initial = new Initial(AIR, Optional.empty());
+    var declared =
+        new ClaimComposition(
+            "minecraft:overworld", List.of(), Map.of("test:tile", List.of("east", "north")));
+    var row = declared.compare(P, 0, "amber", selected, design, initial).row();
+    assertEquals("true", row.intended().orElseThrow().content().properties().get("north"));
+    assertEquals("false", row.after().orElseThrow().result().content().properties().get("north"));
+    var inferred = new ClaimComposition("minecraft:overworld", List.of(), SharedCells.merges(row));
+    assertEquals(row, inferred.compare(P, 0, "amber", selected, design, initial).row());
+  }
+
+  /// Use the same overlay role in both compositions, with a foreign setter only in the design.
+  private static Contribution overlay(String name, String east, String north) {
+    var role = new PlanCell.Role("test:cover", "overlay", false);
+    var content = new Content.Plain("test:tile", Map.of("east", east, "north", north));
+    var setter =
+        new Composition.Setter(
+            name, content, Optional.of(new PlanCell.Owner(name, role)), Standing.STRUCTURE);
+    return new Contribution(setter, List.of(P), List.of(), Optional.empty(), Optional.empty());
+  }
+
+  @Test
   void validatesAndFreezesTheSelectionBeforeComparingAnyPositions() {
     var names = new TreeSet<>(Set.of("amber.a"));
     var selection = new ClaimComposition.Selection("amber", names);

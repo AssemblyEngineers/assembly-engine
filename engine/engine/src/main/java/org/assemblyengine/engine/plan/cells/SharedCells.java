@@ -21,6 +21,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 
 /// Project the built result into transaction cells. A finished foreign design alone can never
@@ -53,7 +54,8 @@ public final class SharedCells {
       OpenedWorld world,
       PlanReading.Accepted plan,
       Map<org.assemblyengine.sync.protocol.Position, List<String>> contenders,
-      byte[] bytes) {
+      byte[] bytes,
+      Registry registry) {
     var identity = new ClaimFiles.Identity(world.world(), world.dimension(), world.features());
     var json = new ClaimJson(plan.declared().roles());
     var rows = ClaimFiles.readPlan(identity, world.assembly(), json, bytes);
@@ -77,6 +79,7 @@ public final class SharedCells {
         cells.put(at, new WriteCell(at, write.expect(), write.write(), owner, shares));
       }
     }
+    checkPartners(registry, cells, units);
     for (var confirm : plan.cells().confirms()) {
       var at = Coordinates.fromSync(confirm.at());
       var owner = Objects.requireNonNull(plan.cells().owners().get(confirm.at()));
@@ -90,7 +93,7 @@ public final class SharedCells {
     rows.forEach(row -> footprint.add(row.at()));
     for (var row : rows) {
       checkRow(world, selection, row, cells.remove(row.at()), plan);
-      checkDependencies(row, footprint, units);
+      checkDependencies(row, footprint);
     }
     if (!cells.isEmpty()) throw new IllegalArgumentException("A plan cell lacks a claim row.");
     return rows;
@@ -161,13 +164,23 @@ public final class SharedCells {
 
   /// The reader has no extension code. Admit only a merge that reproduces the complete result from
   /// eligible overlays, using the minimal Boolean properties witnessed in the row.
-  private static Map<String, List<String>> merges(PlanRow row) {
+  static Map<String, List<String>> merges(PlanRow row) {
     var merges = new LinkedHashMap<String, List<String>>();
     row.intended().ifPresent(result -> merges.putAll(merge(row.design(), result)));
     row.after()
         .filter(state -> !row.before().equals(row.after()))
-        .ifPresent(state -> merges.putAll(merge(state.claims(), state.result())));
+        .ifPresent(state ->
+            merge(state.claims(), state.result())
+                .forEach(
+                    (block, properties) -> merges.merge(block, properties, SharedCells::combine)));
     return merges;
+  }
+
+  /// A foreign design can introduce additional Boolean properties on the same block.
+  private static List<String> combine(List<String> intended, List<String> built) {
+    var properties = new LinkedHashSet<>(intended);
+    properties.addAll(built);
+    return List.copyOf(properties);
   }
 
   /// Preserve file positions when testing whether the recorded shares admit a merge.
@@ -181,21 +194,29 @@ public final class SharedCells {
         claims.stream().map(Contribution::setter).toList(), places, result);
   }
 
-  /// A dependency cannot be omitted even when it contributed no setter. Writes within a
-  /// contribution's unit must stay together in the transaction order.
-  private static void checkDependencies(
-      PlanRow row, Set<Position> footprint, Map<Position, Integer> units) {
+  /// A hidden or unbuilt pair still needs both rows, but only visible partners join writes.
+  private static void checkPartners(
+      Registry registry, Map<Position, PlanCell> cells, Map<Position, Integer> units) {
+    for (var cell : cells.values()) {
+      if (!(cell instanceof WriteCell write)) continue;
+      for (var content : List.of(write.from(), write.to())) {
+        var direction = CellPartners.partnerOf(registry, content);
+        if (direction.isEmpty()) continue;
+        var at = CellPrediction.step(write.at(), direction.orElseThrow());
+        if (units.containsKey(at) && !units.get(at).equals(units.get(write.at()))) {
+          throw new IllegalArgumentException("A visible unit was split at " + write.at());
+        }
+      }
+    }
+  }
+
+  /// A dependency cannot be omitted even when it contributed no setter.
+  private static void checkDependencies(PlanRow row, Set<Position> footprint) {
     var claims = new ArrayList<>(row.design());
     row.before().ifPresent(state -> claims.addAll(state.claims()));
     for (var claim : claims) {
       if (!footprint.containsAll(claim.unit()) || !footprint.containsAll(claim.supports())) {
         throw new IllegalArgumentException("Missing unit or support row at " + row.at());
-      }
-      if (units.containsKey(row.at())
-          && claim.unit().stream()
-              .anyMatch(
-                  at -> units.containsKey(at) && !units.get(at).equals(units.get(row.at())))) {
-        throw new IllegalArgumentException("A shared unit was split at " + row.at());
       }
     }
   }

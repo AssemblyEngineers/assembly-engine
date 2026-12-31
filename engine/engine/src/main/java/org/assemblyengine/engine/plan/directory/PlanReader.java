@@ -49,7 +49,9 @@ import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.store.NameMatch;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 
 /// Reads a plan directory by the plan's id and refuses it exactly when it breaks a rule of the plan
@@ -417,9 +419,16 @@ public final class PlanReader {
             floating,
             new PlanReading.PlanMetadata(families, manifest.dataFiles(), views));
     if (scope.shared() && scope.world() instanceof OpenedWorld world) {
+      if (!(Registry.read(registry.bytes()) instanceof Parsed.Accepted<Registry> accepted)) {
+        throw refusal(PlanReading.Stage.SCHEMA, "Invalid registry for shared cells");
+      }
       var rows =
           SharedCells.read(
-              world, plan, layout.contenders(), present(files, PlanPaths.CLAIMS).bytes());
+              world,
+              plan,
+              layout.contenders(),
+              present(files, PlanPaths.CLAIMS).bytes(),
+              accepted.value());
       return new Shared(plan, rows);
     }
     return new Shared(plan, List.of());
