@@ -187,7 +187,7 @@ record PendingSolveSite(Path root, String snapshot) {
             + "\"},\"libraries\":{}}");
   }
 
-  private static FixtureZip.Entry classEntry(String name) throws IOException {
+  static FixtureZip.Entry classEntry(String name) throws IOException {
     try (var input = PendingSolveSite.class.getClassLoader().getResourceAsStream(name)) {
       if (input == null) throw new IOException("missing fixture class " + name);
       return new FixtureZip.Entry(name, new FixtureZip.Bytes(input.readAllBytes()));

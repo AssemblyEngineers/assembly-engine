@@ -63,6 +63,9 @@ class WorkerValuesTest {
     var legacy = worker(null, ValueDeclarations.NONE);
     assertThrows(IllegalArgumentException.class, () -> legacy.reference(MEMBER, 0));
     assertThrows(IllegalArgumentException.class, () -> legacy.check(solution()));
+    var undeclared = worker(world, ValueDeclarations.NONE);
+    assertThrows(IllegalArgumentException.class, () -> undeclared.members(new Name("plain")));
+    assertThrows(IllegalArgumentException.class, () -> undeclared.check(solution()));
   }
 
   private static Solution solution() {

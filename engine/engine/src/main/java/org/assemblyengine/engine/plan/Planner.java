@@ -1362,8 +1362,14 @@ public final class Planner {
     }
 
     FamilyDeclarations families = declarationsOf(components.families());
-    var inputs = loweringInputs(compiled, stored.snapshot(), stored.registry(), checked.data(),
-        families, declared.rules().settings());
+    var inputs =
+        loweringInputs(
+            compiled,
+            stored.snapshot(),
+            stored.registry(),
+            checked.data(),
+            families,
+            declared.rules().settings());
     List<Lowered> lowered = Lowering.lower(components.registrations(), inputs, checked.failures());
     var failures = checked.failuresAfterLowering(lowered);
     if (!failures.equals(checked.failures())) {

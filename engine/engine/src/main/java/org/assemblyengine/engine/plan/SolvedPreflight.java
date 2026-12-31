@@ -435,16 +435,18 @@ final class SolvedPreflight {
 
   /// Couples the payload views to the element refusals that guard their use in lowering.
   record Prepared(
-      Map<String, Cause> failures, ElementData data, Map<String, Map<String, SolveState>> facts,
+      Map<String, Cause> failures,
+      ElementData data,
+      Map<String, Map<String, SolveState>> facts,
       Map<Slot, Set<String>> dependencies) {
     /// The same preflight with the kits that the lowerers, rules and report contributors read.
     Prepared withKits(Map<String, Kit> kits) {
       return new Prepared(failures, data.withKits(kits), facts, dependencies);
     }
 
-    /// A lowerer can refuse a source after its envelope passed. Propagate that refusal
-    /// through actual reads, while keeping unrelated preflight sibling failures separate.
-    Set<Slot> blocked(List<Lowered> lowered) {
+    /// A lowerer can refuse a source after its envelope passed. Propagate that refusal through
+    /// actual reads, while keeping unrelated preflight sibling failures separate.
+    private Set<Slot> blocked(List<Lowered> lowered) {
       var refused = new LinkedHashSet<String>();
       var blocked = new LinkedHashSet<Slot>();
       for (var result : lowered) {
@@ -492,8 +494,10 @@ final class SolvedPreflight {
         }
       }
       for (var slot : blocked) {
-        var members = new LinkedHashMap<>(stale.getOrDefault(slot.element(),
-            Objects.requireNonNull(facts.get(slot.element()))));
+        var members =
+            new LinkedHashMap<>(
+                stale.getOrDefault(
+                    slot.element(), Objects.requireNonNull(facts.get(slot.element()))));
         if (members.get(slot.member()) == SolveState.CURRENT) {
           members.put(slot.member(), SolveState.STALE);
           stale.put(slot.element(), Collections.unmodifiableMap(members));

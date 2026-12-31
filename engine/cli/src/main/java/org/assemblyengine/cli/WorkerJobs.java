@@ -730,10 +730,12 @@ final class WorkerJobs implements Worker.Jobs {
   /// A retained offer is pending until its job is discarded.
   private synchronized Set<String> pendingProducers() {
     var names = new TreeSet<String>();
-    completed.values().forEach(record -> {
-      if (record.members().get("acceptance") instanceof JsonObject facts
-          && facts.members().get("element") instanceof JsonString name) names.add(name.value());
-    });
+    completed
+        .values()
+        .forEach(record -> {
+          if (record.members().get("acceptance") instanceof JsonObject facts
+              && facts.members().get("element") instanceof JsonString name) names.add(name.value());
+        });
     return names;
   }
 

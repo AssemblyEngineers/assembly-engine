@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
@@ -342,7 +342,10 @@ public final class DesignCheck {
       if (!(change instanceof DesignChange.NewElement added) || names.contains(added.name()))
         continue;
       for (var envelope : envelopes) {
-        if (envelope.values().filter(saved -> saved.asked(added.component(), added.kind())).isPresent()
+        if (envelope
+                .values()
+                .filter(saved -> saved.asked(added.component(), added.kind()))
+                .isPresent()
             || envelope
                 .selections()
                 .filter(saved -> saved.asked(added.component(), added.kind()))
@@ -370,8 +373,9 @@ public final class DesignCheck {
     var facts = SolvedPreflight.editorFacts(bound, data, binding, world, Set.of(), layout);
     var states = facts.getOrDefault(localName(solve.element().name()), Map.of());
     for (var file : solve.files()) {
-      var record = SolvedData.read(Objects.requireNonNull(data.get(file.path())))
-          .flatMap(SolvedData.Envelope::values);
+      var record =
+          SolvedData.read(Objects.requireNonNull(data.get(file.path())))
+              .flatMap(SolvedData.Envelope::values);
       if (record.isEmpty()) continue;
       for (var pair : record.orElseThrow().sources()) {
         String producer = ((JsonString) pair.elements().getFirst()).value();

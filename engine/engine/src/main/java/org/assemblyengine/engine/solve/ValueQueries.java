@@ -157,9 +157,9 @@ public final class ValueQueries {
   public Optional<PublishedValue> ask(Source source, ValueKey key, Mode mode) {
     var full = scope.qualify(source.name());
     var question = question(source, full, key, mode);
-    if (!declarations.reads().contains(key) || !canUse(key)
-        || !includes(observations.get(source.origin()), full))
-      throw ValueCodec.invalid();
+    if (!declarations.reads().contains(key)
+        || !canUse(key)
+        || !includes(observations.get(source.origin()), full)) throw ValueCodec.invalid();
     var publication =
         kind(element(source.name())).values().publications().stream()
             .filter(p -> p.key().sameName(key))
@@ -373,7 +373,7 @@ public final class ValueQueries {
   /// Only an optional question can retain absence or the exact oversized answer.
   private static void validateAnswer(String full, Mode mode, JsonValue answer) {
     var parts = ValueCodec.array(answer);
-    if (parts.isEmpty()) throw ValueCodec.invalid();
+    if (parts.isEmpty() || parts.size() > 4) throw ValueCodec.invalid();
     var state = ValueCodec.text(parts.getFirst());
     if (state.equals("absent") && parts.size() == 1 && mode == Mode.OPTIONAL) return;
     if (parts.size() < 2) throw ValueCodec.invalid();
@@ -384,11 +384,13 @@ public final class ValueQueries {
     if (state.equals("known")
         && parts.size() == 3
         && Fingerprint.parse(ValueCodec.text(parts.getLast())).isPresent()) return;
-    if (state.equals("unavailable")
-        && parts.size() == 4
-        && mode == Mode.OPTIONAL
-        && ValueCodec.number(parts.getLast()) > 0
-        && ((JsonInteger) parts.get(2)).value() > ValueCodec.number(parts.getLast())) return;
+    if (state.equals("unavailable") && mode == Mode.OPTIONAL && oversized(parts)) return;
     throw ValueCodec.invalid();
+  }
+
+  private static boolean oversized(List<JsonValue> parts) {
+    return parts.size() == 4
+        && ValueCodec.number(parts.getLast()) > 0
+        && ((JsonInteger) parts.get(2)).value() > ValueCodec.number(parts.getLast());
   }
 }

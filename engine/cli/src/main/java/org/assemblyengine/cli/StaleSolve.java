@@ -805,7 +805,8 @@ final class StaleSolve {
     members.put("stale", JsonBoolean.TRUE);
     members.put("texts", texts(run));
     members.put("solved", proposals(done));
-    if (waiting.values && !done.isEmpty()) members.put("verifiedSlots", StaleOverlay.verified(waiting.current));
+    if (waiting.values && !done.isEmpty())
+      members.put("verifiedSlots", StaleOverlay.verified(waiting.current));
     members.put("store", staged(step, done));
     var designs = designs(done);
     if (!designs.isEmpty()) {

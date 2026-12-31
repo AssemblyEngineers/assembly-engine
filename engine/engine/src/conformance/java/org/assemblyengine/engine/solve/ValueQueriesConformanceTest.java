@@ -122,6 +122,30 @@ class ValueQueriesConformanceTest {
   }
 
   @Test
+  void refusesTruncatedAnswersAndForeignSolverAuthority() {
+    var first = producer(17, POSITIONS);
+    var query = queries(first);
+    var source = query.reference(SOURCES, 1);
+    query.ask(source, MARKS, ValueQueries.Mode.REQUIRED);
+    var rows = new java.util.LinkedHashMap<>(query.observations());
+    rows.replaceAll((question, answer) ->
+        question.equals(source.origin())
+            ? answer
+            : new JsonArray(List.of(new JsonString("known"))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new ValueEvidence(
+                "east.b", "result", "test.spark", "reader", "test.spark", READER, List.of(), rows));
+    var foreign =
+        new ValueQueries(
+            binding(first.declarations()), SCOPE, "b", "test.other", (_, _) -> Optional.of(first));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> foreign.ask(foreign.reference(SOURCES, 1), MARKS, ValueQueries.Mode.REQUIRED));
+  }
+
+  @Test
   void replaysOnlyTheSelectedProjection() {
     var first = producer(17, POSITIONS);
     var query = queries(first);

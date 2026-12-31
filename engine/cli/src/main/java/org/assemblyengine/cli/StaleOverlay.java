@@ -18,7 +18,9 @@ import org.assemblyengine.serve.ToolBinding;
 ///
 /// @param proposed the bytes of each proposed solved file, by element and then member
 /// @param texts the canonical member texts of each element, as the compile held them
-record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[]> texts,
+record StaleOverlay(
+    Map<String, Map<String, byte[]>> proposed,
+    Map<String, byte[]> texts,
     Map<String, Map<String, EditorResult.SolveState>> slots) {
   /// An unverified overlay cannot confer currency.
   StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[]> texts) {
@@ -40,15 +42,21 @@ record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[
   static Map<String, Map<String, EditorResult.SolveState>> readSlots(JsonObject request) {
     var result = new LinkedHashMap<String, Map<String, EditorResult.SolveState>>();
     if (request.members().get("verifiedSlots") instanceof JsonObject elements) {
-      elements.members().forEach((name, row) -> {
-        var members = new LinkedHashMap<String, EditorResult.SolveState>();
-        ((JsonObject) row).members().forEach((member, state) ->
-            members.put(member, EditorResult.SolveState.valueOf(((JsonString) state).value())));
-        result.put(name, members);
-      });
+      elements
+          .members()
+          .forEach((name, row) -> {
+            var members = new LinkedHashMap<String, EditorResult.SolveState>();
+            ((JsonObject) row)
+                .members()
+                .forEach((member, state) ->
+                    members.put(
+                        member, EditorResult.SolveState.valueOf(((JsonString) state).value())));
+            result.put(name, members);
+          });
     }
     return result;
   }
+
   /// An overlay of no proposal, which leaves a capture as it is.
   static final StaleOverlay NONE = new StaleOverlay(Map.of(), Map.of());
 

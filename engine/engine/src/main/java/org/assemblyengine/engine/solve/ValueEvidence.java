@@ -113,9 +113,14 @@ public record ValueEvidence(
         if (field != Token.STRING && field != Token.INTEGER) throw ValueCodec.invalid();
         row.add(input.value());
       }
-      var key = ValueCodec.readKey(new JsonArray(List.of(row.getFirst(), row.get(1), row.get(3), row.get(2))));
-      var declaration = declarations.publications().stream().filter(p -> p.key().equals(key))
-          .findFirst().orElseThrow(ValueCodec::invalid);
+      var key =
+          ValueCodec.readKey(
+              new JsonArray(List.of(row.getFirst(), row.get(1), row.get(3), row.get(2))));
+      var declaration =
+          declarations.publications().stream()
+              .filter(p -> p.key().equals(key))
+              .findFirst()
+              .orElseThrow(ValueCodec::invalid);
       if (ValueCodec.number(row.getLast()) != declaration.limit()) throw ValueCodec.invalid();
       row.add(readValue(input, declaration.limit()));
       if (input.next() != Token.END_ARRAY) throw ValueCodec.invalid();
@@ -147,7 +152,8 @@ public record ValueEvidence(
         if (input.next() != Token.INTEGER) throw ValueCodec.invalid();
         triple.add(input.value());
       }
-      if (input.next() != Token.END_ARRAY || input.offset() - start >= limit) throw ValueCodec.invalid();
+      if (input.next() != Token.END_ARRAY || input.offset() - start >= limit)
+        throw ValueCodec.invalid();
       cells.add(new JsonArray(triple));
     }
     return new JsonArray(cells);
@@ -204,12 +210,13 @@ public record ValueEvidence(
   /// The proposal rule covers every peer selection, including empty results.
   public boolean asked(String owner, String peerKind) {
     if (!solver.equals(owner)) return false;
-    return observations.keySet().stream().anyMatch(question -> {
-      var row = question.elements();
-      var tag = ValueCodec.text(row.getFirst());
-      return (tag.equals("near") || tag.equals("members"))
-          && peerKind.equals(ValueCodec.text(row.get(2)));
-    });
+    return observations.keySet().stream()
+        .anyMatch(question -> {
+          var row = question.elements();
+          var tag = ValueCodec.text(row.getFirst());
+          return (tag.equals("near") || tag.equals("members"))
+              && peerKind.equals(ValueCodec.text(row.get(2)));
+        });
   }
 
   /// The accepted record includes the actual slot of each known or oversized answer.

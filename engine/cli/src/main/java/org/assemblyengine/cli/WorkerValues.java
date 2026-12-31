@@ -142,7 +142,8 @@ final class WorkerValues {
   /// Reject output for an undeclared member or a second publication even if the solver catches it.
   void publish(Name member, ValueKey key, ValueAnswer value) {
     checked(() -> {
-      if (!enabled().canUse(key)) throw new IllegalArgumentException("Undeclared component " + key.component());
+      if (!enabled().canUse(key))
+        throw new IllegalArgumentException("Undeclared component " + key.component());
       var declaration =
           kind.values().publications().stream()
               .filter(p -> p.member().equals(member) && p.key().equals(key))
@@ -221,7 +222,8 @@ final class WorkerValues {
 
   /// A selector also records evidence, even when it returns no names.
   private ValueQueries reader() {
-    if (kind.values().reads().isEmpty()) throw new IllegalArgumentException("Undeclared published value read");
+    if (kind.values().reads().isEmpty())
+      throw new IllegalArgumentException("Undeclared published value read");
     return enabled();
   }
 
