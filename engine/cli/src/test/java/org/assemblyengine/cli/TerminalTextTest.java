@@ -106,6 +106,39 @@ class TerminalTextTest {
   }
 
   @Test
+  void theLimitIncludesTheExampleAndTheCompleteFixTitle() {
+    String sixty = "word ".repeat(59) + "word";
+    String pointer = "  = help: See ae explain AE1001 for the next step.\n";
+    var step = new Explanation.Step(sixty, Optional.empty());
+    var withExample = new Explanation.Step(sixty, Optional.of("sample"));
+    var fix = new Explanation.Fix(sixty + " more", "Correct the word.", List.of(), false);
+    assertTrue(withHelp(List.of(step), List.of()).endsWith("  = help: " + sixty + "\n"));
+    assertTrue(withHelp(List.of(withExample), List.of()).endsWith(pointer));
+    assertTrue(withHelp(List.of(), List.of(fix)).endsWith(pointer));
+  }
+
+  /// Exercise dynamic text after assembling the step and its example or choosing a fix.
+  private static String withHelp(List<Explanation.Step> steps, List<Explanation.Fix> fixes) {
+    var context = new FindingContext(FindingContext.sources(Map.of()));
+    var finding = new Finding.Plain(Code.SYNTAX, Cause.UNEXPECTED_CHARACTER, Place.NONE);
+    var explanation =
+        new Explanation(
+            finding,
+            Explanation.Category.SOURCE,
+            "A misplaced word.",
+            List.of(),
+            List.of(),
+            steps,
+            List.of(),
+            fixes,
+            Optional.empty(),
+            List.of());
+    return TerminalText.render(
+        new TerminalFindings.Explained(context, explanation, "error", Optional.empty()),
+        Rendering.TEXT);
+  }
+
+  @Test
   void shortAndFullEscapePathsAndMissingSource() {
     var terminal = new TerminalFindings();
     var finding =

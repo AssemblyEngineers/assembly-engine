@@ -81,6 +81,25 @@ class TerminalProseTest {
   }
 
   @Test
+  void allSixCodesHaveAnInstructionForEveryCause() {
+    for (Code code :
+        List.of(
+            Code.LOWERING,
+            Code.CONFLICT,
+            Code.PHYSICAL_COMPONENT,
+            Code.PLAN_CELLS,
+            Code.PLAN_UNCHANGED,
+            Code.PLAN_UNDESCRIBED)) {
+      for (Cause cause : code.causes()) {
+        var finding = new Finding.Named(code, cause, Place.NONE, "sample");
+        String full = new TerminalFindings().text(finding, Rendering.TEXT);
+        assertTrue(full.contains(HELP), full);
+        assertFalse(full.contains("See ae explain"), full);
+      }
+    }
+  }
+
+  @Test
   void aMissingCauseStepPointsToTheCode() {
     var finding = new Finding.Named(Code.PLAN_APPLY, Cause.EMPTY, Place.NONE, "sample");
     String full = new TerminalFindings().text(finding, Rendering.TEXT);

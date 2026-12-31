@@ -57,6 +57,12 @@
           "type": "string",
           "minLength": 1
         },
+        "steps": {
+          "description": "Short instructions keyed by cause. Each key must be in the entry's causes.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+          "additionalProperties": {"type": "string", "minLength": 1}
+        },
         "explanation": {
           "type": "string",
           "minLength": 1

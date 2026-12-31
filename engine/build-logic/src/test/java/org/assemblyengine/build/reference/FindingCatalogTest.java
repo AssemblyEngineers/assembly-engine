@@ -41,6 +41,21 @@ class FindingCatalogTest {
   }
 
   @Test
+  void checksTheCausesAndLengthOfCatalogSteps() throws IOException {
+    String steps =
+        "\"steps\": {\"missing\": \"" + "word ".repeat(60) + "extra\", \"other\": \"See example.md.\"}";
+    write(
+        FindingCatalog.CATALOG,
+        catalog("AE2003").replace("\"example\":", steps + ", \"example\":"));
+    write(QUIET + "/a/findings.txt", "AE2003 missing site.ae 1:1\n");
+
+    var findings = check();
+    assertReported(findings, FindingCatalog.CATALOG, "AE2003 step for missing exceeds 60 words");
+    assertReported(findings, FindingCatalog.CATALOG, "AE2003 has a step for unknown cause other");
+    assertReported(findings, FindingCatalog.CATALOG, "AE2003 step for other cites example.md");
+  }
+
+  @Test
   void everyDisagreementIsReported() throws IOException {
     write(FindingCatalog.CATALOG, catalog("AE2003", "AE2004", "AE2005"));
     write(LIVE + "/a/findings.txt", "AE2003 missing site.ae 1:1\nAE2004 missing site.ae 1:1\n");
