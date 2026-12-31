@@ -8,7 +8,6 @@ import java.util.TreeMap;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
-import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Position;
@@ -33,9 +32,9 @@ public final class RestoredWater {
     if (candidates.isEmpty()) return Set.of();
     var byNumber = new TreeMap<Long, StoredReceipt>();
     receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
-    var history = new OwnershipHistory(site, store, view, byNumber, dimension);
+    var history = new OwnershipHistory(store, view, byNumber, dimension);
     try {
-      return history.restoredAir(candidates, id -> PlanReader.read(site, id));
+      return history.restoredAir(candidates, store::readPlan);
     } catch (EngineIoException unavailable) {
       return Set.of();
     }

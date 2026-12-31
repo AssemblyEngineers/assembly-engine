@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.world.WorldConversion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -28,7 +30,7 @@ class PlanHashTest {
       "bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7";
   private static final String REGISTRY =
       "0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0";
-  private static final String PLAN_ID = "p-fa33de085ac59a25";
+  static final String PLAN_ID = "p-b034edb70c1a734f";
 
   @TempDir Path work;
 
@@ -65,13 +67,13 @@ class PlanHashTest {
     Map<String, byte[]> first = null;
     for (Setting setting : SETTINGS) {
       Path site = work.resolve(setting.directory()).resolve("site");
-      copyWithoutPlans(ONE_BOX, site);
+      oneBoxWorld(site);
 
       String printed = run(setting, site);
 
-      assertEquals("planned: .ae/plans/" + PLAN_ID + "\n", printed, setting.directory());
+      assertEquals("planned: .ae-world/plans/" + PLAN_ID + "\n", printed, setting.directory());
       Map<String, byte[]> plan = plans(site);
-      assertTrue(plan.containsKey(".ae/plans/" + PLAN_ID + "/manifest.json"));
+      assertTrue(plan.containsKey(".ae-world/plans/" + PLAN_ID + "/manifest.json"));
       if (first == null) {
         first = plan;
       } else {
@@ -97,6 +99,8 @@ class PlanHashTest {
             System.getProperty("java.class.path"),
             Main.class.getName(),
             "plan",
+            "--assembly",
+            "bay",
             "--snapshot",
             SNAPSHOT,
             "--registry",
@@ -118,10 +122,10 @@ class PlanHashTest {
     }
   }
 
-  // Every file under `.ae/plans/` of the site, by path.
+  // Every file under the world's plan directory, by path.
   private static Map<String, byte[]> plans(Path site) throws IOException {
     var files = new TreeMap<String, byte[]>();
-    try (Stream<Path> walk = Files.walk(site.resolve(".ae/plans"))) {
+    try (Stream<Path> walk = Files.walk(site.resolve(".ae-world/plans"))) {
       for (Path file : walk.filter(Files::isRegularFile).toList()) {
         files.put(
             site.relativize(file).toString().replace(File.separatorChar, '/'),
@@ -129,6 +133,39 @@ class PlanHashTest {
       }
     }
     return files;
+  }
+
+  /// Preserve the original kernel inputs, giving the single assembly its explicit world headers.
+  static void oneBoxWorld(Path to) throws IOException {
+    emptyWorld(to);
+    Files.copy(ONE_BOX.resolve("floor.ae"), to.resolve("bay/floor.ae"));
+    for (String kind : List.of("snapshots", "registry")) {
+      Path target = Files.createDirectories(to.resolve(".ae-world").resolve(kind));
+      try (var entries = Files.list(ONE_BOX.resolve(".ae").resolve(kind))) {
+        for (Path source : entries.toList())
+          Files.copy(source, target.resolve(source.getFileName()));
+      }
+    }
+  }
+
+  /// A world with identical headers but no selected inputs or published output.
+  static void emptyWorld(Path to) throws IOException {
+    Files.createDirectories(to.resolve("bay"));
+    Files.createDirectories(to.resolve(".ae-world"));
+    Files.writeString(to.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    Files.writeString(
+        to.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
+    Files.writeString(
+        to.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+  }
+
+  /// Convert the copied base before applying the case's own assembly designs.
+  static void convertBase(Path root) throws IOException {
+    var preview = WorldConversion.preview(root, "bay");
+    var fingerprint = (JsonString) preview.members().get("fingerprint");
+    WorldConversion.convert(root, "bay", fingerprint.value());
   }
 
   static void copyWithoutPlans(Path from, Path to) throws IOException {

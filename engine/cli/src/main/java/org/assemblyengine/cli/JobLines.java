@@ -36,7 +36,7 @@ final class JobLines {
 
   /// The result file of a job, from the site's directory.
   static String path(String id) {
-    return ".ae/jobs/" + id + "/result.json";
+    return ".ae-world/jobs/" + id + "/result.json";
   }
 
   /// The solver's summary of a job, indented under the line that names it. The reports a member

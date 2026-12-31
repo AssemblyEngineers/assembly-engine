@@ -84,7 +84,7 @@ public final class SolvedContext {
   }
 
   /// Compares the retained constraints and replays only the captured observations.
-  static boolean matches(
+  public static boolean matches(
       SolvedBinding binding, String element, String member, SolvedData.Envelope stored) {
     // The comparison count belongs to the replay even when another input is already stale.
     boolean peersMatch = stored.peersMatch(binding, element);

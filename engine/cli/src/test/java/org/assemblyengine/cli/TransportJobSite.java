@@ -29,6 +29,17 @@ record TransportJobSite(Path root, Map<String, String> components) {
   private static final long NO_TOOL_SESSIONS = 0;
   private static final long FIRST_SERVE = 1;
 
+  /// Install the same solver in a world for sessions that open through the public CLI.
+  static TransportJobSite installWorld(Path root, WorkerListFixtures.Variant variant, String design)
+      throws IOException {
+    var mapping = new TreeMap<>(WorkerListFixtures.installWorld(root, variant));
+    mapping.remove("fixture.roads");
+    writeLockFile(root.resolve("world.lock"), mapping);
+    WorkerListFixtures.world(root, "min = [0, 0, 0] max = [9, 9, 9]", "\"fixture.transport\"");
+    Files.writeString(root.resolve("bay/track.ae"), design);
+    return new TransportJobSite(root, Map.copyOf(mapping));
+  }
+
   static TransportJobSite install(Path root, WorkerListFixtures.Variant variant)
       throws IOException {
     var mapping = new TreeMap<>(WorkerListFixtures.install(root, variant));
@@ -38,10 +49,14 @@ record TransportJobSite(Path root, Map<String, String> components) {
   }
 
   static void writeLock(Path root, Map<String, String> mapping) throws IOException {
+    writeLockFile(root.resolve("ae.lock"), mapping);
+  }
+
+  private static void writeLockFile(Path lock, Map<String, String> mapping) throws IOException {
     var components = new TreeMap<String, JsonValue>();
     mapping.forEach((name, digest) -> components.put(name, new JsonString(digest)));
     Files.write(
-        root.resolve("ae.lock"),
+        lock,
         CanonicalJson.write(
             new JsonObject(
                 Map.of(
@@ -52,6 +67,10 @@ record TransportJobSite(Path root, Map<String, String> components) {
   }
 
   void writeTrackSite(String track) throws IOException {
+    if (Files.isRegularFile(root.resolve("world.ae"))) {
+      Files.writeString(root.resolve("bay/track.ae"), track);
+      return;
+    }
     Files.writeString(
         root.resolve("site.ae"),
         "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
@@ -101,8 +120,13 @@ record TransportJobSite(Path root, Map<String, String> components) {
   }
 
   private static JsonObject targetRequest(long id, String method, String role, String name) {
+    return targetRequest(id, method, role, name, "track.ae");
+  }
+
+  private static JsonObject targetRequest(
+      long id, String method, String role, String name, String path) {
     var start = new JsonObject(Map.of("line", new JsonInteger(0), "character", new JsonInteger(0)));
-    var target = new JsonObject(Map.of("path", new JsonString("track.ae"), "start", start));
+    var target = new JsonObject(Map.of("path", new JsonString(path), "start", start));
     return request(
         id,
         method,
@@ -136,6 +160,7 @@ record TransportJobSite(Path root, Map<String, String> components) {
     private final PipedOutputStream front;
     private final JobTestExecutor executor = new JobTestExecutor();
     private final WorkerJobs worker;
+    private final String path;
 
     private Job(Path root, Delivery.Retained retained, String solver, String element)
         throws Exception {
@@ -158,7 +183,18 @@ record TransportJobSite(Path root, Map<String, String> components) {
       front.flush();
       output = WorkerTestWire.acknowledgeDiscards(front);
       channel = new ChildChannel(input, output);
-      worker = new WorkerJobs(root, new WorkerTools(root, new WorkerLists(root)), executor);
+      boolean world = Files.isRegularFile(root.resolve("world.ae"));
+      path = world ? "bay/track.ae" : "track.ae";
+      var paths =
+          world
+              ? JobPaths.world(org.assemblyengine.engine.WorldLayout.open(root))
+              : JobPaths.original(root);
+      worker =
+          new WorkerJobs(
+              paths,
+              new WorkerTools(root, new WorkerLists(paths.engine())),
+              executor,
+              new WorkerLog(java.io.OutputStream.nullOutputStream()));
     }
 
     String id() {
@@ -166,7 +202,8 @@ record TransportJobSite(Path root, Map<String, String> components) {
     }
 
     void start(long requestId) throws IOException {
-      worker.handle(channel, targetRequest(requestId, "ae/job/start", "solver", solver), retained);
+      var start = targetRequest(requestId, "ae/job/start", "solver", solver, path);
+      worker.handle(channel, start, retained);
     }
 
     void awaitIdle() throws Exception {

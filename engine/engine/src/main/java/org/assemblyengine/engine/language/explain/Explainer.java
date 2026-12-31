@@ -179,7 +179,7 @@ public final class Explainer {
 
   /// Where a finding is, with the recovered block and member around it when it has a position.
   ///
-  /// @param path the file, or `site.ae` for a finding with no file
+  /// @param path the file, or `world.ae` for a finding with no file
   /// @param document the recovered syntax of the file, when it is a captured design file
   /// @param offset the code point offset of the finding's position, zero without one
   /// @param block the top-level block holding the position
@@ -348,16 +348,16 @@ public final class Explainer {
     result.bound().stream()
         .flatMap(bound -> bound.elements().stream())
         .filter(element -> element.cells().isPresent())
-        .forEach(element -> lowered.add(element.name()));
+        .forEach(element -> lowered.add(queries.identity(element.name())));
     found = new LinkedHashMap<>();
     for (EditorResult.Diagnostic diagnostic : result.findings()) {
       Finding finding = diagnostic.finding();
       if (finding.code() != Code.SETTING) continue;
 
       Optional<Block> block = locate(finding).block();
-      if (block.isPresent() && !lowered.contains(block.orElseThrow().name().spelling())) {
-        found.putIfAbsent(block.orElseThrow().name().spelling(), finding);
-      }
+      if (block.isEmpty()) continue;
+      String name = queries.identity(block.orElseThrow().name().spelling());
+      if (!lowered.contains(name)) found.putIfAbsent(name, finding);
     }
     settingRefusals = found;
     return found;
@@ -374,7 +374,7 @@ public final class Explainer {
     found = new LinkedHashMap<>();
     for (EditorResult.Diagnostic diagnostic : result.findings()) {
       if (diagnostic.finding() instanceof Finding.Named named && named.code() == Code.LOWERING) {
-        found.putIfAbsent(named.name(), named);
+        found.putIfAbsent(queries.identity(named.name()), named);
       }
     }
     loweringFindings = found;
@@ -421,7 +421,7 @@ public final class Explainer {
     return slice(path, block.kind().start(), start) + replacement + slice(path, end, block.end());
   }
 
-  /// Each top-level element declaration in the captured files, by name. The map is made on the
+  /// Each top-level element declaration in the captured files, by identity. The map is made on the
   /// first ask and kept, since each finding about a name asks and every design file is read to make
   /// it.
   Map<String, List<EditorQueries.Declaration>> declarations() {
@@ -432,9 +432,8 @@ public final class Explainer {
 
     var byName = new LinkedHashMap<String, List<EditorQueries.Declaration>>();
     for (EditorQueries.Declaration declaration : queries.elementHeaders()) {
-      byName
-          .computeIfAbsent(declaration.block().name().spelling(), _ -> new ArrayList<>())
-          .add(declaration);
+      String name = queries.identity(declaration.block().name().spelling());
+      byName.computeIfAbsent(name, _ -> new ArrayList<>()).add(declaration);
     }
     declarations = byName;
     return byName;
@@ -444,7 +443,7 @@ public final class Explainer {
   Near.Names elementNames() {
     Near.Names found = elementNames;
     if (found == null) {
-      found = new Near.Names(declarations().keySet());
+      found = queries.elementNames(declarations().keySet());
       elementNames = found;
     }
     return found;
@@ -469,7 +468,7 @@ public final class Explainer {
         range(path, member.name().start(), member.name().end()),
         _ ->
             member.value().stream()
-                .map(item -> item.spelling().replace("\"", ""))
+                .map(item -> queries.identity(item.spelling().replace("\"", "")))
                 .collect(Collectors.toCollection(LinkedHashSet::new)));
   }
 

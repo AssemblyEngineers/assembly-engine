@@ -1,0 +1,34 @@
+{
+  "assembly": "bay",
+  "input": {
+    "site.ae": "site hall {\n  language = 1\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, -1, 0] max = [15, 15, 15] }\n}\n",
+    "assembly.ae": "cells sample {\n  box = { min = [1, 2, 3] max = [1, 2, 3] }\n  block = \"minecraft:stone\"\n}\n",
+    "assembly_design.ae": "cells other {\n  box = { min = [1, 2, 4] max = [1, 2, 4] }\n  block = \"minecraft:stone\"\n}\n"
+  },
+  "cases": [
+    {
+      "omit": ["assembly_design.ae"],
+      "directories": [],
+      "design_paths": {
+        "assembly.ae": "assembly_design.ae"
+      },
+      "module_designs": ["assembly.ae"]
+    },
+    {
+      "omit": [],
+      "directories": [],
+      "design_paths": {
+        "assembly.ae": "assembly_design_2.ae"
+      },
+      "module_designs": ["assembly.ae", "assembly_design.ae"]
+    },
+    {
+      "omit": [],
+      "directories": ["assembly_design_2.ae"],
+      "design_paths": {
+        "assembly.ae": "assembly_design_3.ae"
+      },
+      "module_designs": ["assembly.ae", "assembly_design.ae"]
+    }
+  ]
+}

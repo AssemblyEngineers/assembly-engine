@@ -61,7 +61,7 @@ class SolverPeersLifecycleConformanceTest {
       lay();
       solveStale();
 
-      Files.writeString(site.resolve(edit.getKey()), edit.getValue());
+      Files.writeString(site.resolve("bay").resolve(edit.getKey()), edit.getValue());
 
       assertEquals(List.of("AE3005 stale main", "AE3005 stale north"), pending(), edit.getKey());
       solveStale();
@@ -88,10 +88,11 @@ class SolverPeersLifecycleConformanceTest {
     lay();
     solveStale();
 
-    Files.delete(site.resolve("decks.ae"));
-    Files.delete(site.resolve("data/solved/main.answer"));
-    Files.move(site.resolve("data/solved/north.answer"), site.resolve("data/solved/main.answer"));
-    var piers = site.resolve("piers.ae");
+    Files.delete(site.resolve("bay/decks.ae"));
+    Files.delete(site.resolve("bay/data/solved/main.answer"));
+    Files.move(
+        site.resolve("bay/data/solved/north.answer"), site.resolve("bay/data/solved/main.answer"));
+    var piers = site.resolve("bay/piers.ae");
     Files.writeString(piers, Files.readString(piers).replace("north", "main"));
 
     assertEquals(List.of("AE3005 stale main"), pending());
@@ -107,14 +108,14 @@ class SolverPeersLifecycleConformanceTest {
     files.put("decks.ae", DECK);
     files.putNull("library/peers/inland.ae");
     files.putNull("library/others/remote.ae");
-    QuerySite.base(QuerySite.PEERS).changed(change).lay(site);
+    QuerySite.base(QuerySite.PEERS).changed(change).layWorld(site);
   }
 
   /// Solves every pending element and accepts the whole review set.
   private void solveStale() throws Exception {
     var offers = new ArrayList<StaleAcceptance.Offer>();
     for (JsonNode result : last("solve", "--stale").path("review")) {
-      offers.add(new StaleAcceptance.Offer("", result));
+      offers.add(WorldSolverFixture.offer(result));
     }
     accept(offers);
   }
@@ -127,22 +128,24 @@ class SolverPeersLifecycleConformanceTest {
   }
 
   private void accept(List<StaleAcceptance.Offer> offers) throws IOException {
-    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
-    StaleAcceptance.commit(offers);
+    if (offers.isEmpty()) return;
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    assertEquals(Optional.empty(), review.check());
+    review.commit();
   }
 
   /// The last event of a command, which has to succeed.
   private JsonNode last(String... command) throws Exception {
     var arguments = new ArrayList<>(List.of("--json"));
     arguments.addAll(List.of(command));
-    var run = CaseFiles.run(QuerySite.command(arguments.toArray(String[]::new)), site);
+    var run = CaseFiles.run(QuerySite.worldCommand(arguments.toArray(String[]::new)), site);
     assertEquals(0, run.status(), run::printed);
     return JSON.readTree(run.out().lines().toList().getLast());
   }
 
   /// The solves a plan waits for or refuses, as code, cause and name.
   private List<String> pending() throws Exception {
-    var run = CaseFiles.run(QuerySite.command("--json", "plan"), site);
+    var run = CaseFiles.run(QuerySite.worldCommand("--json", "plan"), site);
     var found = new ArrayList<String>();
     for (JsonNode finding : JSON.readTree(run.out().lines().toList().getLast()).path("findings")) {
       // No element of the site sets a cell, which is a warning of every plan of it.
@@ -152,7 +155,7 @@ class SolverPeersLifecycleConformanceTest {
               .formatted(
                   finding.path("code").asString(),
                   finding.path("cause").asString(),
-                  finding.path("name").asString()));
+                  SolveStaleConformanceTest.local(finding.path("name").asString())));
     }
     found.sort(CodePointOrder.INSTANCE);
     return found;
@@ -161,13 +164,14 @@ class SolverPeersLifecycleConformanceTest {
   /// The design files and the solved files of the site, by path.
   private Map<String, String> written() throws IOException {
     var written = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    try (Stream<Path> files = Files.walk(site)) {
+    var assembly = site.resolve("bay");
+    try (Stream<Path> files = Files.walk(assembly)) {
       for (Path file : files.filter(Files::isRegularFile).toList()) {
-        String path = site.relativize(file).toString().replace('\\', '/');
-        if (path.startsWith(".ae/")) continue;
+        String path = assembly.relativize(file).toString().replace('\\', '/');
         written.put(path, new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
       }
     }
+    written.put(StaleBindings.TABLE, Files.readString(site.resolve(StaleBindings.TABLE)));
     return written;
   }
 }

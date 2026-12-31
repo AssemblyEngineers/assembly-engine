@@ -14,9 +14,9 @@ public final class ToolRuntimeReplay {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String TOOL = "\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",";
   private static final String BEGIN =
-      "{" + TOOL + "\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}";
+      "{" + TOOL + "\"target\":{\"path\":\"bay/bank.ae\",\"start\":{\"line\":0,\"character\":0}}}";
   private static final String SCRATCH =
-      "{" + TOOL + "\"path\":\"bank.ae\",\"kind\":\"bank\",\"name\":\"bank2\"}";
+      "{" + TOOL + "\"path\":\"bay/bank.ae\",\"kind\":\"bank\",\"name\":\"bank2\"}";
 
   private ToolRuntimeReplay() {}
 
@@ -331,8 +331,8 @@ public final class ToolRuntimeReplay {
       this.engine = engine;
       this.site = site;
       this.front = front;
-      bank = site.resolve("bank.ae");
-      blocker = site.resolve("block.ae");
+      bank = front.site.resolve("bay/bank.ae");
+      blocker = front.site.resolve("bay/block.ae");
     }
 
     void run(String line) throws Exception {
@@ -515,7 +515,7 @@ public final class ToolRuntimeReplay {
           line);
       String method = fields[0];
       boolean ready = fields[1].equals("ready");
-      String path = fields[4].equals("known") ? "bank.ae" : "missing.ae";
+      String path = fields[4].equals("known") ? "bay/bank.ae" : "bay/missing.ae";
       if (method.equals("begin")) {
         int targetLine = fields[5].equals("present") ? 0 : 99;
         return new DispatchRequest(
@@ -681,12 +681,17 @@ public final class ToolRuntimeReplay {
     private int nextId = 2;
 
     Front(Path engine, Path site) throws IOException {
-      this.site = site;
+      this.site = site.toRealPath();
       process = LspRuntimeProcess.serve(engine, site);
     }
 
     void start() throws Exception {
-      send(1, "initialize", "{\"rootUri\":\"" + site.toUri() + "\"}");
+      send(
+          1,
+          "initialize",
+          "{\"rootUri\":\""
+              + site.toUri()
+              + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}");
       untilId(1);
       notify("initialized", "{}");
       JsonNode bound = request("ae/elements", null);

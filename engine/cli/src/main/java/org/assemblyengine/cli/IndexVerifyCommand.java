@@ -9,19 +9,21 @@ import picocli.CommandLine.Command;
 /// lock, and reads no plan, sends no request and loads no extension code.
 @Command(
     name = "verify",
-    description = "Verifies that the site's ownership index agrees with its contract.",
+    description = "Verifies that the world's ownership index agrees with its contract.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class IndexVerifyCommand implements SiteCommand {
   @Override
   public ExitCode run(Path site, EventSink events) {
-    events.emit(new Event.VerifyStarted());
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
-            SiteCommand.finish(
-                events,
-                new Engine(site).verifyIndex(),
-                verified ->
-                    new Event.Verified(verified.files(), verified.receipt(), verified.records())));
+        layout -> {
+          events.emit(new Event.VerifyStarted());
+          return SiteCommand.finish(
+              events,
+              new Engine(layout).verifyIndex(),
+              verified ->
+                  new Event.Verified(verified.files(), verified.receipt(), verified.records()));
+        });
   }
 }

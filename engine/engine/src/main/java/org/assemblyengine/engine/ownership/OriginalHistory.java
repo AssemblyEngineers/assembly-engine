@@ -21,7 +21,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.index.OriginalIndex;
-import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -45,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 /// change list means untouched only after the complete store has passed its coverage checks.
 public final class OriginalHistory implements History {
   private final String dimension;
+  private final @Nullable WorldView layout;
   private final Function<Position, Optional<Content>> snapshot;
   private final List<JsonValue> receipts = new ArrayList<>();
   private final List<JsonValue> acceptances = new ArrayList<>();
@@ -60,7 +61,12 @@ public final class OriginalHistory implements History {
   /// Cache by both counts since a drift acceptance consumes no receipt.
   private record Boundary(int receipts, int acceptances) {}
 
-  private OriginalHistory(String dimension, Function<Position, Optional<Content>> snapshot) {
+  /// Keep the original prefix namespace alongside the projected world records.
+  private OriginalHistory(
+      @Nullable WorldView layout,
+      String dimension,
+      Function<Position, Optional<Content>> snapshot) {
+    this.layout = layout;
     this.dimension = dimension;
     this.snapshot = snapshot;
   }
@@ -73,6 +79,19 @@ public final class OriginalHistory implements History {
     return history;
   }
 
+  /// Preserve the world history prefix even when a snapshot is unavailable.
+  public static OriginalHistory withoutSnapshot(WorldView layout, String dimension) {
+    var history =
+        open(
+            layout,
+            ElementWrites.Reads.of(layout),
+            dimension,
+            Long.MAX_VALUE,
+            _ -> Optional.empty());
+    history.coverage = null;
+    return history;
+  }
+
   /// Check the complete store once. No partially built projection escapes a refusal.
   public static OriginalHistory open(
       Path site,
@@ -80,16 +99,43 @@ public final class OriginalHistory implements History {
       String dimension,
       long tick,
       Function<Position, Optional<Content>> snapshot) {
-    var history = new OriginalHistory(dimension, snapshot);
+    return open(site, null, reads, dimension, tick, snapshot);
+  }
+
+  /// Resolves the complete world history, including evidence in dimensions outside the snapshot.
+  public static OriginalHistory open(
+      WorldView layout,
+      ElementWrites.Reads reads,
+      String dimension,
+      long tick,
+      Function<Position, Optional<Content>> snapshot) {
+    return open(layout.root(), layout, reads, dimension, tick, snapshot);
+  }
+
+  /// No incomplete projection can answer questions about original content.
+  private static OriginalHistory open(
+      Path site,
+      @Nullable WorldView layout,
+      ElementWrites.Reads reads,
+      String dimension,
+      long tick,
+      Function<Position, Optional<Content>> snapshot) {
+    var history = new OriginalHistory(layout, dimension, snapshot);
     try {
       if (!Files.isDirectory(site)) return history;
       var receipts = reads.receipts().orElseThrow(OriginalHistory::invalid);
-      var index = reads.whole(site, receipts).orElseThrow(OriginalHistory::invalid);
-      history.scan(site, receipts, index, tick);
+      var index =
+          (layout == null ? reads.whole(site, receipts) : reads.whole(layout, receipts))
+              .orElseThrow(OriginalHistory::invalid);
+      history.scan(
+          layout == null ? new ReceiptStore(site) : new ReceiptStore(layout),
+          receipts,
+          index,
+          tick);
       history.checked = true;
       return history;
     } catch (EngineIoException | IllegalStateException | IllegalArgumentException unreadable) {
-      return new OriginalHistory(dimension, _ -> Optional.empty());
+      return new OriginalHistory(layout, dimension, _ -> Optional.empty());
     }
   }
 
@@ -200,9 +246,8 @@ public final class OriginalHistory implements History {
   }
 
   /// Walk transactions in order, interleaving each acceptance at its recorded index boundary.
-  private void scan(Path site, List<StoredReceipt> history, IndexView index, long tick)
+  private void scan(ReceiptStore store, List<StoredReceipt> history, IndexView index, long tick)
       throws EngineIoException {
-    var store = new ReceiptStore(site);
     var proof = new OriginalIndex(index);
     var plans = new LinkedHashMap<String, Reading<PlanReading.Accepted>>();
     var applies = new LinkedHashMap<String, List<Cell>>();
@@ -223,7 +268,7 @@ public final class OriginalHistory implements History {
         indexed = receipts.size();
         lastMerged = receipt.id();
         var transaction = new Transaction(receipt, request, walked, result);
-        merge(site, store, transaction, proof, plans, applies);
+        merge(store, transaction, proof, plans, applies);
         while (next != null && next.receipt().equals(receipt.id())) {
           accept(proof, next, tick);
           next = accepted.hasNext() ? accepted.next() : null;
@@ -259,7 +304,6 @@ public final class OriginalHistory implements History {
 
   /// Only a successful, merged apply can add a direct change. An undo cancels the named changes.
   private void merge(
-      Path site,
       ReceiptStore store,
       Transaction transaction,
       OriginalIndex proof,
@@ -269,7 +313,7 @@ public final class OriginalHistory implements History {
     boolean relevant = dimension.equals(transaction.walked().dimension());
     if (receipt.kind() instanceof StoredReceipt.Kind.Apply apply) {
       if (receipt.status() instanceof StoredReceipt.Status.RolledBack) reversible.add(receipt.id());
-      var plan = plan(site, store, receipt, plans).orElse(null);
+      var plan = plan(store, receipt, plans).orElse(null);
       proof.apply(
           receipt,
           apply,
@@ -290,22 +334,23 @@ public final class OriginalHistory implements History {
     }
   }
 
-  private static JsonValue acceptance(IndexAcceptance acceptance) {
-    if (CanonicalJson.read(acceptance.bytes()) instanceof ReadResult.Accepted(var value))
-      return value;
+  /// Imported acceptances contribute their local fields to a prefix, even after a new merge.
+  private JsonValue acceptance(IndexAcceptance acceptance) {
+    byte[] bytes =
+        layout == null
+            ? acceptance.bytes()
+            : acceptance.prefixBytes(layout, acceptances.size() + 1L);
+    if (CanonicalJson.read(bytes) instanceof ReadResult.Accepted(var value)) return value;
     throw invalid();
   }
 
   /// Stages of one plan share a checked directory, but each has its own request and coverage.
   private static Optional<ReceiptPlan> plan(
-      Path site,
-      ReceiptStore store,
-      StoredReceipt receipt,
-      Map<String, Reading<PlanReading.Accepted>> plans) {
+      ReceiptStore store, StoredReceipt receipt, Map<String, Reading<PlanReading.Accepted>> plans) {
     try {
       var whole = plans.get(receipt.planId());
       if (whole == null) {
-        whole = PlanReader.read(site, receipt.planId());
+        whole = store.readPlan(receipt.planId());
         plans.put(receipt.planId(), whole);
       }
       return whole instanceof Reading.Accepted<PlanReading.Accepted>(var plan)

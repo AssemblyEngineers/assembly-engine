@@ -51,7 +51,8 @@ class FetchConformanceTest {
               Integer.toString(closed.port()),
               "{site}",
               work.toString());
-      Map<String, byte[]> expectedFiles = new TreeMap<>();
+      Map<String, byte[]> expectedFiles =
+          new TreeMap<>(CaseFiles.world(work, "minecraft:overworld"));
       if (Files.isDirectory(directory.resolve("site"))) {
         for (Map.Entry<String, byte[]> file :
             CaseFiles.read(directory.resolve("site")).entrySet()) {
@@ -64,17 +65,18 @@ class FetchConformanceTest {
       // A fetch that stores names the one file it adds, which holds the answer's bytes, and the
       // empty lock files it makes with a snapshot store that was not there.
       if (Files.exists(directory.resolve("stored.txt"))) {
-        expectedFiles.put(CaseFiles.text(directory.resolve("stored.txt")).strip(), answer);
+        expectedFiles.put(store(CaseFiles.text(directory.resolve("stored.txt")).strip()), answer);
       }
       if (Files.exists(directory.resolve("locks.txt"))) {
         CaseFiles.lines(directory.resolve("locks.txt"))
-            .forEach(lock -> expectedFiles.put(lock, new byte[0]));
+            .forEach(lock -> expectedFiles.put(store(lock), new byte[0]));
       }
       List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
 
       CaseFiles.Run run = CaseFiles.run(arguments, work);
 
-      CaseFiles.assertOutputs(directory, arguments, run, text -> substitute(text, placeholders));
+      CaseFiles.assertOutputs(
+          directory, arguments, run, text -> store(substitute(text, placeholders)));
       assertEquals(
           CaseFiles.text(directory.resolve("request.txt")).stripTrailing(),
           String.join("\n", server.requests()),
@@ -83,6 +85,11 @@ class FetchConformanceTest {
     } finally {
       CaseFiles.delete(work);
     }
+  }
+
+  /// Only the store prefix changes in the fetch's file and output paths.
+  private static String store(String path) {
+    return path.replace(".ae/", ".ae-world/");
   }
 
   // The answer's body: a file of the case, or a file of another fixture tree that the case names by

@@ -33,10 +33,11 @@ final class PruneSceneCommand implements SiteCommand {
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.ScenePruneStarted());
     var request = new ScenePruneRequest(keep, dryRun);
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
+        layout ->
             SiteCommand.finish(
-                events, new Engine(site).pruneScene(request), Event.SceneFilesPruned::new));
+                events, new Engine(layout).pruneScene(request), Event.SceneFilesPruned::new));
   }
 }

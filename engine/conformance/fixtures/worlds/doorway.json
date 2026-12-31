@@ -1,0 +1,93 @@
+{
+  "input": {
+    "plan-directory/door-and-floor-removed": ".",
+    "receipt/doorway-twice/receipts/r-000000000001": "receipts/r-000000000001",
+    "index/merged-doorway/index": "index"
+  },
+  "assembly": "bay",
+  "inspect": {
+    "assemblies": [
+      {
+        "bounds": {
+          "max": [15, 15, 15],
+          "min": [0, -1, 0]
+        },
+        "dimension": "minecraft:overworld",
+        "name": "bay"
+      }
+    ],
+    "engine": {
+      "features": [],
+      "read": [2],
+      "write": [2]
+    },
+    "features": [],
+    "kind": "world",
+    "operation": null,
+    "path": "world.ae",
+    "reason": null,
+    "settlement": null,
+    "world": "hall"
+  },
+  "expected": {
+    "world.ae": "world hall {\n  format = 2\n  language = 1\n}\n",
+    "bay/assembly.ae": "assembly bay {\n  dimension = \"minecraft:overworld\"\n  bounds = {\n    min = [0, -1, 0]\n    max = [15, 15, 15]\n  }\n}\n",
+    ".ae-world/format.json": {
+      "features": [],
+      "format": 2,
+      "legacy": {
+        "acceptances": 0,
+        "archive": "sha256:f2f6dd4a84d1c8b5ec2b80f90785edf453e0b100b663f306580d1d75f22782f7",
+        "assembly": "bay",
+        "manifest": "sha256:c9c990c46be862629c52acf390c043506d5339b67af57af794f98e53facc29a2",
+        "plans": {
+          "p-992437b4bcb6525f": "sha256:6f1ae7ca73fe7460df3fa85757e2ab8b2494b0e5089b578a8a3589f81d5db666"
+        },
+        "receipts": 1
+      },
+      "world": "hall"
+    },
+    ".ae-world/ownership/scope.json": {
+      "elements": {
+        "bay.doorway": 1
+      },
+      "manifest": "sha256:c9c990c46be862629c52acf390c043506d5339b67af57af794f98e53facc29a2"
+    }
+  },
+  "post_build": {
+    "dimension": "minecraft:overworld",
+    "replace": [
+      [
+        3,
+        -1,
+        1
+      ],
+      [
+        3,
+        0,
+        1
+      ],
+      [
+        3,
+        1,
+        1
+      ]
+    ],
+    "block": "minecraft:air",
+    "tick": 1728004
+  },
+  "next_plan": {
+    "blocking": false,
+    "confirmations": 0,
+    "writes": 0,
+    "releases": [],
+    "disowned": [],
+    "findings": [
+      {
+        "code": "AE5007",
+        "element": "bay.doorway"
+      }
+    ],
+    "apply": "AE5002"
+  }
+}

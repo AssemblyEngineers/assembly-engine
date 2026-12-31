@@ -36,7 +36,7 @@ final class ReadExplanations {
 
   /// `AE3003` by its cause.
   static void lowering(Explainer explainer, Draft draft, Located at) {
-    String name = ((Finding.Named) draft.finding()).name();
+    String name = explainer.queries().identity(((Finding.Named) draft.finding()).name());
     draft.fact("element", name);
     Optional<Subject> subject = subject(explainer, name);
     if (subject.isEmpty()) return;
@@ -95,7 +95,7 @@ final class ReadExplanations {
       Optional<Token> value,
       String target,
       String reason,
-      List<EditorQueries.Declaration> candidates,
+      List<Subject> candidates,
       Optional<String> near,
       List<String> close) {
     private Broken {
@@ -110,7 +110,7 @@ final class ReadExplanations {
   private static final int LISTED = 20;
 
   /// The elements a read could name by their kind alone, in name order.
-  private record Published(List<EditorQueries.Declaration> declarations, Near.Names names) {}
+  private record Published(List<Subject> subjects, Near.Names names) {}
 
   /// The elements of one compile as its reads can name them, worked out once for all its findings.
   /// Walking every declaration for each finding takes the square of their number.
@@ -141,8 +141,7 @@ final class ReadExplanations {
               .filter(found -> feature.isEmpty() || publishes(found.kind(), feature))
               .toList();
       return new Published(
-          passing.stream().map(Subject::declaration).toList(),
-          new Near.Names(passing.stream().map(Subject::name).toList()));
+          passing, explainer.queries().elementNames(passing.stream().map(Subject::name).toList()));
     }
 
     /// An element and every element that reads it, directly or through others. Naming one of them
@@ -175,7 +174,7 @@ final class ReadExplanations {
           .forEach(name ->
               subject(explainer, name)
                   .ifPresent(reader ->
-                      publishers(reader)
+                      publishers(explainer, reader)
                           .forEach(read ->
                               made.computeIfAbsent(read, _ -> new ArrayList<>()).add(name))));
       readers = made;
@@ -244,9 +243,9 @@ final class ReadExplanations {
   /// the others, which are in name order, and how many it does not list.
   private static void candidateFacts(Draft draft, Broken broken) {
     var listed = new LinkedHashSet<>(broken.close());
-    for (EditorQueries.Declaration candidate : broken.candidates()) {
+    for (Subject candidate : broken.candidates()) {
       if (listed.size() == LISTED) break;
-      listed.add(candidate.block().name().spelling());
+      listed.add(candidate.name());
     }
     draft.fact("candidates", String.join(", ", listed));
     int omitted = broken.candidates().size() - listed.size();
@@ -257,7 +256,7 @@ final class ReadExplanations {
   private static void steps(Explainer explainer, Draft draft, Subject element, Broken broken) {
     if (broken.candidates().isEmpty()) {
       draft.step(
-          "No element of the site can be read through `"
+          "No element of the assembly can be read through `"
               + broken.read().member()
               + "`. Declare an element of an extension kind"
               + (broken.read().read() == EditorResult.ReadKind.FEATURE
@@ -286,7 +285,7 @@ final class ReadExplanations {
     return broken
         .near()
         .map(name -> new Candidate(declaration(explainer, name).orElseThrow(), true))
-        .orElseGet(() -> new Candidate(broken.candidates().getFirst(), false));
+        .orElseGet(() -> new Candidate(broken.candidates().getFirst().declaration(), false));
   }
 
   /// Replaces only the token that named the unreadable element, including inside a list. An element
@@ -382,11 +381,11 @@ final class ReadExplanations {
   }
 
   /// The other candidates, at most five, named briefly.
-  private static String others(List<EditorQueries.Declaration> candidates, String shown) {
+  private static String others(List<Subject> candidates, String shown) {
     return String.join(
         ", ",
         candidates.stream()
-            .map(c -> c.block().name().spelling())
+            .map(c -> c.declaration().block().name().spelling())
             .filter(name -> !name.equals(shown))
             .limit(5)
             .map(name -> "`" + name + "`")
@@ -397,7 +396,7 @@ final class ReadExplanations {
   /// goes through that cannot be read.
   private static Optional<Broken> check(
       Explainer explainer, Subject element, EditorResult.KindRead read) {
-    for (Target named : targets(element, read.member())) {
+    for (Target named : targets(explainer, element, read.member())) {
       Optional<Broken> broken = check(explainer, element, read, named);
       if (broken.isPresent()) return broken;
     }
@@ -455,9 +454,9 @@ final class ReadExplanations {
     Nameable nameable = explainer.nameable();
     Published published = nameable.published(read);
     Set<String> loops = nameable.withReaders(element.name());
-    List<EditorQueries.Declaration> candidates =
-        published.declarations().stream()
-            .filter(candidate -> !loops.contains(candidate.block().name().spelling()))
+    List<Subject> candidates =
+        published.subjects().stream()
+            .filter(candidate -> !loops.contains(candidate.name()))
             .toList();
     return new Broken(
         read,
@@ -484,7 +483,7 @@ final class ReadExplanations {
   /// `ELEMENT` and the items of the list of a member of type `ELEMENTS`, from the words and
   /// complete strings of the element's block. A member of type `ELEMENT` the block leaves out holds
   /// its default.
-  private static List<Target> targets(Subject element, String member) {
+  private static List<Target> targets(Explainer explainer, Subject element, String member) {
     String type = element.kind().members().getOrDefault(member, "");
     var written =
         element.declaration().block().members().stream()
@@ -493,13 +492,14 @@ final class ReadExplanations {
     if (written.isEmpty()) {
       return "ELEMENT".equals(type)
           ? element.kind().namedDefault(member).stream()
-              .map(name -> new Target(name, Optional.empty()))
+              .map(name -> new Target(explainer.queries().identity(name), Optional.empty()))
               .toList()
           : List.of();
     }
     return EditorQueries.elementNames(type, written.orElseThrow()).stream()
         .flatMap(token ->
-            EditorQueries.named(token).stream().map(name -> new Target(name, Optional.of(token))))
+            EditorQueries.named(token).stream()
+                .map(name -> new Target(explainer.queries().identity(name), Optional.of(token))))
         .toList();
   }
 
@@ -516,7 +516,7 @@ final class ReadExplanations {
   /// `dependency`: the element reads one that cannot be lowered itself.
   private static void dependency(Explainer explainer, Draft draft, Subject element) {
     Map<String, Finding> failed = explainer.loweringFindings();
-    for (String publisher : publishers(element)) {
+    for (String publisher : publishers(explainer, element)) {
       // An element a lowerer's read refused has a finding of `AE3510` that names the setting.
       Finding root = failed.getOrDefault(publisher, explainer.settingRefusals().get(publisher));
       if (root == null || publisher.equals(element.name())) continue;
@@ -586,7 +586,7 @@ final class ReadExplanations {
     if (!seen.add(at)) return List.of();
     Optional<Subject> subject = subject(explainer, at);
     if (subject.isEmpty()) return List.of();
-    for (String next : publishers(subject.orElseThrow())) {
+    for (String next : publishers(explainer, subject.orElseThrow())) {
       if (next.equals(start)) return List.of(at, start);
       List<String> rest = loop(explainer, start, next, seen);
       if (!rest.isEmpty()) {
@@ -600,13 +600,13 @@ final class ReadExplanations {
   }
 
   /// The elements an element's element members name, in the kind's member order.
-  private static List<String> publishers(Subject element) {
+  private static List<String> publishers(Explainer explainer, Subject element) {
     var names = new ArrayList<String>();
     element
         .kind()
         .members()
-        .forEach(
-            (member, type) -> targets(element, member).forEach(target -> names.add(target.name())));
+        .forEach((member, type) ->
+            targets(explainer, element, member).forEach(target -> names.add(target.name())));
     return names;
   }
 

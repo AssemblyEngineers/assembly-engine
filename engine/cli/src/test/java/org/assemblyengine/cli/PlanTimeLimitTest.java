@@ -35,7 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 class PlanTimeLimitTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Path CASES = FIXTURES.resolve("plan-time-limits");
-  private static final String PROTECTIONS = ".ae/protections.json";
+  private static final String PROTECTIONS = ".ae-world/protections.json";
 
   @TempDir Path work;
 
@@ -73,6 +73,7 @@ class PlanTimeLimitTest {
     if (asText) {
       twin.remove("--json");
     }
+    twin.addAll(twin.indexOf("plan") + 1, List.of("--assembly", "bay"));
     List<String> limited = new ArrayList<>(twin);
     limited.addAll(twin.indexOf("plan") + 1, List.of("--time-limit", "1h"));
 
@@ -106,6 +107,8 @@ class PlanTimeLimitTest {
             List.of(
                 "--json",
                 "plan",
+                "--assembly",
+                "bay",
                 "--snapshot",
                 "bda5",
                 "--registry",
@@ -190,13 +193,17 @@ class PlanTimeLimitTest {
     Path directory = CASES.resolve(name);
     Path base = FIXTURES.resolve(Files.readString(directory.resolve("base.txt")).strip());
     copy(base, site);
+    PlanHashTest.convertBase(site);
     if (Files.isDirectory(directory.resolve("site"))) {
-      copy(directory.resolve("site"), site);
+      copy(directory.resolve("site"), site.resolve("bay"));
     }
     Files.writeString(site.resolve(PROTECTIONS), "{\"protections\":[],\"site\":\"stale\"}");
     for (String lock : List.of(".fetch.lock", ".plan.lock", ".prune.lock")) {
-      Files.write(site.resolve(".ae/snapshots").resolve(lock), new byte[0]);
+      Files.write(site.resolve(".ae-world/snapshots").resolve(lock), new byte[0]);
     }
+    Files.write(site.resolve(".ae-world/.publish.lock"), new byte[0]);
+    Path ownership = Files.createDirectories(site.resolve(".ae-world/ownership"));
+    Files.write(ownership.resolve("lock"), new byte[0]);
     return site;
   }
 

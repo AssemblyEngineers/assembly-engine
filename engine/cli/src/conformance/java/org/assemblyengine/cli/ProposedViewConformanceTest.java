@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /// Runs the proposed-view cases through a packaged solver, staged current inputs, acceptance and a
@@ -53,19 +52,17 @@ class ProposedViewConformanceTest {
 
   /// Leave the last candidate in a separate file so a move can change only the peer answer.
   private void lay(JsonNode fixture, String mode) throws IOException {
-    PendingSolveSite.installStored(site);
+    PendingSolveSite.installWorld(site, "\"test.proposed\"");
     var jar = LinkSite.install(site, "test.proposed", "");
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"test.proposed\":\"" + jar.text() + "\"},\"libraries\":{}}");
     Files.writeString(
-        site.resolve("site.ae"),
+        site.resolve("bay/assembly.ae"),
         """
-        site town {
-          language = 1
+        assembly bay {
           dimension = "minecraft:overworld"
           bounds = { min = [0, 0, 0] max = [15, 15, 15] }
-          uses = ["test.proposed"]
         }
         """);
     String kind =
@@ -75,7 +72,7 @@ class ProposedViewConformanceTest {
           default -> "trace";
         };
     Files.writeString(
-        site.resolve("lines.ae"),
+        site.resolve("bay/lines.ae"),
         "plan guide { line = "
             + line(fixture.path("proposed"))
             + " }\n"
@@ -93,7 +90,7 @@ class ProposedViewConformanceTest {
 
   private void move(String kind, int start) throws IOException {
     Files.writeString(
-        site.resolve("other.ae"),
+        site.resolve("bay/other.ae"),
         kind
             + " c { radius = 0 line = [["
             + start
@@ -116,18 +113,12 @@ class ProposedViewConformanceTest {
 
   /// Commit only a complete review approved by the real host.
   private void accept(List<JsonNode> offers) throws IOException {
-    var set = new ArrayList<StaleAcceptance.Offer>();
-    for (var offer : offers) {
-      var result = (ObjectNode) offer.deepCopy();
-      var changes = (ArrayNode) result.path("edit").path("documentChanges");
-      changes.remove(changes.size() - 1);
-      set.add(new StaleAcceptance.Offer("fixture", result));
-    }
-    StaleAcceptance.commit(set);
+    var set = offers.stream().map(WorldSolverFixture::offer).toList();
+    StaleAcceptance.WorldReview.read(site, set).commit();
   }
 
   private byte[] saved() throws IOException {
-    return Files.readAllBytes(site.resolve("data/solved/a.answer"));
+    return Files.readAllBytes(site.resolve("bay/data/solved/a.answer"));
   }
 
   /// The context is the length-prefixed JSON after the magic and version of this envelope.
@@ -139,9 +130,10 @@ class ProposedViewConformanceTest {
 
   /// Check the wire answer independently of replay and of the solver's payload.
   private void verify(JsonNode fixture, int contacts) throws IOException {
-    var result = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
-    assertEquals(SolveState.CURRENT, SolveChanges.element(result, "a").solved().get("answer"));
-    var binding = Engine.guardedBinding(result);
+    var result =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
+    assertEquals(SolveState.CURRENT, SolveChanges.element(result, "bay.a").solved().get("answer"));
+    var binding = WorkerBinding.localBinding(Engine.guardedBinding(result), "bay.a");
     var envelope = SolvedData.read(saved()).orElseThrow();
     assertTrue(envelope.currentInputs().isPresent());
     assertEquals(contacts, envelope.payload()[32]);
@@ -168,8 +160,9 @@ class ProposedViewConformanceTest {
 
   @Test
   void movedAndNewContactsUseTheStagedPlanAndSettleOnTheNextPass() throws IOException {
+    Path parent = site;
     for (var id : List.of("moved-contact", "new-contact")) {
-      site = Files.createDirectory(site.resolve(id));
+      site = Files.createDirectory(parent.resolve(id));
       var fixture = row(id);
       lay(fixture, "normal");
       var offers = preview();
@@ -193,9 +186,9 @@ class ProposedViewConformanceTest {
     var offers = preview();
     move("trace", 8);
     check(site, offers, JSON.createObjectNode(), false);
-    assertFalse(Files.exists(site.resolve("data/solved/a.answer")));
-    assertFalse(Files.exists(site.resolve("data/solved/guide.answer")));
-    assertTrue(Files.readString(site.resolve("other.ae")).contains("[8, 1, 0]"));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/a.answer")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/guide.answer")));
+    assertTrue(Files.readString(site.resolve("bay/other.ae")).contains("[8, 1, 0]"));
   }
 
   @Test
@@ -212,22 +205,24 @@ class ProposedViewConformanceTest {
     move("trace", 8);
     var refusal = check(site, List.of(offer), JSON.createObjectNode(), false);
     assertTrue(
-        refusal.path("reason").asString().contains("proposed answers changed for a"),
+        refusal.path("reason").asString().contains("proposed answers changed for bay.a"),
         refusal::toString);
     assertArrayEquals(bytes, saved());
-    var current = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
-    assertEquals(SolveState.STALE, SolveChanges.element(current, "a").solved().get("answer"));
+    var current =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
+    assertEquals(SolveState.STALE, SolveChanges.element(current, "bay.a").solved().get("answer"));
   }
 
   @Test
   void differentAndMissingEditsAndChangedOriginalAnswersLeaveNoOffer() throws IOException {
     var fixture = row(row("different-edit").path("site").asString());
+    Path parent = site;
     for (var mode : List.of("different", "omit", "both", "conflict", "add")) {
-      site = Files.createDirectory(site.resolve(mode));
+      site = Files.createDirectory(parent.resolve(mode));
       lay(fixture, mode);
       var last = solve(site, "--stale").getLast();
       assertEquals("refused", last.path("event").asString(), last::toString);
-      assertEquals("a", last.path("findings").get(0).path("name").asString(), last::toString);
+      assertEquals("bay.a", last.path("findings").get(0).path("name").asString(), last::toString);
       assertEquals("failed", last.path("result").path("outcome").asString(), last::toString);
       var message = last.path("result").path("report").path("summary").asString();
       String reason =
@@ -239,8 +234,8 @@ class ProposedViewConformanceTest {
           };
       assertTrue(message.contains(reason), last::toString);
       assertTrue(last.path("review").isMissingNode(), last::toString);
-      assertFalse(Files.exists(site.resolve("data/solved/a.answer")));
-      assertFalse(Files.exists(site.resolve("data/solved/guide.answer")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/a.answer")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/guide.answer")));
     }
   }
 
@@ -257,8 +252,9 @@ class ProposedViewConformanceTest {
       if (question.get(0).asString().equals("incoming")) assertTrue(question.get(8).isEmpty());
     }
     assertEquals(List.of("direct", "b", "c", "direct", "b", "c"), parents);
-    var result = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
-    assertEquals(SolveState.CURRENT, SolveChanges.element(result, "a").solved().get("answer"));
+    var result =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
+    assertEquals(SolveState.CURRENT, SolveChanges.element(result, "bay.a").solved().get("answer"));
   }
 
   @Test
@@ -284,8 +280,9 @@ class ProposedViewConformanceTest {
 
   @Test
   void editedReachAndAnUncoveredReferenceBothBringInTheDistantCandidate() throws IOException {
+    Path parent = site;
     for (var mode : List.of("reach", "uncovered")) {
-      site = Files.createDirectory(site.resolve(mode));
+      site = Files.createDirectory(parent.resolve(mode));
       var fixture = row("moved-contact");
       lay(fixture, mode);
       accept(preview());

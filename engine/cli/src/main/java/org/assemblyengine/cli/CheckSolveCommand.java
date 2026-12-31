@@ -3,9 +3,12 @@ package org.assemblyengine.cli;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.layout.WorldView;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -32,21 +35,29 @@ final class CheckSolveCommand implements SiteCommand {
       description = "The registry dump selected for the solve, by hash prefix.")
   DigestPrefix registry;
 
-  /// Only a successful check of the exact review returns status zero. Malformed input and missing
-  /// or unreadable evidence are refusals, never permission to proceed.
+  /// Open the world before interpreting the review so a startup fault reports its path.
   @Override
   public ExitCode run(Path site, EventSink events) {
+    return WorldCommand.run(site, events, layout -> check(layout, events));
+  }
+
+  /// Malformed input and missing or unreadable evidence are refusals.
+  private ExitCode check(WorldLayout layout, EventSink events) {
     var inputs = new EditorInputs(Optional.ofNullable(snapshot), Optional.ofNullable(registry));
     try {
-      var request = SolveReviewRequest.read(site, events.input());
-      var fingerprint = SolveAcceptance.check(site, inputs, request);
+      layout.checkSolveAcceptance();
+      var jobs = JobPaths.world(layout);
+      var request = SolveReviewRequest.read(jobs.engine(), events.input());
+      var fingerprint = SolveAcceptance.check(jobs, inputs, request);
       events.emit(new Event.SolveApproved(fingerprint));
       return ExitCode.FINISHED;
+    } catch (WorldView.Invalid invalid) {
+      return refuse(events, Objects.requireNonNull(invalid.getMessage()));
     } catch (IllegalArgumentException invalid) {
       var reason = invalid.getMessage();
       return refuse(events, reason == null || reason.isBlank() ? "invalid solve review" : reason);
     } catch (IOException invalid) {
-      return refuse(events, "cannot read the site or retained solve evidence");
+      return refuse(events, "cannot read the world or retained solve evidence");
     } catch (IllegalStateException
         | NoSuchElementException
         | ClassCastException

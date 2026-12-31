@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,6 +26,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.WorldLayout;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -34,8 +36,8 @@ import org.junit.jupiter.api.TestFactory;
 /// of the case's `exchanges.txt`, on that server, with that method, path, query and body and that
 /// server's key, and gets that exchange's answer, or loses its connection. Then it checks the exit
 /// status, standard error, the standard output, the findings it prints against `findings.txt`, and
-/// the files the site holds, the records under `.ae/fidelity/` byte for byte. It enumerates the
-/// directory, so a new case is run without being listed, and it fails when the directory holds
+/// the files the world holds, the records under `.ae-world/fidelity/` byte for byte. It enumerates
+/// the directory, so a new case is run without being listed, and it fails when the directory holds
 /// none.
 class FidelityConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
@@ -47,11 +49,11 @@ class FidelityConformanceTest {
       {"live":{"key":"live-key","port":{live},"sandbox":false,"sites":["{site}"]},\
       "sandbox":{"key":"sandbox-key","port":{sandbox},"sandbox":true,"sites":["{site}"]}}
       """;
-  private static final String RECORDS = ".ae/fidelity/";
+  private static final String SITE_RECORDS = ".ae/fidelity/";
+  private static final String RECORDS = ".ae-world/fidelity/";
   private static final String NONE = "-";
   private static final String LOST = "lost";
   private static final String COMMAND = "command.txt";
-  private static final String LOCK = ".ae/index/lock";
   private static final String DRY_RUN = "--dry-run";
   private static final int PASSED = 0;
   private static final int REFUSED = 1;
@@ -110,8 +112,8 @@ class FidelityConformanceTest {
     script.remove(at);
     Path work = Files.createTempDirectory("fidelity-case");
     try (var mods = new Mods(script, at - 1, Thread.currentThread())) {
-      start(directory, work, mods);
-      CaseFiles.Run run = apply(directory, work);
+      var fixture = start(directory, work, mods);
+      CaseFiles.Run run = CaseFiles.run(fixture.arguments(), work);
       boolean interrupted = Thread.interrupted();
 
       String printed = run.out();
@@ -123,6 +125,7 @@ class FidelityConformanceTest {
       assertEquals("", printed, "stdout");
       assertTrue(interrupted, "the interrupt is left set");
       assertFalse(Files.exists(work.resolve(RECORDS)), "no record of a sample that did not pass");
+      fixture.checkFiles(work);
     } finally {
       CaseFiles.delete(work);
     }
@@ -133,9 +136,9 @@ class FidelityConformanceTest {
     boolean lost = exchanges.stream().anyMatch(Exchange::lost);
     Path work = Files.createTempDirectory("fidelity-case");
     try (var mods = new Mods(exchanges, -1, null)) {
-      Map<String, byte[]> expected = start(directory, work, mods);
-      boolean dryRun = command(directory, work).contains(DRY_RUN);
-      CaseFiles.Run run = apply(directory, work);
+      var fixture = start(directory, work, mods);
+      boolean dryRun = fixture.arguments().contains(DRY_RUN);
+      CaseFiles.Run run = CaseFiles.run(fixture.arguments(), work);
 
       String printed = run.out();
       String errors = run.err();
@@ -149,61 +152,108 @@ class FidelityConformanceTest {
         assertEquals(dryRun ? PASSED : REFUSED, run.status(), "exit status: " + errors);
         assertEquals("", errors, "stderr");
       }
-      assertEquals(CaseFiles.text(directory.resolve("stdout.txt")), printed, "stdout");
+      assertEquals(
+          fixture.output(CaseFiles.text(directory.resolve("stdout.txt"))), printed, "stdout");
       // A dry run that passes prints no finding, only the line that it passed.
       assertEquals(
-          CaseFiles.lines(directory.resolve("findings.txt")),
+          CaseFiles.lines(directory.resolve("findings.txt")).stream().map(fixture::output).toList(),
           dryRun ? List.of() : findings(printed),
           "findings");
-      Path records = directory.resolve("fidelity");
-      if (Files.isDirectory(records)) {
-        for (Map.Entry<String, byte[]> file : CaseFiles.read(records).entrySet()) {
-          expected.put(RECORDS + file.getKey(), file.getValue());
-        }
-      }
-      if (!dryRun) {
-        // Step 3 takes the index lock, which leaves its empty file; a dry run takes none.
-        expected.put(LOCK, new byte[0]);
-      }
-      CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
+      fixture.checkFiles(work);
     } finally {
       CaseFiles.delete(work);
     }
   }
 
-  // Runs `ae apply` of the site's plan to the sandbox, whose live server `servers.json` gives by
-  // the site both serve, with the command the case's `command.txt` gives when it has one.
-  private static CaseFiles.Run apply(Path directory, Path work) throws IOException {
-    return CaseFiles.run(command(directory, work), work);
+  /// The world command and complete expected files for one case. Sampling keys depend on the family
+  /// and tick. Only the plan place, record place and successful dry-run line change, so the wire
+  /// script and record bytes stay exact.
+  private record Fixture(
+      String original, String selected, List<String> arguments, Map<String, byte[]> expected) {
+    String output(String text) {
+      return text.replace(".ae/plans/" + original, ".ae-world/plans/" + selected)
+          .replace(SITE_RECORDS, RECORDS)
+          .replace("dry run passed: " + original, "dry run passed: " + selected);
+    }
+
+    void checkFiles(Path work) throws IOException {
+      CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
+    }
   }
 
   // The arguments after `ae`: the case's own, or the apply of the site's plan to the sandbox.
-  private static List<String> command(Path directory, Path work) throws IOException {
+  private static List<String> command(Path directory, String original) throws IOException {
     Path file = directory.resolve(COMMAND);
     if (Files.exists(file)) {
       return CaseFiles.lines(file);
     }
-    return List.of("apply", plan(work), "--servers", "servers.json", "--server", "sandbox");
+    return List.of("apply", original, "--servers", "servers.json", "--server", "sandbox");
   }
 
-  // Lays the site out in the working directory and returns the files it holds, without its
-  // records: the base, `servers.json` with the two mods' ports, and the case's `site/`.
-  private Map<String, byte[]> start(Path directory, Path work, Mods mods) throws IOException {
+  // Convert the clean base before staging a changed lock or a deliberately invalid record.
+  private Fixture start(Path directory, Path work, Mods mods) throws IOException {
     Path base = directory.resolve("site.base");
     String site = Files.exists(base) ? CaseFiles.text(base).strip() : SITE;
     CaseFiles.copy(FIXTURES.resolve(site), work);
+    String original = plan(work);
+    var arguments = new ArrayList<>(command(directory, original));
+    assertEquals(original, arguments.get(1), "fixture plan");
+    var overlay = blockPacks(work);
+    if (Files.isDirectory(directory.resolve("site"))) {
+      overlay.putAll(CaseFiles.read(directory.resolve("site")));
+    }
+    var history = WorldHistoryCases.install(work);
+    var publication = history.prepareApply(original, overlay);
+    checkInputs(work, overlay);
+    var layout = WorldLayout.open(work);
+    String selected = WorldPlanCases.expectedId(layout, history.original());
+    assertEquals(selected, publication.selector(original), "world plan");
+    assertFalse(original.equals(selected), "the active plan has a new identity");
+    arguments.set(1, selected);
+    var expected = history.expected(history.original());
+    WorldPlanCases.check(layout, history.original(), CaseFiles.read(work));
     String servers =
         SERVERS
             .replace("{site}", work.toString())
             .replace("{sandbox}", Integer.toString(mods.port("sandbox")))
             .replace("{live}", Integer.toString(mods.port("live")));
     Files.writeString(work.resolve("servers.json"), servers, StandardCharsets.UTF_8);
-    if (Files.isDirectory(directory.resolve("site"))) {
-      CaseFiles.copy(directory.resolve("site"), work);
+    expected.put("servers.json", servers.getBytes(StandardCharsets.UTF_8));
+    expected.keySet().removeIf(name -> name.startsWith(RECORDS));
+    Path records = directory.resolve("fidelity");
+    if (Files.isDirectory(records)) {
+      CaseFiles.read(records).forEach((name, bytes) -> expected.put(RECORDS + name, bytes));
     }
-    var files = new TreeMap<>(CaseFiles.read(work));
-    files.keySet().removeIf(name -> name.startsWith(RECORDS));
-    return files;
+    if (!arguments.contains(DRY_RUN)) expected.put(WorldHistoryCases.LOCK, new byte[0]);
+    return new Fixture(original, selected, arguments, expected);
+  }
+
+  // Check the staged inputs against the fixture itself, including noncanonical bytes and
+  // the file that makes a record path a directory.
+  private static void checkInputs(Path work, Map<String, byte[]> overlay) throws IOException {
+    for (var input : overlay.entrySet()) {
+      String path = input.getKey();
+      String target = path.equals("ae.lock") ? "world.lock" : path.replace(".ae/", ".ae-world/");
+      assertArrayEquals(input.getValue(), Files.readAllBytes(work.resolve(target)), target);
+    }
+  }
+
+  // The fixtures include packs whose entry classes must never run during apply. Conversion
+  // inspects source components, so install the exact pack bytes only after that inspection.
+  private static Map<String, byte[]> blockPacks(Path work) throws IOException {
+    var overlay = new TreeMap<String, byte[]>();
+    Path lock = work.resolve("ae.lock");
+    if (Files.exists(lock)) {
+      overlay.put("ae.lock", Files.readAllBytes(lock));
+      Files.delete(lock);
+    }
+    Path components = work.resolve(".ae/components");
+    if (Files.isDirectory(components)) {
+      CaseFiles.read(components)
+          .forEach((name, bytes) -> overlay.put(".ae/components/" + name, bytes));
+      CaseFiles.delete(components);
+    }
+    return overlay;
   }
 
   // The printed finding lines as `findings.txt` lists them: code, cause, path or `-`, and `-`,

@@ -76,11 +76,18 @@ public final class TilesRequest {
       Set.of("assets", "compile", "detail", "layers", "region", "registry", "snapshot");
 
   private final Path site;
+  private final SceneStore store;
   private final SnapshotStore snapshots;
 
   /// A request on the site, which reads its stored snapshots through `snapshots`.
   public TilesRequest(Path site, SnapshotStore snapshots) {
-    this.site = site;
+    this(new SceneStore(site), snapshots);
+  }
+
+  /// Keep tile paths and asset reads relative to the same root as the scene store.
+  public TilesRequest(SceneStore store, SnapshotStore snapshots) {
+    this.site = store.root();
+    this.store = store;
     this.snapshots = snapshots;
   }
 
@@ -223,7 +230,6 @@ public final class TilesRequest {
 
   /// Answers a request whose inputs were read, from the check of its store on.
   private SceneReply stored(Read read) throws EngineIoException, InterruptedException {
-    var store = new SceneStore(site);
     if (store.hasLink()) {
       return SceneReply.refusal(Cause.STORE_IS_LINK, METHOD);
     }
@@ -282,7 +288,7 @@ public final class TilesRequest {
     Fingerprint key = key(shared, layer, tx, tz);
     String digest = key.digits();
     if (shared.store().holds(SceneStore.Folder.TILES, digest)) {
-      String path = SceneStore.path(SceneStore.Folder.TILES, digest);
+      String path = shared.store().file(SceneStore.Folder.TILES, digest);
       var kept = new Entry(key, path, count(shared.store(), digest), false);
       return new Placed.Listed(entry(shared, layer, tx, tz, kept));
     }
@@ -345,7 +351,7 @@ public final class TilesRequest {
     byte[] start = store.start(SceneStore.Folder.TILES, digest, TileFile.START);
     OptionalInt count = TileFile.count(start);
     if (count.isEmpty()) {
-      String path = SceneStore.path(SceneStore.Folder.TILES, digest);
+      String path = store.file(SceneStore.Folder.TILES, digest);
       throw new EngineIoException(
           path, "reading the count of quads of a scene tile", new NotATile());
     }

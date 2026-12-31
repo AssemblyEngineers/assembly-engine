@@ -55,6 +55,7 @@ final class SolvedPreflight {
   private final CapturedWorld world;
   private final @Nullable Store store;
   private final Use use;
+  private final Set<String> staleBindings;
   private final Map<String, CheckedFile> checkedFiles = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, byte[]> payloads = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, Cause> failures = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -76,7 +77,8 @@ final class SolvedPreflight {
       SolvedBinding binding,
       CapturedWorld world,
       @Nullable Store store,
-      Use use) {
+      Use use,
+      Set<String> staleBindings) {
     this.site = site;
     this.files = files;
     // An edited design must replay against its staged files, just as the plan does.
@@ -84,6 +86,7 @@ final class SolvedPreflight {
     this.world = world;
     this.store = store;
     this.use = use;
+    this.staleBindings = staleBindings;
   }
 
   /// Stops at the first failing member of each element, since only that cause reaches lowering.
@@ -93,7 +96,20 @@ final class SolvedPreflight {
       SolvedBinding binding,
       CapturedWorld world,
       @Nullable Store store) {
-    return new SolvedPreflight(site, files, binding, world, store, Use.PLAN).checked().prepared();
+    return forPlan(site, files, binding, world, store, Set.of());
+  }
+
+  /// A missing or mismatched world binding cannot authorize a solved payload.
+  static Prepared forPlan(
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      @Nullable Store store,
+      Set<String> staleBindings) {
+    return new SolvedPreflight(site, files, binding, world, store, Use.PLAN, staleBindings)
+        .checked()
+        .prepared();
   }
 
   /// Keeps the same first failure for lowering and checks every declaration for the editor.
@@ -103,14 +119,37 @@ final class SolvedPreflight {
       SolvedBinding binding,
       CapturedWorld world,
       @Nullable Store store) {
-    return new SolvedPreflight(site, files, binding, world, store, Use.EDITOR).checked().prepared();
+    return forEditor(site, files, binding, world, store, Set.of());
+  }
+
+  /// The editor shows every stale binding even when lowering stops at the first refusal.
+  static Prepared forEditor(
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      @Nullable Store store,
+      Set<String> staleBindings) {
+    return new SolvedPreflight(site, files, binding, world, store, Use.EDITOR, staleBindings)
+        .checked()
+        .prepared();
   }
 
   /// Collects complete member facts from a binding that can only be inspected, which has no
   /// ownership at hand.
   static Map<String, Map<String, SolveState>> editorFacts(
       Site site, Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world) {
-    var pass = new SolvedPreflight(site, files, binding, world, null, Use.FACTS);
+    return editorFacts(site, files, binding, world, Set.of());
+  }
+
+  /// Check the same table even for an editor capture without a selected snapshot.
+  static Map<String, Map<String, SolveState>> editorFacts(
+      Site site,
+      Map<String, byte[]> files,
+      SolvedBinding binding,
+      CapturedWorld world,
+      Set<String> staleBindings) {
+    var pass = new SolvedPreflight(site, files, binding, world, null, Use.FACTS, staleBindings);
     return Collections.unmodifiableMap(pass.checked().facts);
   }
 
@@ -162,7 +201,8 @@ final class SolvedPreflight {
     var decoded = decoded(path);
     if (decoded.isEmpty()) return SolveState.INVALID;
     var envelope = decoded.orElseThrow();
-    if (!SolvedContext.matches(binding, element.name(), member, envelope)
+    if (staleBindings.contains(path)
+        || !SolvedContext.matches(binding, element.name(), member, envelope)
         || !envelope.surfaceReads().stream().allMatch(this::surfaceMatches)
         || !confirmed(element.name(), envelope)) {
       return SolveState.STALE;

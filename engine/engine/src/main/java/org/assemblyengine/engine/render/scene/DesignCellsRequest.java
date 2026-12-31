@@ -44,6 +44,13 @@ public final class DesignCellsRequest {
   /// Answers a request, obtaining the retained compile after the preceding checks pass.
   public static SceneReply answer(Path site, JsonValue params, Supplier<RetainedCompile> retained)
       throws EngineIoException {
+    return answer(new SceneStore(site), params, retained);
+  }
+
+  /// Use the selected store for every response, including cached design cells.
+  public static SceneReply answer(
+      SceneStore store, JsonValue params, Supplier<RetainedCompile> retained)
+      throws EngineIoException {
     Optional<Asked> shape = shape(params);
     if (shape.isEmpty()) {
       return SceneReply.invalid();
@@ -57,14 +64,14 @@ public final class DesignCellsRequest {
 
     return switch (RetainedDesign.of(retained.get(), asked.compile(), METHOD)) {
       case RetainedDesign.Refused refused -> refused.reply();
-      case RetainedDesign.Found found -> write(site, found, box.orElseThrow());
+      case RetainedDesign.Found found -> write(store, found, box.orElseThrow());
     };
   }
 
   /// Writes the cells of the compile inside the region, unless the store holds a link.
-  private static SceneReply write(Path site, RetainedDesign.Found found, DesignCells.Region region)
+  private static SceneReply write(
+      SceneStore store, RetainedDesign.Found found, DesignCells.Region region)
       throws EngineIoException {
-    var store = new SceneStore(site);
     if (store.hasLink()) {
       return SceneReply.refusal(Cause.STORE_IS_LINK, METHOD);
     }

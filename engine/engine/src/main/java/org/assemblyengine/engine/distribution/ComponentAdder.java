@@ -24,6 +24,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -31,6 +32,8 @@ import org.assemblyengine.engine.registry.Families;
 import org.assemblyengine.engine.registry.JarDeclaration;
 import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.store.FileDurability;
+import org.assemblyengine.engine.store.RegistryFiles;
+import org.jspecify.annotations.Nullable;
 
 /// Adds components to a site's lock, from the signed index a distribution file names or from jars
 /// on disk, each with the library its jar carries, locked under the component's id. A run takes the
@@ -65,6 +68,8 @@ public final class ComponentAdder {
           EnumSet.of(Cause.ASYMMETRIC_TRANSITION, Cause.SHARED_FAMILY));
 
   private final Path site;
+  private final @Nullable WorldView layout;
+  private final RegistryFiles files;
   private final Duration readTimeout;
   private final FileDurability durability;
 
@@ -76,16 +81,27 @@ public final class ComponentAdder {
   /// An adder whose forces go through `durability`, so a test can stop a run before any of them.
   ComponentAdder(Path site, Duration readTimeout, FileDurability durability) {
     this.site = site;
+    layout = null;
+    files = RegistryFiles.original(site);
     this.readTimeout = readTimeout;
     this.durability = durability;
+  }
+
+  /// Resolve the local distribution and jars from the world root, and publish its lock last.
+  public ComponentAdder(WorldView layout, Duration readTimeout) {
+    this.site = layout.root();
+    this.layout = layout;
+    files = RegistryFiles.of(layout);
+    this.readTimeout = readTimeout;
+    durability = FileDurability.SYSTEM;
   }
 
   /// Adds what the source names, or refuses with the findings that say why and changes nothing.
   ///
   /// @throws EngineIoException when a file cannot be read or written or the host cannot be reached
   public Outcome<ComponentsAdded> add(ComponentSource source) throws EngineIoException {
-    try (var _ = ComponentsLock.take(site)) {
-      return switch (SiteLock.read(site)) {
+    try (var _ = ComponentsLock.take(files)) {
+      return switch (layout == null ? SiteLock.read(site) : SiteLock.read(layout)) {
         case Outcome.Refused<SiteLock.Present> refused -> refused.refusedAs();
         case Outcome.Done<SiteLock.Present> present -> run(source, present.value());
       };
@@ -148,7 +164,7 @@ public final class ComponentAdder {
       if (!locked.get().equals(chosen.fingerprint())) {
         throw new Ended(component(Cause.LOCKED, id));
       }
-      Optional<byte[]> jar = SiteStore.held(site, locked.get());
+      Optional<byte[]> jar = SiteStore.held(files, locked.get());
       if (jar.isPresent()) {
         Optional<CarriedLibrary> library = carried(id, jar.get(), additions);
         if (library.stream().noneMatch(files -> lacks(id, files, additions))) {
@@ -331,7 +347,7 @@ public final class ComponentAdder {
     // A jar given twice is met again before the run has stored anything of it.
     if (locked.isPresent()
         && (additions.met(id)
-            || (SiteStore.holds(site, fingerprint)
+            || (SiteStore.held(files, fingerprint).isPresent()
                 && library.stream().noneMatch(files -> lacks(id, files, additions))))) {
       additions.keep(id);
     } else {
@@ -362,7 +378,7 @@ public final class ComponentAdder {
   /// Whether the site is missing the lock's entry or the directory of the library of a component
   /// the lock names.
   private boolean lacks(String id, CarriedLibrary library, Additions additions) {
-    return additions.library(id).isEmpty() || !SiteStore.holdsLibrary(site, library.fingerprint());
+    return additions.library(id).isEmpty() || !SiteStore.holdsLibrary(files, library.fingerprint());
   }
 
   // The end of a run
@@ -389,25 +405,25 @@ public final class ComponentAdder {
 
     // Another run or a person may have written the lock while this one waited for the host. The
     // lock to be was made from the lock read at the start, so writing it would drop that change.
-    if (!SiteStore.unchanged(site, present)) {
+    if (!SiteStore.unchanged(files, present)) {
       return new Outcome.Refused<>(List.of(component(Cause.LOCK_CHANGED, additions.first())));
     }
-    SiteStore.writeLock(site, lock, durability);
+    SiteStore.writeLock(files, lock, durability);
     return done;
   }
 
   /// Stores the jars and then the libraries, and makes them durable before the lock can name them.
   private void store(Additions additions) throws EngineIoException {
     for (Map.Entry<Fingerprint, byte[]> jar : additions.jars().entrySet()) {
-      SiteStore.storeJar(site, jar.getKey(), jar.getValue(), durability);
+      SiteStore.storeJar(files, jar.getKey(), jar.getValue(), durability);
     }
-    SiteStore.syncJars(site, durability);
+    SiteStore.syncJars(files, durability);
 
     for (CarriedLibrary library : additions.carried().values()) {
-      SiteStore.storeLibrary(site, library, durability);
+      SiteStore.storeLibrary(files, library, durability);
     }
     if (!additions.carried().isEmpty()) {
-      SiteStore.syncLibraries(site, durability);
+      SiteStore.syncLibraries(files, durability);
     }
   }
 
@@ -420,14 +436,19 @@ public final class ComponentAdder {
     var jars = new LinkedHashSet<Place>();
     for (String id : carried) {
       // The lock to be names every component whose library the run carries.
-      additions.locked(id).ifPresent(jar -> jars.add(new Place.WholeFile(SiteStore.jarPath(jar))));
+      additions.locked(id).ifPresent(jar -> jars.add(new Place.WholeFile(files.jar(jar))));
     }
 
     List<Finding> known =
-        findings(ComponentRegistry.read(site)).stream()
+        findings(layout == null ? ComponentRegistry.read(site) : ComponentRegistry.read(layout))
+            .stream()
             .map(ComponentAdder::withoutUnmetNames)
             .toList();
-    return findings(ComponentRegistry.read(site, candidate)).stream()
+    var proposed =
+        layout == null
+            ? ComponentRegistry.read(site, candidate)
+            : ComponentRegistry.read(layout, candidate);
+    return findings(proposed).stream()
         .filter(finding ->
             !known.contains(withoutUnmetNames(finding)) || refusesAnyway(finding, carried, jars))
         .toList();

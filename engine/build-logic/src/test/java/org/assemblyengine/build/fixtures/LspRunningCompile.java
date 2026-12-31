@@ -17,15 +17,15 @@ import tools.jackson.databind.node.ObjectNode;
 final class LspRunningCompile {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final Duration TIMEOUT = LspRuntimeConformance.TIMEOUT;
-  private static final String DOCUMENT = "running.ae";
+  private static final String DOCUMENT = "bay/running.ae";
   private static final String A = cells("baseline_a", 2, "stone");
   private static final String B =
       cells("obsolete_b", 4, "stone")
           + cells("obsolete_conflict", 4, "dirt")
           + "protection guard {\n  box = { min = [4, 0, 1] max = [4, 0, 1] }\n}\n";
   private static final String C = cells("current_c", 3, "stone");
-  private static final String CURRENT_FILE = "current.ae";
-  private static final String MARKER_FILE = "data/marker.txt";
+  private static final String CURRENT_FILE = "bay/current.ae";
+  private static final String MARKER_FILE = "bay/data/marker.txt";
   private static final String MARKER = "unused marker input\n";
   private static final String REFUSED_C = "cells current_c {\n";
 
@@ -53,6 +53,8 @@ final class LspRunningCompile {
     LspRuntimeCases.materialize(FixtureRoots.fromEngine(engine), fixture, site);
     Files.delete(reference.resolve("floor.ae"));
     Files.delete(site.resolve("floor.ae"));
+    FixtureWorld.stage(reference);
+    FixtureWorld.stage(site);
 
     Map<String, String> intended = LspRuntimeCases.contents(site);
     List<String> command = LspRuntimeConformance.command(engine, fixture);
@@ -125,6 +127,8 @@ final class LspRunningCompile {
 
     Files.delete(reference.resolve("floor.ae"));
     Files.delete(site.resolve("floor.ae"));
+    FixtureWorld.stage(reference);
+    FixtureWorld.stage(site);
     return new RunningCase(
         fixture,
         reference,
@@ -423,13 +427,13 @@ final class LspRunningCompile {
         {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{
           "uri":"%s","version":2,"diagnostics":[
             {"code":"AE5001",
-             "data":{"cause":"protected","column":7,"line":1,"member":null,"name":"obsolete_b",
-               "catalogMessage":"The cells of obsolete_b cannot be planned: protected."},
+             "data":{"cause":"protected","column":7,"line":1,"member":null,"name":"bay.obsolete_b",
+               "catalogMessage":"The cells of bay.obsolete_b cannot be planned: protected."},
              "range":{"start":{"line":0,"character":6},"end":{"line":0,"character":16}},
              "severity":1,"source":"ae"},
             {"code":"AE5001",
-             "data":{"cause":"protected","column":7,"line":5,"member":null,"name":"obsolete_conflict",
-               "catalogMessage":"The cells of obsolete_conflict cannot be planned: protected."},
+             "data":{"cause":"protected","column":7,"line":5,"member":null,"name":"bay.obsolete_conflict",
+               "catalogMessage":"The cells of bay.obsolete_conflict cannot be planned: protected."},
              "range":{"start":{"line":4,"character":6},"end":{"line":4,"character":23}},
              "severity":1,"source":"ae"}]}}
         """
@@ -458,15 +462,19 @@ final class LspRunningCompile {
         """;
     // The later of two elements that set the same cell in one file takes it from the earlier.
     String taken =
-        name.equals("obsolete_b") ? ",\"taken\":[{\"by\":\"obsolete_conflict\",\"cells\":1}]" : "";
-    return JSON.readTree(template.formatted(name, path, x, x, line, line + 3, taken));
+        name.equals("obsolete_b")
+            ? ",\"taken\":[{\"by\":\"bay.obsolete_conflict\",\"cells\":1}]"
+            : "";
+    return JSON.readTree(template.formatted("bay." + name, path, x, x, line, line + 3, taken));
   }
 
   /// Establishes an independently identified disk baseline before opening any overlay.
   private static void start(LspRuntimeProcess process, Path fixture, Path site, String initial)
       throws IOException, InterruptedException {
     process.sendAll(
-        List.of(LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).getFirst()));
+        List.of(
+            WorldTranscript.initialize(
+                LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).getFirst(), "hall")));
     LspRuntimeComparison.requireEqual(
         LspRuntimeCases.lines(fixture.resolve("server.jsonl"), site).getFirst(), read(process));
     process.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}"));

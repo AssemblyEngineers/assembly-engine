@@ -4,7 +4,8 @@
   "oneOf": [
     {"$ref": "#/$defs/request"},
     {"$ref": "#/$defs/approved"},
-    {"$ref": "#/$defs/refused"}
+    {"$ref": "#/$defs/refused"},
+    {"$ref": "#/$defs/failed"}
   ],
   "$defs": {
     "job": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
@@ -13,7 +14,7 @@
       "type": "object", "additionalProperties": false, "required": ["element", "member"],
       "dependentRequired": {"field": ["row"]},
       "properties": {
-        "element": {"$ref": "#/$defs/designName"},
+        "element": {"$ref": "#/$defs/elementName"},
         "member": {"$ref": "#/$defs/designName"},
         "row": {"type": "integer", "minimum": 0, "maximum": 2147483647},
         "field": {"$ref": "#/$defs/designName"}
@@ -39,7 +40,7 @@
       "required": ["kind", "directory", "fingerprint", "solutionFingerprint", "designFingerprint", "files"],
       "properties": {
         "kind": {"const": "solverStore"},
-        "directory": {"type": "string", "pattern": "^data/stores/[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*(?![\\s\\S])"},
+        "directory": {"type": "string", "pattern": "^([a-z][a-z0-9_]*/)?data/stores/[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*(?![\\s\\S])"},
         "fingerprint": {"$ref": "#/$defs/storeFingerprint"},
         "solutionFingerprint": {"$ref": "#/$defs/storeFingerprint"},
         "designFingerprint": {"$ref": "#/$defs/storeFingerprint"},
@@ -52,6 +53,30 @@
               "fingerprint": {"$ref": "#/$defs/storeFingerprint"}}}}
       }
     },
+    "worldChanges": {
+      "description": "A solved file staged in a world job requires one binding table and one guard. The reader checks their order and job identity.",
+      "if": {"contains": {
+        "required": ["oldUri"],
+        "properties": {"oldUri": {"pattern": "/[.]ae-world/jobs/[0-9a-f]{64}/[^/]+(?![\\s\\S])"}}
+      }},
+      "then": {"allOf": [
+        {"contains": {"$ref": "#/$defs/solutionBindings"}},
+        {"contains": {"$ref": "#/$defs/solveGuard"}}
+      ]},
+      "else": {"not": {"contains": {"$ref": "#/$defs/solutionBindings"}}}
+    },
+    "solutionBindings": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "oldUri", "newUri", "previousFingerprint", "fingerprint"],
+      "properties": {
+        "kind": {"const": "solutionBindings"},
+        "oldUri": {"$ref": "#/$defs/localFileUri", "pattern": "/[.]ae-world/jobs/[0-9a-f]{64}/bindings[.]json$"},
+        "newUri": {"$ref": "#/$defs/localFileUri", "pattern": "/[.]ae-world/bindings/[a-z][a-z0-9_]*[.]json$"},
+        "previousFingerprint": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/storeFingerprint"}]},
+        "fingerprint": {"$ref": "#/$defs/storeFingerprint"}
+      }
+    },
+    "elementName": {"type": "string", "pattern": "^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?(?![\\s\\S])"},
     "solveGuard": {
       "type": "object", "additionalProperties": false,
       "required": ["kind", "version", "job", "fingerprint"],
@@ -107,7 +132,7 @@
             "properties": {
               "job": {"$ref": "#/$defs/job"},
               "outcome": {"const": "done"},
-              "files": {"type": "array", "items": {"type": "string", "pattern": "^\\.ae/jobs/[0-9a-f]{64}/"}},
+              "files": {"type": "array", "items": {"type": "string", "pattern": "^\\.ae(-world)?/jobs/[0-9a-f]{64}/"}},
               "report": {
                 "description": "What the job says of its end. A solve or a survey whose summary or stop text is not valid Unicode, as one with half of a surrogate pair is not, ends failed, and its summary here says so.",
                 "type": "object",
@@ -143,8 +168,10 @@
                     "description": "A solve offer with its required final guard. The command verifies the position, job and fingerprint of that guard.",
                     "type": "array", "minItems": 2,
                     "prefixItems": [{"$ref": "#/$defs/solvedFile"}],
-                    "items": {"oneOf": [{"$ref": "#/$defs/solvedFile"}, {"$ref": "#/$defs/solverStore"}, {"$ref": "#/$defs/designFile"}, {"$ref": "#/$defs/solveGuard"}]},
+                    "items": {"oneOf": [{"$ref": "#/$defs/solvedFile"}, {"$ref": "#/$defs/solverStore"}, {"$ref": "#/$defs/designFile"}, {"$ref": "#/$defs/solutionBindings"}, {"$ref": "#/$defs/solveGuard"}]},
                     "allOf": [
+                      {"$ref": "#/$defs/worldChanges"},
+                      {"contains": {"$ref": "#/$defs/solutionBindings"}, "minContains": 0, "maxContains": 1},
                       {"contains": {"$ref": "#/$defs/solverStore"}, "minContains": 0, "maxContains": 1},
                       {"contains": {"$ref": "#/$defs/solveGuard"}, "maxContains": 1}
                     ]
@@ -155,7 +182,7 @@
           }
         },
         "open": {
-          "description": "All open design and kit buffers, keyed by site-relative path.",
+          "description": "All open design and kit buffers, keyed by path relative to the world root.",
           "type": "object",
           "additionalProperties": {
             "type": "object", "additionalProperties": false, "required": ["version", "text"],
@@ -163,6 +190,21 @@
               "version": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
               "text": {"type": "string"}
             }
+          }
+        }
+      }
+    },
+    "failed": {
+      "description": "A failure opening the world before checking the review.",
+      "type": "object", "additionalProperties": false, "required": ["event", "fault"],
+      "properties": {
+        "event": {"const": "failed"},
+        "fault": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "path", "message"],
+          "properties": {
+            "kind": {"const": "io"},
+            "path": {"type": "string", "minLength": 1},
+            "message": {"type": "string", "minLength": 1}
           }
         }
       }

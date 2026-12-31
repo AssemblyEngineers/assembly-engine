@@ -34,8 +34,8 @@ import org.junit.jupiter.api.TestFactory;
 class QueryConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"), "query");
   private static final String POOL = "pool";
-  private static final Path SITE_SNAPSHOTS = Path.of(".ae", "snapshots");
-  private static final Path SITE_MANIFESTS = Path.of(".ae", "manifests");
+  private static final Path SITE_SNAPSHOTS = Path.of(".ae-world", "snapshots");
+  private static final Path SITE_MANIFESTS = Path.of(".ae-world", "manifests");
 
   // What a query must neither read nor change: a servers.json whose server would answer on a port
   // nothing listens on, which a run that reached a server would show by a connection, and a design
@@ -46,8 +46,8 @@ class QueryConformanceTest {
               bytes(
                   "{\"decoy\": {\"port\": 1, \"key\": \"k\", \"sandbox\": true, \"sites\":"
                       + " [\"{site}\"]}}\n"),
-          "site.ae", bytes("site broken {\n  uses = [\"decoy.component\"]\n"),
-          "ae.lock", bytes("decoy.component sha256:00\n"));
+          "bay/broken.ae", bytes("broken part {\n  uses = [\"decoy.component\"]\n"),
+          "world.lock", bytes("decoy.component sha256:00\n"));
 
   @TestFactory
   Stream<DynamicTest> everyCase() throws IOException {
@@ -84,7 +84,11 @@ class QueryConformanceTest {
               Integer.toString(closed.port()),
               "{site}",
               work.toString());
-      var expectedFiles = new TreeMap<String, byte[]>();
+      String dimension =
+          lines(sections.getOrDefault("site", "")).contains("snapshot 5af2")
+              ? "minecraft:the_end"
+              : "minecraft:overworld";
+      var expectedFiles = new TreeMap<>(CaseFiles.world(work, dimension));
       layOut(sections, placeholders, work, expectedFiles);
       if (!info) {
         decoys(placeholders, work, expectedFiles);
@@ -97,7 +101,9 @@ class QueryConformanceTest {
       // the lines of this contract's commands.
       if (!sections.containsKey("line")) {
         assertEquals(
-            expand(sections.getOrDefault("stdout", ""), placeholders), run.out(), "stdout");
+            expand(sections.getOrDefault("stdout", ""), placeholders).replace(".ae/", ".ae-world/"),
+            run.out(),
+            "stdout");
       }
       assertEquals(expand(sections.getOrDefault("stderr", ""), placeholders), run.err(), "stderr");
       assertEquals(Integer.parseInt(sections.get("exit").strip()), run.status(), "exit status");
@@ -148,7 +154,11 @@ class QueryConformanceTest {
 
     // A site that holds a store holds its three lock files, as a fetch made it, so that a run that
     // takes a lock of the store would create none here.
-    CaseFiles.storeLocks(expectedFiles);
+    if (Files.isDirectory(work.resolve(SITE_SNAPSHOTS))) {
+      for (String lock : List.of(".fetch.lock", ".plan.lock", ".prune.lock")) {
+        expectedFiles.put(".ae-world/snapshots/" + lock, new byte[0]);
+      }
+    }
     for (Map.Entry<String, byte[]> file : new TreeMap<>(expectedFiles).entrySet()) {
       if (file.getValue().length == 0) {
         Path lock = work.resolve(file.getKey());

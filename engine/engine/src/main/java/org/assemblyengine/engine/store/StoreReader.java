@@ -80,12 +80,18 @@ public final class StoreReader {
   /// Retains the checked bytes only if the load is still active after decoding.
   static <E extends Exception> Reading<SnapshotLoad> readSnapshot(
       String fileName, byte[] bytes, LoadCheckpoint<E> checkpoint) throws E {
+    return readSnapshot(StorePaths.SITE, fileName, bytes, checkpoint);
+  }
+
+  /// Captures the selected file under its actual store namespace.
+  static <E extends Exception> Reading<SnapshotLoad> readSnapshot(
+      StorePaths paths, String fileName, byte[] bytes, LoadCheckpoint<E> checkpoint) throws E {
     Reading<Decoded> reading = decode(fileName, bytes);
     checkpoint.check();
     return switch (reading) {
       case Reading.Refused<Decoded>(var refusal) -> new Reading.Refused<>(refusal);
       case Reading.Accepted<Decoded>(var decoded) -> {
-        String path = StoredKind.SNAPSHOT.path(decoded.digest());
+        String path = paths.snapshot(decoded.digest());
         yield new Reading.Accepted<>(
             SnapshotLoad.capture(
                 path, decoded.digest(), decoded.snapshot(), Map.of(path, bytes), checkpoint));

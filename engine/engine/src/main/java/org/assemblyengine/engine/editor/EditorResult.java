@@ -31,14 +31,14 @@ import org.assemblyengine.extension.api.ReferencePlace;
 /// A read-only compile for an editor, including the binding checkpoint when binding succeeded.
 ///
 /// @param findings findings and their resulting severities
-/// @param sources effective design bytes by site-relative path
+/// @param sources effective design bytes by world-relative path
 /// @param registryInputs the captured lock and jars, including a refused load
 /// @param inputs the captured compile inputs, including data named by a refused binding
 /// @param metadata the immutable language and registry metadata captured by the compile
 /// @param bound the bound model, empty when binding did not succeed
 /// @param status which stored files the compile used and what each of its checks did
 /// @param kits the captured bytes of each open kit and of each kit a finding is placed in, by
-///   site-relative path; a kit is no design, so it is not among the sources
+///   world-relative path; a kit is no design, so it is not among the sources
 /// @param kitFindings the findings of open kits that the compile's verdict does not hold: those of
 ///   a kit no member names, or of any kit when the compile stopped before it read kits
 public record EditorResult(
@@ -106,11 +106,11 @@ public record EditorResult(
         findings, sources, registryInputs, inputs, metadata, bound, status, held, found);
   }
 
-  /// What a compile found that stands between its site and a settled plan, which is where a run of
-  /// every pending solve starts.
+  /// What a compile found that stands between its assembly and a settled plan, which is where a run
+  /// of every pending solve starts.
   ///
-  /// @param lowered whether the compile lowered the bound site, without which it cannot say what
-  ///   waits for a solve
+  /// @param lowered whether the compile lowered the bound assembly, without which it cannot say
+  ///   what waits for a solve
   /// @param findings the findings that are errors or wait for a solve, in the compile's order
   public record Blocking(boolean lowered, List<Finding> findings) {
     /// Copies the findings.
@@ -119,9 +119,9 @@ public record EditorResult(
     }
   }
 
-  /// The findings of this compile that are not warnings, and whether it lowered the site. Only a
-  /// lowering gives a bound site its design. The world check can find a problem, such as a snapshot
-  /// of another dimension, and stop before one.
+  /// The findings of this compile that are not warnings, and whether it lowered the assembly. Only
+  /// a lowering gives a bound assembly its design. The world check can find a problem, such as a
+  /// snapshot of another dimension, and stop before one.
   public Blocking blocking() {
     return new Blocking(
         bound.flatMap(Bound::design).isPresent(),
@@ -286,7 +286,7 @@ public record EditorResult(
     /// The selector names no file, several files, or a file whose reader refuses it.
     record Unusable(String selector, Cause cause) implements Stored {}
 
-    /// The selector names a readable file that cannot be used with this site.
+    /// The selector names a readable file that cannot be used with this assembly.
     record Incompatible(String selector, String digest, String path, Cause cause)
         implements Stored {}
   }
@@ -375,7 +375,7 @@ public record EditorResult(
       this(kinds, libraries, blockIds, groups, BlockStates.NONE);
     }
 
-    /// Metadata of a site whose lock names no library by id.
+    /// Metadata of a world whose lock names no library by id.
     public Metadata(
         List<Kind> kinds,
         Map<String, List<String>> libraries,
@@ -1096,7 +1096,7 @@ public record EditorResult(
       }
     }
 
-    /// An authoring capture without site constraints.
+    /// An authoring capture without assembly constraints.
     public AuthoringCapture(
         Map<String, Source> data,
         Map<String, Map<String, String>> files,
@@ -1116,9 +1116,9 @@ public record EditorResult(
     }
   }
 
-  /// The site's bounds and named protections retained with an authoring capture.
+  /// The assembly's bounds and named protections retained with an authoring capture.
   ///
-  /// @param bounds the cells the site may write
+  /// @param bounds the cells the assembly may write
   /// @param protections the box of every protection, by name
   /// @param world the selected snapshot, when the capture retains the selection
   /// @param registry the selected registry dump, when the capture retains the selection
@@ -1170,7 +1170,7 @@ public record EditorResult(
       this(bounds, protections, world, registry, Map.of());
     }
 
-    /// Site constraints without a retained world selection.
+    /// Assembly constraints without a retained world selection.
     public SiteConstraints(Box bounds, Map<String, Box> protections) {
       this(bounds, protections, Optional.empty(), Optional.empty());
     }
@@ -1230,7 +1230,7 @@ public record EditorResult(
     }
   }
 
-  /// The exact registered component load and the components used by the bound site.
+  /// The exact registered component load and the components used by the world.
   public record RegisteredLoad(
       Map<String, String> fingerprints,
       List<String> uses,
@@ -1247,7 +1247,7 @@ public record EditorResult(
       if (!fingerprints.keySet().containsAll(uses)
           || uses.stream().distinct().count() != uses.size()) {
         throw new IllegalArgumentException(
-            "the site's uses must name distinct registered components");
+            "the world's uses must name distinct registered components");
       }
       fingerprints.forEach((id, fingerprint) -> {
         if (!Forms.COMPONENT_ID.matcher(id).matches()) {

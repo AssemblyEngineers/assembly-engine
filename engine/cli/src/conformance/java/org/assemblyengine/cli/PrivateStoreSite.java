@@ -72,6 +72,29 @@ record PrivateStoreSite(Path root, Map<String, String> components) {
     return new PrivateStoreSite(root, Map.copyOf(mapping));
   }
 
+  /// Give the public command a world while preserving the original reader's independent fixture.
+  static PrivateStoreSite world(Path root, String level) throws IOException {
+    var site = install(root, level);
+    Path selected = site.root();
+    WorkerListFixtures.world(
+        selected,
+        "min = [0, 0, 0] max = [9, 9, 9]",
+        "\"fixture.transport\", \"fixture.infrastructure\"");
+    Files.move(selected.resolve(".ae/components"), selected.resolve(".ae-world/components"));
+    Files.move(selected.resolve("ae.lock"), selected.resolve("world.lock"));
+    Files.move(selected.resolve("track.ae"), selected.resolve("bay/track.ae"));
+    Files.delete(selected.resolve("site.ae"));
+    return site;
+  }
+
+  boolean world() {
+    return Files.isRegularFile(root.resolve("world.ae"));
+  }
+
+  Path assembly() {
+    return world() ? root.resolve("bay") : root;
+  }
+
   /// Packages the compiled test provider without changing the fixture's engine entry or closure.
   private static byte[] replacePart(byte[] original, String level) throws IOException {
     String entry = "fixture.infrastructure.authoring.PrivateStoreTools";
@@ -125,11 +148,11 @@ record PrivateStoreSite(Path root, Map<String, String> components) {
   }
 
   Path store() {
-    return root.resolve(STORE);
+    return assembly().resolve(STORE);
   }
 
   Path jobs() {
-    return root.resolve(".ae/jobs");
+    return root.resolve(world() ? ".ae-world/jobs" : ".ae/jobs");
   }
 
   /// Gives the callback independent golden bytes and the result to return after it is released.
@@ -207,8 +230,9 @@ record PrivateStoreSite(Path root, Map<String, String> components) {
 
   /// Installs the stored world and registry required by a full compile and plan.
   void installWorld() throws IOException {
-    Path snapshots = Files.createDirectories(root.resolve(".ae/snapshots"));
-    Path registries = Files.createDirectories(root.resolve(".ae/registry"));
+    Path state = root.resolve(world() ? ".ae-world" : ".ae");
+    Path snapshots = Files.createDirectories(state.resolve("snapshots"));
+    Path registries = Files.createDirectories(state.resolve("registry"));
     Files.copy(
         FIXTURES.resolve("tiled-snapshots/pool/snapshots/" + SNAPSHOT + ".json"),
         snapshots.resolve(SNAPSHOT + ".json"));

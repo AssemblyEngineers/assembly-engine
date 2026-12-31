@@ -30,9 +30,9 @@ class SettingsProtectionsConformanceTest {
       assertEquals(JSON.createArrayNode(), before.path("protections"));
 
       Files.writeString(
-          site.root().resolve("protection.ae"),
+          site.root().resolve("bay/protection.ae"),
           "protection reserve { box = { min = [0, 65, 0] max = [1, 66, 1] } }\n");
-      session.changed(site, "protection.ae");
+      session.changed(site, "bay/protection.ae");
       var after = session.request(SETTINGS, optIn);
       var published = session.published();
 
@@ -64,9 +64,9 @@ class SettingsProtectionsConformanceTest {
       session.published();
 
       Files.writeString(
-          site.root().resolve("protection.ae"),
+          site.root().resolve("bay/protection.ae"),
           "protection reserve { box = { min = [0, 65, 0] max = [1, 66, 1] } allows = [route] }\n");
-      session.changed(site, "protection.ae");
+      session.changed(site, "bay/protection.ae");
       var after = session.request(SETTINGS, optIn);
       var published = session.published();
 

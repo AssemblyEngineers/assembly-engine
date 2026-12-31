@@ -19,7 +19,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// Read-only inputs for one [Solver#solve(Problem, Job)] call.
 ///
 /// The engine captures inputs before calling the solver. To check whether a saved solution is
-/// current, it compares settings and site constraints and replays recorded queries. See
+/// current, it compares settings and assembly constraints and replays recorded queries. See
 /// [SnapshotWorld] for cell reads and the methods below for peer areas and physical checks.
 public interface Problem extends ProblemWorld {
   /// Gives the target of this solve. As with [#named(Name)], the engine provides captured element
@@ -30,7 +30,7 @@ public interface Problem extends ProblemWorld {
   Element element();
 
   /// Gives the target's kit reference for [Edit#string(Name, String)] in a proposed design. A
-  /// site's file is named below `data/`, regardless of the design file's directory. A library's
+  /// assembly's file is named below `data/`, regardless of the design file's directory. A library's
   /// file keeps its library id and colon. The engine checks the proposal as usual.
   ///
   /// A changed answer makes the solution stale, even for files with identical bytes. The question
@@ -78,7 +78,7 @@ public interface Problem extends ProblemWorld {
   Element named(Name element);
 
   /// Looks up a setting across component groups. The engine uses the registration from the
-  /// component the site uses. If none of the registering components is used, the engine takes the
+  /// component the world uses. If none of the registering components is used, the engine takes the
   /// first by component ID in code point order and treats its settings as absent. The scalar
   /// `OrDefault` methods can still read registered defaults. The engine tracks fallback lookups for
   /// optional settings, including an absent default.
@@ -117,7 +117,7 @@ public interface Problem extends ProblemWorld {
 
   /// Lowers forms to the cells a plan would give them, so a solver can check the finished structure
   /// it is about to propose. The engine uses the code that lowers an element in a plan, with the
-  /// site's bounds, the registry selected for planning and the block packs' declarations.
+  /// assembly's bounds, the registry selected for planning and the block packs' declarations.
   ///
   /// The forms are judged as those of the target's kind. They can be any part of what its lowerer
   /// will return, so a declared feature that is missing is not a refusal. The call sees no other
@@ -162,9 +162,9 @@ public interface Problem extends ProblemWorld {
   /// The peer areas visible to [#otherAreaPaths()] that share a cell with any subject box.
   ///
   /// Intersections are inclusive on all three axes and use the given coordinates without clipping
-  /// to site bounds. Each matching peer path appears once, with its full declared box, in the same
-  /// element and member path order as [#otherAreaPaths()]. An empty subject list gives an empty
-  /// result.
+  /// to assembly bounds. Each matching peer path appears once, with its full declared box, in the
+  /// same element and member path order as [#otherAreaPaths()]. An empty subject list gives an
+  /// empty result.
   ///
   /// The engine records the query and matching areas, even when there are no matches. A saved
   /// solution becomes stale if replay changes the result. The default filters the implementation's
@@ -194,9 +194,9 @@ public interface Problem extends ProblemWorld {
         && second.min().z() <= first.max().z();
   }
 
-  /// Gives the site limits captured for this solve.
+  /// Gives the assembly limits captured for this solve.
   ///
-  /// @return the inclusive site box
+  /// @return the inclusive assembly box
   Box bounds();
 
   /// Lists the protections that would hold the target out of a plan. A protection that names the
@@ -209,7 +209,7 @@ public interface Problem extends ProblemWorld {
   /// @return an unmodifiable list of protection boxes in code point order of protection name
   List<Box> protections();
 
-  /// Lists every protection in the captured site, including those that let existing elements
+  /// Lists every protection in the captured assembly, including those that let existing elements
   /// through. Use this when placing an element that does not yet exist. No candidate name is looked
   /// up or reserved. Use [#protections()] for the target itself.
   ///
@@ -218,7 +218,8 @@ public interface Problem extends ProblemWorld {
   /// leaves this answer current. The plan still checks each cell against its owner.
   ///
   /// @return an unmodifiable list of protection boxes in code point order of protection name
-  /// @throws UnsupportedOperationException if the implementation lacks the full site list
+  /// @throws UnsupportedOperationException if the implementation lacks the full list of assembly
+  ///   protections
   /// @since 0.2.16
   default List<Box> protectionsForNewElement() {
     throw new UnsupportedOperationException("New element protection queries are not supported");
@@ -246,9 +247,9 @@ public interface Problem extends ProblemWorld {
   /// solution becomes stale if replay changes the result, changes the type or message of a refusal,
   /// or cannot run the check.
   ///
-  /// This query only predicts physical effects. Site constraints and permission to apply a plan are
-  /// checked separately. The default delegates an empty replacement map to [#stranded(List)] and
-  /// refuses a nonempty map.
+  /// This query only predicts physical effects. Assembly constraints and permission to apply a plan
+  /// are checked separately. The default delegates an empty replacement map to [#stranded(List)]
+  /// and refuses a nonempty map.
   ///
   /// @param removed the positions to clear, in any order and with duplicates allowed
   /// @param replacements the final state at each replacement position, in any order. Each block
@@ -301,7 +302,7 @@ public interface Problem extends ProblemWorld {
   /// A block that was broken and put back in the same state counts as the element's while its
   /// record stands, since nothing tells the two apart.
   ///
-  /// The store is the receipts and the ownership index of the site. It cannot be judged while a
+  /// The store is the receipts and the ownership index of the world. It cannot be judged while a
   /// receipt is not merged into the index, or when a receipt or the index cannot be read. Then no
   /// position has an entry, and neither has one without a snapshot. A share carried through a
   /// release has no entry without the plan of that release. The query does not fail and reports no
@@ -374,8 +375,8 @@ public interface Problem extends ProblemWorld {
   /// hold:
   ///
   /// - The ownership index has a live record there, in the dimension of the snapshot. Any element
-  ///   may hold it: the target, another element of the design or of the site, one that is gone from
-  ///   the design, or an element of the kernel.
+  ///   may hold it: the target, another element of the design or of the assembly, one that is gone
+  ///   from the design, or an element of the kernel.
   /// - The snapshot holds what the last write left, compared with the masks of that write.
   /// - The run of ownership that ends in that record can be followed back to its start through the
   ///   receipts, and it starts with a write.
@@ -427,7 +428,7 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("First-block queries are not supported");
   }
 
-  /// Gives the plain state the site's first surviving direct change expected at each cell,
+  /// Gives the plain state the world's first surviving direct change expected at each cell,
   /// including unowned clears. A cell with no such change gives its current plain snapshot state.
   /// An omitted cell is unknown, for example when its history is uncertain or the original had a
   /// block entity. Air is an answer. An entry grants no permission to write.
@@ -613,10 +614,10 @@ public interface Problem extends ProblemWorld {
   }
 
   /// Reads the requested design members of every other element of the selected kind that names the
-  /// subject through the reference, including defaults and libraries. The site must use the
+  /// subject through the reference, including defaults and libraries. The world must use the
   /// solver's component. The kind must belong to that component or one it requires, directly or
-  /// transitively, excluding the kernel. A library can supply matches even when the site omits the
-  /// required component. To add an element of that kind, the site must list its component.
+  /// transitively, excluding the kernel. A library can supply matches even when the world omits the
+  /// required component. To add an element of that kind, the world must list its component.
   ///
   /// The answer, including an empty one, guards the proposal and is replayed at compile. Use
   /// [#predictLinks(DesignLink, List)] to identify additions that will join it.
@@ -704,7 +705,7 @@ public interface Problem extends ProblemWorld {
   }
 
   /// Requires a [DesignEdit.NewElement] in this solution to take a name unused anywhere in the
-  /// captured site. The engine checks the condition again at acceptance.
+  /// captured assembly. The engine checks the condition again at acceptance.
   ///
   /// @param name the name of the proposed element
   /// @throws UnsupportedOperationException if the implementation lacks name conditions

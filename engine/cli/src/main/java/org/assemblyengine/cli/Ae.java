@@ -26,7 +26,7 @@ import picocli.CommandLine.Option;
     name = "ae",
     description =
         "Compiles .ae design files into exact world edits, applies them through the sync mod and"
-            + " rolls them back. Works on the site in the current directory.",
+            + " rolls them back. Finds the world at or above the current directory.",
     subcommands = {
       FmtCommand.class,
       KitCommand.class,
@@ -49,7 +49,8 @@ import picocli.CommandLine.Option;
       CheckSolveCommand.class,
       LspCommand.class,
       ServeCommand.class,
-      BatchCommand.class
+      BatchCommand.class,
+      WorldCommand.class
     },
     // A command word is required; picocli would write it as optional.
     synopsisSubcommandLabel = "COMMAND",

@@ -26,7 +26,7 @@ final class InfoCommand implements SiteCommand {
       order = 0,
       required = true,
       paramLabel = "<file>",
-      description = "The servers.json, relative to the site.")
+      description = "The path to servers.json relative to the world root.")
   String servers;
 
   @Option(
@@ -40,11 +40,13 @@ final class InfoCommand implements SiteCommand {
   /// Runs the command and returns how it ended, after emitting the event that says so.
   @Override
   public ExitCode run(Path site, EventSink events) {
-    events.emit(new Event.InfoStarted(server));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
-            SiteCommand.finish(
-                events, new Engine(site).info(servers, server), info -> new Event.Informed(info)));
+        layout -> {
+          events.emit(new Event.InfoStarted(server));
+          return SiteCommand.finish(
+              events, new Engine(layout).info(servers, server), info -> new Event.Informed(info));
+        });
   }
 }

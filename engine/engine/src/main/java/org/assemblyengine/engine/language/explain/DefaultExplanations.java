@@ -66,14 +66,14 @@ final class DefaultExplanations {
       unknownElement(explainer, draft, use);
     } else if (cause == Cause.UNLOCKED_LIBRARY) {
       draft
-          .summary(use.opening() + "`ae.lock` does not lock that library.")
+          .summary(use.opening() + "`world.lock` does not lock that library.")
           .step(
               "Add `"
                   + use.library()
-                  + "` under `libraries` in `ae.lock`, or "
+                  + "` under `libraries` in `world.lock`, or "
                   + use.instead()
                   + ".")
-          .stepIfLocked("Add `" + use.library() + "` under `libraries` in `ae.lock`.");
+          .stepIfLocked("Add `" + use.library() + "` under `libraries` in `world.lock`.");
     } else if (cause == Cause.MISSING) {
       draft
           .summary(use.opening() + "the locked library has no such file.")
@@ -114,7 +114,7 @@ final class DefaultExplanations {
                 + "`"
             : "Add the library `"
                 + use.library()
-                + "` under `libraries` in `ae.lock`, for `"
+                + "` under `libraries` in `world.lock`, for `"
                 + use.declared()
                 + "` to come from it";
     draft

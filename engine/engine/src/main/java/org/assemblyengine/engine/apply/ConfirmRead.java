@@ -50,6 +50,13 @@ final class ConfirmRead {
   static List<Finding> check(
       PlanReading.Request request, Servers.Server target, Map<String, Mask> masks)
       throws EngineIoException {
+    return check(request, target, masks, PlanPaths.directory(request.planId()));
+  }
+
+  /// Place the findings at the selected plan's directory in the active store.
+  static List<Finding> check(
+      PlanReading.Request request, Servers.Server target, Map<String, Mask> masks, String directory)
+      throws EngineIoException {
     var equality = new Equality(masks);
     var elements = new Elements();
     List<Finding> unusable =
@@ -60,7 +67,7 @@ final class ConfirmRead {
             PlanReading.Confirm::at,
             (cells, answer) -> compare(cells, answer, equality, elements, request.cells()));
 
-    return unusable.isEmpty() ? findings(request.planId(), elements) : unusable;
+    return unusable.isEmpty() ? findings(directory, elements) : unusable;
   }
 
   /// Marks the element of each cell whose content in the answer is not equal to its `from` under
@@ -89,8 +96,8 @@ final class ConfirmRead {
 
   /// One finding for each element and cause, in code point order of the elements and with an
   /// element's `differs` before its `unknown_content`, placed at the plan's directory.
-  private static List<Finding> findings(String planId, Elements elements) {
-    var place = new Place.WholeFile(PlanPaths.directory(planId));
+  private static List<Finding> findings(String directory, Elements elements) {
+    var place = new Place.WholeFile(directory);
     var refused = new TreeSet<String>(CodePointOrder.INSTANCE);
     refused.addAll(elements.differing());
     refused.addAll(elements.unknown());

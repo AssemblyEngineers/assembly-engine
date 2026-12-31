@@ -277,7 +277,7 @@ class ManyFindingsTest {
     List<Explanation> explained = explainsInTime(result(design.toString(), findings, metadata));
 
     assertTrue(
-        explained.getLast().steps().getFirst().text().startsWith("No element of the site"),
+        explained.getLast().steps().getFirst().text().startsWith("No element of the assembly"),
         explained.getLast().steps().getFirst().text());
   }
 

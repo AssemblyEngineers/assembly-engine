@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.workspace.KeptErrors;
 import org.assemblyengine.workspace.MessageBound;
 import org.jspecify.annotations.Nullable;
@@ -39,17 +40,24 @@ public final class ServeServer {
   /// Serves a session with its job ledger held across worker replacements.
   public static int run(Streams streams, ClientProtocol protocol, Launcher launcher, Path site)
       throws IOException {
-    Engine.recoverScene(site);
     try (var ledger = JobLedger.open(site)) {
-      return run(streams, protocol, launcher, BOUND, ledger);
+      Engine.recoverScene(site);
+      return run(streams, protocol, launcher, BOUND, ledger, null);
     }
+  }
+
+  /// Serves a selected world after the client's initialization agrees with its inspection.
+  public static int runWorld(
+      Streams streams, ClientProtocol protocol, Launcher launcher, WorldLayout world)
+      throws IOException {
+    return run(streams, protocol, launcher, BOUND, null, new ClientHandshake(world));
   }
 
   /// Serves a session whose queues hold at most `bound` bytes of message body.
   static int run(Streams streams, ClientProtocol protocol, Launcher launcher, long bound)
       throws IOException {
     @Nullable JobLedger noJobLedger = null;
-    return run(streams, protocol, launcher, bound, noJobLedger);
+    return run(streams, protocol, launcher, bound, noJobLedger, null);
   }
 
   /// Serves a session with an optional job ledger for its entire lifetime.
@@ -58,13 +66,14 @@ public final class ServeServer {
       ClientProtocol protocol,
       Launcher launcher,
       long bound,
-      @Nullable JobLedger ledger)
+      @Nullable JobLedger ledger,
+      @Nullable ClientHandshake handshake)
       throws IOException {
     ScheduledExecutorService scheduler =
         Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("ae-serve-timer").factory());
     try {
-      return run(streams, protocol, launcher, bound, ledger, Timers.on(scheduler));
+      return run(streams, protocol, launcher, bound, ledger, Timers.on(scheduler), handshake);
     } finally {
       scheduler.shutdownNow();
     }
@@ -74,10 +83,18 @@ public final class ServeServer {
   static int run(
       Streams streams, ClientProtocol protocol, Launcher launcher, Path site, Timers timers)
       throws IOException {
-    Engine.recoverScene(site);
     try (var ledger = JobLedger.open(site)) {
-      return run(streams, protocol, launcher, BOUND, ledger, timers);
+      Engine.recoverScene(site);
+      return run(streams, protocol, launcher, BOUND, ledger, timers, null);
     }
+  }
+
+  /// Serves a selected world using a caller-owned timer and the same initialization checks.
+  static int runWorld(
+      Streams streams, ClientProtocol protocol, Launcher launcher, Path root, Timers timers)
+      throws IOException {
+    var world = WorldLayout.open(root);
+    return run(streams, protocol, launcher, BOUND, null, timers, new ClientHandshake(world));
   }
 
   /// Routes a session using the supplied timers.
@@ -87,13 +104,15 @@ public final class ServeServer {
       Launcher launcher,
       long bound,
       @Nullable JobLedger ledger,
-      Timers timers)
+      Timers timers,
+      @Nullable ClientHandshake handshake)
       throws IOException {
     KeptErrors.load();
     var queue = new ClientQueue();
     var router = new Router(protocol, launcher, timers, queue, streams.error(), bound, ledger);
     try {
-      router.start();
+      if (handshake == null) router.start();
+      else router.expectHandshake(handshake);
       daemon("ae-serve-writer", new ClientWriter(queue, protocol, streams.output(), router));
       daemon("ae-serve-reader", () -> read(streams.input(), protocol, router));
 
@@ -111,7 +130,11 @@ public final class ServeServer {
       KeptErrors.raise(error);
       throw error;
     } finally {
-      finish(router);
+      try {
+        finish(router);
+      } finally {
+        router.closeClientLedger();
+      }
     }
   }
 

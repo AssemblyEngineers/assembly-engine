@@ -104,7 +104,7 @@ final class Elements {
 
   /// The extension element of the name, which is one of the site's.
   Bound bound(String name) {
-    return Objects.requireNonNull(bound.get(name), "an element of the site is bound");
+    return Objects.requireNonNull(bound.get(name), "an element of the assembly is bound");
   }
 
   /// What the lowerer of the element of the name read, which is one whose lowerer was called.

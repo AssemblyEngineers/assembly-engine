@@ -83,7 +83,7 @@ class InputExplanationsTest {
   @Test
   void anUnmetRequirementSaysToAddWhatIsMissing() {
     assertEquals(
-        "Add each component that this one requires and the site does not lock, with `ae component"
+        "Add each component that this one requires and the world does not lock, with `ae component"
             + " add`, then this one. A component that requires itself needs a fixed build from its"
             + " author.",
         explain(unmetRequirement()).steps().getFirst().text());
@@ -93,7 +93,7 @@ class InputExplanationsTest {
     return Finding.Named.unmetRequirement(
         new Place.WholeFile(".ae/components/" + "0".repeat(64) + ".jar"),
         "example.widgets",
-        "it requires example.gears, which the site does not lock, so add that component first");
+        "it requires example.gears, which the world does not lock, so add that component first");
   }
 
   @Test
@@ -106,7 +106,7 @@ class InputExplanationsTest {
     assertEquals(finding, explanation.finding());
     assertEquals(Explanation.Category.ENVIRONMENT, explanation.category());
     assertEquals(
-        "Fix `ae.lock` so it is a JSON object of `components` and `libraries`.",
+        "Fix `world.lock` so it is a JSON object of `components` and `libraries`.",
         explanation.steps().getFirst().text());
     assertTrue(explanation.references().contains("contracts/schemas/lock.schema.json"));
     assertTrue(

@@ -29,8 +29,8 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
-import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.ProtectionsFile;
 import org.assemblyengine.engine.plan.RollbackOrder;
@@ -60,6 +60,7 @@ import org.assemblyengine.sync.protocol.ProtectionList;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.jspecify.annotations.Nullable;
 
 /// Applies a validated plan to a sandbox or an inspected live server. One index lock covers
 /// recovery of earlier receipts, ownership checks for the whole plan and each new receipt's merge.
@@ -72,10 +73,18 @@ public final class Applier {
   private static final String PROTECTIONS_PATH = "/v1/protections";
 
   private final Path site;
+  private final ApplyHistory history;
 
   /// An applier for the site directory.
   public Applier(Path site) {
     this.site = site;
+    history = new ApplyHistory(site);
+  }
+
+  /// A world apply holds the shared history lock from validation through the last commit.
+  public Applier(WorldView layout) {
+    site = layout.root();
+    history = new ApplyHistory(layout);
   }
 
   /// Inputs shared across requests, including the live inspection record carried by each receipt.
@@ -141,12 +150,35 @@ public final class Applier {
       Consumer<List<Finding>> warned,
       BiConsumer<String, ApplyOutcome.Sent> finished)
       throws EngineIoException {
+    if (history.layout() != null && mode == ApplyMode.APPLY) {
+      try (var lock = history.lock()) {
+        return apply(prefix, serversFile, targetName, mode, warned, finished, lock);
+      }
+    }
+    return apply(prefix, serversFile, targetName, mode, warned, finished, null);
+  }
+
+  /// The dry run takes no lock. A world writer already holds the lock before selecting its plan.
+  private ApplyOutcome apply(
+      DigestPrefix prefix,
+      String serversFile,
+      String targetName,
+      ApplyMode mode,
+      Consumer<List<Finding>> warned,
+      BiConsumer<String, ApplyOutcome.Sent> finished,
+      IndexFiles.@Nullable Lock held)
+      throws EngineIoException {
+    var pending = history.unsettled();
+    if (pending.isPresent()) return refuse(pending.orElseThrow());
     Outcome<PlanReading.Accepted> read = readPlan(prefix);
     if (!(read instanceof Outcome.Done<PlanReading.Accepted>(var plan))) {
       return refused(read);
     }
 
-    Outcome<Families> packs = ComponentRegistry.read(site);
+    Outcome<Families> packs =
+        history.layout() == null
+            ? ComponentRegistry.read(site)
+            : ComponentRegistry.read(history.layout());
     if (!(packs instanceof Outcome.Done<Families>(var blockPacks))) {
       return refused(packs);
     }
@@ -166,7 +198,7 @@ public final class Applier {
             reached.review(),
             finished);
     return switch (mode) {
-      case APPLY -> settled(run, serversFile, reached.info());
+      case APPLY -> settled(run, serversFile, reached.info(), held);
       case DRY_RUN -> unsettled(run, reached.info());
     };
   }
@@ -174,9 +206,12 @@ public final class Applier {
   /// Resolves the prefix before reading any block packs or contacting a server.
   private Outcome<PlanReading.Accepted> readPlan(DigestPrefix prefix) throws EngineIoException {
     String typed = PlanReader.ID_PREFIX + prefix.digits();
-    return switch (PlanReader.find(site, prefix)) {
-      case NameMatch.None _ -> refusal(PlanReader.unreadable(typed, Cause.UNKNOWN));
-      case NameMatch.Several _ -> refusal(PlanReader.unreadable(typed, Cause.AMBIGUOUS));
+    var store = history.receipts();
+    return switch (history.layout() == null
+        ? PlanReader.find(site, prefix)
+        : PlanReader.find(history.layout(), prefix)) {
+      case NameMatch.None _ -> refusal(store.unreadablePlan(typed, Cause.UNKNOWN));
+      case NameMatch.Several _ -> refusal(store.unreadablePlan(typed, Cause.AMBIGUOUS));
       case NameMatch.One one -> verified(one.name());
     };
   }
@@ -184,8 +219,12 @@ public final class Applier {
   /// A validated plan is eligible here only if it has no blocking finding and writes cells or
   /// releases ownership. Confirmations alone do not qualify.
   private Outcome<PlanReading.Accepted> verified(String planId) throws EngineIoException {
-    return switch (PlanReader.read(site, planId)) {
-      case Reading.Refused(var refused) -> refusal(PlanReader.unreadable(planId, refused.cause()));
+    var store = history.receipts();
+    if (history.layout() != null && PlanPaths.imported(history.layout(), planId)) {
+      return refusal(store.unreadablePlan(planId, Cause.UNKNOWN));
+    }
+    return switch (store.readPlan(planId)) {
+      case Reading.Refused(var refused) -> refusal(store.unreadablePlan(planId, refused.cause()));
       case Reading.Accepted(var plan) when plan.blocking() ->
           refusal(planFinding(planId, Cause.BLOCKING));
       case Reading.Accepted(var plan)
@@ -227,7 +266,9 @@ public final class Applier {
   /// used for this apply.
   private Outcome<Reached> gate(PlanReading.Accepted plan, Servers.Server target)
       throws EngineIoException {
-    return switch (LiveGate.run(site, plan)) {
+    return switch (history.layout() == null
+        ? LiveGate.run(site, plan)
+        : LiveGate.run(history.layout(), plan)) {
       case Outcome.Refused<byte[]> refused -> refused.refusedAs();
       case Outcome.Done<byte[]> passed ->
           Answers.info(target).map(info -> new Reached(target, info, Optional.of(passed.value())));
@@ -236,33 +277,42 @@ public final class Applier {
 
   /// Replays any pending index commit before reconciling receipts. The same lock covers recovery,
   /// the new apply's ownership checks and every merge it performs.
-  private ApplyOutcome settled(Run run, String serversFile, Info info) throws EngineIoException {
-    try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
-      var store = new ReceiptStore(site);
-      Outcome<List<StoredReceipt>> settled = IndexFiles.settled(lock, site, store);
-      if (!(settled instanceof Outcome.Done<List<StoredReceipt>>(var receipts))) {
-        return refused(settled);
-      }
-
-      Outcome<Reconciler.Settled> reconciled =
-          new Reconciler(site, lock, store, serversFile).run(receipts);
-      if (!(reconciled instanceof Outcome.Done<Reconciler.Settled>(var done))) {
-        return refused(reconciled);
-      }
-      // Cells of an earlier transaction are still in the world, so the user decides about them
-      // before anything more is sent. The receipt is settled, and the next apply goes on.
-      if (!done.notPutBack().isEmpty()) {
-        return new ApplyOutcome.Refused(done.notPutBack());
-      }
-
-      Info latest = done.infos().getOrDefault(run.targetName(), info);
-      return stages(run, latest, new Held(Optional.of(lock), store, done.receipts()));
+  private ApplyOutcome settled(
+      Run run, String serversFile, Info info, IndexFiles.@Nullable Lock held)
+      throws EngineIoException {
+    if (held != null) return settledUnderLock(run, serversFile, info, held);
+    try (IndexFiles.Lock lock = history.lock()) {
+      return settledUnderLock(run, serversFile, info, lock);
     }
+  }
+
+  /// A stopped transaction must be reconciled before any new receipt can be allocated.
+  private ApplyOutcome settledUnderLock(
+      Run run, String serversFile, Info info, IndexFiles.Lock lock) throws EngineIoException {
+    var store = history.receipts();
+    Outcome<List<StoredReceipt>> settled = IndexFiles.settled(lock, site, store);
+    if (!(settled instanceof Outcome.Done<List<StoredReceipt>>(var receipts))) {
+      return refused(settled);
+    }
+
+    Outcome<Reconciler.Settled> reconciled =
+        new Reconciler(history, lock, store, serversFile).run(receipts);
+    if (!(reconciled instanceof Outcome.Done<Reconciler.Settled>(var done))) {
+      return refused(reconciled);
+    }
+    // Cells of an earlier transaction are still in the world, so the user decides about them
+    // before anything more is sent. The receipt is settled, and the next apply goes on.
+    if (!done.notPutBack().isEmpty()) {
+      return new ApplyOutcome.Refused(done.notPutBack());
+    }
+
+    Info latest = done.infos().getOrDefault(run.targetName(), info);
+    return stages(run, latest, new Held(Optional.of(lock), store, done.receipts()));
   }
 
   /// Validates the dry run's receipt view without taking the lock or replaying pending work.
   private ApplyOutcome unsettled(Run run, Info info) throws EngineIoException {
-    var store = new ReceiptStore(site);
+    var store = history.receipts();
     Outcome<List<StoredReceipt>> read = store.checked();
     if (!(read instanceof Outcome.Done<List<StoredReceipt>>(var receipts))) {
       return refused(read);
@@ -310,7 +360,7 @@ public final class Applier {
   /// Resumes at the first unapplied stage after validating the target's stage receipts. An applied
   /// stage after a gap prevents resume. Zero stages select a whole-plan request, even when an empty
   /// `stages.json` is present.
-  private static Outcome<OptionalInt> firstStage(Run run, Held held) throws EngineIoException {
+  private Outcome<OptionalInt> firstStage(Run run, Held held) throws EngineIoException {
     PlanReading.Accepted plan = run.plan();
     if (plan.staging().isEmpty() || plan.cells().units().isEmpty()) {
       return new Outcome.Done<>(OptionalInt.empty());
@@ -319,7 +369,7 @@ public final class Applier {
     var mismatch =
         StageProgress.firstRequestMismatch(held.store(), plan, run.targetName(), held.receipts());
     if (mismatch.isPresent()) {
-      return refusal(Reconciler.reconcileFinding(mismatch.get(), Cause.WRONG_PLAN));
+      return refusal(Reconciler.reconcileFinding(held.store(), mismatch.get(), Cause.WRONG_PLAN));
     }
 
     StageProgress progress =
@@ -395,20 +445,25 @@ public final class Applier {
   private Reading<IndexView> readIndexPart(List<StoredReceipt> receipts, PlanReading.Accepted plan)
       throws EngineIoException {
     return plan.releases().names().isEmpty()
-        ? IndexReader.part(site, receipts, IndexChange.chunks(plan))
-        : IndexReader.partWithDimension(site, receipts, IndexChange.chunks(plan), plan.dimension());
+        ? history.part(receipts, IndexChange.chunks(plan))
+        : history.partWithDimension(receipts, IndexChange.chunks(plan), plan.dimension());
   }
 
   /// Uses the site's stored protections for both the write check and the list sent to the server.
   private Outcome<ProtectionsFile.Content> protections(PlanReading.Accepted plan)
       throws EngineIoException {
-    return switch (ProtectionsFile.read(site)) {
+    return switch (history.layout() == null
+        ? ProtectionsFile.read(site)
+        : ProtectionsFile.read(history.layout())) {
       case Reading.Refused<ProtectionsFile.Content> refused ->
           refusal(
               new Finding.Plain(
                   Code.APPLY_PROTECTIONS,
                   refused.refusal().cause(),
-                  new Place.WholeFile(ProtectionsFile.PATH)));
+                  new Place.WholeFile(
+                      history.layout() == null
+                          ? ProtectionsFile.PATH
+                          : ".ae-world/protections.json")));
       case Reading.Accepted<ProtectionsFile.Content> file
           when writesInto(plan, file.value().boxes()) ->
           refusal(planFinding(plan.planId(), Cause.PROTECTED));
@@ -439,10 +494,14 @@ public final class Applier {
 
   /// Compatibility depends on the registered families of the blocks used by the plan. Game versions
   /// and unrelated registry entries can differ.
-  private static List<Finding> changedFamilies(
+  private List<Finding> changedFamilies(
       PlanReading.Accepted plan, SortedSet<String> blocks, Map<String, BlockFamily> server) {
     var findings = new ArrayList<Finding>();
-    var place = new Place.WholeFile(PlanPaths.directory(plan.planId()));
+    var place =
+        new Place.WholeFile(
+            history.layout() == null
+                ? PlanPaths.directory(plan.planId())
+                : PlanPaths.directory(history.layout(), plan.planId()));
     for (String block : blocks) {
       BlockFamily planned = plan.families().get(block);
       BlockFamily current = server.get(block);
@@ -467,12 +526,16 @@ public final class Applier {
     Info info = start;
     Held held = first;
     OptionalInt stage = preflight.firstStage();
-    var supports = new RequestSupports(run.families(), plan, stage);
+    String directory =
+        history.layout() == null
+            ? PlanPaths.directory(plan.planId())
+            : PlanPaths.directory(history.layout(), plan.planId());
+    var supports = new RequestSupports(run.families(), plan, stage, directory);
 
     while (true) {
       PlanReading.Request request = plan.request(stage).orElseThrow();
       Map<String, Mask> masks = readMasks(run.families(), request, info);
-      List<Finding> refusals = ConfirmRead.check(request, run.server(), masks);
+      List<Finding> refusals = ConfirmRead.check(request, run.server(), masks, directory);
       if (!refusals.isEmpty()) {
         return stopped(plan, sent, refusals);
       }
@@ -524,7 +587,7 @@ public final class Applier {
       }
 
       StoredReceipt receipt = landed.receipt();
-      String path = ReceiptStore.RECEIPTS + "/" + receipt.id();
+      String path = held.store().directory() + "/" + receipt.id();
       long cells = receipt.request().cellCount();
       OptionalInt stageNumber = request.stageNumber();
       if (stageNumber.isEmpty()) {
@@ -564,6 +627,7 @@ public final class Applier {
       throws EngineIoException {
     return Fidelity.run(
         site,
+        history.layout(),
         request,
         run.server(),
         preflight.registry().registry(),
@@ -601,7 +665,7 @@ public final class Applier {
           new ApplyOutcome.Refused(refused.findings());
       case Outcome.Done<List<StoredReceipt>> _ ->
           new ApplyOutcome.Applied(
-              request.planId(), prepared.id(), ReceiptStore.RECEIPTS + "/" + prepared.id(), 0);
+              request.planId(), prepared.id(), held.store().directory() + "/" + prepared.id(), 0);
     };
   }
 
@@ -671,7 +735,8 @@ public final class Applier {
     StoredReceipt prepared = prepareReceipt(run, info, held, transaction);
     byte[] request = held.store().requestBytes(prepared);
 
-    return switch (Submission.run(run.server(), prepared, request)) {
+    return switch (Submission.run(
+        run.server(), prepared, request, Info.Profile.LEGACY, held.store().directory())) {
       case Submission.Result.Open open -> new Outcome.Refused<>(open.findings());
       case Submission.Result.Ended ended -> completed(held, prepared, ended, transaction);
     };
@@ -715,12 +780,12 @@ public final class Applier {
   private Outcome<List<StoredReceipt>> merge(
       Held held, List<StoredReceipt> receipts, StoredReceipt applied, PlanReading.Request request)
       throws EngineIoException {
-    return switch (IndexReader.part(site, receipts, IndexChange.chunks(request, applied))) {
+    return switch (history.part(receipts, IndexChange.chunks(request, applied))) {
       case Reading.Refused<IndexView> refused ->
           new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
       case Reading.Accepted<IndexView> index
           when IndexChange.conflictsWithScopedWrites(index.value(), request) ->
-          refusal(Reconciler.reconcileFinding(applied, Cause.WRONG_PLAN));
+          refusal(Reconciler.reconcileFinding(held.store(), applied, Cause.WRONG_PLAN));
       case Reading.Accepted<IndexView> index ->
           new Outcome.Done<>(
               List.copyOf(
@@ -746,8 +811,13 @@ public final class Applier {
     return new Outcome.Refused<>(List.of(finding));
   }
 
-  private static Finding planFinding(String planId, Cause cause) {
-    var place = new Place.WholeFile(PlanPaths.directory(planId));
+  /// A plan refusal is placed at the selected plan directory.
+  private Finding planFinding(String planId, Cause cause) {
+    var place =
+        new Place.WholeFile(
+            history.layout() == null
+                ? PlanPaths.directory(planId)
+                : PlanPaths.directory(history.layout(), planId));
     return new Finding.Named(Code.PLAN_APPLY, cause, place, planId);
   }
 }

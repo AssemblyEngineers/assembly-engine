@@ -27,6 +27,7 @@ import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.registry.isolation.Api;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// A component's jar, read whole into memory and checked in the step of the component load that
 /// precedes any class loading, stopping at the first rule it breaks. The rules, in the order they
@@ -175,10 +176,18 @@ final class Jar {
   /// @throws EngineIoException when reading the jar fails other than by its bytes
   static Inspection inspect(Path site, String id, Fingerprint fingerprint, Set<String> locked)
       throws EngineIoException {
-    ArchiveSource source = ArchiveSource.read(site, path(fingerprint));
+    return inspect(RegistryFiles.original(site), id, fingerprint, locked);
+  }
+
+  /// Resolve the archive only inside the selected component store.
+  static Inspection inspect(
+      RegistryFiles files, String id, Fingerprint fingerprint, Set<String> locked)
+      throws EngineIoException {
+    String path = files.jar(fingerprint);
+    ArchiveSource source = ArchiveSource.read(files.root(), path);
     Optional<byte[]> bytes = source.bytes();
     if (bytes.isPresent()) {
-      return inspected(id, fingerprint, locked, source.inputPath(), bytes.orElseThrow());
+      return inspected(id, fingerprint, locked, path, source.inputPath(), bytes.orElseThrow());
     }
     return new Inspection(
         new Reading.Refused<>(new Refusal(Cause.MISSING)), source.inputPath(), Optional.empty());
@@ -187,14 +196,25 @@ final class Jar {
   /// Checks jar bytes that are not in the site yet, as the jar of the component a lock names by an
   /// id would be checked once read from its place.
   static Inspection inspect(byte[] bytes, String id, Fingerprint fingerprint, Set<String> locked) {
-    return inspected(id, fingerprint, locked, path(fingerprint), bytes);
+    return inspect(bytes, id, fingerprint, locked, path(fingerprint));
+  }
+
+  /// An in-memory candidate has the same visible archive path as its future placement.
+  static Inspection inspect(
+      byte[] bytes, String id, Fingerprint fingerprint, Set<String> locked, String path) {
+    return inspected(id, fingerprint, locked, path, path, bytes);
   }
 
   /// Checks jar bytes against the component the lock names, and keeps them whatever the check says.
   private static Inspection inspected(
-      String id, Fingerprint fingerprint, Set<String> locked, String inputPath, byte[] bytes) {
+      String id,
+      Fingerprint fingerprint,
+      Set<String> locked,
+      String path,
+      String inputPath,
+      byte[] bytes) {
     try {
-      Captured result = checked(id, fingerprint, locked, path(fingerprint), inputPath, bytes);
+      Captured result = checked(id, fingerprint, locked, path, inputPath, bytes);
       return new Inspection(new Reading.Accepted<>(result), inputPath, Optional.of(bytes));
     } catch (Abort abort) {
       return new Inspection(new Reading.Refused<>(abort.refusal()), inputPath, Optional.of(bytes));
@@ -204,13 +224,18 @@ final class Jar {
   /// Checks the same captured archive for another component id without rereading its path.
   static Inspection recheck(
       Inspection captured, String id, Fingerprint fingerprint, Set<String> locked) {
+    return recheck(captured, id, fingerprint, locked, path(fingerprint));
+  }
+
+  /// Preserve the selected store's archive path when a second id names the same bytes.
+  static Inspection recheck(
+      Inspection captured, String id, Fingerprint fingerprint, Set<String> locked, String path) {
     if (captured.bytes().isEmpty()) {
       return captured;
     }
     byte[] bytes = captured.bytes().orElseThrow();
     try {
-      Captured result =
-          checked(id, fingerprint, locked, path(fingerprint), captured.inputPath(), bytes);
+      Captured result = checked(id, fingerprint, locked, path, captured.inputPath(), bytes);
       return new Inspection(
           new Reading.Accepted<>(result), captured.inputPath(), Optional.of(bytes));
     } catch (Abort abort) {
@@ -416,7 +441,7 @@ final class Jar {
     return Optional.of(
         "it requires "
             + String.join(" and ", missing)
-            + ", which the site does not lock, so add "
+            + ", which the world does not lock, so add "
             + (missing.size() == 1 ? "that component" : "those components")
             + " first");
   }

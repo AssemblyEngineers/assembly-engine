@@ -53,6 +53,23 @@ class LspRuntimeCasesTest {
   }
 
   @Test
+  void projectsTheWorldHandshakeAndPreservesMalformedWireBytes() throws IOException {
+    Path fixture = FIXTURES.resolve("lsp/resync-surrogate");
+    Path site = temporary.resolve("world");
+    var scenario = LspRuntimeCases.materialize(FIXTURES, fixture, site);
+    FixtureWorld.stage(site);
+    var transcript = new WorldTranscript();
+    var turns = LspRuntimeCases.turns(fixture, site, scenario);
+    var initial = transcript.project(temporary, site, site, scenario, turns.getFirst());
+    assertTrue(initial.client().getFirst().contains("\"worldFormat\":2"));
+    assertTrue(initial.client().getFirst().contains("\"assembly\":\"bay\""));
+    var malformed = transcript.project(temporary, site, site, scenario, turns.get(2));
+    assertTrue(
+        malformed.client().stream()
+            .anyMatch(line -> line.contains("\\ud800") && line.contains("/bay/floor.ae")));
+  }
+
+  @Test
   void appliesWatchedDiskChangesBeforeTheirMessages() throws IOException {
     Path fixture = FIXTURES.resolve("lsp/watched-inputs");
     Path site = temporary.resolve("watched");

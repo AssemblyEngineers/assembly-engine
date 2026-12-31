@@ -175,7 +175,7 @@ class BrokenTextConformanceTest {
     var job =
         PendingSolveSession.JSON
             .createObjectNode()
-            .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));
+            .put("job", directory.substring(".ae-world/jobs/".length(), directory.length() - 1));
     return session.request("ae/job/result", job);
   }
 
@@ -230,7 +230,7 @@ class BrokenTextConformanceTest {
 
   /// The one report file of the one plan the site holds.
   private static String report(Site site) throws IOException {
-    try (var files = Files.walk(site.root().resolve(".ae/plans"))) {
+    try (var files = Files.walk(site.root().resolve(".ae-world/plans"))) {
       Path report =
           files
               .filter(path -> path.getFileName().toString().equals("brokentext.note.json"))
@@ -247,11 +247,17 @@ class BrokenTextConformanceTest {
   }
 
   private static List<String> golden(String file) throws IOException {
-    return Files.readAllLines(FIXTURES.resolve(file), StandardCharsets.UTF_8);
+    return Files.readAllLines(FIXTURES.resolve(file), StandardCharsets.UTF_8).stream()
+        .map(line ->
+            line.contains(" cannot be lowered:")
+                ? "bay." + line
+                : line.replace("span of ", "span of bay.")
+                    .replace("member edits of ", "member edits of bay."))
+        .toList();
   }
 
   private static String design(String name) throws IOException {
-    return Files.readString(FIXTURES.resolve(name).resolve(PendingSolveSite.DESIGN));
+    return Files.readString(FIXTURES.resolve(name).resolve("routes.ae"));
   }
 
   /// A site of the components with the design and the stored files.
@@ -259,6 +265,7 @@ class BrokenTextConformanceTest {
     /// The command's words, then those that select the stored files.
     List<String> arguments(String... words) {
       var arguments = new ArrayList<>(List.of(words));
+      arguments.addAll(List.of("--assembly", "bay"));
       arguments.addAll(stored);
       return arguments;
     }
@@ -273,7 +280,7 @@ class BrokenTextConformanceTest {
 
   private Site site(String design, Jar... jars) throws IOException {
     Path root = Files.createTempDirectory(temp, "site").toRealPath();
-    Path components = Files.createDirectories(root.resolve(".ae/components"));
+    Path components = Files.createDirectories(root.resolve(".ae-world/components"));
     var locked = new ArrayList<String>();
     var uses = new ArrayList<String>();
     for (Jar jar : jars) {
@@ -285,17 +292,11 @@ class BrokenTextConformanceTest {
     }
     Collections.sort(locked);
     Files.writeString(
-        root.resolve("ae.lock"),
+        root.resolve("world.lock"),
         "{\"components\":{" + String.join(",", locked) + "},\"libraries\":{}}");
-    Files.writeString(
-        root.resolve("site.ae"),
-        "site town {\n  language = 1\n  dimension = \"minecraft:overworld\"\n"
-            + "  bounds = { min = [0, 64, 0] max = [15, 79, 15] }\n  uses = ["
-            + String.join(", ", uses)
-            + "]\n}\n",
-        StandardCharsets.UTF_8);
+    PendingSolveSite.installWorld(root, String.join(", ", uses));
     Files.writeString(root.resolve(PendingSolveSite.DESIGN), design, StandardCharsets.UTF_8);
-    String snapshot = PendingSolveSite.installStored(root);
+    String snapshot = StaleRun.inputs(root).snapshot().orElseThrow().digits();
     return new Site(root, List.of("--snapshot", snapshot, "--registry", PendingSolveSite.REGISTRY));
   }
 

@@ -17,6 +17,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Confirmed;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Written;
@@ -61,13 +62,35 @@ public final class RecordedContent {
       SnapshotTiles snapshot,
       List<IndexRecord> records)
       throws EngineIoException {
+    return asLeft(new ReceiptStore(site), receipts, view, snapshot, records);
+  }
+
+  /// Checks the world records against the exact requests and plans of their receipts.
+  public static Set<Position> asLeft(
+      WorldView layout,
+      List<StoredReceipt> receipts,
+      IndexView view,
+      SnapshotTiles snapshot,
+      List<IndexRecord> records)
+      throws EngineIoException {
+    return asLeft(new ReceiptStore(layout), receipts, view, snapshot, records);
+  }
+
+  /// Unmerged history cannot establish what a record left at its position.
+  private static Set<Position> asLeft(
+      ReceiptStore store,
+      List<StoredReceipt> receipts,
+      IndexView view,
+      SnapshotTiles snapshot,
+      List<IndexRecord> records)
+      throws EngineIoException {
     if (records.isEmpty() || receipts.stream().anyMatch(RecordedContent::unmerged)) {
       return Set.of();
     }
 
     Accounted accounted =
         accounted(
-            site,
+            store,
             receipts,
             view,
             unretained(view, records, snapshot.dimension()),
@@ -109,6 +132,28 @@ public final class RecordedContent {
       SnapshotTiles snapshot,
       List<IndexRecord> records)
       throws EngineIoException {
+    return gone(new ReceiptStore(site), receipts, view, snapshot, records);
+  }
+
+  /// Checks drift against the world history that established these records.
+  public static Set<IndexRecord> gone(
+      WorldView layout,
+      List<StoredReceipt> receipts,
+      IndexView view,
+      SnapshotTiles snapshot,
+      List<IndexRecord> records)
+      throws EngineIoException {
+    return gone(new ReceiptStore(layout), receipts, view, snapshot, records);
+  }
+
+  /// A later rollback can invalidate the snapshot even after its ownership records disappear.
+  private static Set<IndexRecord> gone(
+      ReceiptStore store,
+      List<StoredReceipt> receipts,
+      IndexView view,
+      SnapshotTiles snapshot,
+      List<IndexRecord> records)
+      throws EngineIoException {
     if (records.isEmpty() || receipts.stream().anyMatch(RecordedContent::unmerged)) {
       return Set.of();
     }
@@ -129,7 +174,7 @@ public final class RecordedContent {
       return gone;
     }
 
-    Accounted accounted = accounted(site, receipts, view, unretained, snapshot.dimension());
+    Accounted accounted = accounted(store, receipts, view, unretained, snapshot.dimension());
     var cells = WorldFaults.view(snapshot);
     accounted
         .expected()
@@ -194,7 +239,7 @@ public final class RecordedContent {
   /// Traces each record to the receipt that established what its cell holds, leaving out those the
   /// receipts and plans do not account for.
   private static Accounted accounted(
-      Path site,
+      ReceiptStore store,
       List<StoredReceipt> receipts,
       IndexView view,
       List<IndexRecord> records,
@@ -202,8 +247,7 @@ public final class RecordedContent {
       throws EngineIoException {
     var byNumber = new TreeMap<Long, StoredReceipt>();
     receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
-    var store = new ReceiptStore(site);
-    var history = new OwnershipHistory(site, store, view, byNumber, dimension);
+    var history = new OwnershipHistory(store, view, byNumber, dimension);
     Map<IndexRecord, Expected> expected = history.established(records);
     var adoptionMasks =
         confirmationMasks(store::walk, byNumber, confirmationPositions(expected), dimension);

@@ -118,7 +118,8 @@ sealed interface ToolRequest {
     }
     var names = new ArrayList<String>();
     for (JsonValue element : elements.elements()) {
-      if (!(element instanceof JsonString(String text)) || !name(text)) {
+      if (!(element instanceof JsonString(String text))
+          || new Form.Element().read(text).isEmpty()) {
         return Optional.empty();
       }
       names.add(text);

@@ -1,24 +1,25 @@
 Usage: ae [--json] [--version] [--help] COMMAND
 Compiles .ae design files into exact world edits, applies them through the sync
-mod and rolls them back. Works on the site in the current directory.
+mod and rolls them back. Finds the world at or above the current directory.
       --json      Write the events as canonical JSON lines on standard output.
                     Given before the command word.
       --version   Print the version of ae, and run nothing. Not with --json.
       --help      Print this help, and run nothing. Not with --json.
 Commands:
-  fmt          Writes every file of the site in canonical form.
+  fmt          Writes the world's headers, design files and kits in canonical
+                 form.
   kit          Inspects a kit.
-  fix          Applies the mechanical fixes of the site's findings, then writes
-                 every design file of the site in canonical form. ae fmt
-                 formats kits.
-  fetch        Fetches a file from a server and stores it in the site, named by
-                 its hash.
+  fix          Applies the mechanical fixes of the world's findings, then
+                 writes every design file of the world in canonical form. ae
+                 fmt formats kits.
+  fetch        Fetches a file from a server and stores it in the world, named
+                 by its hash.
   info         Lists the dimensions of a server.
-  prune        Removes stored files that nothing in the site needs.
-  plan         Compiles the site against a stored snapshot and registry dump
+  prune        Removes stored files that nothing in the world needs.
+  plan         Compiles an assembly against a stored snapshot and registry dump
                  into a plan.
-  apply        Applies a plan of the site to a server and keeps a receipt of
-                 the transaction in the site.
+  apply        Applies a plan of the world to a server and keeps a receipt of
+                 the transaction in the world.
   rollback     Rolls back a done apply receipt.
   check        Answers whether the build an apply receipt applied landed,
                  against a snapshot fetched after the apply.
@@ -27,9 +28,9 @@ Commands:
   query        Prints the cells of a box from a stored snapshot.
   assets       Builds the files that renders and scene tiles read.
   receipt      Records what was looked at before a live apply or rollback.
-  index        Verifies the site's ownership index, or finds and accepts its
+  index        Verifies the world's ownership index, or finds and accepts its
                  drift.
-  component    Adds components to the site's lock from a signed index or from
+  component    Adds components to the world's lock from a signed index or from
                  disk.
   explain      Prints what a finding code means and how to fix it.
   solve        Runs one solver and saves its result for review.
@@ -38,3 +39,4 @@ Commands:
   serve        Serves editor features, tools and jobs on standard input and
                  output.
   batch        Runs solve, untimed plan and check from JSON lines.
+  world        Inspect the selected world or settle unfinished work.

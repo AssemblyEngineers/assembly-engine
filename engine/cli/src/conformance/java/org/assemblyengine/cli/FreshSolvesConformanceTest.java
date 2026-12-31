@@ -115,7 +115,7 @@ class FreshSolvesConformanceTest {
       assertEquals("design", words[2], line);
     } else if (name.equals("missing-context")) {
       assertEquals("context", words[3], line);
-      assertEquals(Fingerprint.of(before.get("data/solved/a.answer")).text(), words[4], line);
+      assertEquals(Fingerprint.of(before.get("bay/data/solved/a.answer")).text(), words[4], line);
     } else if (name.equals("second-member")) {
       assertEquals("a.note", words[2], line);
       assertEquals("payload", words[3], line);
@@ -124,7 +124,7 @@ class FreshSolvesConformanceTest {
     } else {
       assertEquals(words[1] + ".answer", words[2], line);
       assertEquals("payload", words[3], line);
-      byte[] file = before.get("data/solved/" + words[2]);
+      byte[] file = before.get("bay/data/solved/" + words[2]);
       assertEquals(widthHash(file, name.startsWith("missing-") ? 5 : 17), words[5], line);
       assertEquals(widthHash(file, name.startsWith("missing-") ? 7 : 3), words[4], line);
     }
@@ -140,27 +140,17 @@ class FreshSolvesConformanceTest {
   }
 
   static String prepare(Path site) throws IOException {
-    String snapshot = PendingSolveSite.installStored(site);
-    Files.writeString(
-        site.resolve("site.ae"),
-        """
-        site trial {
-          language = 1
-          uses = ["fixture.fresh"]
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
-        }
-        """);
-    return snapshot;
+    PendingSolveSite.installWorld(site, "\"fixture.fresh\"");
+    return StaleRun.inputs(site).snapshot().orElseThrow().digits();
   }
 
   static List<String> settings(Path site, String snapshot, String name) throws IOException {
     install(site, "Entry", "Entry");
     boolean overrides = name.equals("redirect-overrides");
     Files.writeString(
-        site.resolve("traces.ae"),
+        site.resolve("bay/traces.ae"),
         overrides ? "trace a { width = 8 }\ntrace b { width = 9 }\n" : "trace a {}\ntrace b {}\n");
-    Path settings = site.resolve("style.ae");
+    Path settings = site.resolve("bay/style.ae");
     if (!name.equals("redirect-default"))
       Files.writeString(
           settings,
@@ -182,7 +172,7 @@ class FreshSolvesConformanceTest {
   private static List<String> shape(Path site, String snapshot, String name) throws IOException {
     boolean faulty = name.equals("missing-neighbor") || name.equals("agreeing-reference");
     install(site, "Entry", faulty ? "Faulty" : "Broad");
-    Path design = site.resolve("spans.ae");
+    Path design = site.resolve("bay/spans.ae");
     Files.writeString(design, SPANS);
     accept(
         site,
@@ -197,14 +187,14 @@ class FreshSolvesConformanceTest {
 
   private static List<String> effects(Path site, String snapshot, String name) throws IOException {
     install(site, "Entry", "Effects");
-    Path design = site.resolve("traces.ae");
+    Path design = site.resolve("bay/traces.ae");
     String original = "trace a { width = 7 }\ntrace b { width = 7 neighbor = a }\n";
     Files.writeString(design, original);
     accept(site, snapshot, List.of("--stale"));
     assertEquals(7, width(site, "a"));
     assertEquals(7, width(site, "b"));
     assertTrue(Files.readString(design).contains("span side"));
-    Path store = site.resolve("data/stores/fixture.fresh/shared");
+    Path store = site.resolve("bay/data/stores/fixture.fresh/shared");
     assertEquals(7, Files.readAllBytes(store)[0]);
     if (name.equals("store-only") || name.equals("staged")) Files.write(store, new byte[] {1});
     if (name.equals("design-only")) Files.writeString(design, original);
@@ -213,17 +203,18 @@ class FreshSolvesConformanceTest {
           design,
           Files.readString(design).replace("trace a { width = 7 }", "trace a { width = 5 }"));
     if (name.equals("second-member")) {
-      Path note = site.resolve("data/solved/a.note");
+      Path note = site.resolve("bay/data/solved/a.note");
       var bytes = Files.readAllBytes(note);
       assertEquals(7, bytes[bytes.length - 1]);
       bytes[bytes.length - 1] = 1;
       Files.write(note, bytes);
+      WorldSolverFixture.bind(site, "a", "note");
     }
     return List.of("a fixture.fresh effects", "b fixture.fresh effects");
   }
 
   static long width(Path site, String name) throws IOException {
-    var file = Files.readAllBytes(site.resolve("data/solved/" + name + ".answer"));
+    var file = Files.readAllBytes(site.resolve("bay/data/solved/" + name + ".answer"));
     var payload = Engine.solvedPayload(file, "answer");
     assertEquals(32 + Long.BYTES, payload.remaining());
     return payload.getLong(32);
@@ -231,7 +222,8 @@ class FreshSolvesConformanceTest {
 
   /// Simulates a writer that omitted the peer query. The payload retains the correct first answer.
   private static void removeObservation(Path site) throws IOException {
-    removeObservation(site.resolve("data/solved/a.answer"), "peers");
+    removeObservation(site.resolve("bay/data/solved/a.answer"), "peers");
+    WorldSolverFixture.bind(site, "a", "answer");
   }
 
   /// Removes just the selected evidence and recomputes the length of the canonical context.
@@ -251,19 +243,20 @@ class FreshSolvesConformanceTest {
 
   /// Accepts only the initial answers. The comparison uses a copy and never accepts its offers.
   private static void accept(Path site, String snapshot, List<String> solver) throws IOException {
-    var args = new ArrayList<>(List.of("--json", "solve"));
+    var args = new ArrayList<>(List.of("--json", "solve", "--assembly", "bay"));
     args.addAll(solver);
     args.addAll(List.of("--snapshot", snapshot, "--registry", REGISTRY));
     JsonNode terminal = JSON.readTree(command(site, args).getLast());
     var offers = new ArrayList<StaleAcceptance.Offer>();
     if (terminal.has("review")) {
-      for (var result : terminal.path("review")) offers.add(new StaleAcceptance.Offer("", result));
+      for (var result : terminal.path("review")) offers.add(WorldSolverFixture.offer(result));
     } else {
       offers.add(new StaleAcceptance.Offer("a", terminal.path("result")));
     }
     assertFalse(offers.isEmpty(), terminal::toString);
-    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
-    StaleAcceptance.commit(offers);
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    assertEquals(Optional.empty(), review.check());
+    review.commit();
   }
 
   private static List<String> command(Path site, List<String> arguments) throws IOException {
@@ -302,10 +295,10 @@ class FreshSolvesConformanceTest {
             "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     byte[] jar = FixtureZip.write(classes);
     var print = Fingerprint.of(jar);
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    Path components = Files.createDirectories(site.resolve(".ae-world/components"));
     Files.write(components.resolve(print.digits() + ".jar"), jar);
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"fixture.fresh\":\"" + print.text() + "\"},\"libraries\":{}}");
   }
 
@@ -362,7 +355,7 @@ class FreshSolvesConformanceTest {
                     report::add));
     assertEquals("Staged file differs from its fingerprint.", damaged.getMessage());
     assertTrue(report.isEmpty());
-    assertTrue(Files.notExists(site.resolve("data/solved/a.answer")));
+    assertTrue(Files.notExists(site.resolve("bay/data/solved/a.answer")));
   }
 
   @Test
@@ -401,11 +394,12 @@ class FreshSolvesConformanceTest {
                 TRACES,
                 (copy, arguments) -> {
                   var events = command(copy, arguments);
-                  Files.writeString(copy.resolve("style.ae"), "settings style { small = 7 }\n");
+                  Files.writeString(copy.resolve("bay/style.ae"), "settings style { small = 7 }\n");
                   return events;
                 },
                 lines::add));
     assertEquals(
-        "settings style { small = 3 large = 17 }\n", Files.readString(site.resolve("style.ae")));
+        "settings style { small = 3 large = 17 }\n",
+        Files.readString(site.resolve("bay/style.ae")));
   }
 }

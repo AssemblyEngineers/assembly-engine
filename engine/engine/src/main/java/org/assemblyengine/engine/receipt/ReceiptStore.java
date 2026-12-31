@@ -2,6 +2,7 @@ package org.assemblyengine.engine.receipt;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,14 +25,21 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.RestorationComparison.Receipt;
+import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.CellSource;
 import org.assemblyengine.sync.protocol.Content;
@@ -57,15 +65,54 @@ public final class ReceiptStore {
   /// The store's directory in the site.
   public static final String RECEIPTS = "receipts";
 
+  /// The single world receipt sequence.
+  public static String directory(WorldView layout) {
+    return layout.store().getFileName() + "/history/entries";
+  }
+
   private static final String REVIEW = "review.json";
 
   private final Path site;
+  private final String entriesPath;
+  private final @Nullable WorldView layout;
   private final ReceiptDirectory files;
 
   /// The receipt store of the site directory.
   public ReceiptStore(Path site) {
     this.site = site;
-    this.files = new ReceiptDirectory(site);
+    this.entriesPath = RECEIPTS;
+    this.layout = null;
+    this.files = new ReceiptDirectory(site.resolve(".ae"));
+  }
+
+  /// Opens the one sequence of both imported and newly recorded world operations.
+  public ReceiptStore(WorldView layout) {
+    this.site = layout.root();
+    this.entriesPath = directory(layout);
+    this.layout = layout;
+    this.files = new ReceiptDirectory(layout.store());
+  }
+
+  static boolean imported(WorldView layout, String id) {
+    long last = layout.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L);
+    return Long.parseLong(id.substring(2)) <= last;
+  }
+
+  /// The world-relative location used for placement and recovery diagnostics.
+  public String directory() {
+    return entriesPath;
+  }
+
+  /// Resolve a plan named by this history in its own namespace, including the imported archive.
+  public Reading<PlanReading.Accepted> readPlan(String id) throws EngineIoException {
+    return layout == null ? PlanReader.read(site, id) : PlanReader.read(layout, id);
+  }
+
+  /// A plan refusal names the evidence this history actually tried to read.
+  public Finding unreadablePlan(String id, Cause cause) {
+    return layout == null
+        ? PlanReader.unreadable(id, cause)
+        : PlanReader.unreadable(layout, id, cause);
   }
 
   /// Builds the request of a receipt, given the receipt's id, which its key holds.
@@ -160,7 +207,10 @@ public final class ReceiptStore {
     try {
       return new Reading.Accepted<>(readStore());
     } catch (Abort e) {
-      return new Reading.Refused<>(e.refusal());
+      Refusal refusal = e.refusal();
+      if (layout == null) return new Reading.Refused<>(refusal);
+      return new Reading.Refused<>(
+          new Refusal(refusal.cause(), refusal.reason(), Optional.of(entriesPath)));
     }
   }
 
@@ -175,12 +225,8 @@ public final class ReceiptStore {
 
   /// Reads receipts in directory order, then checks relationships across the complete store.
   private List<StoredReceipt> readStore() throws EngineIoException {
-    Path receipts = site.resolve(RECEIPTS);
-    if (!Files.exists(receipts)) {
-      return List.of();
-    }
-
-    List<String> names = entries(receipts);
+    Path receipts = site.resolve(entriesPath);
+    List<String> names = names(receipts);
     var read = new ArrayList<StoredReceipt>();
     for (int i = 0; i < names.size(); i++) {
       String name = names.get(i);
@@ -193,33 +239,106 @@ public final class ReceiptStore {
           throw new Abort(broken);
         });
 
+    if (layout != null) projectReversals(layout, read);
     return List.copyOf(read);
   }
 
+  /// A completed reversal is the only evidence allowed to change an imported apply's status.
+  private static void projectReversals(WorldView layout, List<StoredReceipt> receipts) {
+    for (StoredReceipt reversal : receipts) {
+      if (!(reversal.kind() instanceof StoredReceipt.Kind.Rollback rollback)
+          || !(reversal.status() instanceof StoredReceipt.Status.Done)
+          || reversal.indexAfter().isEmpty()
+          || !imported(layout, rollback.rollsBack())) continue;
+      int index = Math.toIntExact(Long.parseLong(rollback.rollsBack().substring(2)) - 1);
+      StoredReceipt target = receipts.get(index);
+      if (target.status() instanceof StoredReceipt.Status.Done done) {
+        receipts.set(index, target.withStatus(new StoredReceipt.Status.RolledBack(done.result())));
+      }
+    }
+  }
+
+  /// Missing imported entries are evidence gaps, never a reason to reuse a historical ID.
+  private List<String> names(Path receipts) throws EngineIoException {
+    var world = layout;
+    if (world != null
+        && (Files.isSymbolicLink(receipts.getParent()) || Files.isSymbolicLink(receipts))) {
+      throw new Abort(ReceiptReading.refusal(Cause.WRONG_FILES, entriesPath + " is linked"));
+    }
+    List<String> names =
+        Files.notExists(receipts, LinkOption.NOFOLLOW_LINKS) ? List.of() : entries(receipts);
+    if (world != null
+        && names.size() < world.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L)) {
+      throw new Abort(
+          ReceiptReading.refusal(Cause.WRONG_FILES, entriesPath + " is missing imported receipts"));
+    }
+    if (world != null
+        && world.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L) > 0) {
+      checkImportedEntries(world);
+    }
+    return names;
+  }
+
+  /// Match the entire immutable prefix, including the presence or absence of requests and reviews.
+  private void checkImportedEntries(WorldView world) throws EngineIoException {
+    var inventory =
+        ConversionInventory.read(world)
+            .orElseThrow(() ->
+                new Abort(
+                    ReceiptReading.refusal(
+                        Cause.INCONSISTENT, "Missing checked conversion inventory")));
+    long count = world.legacyHistory().orElseThrow().receipts();
+    for (int number = 1; number <= count; number++) {
+      String directory = entriesPath + "/" + idOf(number);
+      Path entry = site.resolve(directory);
+      if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
+          || !inventory.directories().contains(directory)) {
+        throw new Abort(ReceiptReading.refusal(Cause.WRONG_FILES, directory + " is missing"));
+      }
+      var files = receiptEntries(entry, idOf(number));
+      for (String name : List.of(ReceiptFiles.RECEIPT, ReceiptFiles.REQUEST, REVIEW)) {
+        String path = directory + "/" + name;
+        String expected = inventory.files().get(path);
+        if (files.contains(name) != (expected != null)
+            || (expected != null
+                && !ReceiptFiles.fingerprint(readFile(entry.resolve(name), path))
+                    .equals(expected))) {
+          throw new Abort(
+              ReceiptReading.refusal(
+                  Cause.INCONSISTENT, path + " differs from the conversion inventory"));
+        }
+      }
+    }
+  }
+
   /// A receipt's path and sequence number agree before any file inside it can be trusted.
-  private static void checkDirectory(Path receipts, String name, int number) {
-    if (!Files.isDirectory(receipts.resolve(name)) || !ReceiptFiles.ID.matcher(name).matches()) {
+  private void checkDirectory(Path receipts, String name, int number) {
+    if (!Files.isDirectory(receipts.resolve(name), LinkOption.NOFOLLOW_LINKS)
+        || !ReceiptFiles.ID.matcher(name).matches()) {
       throw new Abort(
           ReceiptReading.refusal(
-              Cause.WRONG_FILES, RECEIPTS + "/" + name + " is not a receipt directory"));
+              Cause.WRONG_FILES, entriesPath + "/" + name + " is not a receipt directory"));
     }
 
     if (Long.parseLong(name, 2, name.length(), 10) != number) {
       throw new Abort(
           ReceiptReading.refusal(
-              Cause.MISNAMED, RECEIPTS + "/" + name + " is not the id " + idOf(number)));
+              Cause.MISNAMED, entriesPath + "/" + name + " is not the id " + idOf(number)));
     }
   }
 
   /// Establishes the receipt identities for a read-only comparison without opening any requests.
   RollbackReceiptScope reversalScope(List<Receipt> claims) throws EngineIoException {
     var scope = new RollbackReceiptScope(claims);
-    Path receipts = site.resolve(RECEIPTS);
-    List<String> names = Files.exists(receipts) ? entries(receipts) : List.of();
+    Path receipts = site.resolve(entriesPath);
+    List<String> names = names(receipts);
     for (int i = 0; i < names.size(); i++) {
       String name = names.get(i);
       checkDirectory(receipts, name, i + 1);
-      scope.scan(name, scopedReceiptBytes(name));
+      scope.scan(
+          name,
+          scopedReceiptBytes(name),
+          new ReceiptReading.Context(entriesPath + "/" + name + ": ", layout, name));
     }
     scope.requireComplete();
     return scope;
@@ -235,6 +354,15 @@ public final class ReceiptStore {
     StoredReceipt reversal = readSelected(scope, claim.id(), scopedReceiptBytes(claim.id()));
     byte[] originalBytes = scopedReceiptBytes(claim.rollsBack());
     StoredReceipt original = readSelected(scope, claim.rollsBack(), originalBytes);
+    if (layout != null
+        && imported(layout, original.id())
+        && reversal.kind() instanceof StoredReceipt.Kind.Rollback rollback
+        && rollback.rollsBack().equals(original.id())
+        && reversal.status() instanceof StoredReceipt.Status.Done
+        && reversal.indexAfter().isPresent()
+        && original.status() instanceof StoredReceipt.Status.Done done) {
+      original = original.withStatus(new StoredReceipt.Status.RolledBack(done.result()));
+    }
     Optional<List<Integer>> order =
         reversal.indexOnly() || original.indexOnly()
             ? Optional.empty()
@@ -246,13 +374,13 @@ public final class ReceiptStore {
   private StoredReceipt readSelected(RollbackReceiptScope scope, String id, byte[] bytes)
       throws EngineIoException {
     scope.verify(id, bytes);
-    Path directory = site.resolve(RECEIPTS).resolve(id);
+    Path directory = site.resolve(entriesPath).resolve(id);
     return readOne(directory, id, receiptEntries(directory, id), bytes);
   }
 
   /// A missing identity prevents ruling out a competitor, just as a malformed identity does.
   private byte[] scopedReceiptBytes(String id) throws EngineIoException {
-    String shown = RECEIPTS + "/" + id + "/" + ReceiptFiles.RECEIPT;
+    String shown = entriesPath + "/" + id + "/" + ReceiptFiles.RECEIPT;
     try {
       return readFile(site.resolve(shown), shown);
     } catch (EngineIoException unreadable) {
@@ -312,14 +440,15 @@ public final class ReceiptStore {
   private StoredReceipt readOne(Path directory, String name) throws EngineIoException {
     Set<String> present = receiptEntries(directory, name);
     byte[] receipt =
-        readFile(directory.resolve(ReceiptFiles.RECEIPT), RECEIPTS + "/" + name + "/receipt.json");
+        readFile(
+            directory.resolve(ReceiptFiles.RECEIPT), entriesPath + "/" + name + "/receipt.json");
     return readOne(directory, name, present, receipt);
   }
 
   /// Checks the allowed file names. Validation of the request's presence needs the declaration in
   /// `receipt.json`.
-  private static Set<String> receiptEntries(Path directory, String name) throws EngineIoException {
-    String shown = RECEIPTS + "/" + name;
+  private Set<String> receiptEntries(Path directory, String name) throws EngineIoException {
+    String shown = entriesPath + "/" + name;
     Set<String> present = Set.copyOf(entries(directory));
     boolean expected =
         present.contains(ReceiptFiles.RECEIPT)
@@ -339,9 +468,9 @@ public final class ReceiptStore {
   }
 
   /// Checks that the request belongs to exactly the receipt bytes supplied by the caller.
-  private static StoredReceipt readOne(
-      Path directory, String name, Set<String> present, byte[] receipt) throws EngineIoException {
-    String shown = RECEIPTS + "/" + name;
+  private StoredReceipt readOne(Path directory, String name, Set<String> present, byte[] receipt)
+      throws EngineIoException {
+    String shown = entriesPath + "/" + name;
     Optional<byte[]> request =
         present.contains(ReceiptFiles.REQUEST)
             ? Optional.of(
@@ -352,13 +481,13 @@ public final class ReceiptStore {
         name,
         receipt,
         new ReceiptFiles.RequestBytes(request),
-        new ReceiptReading.Context(shown + ": "));
+        new ReceiptReading.Context(shown + ": ", layout, name));
   }
 
   /// Checks for `review.json` by name. A live apply keeps its inspection record here so rollback
   /// can detect it without reading the review.
   public boolean holdsReview(StoredReceipt receipt) throws EngineIoException {
-    return entries(site.resolve(RECEIPTS).resolve(receipt.id())).contains(REVIEW);
+    return entries(site.resolve(entriesPath).resolve(receipt.id())).contains(REVIEW);
   }
 
   /// Durably prepares an apply receipt before submission. The caller must have read a valid store.
@@ -715,8 +844,18 @@ public final class ReceiptStore {
 
   /// The id of the next receipt, the number after the store's count of receipts.
   private String nextId() throws EngineIoException {
-    Path receipts = site.resolve(RECEIPTS);
-    return idOf(Files.exists(receipts) ? entries(receipts).size() + 1 : 1);
+    Path receipts = site.resolve(entriesPath);
+    if (layout == null) return idOf(Files.exists(receipts) ? entries(receipts).size() + 1 : 1);
+    List<String> names = names(receipts);
+    if (names.isEmpty()) return idOf(1);
+    String last = names.getLast();
+    if (!ReceiptFiles.ID.matcher(last).matches() || last.equals("r-999999999999")) {
+      throw new EngineIoException(
+          entriesPath,
+          "allocating a receipt",
+          new IOException("Invalid or exhausted receipt sequence"));
+    }
+    return String.format(Locale.ROOT, "r-%012d", Long.parseLong(last.substring(2)) + 1);
   }
 
   /// Publishes a complete receipt directory, then forces the directory entries. A sync failure
@@ -727,11 +866,17 @@ public final class ReceiptStore {
       ReceiptFiles.Unkept unkept,
       Review review)
       throws EngineIoException {
-    Path receipts = site.resolve(RECEIPTS);
+    Path receipts = site.resolve(entriesPath);
     boolean firstReceipt = !Files.exists(receipts);
     String id = receipt.id();
     Path directory = receipts.resolve(id);
-    String shown = RECEIPTS + "/" + id;
+    String shown = entriesPath + "/" + id;
+    if (layout != null
+        && receipt.kind() instanceof StoredReceipt.Kind.Apply
+        && PlanPaths.imported(layout, receipt.planId())) {
+      throw new EngineIoException(
+          shown, "preparing the receipt", new IOException("Cannot apply an imported plan"));
+    }
     Path temporary = files.scratchDirectory(shown);
 
     try {
@@ -739,7 +884,13 @@ public final class ReceiptStore {
         files.place(temporary, ReceiptFiles.REQUEST, requestBytes.bytes().get(), shown);
       }
       files.place(
-          temporary, ReceiptFiles.RECEIPT, ReceiptFiles.receiptBytes(receipt, unkept), shown);
+          temporary,
+          ReceiptFiles.RECEIPT,
+          ReceiptFiles.receiptBytes(
+              receipt,
+              layout == null ? unkept : unkept.withVersion(ReceiptVersion.current()),
+              layout),
+          shown);
       if (review.bytes().isPresent()) {
         files.place(temporary, REVIEW, review.bytes().get(), shown);
       }
@@ -753,8 +904,14 @@ public final class ReceiptStore {
       throw e;
     }
 
-    ReceiptDirectory.syncDirectory(receipts, RECEIPTS);
+    ReceiptDirectory.syncDirectory(receipts, entriesPath);
     if (firstReceipt) {
+      var world = layout;
+      if (world != null) {
+        ReceiptDirectory.syncDirectory(
+            world.store().resolve("history"), world.store().getFileName() + "/history");
+        ReceiptDirectory.syncDirectory(world.store(), world.store().getFileName().toString());
+      }
       // The site's own entry for `receipts/` is new, and without this a stop after the request is
       // sent can lose the whole store while the transaction ran.
       ReceiptDirectory.syncDirectory(site, ".");
@@ -772,9 +929,9 @@ public final class ReceiptStore {
           receipt.id() + " sends no transaction, so it has no request.json");
     }
 
-    String shown = RECEIPTS + "/" + receipt.id() + "/" + ReceiptFiles.REQUEST;
+    String shown = entriesPath + "/" + receipt.id() + "/" + ReceiptFiles.REQUEST;
     return readFile(
-        site.resolve(RECEIPTS).resolve(receipt.id()).resolve(ReceiptFiles.REQUEST), shown);
+        site.resolve(entriesPath).resolve(receipt.id()).resolve(ReceiptFiles.REQUEST), shown);
   }
 
   /// Loads the full request after checking its fingerprint. Use [#cells] to visit cells one at a
@@ -845,14 +1002,14 @@ public final class ReceiptStore {
     return bytes;
   }
 
-  private static EngineFault noLongerValid(StoredReceipt receipt) {
+  private EngineFault noLongerValid(StoredReceipt receipt) {
     return new EngineFault(
         "receipt-request-was-read-valid",
         shown(receipt) + " no longer holds a transaction request that the reader accepted");
   }
 
-  private static String shown(StoredReceipt receipt) {
-    return RECEIPTS + "/" + receipt.id() + "/" + ReceiptFiles.REQUEST;
+  private String shown(StoredReceipt receipt) {
+    return entriesPath + "/" + receipt.id() + "/" + ReceiptFiles.REQUEST;
   }
 
   /// Whether any `supports` of the receipt is one of the positions. A receipt holds none in memory,
@@ -861,8 +1018,8 @@ public final class ReceiptStore {
   public boolean hasSupportIn(StoredReceipt receipt, Set<Position> positions)
       throws EngineIoException {
     var found = new AtomicBoolean();
-    ReceiptFiles.supports(
-        receiptBytes(receipt),
+    supports(
+        receipt,
         at -> {
           if (positions.contains(at)) {
             found.set(true);
@@ -870,6 +1027,11 @@ public final class ReceiptStore {
         });
 
     return found.get();
+  }
+
+  /// Visits only the supports recorded by the checked receipt, in their original order.
+  public void supports(StoredReceipt receipt, Consumer<Position> visitor) throws EngineIoException {
+    ReceiptFiles.supports(receiptBytes(receipt), visitor);
   }
 
   /// Durably records a prepared receipt as `done` or `failed`. Local completion and unanswered
@@ -911,6 +1073,9 @@ public final class ReceiptStore {
     }
 
     var done = (StoredReceipt.Status.Done) applied.status();
+    if (layout != null && imported(layout, applied.id())) {
+      return applied.withStatus(new StoredReceipt.Status.RolledBack(done.result()));
+    }
     return rewrite(applied.withStatus(new StoredReceipt.Status.RolledBack(done.result())), applied);
   }
 
@@ -939,11 +1104,16 @@ public final class ReceiptStore {
   /// fields the in-memory receipt omits.
   private StoredReceipt rewrite(StoredReceipt changed, StoredReceipt replaced)
       throws EngineIoException {
-    String shown = RECEIPTS + "/" + changed.id();
-    Path directory = site.resolve(RECEIPTS).resolve(changed.id());
+    String shown = entriesPath + "/" + changed.id();
+    if (layout != null && imported(layout, changed.id())) {
+      throw new EngineIoException(
+          shown, "updating the receipt", new IOException("Imported history is immutable"));
+    }
+    Path directory = site.resolve(entriesPath).resolve(changed.id());
     ReceiptFiles.Unkept unkept = ReceiptFiles.unkept(receiptBytes(replaced));
 
-    files.place(directory, ReceiptFiles.RECEIPT, ReceiptFiles.receiptBytes(changed, unkept), shown);
+    files.place(
+        directory, ReceiptFiles.RECEIPT, ReceiptFiles.receiptBytes(changed, unkept, layout), shown);
 
     return changed;
   }
@@ -956,9 +1126,14 @@ public final class ReceiptStore {
 
   /// The bytes of the receipt's `receipt.json` as it is on disk.
   private byte[] receiptBytes(StoredReceipt receipt) throws EngineIoException {
-    String shown = RECEIPTS + "/" + receipt.id() + "/" + ReceiptFiles.RECEIPT;
+    String shown = entriesPath + "/" + receipt.id() + "/" + ReceiptFiles.RECEIPT;
     return readFile(
-        site.resolve(RECEIPTS).resolve(receipt.id()).resolve(ReceiptFiles.RECEIPT), shown);
+        site.resolve(entriesPath).resolve(receipt.id()).resolve(ReceiptFiles.RECEIPT), shown);
+  }
+
+  /// The release that prepared this entry, or unknown for a receipt without a label.
+  public String aeVersion(StoredReceipt receipt) throws EngineIoException {
+    return ReceiptFiles.version(receiptBytes(receipt));
   }
 
   /// The complete checked receipt for a history prefix. Its original bytes may include supports and
@@ -968,9 +1143,11 @@ public final class ReceiptStore {
         instanceof ReadResult.Accepted(JsonObject object))) {
       throw noLongerValid(receipt);
     }
-    if (!(receipt.status() instanceof StoredReceipt.Status.RolledBack)) return object;
+    boolean rolledBack = receipt.status() instanceof StoredReceipt.Status.RolledBack;
+    if (!rolledBack && !object.members().containsKey(ReceiptFiles.VERSION)) return object;
     var members = new LinkedHashMap<>(object.members());
-    members.put("state", new JsonString("done"));
+    members.remove(ReceiptFiles.VERSION);
+    if (rolledBack) members.put("state", new JsonString("done"));
     return new JsonObject(members);
   }
 
@@ -980,20 +1157,21 @@ public final class ReceiptStore {
   }
 
   /// The names of the entries of a directory, in code point order.
-  private static List<String> entries(Path directory) throws EngineIoException {
+  private List<String> entries(Path directory) throws EngineIoException {
     try (Stream<Path> listed = Files.list(directory)) {
       return listed
           .map(entry -> entry.getFileName().toString())
           .sorted(CodePointOrder.INSTANCE)
           .toList();
     } catch (IOException e) {
-      throw new EngineIoException(RECEIPTS, "listing the receipts", e);
+      throw new EngineIoException(entriesPath, "listing the receipts", e);
     }
   }
 
   /// The bytes of a file of a receipt, with its path in the site for a failure.
   private static byte[] readFile(Path file, String shown) throws EngineIoException {
     try {
+      if (Files.isSymbolicLink(file)) throw new IOException("Linked receipt file");
       return Files.readAllBytes(file);
     } catch (IOException e) {
       throw new EngineIoException(shown, "reading the receipt", e);

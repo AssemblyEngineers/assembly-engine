@@ -32,6 +32,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.editor.DesignRecipe;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.reader.Abort;
@@ -62,6 +63,13 @@ public final class RecipeCodec {
         default -> throw node.mismatch("has an unknown shared outcome");
       };
     }
+  }
+
+  /// Project the local ownership names before retaining this recipe for a world session.
+  public static DesignRecipe qualified(DesignRecipe recipe, ElementScope scope) {
+    if (!(recipe instanceof RecipeData data))
+      throw new EngineFault("recipe-codec", "the recipe was not captured by the engine");
+    return data.qualified(scope);
   }
 
   /// Encodes an engine-captured recipe without demanding its design.

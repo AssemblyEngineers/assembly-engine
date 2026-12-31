@@ -176,6 +176,42 @@ class FidelityTest {
   }
 
   @Test
+  void refusesRedirectedWorldRecordsBeforeSamplingOrWriting() throws IOException {
+    Files.createDirectories(site.resolve("bay"));
+    Files.createDirectories(site.resolve(".ae-world"));
+    Files.writeString(site.resolve("world.ae"), "world hall { format = 2 language = 1 }");
+    Files.writeString(
+        site.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [15,15,15] } }");
+    Files.writeString(
+        site.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    var layout = org.assemblyengine.engine.WorldLayout.open(site);
+    var records = Files.createDirectories(site.resolve(Fidelity.RECORDS));
+    var sentinel = Files.writeString(records.resolve("prior.json"), "keep");
+    Files.createSymbolicLink(layout.store().resolve("fidelity"), records);
+    try (var mod = new ScriptedMod()) {
+      var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
+      var request = payloadRequest(CHEST);
+      assertThrows(
+          EngineIoException.class,
+          () ->
+              Fidelity.run(
+                  site,
+                  layout,
+                  request,
+                  server,
+                  registry(),
+                  request.metadata().families(),
+                  declared()));
+      assertEquals(List.of(), mod.requests());
+    }
+    assertEquals("keep", Files.readString(sentinel));
+    try (var files = Files.list(records)) {
+      assertEquals(1, files.count());
+    }
+  }
+
+  @Test
   void refusesAPlanWithAFamilyTheChecksRefuseBeforeSamplingAnotherThatHasNoRecord()
       throws IOException {
     try (var mod = new ScriptedMod()) {

@@ -44,7 +44,7 @@ class DiagnosticProjectionTest {
                 Set.of("a.ae"));
 
     assertEquals(
-        List.of("a.ae", "b.ae", "site.ae"),
+        List.of("a.ae", "b.ae", "world.ae"),
         result.stream().map(DiagnosticProjection.Publication::path).toList());
     assertEquals(
         "{\"diagnostics\":[],\"uri\":\"file:///site/a.ae\"}", json(result.get(0).params()));

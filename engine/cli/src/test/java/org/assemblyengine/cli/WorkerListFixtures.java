@@ -19,10 +19,12 @@ import java.util.concurrent.TimeoutException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.lsp.CompileChannel;
 import org.assemblyengine.lsp.LspServer;
@@ -56,6 +58,28 @@ public final class WorkerListFixtures {
 
   private WorkerListFixtures() {}
 
+  /// Creates a single assembly and its world, leaving storage empty until a command uses it.
+  public static void world(Path root, String bounds, String uses) throws IOException {
+    Files.createDirectories(root.resolve("bay"));
+    Files.createDirectories(root.resolve(".ae-world"));
+    Files.writeString(
+        root.resolve("world.ae"), "world hall { language = 1 format = 2 uses = [" + uses + "] }");
+    Files.writeString(
+        root.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" bounds = { " + bounds + " } }");
+    Files.writeString(
+        root.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+  }
+
+  /// The public Studio handshake identifies both the opened world and its assembly.
+  static String initialize(Path root, String extraParams) {
+    return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+        + root.toUri()
+        + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}"
+        + extraParams
+        + "}}";
+  }
+
   /// Obtains the whole checkpoint from the real compile producer.
   public static JsonObject checkpoint(Path site) throws Exception {
     return checkpoint(site, EditorInputs.NONE);
@@ -63,18 +87,25 @@ public final class WorkerListFixtures {
 
   /// Obtains a checkpoint with the requested stored world selections.
   static JsonObject checkpoint(Path site, EditorInputs editorInputs) throws Exception {
+    boolean world = Files.exists(site.resolve("world.ae"));
+    var params = new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString())));
+    if (world) {
+      var initialize =
+          (JsonObject)
+              ((ReadResult.Accepted)
+                      CanonicalJson.readValue(
+                          initialize(site, "").getBytes(StandardCharsets.UTF_8)))
+                  .value();
+      params = (JsonObject) initialize.members().get("params");
+    }
     var channel = new CaptureChannel();
-    channel.inputs.add(
-        List.of(
-            new CompileChannel.Begin(
-                new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString()))),
-                true,
-                JsonNull.NULL)));
+    channel.inputs.add(List.of(new CompileChannel.Begin(params, true, JsonNull.NULL)));
     var runner =
         CompletableFuture.runAsync(
                 () -> {
                   try {
-                    LspServer.compile(channel, editorInputs);
+                    if (world) LspServer.compileWorld(channel, editorInputs);
+                    else LspServer.compile(channel, editorInputs);
                   } catch (IOException failure) {
                     throw new UncheckedIOException(failure);
                   }
@@ -205,7 +236,16 @@ public final class WorkerListFixtures {
 
   /// Writes the selected load of test components.
   public static Map<String, String> install(Path site, Variant variant) throws IOException {
-    Path jars = Files.createDirectories(site.resolve(".ae/components"));
+    return install(site.resolve(".ae"), site.resolve("ae.lock"), variant);
+  }
+
+  public static Map<String, String> installWorld(Path root, Variant variant) throws IOException {
+    return install(root.resolve(".ae-world"), root.resolve("world.lock"), variant);
+  }
+
+  private static Map<String, String> install(Path store, Path lock, Variant variant)
+      throws IOException {
+    Path jars = Files.createDirectories(store.resolve("components"));
     var mapping = new TreeMap<String, String>();
     for (var entry : DIGESTS.entrySet()) {
       Path fixture =
@@ -225,9 +265,7 @@ public final class WorkerListFixtures {
             .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
             .collect(java.util.stream.Collectors.joining(","));
     Files.writeString(
-        site.resolve("ae.lock"),
-        "{\"components\":{" + components + "},\"libraries\":{}}",
-        StandardCharsets.UTF_8);
+        lock, "{\"components\":{" + components + "},\"libraries\":{}}", StandardCharsets.UTF_8);
     return Map.copyOf(mapping);
   }
 

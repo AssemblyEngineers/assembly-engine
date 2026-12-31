@@ -210,7 +210,7 @@ class DefaultExplanationsTest {
             + " design file declares an element of that name.",
         explanation.summary());
     assertEquals(
-        "Add the library `fixture.posts` under `libraries` in `ae.lock`, for `plain_style` to come"
+        "Add the library `fixture.posts` under `libraries` in `world.lock`, for `plain_style` to come"
             + " from it, or write `left` and `right` on the element.",
         explanation.steps().getFirst().text());
   }
@@ -231,7 +231,7 @@ class DefaultExplanationsTest {
 
   @ParameterizedTest
   @CsvSource({
-    "UNLOCKED_LIBRARY, `ae.lock` does not lock that library.",
+    "UNLOCKED_LIBRARY, `world.lock` does not lock that library.",
     "MISSING, the locked library has no such file.",
     "UNREADABLE_KIT, 'that kit has findings, which are reported in the kit.'"
   })

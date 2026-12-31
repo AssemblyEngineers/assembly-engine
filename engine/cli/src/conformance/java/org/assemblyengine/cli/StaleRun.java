@@ -9,11 +9,15 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.lsp.StandaloneCapture;
 
 /// Runs `ae solve --stale` on a saved site, delivering the interruptions a case asks for.
 final class StaleRun {
@@ -31,9 +35,14 @@ final class StaleRun {
   /// What a run printed and ended with.
   record Result(ExitCode exit, String out, String err) {}
 
+  static StandaloneCapture.Captured compile(Path site, EditorInputs inputs) throws Exception {
+    return StandaloneCapture.compile(new Engine(WorldLayout.open(site)), inputs, Map.of());
+  }
+
   /// The inputs that select the stored snapshot and registry, when the site has them.
   static EditorInputs inputs(Path site) throws IOException {
-    Path snapshots = site.resolve(".ae/snapshots");
+    Path store = site.resolve(Files.exists(site.resolve("world.ae")) ? ".ae-world" : ".ae");
+    Path snapshots = store.resolve("snapshots");
     if (!Files.isDirectory(snapshots)) return new EditorInputs(Optional.empty(), Optional.empty());
     try (var listed = Files.list(snapshots)) {
       String digits =
@@ -45,8 +54,8 @@ final class StaleRun {
               .orElseThrow();
       return new EditorInputs(
           Optional.of(new DigestPrefix(digits)),
-          Files.isDirectory(site.resolve(".ae/registry"))
-              ? Optional.of(new DigestPrefix(storedDump(site.resolve(".ae/registry"))))
+          Files.isDirectory(store.resolve("registry"))
+              ? Optional.of(new DigestPrefix(storedDump(store.resolve("registry"))))
               : Optional.empty());
     }
   }
@@ -99,6 +108,9 @@ final class StaleRun {
               : new EndingProcess(process, interruption.afterJob());
         });
     command.stale = true;
+    if (Files.exists(site.resolve("world.ae"))) {
+      command.assembly = org.assemblyengine.engine.WorldLayout.open(site).assembly();
+    }
     command.snapshot = inputs.snapshot().orElse(null);
     command.registry = inputs.registry().orElse(null);
 

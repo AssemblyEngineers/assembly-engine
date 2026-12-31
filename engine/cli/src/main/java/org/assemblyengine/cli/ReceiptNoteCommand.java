@@ -1,10 +1,12 @@
 package org.assemblyengine.cli;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -57,11 +59,7 @@ final class ReceiptNoteCommand implements SiteCommand {
   /// outside its form, then a render given twice.
   @Override
   public Optional<UsageCause> usage() {
-    Predicate<String> render =
-        rollback
-            ? path -> Engine.isRollbackNoteRender(plan, path)
-            : path -> Engine.isNoteRender(plan, path);
-    if (!Engine.isNoteName(by) || !renders.stream().allMatch(render)) {
+    if (!Engine.isNoteName(by) || !renders.stream().allMatch(this::belongsToPlan)) {
       return Optional.of(UsageCause.INVALID_VALUE);
     }
     if (renders.stream().distinct().count() != renders.size()) {
@@ -70,14 +68,40 @@ final class ReceiptNoteCommand implements SiteCommand {
     return Optional.empty();
   }
 
+  /// Reject a path naming another plan before selecting the store that owns this one.
+  private boolean belongsToPlan(String path) {
+    String suffix = "/" + plan + "/renders/";
+    return path.startsWith(".ae-world/plans" + suffix)
+        || path.startsWith(".ae-world/history/legacy/plans" + suffix);
+  }
+
+  /// Only the selected world's checked history tells us which namespace owns the render.
+  @Override
+  public Optional<UsageCause> siteUsage(Path site) {
+    try {
+      var layout = WorldLayout.discover(site);
+      Predicate<String> render =
+          rollback
+              ? path -> Engine.isRollbackNoteRender(layout, plan, path)
+              : path -> Engine.isNoteRender(layout, plan, path);
+      return renders.stream().allMatch(render)
+          ? Optional.empty()
+          : Optional.of(UsageCause.INVALID_VALUE);
+    } catch (IOException _) {
+      // Let the command report the root failure with the offending path.
+      return Optional.empty();
+    }
+  }
+
   /// Runs the command for the note and returns how it ended, after emitting the event that says so.
   @Override
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.NoteStarted(plan));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () -> {
-          var engine = new Engine(site);
+        layout -> {
+          var engine = new Engine(layout);
           var outcome =
               rollback
                   ? engine.noteRollback(plan, by, List.copyOf(renders))

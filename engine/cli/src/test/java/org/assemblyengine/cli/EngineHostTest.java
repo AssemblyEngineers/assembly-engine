@@ -16,7 +16,6 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -31,8 +30,6 @@ import org.junit.jupiter.api.io.TempDir;
 /// Sessions of one shared host, each through a real client process: a session answers as `ae serve`
 /// does, sessions keep to their own sites, and one whose client is killed leaves the others alone.
 class EngineHostTest {
-  private static final Path FIXTURE =
-      Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
   // Only ends a test that hangs. A busy machine can take many seconds over a working session.
   private static final long HANGS_AFTER_SECONDS = 90;
 
@@ -113,7 +110,7 @@ class EngineHostTest {
     // With no findings left to send, only the end of its input can end the session.
     killed.findings("first_wrong.ae");
     // A session holds this file from its start to its end.
-    Path ledger = first.resolve(".ae/jobs/serve-1");
+    Path ledger = first.resolve(".ae-world/jobs/serve-1");
     assertTrue(Files.exists(ledger));
 
     killed.process.destroyForcibly().waitFor();
@@ -192,7 +189,7 @@ class EngineHostTest {
             session.send(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
                     + site.toUri()
-                    + "\"}}");
+                    + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}}");
             for (int id = 100; id < 2000; id++) session.send(request.formatted(id));
             session.awaitFullOutput();
             for (int id = 2000; id < 4000; id++) session.send(request.formatted(id));
@@ -217,7 +214,7 @@ class EngineHostTest {
             2,
             "textDocument/formatting",
             "{\"textDocument\":{\"uri\":\""
-                + site.resolve("wrong.ae").toUri()
+                + site.resolve("bay/wrong.ae").toUri()
                 + "\"},\"options\":{\"tabSize\":2,\"insertSpaces\":true}}"));
     return said;
   }
@@ -225,17 +222,17 @@ class EngineHostTest {
   /// A site with one file that has a finding.
   private Path site(String name, String wrong) throws IOException {
     Path site = folder.resolve(name);
-    try (Stream<Path> files = Files.walk(FIXTURE)) {
-      for (Path source : files.sorted().toList()) {
-        Path target = site.resolve(FIXTURE.relativize(source).toString());
-        if (Files.isDirectory(source)) {
-          Files.createDirectories(target);
-        } else {
-          Files.copy(source, target);
-        }
-      }
-    }
-    Files.writeString(site.resolve(wrong + ".ae"), "cells " + wrong + " {\n  bogus = 1\n}\n");
+    Files.createDirectories(site.resolve("bay"));
+    Files.createDirectories(site.resolve(".ae-world"));
+    Files.writeString(site.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    Files.writeString(
+        site.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
+    Files.writeString(
+        site.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    Files.writeString(
+        site.resolve("bay/" + wrong + ".ae"), "cells " + wrong + " {\n  bogus = 1\n}\n");
     return site.toRealPath();
   }
 
@@ -288,7 +285,13 @@ class EngineHostTest {
     }
 
     String initialize(Path site) throws Exception {
-      String answer = ask(1, "initialize", "{\"rootUri\":\"" + site.toUri() + "\"}");
+      String answer =
+          ask(
+              1,
+              "initialize",
+              "{\"rootUri\":\""
+                  + site.toUri()
+                  + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}");
       send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
       return answer;
     }

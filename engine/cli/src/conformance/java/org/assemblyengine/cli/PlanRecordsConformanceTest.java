@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.index.IndexSites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,16 +25,16 @@ class PlanRecordsConformanceTest {
 
   @Test
   void aCellThatAlreadyHoldsTheBlockOfAnExtensionElementGetsNoRecord() throws IOException {
-    var site = BuilderSite.install(directory.resolve("standing"));
+    var site = BuilderSite.installWorld(directory.resolve("standing"));
     site.design(ARCH);
     site.build(site.snapshot(List.of(lamp(0))));
 
-    assertEquals(List.of("1,64,0 arch written r-000000000001"), records(site));
+    assertEquals(List.of("1,64,0 bay.arch written r-000000000001"), records(site));
   }
 
   @Test
   void aCellThatALaterPlanLeavesUnchangedKeepsItsRecord() throws IOException {
-    var site = BuilderSite.install(directory.resolve("unchanged"));
+    var site = BuilderSite.installWorld(directory.resolve("unchanged"));
     site.design(ARCH);
     site.build(site.snapshot(List.of()));
     site.design(ARCH, POST);
@@ -41,9 +42,9 @@ class PlanRecordsConformanceTest {
 
     assertEquals(
         List.of(
-            "0,64,0 arch written r-000000000001",
-            "1,64,0 arch written r-000000000001",
-            "5,64,0 post written r-000000000002"),
+            "0,64,0 bay.arch written r-000000000001",
+            "1,64,0 bay.arch written r-000000000001",
+            "5,64,0 bay.post written r-000000000002"),
         records(site));
   }
 
@@ -51,7 +52,7 @@ class PlanRecordsConformanceTest {
   /// takes the name of one that did.
   @Test
   void anExtensionElementInheritsTheAdoptedRecordsOfACellsElementOfItsName() throws IOException {
-    var site = BuilderSite.install(directory.resolve("renamed"));
+    var site = BuilderSite.installWorld(directory.resolve("renamed"));
     site.design(ADOPTING, POST);
     site.build(site.snapshot(List.of(lamp(0), lamp(1))));
     site.design(ARCH, POST, TUFT);
@@ -59,29 +60,38 @@ class PlanRecordsConformanceTest {
 
     assertEquals(
         List.of(
-            "0,64,0 arch adopted r-000000000001",
-            "1,64,0 arch adopted r-000000000001",
-            "3,64,0 tuft written r-000000000002",
-            "5,64,0 post written r-000000000001"),
+            "0,64,0 bay.arch adopted r-000000000001",
+            "1,64,0 bay.arch adopted r-000000000001",
+            "3,64,0 bay.tuft written r-000000000002",
+            "5,64,0 bay.post written r-000000000001"),
         records(site));
   }
 
   @Test
   void aStagedApplyThatEndsEarlyRecordsTheStagesThatWereDone() throws IOException {
-    var site = BuilderSite.install(directory.resolve("staged"));
+    var site = BuilderSite.installWorld(directory.resolve("staged"));
     site.design(ARCH);
     site.buildUntilTheSecondStageFails(site.snapshot(List.of()), "[[1,64,0]]");
 
-    assertEquals(List.of("0,64,0 arch written r-000000000001"), records(site));
+    assertEquals(List.of("0,64,0 bay.arch written r-000000000001"), records(site));
   }
 
   /// Not even a cell that the server could not put back.
   @Test
   void aFailedTransactionThatIsSettledLaterRecordsNothing() throws IOException {
-    var site = BuilderSite.install(directory.resolve("failed"));
+    var site = BuilderSite.installWorld(directory.resolve("failed"));
     site.design(ARCH);
     String planId = site.buildAndLoseTheAnswer(site.snapshot(List.of()));
-    site.settleAsFailed(planId, "[[1,64,0]]");
+    var settled = site.settleAsFailed(planId, "[[1,64,0]]");
+    assertEquals(
+        new CaseFiles.Run(
+            1,
+            """
+            {"command":"world settle","event":"started"}
+            {"event":"refused","findings":[{"cause":"changed","cells":[[1,64,0]],"code":"AE6019","message":"The failed receipt r-000000000001 left cells that could not be put back: changed.","name":"r-000000000001","path":".ae-world/history/entries/r-000000000001"}]}
+            """,
+            ""),
+        settled);
 
     assertEquals(List.of(), records(site));
   }
@@ -91,6 +101,6 @@ class PlanRecordsConformanceTest {
   }
 
   private static List<String> records(BuilderSite site) throws IOException {
-    return IndexSites.records(site.root(), "minecraft:overworld");
+    return IndexSites.records(WorldLayout.open(site.root()), "minecraft:overworld");
   }
 }

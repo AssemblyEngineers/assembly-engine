@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine.Help.Ansi;
@@ -36,19 +37,67 @@ class SolveGuardConformanceTest {
 
   @TempDir Path temp;
 
+  @BeforeEach
+  void useTheSameRootAsThePackagedWorker() throws IOException {
+    temp = temp.toRealPath();
+  }
+
+  @Test
+  void openingFailureNamesThePathBeforeTheReviewIsRead() throws IOException {
+    var schema = SolveConformanceTest.schema("check-solve.schema.json");
+    var command = List.of("--json", "check-solve");
+    var invalid = CaseFiles.run(command, temp);
+    assertEquals(1, invalid.status());
+    assertEquals("", invalid.err());
+    assertEquals(1, invalid.out().lines().count());
+    var failed = JSON.readTree(invalid.out());
+    assertTrue(schema.validate(failed).isEmpty(), invalid.out());
+    assertEquals("failed", failed.path("event").asString());
+    assertEquals("io", failed.at("/fault/kind").asString());
+    assertEquals("world.ae", failed.at("/fault/path").asString());
+    assertEquals("No enclosing world header.", failed.at("/fault/message").asString());
+
+    LinkSite.layWorld(temp);
+    var malformed = CaseFiles.run(command, temp);
+    assertEquals(1, malformed.status());
+    assertEquals("", malformed.err());
+    assertEquals(1, malformed.out().lines().count());
+    var refused = JSON.readTree(malformed.out());
+    assertTrue(schema.validate(refused).isEmpty(), malformed.out());
+    assertEquals("refused", refused.path("event").asString());
+  }
+
+  /// The same review is accepted until the old journal appears in the converted world.
+  @Test
+  void refusesACopiedOriginalJournalBeforeAnOtherwiseValidReview() throws IOException {
+    Path site = temp.resolve("copied");
+    LinkSite.layWorld(site, "line alpha { mode = inspect }\n", "");
+    var result = single(site, "alpha");
+    check(site, List.of(result), JSON.createObjectNode(), true);
+    String pending = ".ae/solver-store-accept.pending";
+    Path journal = Files.createDirectories(site.resolve(pending));
+    Files.writeString(journal.resolve("manifest"), "1");
+    Files.writeString(journal.resolve("design.backup"), "old design");
+    var before = SolveStaleConformanceTest.entries(site);
+    var refused = check(site, List.of(result), JSON.createObjectNode(), false);
+    assertTrue(refused.path("reason").asString().contains(pending), refused.toString());
+    assertEquals(before, SolveStaleConformanceTest.entries(site));
+  }
+
   @Test
   void anUnrelatedUnreadableAnswerRefusesTheReview() throws IOException {
     Path site = temp.resolve("unrelated");
-    LinkSite.lay(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
+    LinkSite.layWorld(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
     var result = single(site, "alpha");
-    var broken = Files.createDirectories(site.resolve("data/solved")).resolve("unrelated.answer");
+    var broken =
+        Files.createDirectories(site.resolve("bay/data/solved")).resolve("unrelated.answer");
     Files.write(broken, new byte[] {0});
     var refused = check(site, List.of(result), JSON.createObjectNode(), false);
     var reason = refused.path("reason").asString();
     assertTrue(
         reason.contains("unrelated") && reason.contains("data/solved/unrelated.answer"), reason);
     assertFalse(reason.contains("alpha"), reason);
-    assertFalse(Files.exists(site.resolve("data/solved/alpha.answer")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/alpha.answer")));
     Files.delete(broken);
     check(site, List.of(result), JSON.createObjectNode(), true);
   }
@@ -56,19 +105,20 @@ class SolveGuardConformanceTest {
   @Test
   void aServedTakeRefusesTheSameDamageAndCanBeTakenAgainAfterRepair() throws Exception {
     var site = temp.resolve("served-unrelated");
-    LinkSite.lay(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
+    LinkSite.layWorld(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
     try (var session =
         PendingSolveSession.start(site, selectors(site), temp.resolve("serve.err"))) {
       session.status();
       var result = served(session, "alpha");
       guard(result);
-      var broken = Files.createDirectories(site.resolve("data/solved")).resolve("unrelated.answer");
+      var broken =
+          Files.createDirectories(site.resolve("bay/data/solved")).resolve("unrelated.answer");
       Files.write(broken, new byte[] {0});
       var request = JSON.createObjectNode().put("job", result.path("job").asString());
       var refused = session.request("ae/job/result", request);
       assertTrue(refused.path("edit").isNull(), refused::toString);
       assertEquals("content_modified", refused.path("refused").path("reason").asString());
-      assertFalse(Files.exists(site.resolve("data/solved/alpha.answer")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/alpha.answer")));
       Files.delete(broken);
       var repaired = session.request("ae/job/result", request);
       assertEquals(result, repaired);
@@ -80,36 +130,42 @@ class SolveGuardConformanceTest {
   @Test
   void aStaleAnswerAndHarmlessEditElsewhereStillAllowTheReview() throws IOException {
     Path site = temp.resolve("stale-unrelated");
-    LinkSite.lay(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
-    var result = single(site, "alpha");
+    LinkSite.layWorld(site, "line alpha { mode = inspect }\n", "line unrelated {}\n");
     var earlier = temp.resolve("earlier");
-    LinkSite.lay(earlier, "line unrelated {}\n", "");
-    var design = earlier.resolve("site.ae");
+    LinkSite.layWorld(earlier, "line unrelated {}\n", "");
+    var design = earlier.resolve("bay/assembly.ae");
     Files.writeString(design, Files.readString(design).replace("15, 79, 15", "14, 79, 15"));
     var unrelated = single(earlier, "unrelated");
-    var ordinary = List.of(new StaleAcceptance.Offer("unrelated", unrelated));
-    assertTrue(StaleAcceptance.refusal(earlier, ordinary).isEmpty());
-    StaleAcceptance.commit(ordinary);
-    CaseFiles.copy(earlier.resolve("data/solved"), site.resolve("data/solved"));
-    var current = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    check(earlier, List.of(unrelated), JSON.createObjectNode(), true);
+    var job = earlier.resolve(".ae-world/jobs").resolve(unrelated.path("job").asString());
+    Files.copy(
+        job.resolve("solution"),
+        Files.createDirectories(site.resolve("bay/data/solved")).resolve("unrelated.answer"));
+    Files.copy(
+        job.resolve("bindings.json"),
+        Files.createDirectories(site.resolve(".ae-world/bindings")).resolve("bay.json"));
+    var result = single(site, "alpha");
+    var current =
+        new Engine(org.assemblyengine.engine.WorldLayout.open(site))
+            .compileForEditor(LinkSite.inputs(site), Map.of());
     assertEquals(
         EditorResult.SolveState.STALE,
-        SolveChanges.element(current, "unrelated").solved().get("answer"));
+        SolveChanges.element(current, "bay.unrelated").solved().get("answer"));
     check(site, List.of(result), JSON.createObjectNode(), true);
-    Files.writeString(site.resolve("other.ae"), "line unrelated {}\n# changed\n");
+    Files.writeString(site.resolve("bay/other.ae"), "line unrelated {}\n# changed\n");
     check(site, List.of(result), JSON.createObjectNode(), true);
   }
 
   @Test
   void aFloatingBuildElsewhereStillAllowsTheReview() throws IOException {
     Path site = temp.resolve("floating");
-    LinkSite.lay(site, "line alpha { mode = inspect }\n", "");
+    LinkSite.layWorld(site, "line alpha { mode = inspect }\n", "");
     StaleCase.lockVanilla(site);
     var result = single(site, "alpha");
     Files.writeString(
-        site.resolve("other.ae"),
+        site.resolve("bay/other.ae"),
         "cells float { box = { min = [1, 70, 1] max = [2, 70, 2] } block = \"minecraft:stone\" }\n");
-    var plan = CaseFiles.run(LinkSite.command(site, "--json", "plan"), site);
+    var plan = CaseFiles.run(LinkSite.command(site, "--json", "plan", "--assembly", "bay"), site);
     assertTrue(plan.out().contains("AE4091"), plan::out);
     check(site, List.of(result), JSON.createObjectNode(), true);
   }
@@ -118,7 +174,7 @@ class SolveGuardConformanceTest {
   @Test
   void aReverseEdgeAndAnIndependentCycleBothRefuseTheReview() throws IOException {
     Path site = temp.resolve("new-loop");
-    LinkSite.lay(site, "relay b {}\n", "relay a {}\n");
+    LinkSite.layWorld(site, "relay b {}\n", "relay a {}\n");
     var result = single(site, "b");
     var offers = List.of(result);
     check(site, offers, JSON.createObjectNode(), true);
@@ -126,11 +182,12 @@ class SolveGuardConformanceTest {
     var buffered = check(site, offers, open("other.ae", 4, loop), false);
     assertTrue(
         buffered.path("reason").asString().contains("digest loop among a, b"), buffered::toString);
-    Files.writeString(site.resolve("other.ae"), loop);
+    Files.writeString(site.resolve("bay/other.ae"), loop);
     var disk = check(site, offers, JSON.createObjectNode(), false);
     assertEquals(buffered, disk);
     Files.writeString(
-        site.resolve("other.ae"), "relay a {}\nrelay c { source = d }\nrelay d { source = c }\n");
+        site.resolve("bay/other.ae"),
+        "relay a {}\nrelay c { source = d }\nrelay d { source = c }\n");
     var fresh = solve(site, "b", "--component", "test.line", "--solver", "line").getLast();
     assertEquals("refused", fresh.path("event").asString(), fresh::toString);
     assertTrue(fresh.toString().contains("cycle"), fresh::toString);
@@ -145,7 +202,7 @@ class SolveGuardConformanceTest {
     for (var mode : List.of("fresh", "exact")) {
       var site = temp.resolve(mode);
       var held = "pin new { on = alpha slot = top }\n";
-      LinkSite.lay(site, "line alpha {}\nline rack { mode = " + mode + " }\n", held);
+      LinkSite.layWorld(site, "line alpha {}\nline rack { mode = " + mode + " }\n", held);
       var events = solve(site, "--stale");
       var last = events.getLast();
       assertEquals("refused", last.path("event").asString(), events::toString);
@@ -153,10 +210,10 @@ class SolveGuardConformanceTest {
           last.path("result").path("report").path("summary").asString().contains("new occupied"),
           last::toString);
       assertTrue(last.path("review").isMissingNode());
-      assertEquals(held, Files.readString(site.resolve("other.ae")));
-      assertFalse(Files.exists(site.resolve("data/solved/rack.history")));
-      assertFalse(Files.exists(site.resolve("data/solved/alpha.answer")));
-      assertFalse(Files.exists(site.resolve("data/stores/test.line/rack/intervals")));
+      assertEquals(held, Files.readString(site.resolve("bay/other.ae")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/rack.history")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/alpha.answer")));
+      assertFalse(Files.exists(site.resolve("bay/data/stores/test.line/rack/intervals")));
     }
   }
 
@@ -166,7 +223,7 @@ class SolveGuardConformanceTest {
     for (var mode : List.of("exact", "fresh", "manual")) {
       var site = temp.resolve(mode);
       var written = mode.equals("manual") ? "pin new { slot = side }\n" : held;
-      LinkSite.lay(site, "line rack { mode = " + mode + " }\n", written);
+      LinkSite.layWorld(site, "line rack { mode = " + mode + " }\n", written);
       var last = solve(site, "rack", "--component", "test.line", "--solver", "line").getLast();
       if (mode.equals("fresh")) {
         assertEquals("refused", last.path("event").asString(), last::toString);
@@ -175,17 +232,15 @@ class SolveGuardConformanceTest {
       var result = last.path("result");
       assertFalse(result.toString().contains("designFile"), result::toString);
       if (mode.equals("manual")) {
-        assertFalse(result.toString().contains("solveGuard"));
-        var offers = List.of(new StaleAcceptance.Offer("rack", result));
-        assertTrue(StaleAcceptance.refusal(site, offers).isEmpty());
-        StaleAcceptance.commit(offers);
-        assertEquals(written, Files.readString(site.resolve("other.ae")));
+        guard(result);
+        check(site, List.of(result), JSON.createObjectNode(), true);
+        assertEquals(written, Files.readString(site.resolve("bay/other.ae")));
         continue;
       }
       guard(result);
       var empty = JSON.createObjectNode();
       check(site, List.of(result), empty, true);
-      Files.writeString(site.resolve("other.ae"), "pin new { slot = top }\n");
+      Files.writeString(site.resolve("bay/other.ae"), "pin new { slot = top }\n");
       check(site, List.of(result), empty, false);
       assertEquals(
           "refused",
@@ -199,8 +254,10 @@ class SolveGuardConformanceTest {
   @Test
   void refusesALateNameCollisionAcrossFilesAndOpenBuffersWithoutWritingHistory() throws Exception {
     var site = temp.resolve("name-race");
-    LinkSite.lay(site, "line alpha {}\nline rack { mode = fresh }\n", "");
-    var review = solve(site, "--stale").getLast().path("review");
+    LinkSite.layWorld(site, "line alpha {}\nline rack { mode = fresh }\n", "");
+    var last = solve(site, "--stale").getLast();
+    var review = last.path("review");
+    assertEquals(2, review.size(), last::toString);
     var results = List.of(review.get(0), review.get(1));
     results.forEach(SolveGuardConformanceTest::guard);
     var empty = JSON.createObjectNode();
@@ -208,16 +265,16 @@ class SolveGuardConformanceTest {
     var taken = "pin new { on = alpha slot = top }\n";
     var refused = check(site, results, open("late.ae", 1, taken), false);
     assertTrue(refused.path("reason").asString().contains("new occupied"), refused::toString);
-    Files.writeString(site.resolve("late.ae"), taken);
+    Files.writeString(site.resolve("bay/late.ae"), taken);
     check(site, results, empty, false);
-    assertEquals(taken, Files.readString(site.resolve("late.ae")));
-    assertFalse(Files.exists(site.resolve("data/solved/rack.history")));
+    assertEquals(taken, Files.readString(site.resolve("bay/late.ae")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/rack.history")));
   }
 
   @Test
   void servedReviewCarriesTheSameReportIntoTheGuardedResult() throws Exception {
     var site = temp.resolve("served-report");
-    LinkSite.lay(site, "line rack { mode = report }\n", "pin old { slot = side }\n");
+    LinkSite.layWorld(site, "line rack { mode = report }\n", "pin old { slot = side }\n");
     try (var session =
         PendingSolveSession.start(site, selectors(site), temp.resolve("serve.err"))) {
       session.status();
@@ -240,17 +297,50 @@ class SolveGuardConformanceTest {
         lines.append("line ").append(name.asString());
         lines.append(name.asString().equals(guarded) ? " { mode = inspect }\n" : " {}\n");
       }
-      LinkSite.lay(site, lines.toString(), "");
+      LinkSite.layWorld(site, lines.toString(), "");
       var events = solve(site, "--stale");
       var results = events.getLast().path("review");
       assertEquals(3, results.size(), events::toString);
       var offers = new ArrayList<StaleAcceptance.Offer>();
+      byte[] table = null;
       String fingerprint = guard(results.get(0)).path("fingerprint").asString();
       for (int index = 0; index < results.size(); index++) {
         var result = results.get(index);
         assertEquals(fingerprint, guard(result).path("fingerprint").asString());
         saved(site, result);
         offers.add(new StaleAcceptance.Offer(triggers.get(index).asString(), result));
+        var changes = result.path("edit").path("documentChanges");
+        var bindings = changes.get(changes.size() - 2);
+        assertEquals("solutionBindings", bindings.path("kind").asString());
+        assertEquals(5, bindings.size());
+        assertTrue(bindings.path("previousFingerprint").isNull());
+        assertEquals(
+            site.resolve(".ae-world/bindings/bay.json").toUri().toString(),
+            bindings.path("newUri").asString());
+        Path staged =
+            site.resolve(".ae-world/jobs")
+                .resolve(result.path("job").asString())
+                .resolve("bindings.json");
+        assertEquals(staged.toUri().toString(), bindings.path("oldUri").asString());
+        var bytes = Files.readAllBytes(staged);
+        assertEquals(
+            org.assemblyengine.canonical.json.Fingerprint.of(bytes).text(),
+            bindings.path("fingerprint").asString());
+        if (table == null) table = bytes;
+        else org.junit.jupiter.api.Assertions.assertArrayEquals(table, bytes);
+        var stagedTable = JSON.readTree(bytes);
+        assertEquals(6, stagedTable.size());
+        for (var member : List.of("answer", "history")) {
+          String local = triggers.get(index).asString();
+          var item = stagedTable.path("data/solved/" + local + "." + member);
+          assertEquals("bay." + local, item.path("bindings").get(0).get(0).asString());
+          assertEquals(member, item.path("bindings").get(0).get(1).asString());
+          var file =
+              staged.resolveSibling(member.equals("answer") ? "solution" : "solution.history");
+          assertEquals(
+              org.assemblyengine.canonical.json.Fingerprint.of(Files.readAllBytes(file)).text(),
+              item.path("file").asString());
+        }
         check(site, List.of(result), JSON.createObjectNode(), false);
       }
       assertEquals("unknown_change", StaleAcceptance.refusal(site, offers).orElseThrow().reason());
@@ -260,7 +350,7 @@ class SolveGuardConformanceTest {
       check(site, ordered.subList(0, 2), JSON.createObjectNode(), false);
       check(site, ordered.subList(1, 3), JSON.createObjectNode(), false);
       check(site, List.of(ordered.getFirst(), ordered.getFirst()), JSON.createObjectNode(), false);
-      assertFalse(Files.exists(site.resolve("data/solved/alpha.answer")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/alpha.answer")));
     }
   }
 
@@ -268,9 +358,9 @@ class SolveGuardConformanceTest {
   @Test
   void rechecksTheNamedSourcesDeclaredDigestRead() throws IOException {
     Path site = temp.resolve("read");
-    LinkSite.lay(
+    LinkSite.layWorld(
         site, "line alpha { mode = probe source = oak }\n", "cap oak { on = c from = 1 }\n");
-    Files.writeString(site.resolve("c.ae"), "line c {}\n");
+    Files.writeString(site.resolve("bay/c.ae"), "line c {}\n");
     var result = single(site, "alpha");
     check(site, List.of(result), JSON.createObjectNode(), true);
     check(site, List.of(result), open("c.ae", 3, "line c { mode = inspect }\n"), false);
@@ -281,8 +371,8 @@ class SolveGuardConformanceTest {
   @Test
   void rechecksExplicitSpellingOfAnElementDefault() throws IOException {
     Path site = temp.resolve("spelling");
-    LinkSite.lay(site, "line alpha { mode = probe source = trim }\n", "lining trim {}\n");
-    Files.writeString(site.resolve("main.ae"), "line main {}\n");
+    LinkSite.layWorld(site, "line alpha { mode = probe source = trim }\n", "lining trim {}\n");
+    Files.writeString(site.resolve("bay/main.ae"), "line main {}\n");
     var result = single(site, "alpha");
     check(site, List.of(result), JSON.createObjectNode(), true);
     check(site, List.of(result), open("other.ae", 3, "lining trim { on = main }\n"), false);
@@ -293,7 +383,7 @@ class SolveGuardConformanceTest {
   @Test
   void rechecksTheNamedDeclarationInAGuardedBatch() throws IOException {
     Path site = temp.resolve("declaration");
-    LinkSite.lay(
+    LinkSite.layWorld(
         site,
         "line alpha { mode = inspect }\nline reader { source = drive }\n",
         "forward drive { mode = fast }\n");
@@ -312,13 +402,13 @@ class SolveGuardConformanceTest {
   @Test
   void rechecksTheWrittenReferenceOfAReturnedPeer() throws IOException {
     Path site = temp.resolve("peer");
-    LinkSite.lay(site, "line alpha { mode = watch }\n", "marker mark {}\n");
+    LinkSite.layWorld(site, "line alpha { mode = watch }\n", "marker mark {}\n");
     var result = single(site, "alpha");
     check(site, List.of(result), JSON.createObjectNode(), true);
-    Files.writeString(site.resolve("other.ae"), "marker mark { source = alpha }\n");
+    Files.writeString(site.resolve("bay/other.ae"), "marker mark { source = alpha }\n");
     check(site, List.of(result), JSON.createObjectNode(), false);
-    Files.writeString(site.resolve("other.ae"), "marker mark { note = \"note.txt\" }\n");
-    Files.writeString(Files.createDirectories(site.resolve("data")).resolve("note.txt"), "new");
+    Files.writeString(site.resolve("bay/other.ae"), "marker mark { note = \"note.txt\" }\n");
+    Files.writeString(Files.createDirectories(site.resolve("bay/data")).resolve("note.txt"), "new");
     check(site, List.of(result), JSON.createObjectNode(), true);
   }
 
@@ -327,7 +417,8 @@ class SolveGuardConformanceTest {
   @Test
   void checksOnlyThePeersReturnedToEachJob() throws IOException {
     Path site = temp.resolve("peer-batch");
-    LinkSite.lay(site, "line alpha { mode = inspect }\nline observer {}\n", "marker mark {}\n");
+    LinkSite.layWorld(
+        site, "line alpha { mode = inspect }\nline observer {}\n", "marker mark {}\n");
     var changed = open("other.ae", 1, "marker mark { source = alpha }\n");
     var independent = single(site, "alpha");
     check(site, List.of(independent), changed, true);
@@ -383,7 +474,7 @@ class SolveGuardConformanceTest {
     var job = ordered.getFirst().path("job").asString();
     var proof =
         JSON.readTree(
-            Files.readString(site.resolve(".ae/jobs").resolve(job).resolve("evidence.json")));
+            Files.readString(site.resolve(".ae-world/jobs").resolve(job).resolve("evidence.json")));
     var answers = proof.path("acceptance").path("ownership").path("firstBlocks");
     assertEquals(1, answers.size(), proof::toString);
     assertEquals(expected.path("cell"), answers.get(0).get(0));
@@ -393,17 +484,18 @@ class SolveGuardConformanceTest {
     var refusal = check(site, ordered, JSON.createObjectNode(), false);
     assertEquals(expected.path("accept"), refusal.path("event"));
     assertTrue(refusal.path("reason").asString().contains("first-block"), refusal::toString);
-    assertTrue(refusal.path("reason").asString().contains("solve first again"), refusal::toString);
+    assertTrue(
+        refusal.path("reason").asString().contains("solve bay.first again"), refusal::toString);
   }
 
   /// Use a real apply to produce the ownership index. Only the snapshot is initially visible.
   private Path builtBlock(Path site, String owner, String lines) throws IOException {
-    var built = BuilderSite.install(temp.resolve("built"));
+    var built = BuilderSite.installWorld(temp.resolve("built"));
     built.design("lamps " + owner + " { box = { min = [3, 64, 0] max = [3, 64, 0] } }");
     built.build(built.snapshot(List.of()));
-    LinkSite.lay(site, lines, "");
+    LinkSite.layWorld(site, lines, "");
     var snapshot = LinkSite.inputs(site).snapshot().orElseThrow().digits();
-    Files.delete(site.resolve(".ae/snapshots/" + snapshot + ".json"));
+    Files.delete(site.resolve(".ae-world/snapshots/" + snapshot + ".json"));
     new BuilderSite(site)
         .snapshot(
             List.of(new BuilderSite.Placed(3, 64, 0, "minecraft:oak_log", Map.of("axis", "y"))));
@@ -411,6 +503,13 @@ class SolveGuardConformanceTest {
   }
 
   static void restoreOwnership(Path built, Path site) throws IOException {
+    if (Files.exists(built.resolve("world.ae"))) {
+      for (String path : List.of("ownership", "history", "plans")) {
+        Path source = built.resolve(".ae-world").resolve(path);
+        if (Files.exists(source)) Files.move(source, site.resolve(".ae-world").resolve(path));
+      }
+      return;
+    }
     for (String path : List.of("index", "receipts", "plans")) {
       Path source = built.resolve(path);
       if (Files.exists(source)) Files.move(source, site.resolve(path));
@@ -421,10 +520,10 @@ class SolveGuardConformanceTest {
   @Test
   void refusesBlockedSolvedAncestorsWithoutAStore() throws IOException {
     Path site = temp.resolve("blocked");
-    LinkSite.lay(site, "line alpha { mode = probe }\n", "");
+    LinkSite.layWorld(site, "line alpha { mode = probe }\n", "");
     var result = single(site, "alpha");
     check(site, List.of(result), JSON.createObjectNode(), true);
-    Path data = site.resolve("data");
+    Path data = site.resolve("bay/data");
     Files.writeString(data, "blocked");
     check(site, List.of(result), JSON.createObjectNode(), false);
     Files.delete(data);
@@ -434,11 +533,22 @@ class SolveGuardConformanceTest {
     Files.delete(data.resolve("solved"));
     var outside = Files.createDirectory(temp.resolve("outside"));
     Files.createSymbolicLink(data.resolve("solved"), outside);
-    check(site, List.of(result), JSON.createObjectNode(), false);
+    assertLinkFailure(site, result, data.resolve("solved"));
     Files.delete(data.resolve("solved"));
     Files.delete(data);
     Files.createSymbolicLink(data, outside);
-    check(site, List.of(result), JSON.createObjectNode(), false);
+    assertLinkFailure(site, result, data);
+  }
+
+  private static void assertLinkFailure(Path site, JsonNode result, Path link) throws IOException {
+    var target = Files.readSymbolicLink(link);
+    var event = review(site, List.of(result), JSON.createObjectNode(), false, selectors(site));
+    assertEquals("failed", event.path("event").asString());
+    assertEquals("io", event.at("/fault/kind").asString());
+    assertEquals(site.relativize(link).toString(), event.at("/fault/path").asString());
+    assertEquals("Symbolic link in world.", event.at("/fault/message").asString());
+    assertEquals(target, Files.readSymbolicLink(link));
+    assertTrue(CaseFiles.read(target).isEmpty());
   }
 
   /// The original offer, a nonparticipating edit, and two changed link answers are all checked
@@ -446,11 +556,11 @@ class SolveGuardConformanceTest {
   @Test
   void rechecksNamesAndLinksAcrossFilesAndUnsavedDocuments() throws Exception {
     Path site = temp.resolve("links");
-    LinkSite.lay(site);
+    LinkSite.layWorld(site);
     var result = single(site, "main");
     saved(site, result);
     check(site, List.of(result), JSON.createObjectNode(), true);
-    Path other = site.resolve("other.ae");
+    Path other = site.resolve("bay/other.ae");
     String original = Files.readString(other);
     Files.writeString(other, original.replace("width = 9", "width = 11"));
     check(site, List.of(result), JSON.createObjectNode(), true);
@@ -462,15 +572,15 @@ class SolveGuardConformanceTest {
     var collision = check(site, List.of(result), taken, false);
     assertTrue(collision.path("reason").asString().contains("east"), collision::toString);
     var incoming = "sleeve west { on = main from_at = [8,1,0] to_at = [10,1,0] }\n";
-    Files.writeString(site.resolve("new.ae"), incoming);
+    Files.writeString(site.resolve("bay/new.ae"), incoming);
     check(site, List.of(result), JSON.createObjectNode(), false);
-    Files.delete(site.resolve("new.ae"));
+    Files.delete(site.resolve("bay/new.ae"));
     check(site, List.of(result), open("new.ae", 2, incoming), false);
     check(site, List.of(result), open("covers.ae", 1, ""), false);
-    var alias = Files.writeString(site.resolve("Covers.ae"), "");
+    var alias = Files.writeString(site.resolve("bay/Covers.ae"), "");
     check(site, List.of(result), JSON.createObjectNode(), false);
     Files.delete(alias);
-    assertFalse(Files.exists(site.resolve("covers.ae")));
+    assertFalse(Files.exists(site.resolve("bay/covers.ae")));
     check(site, List.of(result), JSON.createObjectNode(), true);
   }
 
@@ -479,7 +589,7 @@ class SolveGuardConformanceTest {
   @Test
   void refusesChangedOffersAndArtifacts() throws Exception {
     Path site = temp.resolve("tamper");
-    LinkSite.lay(site);
+    LinkSite.layWorld(site);
     var result = single(site, "main");
     for (var fault : row("guard").path("faults")) {
       var changed = result.deepCopy();
@@ -516,22 +626,63 @@ class SolveGuardConformanceTest {
     check(site, List.of(result), JSON.createObjectNode(), true);
   }
 
+  @Test
+  void solvingOneElementCannotRepairAnotherElementsMissingOrChangedBinding() throws IOException {
+    Path site = temp.resolve("unverified");
+    LinkSite.layWorld(site, "line alpha {}\nline beta {}\n", "");
+    WorldSolverFixture.accept(site, single(site, "beta"));
+    var table = site.resolve(".ae-world/bindings/bay.json");
+    var original = Files.readString(table);
+    for (String evidence : List.of("{}", original.replace("bay.beta", "bay.alpha"))) {
+      Files.writeString(table, evidence);
+      var event = solve(site, "alpha", "--component", "test.line", "--solver", "line").getLast();
+      assertEquals("refused", event.path("event").asString(), event::toString);
+      assertTrue(event.path("result").path("edit").isNull());
+      assertEquals(evidence, Files.readString(table));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/alpha.answer")));
+    }
+    Files.writeString(table, original);
+    check(site, List.of(single(site, "alpha")), JSON.createObjectNode(), true);
+  }
+
+  @Test
+  void checksThePriorTableEvenWhenItIsEmpty() throws IOException {
+    Path site = temp.resolve("table");
+    LinkSite.layWorld(site, "line alpha {}\n", "");
+    var absent = single(site, "alpha");
+    var table = Files.createDirectories(site.resolve(".ae-world/bindings")).resolve("bay.json");
+    Files.writeString(table, "{}");
+    var empty = JSON.createObjectNode();
+    check(site, List.of(absent), empty, false);
+    var existing = single(site, "alpha");
+    var changes = existing.path("edit").path("documentChanges");
+    var bindings = changes.get(changes.size() - 2);
+    assertEquals(
+        org.assemblyengine.canonical.json.Fingerprint.of(Files.readAllBytes(table)).text(),
+        bindings.path("previousFingerprint").asString());
+    check(site, List.of(existing), empty, true);
+    Files.delete(table);
+    check(site, List.of(existing), empty, false);
+    check(site, List.of(absent), empty, true);
+  }
+
   /// A client can compute a new hash for a different edit. It still cannot change the edit that the
   /// engine reconstructs from the staged facts.
   @Test
   void aFreshFingerprintCannotAuthorizeDifferentText() throws Exception {
     Path site = temp.resolve("recomputed");
-    LinkSite.lay(site);
+    LinkSite.layWorld(site);
     var result = single(site, "main");
     var changed = result.deepCopy();
     var entries = (ArrayNode) changed.path("edit").path("documentChanges");
     entries.remove(entries.size() - 1);
-    var file = entries.get(entries.size() - 1);
+    var file = entries.get(entries.size() - 2);
     assertEquals("designFile", file.path("kind").asString());
     var edit = (ObjectNode) file.path("edits").get(0);
     edit.put("newText", edit.path("newText").asString() + "\n# different text\n");
     var parsed = (ReadResult.Accepted) CanonicalJson.readValue(JSON.writeValueAsBytes(changed));
-    var evidence = SolveEvidence.read(site, result.path("job").asString());
+    var jobs = JobPaths.world(org.assemblyengine.engine.WorldLayout.open(site));
+    var evidence = SolveEvidence.read(jobs, result.path("job").asString());
     var forged = SolveReview.project((JsonObject) parsed.value(), evidence.fingerprint());
     var offer = JSON.readTree(CanonicalJson.write(forged));
     assertFalse(guard(offer).equals(guard(result)));
@@ -543,8 +694,9 @@ class SolveGuardConformanceTest {
   @Test
   void checksTheOrdinaryJobBeforeOfferingTheGuardedBatch() throws Exception {
     Path site = temp.resolve("ordinary-first");
-    LinkSite.lay(site, "line alpha {}\nline beta { mode = inspect }\n", "");
-    var destination = Files.createDirectories(site.resolve("data/solved")).resolve("alpha.answer");
+    LinkSite.layWorld(site, "line alpha {}\nline beta { mode = inspect }\n", "");
+    var destination =
+        Files.createDirectories(site.resolve("bay/data/solved")).resolve("alpha.answer");
     var run =
         StaleRun.run(
             site,
@@ -555,7 +707,7 @@ class SolveGuardConformanceTest {
     var terminal = JSON.readTree(run.out().lines().toList().getLast());
     assertEquals("refused", terminal.path("event").asString());
     assertEquals("unreadable", Files.readString(destination));
-    assertFalse(Files.exists(site.resolve("data/solved/beta.answer")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/beta.answer")));
     assertTrue(
         CaseFiles.read(site).keySet().stream().noneMatch(path -> path.endsWith("review.json")));
   }
@@ -564,7 +716,7 @@ class SolveGuardConformanceTest {
   @Test
   void refusesASecondCreationBeforePublishingAnyResult() throws Exception {
     Path site = temp.resolve("late");
-    LinkSite.lay(site, "line main { mode = assert }\nline z { mode = duplicate }\n", "");
+    LinkSite.layWorld(site, "line main { mode = assert }\nline z { mode = duplicate }\n", "");
     var events = solve(site, "--stale");
     var last = events.getLast();
     assertEquals("refused", last.path("event").asString(), events::toString);
@@ -573,7 +725,7 @@ class SolveGuardConformanceTest {
         last::toString);
     assertEquals(
         2, events.stream().filter(event -> event.path("event").asString().equals("job")).count());
-    assertFalse(Files.exists(site.resolve("covers.ae")));
+    assertFalse(Files.exists(site.resolve("bay/covers.ae")));
     for (var entry : CaseFiles.read(site).entrySet()) {
       if (entry.getKey().endsWith("result.json")) {
         var result = JSON.readTree(entry.getValue());
@@ -588,15 +740,15 @@ class SolveGuardConformanceTest {
   @Test
   void checksTheServedVersionAgainAtAcceptance() throws Exception {
     Path site = temp.resolve("served");
-    LinkSite.lay(site);
+    LinkSite.layWorld(site);
     try (var session =
         PendingSolveSession.start(site, selectors(site), temp.resolve("serve.err"))) {
       session.status();
-      var text = Files.readString(site.resolve("lines.ae"));
+      var text = Files.readString(site.resolve("bay/lines.ae"));
       var params = JSON.createObjectNode();
       params
           .putObject("textDocument")
-          .put("uri", site.resolve("lines.ae").toUri().toString())
+          .put("uri", site.resolve("bay/lines.ae").toUri().toString())
           .put("languageId", "ae")
           .put("version", 7)
           .put("text", text);
@@ -608,7 +760,7 @@ class SolveGuardConformanceTest {
       check(site, List.of(result), open("lines.ae", 7, text), true);
       check(site, List.of(result), open("lines.ae", 8, text), false);
       check(site, List.of(result), JSON.createObjectNode(), false);
-      Files.writeString(site.resolve("late.ae"), "cap east { on = main from = 2 to = 4 }\n");
+      Files.writeString(site.resolve("bay/late.ae"), "cap east { on = main from = 2 to = 4 }\n");
       var taken =
           session.request(
               "ae/job/result", JSON.createObjectNode().put("job", result.path("job").asString()));
@@ -620,13 +772,14 @@ class SolveGuardConformanceTest {
     }
   }
 
-  /// A served solver may ignore an unreadable history. Its guarded offer cannot replace it.
+  /// A solver that ignores unreadable history can replace only the exact bytes it captured.
   @Test
   void refusesUnreadableHistoryOnlyForTheGuardedJob() throws Exception {
     for (String name : List.of("main", "alpha")) {
       Path site = temp.resolve(name);
-      LinkSite.lay(site, "line " + name + " {}\n", "");
-      var solved = Files.createDirectories(site.resolve("data/solved")).resolve(name + ".answer");
+      LinkSite.layWorld(site, "line " + name + " {}\n", "");
+      var solved =
+          Files.createDirectories(site.resolve("bay/data/solved")).resolve(name + ".answer");
       Files.writeString(solved, "unreadable");
       try (var session =
           PendingSolveSession.start(site, selectors(site), temp.resolve(name + ".err"))) {
@@ -637,7 +790,15 @@ class SolveGuardConformanceTest {
           assertTrue(result.path("edit").isNull(), result::toString);
         } else {
           assertEquals("done", result.path("outcome").asString(), result::toString);
-          assertFalse(result.path("edit").isNull(), result::toString);
+          var replacement = result.path("edit").path("documentChanges").get(0);
+          assertEquals("solvedFile", replacement.path("kind").asString());
+          assertEquals(
+              org.assemblyengine.canonical.json.Fingerprint.of(Files.readAllBytes(solved)).text(),
+              replacement.path("previousFingerprint").asString());
+          check(site, List.of(result), JSON.createObjectNode(), true);
+          Files.writeString(solved, "different");
+          check(site, List.of(result), JSON.createObjectNode(), false);
+          Files.writeString(solved, "unreadable");
         }
         assertEquals("unreadable", Files.readString(solved));
         session.shutdown();
@@ -649,29 +810,32 @@ class SolveGuardConformanceTest {
   @Test
   void requiresTheSelectedFilesAndRejectsAnUnguardedResult() throws Exception {
     Path site = temp.resolve("inputs");
-    LinkSite.lay(site);
+    LinkSite.layWorld(site);
     var result = single(site, "main");
     var options = selectors(site);
     for (var missing : List.of(options.subList(0, 2), options.subList(2, 4), List.<String>of())) {
       check(site, List.of(result), JSON.createObjectNode(), false, missing);
     }
     check(site, List.of(result), JSON.createObjectNode(), true, options);
-    var snapshot = site.resolve(".ae/snapshots").resolve(options.get(1) + ".json");
+    var snapshot = site.resolve(".ae-world/snapshots").resolve(options.get(1) + ".json");
     var selection = Files.readAllBytes(snapshot);
     Files.writeString(snapshot, "{}");
     check(site, List.of(result), JSON.createObjectNode(), false, options);
     Files.write(snapshot, selection);
-    var store = Files.createDirectories(site.resolve("data/stores/test.line")).resolve("changed");
+    var store =
+        Files.createDirectories(site.resolve("bay/data/stores/test.line")).resolve("changed");
     Files.writeString(store, "intervening store file");
     check(site, List.of(result), JSON.createObjectNode(), false, options);
     Files.delete(store);
     check(site, List.of(result), JSON.createObjectNode(), true, options);
     Path ordinary = temp.resolve("ordinary");
-    LinkSite.lay(ordinary, "line alpha {}\n", "");
+    LinkSite.layWorld(ordinary, "line alpha {}\n", "");
     var plain = single(ordinary, "alpha");
-    assertFalse(plain.toString().contains("solveGuard"));
-    assertFalse(plain.toString().contains("evidence.json"));
-    check(ordinary, List.of(plain), JSON.createObjectNode(), false);
+    check(ordinary, List.of(plain), JSON.createObjectNode(), true);
+    var unguarded = plain.deepCopy();
+    var changes = (ArrayNode) unguarded.path("edit").path("documentChanges");
+    changes.remove(changes.size() - 1);
+    check(ordinary, List.of(unguarded), JSON.createObjectNode(), false);
   }
 
   /// The command returns a single terminal event and no side effect on the checked site.
@@ -680,14 +844,33 @@ class SolveGuardConformanceTest {
     return check(site, results, open, approved, selectors(site));
   }
 
-  /// Uses the command line and byte stream a client supplies while holding its transaction.
   static JsonNode check(
+      Path site, List<JsonNode> results, JsonNode open, boolean approved, List<String> selectors)
+      throws IOException {
+    var event = review(site, results, open, approved, selectors);
+    String text = event.toString();
+    assertEquals(approved ? "approved" : "refused", event.path("event").asString(), text);
+    if (approved) {
+      assertEquals(guard(results.getFirst()).path("fingerprint"), event.path("fingerprint"), text);
+    } else {
+      assertFalse(event.path("reason").asString().isEmpty(), text);
+    }
+    return event;
+  }
+
+  /// Uses the command line and byte stream a client supplies while holding its transaction.
+  private static JsonNode review(
       Path site, List<JsonNode> results, JsonNode open, boolean approved, List<String> selectors)
       throws IOException {
     var request = JSON.createObjectNode();
     request.set("open", open);
     var offers = request.putArray("offers");
     results.forEach(offers::add);
+    var schema = SolveConformanceTest.schema("check-solve.schema.json");
+    if (approved) {
+      var errors = schema.validate(request);
+      assertTrue(errors.isEmpty(), errors::toString);
+    }
     var command = new ArrayList<>(List.of("--json", "check-solve"));
     command.addAll(selectors);
     var stdout = new ByteArrayOutputStream();
@@ -708,18 +891,16 @@ class SolveGuardConformanceTest {
     assertEquals(approved ? 0 : 1, status, text);
     assertEquals(1, text.lines().count(), text);
     var event = JSON.readTree(text);
-    assertEquals(approved ? "approved" : "refused", event.path("event").asString(), text);
-    if (approved) {
-      assertEquals(guard(results.getFirst()).path("fingerprint"), event.path("fingerprint"), text);
-    } else {
-      assertFalse(event.path("reason").asString().isEmpty(), text);
-    }
+    assertTrue(schema.validate(event).isEmpty(), text);
     return event;
   }
 
   /// Starts a solver in a real packaged worker and returns the events in their original order.
   static List<JsonNode> solve(Path site, String... arguments) throws IOException {
     var command = new ArrayList<>(List.of("--json", "solve"));
+    if (Files.exists(site.resolve("world.ae"))) {
+      command.addAll(List.of("--assembly", "bay"));
+    }
     command.addAll(List.of(arguments));
     command.addAll(selectors(site));
     var run = CaseFiles.run(command, site);
@@ -744,7 +925,7 @@ class SolveGuardConformanceTest {
     var start = JSON.createObjectNode().put("component", "test.line").put("solver", "line");
     start
         .putObject("target")
-        .put("path", "lines.ae")
+        .put("path", "bay/lines.ae")
         .putObject("start")
         .put("line", 0)
         .put("character", 0);
@@ -754,7 +935,7 @@ class SolveGuardConformanceTest {
   }
 
   /// The selected snapshot and registry are both named by exact hash.
-  private static List<String> selectors(Path site) throws IOException {
+  static List<String> selectors(Path site) throws IOException {
     var inputs = StaleRun.inputs(site);
     return List.of(
         "--snapshot",
@@ -766,7 +947,7 @@ class SolveGuardConformanceTest {
   /// An unsaved open document, with its version, stands in place of the file.
   private static JsonNode open(String path, int version, String text) {
     var open = JSON.createObjectNode();
-    open.putObject(path).put("version", version).put("text", text);
+    open.putObject("bay/" + path).put("version", version).put("text", text);
     return open;
   }
 
@@ -783,7 +964,7 @@ class SolveGuardConformanceTest {
 
   /// No unguarded draft can be retrieved from a successful job directory.
   private static void saved(Path site, JsonNode result) throws IOException {
-    var directory = site.resolve(".ae/jobs").resolve(result.path("job").asString());
+    var directory = site.resolve(".ae-world/jobs").resolve(result.path("job").asString());
     assertEquals(result, JSON.readTree(Files.readString(directory.resolve("result.json"))));
     assertTrue(Files.isRegularFile(directory.resolve("evidence.json")));
   }

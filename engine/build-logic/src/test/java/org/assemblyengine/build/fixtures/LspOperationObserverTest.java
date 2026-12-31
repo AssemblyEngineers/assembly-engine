@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /// Checks that observer startup and unexpected target loss cannot pass silently.
 class LspOperationObserverTest {
@@ -504,39 +505,10 @@ class LspOperationObserverTest {
 
   @Test
   void acceptsOnlyTheExpectedCompilerReturnShape() throws Exception {
-    byte[] code = {
-      (byte) 0xbb,
-      0,
-      1,
-      0x59,
-      0x2a,
-      (byte) 0xb4,
-      0,
-      2,
-      (byte) 0xb8,
-      0,
-      3,
-      0x2a,
-      (byte) 0xb4,
-      0,
-      4,
-      0x2a,
-      (byte) 0xb4,
-      0,
-      5,
-      (byte) 0xb7,
-      0,
-      6,
-      0x2b,
-      0x2c,
-      (byte) 0xb6,
-      0,
-      7,
-      (byte) 0xb0
-    };
-    assertEquals(27, LspOperationObserver.editorCompileReturnIndex(code));
+    byte[] code = {0x2a, (byte) 0xb6, 0, 1, 0x2b, 0x2c, (byte) 0xb6, 0, 2, (byte) 0xb0};
+    assertEquals(9, LspOperationObserver.editorCompileReturnIndex(code));
 
-    code[24] = (byte) 0xb8;
+    code[6] = (byte) 0xb8;
     assertThrows(IOException.class, () -> LspOperationObserver.editorCompileReturnIndex(code));
     assertThrows(
         IOException.class, () -> LspOperationObserver.editorCompileReturnIndex(new byte[21]));
@@ -1688,8 +1660,9 @@ class LspOperationObserverTest {
   static void replacesTheRealPackagedCompileChildCheckpoint(Path temporary) throws Exception {
     Path engine = Path.of(System.getProperty("assembly.engineDir")).toAbsolutePath();
     Path fixture = FixtureRoots.fromEngine(engine).resolve("serve/members");
-    Path site = temporary.resolve("site");
+    Path site = temporary.toRealPath().resolve("site");
     LspRuntimeCases.materialize(FixtureRoots.fromEngine(engine), fixture, site);
+    FixtureWorld.stage(site);
     var front = LspRuntimeConformance.command(engine, fixture, "serve");
     var command = new ArrayList<>(LspRuntimeConformance.cli(engine));
     command.set(4, "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild");
@@ -1701,13 +1674,21 @@ class LspOperationObserverTest {
             List.of(command));
     try (var calls = Executors.newVirtualThreadPerTaskExecutor();
         var observer = new LspOperationObserver(front, site, Duration.ofSeconds(30), descendants)) {
+      var transcript = LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site);
+      send(observer.process(), WorldTranscript.client(transcript.get(0), site));
       var child = observer.awaitChild();
       assertTrue(ProcessHandle.of(child.pid()).orElseThrow().isAlive());
       child.release();
       var requests = new CheckpointRequests(observer.process(), child, calls);
-      var transcript = LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site);
-      requests.compile(transcript.get(0), transcript.get(1));
-      int generation = verifyCheckpointOmissions(requests, transcript.get(13), transcript.get(23));
+      requests.compile(transcript.get(1));
+      String snapshot =
+          LspRuntimeInitialSnapshot.of(
+              engine.getParent(), site, new LspRuntimeInitialSnapshot.Selected(false, false));
+      var members = new ObjectMapper().readTree(WorldTranscript.client(transcript.get(13), site));
+      ((ObjectNode) members.path("params")).put("snapshot", snapshot);
+      int generation =
+          verifyCheckpointOmissions(
+              requests, members.toString(), WorldTranscript.client(transcript.get(23), site));
       verifyEmptyAndRestoredInputs(requests, generation);
       requests.verifyWrongGenerationIsRejected();
     }
@@ -1757,8 +1738,8 @@ class LspOperationObserverTest {
   /// Drives one request at a time so the held view and the framed reply can be correlated.
   private record CheckpointRequests(
       Process process, LspOperationObserver.Child child, ExecutorService calls) {
-    void compile(String initialize, String compile) throws Exception {
-      reply(initialize, 1);
+    void compile(String compile) throws Exception {
+      assertEquals(1, response(process, calls).path("id").asInt());
       send(process, compile);
       for (int index = 0; ; index++) {
         String id = "barrier" + index;
@@ -1837,8 +1818,9 @@ class LspOperationObserverTest {
     Probe probe = timeout ? Probe.TIMEOUT : Probe.REQUEST;
     Path engine = Path.of(System.getProperty("assembly.engineDir")).toAbsolutePath();
     Path fixture = FixtureRoots.fromEngine(engine).resolve("serve/members");
-    Path site = temporary.resolve("site");
+    Path site = temporary.toRealPath().resolve("site");
     LspRuntimeCases.materialize(FixtureRoots.fromEngine(engine), fixture, site);
+    FixtureWorld.stage(site);
     var front = LspRuntimeConformance.command(engine, fixture, "serve");
     var command = new ArrayList<>(LspRuntimeConformance.cli(engine));
     command.set(4, "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild");
@@ -1850,10 +1832,13 @@ class LspOperationObserverTest {
             List.of(command));
     try (var calls = Executors.newVirtualThreadPerTaskExecutor();
         var observer = new LspOperationObserver(front, site, Duration.ofSeconds(5), descendants)) {
+      Process process = observer.process();
+      send(
+          process,
+          WorldTranscript.client(
+              LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).getFirst(), site));
       var child = observer.awaitChild();
       child.release();
-      Process process = observer.process();
-      send(process, LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).getFirst());
       assertEquals(1, response(process, calls).path("id").asInt());
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
       while (true) {

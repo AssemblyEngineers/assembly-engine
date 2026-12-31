@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
@@ -44,16 +45,18 @@ import org.junit.jupiter.api.io.TempDir;
 class PlanConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Path CASES = FIXTURES.resolve("plan");
-  private static final String PLANS = ".ae/plans/";
-  private static final String PROTECTIONS = ".ae/protections.json";
+  private static final String PLANS = ".ae-world/plans/";
+  private static final String PROTECTIONS = ".ae-world/protections.json";
 
   @Test
   void aReplanReportsTheSnapshotItsRenderAndReviewUse(@TempDir Path site, @TempDir Path fresh)
       throws IOException {
-    String planId = "p-baf49be0fd0ef10f";
-    String path = PLANS + planId;
     prepareViewSite(site);
     prepareViewSite(fresh);
+    String planId =
+        WorldPlanCases.expectedId(
+            WorldLayout.open(site), CaseFiles.read(FIXTURES.resolve("plan-directory/views")));
+    String path = PLANS + planId;
     var first = Fingerprint.of(Files.readAllBytes(viewSnapshot(site)));
     var newer = storeChangedBackground(site);
     storeChangedBackground(fresh);
@@ -75,7 +78,16 @@ class PlanConformanceTest {
         plan(site, newerPrefix));
     var json =
         CaseFiles.run(
-            List.of("--json", "plan", "--snapshot", newerPrefix, "--registry", "0fd2"), site);
+            List.of(
+                "--json",
+                "plan",
+                "--assembly",
+                "bay",
+                "--snapshot",
+                newerPrefix,
+                "--registry",
+                "0fd2"),
+            site);
     assertEquals(
         new CaseFiles.Run(
             0,
@@ -102,7 +114,7 @@ class PlanConformanceTest {
         CaseFiles.run(
             List.of("receipt", "note", planId, "--by", "reviewer", "--render", render), site);
     assertEquals(0, review.status(), review.printed());
-    var record = object(Files.readAllBytes(site.resolve(".ae/reviews/" + planId + ".json")));
+    var record = object(Files.readAllBytes(site.resolve(".ae-world/reviews/" + planId + ".json")));
     assertEquals(new JsonString(first.text()), record.members().get("snapshot"));
 
     // A fresh publication has the same id and renders the changed background from the new snapshot.
@@ -115,11 +127,12 @@ class PlanConformanceTest {
   private static void prepareViewSite(Path site) throws IOException {
     CaseFiles.copy(FIXTURES.resolve("plan-directory/views"), site);
     CaseFiles.delete(site.resolve(".ae/plans"));
+    WorldPlanCases.convert(site);
     Files.copy(FIXTURES.resolve("renders/inputs/assets.zip"), site.resolve("assets.zip"));
   }
 
   private static Path viewSnapshot(Path site) throws IOException {
-    try (var files = Files.list(site.resolve(".ae/snapshots"))) {
+    try (var files = Files.list(site.resolve(".ae-world/snapshots"))) {
       return files
           .filter(path -> path.getFileName().toString().startsWith("bda5"))
           .findFirst()
@@ -142,7 +155,8 @@ class PlanConformanceTest {
   }
 
   private static CaseFiles.Run plan(Path site, String snapshot) {
-    return CaseFiles.run(List.of("plan", "--snapshot", snapshot, "--registry", "0fd2"), site);
+    return CaseFiles.run(
+        List.of("plan", "--assembly", "bay", "--snapshot", snapshot, "--registry", "0fd2"), site);
   }
 
   private static String renderBefore(Path site, String id, String view) {
@@ -174,17 +188,22 @@ class PlanConformanceTest {
   private void run(Path directory) throws IOException {
     Path work = Files.createTempDirectory("plan-command-case");
     try {
-      Map<String, byte[]> before = before(directory);
-      for (Map.Entry<String, byte[]> file : before.entrySet()) {
-        Path target = work.resolve(file.getKey());
-        Files.createDirectories(target.getParent());
-        Files.write(target, file.getValue());
-      }
-      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
+      prepare(directory, work);
+      var before = CaseFiles.read(work);
+      var arguments = new java.util.ArrayList<>(CaseFiles.lines(directory.resolve("command.txt")));
+      arguments.addAll(arguments.indexOf("plan") + 1, List.of("--assembly", "bay"));
 
       CaseFiles.Run run = CaseFiles.run(arguments, work);
 
-      CaseFiles.assertOutputs(directory, arguments, run);
+      if (directory.getFileName().toString().equals("blocking-other-dimension")) {
+        wrongDimension(directory, before, work, run);
+        return;
+      }
+      if (directory.getFileName().toString().equals("refused-receipt-store")) {
+        unsettled(before, work, run);
+        return;
+      }
+      CaseFiles.assertOutputs(directory, arguments, run, WorldPlanOutputs::project);
       assertFiles(directory, before, CaseFiles.read(work));
       assertReadsBack(directory, work);
     } finally {
@@ -192,24 +211,106 @@ class PlanConformanceTest {
     }
   }
 
-  // The files the run starts with: the base site without its plans, then the case's own files, then
-  // the receipt store of its `receipts.base` and the index of its `index.base`. A plan reads both
-  // and changes neither, so they are among the files the run must leave as they were. A site with a
-  // snapshot store holds the store's lock files, so the lock the plan takes creates no file.
-  private Map<String, byte[]> before(Path directory) throws IOException {
+  /// A world refuses a selector of another dimension before it can publish a blocking plan.
+  private static void wrongDimension(
+      Path directory, Map<String, byte[]> before, Path work, CaseFiles.Run run) throws IOException {
+    String finding = CaseFiles.lines(directory.resolve("stdout.txt")).getFirst();
+    assertEquals(new CaseFiles.Run(1, WorldPlanOutputs.project(finding) + "\n", ""), run);
+    CaseFiles.assertSameFiles(before, CaseFiles.read(work));
+  }
+
+  /// Preflight sees the answered apply without its recorded index change before reading the
+  /// malformed receipt. The refusal must identify the pending path and leave every byte intact.
+  private static void unsettled(Map<String, byte[]> before, Path work, CaseFiles.Run run)
+      throws IOException {
+    assertEquals(
+        new CaseFiles.Run(
+            1,
+            "AE5003 pending at .ae-world/history/entries/r-000000000001/receipt.json: "
+                + "The ownership index is invalid: apply requires ae world settle (pending).\n",
+            ""),
+        run);
+    CaseFiles.assertSameFiles(before, CaseFiles.read(work));
+  }
+
+  /// Preserve the original case inputs. Corrupt history is introduced after conversion, so the
+  /// converter's full read cannot prevent this test from reaching the planner's partial read.
+  private void prepare(Path directory, Path work) throws IOException {
     var files = new TreeMap<String, byte[]>();
     Path base = directory.resolve("base.txt");
-    if (Files.exists(base)) {
-      Path root = FIXTURES.resolve(CaseFiles.text(base).strip());
-      CaseFiles.read(root).forEach((path, bytes) -> keepUnlessPlan(files, path, bytes));
-    }
+    if (!Files.exists(base)) return;
+    Path root = FIXTURES.resolve(CaseFiles.text(base).strip());
+    CaseFiles.read(root).forEach((path, bytes) -> keepUnlessPlan(files, path, bytes));
+    var edits = new TreeMap<String, byte[]>();
     if (Files.isDirectory(directory.resolve("site"))) {
-      files.putAll(CaseFiles.read(directory.resolve("site")));
+      CaseFiles.read(directory.resolve("site"))
+          .forEach((path, bytes) -> {
+            if (path.endsWith(".ae") && !path.equals("site.ae")) {
+              edits.put("bay/" + path, bytes);
+            } else {
+              files.put(path, bytes);
+            }
+          });
+    }
+    // Conversion needs the original consumers to establish solved-file bindings. Other design
+    // edits belong to the case itself, including fault injectors that must run only at planning.
+    if (files.keySet().stream().anyMatch(path -> path.startsWith("data/solved/"))) {
+      edits.forEach((path, bytes) -> files.put(path.substring("bay/".length()), bytes));
+      edits.clear();
     }
     lay(files, directory.resolve("receipts.base"), "receipts");
     lay(files, directory.resolve("index.base"), "index");
-    CaseFiles.storeLocks(files);
-    return files;
+    var faults = faults(directory, files);
+    faults.putAll(edits);
+    for (var file : files.entrySet()) {
+      Path target = work.resolve(file.getKey());
+      Files.createDirectories(target.getParent());
+      Files.write(target, file.getValue());
+    }
+    WorldPlanCases.convert(work);
+    for (var file : faults.entrySet()) {
+      Path target = work.resolve(file.getKey());
+      Files.createDirectories(target.getParent());
+      if (file.getValue() == null) Files.delete(target);
+      else Files.write(target, file.getValue());
+    }
+    for (String lock : List.of(".fetch.lock", ".plan.lock", ".prune.lock")) {
+      Files.write(work.resolve(".ae-world/snapshots").resolve(lock), new byte[0]);
+    }
+    Path ownership = Files.createDirectories(work.resolve(".ae-world/ownership"));
+    Files.write(ownership.resolve("lock"), new byte[0]);
+  }
+
+  /// The valid predecessor of a deliberately damaged index is the same manifest with all its
+  /// chunks. Preserve its proof and put back the damaged or missing chunks only after conversion.
+  private Map<String, byte[]> faults(Path directory, Map<String, byte[]> files) throws IOException {
+    var faults = new TreeMap<String, byte[]>();
+    String name = directory.getFileName().toString();
+    String original =
+        switch (name) {
+          case "refused-index" -> "merged";
+          case "release-dimension-corrupt-nether", "release-dimension-missing-nether" ->
+              "release-dimension-isolated";
+          case "release-dimension-corrupt-overworld", "release-dimension-missing-overworld" ->
+              "release-dimension-live";
+          default -> "";
+        };
+    if (!original.isEmpty()) {
+      var clean = CaseFiles.read(FIXTURES.resolve("index").resolve(original).resolve("index"));
+      clean.forEach((path, bytes) -> {
+        var damaged = files.put("index/" + path, bytes);
+        if (!Arrays.equals(damaged, bytes)) faults.put(".ae-world/ownership/" + path, damaged);
+      });
+    }
+    if (name.equals("refused-receipt-store")) {
+      var clean = CaseFiles.read(FIXTURES.resolve("receipt/applied/receipts"));
+      clean.forEach((path, bytes) -> {
+        var damaged = files.put("receipts/" + path, bytes);
+        if (!Arrays.equals(damaged, bytes))
+          faults.put(".ae-world/history/entries/" + path, damaged);
+      });
+    }
+    return faults;
   }
 
   // A fixture case's `receipts/` or `index/` directory, under the same name in the site.
@@ -221,7 +322,7 @@ class PlanConformanceTest {
   }
 
   private void keepUnlessPlan(Map<String, byte[]> files, String path, byte[] bytes) {
-    if (!path.startsWith(PLANS)) {
+    if (!path.startsWith(".ae/plans/")) {
       files.put(path, bytes);
     }
   }
@@ -235,7 +336,7 @@ class PlanConformanceTest {
     Map<String, byte[]> expectedRest = new TreeMap<>(before);
     Path planned = directory.resolve("planned.txt");
     if (Files.exists(planned)) {
-      expectedRest.put(CaseFiles.PUBLICATION_LOCK, new byte[0]);
+      expectedRest.put(".ae-world/.publish.lock", new byte[0]);
     }
     Path protections = directory.resolve("protections.json");
     if (Files.exists(protections)) {
@@ -250,7 +351,7 @@ class PlanConformanceTest {
             .distinct()
             .toList();
     if (Files.exists(planned)) {
-      String expected = CaseFiles.text(planned).strip();
+      String expected = WorldPlanOutputs.project(CaseFiles.text(planned).strip());
       assertEquals(List.of(expected), plans, "plan directories");
       assertTrue(after.containsKey(expected + "/manifest.json"), "the plan has its manifest");
       String manifest = new String(after.get(expected + "/manifest.json"), StandardCharsets.UTF_8);
@@ -311,7 +412,11 @@ class PlanConformanceTest {
       return;
     }
     assertNotNull(actual, "the plan has its " + name);
-    assertEquals(CaseFiles.text(expected), new String(actual, StandardCharsets.UTF_8), name);
+    String golden = CaseFiles.text(expected);
+    if (name.equals("downgrades.json")) {
+      golden = golden.replace("\"element\":\"", "\"element\":\"bay.");
+    }
+    assertEquals(golden, new String(actual, StandardCharsets.UTF_8), name);
     String listed = "\"" + name + "\":\"" + Fingerprint.of(actual).text() + "\"";
     assertTrue(manifest.contains(listed), "the manifest lists " + name);
   }
@@ -323,12 +428,16 @@ class PlanConformanceTest {
     if (!Files.exists(planned)) {
       return;
     }
-    String path = CaseFiles.text(planned).strip();
+    String path = WorldPlanOutputs.project(CaseFiles.text(planned).strip());
     String id = path.substring(PLANS.length());
-    Reading<PlanReading.Accepted> reading = PlanReader.read(site, id);
+    var layout = WorldLayout.open(site);
+    Reading<PlanReading.Accepted> reading = PlanReader.read(layout, id);
     PlanReading.Accepted accepted =
         (PlanReading.Accepted)
             assertInstanceOf(Reading.Accepted.class, reading, reading::toString).value();
     assertEquals(blocking(directory), accepted.blocking(), "the read plan's blocking");
+    assertEquals(
+        org.assemblyengine.engine.plan.ModelHash.read(layout, accepted.dataFiles()).orElseThrow(),
+        accepted.origin().model());
   }
 }

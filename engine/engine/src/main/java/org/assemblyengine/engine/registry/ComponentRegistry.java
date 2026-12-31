@@ -28,6 +28,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
@@ -37,6 +38,7 @@ import org.assemblyengine.engine.registry.ComponentArchives.CaptureMode;
 import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
 import org.assemblyengine.engine.schema.ReferencePlaceShape;
 import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.store.RegistryFiles;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.ReferencePlace;
@@ -96,12 +98,17 @@ public final class ComponentRegistry {
   ///
   /// @throws EngineIoException when reading a file of the site fails
   public static Outcome<Loaded> load(Path site) throws EngineIoException {
-    return load(site, CaptureMode.PLAN, new Session()).outcome();
+    return load(RegistryFiles.original(site), CaptureMode.PLAN, new Session()).outcome();
+  }
+
+  /// Load the components named by the world's lock only after all archives and libraries agree.
+  public static Outcome<Loaded> load(WorldView layout) throws EngineIoException {
+    return load(RegistryFiles.of(layout), CaptureMode.PLAN, new Session()).outcome();
   }
 
   /// Loads components while retaining the checked lock and jar bytes, including refusals.
   public static Inspection inspect(Path site) throws EngineIoException {
-    return load(site, CaptureMode.EDITOR, new Session());
+    return load(RegistryFiles.original(site), CaptureMode.EDITOR, new Session());
   }
 
   /// The registrations and authoring parts built with one set of component loaders.
@@ -131,7 +138,7 @@ public final class ComponentRegistry {
     Lock lock = inputs.lock();
     var findings = new ArrayList<Finding>();
     ComponentArchives.Checked components =
-        ComponentArchives.check(Path.of("."), lock, inputs.jars(), findings, CaptureMode.EDITOR);
+        ComponentArchives.check(inputs.files(), lock, inputs.jars(), findings, CaptureMode.EDITOR);
     if (!findings.isEmpty()) return Optional.empty();
     if (!(BlockPacks.check(components.held()) instanceof Outcome.Done<List<Family>> packs))
       return Optional.empty();
@@ -157,9 +164,9 @@ public final class ComponentRegistry {
   /// The last guarded check reads the lock and each named archive again, without running component
   /// code. Each link must still name its captured source and supply the fingerprint locked for that
   /// path. Another retained source can have the right bytes for a different component.
-  public static boolean matchesSite(Path site, EditorResult.RegisteredLoad capture)
+  public static boolean matchesSite(RegistryFiles files, EditorResult.RegisteredLoad capture)
       throws EngineIoException {
-    var current = Lock.inspect(site);
+    var current = Lock.inspect(files);
     if (!Arrays.equals(current.bytes().orElse(null), capture.lockBytes().orElse(null))
         || !(current.result() instanceof Reading.Accepted<Lock> accepted)
         || capture.jars().isEmpty()) return false;
@@ -167,7 +174,7 @@ public final class ComponentRegistry {
     var fingerprints = Set.copyOf(accepted.value().components().values());
     if (jars.size() != fingerprints.size()) return false;
     for (var fingerprint : fingerprints) {
-      var source = ArchiveSource.read(site, Jar.path(fingerprint));
+      var source = ArchiveSource.read(files.root(), files.jar(fingerprint));
       var retained = jars.get(source.inputPath());
       if (retained == null || source.bytes().isEmpty()) return false;
       byte[] bytes = source.bytes().orElseThrow();
@@ -177,7 +184,7 @@ public final class ComponentRegistry {
   }
 
   /// The retained archive bytes are used only when the lock and capture describe the same inputs.
-  private record RetainedInputs(Lock lock, Map<Fingerprint, byte[]> jars) {
+  private record RetainedInputs(Lock lock, Map<Fingerprint, byte[]> jars, RegistryFiles files) {
     /// The exact captured archive set must agree with the lock before registration can run.
     private static Optional<RetainedInputs> verify(
         EditorResult.RegisteredLoad capture, Map<String, List<String>> libraries) {
@@ -185,17 +192,34 @@ public final class ComponentRegistry {
       Optional<Lock> parsed = retainedLock(capture);
       if (parsed.isEmpty()) return Optional.empty();
       Lock lock = parsed.orElseThrow();
-      if (!sameLibraries(lock, capture.libraries().orElseThrow(), libraries)
+      var files = namespace(capture);
+      if (!sameLibraries(files, lock, capture.libraries().orElseThrow(), libraries)
           || !fingerprintTexts(lock).equals(capture.fingerprints())) return Optional.empty();
 
       // Capture paths may name external links. Lock identity comes from the archive bytes.
       var jars = new LinkedHashMap<Fingerprint, byte[]>();
-      for (EditorResult.Source source : capture.jars().orElseThrow().values()) {
-        byte[] bytes = source.bytes();
-        jars.put(Fingerprint.of(bytes), bytes);
+      for (var entry : capture.jars().orElseThrow().entrySet()) {
+        byte[] bytes = entry.getValue().bytes();
+        var fingerprint = Fingerprint.of(bytes);
+        if (files.store().equals(".ae-world") && !files.jar(fingerprint).equals(entry.getKey()))
+          return Optional.empty();
+        jars.put(fingerprint, bytes);
       }
       if (!jars.keySet().equals(Set.copyOf(lock.components().values()))) return Optional.empty();
-      return Optional.of(new RetainedInputs(lock, jars));
+      return Optional.of(new RetainedInputs(lock, jars, files));
+    }
+
+    /// A retained generation has no disk root. Its names determine the store used for diagnostics
+    /// and for checking the complete library inventory against the lock.
+    private static RegistryFiles namespace(EditorResult.RegisteredLoad capture) {
+      boolean world =
+          capture.libraries().orElseThrow().keySet().stream()
+                  .anyMatch(path -> path.startsWith(".ae-world/libraries/"))
+              || capture.jars().orElseThrow().keySet().stream()
+                  .anyMatch(path -> path.startsWith(".ae-world/components/"));
+      return world
+          ? new RegistryFiles(Path.of("."), "world.lock", ".ae-world")
+          : RegistryFiles.original(Path.of("."));
     }
 
     /// An absent lock describes an empty site, as it would in an ordinary load.
@@ -214,12 +238,13 @@ public final class ComponentRegistry {
 
     /// Verify the descriptors and uses against the lock, including the absence of surplus paths.
     private static boolean sameLibraries(
+        RegistryFiles files,
         Lock lock,
         Map<String, EditorResult.LibraryCapture> captured,
         Map<String, List<String>> libraries) {
       var verified = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
       for (Fingerprint fingerprint : lock.libraries().values()) {
-        String path = LockedLibraries.path(fingerprint);
+        String path = files.library(fingerprint);
         EditorResult.LibraryCapture library = captured.get(path);
         if (library == null) return false;
         var uses = Library.restore(fingerprint, library, lock.components().keySet());
@@ -231,12 +256,12 @@ public final class ComponentRegistry {
   }
 
   /// Loads against one capture. Editor capture also records jars skipped by an earlier rule.
-  private static Inspection load(Path site, CaptureMode mode, Session session)
+  private static Inspection load(RegistryFiles files, CaptureMode mode, Session session)
       throws EngineIoException {
     var findings = new ArrayList<Finding>();
     var libraries = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
     var libraryCaptures = new TreeMap<String, EditorResult.LibraryCapture>(CodePointOrder.INSTANCE);
-    Generation generation = session.capture(site, findings, libraries, libraryCaptures, mode);
+    Generation generation = session.capture(files, findings, libraries, libraryCaptures, mode);
     Checked checked = generation.checked;
     boolean completed = false;
     try {
@@ -279,18 +304,23 @@ public final class ComponentRegistry {
 
     /// Captures current inputs and creates fresh executable registrations.
     public Inspection inspect(Path site) throws EngineIoException {
-      return load(site, CaptureMode.EDITOR, this);
+      return load(RegistryFiles.original(site), CaptureMode.EDITOR, this);
+    }
+
+    /// Capture the lock and world-relative paths the editor will use for this compile.
+    public Inspection inspect(WorldView layout) throws EngineIoException {
+      return load(RegistryFiles.of(layout), CaptureMode.EDITOR, this);
     }
 
     /// Serializes capture and selection so older captures cannot replace a newer selection.
     private synchronized Generation capture(
-        Path site,
+        RegistryFiles files,
         List<Finding> findings,
         Map<String, List<String>> libraries,
         Map<String, EditorResult.LibraryCapture> libraryCaptures,
         CaptureMode mode)
         throws EngineIoException {
-      Checked checked = checked(site, findings, libraries, libraryCaptures, mode);
+      Checked checked = checked(files, findings, libraries, libraryCaptures, mode);
       Identity identity = Identity.of(checked);
       Generation selected = generations.computeIfAbsent(identity, _ -> new Generation(checked));
       List<Generation> previous = List.copyOf(current);
@@ -399,7 +429,14 @@ public final class ComponentRegistry {
   ///
   /// @throws EngineIoException when reading a file of the site fails
   public static Outcome<Families> read(Path site) throws EngineIoException {
-    return read(site, Lock.inspect(site), Map.of());
+    var files = RegistryFiles.original(site);
+    return read(files, Lock.inspect(files), Map.of());
+  }
+
+  /// Read only the world lock's checked block packs without loading extension classes.
+  public static Outcome<Families> read(WorldView layout) throws EngineIoException {
+    var files = RegistryFiles.of(layout);
+    return read(files, Lock.inspect(files), Map.of());
   }
 
   /// A lock and jars that are not in a site yet. A class rather than a record, since the bytes are
@@ -433,7 +470,13 @@ public final class ComponentRegistry {
   ///
   /// @throws EngineIoException when reading a file of the site fails
   public static Outcome<Families> read(Path site, Candidate candidate) throws EngineIoException {
-    return read(site, Lock.inspect(candidate.lock()), candidate.jars());
+    return read(RegistryFiles.original(site), Lock.inspect(candidate.lock()), candidate.jars());
+  }
+
+  /// Check staged components against the same world store that will receive their lock.
+  public static Outcome<Families> read(WorldView layout, Candidate candidate)
+      throws EngineIoException {
+    return read(RegistryFiles.of(layout), Lock.inspect(candidate.lock()), candidate.jars());
   }
 
   /// The library each of the jars in memory carries, by the fingerprint a lock would name it with.
@@ -449,10 +492,11 @@ public final class ComponentRegistry {
 
   /// Checks the lock and the jars it names and gives the block pack data, loading no class.
   private static Outcome<Families> read(
-      Path site, Lock.Inspection lock, Map<Fingerprint, byte[]> staged) throws EngineIoException {
+      RegistryFiles files, Lock.Inspection lock, Map<Fingerprint, byte[]> staged)
+      throws EngineIoException {
     var findings = new ArrayList<Finding>();
     Checked checked =
-        checked(site, lock, staged, findings, new TreeMap<>(), new TreeMap<>(), CaptureMode.PLAN);
+        checked(files, lock, staged, findings, new TreeMap<>(), new TreeMap<>(), CaptureMode.PLAN);
     if (!findings.isEmpty()) {
       return refused(findings);
     }
@@ -531,19 +575,20 @@ public final class ComponentRegistry {
   /// Checks the lock, each component and each library, adding findings for those that break their
   /// rules. The `uses` of each kept library goes into `libraries`, by its directory's path.
   private static Checked checked(
-      Path site,
+      RegistryFiles files,
       List<Finding> findings,
       Map<String, List<String>> libraries,
       Map<String, EditorResult.LibraryCapture> libraryCaptures,
       CaptureMode mode)
       throws EngineIoException {
-    return checked(site, Lock.inspect(site), Map.of(), findings, libraries, libraryCaptures, mode);
+    return checked(
+        files, Lock.inspect(files), Map.of(), findings, libraries, libraryCaptures, mode);
   }
 
   /// Checks the lock as read and the jars it names, taking the jars of `staged` from memory and
   /// every other from the site.
   private static Checked checked(
-      Path site,
+      RegistryFiles files,
       Lock.Inspection captured,
       Map<Fingerprint, byte[]> staged,
       List<Finding> findings,
@@ -556,7 +601,7 @@ public final class ComponentRegistry {
       case Reading.Refused<Lock> refused -> {
         findings.add(
             new Finding.Plain(
-                Code.LOCK_FILE, refused.refusal().cause(), new Place.WholeFile(Lock.FILE)));
+                Code.LOCK_FILE, refused.refusal().cause(), new Place.WholeFile(files.lock())));
         return new Checked(
             new TreeMap<>(CodePointOrder.INSTANCE), captured.bytes(), Map.of(), Set.of(), Map.of());
       }
@@ -564,16 +609,16 @@ public final class ComponentRegistry {
     }
 
     ComponentArchives.Checked components =
-        ComponentArchives.check(site, lock, staged, findings, mode);
+        ComponentArchives.check(files, lock, staged, findings, mode);
     Map<Fingerprint, CarriedLibrary> carried = carried(staged);
     Set<String> ids = lock.components().keySet();
     for (Map.Entry<String, Fingerprint> library : lock.libraries().entrySet()) {
-      String path = LockedLibraries.path(library.getValue());
+      String path = files.library(library.getValue());
       CarriedLibrary memory = carried.get(library.getValue());
       Reading<Library.Kept> judged =
           memory == null
-              ? Library.check(site, library.getValue(), ids)
-              : Library.check(site, library.getValue(), ids, memory);
+              ? Library.check(files, library.getValue(), ids)
+              : Library.check(files, library.getValue(), ids, memory);
       switch (judged) {
         case Reading.Refused<Library.Kept> refused ->
             findings.add(

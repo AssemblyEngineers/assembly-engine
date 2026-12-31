@@ -108,6 +108,11 @@ final class LspSession {
 
   /// The editor work supplied by the session's Engine integration.
   interface Operations {
+    /// A direct world session can validate an explicitly requested identity before opening it.
+    default boolean accepts(Initialize.Selection selection, JsonValue params) throws IOException {
+      return true;
+    }
+
     /// Selects the site's Engine after a valid initialize request.
     void initialize(Initialize.Selection selection, Output output) throws IOException;
 
@@ -287,6 +292,19 @@ final class LspSession {
       return;
     }
     Initialize.Selection accepted = selection.orElseThrow();
+    try {
+      if (!operations.accepts(accepted, request.params().orElseThrow())) {
+        channel.write(JsonRpc.error(request.id(), -32602, "Invalid params"));
+        return;
+      }
+    } catch (org.assemblyengine.engine.layout.WorldView.Invalid invalid) {
+      channel.write(
+          JsonRpc.error(
+              request.id(),
+              -32602,
+              java.util.Objects.toString(invalid.getMessage(), "Invalid world")));
+      return;
+    }
     operations.initialize(accepted, this::sendNotification);
     state = State.INITIALIZING;
     channel.write(

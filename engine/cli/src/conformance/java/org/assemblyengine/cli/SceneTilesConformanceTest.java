@@ -176,13 +176,20 @@ class SceneTilesConformanceTest {
   private void prune(Path directory) throws IOException {
     Path site = Files.createDirectories(work.resolve(name(directory)));
     lay(directory, site, CASE_FILES);
+    CaseFiles.world(site, "minecraft:overworld");
+    Path original = site.resolve(".ae/scene");
+    if (Files.exists(original, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      Files.move(original, site.resolve(".ae-world/scene"));
+    }
     Map<String, String> before = files(site);
 
     List<String> arguments =
         Arrays.asList(text(directory.resolve("command.txt")).strip().split(" "));
     CaseFiles.Run run = CaseFiles.run(arguments, site);
 
-    String outcome = text(directory.resolve("expected").resolve("outcome.txt"));
+    String outcome =
+        text(directory.resolve("expected").resolve("outcome.txt"))
+            .replace(".ae/scene", ".ae-world/scene");
     assertEquals(outcome, run.out() + "exit " + run.status() + "\n", "printed and exit status");
     assertEquals(findings(directory), printedFindings(arguments, run), "findings");
 

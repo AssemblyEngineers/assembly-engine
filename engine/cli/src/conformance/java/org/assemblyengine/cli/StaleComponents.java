@@ -190,31 +190,29 @@ final class StaleComponents {
     sources.put(
         authoringName.replace('.', '/') + "/Entry.java",
         authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE), designs, offers));
-    part(sources, authoringName, "Solving");
+    sources.put(
+        authoringName.replace('.', '/') + "/Solving.java",
+        template("Solving")
+            .replace("@PACKAGE@", authoringName)
+            .replace(".ae/jobs/serve-1", ".ae-world/jobs/serve-1"));
     if (!surveys.isEmpty()) part(sources, authoringName, "Surveying");
     if (!tools.isEmpty()) part(sources, authoringName, "Idling");
     if (designs) designPart(sources, authoringName, projected);
     if (several) part(sources, authoringName, "Several");
     Path authoring = compile(sources);
     try {
-      var nested = new ArrayList<FixtureZip.Entry>(classes(authoring));
-
-      var entries = new ArrayList<FixtureZip.Entry>(classes(engine));
+      var entries = classes(engine);
       entries.add(
           new FixtureZip.Entry(
-              "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(FixtureZip.write(nested))));
-      String required =
-          asked.stream()
-              .filter(line -> line.startsWith(REQUIRES + id + " "))
-              .map(line -> "\"" + line.substring(line.lastIndexOf(' ') + 1) + "\"")
-              .collect(Collectors.joining(","));
+              "META-INF/assembly/authoring.jar",
+              new FixtureZip.Bytes(FixtureZip.write(classes(authoring)))));
       String descriptor =
           "{\"id\":\""
               + id
               + "\",\"api\":\""
               + (parsed.stream().anyMatch(Kind::hangs) ? "0.5.24" : "0.5.15")
               + "\",\"requires\":["
-              + required
+              + requirements(asked, id)
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
@@ -235,6 +233,14 @@ final class StaleComponents {
       CaseFiles.delete(engine);
       CaseFiles.delete(authoring);
     }
+  }
+
+  /// The declared dependencies of this component, in fixture order.
+  private static String requirements(List<String> asked, String id) {
+    return asked.stream()
+        .filter(line -> line.startsWith(REQUIRES + id + " "))
+        .map(line -> "\"" + line.substring(line.lastIndexOf(' ') + 1) + "\"")
+        .collect(Collectors.joining(","));
   }
 
   /// Request the first API level supporting the calls this fixture makes.
@@ -271,7 +277,8 @@ final class StaleComponents {
   private static void part(Map<String, String> sources, String pack, String name)
       throws IOException {
     sources.put(
-        pack.replace('.', '/') + "/" + name + ".java", template(name).replace("@PACKAGE@", pack));
+        pack.replace('.', '/') + "/" + name + ".java",
+        template(name).replace("@PACKAGE@", pack).replace(".ae/jobs", ".ae-world/jobs"));
   }
 
   private static List<Kind> parse(String text) {

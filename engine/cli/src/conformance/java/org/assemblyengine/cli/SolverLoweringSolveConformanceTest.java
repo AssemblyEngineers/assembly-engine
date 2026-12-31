@@ -57,10 +57,11 @@ class SolverLoweringSolveConformanceTest {
     var review = events.getLast().path("review");
     assertEquals(1, review.size(), run.out());
     var offers = List.of(new StaleAcceptance.Offer("arch", review.get(0)));
-    assertTrue(StaleAcceptance.refusal(site, offers).isEmpty());
-    StaleAcceptance.commit(offers);
+    var set = StaleAcceptance.WorldReview.read(site, offers);
+    assertTrue(set.check().isEmpty());
+    set.commit();
 
-    byte[] answer = Files.readAllBytes(site.resolve("data/solved/arch.answer"));
+    byte[] answer = Files.readAllBytes(site.resolve("bay/data/solved/arch.answer"));
     return StandardCharsets.UTF_8
         .decode(Engine.solvedPayload(answer, "answer"))
         .toString()
@@ -79,7 +80,7 @@ class SolverLoweringSolveConformanceTest {
             .map(cell -> "cell " + at(cell) + " " + state(cell.path("to")))
             .sorted()
             .toList();
-    Files.writeString(site.resolve("post.ae"), "post posts { on = arch slot = rail }\n");
+    Files.writeString(site.resolve("bay/post.ae"), "post posts { on = arch slot = rail }\n");
     var posts =
         planned("posts").stream()
             .map(cell ->
@@ -95,13 +96,15 @@ class SolverLoweringSolveConformanceTest {
   private List<JsonNode> planned(String element) throws Exception {
     var inputs = StaleRun.inputs(site);
     var outcome =
-        new Engine(site).plan(inputs.snapshot().orElseThrow(), inputs.registry().orElseThrow());
+        new Engine(org.assemblyengine.engine.WorldLayout.open(site))
+            .plan(inputs.snapshot().orElseThrow(), inputs.registry().orElseThrow());
     if (!(outcome instanceof Outcome.Done(var plan))) throw new AssertionError(outcome);
     var cells = new ArrayList<JsonNode>();
     try (var files = Files.list(site.resolve(plan.path()).resolve("cells"))) {
       for (Path file : files.sorted().toList()) {
         for (JsonNode cell : JSON.readTree(Files.readAllBytes(file))) {
-          if (cell.path("owner").path("element").asString().equals(element)) cells.add(cell);
+          if (cell.path("owner").path("element").asString().equals("bay." + element))
+            cells.add(cell);
         }
       }
     }
@@ -154,29 +157,19 @@ class SolverLoweringSolveConformanceTest {
             "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     byte[] jar = FixtureZip.write(entries);
     Fingerprint print = Fingerprint.of(jar);
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    var store = PendingSolveSite.installWorld(site, "\"" + COMPONENT + "\"");
+    Path components = Files.createDirectories(store.resolve("components"));
     Files.write(components.resolve(print.digits() + ".jar"), jar);
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         """
         {"components":{"%s":"%s"},"libraries":{}}
         """
             .formatted(COMPONENT, print.text()));
-    PendingSolveSite.installStored(site);
-    Files.writeString(
-        site.resolve("site.ae"),
-        """
-        site town {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
-          uses = ["fixture.loweredsweep"]
-        }
-        """);
-    Files.writeString(site.resolve("arch.ae"), "arch arch {}\n");
+    Files.writeString(site.resolve("bay/arch.ae"), "arch arch {}\n");
     // A plan refuses blocks nothing holds up, and the snapshot has no ground under the arch.
     Files.writeString(
-        site.resolve("leg.ae"),
+        site.resolve("bay/leg.ae"),
         """
         cells leg {
           box = { min = [2, 64, 12] max = [2, 65, 12] }

@@ -67,8 +67,9 @@ final class PlanCellLayout {
   /// Reads files already checked for canonical bytes and fingerprints, in code point path order.
   /// Chunk failures take precedence over ownership, which takes precedence over the order and stage
   /// checks.
-  static PlanCellLayout read(SequencedMap<String, PlanFile> files, PlanReading.Declared declared) {
-    var chunks = new Chunks(declared);
+  static PlanCellLayout read(
+      SequencedMap<String, PlanFile> files, PlanReading.Declared declared, PlanScope scope) {
+    var chunks = new Chunks(declared, scope);
     for (Map.Entry<String, PlanFile> file : files.entrySet()) {
       String path = file.getKey();
       Matcher chunkName = CHUNK_NAME.matcher(path);
@@ -234,6 +235,7 @@ final class PlanCellLayout {
   /// Contenders and co-owners are checked before primary owners, regardless of where each occurs.
   private static final class Chunks {
     private final PlanReading.Declared declared;
+    private final PlanScope scope;
     private final Map<Position, Cell> writes = new LinkedHashMap<>();
     private final Map<Position, PlanCell.Owner> owners = new LinkedHashMap<>();
     private final Map<Position, List<String>> coOwners = new LinkedHashMap<>();
@@ -242,8 +244,9 @@ final class PlanCellLayout {
     private final Set<String> referencedElements = new LinkedHashSet<>();
     private @Nullable String firstOwnerProblem;
 
-    Chunks(PlanReading.Declared declared) {
+    Chunks(PlanReading.Declared declared, PlanScope scope) {
       this.declared = declared;
+      this.scope = scope;
     }
 
     /// Checks every member against the schema before interpreting the chunk's coordinates or
@@ -251,7 +254,7 @@ final class PlanCellLayout {
     void read(String path, Matcher name, JsonValue value) {
       var positions = new ArrayList<Position>();
       for (Tree node : Tree.of(value, PlanReading.Stage.SCHEMA.cause(), path).array(1)) {
-        CellEntry entry = readCell(node);
+        CellEntry entry = readCell(node, scope);
         add(entry);
         positions.add(entry.at());
       }
@@ -375,21 +378,21 @@ final class PlanCellLayout {
   private record CellOwner(String element, String roleName, List<String> coOwners) {}
 
   /// Reads kind and member set before position, then owner and content or conflict contenders.
-  private static CellEntry readCell(Tree node) {
+  private static CellEntry readCell(Tree node, PlanScope scope) {
     CellKind kind = CellKind.of(node.member("kind"));
     kind.checkMembers(node);
     Position at = node.member("at").position();
     return switch (kind) {
-      case WRITE -> readWrite(node, at);
-      case CLEAR -> readClear(node, at);
-      case CONFIRM -> readConfirm(node, at);
-      case CONFLICT -> new CellEntry.Conflict(at, names(node.member("elements"), 2));
+      case WRITE -> readWrite(node, at, scope);
+      case CLEAR -> readClear(node, at, scope);
+      case CONFIRM -> readConfirm(node, at, scope);
+      case CONFLICT -> new CellEntry.Conflict(at, names(node.member("elements"), 2, scope));
     };
   }
 
   /// Air is represented by a clear so a write must state a different destination content.
-  private static CellEntry.Written readWrite(Tree node, Position at) {
-    Optional<CellOwner> owner = readOwner(node);
+  private static CellEntry.Written readWrite(Tree node, Position at, PlanScope scope) {
+    Optional<CellOwner> owner = readOwner(node, scope);
     Content from = Contents.read(node.member("from"));
     Tree to = node.member("to");
     Content written = Contents.read(to);
@@ -400,23 +403,23 @@ final class PlanCellLayout {
   }
 
   /// A clear's kind supplies the air destination that the transaction needs.
-  private static CellEntry.Written readClear(Tree node, Position at) {
-    Optional<CellOwner> owner = readOwner(node);
+  private static CellEntry.Written readClear(Tree node, Position at, PlanScope scope) {
+    Optional<CellOwner> owner = readOwner(node, scope);
     Content from = Contents.read(node.member("from"));
     return new CellEntry.Written(new Cell(at, from, WriteCell.AIR), owner);
   }
 
   /// Confirmation adopts in place and therefore requires an owner.
-  private static CellEntry.Confirmed readConfirm(Tree node, Position at) {
+  private static CellEntry.Confirmed readConfirm(Tree node, Position at, PlanScope scope) {
     CellOwner owner =
-        readOwner(node).orElseThrow(() -> node.member("owner").mismatch("must be an owner"));
+        readOwner(node, scope).orElseThrow(() -> node.member("owner").mismatch("must be an owner"));
     Content from = Contents.read(node.member("from"));
     return new CellEntry.Confirmed(at, from, owner);
   }
 
   /// Presence of co-owners depends on the primary owner. Their array is checked before the primary
   /// owner's members so the first schema refusal is deterministic.
-  private static Optional<CellOwner> readOwner(Tree node) {
+  private static Optional<CellOwner> readOwner(Tree node, PlanScope scope) {
     Tree owner = node.member("owner");
     if (owner.value() == JsonNull.NULL) {
       node.optional(CO_OWNERS)
@@ -427,18 +430,18 @@ final class PlanCellLayout {
     }
 
     List<String> coOwners =
-        node.optional(CO_OWNERS).map(listed -> names(listed, 1)).orElse(List.of());
+        node.optional(CO_OWNERS).map(listed -> names(listed, 1, scope)).orElse(List.of());
     owner.object(List.of("element", "role"), List.of());
-    String element = owner.member("element").string(ELEMENT_NAME, "must be an element name");
+    String element = scope.element(owner.member("element"));
     String roleName = owner.member("role").resourceId();
     return Optional.of(new CellOwner(element, roleName, coOwners));
   }
 
   /// An array of distinct element names, retained in wire order for ownership checks.
-  private static List<String> names(Tree node, int minimum) {
+  private static List<String> names(Tree node, int minimum, PlanScope scope) {
     var names = new ArrayList<String>();
     for (Tree name : node.array(minimum)) {
-      String read = name.string(ELEMENT_NAME, "must be an element name");
+      String read = scope.element(name);
       if (names.contains(read)) {
         throw name.mismatch("must not repeat a name");
       }

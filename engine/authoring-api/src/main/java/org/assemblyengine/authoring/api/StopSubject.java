@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import org.assemblyengine.extension.api.Name;
 
-/// Associates a [Stop] with a member of an element in the captured site.
+/// Associates a [Stop] with a member of an element in the captured assembly.
 ///
 /// The engine verifies the subject when the solve returns. A declared member or field can be named
 /// even if its optional value is absent. A row must exist in the captured list, and a field must be

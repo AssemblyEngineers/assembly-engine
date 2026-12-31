@@ -55,7 +55,16 @@ final class WorkerLists implements Worker.Lists {
   private record Unavailable() implements Registration {}
 
   WorkerLists(Path site) {
-    engine = new Engine(site);
+    this(new Engine(site));
+  }
+
+  WorkerLists(Engine engine) {
+    this.engine = engine;
+  }
+
+  /// Use the engine that checked the worker's archives for every subsequent tool request.
+  Engine engine() {
+    return engine;
   }
 
   @Override

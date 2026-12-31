@@ -70,6 +70,7 @@ final class ArgumentOrder {
 
   // The options of `ae solve`.
   private static final String STALE = "--stale";
+  private static final String ASSEMBLY = "--assembly";
   private static final String COMPONENT = "--component";
   private static final String SOLVER = "--solver";
 
@@ -131,6 +132,11 @@ final class ArgumentOrder {
     @Override
     public boolean preprocess(
         Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      // World inspection requires JSON. Let picocli bind the root selection as its sole flag.
+      OptionSpec json = command.findOption(Ae.JSON);
+      if (arguments.isEmpty() && json != null && json.required() && chosenJson(command)) {
+        arguments.push(Ae.JSON);
+      }
       return check(arguments, command, info);
     }
   }
@@ -245,56 +251,52 @@ final class ArgumentOrder {
 
   /// Finds the first malformed token before checking missing required arguments.
   private static Optional<Rejection> afterSolve(List<String> arguments, CommandSpec command) {
-    boolean element = !arguments.isEmpty() && !arguments.getFirst().startsWith("-");
-    if (element && new Form.Name().read(arguments.getFirst()).isEmpty()) {
-      return Rejection.of(UsageCause.INVALID_VALUE);
-    }
-    SolveSubject subject = element ? SolveSubject.ELEMENT : SolveSubject.UNSPECIFIED;
-    var options = new OptionSequence(arguments, taken(command), element ? 1 : 0);
+    var options = new OptionSequence(arguments, taken(command), 0);
     Optional<Rejection> missingValue = Optional.empty();
     while (options.hasNext()) {
-      Optional<Rejection> refusal = options.readSolveOption(subject);
+      Optional<Rejection> refusal = options.readSolveOption();
       // A missing value leaves the following option available to report a more immediate refusal.
       if (refusal.isPresent()) {
         if (refusal.orElseThrow().cause() != UsageCause.MISSING_OPTION) return refusal;
         missingValue = missingValue.or(() -> refusal);
       }
     }
-    return missingValue.or(() -> solveTogether(command, options.given, subject));
+    return missingValue.or(() -> solveTogether(command, options.given, options.subject));
   }
 
-  /// Whether the line opened by naming one element, which rules out a stale solve.
+  /// A bare operand is meaningful only with a selected assembly.
   private enum SolveSubject {
-    ELEMENT,
+    LOCAL,
+    QUALIFIED,
     UNSPECIFIED
   }
 
-  /// A complete solve selects either all pending elements or one element and its solver. A line is
-  /// asked only for what it can still take: `--stale` mixes with neither `--component` nor
-  /// `--solver`, and an element stands before the first option.
+  /// A complete solve selects either one assembly's pending elements or one element and its solver.
   private static Optional<Rejection> solveTogether(
       CommandSpec command, Set<String> given, SolveSubject subject) {
-    if (given.contains(STALE)) return Optional.empty();
     Map<String, OptionSpec> options = taken(command);
+    boolean scoped = given.contains(ASSEMBLY);
+    if (subject == SolveSubject.LOCAL && !scoped) return Rejection.of(UsageCause.INVALID_VALUE);
+    if (given.contains(STALE)) {
+      return scoped ? Optional.empty() : Rejection.missing("add " + withValue(options, ASSEMBLY));
+    }
     List<String> wanted =
         Stream.of(COMPONENT, SOLVER)
             .filter(name -> !given.contains(name))
             .map(name -> withValue(options, name))
             .toList();
-    if (subject == SolveSubject.ELEMENT) {
+    if (subject != SolveSubject.UNSPECIFIED) {
       return wanted.isEmpty() ? Optional.empty() : Rejection.missing("add " + listed(wanted));
     }
-    if (given.isEmpty()) {
-      return Rejection.missing(
-          "add " + STALE + ", or an element with " + COMPONENT + " and " + SOLVER);
-    }
-
-    String stale =
-        given.contains(COMPONENT) || given.contains(SOLVER) ? "" : "add " + STALE + ", or ";
-    String element = command.positionalParameters().getFirst().paramLabel();
+    String stale = scoped ? STALE : withValue(options, ASSEMBLY) + " " + STALE;
+    String choice =
+        given.contains(COMPONENT) || given.contains(SOLVER) ? "" : "add " + stale + ", or ";
+    String element = scoped ? "an element" : "an assembly-qualified element";
     String added = wanted.isEmpty() ? "" : " and add " + listed(wanted);
-    return Rejection.missing(
-        stale + "put " + element + " before " + given.iterator().next() + added);
+    var before = given.stream().filter(option -> !option.equals(ASSEMBLY)).findFirst();
+    String position =
+        before.map(option -> "put " + element + " before " + option).orElse("name " + element);
+    return Rejection.missing(choice + position + added);
   }
 
   /// The reading of the table of [ArgumentOrder] that checks the value of an option at the end.
@@ -515,6 +517,7 @@ final class ArgumentOrder {
     private final List<String> arguments;
     private final Map<String, OptionSpec> options;
     private final Set<String> given = new LinkedHashSet<>();
+    private SolveSubject subject = SolveSubject.UNSPECIFIED;
     private int next;
 
     /// Starts after the positional operand when the command's grammar has already checked it.
@@ -546,12 +549,12 @@ final class ArgumentOrder {
     }
 
     /// Mode conflicts and repeats take precedence over the value, even when it is missing.
-    private Optional<Rejection> readSolveOption(SolveSubject subject) {
+    private Optional<Rejection> readSolveOption() {
       String name = arguments.get(next++);
-      if (!name.startsWith("-")) return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+      if (!name.startsWith("-")) return readSolveElement(name);
       OptionSpec option = options.get(name);
       if (option == null) return Rejection.of(UsageCause.UNKNOWN_OPTION);
-      if (!given.add(name) || mixesSolveModes(subject)) {
+      if (!given.add(name) || mixesSolveModes()) {
         return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
       }
       if (option.arity().max() == 0) return Optional.empty();
@@ -563,10 +566,20 @@ final class ArgumentOrder {
           : Rejection.of(UsageCause.INVALID_VALUE);
     }
 
+    /// The positional name can follow the option selecting its assembly.
+    private Optional<Rejection> readSolveElement(String name) {
+      if (subject != SolveSubject.UNSPECIFIED
+          || given.stream().anyMatch(option -> !option.equals(ASSEMBLY)))
+        return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+      if (new Form.Element().read(name).isEmpty()) return Rejection.of(UsageCause.INVALID_VALUE);
+      subject = name.contains(".") ? SolveSubject.QUALIFIED : SolveSubject.LOCAL;
+      return Optional.empty();
+    }
+
     /// A line that solves all pending elements names none of the three that pick one solve.
-    private boolean mixesSolveModes(SolveSubject subject) {
+    private boolean mixesSolveModes() {
       return given.contains(STALE)
-          && (subject == SolveSubject.ELEMENT
+          && (subject != SolveSubject.UNSPECIFIED
               || given.contains(COMPONENT)
               || given.contains(SOLVER));
     }

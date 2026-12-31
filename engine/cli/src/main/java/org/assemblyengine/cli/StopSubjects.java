@@ -37,7 +37,8 @@ final class StopSubjects {
   static Resolution resolve(StopSubject subject, ToolBinding binding) {
     String name = subject.element().text();
     for (var element : binding.facts().elements()) {
-      if (element.name().equals(name)) return resolveMember(subject, binding, element);
+      if (WorkerBinding.local(element.name()).equals(name))
+        return resolveMember(subject, binding, element);
     }
     return Resolution.ELEMENT;
   }

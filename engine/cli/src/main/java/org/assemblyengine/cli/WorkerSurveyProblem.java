@@ -46,11 +46,13 @@ final class WorkerSurveyProblem implements SurveyProblem {
       WorkerSolve.Capture capture,
       OfferedSurvey survey,
       SurveyParams params,
-      Set<String> open) {
+      Set<String> open)
+      throws IOException {
     var binding = capture.binding();
     var constraints = binding.facts().authoring().orElseThrow().constraints().orElseThrow();
 
-    this.site = site;
+    var jobs = JobPaths.captured(site, binding);
+    this.site = jobs.assembly();
     this.boxes = params.boxes().stream().map(WorkerProblem::box).toList();
     this.settings = SurveySettings.record(survey, params.settings());
     this.captured = capture.inputs().world();
@@ -65,7 +67,7 @@ final class WorkerSurveyProblem implements SurveyProblem {
             binding.facts().load().orElseThrow(),
             binding.facts().settings());
     this.names = Engine.blockNames(binding.sources());
-    this.open = Set.copyOf(open);
+    this.open = Set.copyOf(jobs.localDocuments(open));
   }
 
   @Override

@@ -9,7 +9,7 @@ import org.assemblyengine.extension.api.Setting;
 /// The captured design available to a tool at the opening of a session.
 ///
 /// @param peers a non-null optional, empty when the capture cannot supply a complete peer view
-/// @param settings the captured site reader used by [#setting(Name,Name)]
+/// @param settings the reader for the captured assembly used by [#setting(Name,Name)]
 /// @since 0.2.18
 public record ToolView(
     Optional<ToolPeers> peers, BiFunction<Name, Name, Optional<Setting>> settings) {
@@ -19,7 +19,7 @@ public record ToolView(
     Objects.requireNonNull(settings, "settings");
   }
 
-  /// Constructs a view with no captured site settings.
+  /// Constructs a view with no captured assembly settings.
   ///
   /// @param peers the available peer view, or empty when unavailable
   public ToolView(Optional<ToolPeers> peers) {

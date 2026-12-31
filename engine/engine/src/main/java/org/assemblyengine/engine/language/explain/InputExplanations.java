@@ -46,7 +46,7 @@ final class InputExplanations {
           .step(
               "Select a stored "
                   + input
-                  + " the site has, or fetch one with `ae fetch "
+                  + " the world has, or fetch one with `ae fetch "
                   + (input.equals("snapshot") ? "snapshot" : "registry")
                   + "` (see `ae fetch --help`).");
     } else if (cause == Cause.AMBIGUOUS) {
@@ -65,11 +65,11 @@ final class InputExplanations {
               "The selected snapshot `"
                   + name
                   + "` was taken in another dimension than the"
-                  + " site's, so it holds none of the site's cells and nothing can be planned"
+                  + " assembly's, so it holds none of the assembly's cells and nothing can be planned"
                   + " against it.")
           .step(
-              "Select a snapshot of the site's dimension, or fetch one with `ae fetch snapshot` and"
-                  + " the site's `dimension`.");
+              "Select a snapshot of the assembly's dimension, or fetch one with `ae fetch snapshot` and"
+                  + " the assembly's `dimension`.");
     } else {
       draft
           .summary(
@@ -110,7 +110,7 @@ final class InputExplanations {
 
   /// `AE8005` to `AE8007`: the lock, a locked jar or a library cannot be used.
   static void lock(Explainer explainer, Draft draft) {
-    String name = draft.finding() instanceof Finding.Named named ? named.name() : "ae.lock";
+    String name = draft.finding() instanceof Finding.Named named ? named.name() : "world.lock";
     Cause cause = draft.finding().cause();
     Code code = draft.finding().code();
     boolean hasClassScanReason =
@@ -126,7 +126,7 @@ final class InputExplanations {
       }
       String what =
           code == Code.LOCK_FILE
-              ? "`ae.lock`"
+              ? "`world.lock`"
               : code == Code.LOCK_COMPONENT
                   ? "the component `" + name + "`"
                   : "the library `" + name + "`";
@@ -142,23 +142,23 @@ final class InputExplanations {
       library(draft, name, cause);
     } else if (cause == Cause.MISSING) {
       draft.step(
-          "Put the file `ae.lock` names into `.ae/components/` (or `.ae/libraries/` for a"
+          "Put the file `world.lock` names into `.ae-world/components/` (or `.ae-world/libraries/` for a"
               + " library), or remove it from the lock and from `uses`.");
     } else if (cause == Cause.FINGERPRINT_MISMATCH) {
       draft.step(
-          "The file no longer has the digest `ae.lock` names. Put back the exact file the lock was"
-              + " written for, or, if you meant to upgrade it, change its digest in `ae.lock`.");
+          "The file no longer has the digest `world.lock` names. Put back the exact file the lock was"
+              + " written for, or, if you meant to upgrade it, change its digest in `world.lock`.");
     } else if (componentManifest) {
       draft.step(
           "Fix `component.json` to use only its declared members: `id`, `api`, `requires`,"
               + " `exports` and `entry`, with optional `authoring` and `studio`.");
     } else if (cause == Cause.INVALID_MEMBERS || cause == Cause.NOT_A_VALUE) {
-      draft.step("Fix `ae.lock` so it is a JSON object of `components` and `libraries`.");
+      draft.step("Fix `world.lock` so it is a JSON object of `components` and `libraries`.");
     } else if (cause == Cause.UNKNOWN_REQUIREMENT) {
       draft
           .category(Category.COMPONENT)
           .step(
-              "Add each component that this one requires and the site does not lock, with `ae"
+              "Add each component that this one requires and the world does not lock, with `ae"
                   + " component add`, then this one. A component that requires itself needs a"
                   + " fixed build from its author.");
     } else {
@@ -182,7 +182,7 @@ final class InputExplanations {
     if (cause == Cause.MISSING) {
       draft.step(
           "First remove any file, link or other entry that is at the library's place in"
-              + " `.ae/libraries/`. Then put the library's directory there, or remove it from the"
+              + " `.ae-world/libraries/`. Then put the library's directory there, or remove it from the"
               + " lock. For a library that a component carries, restore it with "
               + again
               + ".");
@@ -190,7 +190,7 @@ final class InputExplanations {
     }
     if (cause == Cause.FINGERPRINT_MISMATCH) {
       draft.step(
-          "The files of the library no longer have the digest `ae.lock` names. Put back the exact"
+          "The files of the library no longer have the digest `world.lock` names. Put back the exact"
               + " files the lock was written for. For a library that a component carries, remove its"
               + " directory and run "
               + again
@@ -221,7 +221,7 @@ final class InputExplanations {
     draft.step(fix);
     draft.step(
         "A change to the library's files changes its digest: move its directory to"
-            + " `.ae/libraries/<digest>/` with the new digest and write that digest in `ae.lock`. For"
+            + " `.ae-world/libraries/<digest>/` with the new digest and write that digest in `world.lock`. For"
             + " a library that a component carries, put back the component's files instead, or tell"
             + " the component's author.");
   }
@@ -253,7 +253,7 @@ final class InputExplanations {
                     + " `META-INF/assembly/library/`, with paths of at most 200 characters made of"
                     + " lowercase letters, digits, `_`, `-` and single dots.")
         .step(
-            "Either change makes a new jar, so lock it: `ae.lock` still names the digest of the"
+            "Either change makes a new jar, so lock it: `world.lock` still names the digest of the"
                 + " jar as it was.");
   }
 
@@ -267,14 +267,14 @@ final class InputExplanations {
                 + name
                 + "` ("
                 + draft.finding().cause().text()
-                + "), so it loads no authoring part of the site and no tool or solver runs. Plans"
+                + "), so it loads no authoring part of the world and no tool or solver runs. Plans"
                 + " are not affected.")
         .step(
             "Rebuild the authoring part as the cause says, against the authoring API level the"
                 + " worker accepts, with its entry and exports named in the `authoring` member of"
                 + " `component.json`.")
         .step(
-            "The fix makes a new jar, so lock it: `ae.lock` still names the digest of the jar as it"
+            "The fix makes a new jar, so lock it: `world.lock` still names the digest of the jar as it"
                 + " was.");
   }
 

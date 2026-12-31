@@ -223,7 +223,8 @@ class LibraryFindingsCompileTest {
             "AE2520 duplicate_name",
             "AE2520 undefined_name");
     expected.put(
-        "AE2340 unlocked_library", Set.of("Add `fixture.bridges` under `libraries` in `ae.lock`."));
+        "AE2340 unlocked_library",
+        Set.of("Add `fixture.bridges` under `libraries` in `world.lock`."));
     assertEquals(expected, explained());
   }
 
@@ -256,7 +257,7 @@ class LibraryFindingsCompileTest {
     var found = explained();
 
     assertEquals(
-        Set.of("Add `fixture.other` under `libraries` in `ae.lock`."),
+        Set.of("Add `fixture.other` under `libraries` in `world.lock`."),
         found.get("AE2344 unlocked_library"));
     assertEquals(
         Set.of("Lock a version of `fixture.halls` that has the file."),
@@ -264,7 +265,7 @@ class LibraryFindingsCompileTest {
     // A kind's default element comes from the library its component is named for.
     assertEquals(
         Set.of(
-            "Add the library `fixture.kits` under `libraries` in `ae.lock`, for `keeper` to come"
+            "Add the library `fixture.kits` under `libraries` in `world.lock`, for `keeper` to come"
                 + " from it."),
         found.get("AE2344 unknown_element"));
   }
@@ -384,9 +385,9 @@ class LibraryFindingsCompileTest {
     expected.put(
         "AE3510 missing_setting",
         Set.of(
-            "Write `settings lighting { ... }` in a design file of the site, with `reach` and the"
+            "Write `settings lighting { ... }` in a design file of the assembly, with `reach` and the"
                 + " other required settings of the group. If the component that declares the group"
-                + " is not in `uses` in `site.ae`, add it first."));
+                + " is not in `uses` in `world.ae`, add it first."));
     assertEquals(expected, explained());
   }
 
@@ -497,7 +498,7 @@ class LibraryFindingsCompileTest {
         """);
 
     var expected = new TreeMap<String, Set<String>>();
-    var widen = Set.of("Widen `bounds` in `site.ae` if the site really is larger.");
+    var widen = Set.of("Widen `bounds` in `site.ae` if the assembly really is larger.");
     expected.put("AE3001 outside_bounds", widen);
     expected.put("AE3480 outside_bounds", widen);
     assertEquals(expected, explained());

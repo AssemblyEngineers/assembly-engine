@@ -17,6 +17,7 @@ import org.assemblyengine.lsp.LspSession.Failure;
 import org.assemblyengine.lsp.LspSession.Reply;
 import org.assemblyengine.lsp.LspSession.Success;
 import org.assemblyengine.workspace.EditorContext;
+import org.assemblyengine.workspace.OpenBuffers;
 import org.assemblyengine.workspace.Workspace;
 
 /// Answers the requests that read and change the session's stored file selection.
@@ -90,7 +91,10 @@ final class ContextRequests {
     }
     StoredResolution resolution =
         input.equals("snapshot")
-            ? workspace.engine().resolveSnapshot(selector)
+            ? workspace
+                .engine()
+                .resolveSnapshot(
+                    selector, path -> workspace.buffer(path).map(OpenBuffers.Buffer::text))
             : workspace.engine().resolveRegistry(selector);
     return switch (resolution) {
       case StoredResolution.Resolved resolved ->

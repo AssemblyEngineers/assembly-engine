@@ -176,10 +176,16 @@ public final class Workspace implements AutoCloseable {
   /// Creates the Engine and compile scheduler for the site, starting from a context.
   public Workspace(
       Path site, EditorContext.Selection context, Threads threads, Publisher publisher) {
-    this.site = site;
+    this(new Engine(site), context, threads, publisher);
+  }
+
+  /// The scheduler and all retained snapshots must use the same selected engine.
+  public Workspace(
+      Engine engine, EditorContext.Selection context, Threads threads, Publisher publisher) {
+    this.site = engine.root();
     this.context = context;
     this.publisher = publisher;
-    this.engine = new Engine(site);
+    this.engine = engine;
     this.scheduler =
         new CompileScheduler(threads.timer(), threads.workers(), 100, this::publish, this::deliver);
   }

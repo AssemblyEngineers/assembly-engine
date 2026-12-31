@@ -132,15 +132,30 @@ class StopSubjectConformanceTest {
   /// Compares the job-relative file names and the exact stop order and optional wire keys.
   private static void assertObservation(JsonNode expected, JsonNode result, String surface) {
     var observed = JSON.createObjectNode().put("outcome", result.path("outcome").asString());
-    observed.set("report", result.path("report"));
+    var report = result.path("report").deepCopy();
+    for (var stop : report.path("stops")) {
+      if (stop.has("subject")) localSubject((ObjectNode) stop.path("subject"));
+    }
+    observed.set("report", report);
     var files = observed.putArray("files");
-    String prefix = ".ae/jobs/" + result.path("job").asString() + "/";
+    String prefix = ".ae-world/jobs/" + result.path("job").asString() + "/";
     assertTrue(result.path("files").isArray(), result.toString());
     for (JsonNode file : result.path("files")) {
       assertTrue(file.asString().startsWith(prefix), file.toString());
       files.add(file.asString().substring(prefix.length()));
     }
-    assertEquals(expected, observed, surface);
+    var world = (ObjectNode) expected.deepCopy();
+    if (expected.path("outcome").asString().equals("done")) {
+      var inventory = world.putArray("files");
+      inventory.add("bindings.json").add("evidence.json");
+      expected.path("files").forEach(inventory::add);
+    }
+    assertEquals(world, observed, surface);
+  }
+
+  /// Report subjects cross the editor boundary with the owning assembly attached.
+  private static void localSubject(ObjectNode subject) {
+    subject.put("element", SolveStaleConformanceTest.local(subject.path("element").asString()));
   }
 
   /// Checks the on-disk outcome as well as the claimed files and absence of an applied edit.
@@ -150,7 +165,7 @@ class StopSubjectConformanceTest {
     for (JsonNode file : expected.path("files")) {
       assertTrue(Files.isRegularFile(directory.resolve(file.asString())), file.toString());
     }
-    assertTrue(Files.notExists(root.resolve("data/solved/pad.answer")));
+    assertTrue(Files.notExists(root.resolve("bay/data/solved/pad.answer")));
 
     if (!expected.path("outcome").asString().equals("done")) {
       assertTrue(result.path("edit").isNull(), result.toString());
@@ -162,7 +177,7 @@ class StopSubjectConformanceTest {
   private static Path jobDirectory(Path root, JsonNode result) {
     String job = result.path("job").asString();
     assertTrue(job.matches("[0-9a-f]{64}"), result.toString());
-    return root.resolve(".ae/jobs").resolve(job);
+    return root.resolve(".ae-world/jobs").resolve(job);
   }
 
   /// Finishes a pinned solve after a fresh view removes a row, then resolves only surviving
@@ -183,7 +198,7 @@ class StopSubjectConformanceTest {
       String job = server.start("pad");
       server.awaitProgress(job);
       site.design(scenario.path("bindings"));
-      server.reopen(site.root().resolve("pad.ae"));
+      server.reopen(site.root().resolve("bay/pad.ae"));
       assertNotEquals(pinned, server.currentSnapshot());
       site.release();
 
@@ -200,6 +215,7 @@ class StopSubjectConformanceTest {
     for (JsonNode stop : stops) {
       ObjectNode row = ((ObjectNode) stop).deepCopy();
       JsonNode target = row.remove("subject");
+      if (target != null) localSubject((ObjectNode) target);
       if (target != null
           && StopSubjects.resolve(subject(target), view) == StopSubjects.Resolution.ACCEPTED) {
         row.set("setting", target);

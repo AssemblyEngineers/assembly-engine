@@ -17,6 +17,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.plan.compose.PlanCell;
@@ -359,6 +360,23 @@ public final class IndexSites {
         ((Reading.Accepted<IndexView>)
                 IndexReader.partWithDimension(site, receipts, List.of(), dimension))
             .value();
+    return records(store, receipts, view, dimension);
+  }
+
+  /// Read the world index and its evidence from the same namespace as the applied plans.
+  public static List<String> records(WorldLayout layout, String dimension) throws IOException {
+    var store = new ReceiptStore(layout);
+    var receipts = ((Outcome.Done<List<StoredReceipt>>) store.checked()).value();
+    var view =
+        ((Reading.Accepted<IndexView>)
+                IndexReader.partWithDimension(layout, receipts, List.of(), dimension))
+            .value();
+    return records(store, receipts, view, dimension);
+  }
+
+  private static List<String> records(
+      ReceiptStore store, List<StoredReceipt> receipts, IndexView view, String dimension)
+      throws IOException {
     var byNumber = new TreeMap<Long, StoredReceipt>();
     receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
     var names = new LinkedHashMap<Integer, String>();
@@ -372,7 +390,7 @@ public final class IndexSites {
                     .thenComparingLong(record -> record.position().z())
                     .thenComparingLong(record -> record.position().x()))
             .toList();
-    var evidence = new OwnershipHistory(site, store, view, byNumber, dimension).established(live);
+    var evidence = new OwnershipHistory(store, view, byNumber, dimension).established(live);
     return live.stream()
         .map(record ->
             "%d,%d,%d %s %s r-%012d"

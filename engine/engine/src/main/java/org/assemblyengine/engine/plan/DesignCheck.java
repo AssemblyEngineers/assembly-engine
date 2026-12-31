@@ -23,6 +23,7 @@ import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.DesignPrinter;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Kinds;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Parsed;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
@@ -30,6 +31,7 @@ import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.registry.Loaded;
@@ -47,6 +49,7 @@ public final class DesignCheck {
   private static final String NOT_LOADED = "design edits: the captured components cannot be loaded";
 
   private final Path site;
+  private final @Nullable WorldView layout;
   private final DesignRewrite.Request request;
   private final Kinds kinds;
   private final Loaded components;
@@ -55,8 +58,13 @@ public final class DesignCheck {
 
   /// Holds what binding the site under the captured components reads.
   private DesignCheck(
-      Path site, DesignRewrite.Request request, Loaded components, @Nullable Registry registry) {
+      Path site,
+      DesignRewrite.Request request,
+      Loaded components,
+      @Nullable Registry registry,
+      @Nullable WorldView layout) {
     this.site = site;
+    this.layout = layout;
     this.request = request;
     this.components = components;
     this.kinds = components.kinds();
@@ -70,25 +78,45 @@ public final class DesignCheck {
   /// would be, and then each kit among them, whether or not anything names it.
   public static DesignRewrite check(Path site, DesignRewrite.Request request)
       throws EngineIoException {
+    var layout = layout(site, request);
     if (request.origin() instanceof DesignRewrite.Origin.Surveyed survey) {
       var files =
           survey.data().stream()
               .sorted(Comparator.comparing(DesignRewrite.DataFile::path, CodePointOrder.INSTANCE))
               .toList();
-      String refusal = refusedPaths(site, request, files);
+      String refusal = refusedPaths(site, layout, request, files);
       if (refusal.isEmpty()) refusal = refusedKits(request, files);
       if (!refusal.isEmpty()) return new DesignRewrite.Refused(refusal);
     }
-    return printed(site, request);
+    return printed(site, request, layout);
+  }
+
+  /// A world capture must resolve to its original root before any proposed edit is inspected.
+  private static @Nullable WorldView layout(Path site, DesignRewrite.Request request)
+      throws EngineIoException {
+    if (!request.sources().containsKey("world.ae")) return null;
+    try {
+      return OpenedWorld.open(site);
+    } catch (java.io.IOException failure) {
+      throw new EngineIoException("world.ae", "opening the captured world", failure);
+    }
   }
 
   /// Why the first of the data files that cannot be written is refused, or nothing. Each has to
   /// leave room for the open documents and for the other data files.
   private static String refusedPaths(
-      Path site, DesignRewrite.Request request, List<DesignRewrite.DataFile> files)
+      Path site,
+      @Nullable WorldView layout,
+      DesignRewrite.Request request,
+      List<DesignRewrite.DataFile> files)
       throws EngineIoException {
+    var open = new ArrayList<String>();
+    String prefix = layout == null ? "" : layout.assembly() + "/";
+    for (String path : request.open().keySet()) {
+      if (path.startsWith(prefix)) open.add(path.substring(prefix.length()));
+    }
     for (int index = 0; index < files.size(); index++) {
-      var others = new ArrayList<>(request.open().keySet());
+      var others = new ArrayList<>(open);
       for (int other = 0; other < files.size(); other++) {
         if (other != index) others.add("data/" + files.get(other).path());
       }
@@ -96,7 +124,9 @@ public final class DesignCheck {
       // Before any refusal that quotes the path, which the job's report could not hold.
       String unwritable = DesignPrinter.refusedText(path);
       if (!unwritable.isEmpty()) return "a data file: " + unwritable;
-      String refusal = SiteDirectory.refusedDataFile(site, others, path);
+      String refusal =
+          SiteDirectory.refusedDataFile(
+              layout == null ? site : layout.assemblyRoot(), others, path);
       if (!refusal.isEmpty()) return "data/" + path + ": " + refusal;
     }
     return "";
@@ -131,14 +161,15 @@ public final class DesignCheck {
         || !(request.changes().getFirst() instanceof DesignChange.Members)) {
       throw new IllegalArgumentException("a proposed view needs exactly one member edit");
     }
-    var printed = DesignPrinter.print(site, request);
+    var layout = layout(site, request);
+    var printed = DesignPrinter.print(site, request, layout);
     if (printed instanceof DesignRewrite.Refused refused)
       throw new IllegalArgumentException(refused.reason());
     var files = ((DesignRewrite.Written) printed).files();
     var generation =
         CapturedRegistration.generation(request.load(), request.metadata())
             .orElseThrow(() -> new IllegalArgumentException(NOT_LOADED));
-    var check = of(site, request, generation.loaded());
+    var check = of(site, request, generation.loaded(), layout);
     var inspected = check.inspectChanges(files);
     String refusal = check.refusal(inspected, files);
     if (!refusal.isEmpty()) throw new IllegalArgumentException(refusal);
@@ -148,19 +179,22 @@ public final class DesignCheck {
   }
 
   /// Both checks use the registry from the original capture.
-  private static DesignCheck of(Path site, DesignRewrite.Request request, Loaded loaded) {
+  private static DesignCheck of(
+      Path site, DesignRewrite.Request request, Loaded loaded, @Nullable WorldView layout) {
     var constraints = request.authoring().constraints().orElseThrow();
     return new DesignCheck(
         site,
         request,
         loaded,
-        CapturedPhysics.capturedRegistry(constraints.registry().orElse(null)));
+        CapturedPhysics.capturedRegistry(constraints.registry().orElse(null)),
+        layout);
   }
 
   /// Prints the changes into the captured design files and judges the site they leave.
-  private static DesignRewrite printed(Path site, DesignRewrite.Request request)
+  private static DesignRewrite printed(
+      Path site, DesignRewrite.Request request, @Nullable WorldView layout)
       throws EngineIoException {
-    DesignRewrite printed = DesignPrinter.print(site, request);
+    DesignRewrite printed = DesignPrinter.print(site, request, layout);
     if (!(printed instanceof DesignRewrite.Written written)) {
       return printed;
     }
@@ -176,7 +210,7 @@ public final class DesignCheck {
             ? Optional.<CapturedSolverInputs>empty()
             : CapturedPhysics.prepare(generation.orElseThrow(), constraints);
     if (inputs.isEmpty()) return new DesignRewrite.Refused(NOT_LOADED);
-    var check = of(site, request, generation.orElseThrow().loaded());
+    var check = of(site, request, generation.orElseThrow().loaded(), layout);
     return check.judge(written.files(), inputs.orElseThrow().world());
   }
 
@@ -189,7 +223,7 @@ public final class DesignCheck {
     var designs = new LinkedHashMap<String, byte[]>();
     request.sources().forEach((path, source) -> designs.put(path, source.bytes()));
     var data = new LinkedHashMap<String, byte[]>();
-    request.authoring().data().forEach((path, source) -> data.put(path, source.bytes()));
+    request.authoring().data().forEach((path, source) -> data.put(local(path), source.bytes()));
     addOpenKits(data);
     var captured = inspect(designs, data);
 
@@ -215,7 +249,7 @@ public final class DesignCheck {
     }
     if (!added.isEmpty()) return first(added, files);
 
-    if (edited.boundSite().isEmpty()) return labels() + ": the edited site does not bind";
+    if (edited.boundSite().isEmpty()) return labels() + ": the edited assembly does not bind";
     return "";
   }
 
@@ -235,10 +269,10 @@ public final class DesignCheck {
       return new DesignRewrite.Refused(subject() + " has no captured design to check");
     var original =
         Planner.solvedBinding(
-            captured, request.metadata(), captured.boundSite().orElseThrow(), components);
+            captured, request.metadata(), captured.boundSite().orElseThrow(), components, layout);
     var binding =
         Planner.solvedBinding(
-            edited, request.metadata(), edited.boundSite().orElseThrow(), components);
+            edited, request.metadata(), edited.boundSite().orElseThrow(), components, layout);
     var loop = StaleOrder.loopReason(original, binding);
     if (loop.isPresent()) return new DesignRewrite.Refused(labels() + ": " + loop.orElseThrow());
     refusal = queriedAddition(solve, captured, data);
@@ -273,7 +307,11 @@ public final class DesignCheck {
       SiteCheck.Inspection inspection, Map<String, EditorResult.Source> sources) {
     var bound =
         Planner.solvedBinding(
-            inspection, request.metadata(), inspection.boundSite().orElseThrow(), components);
+            inspection,
+            request.metadata(),
+            inspection.boundSite().orElseThrow(),
+            components,
+            layout);
     return new EditorResult.SolvedBinding(
             bound.metadata(),
             bound.uses(),
@@ -282,7 +320,7 @@ public final class DesignCheck {
             bound.settings(),
             bound.ownDigests(),
             bound.requires(),
-            DesignPrinter.names(sources))
+            DesignPrinter.names(sources, layout))
         .withCalculations(bound.calculations());
   }
 
@@ -297,7 +335,7 @@ public final class DesignCheck {
             .flatMap(Optional::stream)
             .toList();
     var names = new LinkedHashSet<String>();
-    captured.elements().orElseThrow().forEach(element -> names.add(element.name()));
+    captured.elements().orElseThrow().forEach(element -> names.add(localName(element.name())));
     for (var change : request.changes()) {
       if (!(change instanceof DesignChange.NewElement added) || names.contains(added.name()))
         continue;
@@ -327,7 +365,7 @@ public final class DesignCheck {
       throws EngineIoException {
     var bound = edited.boundSite().orElseThrow();
     var facts = SolvedPreflight.editorFacts(bound, data, binding, world);
-    var states = facts.getOrDefault(solve.element().name(), Map.of());
+    var states = facts.getOrDefault(localName(solve.element().name()), Map.of());
     boolean current =
         solve.files().stream().allMatch(file -> states.get(file.member()) == SolveState.CURRENT);
     return current
@@ -344,17 +382,34 @@ public final class DesignCheck {
   private void addOpenKits(Map<String, byte[]> data) throws EngineIoException {
     List<String> libraries = libraries();
     for (var open : request.open().entrySet()) {
-      String path = open.getKey();
+      String path = local(open.getKey());
+      Path root = dataRoot(path);
       if (!data.containsKey(path)
-          && SiteDirectory.isKitOf(site, libraries, path)
-          && SiteDirectory.isDataFile(site, libraries, path)) {
-        data.put(path, SiteDirectory.openKitText(site, path, open.getValue().bytes()));
+          && SiteDirectory.isKitOf(root, libraries, path)
+          && SiteDirectory.isDataFile(root, libraries, path)) {
+        data.put(path, SiteDirectory.openKitText(root, path, open.getValue().bytes()));
       }
     }
   }
 
   private List<String> libraries() {
     return List.copyOf(kinds.libraries().keySet());
+  }
+
+  /// Keep locked libraries at their world paths while resolving ordinary data within the assembly.
+  private String local(String path) {
+    var world = layout;
+    if (world == null || !path.startsWith(world.assembly() + "/data/")) return path;
+    return path.substring(world.assembly().length() + 1);
+  }
+
+  private Path dataRoot(String path) {
+    var world = layout;
+    return world != null && path.startsWith("data/") ? world.assemblyRoot() : site;
+  }
+
+  private String localName(String name) {
+    return layout == null ? name : layout.scope().local(name);
   }
 
   /// Runs the language's stages and the kit check on designs, with the captured data standing for
@@ -368,16 +423,16 @@ public final class DesignCheck {
             .sorted(CodePointOrder.INSTANCE)
             .map(path -> new SolvedFiles.Entry(path, true, ""))
             .toList();
+    java.util.function.Predicate<String> present =
+        path ->
+            data.containsKey(path)
+                || (!SolvedFiles.reserved(path)
+                    && SiteDirectory.isDataFile(dataRoot(path), libraries, path));
     var inspection =
-        SiteCheck.inspect(
-            designs,
-            kinds,
-            path ->
-                data.containsKey(path)
-                    || (!SolvedFiles.reserved(path)
-                        && SiteDirectory.isDataFile(site, libraries, path)),
-            solved);
-    var kits = SiteKits.read(site, inspection, data, registry, families).inspection();
+        layout == null
+            ? SiteCheck.inspect(designs, kinds, present, solved)
+            : SiteCheck.inspect(layout, designs, kinds, present, solved);
+    var kits = SiteKits.read(site, inspection, data, registry, families, layout).inspection();
     return kits.equals(inspection) ? inspection : both(inspection, kits);
   }
 
@@ -440,7 +495,7 @@ public final class DesignCheck {
   /// name in a kit's finding is never that of a block. A finding that neither accounts for comes
   /// from every change, and stands after those that one change accounts for.
   private Blamed blame(Finding finding, List<DesignRewrite.File> files) {
-    String solved = subject();
+    String solved = subject().isEmpty() ? "" : localName(subject());
     var blocks = request.changes().stream().map(change -> change.block(solved)).toList();
     Spot spot =
         finding.place() instanceof Place.Position position
@@ -462,7 +517,7 @@ public final class DesignCheck {
   private static Spot spot(Place.Position position, List<DesignRewrite.File> files) {
     for (var file : files) {
       if (!file.path().equals(position.path())) continue;
-      var read = SourceReader.read(file.path(), file.after().bytes());
+      var read = SourceReader.readDesign(file.path(), file.after().bytes());
       if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       var source = done.value().source();
       for (var block : done.value().blocks()) {

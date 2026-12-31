@@ -1,5 +1,6 @@
-Usage: ae solve (<element> --component <id> --solver <name> | --stale) [--snapshot <hash>] [--registry <hash>] [--help]
+Usage: ae solve ([--assembly <name>] <element> --component <id> --solver <name> | --assembly <name> --stale) [--snapshot <hash>] [--registry <hash>] [--help]
 Runs one solver and saves its result for review.
+      --assembly <name>  Required for a local element name or --stale.
       --component <id>   The component that registers the solver.
       --solver <name>    The solver to run.
       --stale            Solve every pending element instead, as one review set.

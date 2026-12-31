@@ -22,6 +22,7 @@ import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// A site's `ae.lock`, the first file the component load reads: each locked component and library
 /// by id, with its fingerprint, in code point order of the ids.
@@ -50,11 +51,16 @@ record Lock(SortedMap<String, Fingerprint> components, SortedMap<String, Fingerp
   ///
   /// @throws EngineIoException when reading the file fails
   static Inspection inspect(Path site) throws EngineIoException {
-    Path file = site.resolve(FILE);
+    return inspect(RegistryFiles.original(site));
+  }
+
+  /// Read only the selected lock, preserving absence as an empty lock.
+  static Inspection inspect(RegistryFiles files) throws EngineIoException {
+    Path file = files.root().resolve(files.lock());
     if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
       return new Inspection(new Reading.Accepted<>(NONE), Optional.empty());
     }
-    if (!Files.isRegularFile(file)) {
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
       return new Inspection(notAValue(), Optional.empty());
     }
 
@@ -62,7 +68,7 @@ record Lock(SortedMap<String, Fingerprint> components, SortedMap<String, Fingerp
     try {
       bytes = Files.readAllBytes(file);
     } catch (IOException e) {
-      throw new EngineIoException(FILE, "reading the lock", e);
+      throw new EngineIoException(files.lock(), "reading the lock", e);
     }
 
     return inspect(bytes);

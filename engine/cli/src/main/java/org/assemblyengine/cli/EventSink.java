@@ -58,6 +58,13 @@ final class EventSink {
     this.protocol = protocol;
   }
 
+  /// A command-local JSON flag applies to failures as well as results.
+  EventSink asJson() {
+    return rendering == Rendering.JSON
+        ? this
+        : new EventSink(Rendering.JSON, in, out, err, protocol);
+  }
+
   InputStream input() {
     return in;
   }
@@ -74,6 +81,17 @@ final class EventSink {
 
   PrintStream error() {
     return err;
+  }
+
+  /// Opening failures have no compiled findings. Retain the path and explanation in the machine
+  /// terminal event, and keep the human diagnostic on the error stream.
+  void worldFailure(String path, @org.jspecify.annotations.Nullable String message) {
+    String detail = Objects.requireNonNullElse(message, "Could not open the world.");
+    if (rendering == Rendering.JSON) {
+      emit(new Event.Failed(new Event.Fault.Io(path, detail)));
+    } else {
+      err.print(path + " " + detail + "\n");
+    }
   }
 
   /// Reports a protocol stream failure without writing an event to protocol output.
@@ -103,6 +121,7 @@ final class EventSink {
   private void text(Event event) {
     switch (event) {
       case Event.Started _,
+          Event.SettleStarted _,
           Event.Progress _,
           Event.FixStarted _,
           Event.FetchStarted _,
@@ -141,6 +160,8 @@ final class EventSink {
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
+      case Event.Settled _ -> out.print("World settled.\n");
+      case Event.WorldConversion conversion -> conversion(conversion);
       case Event.Warned warned -> findings(warned.findings());
       case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");
       case Event.StageApplied applied -> out.print("applied: " + applied.path() + "\n");
@@ -169,6 +190,7 @@ final class EventSink {
       case Event.StaleSolveFinished finished -> reviewed(finished);
       case Event.StaleSolveRefused refused -> staleSolveRefused(refused);
       case Event.Refused refused -> findings(refused.findings());
+      case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> err.print(Lines.fault(failed.fault()) + "\n");
     }
@@ -284,7 +306,7 @@ final class EventSink {
     }
     if (finished.repeated()) {
       out.print(
-          "The site does not settle. The pending list is still "
+          "The world does not settle. The pending list is still "
               + String.join(", ", finished.pending())
               + ".\n");
     } else if (!finished.pending().isEmpty()) {
@@ -319,6 +341,15 @@ final class EventSink {
             + " chunks came back without blocks: "
             + String.join(", ", reasons)
             + "\n");
+  }
+
+  /// In text mode, show the input count before the canonical conversion result.
+  private void conversion(Event.WorldConversion conversion) {
+    if (conversion.result().members().get("preview") instanceof JsonObject preview
+        && preview.members().get("inputs") instanceof JsonObject inputs) {
+      out.print("entries " + inputs.members().size() + "\n");
+    }
+    json(conversion);
   }
 
   private void result(JsonObject result) {
@@ -409,6 +440,31 @@ final class EventSink {
       case ComponentsAdded.Met.Added added -> "added: " + added.id() + " " + added.fingerprint();
       case ComponentsAdded.Met.Unchanged unchanged -> "unchanged: " + unchanged.id();
     };
+  }
+
+  /// Keep the refusal's precedence and list the individual dependencies in receipt order.
+  private void rollbackBlocked(RollbackOutcome.Declined declined) {
+    findings(declined.findings());
+    for (var blocker : declined.blockers()) {
+      out.print(
+          blocker.receiptId()
+              + " "
+              + blocker.assembly()
+              + " "
+              + blocker.dimension()
+              + " ["
+              + blocker.x()
+              + ","
+              + blocker.y()
+              + ","
+              + blocker.z()
+              + "] "
+              + blocker.reason().name().toLowerCase(Locale.ROOT)
+              + (blocker.owners().isEmpty() ? "" : " " + String.join(", ", blocker.owners()))
+              + (blocker.retained() ? " (retained after rollback)" : "")
+              + "\n");
+    }
+    declined.undoFirst().ifPresent(id -> out.print("Undo " + id + " first.\n"));
   }
 
   /// Draws a rollback that ended done as one line, then one line for each cell it left.

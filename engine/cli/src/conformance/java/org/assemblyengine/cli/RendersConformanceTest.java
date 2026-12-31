@@ -96,6 +96,7 @@ class RendersConformanceTest {
   private static final String TOTALS_HEAP = "-Xmx1g";
   private static final String ONE_BOX_PLAN = "p-fa33de085ac59a25";
   private static final String ONE_BOX_SITE = "plan-directory/one-box";
+  private static final String LEGACY = ".ae-world/history/legacy/plans/";
   private static final List<String> KERNEL_VIEWS = List.of("top", "iso");
   // The one-box plan writes stone at each of its cells, so an `after` image counts every one of
   // them as a fallback when stone has no assets.
@@ -285,7 +286,7 @@ class RendersConformanceTest {
     Path work = site(directory);
     try {
       String plan = directory.plan();
-      Path renders = work.resolve(".ae/plans/" + plan + "/renders");
+      Path renders = work.resolve(LEGACY + plan + "/renders");
       CaseFiles.copy(directoryOf(directory).resolve("renders"), renders);
       Path imageLink =
           Files.createLink(work.resolve("image-link"), renders.resolve("top.change.png"));
@@ -331,6 +332,7 @@ class RendersConformanceTest {
   private static Path site(Case directory) throws IOException {
     Path work = Files.createTempDirectory("renders-case");
     CaseFiles.copy(FIXTURES.resolve(directory.site()), work);
+    WorldPlanCases.convert(work);
     Files.copy(ASSETS, work.resolve("assets.zip"));
     return work;
   }
@@ -382,7 +384,7 @@ class RendersConformanceTest {
       String view = text(entry, "view");
       String image = text(entry, "image");
       String slot = entry.members().containsKey("camera") ? ".camera" : "";
-      String path = ".ae/plans/" + plan + "/renders/" + view + "." + image + slot + ".png";
+      String path = LEGACY + plan + "/renders/" + view + "." + image + slot + ".png";
       boolean failed = entry.members().containsKey("failed");
       List<String> camera = cameraOptions(entry);
 
@@ -433,7 +435,7 @@ class RendersConformanceTest {
 
   // The one entry of the record a run left in a site that had none.
   private static JsonObject onlyEntry(Path work, String plan) throws IOException {
-    byte[] bytes = Files.readAllBytes(work.resolve(".ae/plans/" + plan + "/renders/renders.json"));
+    byte[] bytes = Files.readAllBytes(work.resolve(LEGACY + plan + "/renders/renders.json"));
     var read = assertInstanceOf(ReadResult.Accepted.class, CanonicalJson.read(bytes));
     var root = (JsonObject) read.value();
     assertEquals(plan, text(root, "plan_id"));
@@ -449,6 +451,7 @@ class RendersConformanceTest {
     Path work = Files.createTempDirectory("renders-archive");
     try {
       CaseFiles.copy(FIXTURES.resolve(ONE_BOX_SITE), work);
+      WorldPlanCases.convert(work);
       Map<String, byte[]> files = CaseFiles.read(RENDERS.resolve("archives").resolve(name));
       assertFalse(files.isEmpty(), name + " holds no file");
       Files.write(work.resolve("assets.zip"), laidOver(Files.readAllBytes(ASSETS), files));
@@ -473,6 +476,7 @@ class RendersConformanceTest {
     Path work = Files.createTempDirectory("renders-bounds");
     try {
       CaseFiles.copy(FIXTURES.resolve(ONE_BOX_SITE), work);
+      WorldPlanCases.convert(work);
       Files.copy(
           RENDERS.resolve("bounds").resolve(name).resolve("assets.zip"),
           work.resolve("assets.zip"));
@@ -486,7 +490,7 @@ class RendersConformanceTest {
               + ONE_BOX_PLAN
               + "\",\"view\":\"top\"}\n";
       if (breaks.equals("none")) {
-        String path = ".ae/plans/" + ONE_BOX_PLAN + "/renders/top.after.png";
+        String path = LEGACY + ONE_BOX_PLAN + "/renders/top.after.png";
         assertEquals(0, run.status(), run.out());
         assertEquals(
             started + "{\"event\":\"finished\",\"findings\":[],\"path\":\"" + path + "\"}\n",
@@ -517,6 +521,7 @@ class RendersConformanceTest {
     Path errors = Files.createTempFile("renders-totals", ".stderr");
     try {
       CaseFiles.copy(FIXTURES.resolve(ONE_BOX_SITE), work);
+      WorldPlanCases.convert(work);
       Files.copy(
           RENDERS.resolve("totals").resolve(name).resolve("assets.zip"),
           work.resolve("assets.zip"));
@@ -553,7 +558,7 @@ class RendersConformanceTest {
               + ONE_BOX_PLAN
               + "\",\"view\":\"top\"}\n";
       if (breaks.equals("none")) {
-        String path = ".ae/plans/" + ONE_BOX_PLAN + "/renders/top.after.png";
+        String path = LEGACY + ONE_BOX_PLAN + "/renders/top.after.png";
         assertEquals(0, status, explanation);
         assertEquals(
             started + "{\"event\":\"finished\",\"findings\":[],\"path\":\"" + path + "\"}\n",
@@ -634,6 +639,7 @@ class RendersConformanceTest {
     Path work = Files.createTempDirectory("renders-colors");
     try {
       CaseFiles.copy(FIXTURES.resolve(COLORS_SITE), work);
+      WorldPlanCases.convert(work);
       Files.write(work.resolve("assets.zip"), laidOver(Files.readAllBytes(ASSETS), files));
 
       CaseFiles.Run run = render(work, COLORS_PLAN, "iso", "before", true);
@@ -641,7 +647,7 @@ class RendersConformanceTest {
       assertEquals("", run.err(), "stderr");
       assertEquals(0, run.status(), run.out());
       byte[] image =
-          Files.readAllBytes(work.resolve(".ae/plans/" + COLORS_PLAN + "/renders/iso.before.png"));
+          Files.readAllBytes(work.resolve(LEGACY + COLORS_PLAN + "/renders/iso.before.png"));
       assertSectionSevenPng(image);
       return new Drawn(onlyEntry(work, COLORS_PLAN), ByteBuffer.wrap(image).asReadOnlyBuffer());
     } finally {
@@ -699,7 +705,7 @@ class RendersConformanceTest {
       Path work = site(directory);
       try {
         String plan = directory.plan();
-        String renders = ".ae/plans/" + plan + "/renders";
+        String renders = LEGACY + plan + "/renders";
         CaseFiles.copy(directoryOf(directory).resolve("renders"), work.resolve(renders));
 
         CaseFiles.Run run = render(work, plan, view, "change", true);

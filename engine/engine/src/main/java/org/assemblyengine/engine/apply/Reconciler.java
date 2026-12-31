@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.apply;
 
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,10 +20,11 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
-import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
-import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.PlanPublication;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -43,10 +45,11 @@ import org.assemblyengine.sync.protocol.TransactionState;
 /// have been replayed. A `prepared` transaction is resolved by lookup on its original target. A
 /// `done` receipt without `index` still needs a merge or unmerge. A refusal stops recovery at that
 /// receipt and keeps any progress already recorded.
-final class Reconciler {
+public final class Reconciler {
   private static final String TRANSACTIONS = "/v1/transactions/";
 
   private final Path site;
+  private final ApplyHistory history;
   private final IndexFiles.Lock lock;
   private final ReceiptStore store;
   private final String serversFile;
@@ -54,10 +57,41 @@ final class Reconciler {
   /// A reconciler of the site's store, under the lock the operation holds, that finds each
   /// receipt's server in the `servers.json` at the path `serversFile`.
   Reconciler(Path site, IndexFiles.Lock lock, ReceiptStore store, String serversFile) {
-    this.site = site;
+    this(new ApplyHistory(site), lock, store, serversFile);
+  }
+
+  /// Keep the same namespace through the lookup, merge and any rollback recovery.
+  Reconciler(ApplyHistory history, IndexFiles.Lock lock, ReceiptStore store, String serversFile) {
+    this.history = history;
+    this.site = history.root();
     this.lock = lock;
     this.store = store;
     this.serversFile = serversFile;
+  }
+
+  /// Finish recorded work under the world lock without allocating a new receipt or submitting a
+  /// transaction. Only unresolved sent receipts require their original servers.
+  public static Outcome<List<StoredReceipt>> settle(WorldView layout, String serversFile)
+      throws EngineIoException {
+    var history = new ApplyHistory(layout);
+    var store = history.receipts();
+    try (var lock = history.lock()) {
+      try {
+        PlanPublication.recover(layout);
+      } catch (IOException e) {
+        throw new EngineIoException(PlanPaths.pending(layout), "recovering the publication", e);
+      }
+      var read = IndexFiles.settled(lock, history.root(), store);
+      if (read instanceof Outcome.Refused<List<StoredReceipt>> refused) return refused;
+      var receipts = ((Outcome.Done<List<StoredReceipt>>) read).value();
+      var result = new Reconciler(history, lock, store, serversFile).run(receipts);
+      return switch (result) {
+        case Outcome.Refused<Settled> refused -> refused.refusedAs();
+        case Outcome.Done<Settled>(var done) when !done.notPutBack().isEmpty() ->
+            new Outcome.Refused<>(done.notPutBack());
+        case Outcome.Done<Settled>(var done) -> new Outcome.Done<>(done.receipts());
+      };
+    }
   }
 
   /// Every receipt to reconcile is settled.
@@ -104,7 +138,8 @@ final class Reconciler {
             receipt = store.complete(receipt, ended.status());
             current.set(i, receipt);
             infos.put(receipt.server(), ended.info());
-            NotPutBack.finding(receipt.id(), ended.status()).ifPresent(notPutBack::add);
+            NotPutBack.finding(store.directory(), receipt.id(), ended.status())
+                .ifPresent(notPutBack::add);
           }
         }
       }
@@ -128,7 +163,7 @@ final class Reconciler {
   /// An unknown transaction is final only if the server tick read before lookup is strictly past
   /// the stored expiry. Otherwise the server could still accept the original request.
   private Outcome<Ended> lookUp(StoredReceipt receipt) throws EngineIoException {
-    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receipt.id());
+    var place = new Place.WholeFile(store.directory() + "/" + receipt.id());
     Servers.Server server;
     switch (ServersFile.find(site, serversFile, receipt.server())) {
       case Outcome.Refused<ServersFile.Selected> refused -> {
@@ -153,7 +188,7 @@ final class Reconciler {
     if (unknown(answer)) {
       return info.tick() > receipt.sentRequest().notAfterTick()
           ? new Outcome.Done<>(new Ended(new StoredReceipt.Status.FailedUnanswered(), info))
-          : refused(reconcileFinding(receipt, Cause.NOT_EXPIRED));
+          : refused(reconcileFinding(store, receipt, Cause.NOT_EXPIRED));
     }
     return refused(Answers.readRefusal(Route.GET_TRANSACTION, answer, place));
   }
@@ -161,7 +196,7 @@ final class Reconciler {
   /// Recovery needs a request fingerprint because different sites can use the same key. A checked
   /// store can read legacy results without fingerprints. Such a lookup leaves the receipt prepared
   /// because the key and cell count alone cannot identify the request.
-  private static Outcome<Ended> state(StoredReceipt receipt, byte[] body, Info info, Place place) {
+  private Outcome<Ended> state(StoredReceipt receipt, byte[] body, Info info, Place place) {
     if (!(TransactionState.read(body) instanceof Parsed.Accepted<TransactionState>(var state))
         || !state.key().equals(receipt.sentRequest().key())
         || !(state.request() instanceof TransactionState.Request.Recorded recorded)) {
@@ -181,7 +216,7 @@ final class Reconciler {
       case Progress.Failed _ ->
           new Outcome.Done<>(new Ended(new StoredReceipt.Status.Failed(state), info));
       case Progress.Queued _, Progress.Running _, Progress.Restoring _ ->
-          refused(reconcileFinding(receipt, Cause.NOT_ENDED));
+          refused(reconcileFinding(store, receipt, Cause.NOT_ENDED));
     };
   }
 
@@ -197,9 +232,9 @@ final class Reconciler {
   private Optional<Finding> merge(
       List<StoredReceipt> current, StoredReceipt applied, StoredReceipt.Kind.Apply recorded)
       throws EngineIoException {
-    return switch (PlanReader.read(site, applied.planId())) {
+    return switch (store.readPlan(applied.planId())) {
       case Reading.Refused(var refused) ->
-          Optional.of(PlanReader.unreadable(applied.planId(), refused.cause()));
+          Optional.of(store.unreadablePlan(applied.planId(), refused.cause()));
       case Reading.Accepted(var whole) -> mergeWith(current, applied, recorded, whole);
     };
   }
@@ -214,7 +249,7 @@ final class Reconciler {
       throws EngineIoException {
     Optional<ReceiptPlan> own = ReceiptPlan.match(store, applied, whole);
     if (own.isEmpty()) {
-      return Optional.of(reconcileFinding(applied, Cause.WRONG_PLAN));
+      return Optional.of(reconcileFinding(store, applied, Cause.WRONG_PLAN));
     }
 
     ReceiptPlan matched = own.get();
@@ -222,12 +257,12 @@ final class Reconciler {
     var chunks = IndexChange.chunks(request, applied);
     var read =
         request.releases().names().isEmpty()
-            ? IndexReader.part(site, current, chunks)
-            : IndexReader.partWithDimension(site, current, chunks, request.dimension());
+            ? history.part(current, chunks)
+            : history.partWithDimension(current, chunks, request.dimension());
     return switch (read) {
       case Reading.Refused<IndexView> refused -> Optional.of(refused.refusal().finding(Code.INDEX));
       case Reading.Accepted<IndexView> index when !matched.matchesIndex(recorded, index.value()) ->
-          Optional.of(reconcileFinding(applied, Cause.WRONG_PLAN));
+          Optional.of(reconcileFinding(store, applied, Cause.WRONG_PLAN));
       case Reading.Accepted<IndexView> index -> {
         replaceAll(
             current,
@@ -246,7 +281,7 @@ final class Reconciler {
     int at = indexOf(current, rollsBack);
     StoredReceipt named = current.get(at);
     Rollbacker.Cells cells = Rollbacker.cells(store, named);
-    return switch (IndexReader.part(site, current, cells.chunks())) {
+    return switch (history.part(current, cells.chunks())) {
       case Reading.Refused<IndexView> refused -> Optional.of(refused.refusal().finding(Code.INDEX));
       case Reading.Accepted<IndexView> index -> {
         StoredReceipt applied =
@@ -288,8 +323,8 @@ final class Reconciler {
   }
 
   /// An `AE6014` finding, named by the receipt's id and placed at its directory.
-  static Finding reconcileFinding(StoredReceipt receipt, Cause cause) {
-    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receipt.id());
+  static Finding reconcileFinding(ReceiptStore store, StoredReceipt receipt, Cause cause) {
+    var place = new Place.WholeFile(store.directory() + "/" + receipt.id());
     return new Finding.Named(Code.APPLY_RECONCILE, cause, place, receipt.id());
   }
 }

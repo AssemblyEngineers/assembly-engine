@@ -8,7 +8,7 @@ package org.assemblyengine.engine.store;
 /// @param manifest the name of the file in a plan's directory that names the plan's snapshot
 public record PlanLayout(String directory, String manifest) {
   /// The path of the snapshot-naming file of the plan with the id, relative to the site.
-  String manifestPath(String planId) {
+  public String manifestPath(String planId) {
     return directory + "/" + planId + "/" + manifest;
   }
 }

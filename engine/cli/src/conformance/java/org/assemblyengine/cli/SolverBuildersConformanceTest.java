@@ -33,10 +33,13 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.index.IndexSites;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.Name;
@@ -354,7 +357,11 @@ class SolverBuildersConformanceTest {
     String element = text(later.getOrDefault("target", new JsonString(target)));
     var envelope = SolvedData.read(SolvedData.write(context, new byte[0]), captured).orElseThrow();
 
-    var store = captured.builtCells(site, BuilderQueries.extensionElements(binding));
+    var elements = BuilderQueries.extensionElements(binding);
+    var store =
+        row.containsKey("builds")
+            ? captured.builtCells(WorldLayout.open(site), elements)
+            : captured.builtCells(site, elements);
     boolean confirmed = store.map(cells -> confirmed(envelope, element, cells)).orElse(true);
     if (row.containsKey("confirms")) {
       assertEquals(row.get("confirms") == JsonBoolean.TRUE, confirmed, "the store");
@@ -381,7 +388,10 @@ class SolverBuildersConformanceTest {
     var described =
         object(
             parse(
-                Files.readString(site.resolve("receipts").resolve(receipt).resolve("receipt.json"))
+                Files.readString(
+                        site.resolve(WorldHistoryCases.ENTRIES)
+                            .resolve(receipt)
+                            .resolve("receipt.json"))
                     .strip()));
     new BuilderSite(site.toRealPath()).rollback(receipt, text(described.get("plan_id")));
   }
@@ -417,7 +427,7 @@ class SolverBuildersConformanceTest {
   private void materialize(Map<String, JsonValue> row, Path site) throws IOException {
     if (row.containsKey("history")) applyHistory(row.get("history"), site);
     if (row.containsKey("store")) copyStore(object(row.get("store")), site);
-    if (row.containsKey("builds")) build(row.get("builds"), BuilderSite.install(site));
+    if (row.containsKey("builds")) build(row.get("builds"), BuilderSite.installWorld(site));
     spoil(row, site);
   }
 
@@ -435,7 +445,8 @@ class SolverBuildersConformanceTest {
   }
 
   private static void spoilPlans(String how, Path site) throws IOException {
-    Path plans = site.resolve(".ae/plans");
+    Path plans =
+        site.resolve(Files.exists(site.resolve("world.ae")) ? ".ae-world/plans" : ".ae/plans");
     if (how.equals("absent")) {
       delete(plans);
       return;
@@ -451,8 +462,10 @@ class SolverBuildersConformanceTest {
   }
 
   private static void spoilIndex(String how, Path site) throws IOException {
-    Path index = site.resolve("index");
-    Path aside = site.resolve("index.aside");
+    Path index =
+        site.resolve(
+            Files.exists(site.resolve("world.ae")) ? WorldHistoryCases.OWNERSHIP : "index");
+    Path aside = index.resolveSibling("index.aside");
     switch (how) {
       case "damaged" -> Files.writeString(index.resolve("manifest.json"), "{");
       case "absent" -> delete(index);
@@ -562,6 +575,9 @@ class SolverBuildersConformanceTest {
         }
       }
     }
+    // Verify the retained request bytes and their receipt identities before a case damages them.
+    var history = new ReceiptStore(WorldLayout.open(built.root())).checked();
+    assertTrue(history instanceof Outcome.Done<?>, history::toString);
   }
 
   private static void accept(List<BuilderSite.Placed> world, BuilderSite built) throws IOException {
@@ -672,12 +688,17 @@ class SolverBuildersConformanceTest {
             Optional.of(List.of()),
             Optional.of(load),
             Optional.of(authoring));
+    // The worker selects world history from the captured header. Hand-built legacy histories
+    // deliberately have no such source.
+    Path header = site.resolve("world.ae");
     var binding =
         new ToolBinding(
             "fixture",
             Optional.empty(),
             Map.of(),
-            Map.of(),
+            Files.exists(header)
+                ? Map.of("world.ae", new EditorResult.Source(Files.readAllBytes(header)))
+                : Map.of(),
             Optional.of(captured.metadata()),
             facts,
             true);

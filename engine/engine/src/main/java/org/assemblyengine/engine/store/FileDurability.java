@@ -23,6 +23,11 @@ public interface FileDurability {
     }
   }
 
+  /// Persist a new, moved or removed directory entry.
+  default void syncParent(Path path) throws IOException {
+    force(java.util.Objects.requireNonNull(path.getParent()));
+  }
+
   /// Forces the bytes through the channel that wrote them, including on a write-only file.
   default void write(Path path, byte[] bytes, StandardOpenOption... options) throws IOException {
     try (FileChannel channel = FileChannel.open(path, options)) {

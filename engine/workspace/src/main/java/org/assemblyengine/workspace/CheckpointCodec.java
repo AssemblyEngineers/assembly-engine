@@ -521,7 +521,7 @@ public final class CheckpointCodec {
             + (constraints.members().containsKey("registry") ? 1 : 0)
             + (constraints.members().containsKey("allows") ? 1 : 0);
     if (constraints.members().size() != size)
-      throw new IllegalArgumentException("invalid site constraints");
+      throw new IllegalArgumentException("invalid assembly constraints");
     EditorResult.Box bounds = constraintBox(member(constraints, "bounds"));
     var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
     object(member(constraints, "protections"))

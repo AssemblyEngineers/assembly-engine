@@ -10,14 +10,17 @@ ordinary solver never asked. Run the fixture from `engine/`.
 
 ## Checking an extension
 
-Start with the extension's saved site, including the accepted solutions and stored world
+Start with a single-assembly world, including the accepted solutions, binding table and stored world
 inputs. Make the edit to test. Close any editor writing to the site. The tool uses a
 temporary copy, rejects symbolic links in its inputs and checks the copied files after
 each command. It skips old job directories, repository metadata and `servers.json`.
-It only runs `ae solve`.
+It only runs `ae solve` with the selected assembly. It verifies the staged binding
+table's path and fingerprints, including the previous fingerprint, and checks
+that all jobs of the stale review name the same table and guard. It leaves
+every offer unaccepted.
 
 Write an inventory outside the site, one line per solvable element. Give the element's
-name, the component that registers its solver and that solver's name. To compare a
+local name, the component that registers its solver and that solver's name. To compare a
 second solver, add its component and name on the same line. The example below compares
 two solvers of `a`. Use one solver per kind when the stale command needs to run that kind.
 

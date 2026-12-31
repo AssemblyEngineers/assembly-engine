@@ -16,19 +16,16 @@ import org.assemblyengine.engine.language.SiteDirectory;
 /// written to a scratch name in the site's `.ae` directory, forced to disk, and then moved into
 /// place with one atomic move, and a directory entry is forced after the move.
 final class ReceiptDirectory {
-  private static final String SCRATCH = ".ae";
-
-  private final Path site;
+  private final Path scratch;
 
   /// The file mechanics of the site directory's receipt store.
-  ReceiptDirectory(Path site) {
-    this.site = site;
+  ReceiptDirectory(Path scratch) {
+    this.scratch = scratch;
   }
 
   /// A new empty directory in the site's `.ae` directory, where a receipt's files are written
   /// before the directory is moved into the store, so that a stop leaves nothing in `receipts/`.
   Path scratchDirectory(String shown) throws EngineIoException {
-    Path scratch = site.resolve(SCRATCH);
     try {
       Files.createDirectories(scratch);
       return SiteDirectory.createScratchDirectory(scratch, "receipt");
@@ -65,7 +62,6 @@ final class ReceiptDirectory {
   /// A new empty file in the site's `.ae` directory, on the same file system as the receipts so
   /// that moving it into place is atomic.
   private Path scratchFile(String shown) throws EngineIoException {
-    Path scratch = site.resolve(SCRATCH);
     try {
       Files.createDirectories(scratch);
       return SiteDirectory.createScratchFile(scratch, "receipt");

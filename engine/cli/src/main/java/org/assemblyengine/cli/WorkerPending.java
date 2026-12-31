@@ -142,7 +142,9 @@ final class WorkerPending {
     List<StaleSchedule.Alone> alone = List.of();
     if (refused.isEmpty()) {
       var authoring = capture.binding().facts().authoring().orElseThrow();
-      var selection = StaleSchedule.select(site, elements, order.elements(), listing, authoring);
+      Path assembly = JobPaths.captured(site, capture.binding()).assembly();
+      var selection =
+          StaleSchedule.select(assembly, elements, order.elements(), listing, authoring);
       refused = selection.refused().stream().toList();
       alone = selection.alone();
     }

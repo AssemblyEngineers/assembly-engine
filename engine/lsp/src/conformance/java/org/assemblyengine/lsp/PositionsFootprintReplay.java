@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.assemblyengine.build.fixtures.FixtureWorld;
 import org.assemblyengine.build.fixtures.LspRuntimeProcess;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.lsp.SourcePositions.Position;
@@ -15,19 +16,27 @@ import tools.jackson.databind.ObjectMapper;
 /// Verifies that a horizontal edit round-trips through packaged serve as ordinary XYZ source.
 final class PositionsFootprintReplay {
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final String DESIGN = "terrain.ae";
+  private static final String DESIGN = "bay/terrain.ae";
 
   private PositionsFootprintReplay() {}
 
   static void verify(Path site, Path fixture) throws Exception {
     var expected = JSON.readTree(Files.readString(fixture));
     var engine = Path.of(System.getProperty("assembly.engineDir"));
+    site = site.toRealPath();
+    String world = FixtureWorld.stage(site);
     var path = site.resolve(DESIGN);
     var target = JSON.createObjectNode().put("path", DESIGN);
     target.putObject("start").put("line", 0).put("character", 0);
 
     try (var server = LspRuntimeProcess.serve(engine, site)) {
       var initialize = JSON.createObjectNode().put("rootUri", site.toUri().toString());
+      initialize
+          .putObject("initializationOptions")
+          .putObject("ae")
+          .put("worldFormat", 2)
+          .put("world", world)
+          .put("assembly", "bay");
       initialize
           .putObject("capabilities")
           .putObject("general")

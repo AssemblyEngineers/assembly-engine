@@ -33,26 +33,45 @@ class ArgumentRefusalOrderTest {
 
   @Test
   void aSolveIsAskedOnlyForWhatItsLineCanTake() {
-    assertAdds("add --stale, or an element with --component and --solver", "solve");
-    assertAdds("add --component <id> and --solver <name>", "solve", "span");
-    assertAdds("add --solver <name>", "solve", "span", "--component", "x");
-    assertAdds("put <element> before --component", "solve", "--component", "x", "--solver", "y");
-    assertAdds("put <element> before --solver", "solve", "--solver", "y", "--component", "x");
     assertAdds(
-        "put <element> before --component and add --solver <name>", "solve", "--component", "x");
+        "add --assembly <name> --stale, or name an assembly-qualified element and add --component <id> and --solver <name>",
+        "solve");
+    assertAdds("add --component <id> and --solver <name>", "solve", "bay.span");
+    assertAdds("add --solver <name>", "solve", "--assembly", "bay", "span", "--component", "x");
     assertAdds(
-        "put <element> before --snapshot and add --component <id>",
+        "put an assembly-qualified element before --component",
+        "solve",
+        "--component",
+        "x",
+        "--solver",
+        "y");
+    assertAdds(
+        "put an assembly-qualified element before --solver",
+        "solve",
+        "--solver",
+        "y",
+        "--component",
+        "x");
+    assertAdds(
+        "put an assembly-qualified element before --component and add --solver <name>",
+        "solve",
+        "--component",
+        "x");
+    assertAdds(
+        "put an assembly-qualified element before --snapshot and add --component <id>",
         "solve",
         "--snapshot",
         "ab",
         "--solver",
         "y");
     assertAdds(
-        "add --stale, or put <element> before --registry and add --component <id> and --solver"
-            + " <name>",
+        "add --assembly <name> --stale, or put an assembly-qualified element before --registry"
+            + " and add --component <id> and --solver <name>",
         "solve",
         "--registry",
         "ab");
+    assertAdds("add --assembly <name>", "solve", "--stale");
+    assertCause(UsageCause.INVALID_VALUE, "solve", "span", "--component", "x", "--solver", "y");
   }
 
   @Test

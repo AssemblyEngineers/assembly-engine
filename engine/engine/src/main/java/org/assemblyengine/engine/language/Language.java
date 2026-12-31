@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language;
 import java.util.Collection;
 import java.util.List;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.layout.WorldView;
 
 /// Which files of a site the language reads, and the names of the members its blocks hold. A site's
 /// files are `site.ae` and every `.ae` file below it outside a hidden directory and outside the
@@ -59,6 +60,17 @@ public final class Language {
   private static final String DESIGN_SUFFIX = ".ae";
 
   private Language() {}
+
+  /// Only the assembly and locked libraries supply designs. Directory exclusions are relative to
+  /// each design root, so an assembly named data remains valid.
+  static boolean worldFile(WorldView layout, Collection<String> libraries, String path) {
+    if (path.equals("world.ae")) return true;
+    if (path.startsWith(layout.assembly() + "/")) {
+      String relative = path.substring(layout.assembly().length() + 1);
+      return relative.equals(SITE_FILE) || isDesignFile(relative);
+    }
+    return libraries.stream().anyMatch(library -> isLibraryFile(library, path));
+  }
 
   /// The files a site reads out of every file path in it: `site.ae` and the design files, in code
   /// point order.

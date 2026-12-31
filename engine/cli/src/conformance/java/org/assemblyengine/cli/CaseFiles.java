@@ -48,6 +48,21 @@ final class CaseFiles {
 
   private CaseFiles() {}
 
+  /// A disposable world for store tests. A query must still ignore broken designs and locks.
+  static Map<String, byte[]> world(Path root, String dimension) throws IOException {
+    Files.createDirectories(root.resolve("bay"));
+    Files.createDirectories(root.resolve(".ae-world"));
+    Files.writeString(root.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    Files.writeString(
+        root.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \""
+            + dimension
+            + "\" bounds = { min = [0,0,0] max = [15,15,15] } }");
+    Files.writeString(
+        root.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    return read(root);
+  }
+
   /// Gives a site whose files hold a snapshot store the store's three empty lock files, as a store
   /// a fetch made holds them, so that a command that takes a lock of the store creates none there.
   static void storeLocks(Map<String, byte[]> files) {
@@ -197,11 +212,18 @@ final class CaseFiles {
     assertEquals(expansion.apply(text(directory.resolve("stderr.txt"))), run.err(), "stderr");
     assertEquals(
         Integer.parseInt(text(directory.resolve("exit.txt")).strip()), run.status(), "exit status");
-    assertFindings(directory, arguments, run.printed());
+    assertFindings(directory, arguments, run.printed(), expansion);
   }
 
   /// A case that prints text states its findings, and they are the finding lines it printed.
   static void assertFindings(Path directory, List<String> arguments, String printed)
+      throws IOException {
+    assertFindings(directory, arguments, printed, UnaryOperator.identity());
+  }
+
+  /// Project visible paths in the expected findings by the same rule as the text output.
+  private static void assertFindings(
+      Path directory, List<String> arguments, String printed, UnaryOperator<String> expansion)
       throws IOException {
     Path expected = directory.resolve("findings.txt");
     if (!Files.exists(expected)) {
@@ -209,7 +231,8 @@ final class CaseFiles {
     }
     boolean json = !arguments.isEmpty() && arguments.getFirst().equals("--json");
     assertFalse(json, "a --json case states its findings in its stdout");
-    assertEquals(lines(expected), printedFindings(printed), "findings");
+    assertEquals(
+        lines(expected).stream().map(expansion).toList(), printedFindings(printed), "findings");
   }
 
   /// The findings among the lines a run printed, as a case's `findings.txt` states them: code,

@@ -30,9 +30,9 @@ import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
-import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
 import org.assemblyengine.engine.ownership.RecordedContent;
@@ -43,7 +43,6 @@ import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.SnapshotLoad;
-import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
@@ -60,10 +59,18 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 /// no request and loads no extension code, and the diff writes nothing.
 public final class DriftJudge {
   private final Path site;
+  private final ApplyHistory history;
 
   /// A judge of the index of the site in the directory.
   public DriftJudge(Path site) {
     this.site = Objects.requireNonNull(site, "site");
+    history = new ApplyHistory(site);
+  }
+
+  /// Judges the selected world's index against its shared snapshot store.
+  public DriftJudge(WorldView layout) {
+    site = layout.root();
+    history = new ApplyHistory(layout);
   }
 
   /// A live record the judgment read, with the path of its chunk file.
@@ -101,7 +108,7 @@ public final class DriftJudge {
   /// @throws EngineIoException when a file of the site cannot be read or the stored snapshots
   ///   cannot be listed or read
   public DiffOutcome diff(DigestPrefix prefix) throws EngineIoException {
-    var store = new ReceiptStore(site);
+    var store = history.receipts();
     Outcome<Judged> judgment =
         switch (store.checked()) {
           case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
@@ -140,8 +147,10 @@ public final class DriftJudge {
   /// @throws EngineIoException when a file of the site cannot be read or written or the stored
   ///   snapshots cannot be listed or read
   public Outcome<DriftAccepted> accept(DigestPrefix prefix) throws EngineIoException {
-    try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
-      var store = new ReceiptStore(site);
+    try (IndexFiles.Lock lock = history.lock()) {
+      var pending = history.unsettled();
+      if (pending.isPresent()) return new Outcome.Refused<>(List.of(pending.orElseThrow()));
+      var store = history.receipts();
       return switch (IndexFiles.settled(lock, site, store)) {
         case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
         case Outcome.Done<List<StoredReceipt>> settled ->
@@ -172,7 +181,7 @@ public final class DriftJudge {
     long number = view.acceptances().size() + 1L;
     var acceptance =
         new IndexAcceptance(
-            Fingerprint.of(change.manifest().bytes()).text(),
+            Fingerprint.of(change.manifest().bytes(history.layout())).text(),
             judged.snapshot().dimension(),
             view.manifest().receipt(),
             accepted(view, judged.drifted()),
@@ -231,7 +240,7 @@ public final class DriftJudge {
   private Outcome<Judged> judge(
       ReceiptStore store, List<StoredReceipt> receipts, DigestPrefix prefix)
       throws EngineIoException {
-    return switch (IndexReader.whole(site, receipts)) {
+    return switch (history.whole(receipts)) {
       case Reading.Refused<IndexView> refused ->
           new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
       case Reading.Accepted<IndexView> accepted ->
@@ -250,7 +259,7 @@ public final class DriftJudge {
       return drift(Cause.UNRECONCILED, unreconciled.get().id());
     }
 
-    return switch (new SnapshotStore(site).loadSnapshot(prefix)) {
+    return switch (history.snapshots().loadSnapshot(prefix)) {
       case Outcome.Refused<SnapshotLoad> unusable -> unusable.refusedAs();
       case Outcome.Done<SnapshotLoad> loaded -> compare(store, receipts, view, loaded.value());
     };
@@ -273,7 +282,7 @@ public final class DriftJudge {
       return drift(Cause.EARLY_SNAPSHOT, early.get().id());
     }
 
-    var history = new OwnershipHistory(site, store, view, byNumber, snapshot.dimension());
+    var history = new OwnershipHistory(store, view, byNumber, snapshot.dimension());
     var covered = coverage.read().stream().map(Read::record).toList();
     return switch (history.expected(covered)) {
       case Outcome.Refused<Map<IndexRecord, Expected>> refused -> refused.refusedAs();
@@ -398,8 +407,8 @@ public final class DriftJudge {
   }
 
   /// A stop with `AE5005`, named by the receipt and placed at its directory.
-  static <T> Outcome<T> drift(Cause cause, String receiptId) {
-    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receiptId);
+  private <T> Outcome<T> drift(Cause cause, String receiptId) {
+    var place = new Place.WholeFile(history.receipts().directory() + "/" + receiptId);
     return new Outcome.Refused<>(
         List.of(new Finding.Named(Code.INDEX_DRIFT, cause, place, receiptId)));
   }

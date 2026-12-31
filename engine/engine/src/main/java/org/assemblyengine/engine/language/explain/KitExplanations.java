@@ -137,7 +137,7 @@ final class KitExplanations {
                   + " `minecraft:lantern[hanging=true]`.");
     } else if (cause == Cause.UNLISTED_BLOCK) {
       draft
-          .summary("The registry dump the site is compiled with lists no block `" + name + "`.")
+          .summary("The registry dump the world is compiled with lists no block `" + name + "`.")
           .step("Use a block the dump lists, or select the dump of the server that has this one.")
           .stepIfLocked("Select the dump of the server that has this block, if one does.");
     } else if (cause == Cause.UNDESCRIBED_STATE) {

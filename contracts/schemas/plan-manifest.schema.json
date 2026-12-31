@@ -5,11 +5,32 @@
   "type": "object",
   "required": ["blocking", "dimension", "elements", "files", "info", "model", "plan_id", "roles"],
   "additionalProperties": false,
+  "if": {"required": ["format"]},
+  "then": {
+    "required": ["world", "assembly"],
+    "properties": {
+      "elements": {"items": {"$ref": "#/$defs/FullName"}},
+      "releases": {"items": {"$ref": "#/$defs/FullName"}},
+      "data_files": {"items": {"$ref": "#/$defs/WorldDataFilePath"}}
+    }
+  },
+  "else": {
+    "properties": {
+      "world": false,
+      "assembly": false,
+      "elements": {"items": {"$ref": "#/$defs/ElementName"}},
+      "releases": {"items": {"$ref": "#/$defs/ElementName"}},
+      "data_files": {"items": {"$ref": "#/$defs/DataFilePath"}}
+    }
+  },
   "dependentRequired": {
     "releases": ["released_through"],
     "released_through": ["releases"]
   },
   "properties": {
+    "format": {"const": 2},
+    "world": {"$ref": "#/$defs/ElementName"},
+    "assembly": {"$ref": "#/$defs/ElementName"},
     "plan_id": {
       "description": "The plan id.",
       "type": "string",
@@ -28,21 +49,15 @@
       "$ref": "#/$defs/Fingerprint"
     },
     "elements": {
-      "description": "The name of each element of the site, in strictly ascending code point order.",
+      "description": "The elements of the assembly in strictly ascending code point order. Format 2 uses full names. The reader checks the assembly prefix of every name and data path.",
       "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "$ref": "#/$defs/ElementName"
-      }
+      "uniqueItems": true
     },
     "releases": {
-      "description": "The elements the ownership index records and the site no longer has, which the plan releases, in strictly ascending code point order and none of `elements`. Absent when there are none.",
+      "description": "The elements the ownership index records and the assembly no longer has, which the plan releases, in strictly ascending code point order and none of `elements`. Absent when there are none.",
       "type": "array",
       "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "$ref": "#/$defs/ElementName"
-      }
+      "uniqueItems": true
     },
     "released_through": {
       "description": "The number of the receipt the index manifest named when the plan was made, which apply holds the records of the released elements to. Present exactly when `releases` is.",
@@ -51,13 +66,10 @@
       "maximum": 999999999999
     },
     "data_files": {
-      "description": "The path, relative to the site directory, of each bound raw or solved file, in strictly ascending code point order. The model hash covers the complete file bytes. Absent when no such file is bound.",
+      "description": "The path of each bound raw or solved file, relative to the world root in format 2 or to the original site for a legacy plan, in strictly ascending code point order. The model hash covers the complete file bytes. Absent when no such file is bound.",
       "type": "array",
       "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "$ref": "#/$defs/DataFilePath"
-      }
+      "uniqueItems": true
     },
     "roles": {
       "description": "Each role a cell's owner names, by its name `<last id segment>:<name>`.",
@@ -123,9 +135,17 @@
       "pattern": "^sha256:[0-9a-f]{64}$"
     },
     "ElementName": {
-      "description": "The name of an element, the second name of its `cells` block (`Name` in `../language.ebnf`).",
+      "description": "A local name.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "FullName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+    },
+    "WorldDataFilePath": {
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9_]*|\\.ae-world/libraries/[0-9a-f]{64})/data/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*$"
     },
     "DataFilePath": {
       "description": "The path of a data file: `data/`, or `.ae/libraries/`, a library's digest and `/data/`, and then segments joined by `/`, each a `Name` of `../language.ebnf` and optionally a `.` and an extension of lower case letters, digits and underscores.",

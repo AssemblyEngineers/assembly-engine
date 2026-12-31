@@ -161,8 +161,8 @@ class AeInvocationTest {
   @Test
   void receiptNoteTakesByOnceAndRenderOnceOrMoreInAnyOrder() {
     String plan = "p-e4747f74a8ae269a";
-    String iso = ".ae/plans/" + plan + "/renders/iso.change.png";
-    String top = ".ae/plans/" + plan + "/renders/top.after.png";
+    String iso = ".ae-world/plans/" + plan + "/renders/iso.change.png";
+    String top = ".ae-world/plans/" + plan + "/renders/top.after.png";
 
     var note =
         parsed(
@@ -188,7 +188,7 @@ class AeInvocationTest {
   void receiptNoteCausesFollowTheTablesOfTheContract() {
     // The first table is read from the left, then the second for the whole line.
     String plan = "p-e4747f74a8ae269a";
-    String iso = ".ae/plans/" + plan + "/renders/iso.change.png";
+    String iso = ".ae-world/plans/" + plan + "/renders/iso.change.png";
     Map<UsageCause, List<List<String>>> lines =
         Map.of(
             UsageCause.MISSING_COMMAND,
@@ -218,7 +218,7 @@ class AeInvocationTest {
                     "--by",
                     "m",
                     "--render",
-                    ".ae/plans/p-0000000000000000/renders/iso.change.png"),
+                    ".ae-world/plans/p-0000000000000000/renders/iso.change.png"),
                 List.of("receipt", "note", plan, "--by", "m", "--render", "iso.change.png")),
             UsageCause.UNEXPECTED_ARGUMENT,
             List.of(
@@ -398,7 +398,9 @@ class AeInvocationTest {
   }
 
   private static List<String> planning(String... more) {
-    var arguments = new ArrayList<>(List.of("plan", "--snapshot", "bda5", "--registry", "0fd2"));
+    var arguments =
+        new ArrayList<>(
+            List.of("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2"));
     arguments.addAll(List.of(more));
     return arguments;
   }
@@ -423,6 +425,8 @@ class AeInvocationTest {
                 List.of(
                     "--json",
                     "plan",
+                    "--assembly",
+                    "bay",
                     "--stage",
                     "7",
                     "--registry",

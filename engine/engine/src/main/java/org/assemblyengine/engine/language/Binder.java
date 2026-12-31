@@ -31,6 +31,8 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.assemblyengine.engine.layout.WorldView;
+import org.jspecify.annotations.Nullable;
 
 /// The binding stage of reading a site: the findings about blocks, members and values that the
 /// grammar cannot see. It runs only on files that parsed without a finding, and it keeps no finding
@@ -86,6 +88,8 @@ public final class Binder {
   /// The fields of a kernel block type, or none for an extension kind.
   private static List<Field> kernelFields(String kind) {
     if (kind.equals(BuiltIn.SITE_TYPE)) return BuiltIn.siteFields();
+    if (kind.equals("world")) return Headers.worldFields();
+    if (kind.equals("assembly")) return Headers.assemblyFields();
     return BuiltIn.of(kind).map(BuiltIn::fields).orElse(List.of());
   }
 
@@ -93,6 +97,7 @@ public final class Binder {
       List.of(new Field("min", Kind.POINT), new Field("max", Kind.POINT));
 
   private final Kinds kinds;
+  private @Nullable WorldView world;
   private final Predicate<String> dataFile;
   private final Map<String, Boolean> unclaimed = new LinkedHashMap<>();
   private final List<Finding> findings = new ArrayList<>();
@@ -128,6 +133,18 @@ public final class Binder {
       if (entry.requiredSpelling().isEmpty()) unclaimed.put(entry.path(), entry.regular());
       else findings.add(entry.spellingFinding());
     }
+  }
+
+  /// Header checks precede registry loading. Component membership is checked when binding designs.
+  static Members header(Parsed file, List<Field> fields) {
+    var binder = new Binder(Kinds.NONE, path -> false, List.of());
+    Block block = file.blocks().getFirst();
+    Members members =
+        binder.checkMembers(file.source(), block.body(), fields, block.type().offset());
+    if (!binder.findings.isEmpty()) {
+      throw new IllegalArgumentException(binder.findings.getFirst().message());
+    }
+    return members;
   }
 
   /// Project one block's written members through the same checks as a bound site. References need
@@ -168,26 +185,67 @@ public final class Binder {
     for (Parsed file : files) {
       bound.add(isSiteFile(file) ? new BoundFile(file, List.of()) : binder.designFile(file));
     }
+    return binder.finish(bound);
+  }
 
+  /// Bind the validated headers separately from design blocks with the same kind names.
+  static Outcome<BoundSite> bindWorld(
+      WorldView layout,
+      List<Parsed> files,
+      Kinds kinds,
+      Predicate<String> dataFile,
+      List<SolvedFiles.Entry> solvedEntries) {
+    var binder = new Binder(kinds, dataFile, solvedEntries);
+    binder.world = layout;
+    binder.siteName = layout.world();
+    String assembly = layout.assembly() + "/assembly.ae";
+    boolean hasWorld = false;
+    var bound = new ArrayList<BoundFile>();
+    for (Parsed file : files) {
+      String path = file.source().path();
+      if (path.equals("world.ae")) {
+        hasWorld = true;
+        for (Member member : Shapes.members(file.blocks().getFirst().body())) {
+          if (member.name().text().equals(Language.USES)) binder.checkUses(file.source(), member);
+        }
+      } else if (path.equals(assembly)) {
+        Block block = file.blocks().getFirst();
+        binder.siteMembers =
+            binder.checkMembers(
+                file.source(), block.body(), Headers.assemblyFields(), block.type().offset());
+      }
+    }
+    if (!hasWorld) binder.missingHeader("world.ae");
+    if (binder.siteMembers.equals(Members.NONE)) binder.missingHeader(assembly);
+    for (Parsed file : files) {
+      String path = file.source().path();
+      boolean header = path.equals("world.ae") || path.equals(assembly);
+      bound.add(header ? new BoundFile(file, List.of()) : binder.designFile(file));
+    }
+    return binder.finish(bound);
+  }
+
+  /// Resolve cross-file references only after every design has contributed its local names.
+  private Outcome<BoundSite> finish(List<BoundFile> bound) {
     // These need every block of every file, so they wait for the walk.
-    binder.duplicateNames();
-    binder.severalSettings();
-    binder.owns();
-    binder.downgrades();
-    binder.allowances();
-    var defaults = new Defaults(binder.elements, kinds, dataFile, binder.findings).of(bound);
-    for (String path : binder.unclaimed.keySet()) {
-      binder.findings.add(
+    duplicateNames();
+    severalSettings();
+    owns();
+    downgrades();
+    allowances();
+    var defaults = new Defaults(elements, kinds, dataFile, findings).of(bound);
+    for (String path : unclaimed.keySet()) {
+      findings.add(
           new Finding.Named(
               Code.ORPHAN_SOLVED_FILE,
               Cause.NOT_ACCEPTED,
-              new Place.WholeFile(Language.SITE_FILE),
-              path));
+              new Place.WholeFile(world != null ? "world.ae" : Language.SITE_FILE),
+              world == null ? path : SiteDirectory.dataPath(world, path)));
     }
 
-    return binder.findings.isEmpty()
-        ? new Outcome.Done<>(binder.boundSite(bound, defaults))
-        : new Outcome.Refused<>(binder.findings);
+    return findings.isEmpty()
+        ? new Outcome.Done<>(boundSite(bound, defaults))
+        : new Outcome.Refused<>(findings);
   }
 
   private static boolean isSiteFile(Parsed file) {
@@ -236,7 +294,11 @@ public final class Binder {
   }
 
   private void missingSiteFile() {
-    Place place = new Place.WholeFile(Language.SITE_FILE);
+    missingHeader(Language.SITE_FILE);
+  }
+
+  private void missingHeader(String path) {
+    Place place = new Place.WholeFile(path);
     findings.add(new Finding.Plain(Code.SITE_FILE, Cause.MISSING, place));
   }
 
@@ -246,9 +308,14 @@ public final class Binder {
     SourceText source = file.source();
     List<String> fileUses = kinds.used(source.path(), used);
     var blocks = new ArrayList<BoundFile.Classified>();
-    for (Block block : file.blocks()) {
-      String type = block.type().text();
+    for (Block sourceBlock : file.blocks()) {
+      String type = sourceBlock.type().text();
       BuiltIn kind = BuiltIn.of(type).orElse(null);
+      Block block = sourceBlock;
+      if (world != null) {
+        var scoped = new ScopedDesign(world.scope(), source, findings);
+        block = scoped.block(sourceBlock, kind, kinds, fileUses);
+      }
       if (kind == BuiltIn.SETTINGS) {
         // A settings block is named for a group, which can repeat an element's name, so it is
         // no block of the names that must be unique, and it is no element.
@@ -396,7 +463,7 @@ public final class Binder {
   }
 
   /// The fields that members declared as binding sees them stand for.
-  private static List<Field> fields(Map<String, Kinds.Declared> members) {
+  static List<Field> fields(Map<String, Kinds.Declared> members) {
     var fields = new ArrayList<Field>();
     members.forEach((name, member) ->
         fields.add(
@@ -676,12 +743,18 @@ public final class Binder {
 
   /// Reports every block of a design file whose name another block of the design files also has.
   private void duplicateNames() {
+    var layout = world;
     for (Map.Entry<String, List<Place>> element : designNames.entrySet()) {
       if (element.getValue().size() > 1) {
         for (Place place : element.getValue()) {
           findings.add(
               new Finding.Named(
-                  Code.DUPLICATE_ELEMENT, Cause.DUPLICATE_NAME, place, element.getKey()));
+                  Code.DUPLICATE_ELEMENT,
+                  Cause.DUPLICATE_NAME,
+                  place,
+                  layout != null && elements.contains(element.getKey())
+                      ? layout.scope().qualify(element.getKey())
+                      : element.getKey()));
         }
       }
     }

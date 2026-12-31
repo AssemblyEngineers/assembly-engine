@@ -33,6 +33,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
@@ -49,6 +50,7 @@ import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Nbt;
 import org.assemblyengine.sync.protocol.Registry;
+import org.jspecify.annotations.Nullable;
 
 /// Step 7 of the apply pipeline: before a plan writes a block-entity payload, checks that the
 /// payload survives a round trip through the mod. Each payload family without a record is written
@@ -83,7 +85,24 @@ public final class Fidelity {
   /// @param states the block's states fingerprint in the registry
   /// @param declaration the declaration fingerprint of its family
   record Candidate(
-      String block, Content sample, String mod, String version, String states, String declaration) {
+      String block,
+      Content sample,
+      String mod,
+      String version,
+      String states,
+      String declaration,
+      String records) {
+    /// The site path is retained for the original record format.
+    Candidate(
+        String block,
+        Content sample,
+        String mod,
+        String version,
+        String states,
+        String declaration) {
+      this(block, sample, mod, version, states, declaration, RECORDS);
+    }
+
     /// The `behavior` of the record key: what the target's registry gives the block.
     JsonValue behavior() {
       return object(
@@ -100,7 +119,7 @@ public final class Fidelity {
 
     /// The path of the family's record, relative to the site.
     String path() {
-      return RECORDS + "/" + digest() + ".json";
+      return records + "/" + digest() + ".json";
     }
 
     Place place() {
@@ -139,12 +158,26 @@ public final class Fidelity {
       Map<String, BlockFamily> families,
       List<Family> declared)
       throws EngineIoException {
+    return run(site, null, request, server, registry, families, declared);
+  }
+
+  /// Sampling is shared across plans of the same world and isolated from stray site records.
+  public static Outcome<Optional<Info>> run(
+      Path site,
+      @Nullable WorldView layout,
+      PlanReading.Request request,
+      Servers.Server server,
+      Registry registry,
+      Map<String, BlockFamily> families,
+      List<Family> declared)
+      throws EngineIoException {
     SortedSet<String> blocks = payloadFamilies(request);
     if (blocks.isEmpty()) {
       return new Outcome.Done<>(Optional.empty());
     }
+    if (layout != null) WorldView.checkPublication(site, layout.store().resolve("fidelity"));
 
-    return switch (screen(site, request, registry, families, blocks, declared)) {
+    return switch (screen(site, layout, request, registry, families, blocks, declared)) {
       case Outcome.Refused<List<Candidate>> refused -> refused.refusedAs();
       case Outcome.Done<List<Candidate>> done -> sample(site, server, done.value(), declared);
     };
@@ -176,6 +209,7 @@ public final class Fidelity {
   /// yet.
   private static Outcome<List<Candidate>> screen(
       Path site,
+      @Nullable WorldView layout,
       PlanReading.Request request,
       Registry registry,
       Map<String, BlockFamily> families,
@@ -187,7 +221,11 @@ public final class Fidelity {
       byBlock.put(family.block(), family);
     }
 
-    var planPlace = new Place.WholeFile(PlanPaths.directory(request.planId()));
+    var planPlace =
+        new Place.WholeFile(
+            layout == null
+                ? PlanPaths.directory(request.planId())
+                : PlanPaths.directory(layout, request.planId()));
     var findings = new ArrayList<Finding>();
     var unrecorded = new ArrayList<Candidate>();
 
@@ -220,7 +258,13 @@ public final class Fidelity {
 
       var candidate =
           new Candidate(
-              block, sample, entry.mod(), version, planned.states(), family.fingerprint());
+              block,
+              sample,
+              entry.mod(),
+              version,
+              planned.states(),
+              family.fingerprint(),
+              layout == null ? RECORDS : layout.store().getFileName() + "/fidelity");
       Path path = site.resolve(candidate.path());
       if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
         unrecorded.add(candidate);
@@ -430,9 +474,10 @@ public final class Fidelity {
     byte[] bytes = CanonicalJson.write(new JsonObject(members));
 
     String path = candidate.path();
-    Path directory = site.resolve(RECORDS);
+    Path directory = site.resolve(candidate.records());
     Path temporary;
     try {
+      WorldView.checkManagedParent(site, directory);
       Files.createDirectories(directory);
       temporary = SiteDirectory.createScratchFile(directory, "record-");
     } catch (IOException e) {
@@ -441,6 +486,7 @@ public final class Fidelity {
 
     try {
       Files.write(temporary, bytes);
+      WorldView.checkManagedParent(site, directory);
       Files.move(temporary, site.resolve(path), StandardCopyOption.ATOMIC_MOVE);
     } catch (IOException e) {
       try {

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Imported ownership scope",
+  "description": "The .ae-world/ownership/scope.json of an imported index. The reader checks the original manifest fingerprint and the one-to-one qualification of its complete element table.",
+  "type": "object",
+  "required": ["manifest", "elements"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "elements": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 2147483646}
+    }
+  }
+}

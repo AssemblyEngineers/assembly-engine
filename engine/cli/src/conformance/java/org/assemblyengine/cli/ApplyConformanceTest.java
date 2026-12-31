@@ -87,7 +87,7 @@ class ApplyConformanceTest {
     String air = storeSnapshot(directory.resolve("far-air.snapshot.txt"), work);
     String early = storeSnapshot(directory.resolve("far-early.snapshot.txt"), work);
     String earlyFinding =
-        "AE5005 early_snapshot at receipts/r-000000000001: "
+        "AE5005 early_snapshot at .ae-world/history/entries/r-000000000001: "
             + "Drift in the index cannot be judged for r-000000000001: early_snapshot.\n";
     assertAll(
         () -> assertIndexRun(work, "diff", early, earlyFinding + "not checked\n"),
@@ -102,17 +102,21 @@ class ApplyConformanceTest {
                 work, "diff", air, "drifted: 1 of 1 records read, receipts r-000000000003\n"),
         () -> assertIndexRun(work, "accept-drift", air, "accepted: 1 records in a-000000000001\n"));
 
-    String after = Fingerprint.of(Files.readAllBytes(work.resolve("index/manifest.json"))).text();
+    String after =
+        Fingerprint.of(
+                Files.readAllBytes(work.resolve(WorldHistoryCases.OWNERSHIP + "manifest.json")))
+            .text();
     assertEquals(
         """
-        {"after":"%s","dimension":"minecraft:overworld","receipt":"r-000000000003",\
-        "records":[{"at":[32,0,0],"co_owners":[],"element":"keeper",\
+        {"after":"%s","dimension":"minecraft:overworld","format":2,"receipt":"r-000000000003",\
+        "records":[{"at":[32,0,0],"co_owners":[],"element":"bay.keeper",\
         "expected":{"block":"minecraft:stone","properties":{}},\
         "found":{"block":"minecraft:air","properties":{}},"role":"core:base",\
-        "since":"r-000000000003"}],"snapshot":"sha256:%s","tick":1728101}\
+        "since":"r-000000000003"}],"snapshot":"sha256:%s","tick":1728101,"world":"hall"}\
         """
             .formatted(after, air),
-        Files.readString(work.resolve("index/accepted/a-000000000001.json")));
+        Files.readString(
+            work.resolve(WorldHistoryCases.OWNERSHIP + "accepted/a-000000000001.json")));
   }
 
   private static void assertIndexRun(Path work, String command, String digest, String output) {
@@ -124,7 +128,7 @@ class ApplyConformanceTest {
   private static String storeSnapshot(Path source, Path work) throws IOException {
     byte[] bytes = canonicalBody(source);
     String digest = Fingerprint.of(bytes).text().substring("sha256:".length());
-    Files.write(work.resolve(".ae/snapshots/" + digest + ".json"), bytes);
+    Files.write(work.resolve(".ae-world/snapshots/" + digest + ".json"), bytes);
     return digest;
   }
 
@@ -138,11 +142,13 @@ class ApplyConformanceTest {
     Path directory = CASES.resolve("applied-staged-json");
     try (var sandbox = new ScriptedMod(ReplyPolicy.LITERAL);
         var live = new ScriptedMod(ReplyPolicy.LITERAL)) {
-      Map<String, byte[]> starting = start(directory, work, ports(work, sandbox, live.port()));
-      script(directory, sandbox, live);
-      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
-      List<String> events = CaseFiles.lines(directory.resolve("stdout.txt"));
-      List<String> requests = requests(directory, "sandbox");
+      var test = start(directory, work, ports(work, sandbox, live.port()), Map.of());
+      var plan = test.plan();
+      script(directory, sandbox, live, plan);
+      List<String> arguments = test.arguments();
+      List<String> events =
+          CaseFiles.lines(directory.resolve("stdout.txt")).stream().map(plan::output).toList();
+      List<String> requests = requests(directory, "sandbox", plan);
       List<String> beforeStageOne = events.subList(0, 2);
       String nextInfo = "GET /v1/info";
       Reply[] sandboxInfo = info(directory, "sandbox");
@@ -163,16 +169,15 @@ class ApplyConformanceTest {
               new PrintStream(out, true, StandardCharsets.UTF_8),
               new PrintStream(err, true, StandardCharsets.UTF_8));
 
-      var interrupted = new TreeMap<>(starting);
-      CaseFiles.expectedReceipts(FIXTURES, directory, interrupted);
+      var interrupted = new TreeMap<>(test.end());
       interrupted.keySet().removeIf(path -> path.startsWith("receipts/r-000000000002/"));
       CaseFiles.expectedIndex(FIXTURES, CASES.resolve("failed-staged"), interrupted);
-      CaseFiles.assertSameFiles(interrupted, CaseFiles.read(work));
+      CaseFiles.assertSameFiles(test.expected(interrupted), CaseFiles.read(work));
       var expectedRequests = new ArrayList<>(requests.subList(0, 6));
       // The JDK retries the read once after EOF before the status line.
       expectedRequests.add(requests.get(5));
       assertEquals(expectedRequests, sandbox.requests());
-      assertEquals(requests(directory, "live"), live.requests());
+      assertEquals(requests(directory, "live", plan), live.requests());
       assertEquals(puts(directory, expectedRequests), sandbox.putText());
 
       assertEquals(ExitCode.IO.status(), status);
@@ -203,9 +208,7 @@ class ApplyConformanceTest {
       expectedRequests.addAll(requests.subList(0, 3));
       expectedRequests.addAll(requests.subList(6, requests.size()));
       assertEquals(expectedRequests, sandbox.requests());
-      CaseFiles.expectedReceipts(FIXTURES, directory, starting);
-      CaseFiles.expectedIndex(FIXTURES, directory, starting);
-      CaseFiles.assertSameFiles(starting, CaseFiles.read(work));
+      CaseFiles.assertSameFiles(test.expected(test.end()), CaseFiles.read(work));
     }
   }
 
@@ -262,39 +265,96 @@ class ApplyConformanceTest {
         var live = new ScriptedMod(ReplyPolicy.LITERAL);
         var silent = new ServerSocket(0, 1, InetAddress.getByAddress(new byte[] {127, 0, 0, 1}));
         var stalled = new StalledServer(STALLED_ANSWER)) {
-      Map<String, byte[]> expected =
-          start(directory, work, ports(work, sandbox, livePort(directory, live, silent, stalled)));
-      for (var file : history.entrySet()) {
-        Files.write(work.resolve(file.getKey()), file.getValue());
+      var test =
+          start(
+              directory,
+              work,
+              ports(work, sandbox, livePort(directory, live, silent, stalled)),
+              history);
+      var plan = test.plan();
+      script(directory, sandbox, live, plan);
+      List<String> arguments = test.arguments();
+
+      var original = test.history().original();
+      var recovery =
+          new WorldSettlementCases.Recovery(
+              directory, test.history(), plan, test.end(), sandbox, live);
+      CaseFiles.Run run = WorldSettlementCases.run(work, arguments, recovery);
+      if (WorldSettlementCases.pending(original)) {
+        assertRecovery(directory, test, run, sandbox, live);
+      } else {
+        CaseFiles.assertOutputs(directory, arguments, run, plan::output);
+        if (directory.getFileName().toString().equals("refused-dimension-path")) {
+          assertEquals(List.of(), sandbox.requests());
+          assertEquals(List.of(), live.requests());
+        } else {
+          assertEquals(
+              requests(directory, "sandbox", plan), sandbox.requests(), "requests of the sandbox");
+          assertEquals(
+              requests(directory, "live", plan), live.requests(), "requests of the live server");
+        }
       }
-      script(directory, sandbox, live);
-      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
-
-      CaseFiles.Run run = CaseFiles.run(arguments, work);
-
-      CaseFiles.assertOutputs(directory, arguments, run);
-      assertEquals(requests(directory, "sandbox"), sandbox.requests(), "requests of the sandbox");
-      assertEquals(requests(directory, "live"), live.requests(), "requests of the live server");
       assertEquals(puts(directory, sandbox.requests()), sandbox.putText(), "protection lists sent");
       assertEquals(
           puts(directory, live.requests()),
           live.putText(),
           "protection lists sent to the live server");
-      CaseFiles.expectedReceipts(FIXTURES, directory, expected);
-      expected.putAll(history);
-      CaseFiles.expectedIndex(FIXTURES, directory, expected);
-      // Step 3 takes the index lock, which the run leaves as an empty file.
-      if (Files.exists(directory.resolve("index.lock"))) {
-        expected.put(CaseFiles.LOCK, new byte[0]);
-      }
-      CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
+      CaseFiles.assertSameFiles(test.expected(test.end()), CaseFiles.read(work));
     }
   }
 
-  // Lays the site out in the working directory and returns the files it holds. The site is the
-  // base the case names, the receipt store the case starts from if it has one, and the files of the
-  // case's `site/`, in which the ports of the two mods replace their placeholders in text files.
-  private Map<String, byte[]> start(Path directory, Path work, Map<String, String> ports)
+  /// A refused settlement stops the new apply before either server's initial info request.
+  private void assertRecovery(
+      Path directory, ApplyCase test, CaseFiles.Run run, ScriptedMod sandbox, ScriptedMod live)
+      throws IOException {
+    if (test.arguments().contains("--dry-run")) {
+      assertEquals(List.of(), sandbox.requests());
+      assertEquals(List.of(), live.requests());
+      return;
+    }
+    var plan = test.plan();
+    String stdout = CaseFiles.text(directory.resolve("stdout.txt"));
+    boolean refused = !stdout.startsWith("applied:") && !stdout.startsWith("AE5002 protected");
+    var expected = new ArrayList<>(requests(directory, "sandbox", plan));
+    String info = expected.removeFirst();
+    if (refused) {
+      assertEquals(List.of(), live.requests());
+    } else {
+      int lookup = 0;
+      while (lookup < expected.size() && expected.get(lookup).startsWith("GET /v1/info")) lookup++;
+      while (lookup < expected.size() && expected.get(lookup).startsWith("GET /v1/transactions/"))
+        lookup++;
+      expected.add(lookup, info);
+      assertEquals(requests(directory, "live", plan), live.requests());
+    }
+    assertEquals(expected, sandbox.requests());
+    CaseFiles.assertOutputs(
+        directory,
+        test.arguments(),
+        run,
+        text ->
+            plan.output(text)
+                .replaceFirst(
+                    "\\{\"command\":\"apply\",\"event\":\"started\",[^\\n]*",
+                    "{\"command\":\"world settle\",\"event\":\"started\"}"));
+  }
+
+  /// The selected world plan and the complete expected ledger after the scripted run.
+  private record ApplyCase(
+      WorldHistoryCases history,
+      WorldApplyPlan plan,
+      List<String> arguments,
+      Map<String, byte[]> end,
+      boolean locked) {
+    Map<String, byte[]> expected(Map<String, byte[]> files) throws IOException {
+      var expected = history.expected(files);
+      if (locked) expected.put(WorldHistoryCases.LOCK, new byte[0]);
+      return expected;
+    }
+  }
+
+  private ApplyCase start(
+      Path directory, Path work, Map<String, String> ports, Map<String, byte[]> extra)
       throws IOException {
     CaseFiles.copy(FIXTURES.resolve(site(directory)), work);
     Files.write(
@@ -305,14 +365,41 @@ class ApplyConformanceTest {
       CaseFiles.copy(store, work.resolve("receipts"));
     }
     CaseFiles.layIndex(FIXTURES, directory, work);
+    var overlay = new TreeMap<String, byte[]>();
     if (Files.isDirectory(directory.resolve("site"))) {
       for (Map.Entry<String, byte[]> file : CaseFiles.read(directory.resolve("site")).entrySet()) {
-        Path target = work.resolve(file.getKey());
-        Files.createDirectories(target.getParent());
-        Files.write(target, substitute(file.getValue(), ports));
+        overlay.put(file.getKey(), substitute(file.getValue(), ports));
       }
     }
-    return new TreeMap<>(CaseFiles.read(work));
+    for (var entry : extra.entrySet()) Files.write(work.resolve(entry.getKey()), entry.getValue());
+    for (var entry : overlay.entrySet()) {
+      if (entry.getKey().startsWith("receipts/"))
+        Files.write(work.resolve(entry.getKey()), entry.getValue());
+    }
+    var arguments = new ArrayList<>(CaseFiles.lines(directory.resolve("command.txt")));
+    int option = arguments.indexOf("apply") + 1;
+    String selector = option > 0 && option < arguments.size() ? arguments.get(option) : "";
+    boolean continuing =
+        CaseFiles.read(work).entrySet().stream()
+            .filter(file -> file.getKey().endsWith("/receipt.json"))
+            .map(file -> new String(file.getValue(), StandardCharsets.UTF_8))
+            .anyMatch(receipt ->
+                receipt.contains("\"stage\":")
+                    && receipt.contains("\"plan_id\":\"" + selector + "\""));
+    boolean interrupted = WorldSettlementCases.pending(CaseFiles.read(work));
+    boolean corrupt = directory.getFileName().toString().equals("refused-index");
+    var history = WorldHistoryCases.install(work, continuing || interrupted || corrupt);
+    var plan = history.prepareApply(selector, overlay);
+    if (!selector.isEmpty()) arguments.set(option, plan.selector(selector));
+    var end = history.original();
+    CaseFiles.expectedReceipts(FIXTURES, directory, end);
+    end.putAll(extra);
+    CaseFiles.expectedIndex(FIXTURES, directory, end);
+    plan.project(end, history.imported());
+    boolean locked =
+        !arguments.contains("--dry-run")
+            && !CaseFiles.text(directory.resolve("exit.txt")).strip().equals("2");
+    return new ApplyCase(history, plan, arguments, end, locked);
   }
 
   // The plan directory fixture case the case starts from: the one its `site.base` names, or
@@ -333,15 +420,16 @@ class ApplyConformanceTest {
   // 200 and the list they were sent, unless the case gives its own answer. Both are scripted alike
   // because the target is either mod: the requests each mod receives show which one an apply wrote
   // to.
-  private void script(Path directory, ScriptedMod sandbox, ScriptedMod live) throws IOException {
+  private void script(Path directory, ScriptedMod sandbox, ScriptedMod live, WorldApplyPlan plan)
+      throws IOException {
     sandbox.on("GET /v1/info", info(directory, "sandbox"));
     live.on("GET /v1/info", info(directory, "live"));
     sandbox.on("GET /v1/registry", registry(directory, "sandbox"));
     live.on("GET /v1/registry", registry(directory, "live"));
     snapshots(directory, sandbox, "sandbox");
     snapshots(directory, live, "live");
-    CaseFiles.lookups(FIXTURES, directory, sandbox, "sandbox");
-    CaseFiles.lookups(FIXTURES, directory, live, "live");
+    plan.lookups(FIXTURES, directory, sandbox, "sandbox");
+    plan.lookups(FIXTURES, directory, live, "live");
     Path publish = directory.resolve("publish.json");
     Path submit = directory.resolve("submit.json");
     Path ended = directory.resolve("receipts.from");
@@ -355,7 +443,7 @@ class ApplyConformanceTest {
       // The run sends one transaction for each receipt it adds that holds a result, in order, and
       // the mod answers each with that receipt's transaction.
       var submissions = new ArrayList<Reply>();
-      for (String receipt : receipts) {
+      for (String receipt : receipts.stream().map(plan::output).toList()) {
         if (!receipt.contains("\"result\":")) {
           continue;
         }
@@ -377,7 +465,7 @@ class ApplyConformanceTest {
       }
       if (Files.exists(submit)) {
         int status = Integer.parseInt(CaseFiles.text(directory.resolve("submit.status")).strip());
-        mod.on("POST /v1/transactions", new Reply(status, CaseFiles.text(submit)));
+        mod.on("POST /v1/transactions", new Reply(status, plan.output(CaseFiles.text(submit))));
       }
     }
   }
@@ -421,7 +509,13 @@ class ApplyConformanceTest {
   // fetch fixtures.
   private Reply[] info(Path directory, String mod) throws IOException {
     var replies = new ArrayList<Reply>();
-    for (int n = 1; Files.exists(directory.resolve(mod + "-info." + n + ".json")); n++) {
+    // Settlement is the first command to contact this server. Its invalid answer was originally
+    // the second reply, after the initial info request from the new apply.
+    int first =
+        mod.equals("sandbox") && directory.getFileName().toString().equals("refused-reconcile-info")
+            ? 2
+            : 1;
+    for (int n = first; Files.exists(directory.resolve(mod + "-info." + n + ".json")); n++) {
       replies.add(new Reply(200, CaseFiles.text(directory.resolve(mod + "-info." + n + ".json"))));
     }
     if (replies.isEmpty()) {
@@ -472,9 +566,12 @@ class ApplyConformanceTest {
   }
 
   // The requests a mod must have received, one to a line, or none for a mod without a file.
-  private List<String> requests(Path directory, String mod) throws IOException {
+  private List<String> requests(Path directory, String mod, WorldApplyPlan plan)
+      throws IOException {
     Path file = directory.resolve(mod + ".requests.txt");
-    return Files.exists(file) ? CaseFiles.lines(file) : List.of();
+    return Files.exists(file)
+        ? CaseFiles.lines(file).stream().map(plan::output).toList()
+        : List.of();
   }
 
   // The protection list each PUT a mod received must hold: the case's own, or else the list of a

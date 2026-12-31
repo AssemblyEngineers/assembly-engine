@@ -22,9 +22,9 @@ import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.jspecify.annotations.Nullable;
 
-/// The settings of a site as the worker gives them to a part. A solver reads a setting of any
+/// The settings of an assembly as the worker gives them to a part. A solver reads a setting of any
 /// group, where a lowerer reads its own component's group alone, and the group of a name is the one
-/// a component the site uses registered. A group that only components the site does not use
+/// a component the world uses registered. A group that only components the world does not use
 /// register reads as the group of the first of them in code point order of id, with every setting
 /// absent, as a lowerer of such a component reads its own.
 public final class SiteSettings {
@@ -49,7 +49,7 @@ public final class SiteSettings {
   /// A locked component as the settings see it.
   ///
   /// @param id the component's id
-  /// @param used whether the site's `uses` lists it
+  /// @param used whether the world's `uses` lists it
   /// @param group the group of settings it registered, if any
   public record Component(String id, boolean used, Optional<SettingsDeclaration> group) {
     /// Checks the parts.
@@ -64,11 +64,11 @@ public final class SiteSettings {
     }
   }
 
-  /// The settings of a site.
+  /// The settings of an assembly.
   ///
   /// @param components the locked components
-  /// @param blocks the value of each setting each of the site's blocks holds, by setting name, by
-  ///   the name of the block's group
+  /// @param blocks the value of each setting each of the assembly's blocks holds, by setting name,
+  ///   by the name of the block's group
   public SiteSettings(List<Component> components, Map<String, Map<String, JsonValue>> blocks) {
     this.components = ordered(components);
     this.blocks = Map.copyOf(blocks);
@@ -112,7 +112,7 @@ public final class SiteSettings {
   /// A setting of any group, as a solver reads it.
   ///
   /// @throws IllegalArgumentException when no locked component registers the group, two or more
-  ///   components the site uses register it, or the group declares no such setting
+  ///   components the world uses register it, or the group declares no such setting
   public Setting setting(Name group, Name setting) {
     Objects.requireNonNull(group, "a setting needs its group");
     Objects.requireNonNull(setting, "a setting needs its name");
@@ -164,7 +164,7 @@ public final class SiteSettings {
             .group()
             .orElseThrow(() -> new IllegalArgumentException(component + " registered no settings"))
             .group();
-    // A component the site does not use has no block of its own, whatever block shares its name.
+    // A component the world does not use has no block of its own, whatever block shares its name.
     return read(owner, setting, owner.used() ? blocks.get(group.text()) : null);
   }
 

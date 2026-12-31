@@ -26,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.serve.Launcher;
 import org.assemblyengine.serve.ServeServer;
@@ -43,11 +44,11 @@ class WorkerJobRepeatTest {
 
   @Test
   void unchangedSaveJoinsTheRunningJobBeforeTheSolverExits() throws Exception {
-    TransportJobSite.install(site, WorkerListFixtures.Variant.SOLVE).writeTrackSite(SOURCE);
+    TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, SOURCE);
     Files.createFile(site.resolve("solve-progress"));
     Path hold = Files.createFile(site.resolve("solve-hold"));
     try (var session = new Session(site)) {
-      String uri = site.resolve("track.ae").toUri().toString();
+      String uri = site.resolve("bay/track.ae").toUri().toString();
       var initial = openTrack(session, uri);
       String snapshot = ((JsonString) initial.elements().members().get("snapshot")).value();
       session.send(start(3, snapshot));
@@ -92,13 +93,8 @@ class WorkerJobRepeatTest {
 
   private Binding openTrack(Session session, String uri) throws Exception {
     session.send(
-        request(
-            1,
-            "initialize",
-            """
-            {"rootUri":"%s","capabilities":{"experimental":{"ae":{"status":true}}}}
-            """
-                .formatted(site.toUri())));
+        WorkerListFixtures.initialize(
+            site, ",\"capabilities\":{\"experimental\":{\"ae\":{\"status\":true}}}"));
     session.reply(1);
     session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
     session.send(
@@ -124,7 +120,7 @@ class WorkerJobRepeatTest {
               var status = object(message, "params");
               return compile(status) > after
                   && new JsonInteger(1)
-                      .equals(object(status, "versions").members().get("track.ae"));
+                      .equals(object(status, "versions").members().get("bay/track.ae"));
             })
             .getLast();
     session.send(
@@ -146,7 +142,7 @@ class WorkerJobRepeatTest {
         "ae/job/start",
         """
         {"component":"fixture.transport","solver":"route","target":{
-          "path":"track.ae","snapshot":"%s","start":{"line":0,"character":0}}}
+          "path":"bay/track.ae","snapshot":"%s","start":{"line":0,"character":0}}}
         """
             .formatted(snapshot));
   }
@@ -184,7 +180,7 @@ class WorkerJobRepeatTest {
               () -> {
                 try (OutputStream output = replies.output();
                     var errors = new PrintStream(OutputStream.nullOutputStream())) {
-                  return ServeServer.run(
+                  return ServeServer.runWorld(
                       new ServeServer.Streams(client.input(), output, errors),
                       PROTOCOL,
                       role -> {
@@ -193,7 +189,7 @@ class WorkerJobRepeatTest {
                             ? new RecordedWorker(child, transcript)
                             : child;
                       },
-                      site);
+                      WorldLayout.open(site));
                 } catch (IOException failure) {
                   throw new UncheckedIOException(failure);
                 }

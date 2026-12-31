@@ -28,6 +28,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -46,6 +47,7 @@ import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoredFindings;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
+import org.jspecify.annotations.Nullable;
 
 /// Renders one image of a plan and adds or replaces its entry and image file in the plan's
 /// `renders/`.
@@ -80,6 +82,7 @@ public final class Renderer {
   private static final StandardCopyOption ATOMIC = StandardCopyOption.ATOMIC_MOVE;
 
   private final Path site;
+  private final @Nullable WorldView layout;
   private final Runnable afterStep;
 
   /// A renderer for the site directory, which is the working directory of the command.
@@ -87,20 +90,33 @@ public final class Renderer {
     this(site, () -> {});
   }
 
+  /// Uses the selected plan's namespace and shared snapshot store for world renders.
+  public Renderer(WorldView layout) {
+    site = layout.root();
+    this.layout = layout;
+    afterStep = () -> {};
+  }
+
   /// A renderer that runs `afterStep` after the listing of `renders/` and after each file operation
   /// of its moves into `renders/` and of its clearing of a replaced `renders/`, where a test stops
   /// the process as a kill would or lets another run act.
   Renderer(Path site, Runnable afterStep) {
     this.site = site;
+    this.layout = null;
     this.afterStep = afterStep;
   }
 
   /// Renders the image the request asks for, or refuses. A failure to read or write a file is an
   /// I/O failure.
   public RenderOutcome render(RenderRequest request) throws EngineIoException {
-    return switch (PlanReader.read(site, request.planId())) {
+    return switch (layout == null
+        ? PlanReader.read(site, request.planId())
+        : PlanReader.read(layout, request.planId())) {
       case Reading.Refused(var refused) ->
-          refuse(PlanReader.unreadable(request.planId(), refused.cause()));
+          refuse(
+              layout == null
+                  ? PlanReader.unreadable(request.planId(), refused.cause())
+                  : PlanReader.unreadable(layout, request.planId(), refused.cause()));
       case Reading.Accepted(var plan) when !RenderInputs.views(plan).contains(request.view()) ->
           refuse(planFinding(request.planId(), Cause.UNKNOWN_VIEW));
       case Reading.Accepted(var plan) -> snapshot(plan, request);
@@ -112,7 +128,8 @@ public final class Renderer {
   private RenderOutcome snapshot(PlanReading.Accepted plan, RenderRequest request)
       throws EngineIoException {
     String digest = new Fingerprint(plan.origin().snapshot()).digits();
-    return switch (new SnapshotStore(site).loadSnapshot(new DigestPrefix(digest))) {
+    var store = layout == null ? new SnapshotStore(site) : new SnapshotStore(layout);
+    return switch (store.loadSnapshot(new DigestPrefix(digest))) {
       case Outcome.Done<SnapshotLoad>(var loaded)
           when !plan.dimension().equals(loaded.snapshot().dimension()) ->
           refuse(StoredFindings.otherDimension(loaded, digest));
@@ -144,7 +161,7 @@ public final class Renderer {
   /// the plains in every cell. The plan reader checked the file against its schema, so a file that
   /// does not read here as canonical JSON gives no biomes either.
   private BiomeColors biomes(String planId, AssetArchive archive) throws EngineIoException {
-    String shown = PlanPaths.directory(planId) + "/" + PlanPaths.REGISTRY;
+    String shown = planDirectory(planId) + "/" + PlanPaths.REGISTRY;
     byte[] bytes;
     try {
       bytes = Files.readAllBytes(site.resolve(shown));
@@ -165,7 +182,8 @@ public final class Renderer {
   /// `renders/` broken and renders over it.
   private RenderOutcome directory(RenderInputs inputs, RenderRequest request)
       throws EngineIoException {
-    String renders = PlanPaths.directory(request.planId()) + "/" + RENDERS;
+    String renders = planDirectory(request.planId()) + "/" + RENDERS;
+    WorldView.checkPublication(site, site.resolve(renders));
     List<Path> held = held(site.resolve(renders), renders);
     afterStep.run();
     return switch (checked(site.resolve(renders), renders, inputs)) {
@@ -336,6 +354,7 @@ public final class Renderer {
     String image = drawn.entry().imageName();
     var staged = new ArrayList<Path>();
     try {
+      WorldView.checkManagedParent(site, directory);
       Files.createDirectories(directory);
       Path imageFile = stage(drawn.png(), staged);
       Path manifestFile = stage(manifest, staged);
@@ -356,6 +375,7 @@ public final class Renderer {
     Path directory = site.resolve(renders);
     var staged = new ArrayList<Path>();
     try {
+      WorldView.checkManagedParent(site, directory);
       Files.createDirectories(directory);
       Path manifestFile = stage(manifest, staged);
       moveAll(directory, List.of(new Move(manifestFile, RendersFile.NAME)));
@@ -443,7 +463,9 @@ public final class Renderer {
   /// `renders/` where it would break the rule that `renders/` holds only the record and the image
   /// files.
   private Path stage(byte[] bytes, List<Path> staged) throws IOException {
-    Path file = SiteDirectory.createScratchFile(site.resolve(PlanPaths.PLANS), "render");
+    Path file =
+        SiteDirectory.createScratchFile(
+            layout == null ? site.resolve(PlanPaths.PLANS) : layout.store(), "render");
     staged.add(file);
     Files.write(file, bytes);
     return file;
@@ -464,8 +486,12 @@ public final class Renderer {
     return new RenderOutcome.Refused(List.of(finding));
   }
 
-  private static Finding planFinding(String planId, Cause cause) {
-    var place = new Place.WholeFile(PlanPaths.directory(planId));
+  private String planDirectory(String planId) {
+    return layout == null ? PlanPaths.directory(planId) : PlanPaths.source(layout, planId);
+  }
+
+  private Finding planFinding(String planId, Cause cause) {
+    var place = new Place.WholeFile(planDirectory(planId));
     return new Finding.Named(Code.RENDER_PLAN, cause, place, planId);
   }
 }

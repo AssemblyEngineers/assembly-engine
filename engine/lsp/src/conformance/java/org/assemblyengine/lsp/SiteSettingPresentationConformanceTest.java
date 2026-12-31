@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.assemblyengine.build.fixtures.FixtureWorld;
 import org.assemblyengine.build.fixtures.LspRuntimeProcess;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -69,12 +70,13 @@ class SiteSettingPresentationConformanceTest {
       for (JsonValue value : recorded(directory)) {
         JsonObject request = object(value);
         String id = text(request, "id");
-        JsonValue want = expected.members().get(id);
+        JsonValue want = visible(expected.members().get(id));
         if (request.members().get("current") instanceof JsonObject current) {
           assertEquals(want, replayChanged(install(directory, jars), request, current), id);
         } else {
           var actual =
-              request(server, id, text(request, "method"), request.members().get("params"));
+              request(
+                  server, id, text(request, "method"), visible(request.members().get("params")));
           assertEquals(want, normalize(actual, snapshot, site, fixtureSnapshot(want)), id);
         }
       }
@@ -83,13 +85,31 @@ class SiteSettingPresentationConformanceTest {
   }
 
   private static Path install(Path directory, Map<String, byte[]> jars) throws IOException {
-    Path site = Files.createTempDirectory(scratch, directory.getFileName().toString() + "-");
+    Path site =
+        Files.createTempDirectory(scratch, directory.getFileName().toString() + "-").toRealPath();
     try (var files = Files.list(directory.resolve("site"))) {
       for (Path file : files.toList()) Files.copy(file, site.resolve(file.getFileName()));
     }
     MemberPresentationFixture.lock(
         site, jars, uses(site.resolve("site.ae")), new JsonObject(Map.of()));
+    FixtureWorld.stage(site);
     return site;
+  }
+
+  /// Project only the fixture's settings locations and member targets.
+  private static JsonValue visible(JsonValue value) {
+    if (value == null) return null;
+    String json =
+        new String(CanonicalJson.write(value), StandardCharsets.UTF_8)
+            .replace("\"path\":\"pads.ae\"", "\"path\":\"bay/pads.ae\"")
+            .replace("\"path\":\"settings.ae\"", "\"path\":\"bay/settings.ae\"")
+            .replace("file:///site/settings.ae", "file:///site/bay/settings.ae")
+            .replace("\"name\":\"shelf\"", "\"name\":\"bay.shelf\"")
+            .replace("\"name\":\"ledge\"", "\"name\":\"bay.ledge\"");
+    return assertInstanceOf(
+            ReadResult.Accepted.class,
+            CanonicalJson.readValue(json.getBytes(StandardCharsets.UTF_8)))
+        .value();
   }
 
   private static List<JsonValue> recorded(Path directory) throws IOException {
@@ -105,7 +125,22 @@ class SiteSettingPresentationConformanceTest {
     var params =
         new JsonObject(
             Map.of(
-                "rootUri", new JsonString(site.toUri().toString()), "capabilities", capabilities));
+                "rootUri",
+                new JsonString(site.toUri().toString()),
+                "capabilities",
+                capabilities,
+                "initializationOptions",
+                new JsonObject(
+                    Map.of(
+                        "ae",
+                        new JsonObject(
+                            Map.of(
+                                "worldFormat",
+                                new JsonInteger(2),
+                                "world",
+                                new JsonString("heights"),
+                                "assembly",
+                                new JsonString("bay")))))));
     var initialized = object(request(server, "initialize", "initialize", params), "result");
     assertEquals("utf-32", text(object(initialized, "capabilities"), "positionEncoding"));
     send(server, "initialized", Map.of("params", new JsonObject(Map.of())));
@@ -122,11 +157,11 @@ class SiteSettingPresentationConformanceTest {
     try (var server = LspRuntimeProcess.serve(ENGINE, site)) {
       String snapshot = initialize(server, site);
       // Prevent a compile of the settings edit from replacing the retained checkpoint.
-      Path anchor = site.resolve("site.ae");
+      Path anchor = site.resolve("world.ae");
       open(server, anchor, Files.readString(anchor) + "\n{\n");
 
       for (var entry : current.members().entrySet()) {
-        Path path = site.resolve(entry.getKey());
+        Path path = site.resolve("bay").resolve(entry.getKey());
         if (entry.getValue() instanceof JsonNull) {
           delete(server, path);
         } else {

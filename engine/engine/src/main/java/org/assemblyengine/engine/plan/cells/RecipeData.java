@@ -11,6 +11,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.editor.DesignRecipe;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
@@ -70,6 +71,39 @@ record RecipeData(
   @Override
   public DesignCells get() {
     return RecipeDesign.of(this);
+  }
+
+  /// Preserve the qualified identities in both the lazy cells and the replacement checkpoint.
+  RecipeData qualified(ElementScope scope) {
+    var qualifiedBoxes =
+        boxes.stream()
+            .map(box -> new BoxElement(scope.qualify(box.name()), box.box(), box.block()))
+            .toList();
+    var qualifiedSparse =
+        sparse.stream()
+            .map(element ->
+                new SparseElement(
+                    scope.qualify(element.name()), element.cells(), element.runningWater()))
+            .toList();
+    var qualifiedShared = new TreeMap<Position, Shared>(BOTTOM_UP);
+    shared.forEach((at, result) ->
+        qualifiedShared.put(
+            at,
+            switch (result) {
+              case Shared.Won won -> new Shared.Won(scope.qualify(won.source()), won.content());
+              case Shared.Conflict conflict ->
+                  new Shared.Conflict(conflict.contenders().stream().map(scope::qualify).toList());
+            }));
+    return new RecipeData(
+        qualifiedBoxes,
+        qualifiedSparse,
+        qualifiedShared,
+        settingBoxes.stream().map(scope::qualify).toList(),
+        settingSparse.stream().map(scope::qualify).toList(),
+        Set.copyOf(held.stream().map(scope::qualify).toList()),
+        snapshot,
+        registry,
+        families);
   }
 
   @Override

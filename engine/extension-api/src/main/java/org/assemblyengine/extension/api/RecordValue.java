@@ -2,7 +2,7 @@ package org.assemblyengine.extension.api;
 
 import org.assemblyengine.extension.api.space.Box;
 
-/// A read-only view of one record in an element member or site setting of type
+/// A read-only view of one record in an element member or assembly setting of type
 /// [Member.Type#RECORDS].
 ///
 /// An ordinary field read uses the written value. Scalar fallback reads first match a field by

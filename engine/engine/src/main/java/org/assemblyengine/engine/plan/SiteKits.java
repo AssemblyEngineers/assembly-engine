@@ -24,6 +24,7 @@ import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
@@ -60,19 +61,32 @@ final class SiteKits {
       @Nullable Registry registry,
       FamilyDeclarations families)
       throws EngineIoException {
+    return read(site, inspection, captured, registry, families, null);
+  }
+
+  /// Keep kit keys local for lowering while reading and reporting the visible path.
+  static Read read(
+      Path site,
+      SiteCheck.Inspection inspection,
+      Map<String, byte[]> captured,
+      @Nullable Registry registry,
+      FamilyDeclarations families,
+      @Nullable WorldView layout)
+      throws EngineIoException {
     if (inspection.boundSite().isEmpty()) return new Read(inspection, captured, Map.of());
 
     var data = new LinkedHashMap<>(captured);
     var kits = new LinkedHashMap<String, Kit>();
     var findings = new ArrayList<Finding>();
-    for (var kit : named(inspection).entrySet()) {
+    for (var kit : named(inspection, layout).entrySet()) {
       String path = kit.getKey();
+      String visible = layout == null ? path : SiteDirectory.dataPath(layout, path);
       byte[] bytes = data.get(path);
       if (bytes == null) {
-        bytes = SiteDirectory.read(site, path);
+        bytes = SiteDirectory.read(site, visible);
         data.put(path, bytes);
       }
-      switch (KitReader.read(path, bytes, registry, families)) {
+      switch (KitReader.read(visible, bytes, registry, families)) {
         case Outcome.Done<Kit> done -> kits.put(path, done.value());
         case Outcome.Refused<Kit> refused -> {
           findings.addAll(refused.findings());
@@ -102,7 +116,8 @@ final class SiteKits {
 
   /// What names each kit, by the kit's path relative to the site in code point order. An element
   /// whose members share a default names its kit once.
-  private static Map<String, Set<Naming>> named(SiteCheck.Inspection inspection) {
+  private static Map<String, Set<Naming>> named(
+      SiteCheck.Inspection inspection, @Nullable WorldView layout) {
     var members = new LinkedHashMap<String, Map<String, EditorResult.Value>>();
     for (SiteCheck.BoundElement element : inspection.elements().orElseThrow()) {
       members.put(element.name(), element.members());
@@ -110,7 +125,8 @@ final class SiteKits {
 
     var named = new TreeMap<String, Set<Naming>>(CodePointOrder.INSTANCE);
     for (Site.Extension extension : inspection.boundSite().orElseThrow().extensions()) {
-      var held = Objects.requireNonNull(members.get(extension.name()), "a bound element");
+      String name = layout == null ? extension.name() : layout.scope().qualify(extension.name());
+      var held = Objects.requireNonNull(members.get(name), "a bound element");
       for (var member : extension.effective().entrySet()) {
         if (!(member.getValue() instanceof Site.MemberValue.DataFileValue(String path))
             || !Formatter.isKit(path)) continue;

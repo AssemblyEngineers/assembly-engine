@@ -18,6 +18,7 @@ import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -26,6 +27,7 @@ import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
+import org.jspecify.annotations.Nullable;
 
 /// Publishes a site's protections and immutable plan under the same lock. The protections reach
 /// their place before a new plan can be found. An existing plan is verified before any change to
@@ -36,6 +38,7 @@ final class PlanPublisher {
   private static final List<String> OUTSIDE_THE_PLAN = List.of("renders/", "ir/");
 
   private final Path site;
+  private final @Nullable WorldView layout;
   private final FileDurability durability;
 
   PlanPublisher(Path site) {
@@ -44,18 +47,43 @@ final class PlanPublisher {
 
   PlanPublisher(Path site, FileDurability durability) {
     this.site = site;
+    this.layout = null;
+    this.durability = durability;
+  }
+
+  /// Publishes only within the world store, under the caller's world operation lock.
+  PlanPublisher(WorldView layout) {
+    this(layout, FileDurability.SYSTEM);
+  }
+
+  /// Uses the caller's durability boundary for interruption tests.
+  PlanPublisher(WorldView layout, FileDurability durability) {
+    this.site = layout.root();
+    this.layout = layout;
     this.durability = durability;
   }
 
   /// Installs the protections with the plan and returns the snapshot of the manifest that won
   /// publication, as observed under the publication lock.
   Planned publish(PlanFiles.Built plan, byte[] protections) throws EngineIoException {
-    String path = PlanPaths.directory(plan.planId());
-    Path plans = site.resolve(PlanPaths.PLANS);
+    String path =
+        layout == null
+            ? PlanPaths.directory(plan.planId())
+            : PlanPaths.directory(layout, plan.planId());
+    Path plans = site.resolve(layout == null ? PlanPaths.PLANS : PlanPaths.plans(layout));
+    if (layout != null && PlanPaths.imported(layout, plan.planId())) {
+      throw new EngineIoException(
+          path, "publishing the plan", new IOException("Plan ID collides with imported history"));
+    }
 
-    try (StoreLocks.Publication lock = StoreLocks.publish(site)) {
+    try (StoreLocks.Publication lock =
+        layout == null ? StoreLocks.publish(site) : StoreLocks.publish(layout)) {
+      WorldView.checkManagedParent(site, plans.resolve(".publish"));
       Files.createDirectories(plans);
-      var publication = new PlanPublication(site, durability);
+      var publication =
+          layout == null
+              ? new PlanPublication(site, durability)
+              : new PlanPublication(layout, durability);
       publication.recover();
 
       Fingerprint effectiveSnapshot = install(publication, plan, protections, plans);

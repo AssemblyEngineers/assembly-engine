@@ -6,7 +6,9 @@ import java.util.Optional;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// Where the libraries a site's `ae.lock` locks are. It reads the lock and nothing else of the
 /// registry, so `ae check` can find the design files of the libraries without reaching the code
@@ -21,12 +23,22 @@ public final class LockedLibraries {
   ///
   /// @throws EngineIoException when reading the lock fails
   public static Optional<List<String>> paths(Path site) throws EngineIoException {
-    return switch (Lock.inspect(site).result()) {
+    return paths(RegistryFiles.original(site));
+  }
+
+  /// Library paths named by the world lock, without loading any component.
+  public static Optional<List<String>> paths(WorldView layout) throws EngineIoException {
+    return paths(RegistryFiles.of(layout));
+  }
+
+  /// Keep the same code point ordering for either input layout.
+  private static Optional<List<String>> paths(RegistryFiles files) throws EngineIoException {
+    return switch (Lock.inspect(files).result()) {
       case Reading.Refused<Lock> _ -> Optional.empty();
       case Reading.Accepted<Lock> read ->
           Optional.of(
               read.value().libraries().values().stream()
-                  .map(LockedLibraries::path)
+                  .map(files::library)
                   .distinct()
                   .sorted(CodePointOrder.INSTANCE)
                   .toList());

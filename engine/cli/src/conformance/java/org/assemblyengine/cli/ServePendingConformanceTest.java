@@ -33,7 +33,6 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorInputs;
-import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.JobRecords;
@@ -147,7 +146,8 @@ class ServePendingConformanceTest {
 
   private static List<String> elements(JsonNode pending) {
     var names = new ArrayList<String>();
-    for (JsonNode entry : pending) names.add(entry.path("element").asString());
+    for (JsonNode entry : pending)
+      names.add(SolveStaleConformanceTest.local(entry.path("element").asString()));
     return names;
   }
 
@@ -159,7 +159,7 @@ class ServePendingConformanceTest {
       lines.add(
           String.join(
               " ",
-              entry.path("element").asString(),
+              SolveStaleConformanceTest.local(entry.path("element").asString()),
               entry.path("kind").asString(),
               entry.has("component") ? entry.path("component").asString() : "-",
               entry.has("solver") ? entry.path("solver").asString() : "-",
@@ -213,9 +213,9 @@ class ServePendingConformanceTest {
   @Test
   void answersForTheTextOfOpenBuffers() throws Exception {
     Path site = prepare("nothing-pending");
-    String design = Files.readString(site.resolve("design.ae"));
+    String design = Files.readString(site.resolve("bay/design.ae"));
     String edited = design.replace("width = 5", "width = 6");
-    String uri = site.resolve("design.ae").toUri().toString();
+    String uri = site.resolve("bay/design.ae").toUri().toString();
 
     try (var session =
         PendingSolveSession.start(site, stored(site), temp.resolve("buffer.stderr"))) {
@@ -233,14 +233,16 @@ class ServePendingConformanceTest {
       session.notify("textDocument/didOpen", open);
       session.status();
       JsonNode stale = valid(session.reply(PENDING, none()));
-      assertEquals("trunk road test.chain lay AE3005 stale", written(stale.path("pending")).get(0));
+      assertEquals(
+          Files.readAllLines(StaleCase.ROOT.resolve("chain").resolve(EXPECTED)).getFirst(),
+          written(stale.path("pending")).get(0));
       assertEquals(before, SolveStaleConformanceTest.entries(site));
       assertTrue(!stale.path("snapshot").equals(current.path("snapshot")), stale::toString);
 
       // A compile that does not bind leaves the snapshot the worker retains.
       var change = JSON.createObjectNode();
       change.putObject("textDocument").put("uri", uri).put("version", 2);
-      change.putArray("contentChanges").addObject().put("text", "road {");
+      change.putArray("contentChanges").addObject().put("text", "item {");
       session.notify("textDocument/didChange", change);
       session.status();
       assertEquals(stale, valid(session.reply(PENDING, none())));
@@ -288,7 +290,7 @@ class ServePendingConformanceTest {
   /// Adds blocks the form stage refuses to the `chain` site, and compares the listing with a run.
   private void refusedByForm(String code, String blocks) throws Exception {
     Path site = prepare("chain", code);
-    Files.writeString(site.resolve("design.ae"), "\n" + blocks, StandardOpenOption.APPEND);
+    Files.writeString(site.resolve("bay/design.ae"), "\n" + blocks, StandardOpenOption.APPEND);
 
     try (var session =
         PendingSolveSession.start(site, stored(site), temp.resolve(code + ".stderr"))) {
@@ -338,7 +340,8 @@ class ServePendingConformanceTest {
       var named = JSON.createObjectNode().put("job", startHeldJob(session, site));
       int ended = session.send("ae/job/result", named);
 
-      Path stores = Files.writeString(site.resolve(".ae/stores"), "");
+      Path stores =
+          Files.writeString(Files.createDirectories(site.resolve("bay/.ae")).resolve("stores"), "");
       JsonNode error = session.reply(PENDING, none()).path("error");
       assertEquals(BLOCKED_REQUEST, error.path("code").asInt(), error::toString);
       assertEquals("Listing failed", error.path("message").asString(), error::toString);
@@ -373,7 +376,7 @@ class ServePendingConformanceTest {
     try (var session = PendingSolveSession.start(site, stored(site), errors)) {
       session.status();
       String job = startHeldJob(session, site);
-      Path log = site.resolve(".ae/jobs").resolve(job).resolve("worker.log");
+      Path log = site.resolve(".ae-world/jobs").resolve(job).resolve("worker.log");
       String solving = "solving\nsolving on a started thread\n";
       assertEquals(solving, Files.readString(log));
 
@@ -397,17 +400,23 @@ class ServePendingConformanceTest {
 
   /// Starts the job of `trunk`, waits until its solver waits, and returns the job's id.
   private static String startHeldJob(PendingSolveSession session, Path site) throws Exception {
-    var design = Files.readAllLines(site.resolve("design.ae"));
+    var design = Files.readAllLines(site.resolve("bay/design.ae"));
     var start = JSON.createObjectNode().put("component", "test.chain").put("solver", "lay");
     start
         .putObject("target")
-        .put("path", "design.ae")
+        .put("path", "bay/design.ae")
         .putObject("start")
-        .put("line", design.indexOf("road trunk {"))
+        .put(
+            "line",
+            design.indexOf(
+                design.stream()
+                    .filter(line -> line.endsWith(" trunk {"))
+                    .findFirst()
+                    .orElseThrow()))
         .put("character", 0);
     String directory = session.request("ae/job/start", start).path("directory").asString();
     awaitText(site.resolve(StaleCase.CONTROL).resolve("waiting"));
-    return directory.substring(".ae/jobs/".length(), directory.length() - 1);
+    return directory.substring(".ae-world/jobs/".length(), directory.length() - 1);
   }
 
   @Test
@@ -460,7 +469,7 @@ class ServePendingConformanceTest {
     // A checkpoint written before it retained what its compile found.
     assertError(worker.ask(without(worker.checkpoint(), "blocking")), CONTENT_MODIFIED);
     // A pending element whose named element is not a name.
-    assertError(worker.ask(misnamed(worker.checkpoint(), "bridge", "on")), CONTENT_MODIFIED);
+    assertError(worker.ask(misnamed(worker.checkpoint(), "on")), CONTENT_MODIFIED);
   }
 
   /// Where a finding stops a run, a capture that lacks material still says so, without the pending
@@ -469,9 +478,7 @@ class ServePendingConformanceTest {
   void answersTheFindingsThatStopARunWhereACaptureLacksWhatASolverReads() throws Exception {
     var worker = Captured.compile(prepare("error"));
     for (JsonObject lacking :
-        List.of(
-            without(worker.checkpoint(), "authoring"),
-            misnamed(worker.checkpoint(), "bridge", "on"))) {
+        List.of(without(worker.checkpoint(), "authoring"), misnamed(worker.checkpoint(), "on"))) {
       JsonObject answer = worker.ask(lacking);
       assertAnswered(answer);
       var result = (JsonObject) answer.members().get("result");
@@ -493,7 +500,7 @@ class ServePendingConformanceTest {
   /// A site, the checkpoint of its compile and what the front would retain with it.
   private record Captured(Path site, JsonObject checkpoint) {
     static Captured compile(Path site) throws Exception {
-      var captured = StandaloneCapture.compile(site, StaleRun.inputs(site));
+      var captured = StaleRun.compile(site, StaleRun.inputs(site));
       return new Captured(site, captured.checkpoint().orElseThrow());
     }
 
@@ -557,13 +564,13 @@ class ServePendingConformanceTest {
   }
 
   /// The checkpoint with a number where the element's member names another element.
-  private static JsonObject misnamed(JsonObject checkpoint, String element, String member) {
+  private static JsonObject misnamed(JsonObject checkpoint, String member) {
     var elements = (JsonArray) checkpoint.members().get("elements");
     var changed =
         elements.elements().stream()
             .map(value -> (JsonObject) value)
             .<JsonValue>map(held ->
-                held.members().get("name").equals(new JsonString(element))
+                ((JsonObject) held.members().get("members")).members().containsKey(member)
                     ? changed(
                         held,
                         "members",
@@ -575,6 +582,7 @@ class ServePendingConformanceTest {
                     : held)
             .toList();
     var result = new LinkedHashMap<>(checkpoint.members());
+    assertTrue(!changed.equals(elements.elements()));
     result.put("elements", new JsonArray(changed));
     return new JsonObject(result);
   }

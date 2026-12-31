@@ -85,7 +85,7 @@ final class WorkerTools implements Worker.Tools {
     this.site = site;
     this.lists = lists;
     this.access = access;
-    engine = new Engine(site);
+    engine = lists.engine();
   }
 
   private ToolBinding binding(Delivery.Load load) {
@@ -347,7 +347,7 @@ final class WorkerTools implements Worker.Tools {
           channel, message, -32602, "Unknown tool", Map.of("tool", new JsonString(request.tool())));
       return;
     }
-    if (!binding.sources().containsKey(request.path())) {
+    if (!binding.sources().containsKey(request.path()) || !engine.editableDesign(request.path())) {
       error(
           channel, message, -32602, "Unknown file", Map.of("path", new JsonString(request.path())));
       return;
@@ -363,7 +363,7 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     if (binding.facts().elements().stream()
-        .anyMatch(value -> value.name().equals(request.name()))) {
+        .anyMatch(value -> WorkerBinding.local(value.name()).equals(request.name()))) {
       error(channel, message, -32602, "Name taken", Map.of("name", new JsonString(request.name())));
       return;
     }

@@ -12,7 +12,7 @@ import picocli.CommandLine.Option;
 @Command(
     name = "accept-drift",
     description =
-        "Retires the records of the site's ownership index that drifted against a snapshot. It"
+        "Retires the records of the world's ownership index that drifted against a snapshot. It"
             + " has no undo.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class IndexAcceptDriftCommand implements SiteCommand {
@@ -29,12 +29,13 @@ final class IndexAcceptDriftCommand implements SiteCommand {
   @Override
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.AcceptStarted(snapshot));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
+        layout ->
             SiteCommand.finish(
                 events,
-                new Engine(site).acceptDrift(snapshot),
+                new Engine(layout).acceptDrift(snapshot),
                 accepted -> new Event.Accepted(accepted.accepted(), accepted.acceptance())));
   }
 }

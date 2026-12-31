@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.solve.CapturedKits;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.SurfaceReads;
@@ -38,6 +39,83 @@ import org.jspecify.annotations.Nullable;
 /// Adapts one retained binding into the immutable values an authoring part reads.
 final class WorkerBinding {
   private WorkerBinding() {}
+
+  /// Only a typed element identity crosses back into the extension's local Name API.
+  static String local(String identity) {
+    int dot = identity.indexOf('.');
+    return dot < 0 ? identity : ElementScope.of(identity.substring(0, dot)).local(identity);
+  }
+
+  /// A captured digest is keyed by the full identity of the referenced element.
+  static String qualified(String owner, String name) {
+    return ElementScope.reference(owner, name);
+  }
+
+  /// A data member names an assembly-relative file, even when a host needs a world-relative URI.
+  static String visibleData(String owner, String path) {
+    int dot = owner.indexOf('.');
+    if (dot < 0 || !path.startsWith("data/")) return path;
+    return ElementScope.of(owner.substring(0, dot)).assembly() + "/" + path;
+  }
+
+  /// Private solver stores are local to the assembly of the bound element.
+  static java.nio.file.Path dataRoot(java.nio.file.Path site, String owner) {
+    int dot = owner.indexOf('.');
+    return dot < 0 ? site : site.resolve(ElementScope.of(owner.substring(0, dot)).assembly());
+  }
+
+  /// Reuse the immutable spans and bound values while projecting the element into a solve.
+  static EditorResult.Element localElement(EditorResult.Element element) {
+    String local = local(element.name());
+    if (local.equals(element.name())) return element;
+    return new EditorResult.Element(
+        local,
+        element.kind(),
+        element.component(),
+        element.start(),
+        element.end(),
+        element.nameStart(),
+        element.nameEnd(),
+        element.box(),
+        element.cells(),
+        element.members(),
+        element.solved());
+  }
+
+  /// Recreate the solver's local view while replaying the world capture at acceptance.
+  static EditorResult.SolvedBinding localBinding(EditorResult.SolvedBinding binding, String owner) {
+    if (!owner.contains(".")) return binding;
+    return new EditorResult.SolvedBinding(
+        binding.metadata(),
+        binding.uses(),
+        binding.constraints(),
+        binding.elements().stream().map(WorkerBinding::localElement).toList(),
+        binding.settings(),
+        name -> binding.ownDigests().apply(qualified(owner, name)),
+        binding.requires(),
+        binding.names(),
+        name -> binding.namedDigests().apply(qualified(owner, name)),
+        binding.calculations());
+  }
+
+  /// The binding's typed references and extension digests use local element names.
+  static EditorResult.SolvedBinding localBinding(ToolBinding binding, EditorResult.Element target) {
+    var facts = binding.facts();
+    var capture = facts.authoring().orElseThrow();
+    var names = facts.elements().stream().map(WorkerBinding::localElement).toList();
+    return new EditorResult.SolvedBinding(
+            binding.metadata().orElseThrow(),
+            facts.load().orElseThrow().uses(),
+            capture.constraints().orElseThrow(),
+            names,
+            facts.settings(),
+            name ->
+                Objects.requireNonNull(capture.own().get(qualified(target.name(), name)), name)
+                    .bytes())
+        .withNamedDigests(name ->
+            Objects.requireNonNull(capture.named().get(qualified(target.name(), name)), name)
+                .bytes());
+  }
 
   /// Finds the element whose captured start matches the client's encoded position.
   static Optional<EditorResult.Element> target(
@@ -181,7 +259,7 @@ final class WorkerBinding {
               turning,
               () -> {
                 var reference = (JsonString) kind.named(element, member).orElseThrow();
-                reads.record(element.name(), member, reference.value(), content);
+                reads.record(local(element.name()), member, reference.value(), content);
               });
       if (kit.isEmpty()) return Optional.empty();
       held.put(member, kit.orElseThrow());
@@ -190,12 +268,13 @@ final class WorkerBinding {
     digestReads(kind)
         .forEach(member -> {
           Optional<JsonValue> value = kind.named(element, member);
-          digests.put(member, value.map(names -> named(names, capture)).orElse(List.of()));
+          digests.put(
+              member, value.map(names -> named(names, capture, element.name())).orElse(List.of()));
         });
     var supplied =
         new ElementValues(
             element.component(),
-            new Name(element.name()),
+            new Name(local(element.name())),
             members(kind),
             values,
             bytes(Objects.requireNonNull(capture.own().get(element.name()))),
@@ -216,7 +295,7 @@ final class WorkerBinding {
     digestReads(kind).forEach(member -> digests.put(member, List.of()));
     return new ElementValues(
         element.component(),
-        new Name(element.name()),
+        new Name(local(element.name())),
         members(kind),
         written(element),
         ByteBuffer.wrap(digest),
@@ -287,22 +366,25 @@ final class WorkerBinding {
         .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
         .allMatch(read ->
             kind.named(element, read.member())
-                .map(value -> namedAvailable(value, capture))
+                .map(value -> namedAvailable(value, capture, element.name()))
                 .orElse(true));
   }
 
   /// A digest-read member needs a captured digest for every name it holds or has by default.
-  private static boolean namedAvailable(JsonValue held, EditorResult.AuthoringCapture capture) {
+  private static boolean namedAvailable(
+      JsonValue held, EditorResult.AuthoringCapture capture, String owner) {
     List<JsonValue> names = held instanceof JsonArray array ? array.elements() : List.of(held);
     return names.stream()
-        .allMatch(
-            item -> item instanceof JsonString(String name) && capture.named().containsKey(name));
+        .allMatch(item ->
+            item instanceof JsonString(String name)
+                && capture.named().containsKey(qualified(owner, name)));
   }
 
   /// The named digests of an element member, in the order it names them.
-  private static List<ByteBuffer> named(JsonValue value, EditorResult.AuthoringCapture capture) {
+  private static List<ByteBuffer> named(
+      JsonValue value, EditorResult.AuthoringCapture capture, String owner) {
     return digestNames(value).stream()
-        .map(name -> bytes(Objects.requireNonNull(capture.named().get(name))))
+        .map(name -> bytes(Objects.requireNonNull(capture.named().get(qualified(owner, name)))))
         .toList();
   }
 

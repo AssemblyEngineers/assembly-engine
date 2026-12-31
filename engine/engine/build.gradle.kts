@@ -17,9 +17,21 @@ dependencies {
     testImplementation(testFixtures(project(":sync-protocol")))
 }
 
+// The same release label used by the CLI follows the Engine into standalone clients.
+val writeReceiptVersion = tasks.register("writeReceiptVersion") {
+    val release = providers.gradleProperty("releaseVersion").get()
+    val file = layout.buildDirectory.file("receipt-version/version.txt")
+    inputs.property("release", release)
+    outputs.file(file).withPropertyName("file")
+    doLast { file.get().asFile.writeText(release + "\n") }
+}
+
 // The editor's guidance quotes the findings catalog, so the catalog itself ships as a resource
 // beside the code that reads it rather than as a second copy in source.
 tasks.named<ProcessResources>("processResources") {
+    from(writeReceiptVersion) {
+        into("org/assemblyengine/engine/receipt")
+    }
     from(rootProject.layout.projectDirectory.file("../contracts/findings.json")) {
         into("org/assemblyengine/engine/core")
     }

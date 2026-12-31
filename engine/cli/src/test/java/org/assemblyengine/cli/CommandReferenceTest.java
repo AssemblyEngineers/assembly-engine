@@ -36,12 +36,13 @@ class CommandReferenceTest {
     List<JsonObject> options = objects(command("ae plan"), "options");
 
     assertEquals(
-        List.of("--snapshot", "--registry", "--time-limit", "--stage", "--help"),
+        List.of("--assembly", "--snapshot", "--registry", "--time-limit", "--stage", "--help"),
         options.stream().map(option -> string(option, "name")).toList());
     assertEquals(
-        List.of(YES, YES, NO, NO, NO),
+        List.of(YES, YES, YES, NO, NO, NO),
         options.stream().map(option -> option.members().get("required")).toList());
-    assertEquals("<hash>", string(options.getFirst(), "value"));
+    assertEquals("<name>", string(options.getFirst(), "value"));
+    assertEquals("<hash>", string(options.get(1), "value"));
     assertFalse(options.getLast().members().containsKey("value"));
   }
 
@@ -55,7 +56,7 @@ class CommandReferenceTest {
     // A command with no synopsis of its own, which picocli wraps at the width of the help.
     assertEquals(
         strings(
-            "ae plan --snapshot <hash> --registry <hash> [--time-limit <duration>]"
+            "ae plan --assembly <name> --snapshot <hash> --registry <hash> [--time-limit <duration>]"
                 + " [--stage <cells>] [--help]"),
         command("ae plan").members().get("usage"));
   }

@@ -7,6 +7,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -17,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 /// the elements are lowered, and the plan reads them after, so each is read once and kept.
 final class StoreReads implements ElementWrites.Reads {
   private final Path site;
+  private final @Nullable WorldView layout;
   private @Nullable Outcome<List<StoredReceipt>> checked;
   private @Nullable Part judged;
   private @Nullable IndexView whole;
@@ -26,13 +28,19 @@ final class StoreReads implements ElementWrites.Reads {
 
   StoreReads(Path site) {
     this.site = site;
+    layout = null;
+  }
+
+  StoreReads(WorldView layout) {
+    this.site = layout.root();
+    this.layout = layout;
   }
 
   /// The receipts of the store, or the findings that refuse them.
   Outcome<List<StoredReceipt>> checked() throws EngineIoException {
     var read = checked;
     if (read == null) {
-      read = new ReceiptStore(site).checked();
+      read = (layout == null ? new ReceiptStore(site) : new ReceiptStore(layout)).checked();
       checked = read;
     }
     return read;
@@ -53,11 +61,21 @@ final class StoreReads implements ElementWrites.Reads {
   }
 
   @Override
+  public Optional<IndexView> whole(WorldView layout, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    if (whole == null) whole = ElementWrites.Reads.super.whole(layout, receipts).orElse(null);
+    return Optional.ofNullable(whole);
+  }
+
+  @Override
   public Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
       throws EngineIoException {
     if (whole != null) return Optional.of(whole.in(dimension));
-    if (!(IndexReader.partWithDimension(site, receipts, List.of(), dimension)
-        instanceof Reading.Accepted<IndexView>(var view))) {
+    var result =
+        layout == null
+            ? IndexReader.partWithDimension(site, receipts, List.of(), dimension)
+            : IndexReader.partWithDimension(layout, receipts, List.of(), dimension);
+    if (!(result instanceof Reading.Accepted<IndexView>(var view))) {
       return Optional.empty();
     }
     judged = new Part(dimension, view);
@@ -69,6 +87,11 @@ final class StoreReads implements ElementWrites.Reads {
       throws EngineIoException {
     if (whole != null) return new Reading.Accepted<>(whole.in(scope.dimension()));
     var read = judged;
+    if (layout != null) {
+      return read != null && read.dimension().equals(scope.dimension())
+          ? IndexReader.extend(layout, receipts, read.view(), scope.chunks())
+          : IndexReader.forPlan(layout, receipts, scope);
+    }
     return read != null && read.dimension().equals(scope.dimension())
         ? IndexReader.extend(site, receipts, read.view(), scope.chunks())
         : IndexReader.forPlan(site, receipts, scope);

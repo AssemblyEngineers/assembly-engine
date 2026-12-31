@@ -29,7 +29,6 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
-import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -68,9 +67,9 @@ class SolveAdmissionConformanceTest {
   void orphanFilesOfABuiltElementRefuseBeforeTheStandingBlocksGuard() throws Exception {
     var site = temp.resolve("built");
     var stored = install(site, "item:deleted:-");
-    var first = Files.writeString(site.resolve("data/solved/item.one"), "first");
-    var second = Files.writeString(site.resolve("data/solved/item.two"), "second");
-    var store = Files.createDirectories(site.resolve("data/stores/fixture.takeout/item"));
+    var first = Files.writeString(site.resolve("bay/data/solved/item.one"), "first");
+    var second = Files.writeString(site.resolve("bay/data/solved/item.two"), "second");
+    var store = Files.createDirectories(site.resolve("bay/data/stores/fixture.takeout/item"));
     var saved = Files.writeString(store.resolve("original"), "private");
     var plans = published(site);
     var plan = new BuilderSite(site, stored.registry()).plan(stored.snapshot());
@@ -85,7 +84,7 @@ class SolveAdmissionConformanceTest {
         assertEquals("AE2342", finding.path("code").asString());
         String message = finding.path("message").asString();
         assertTrue(
-            message.startsWith("Nothing declares the solved file data/solved/item."), message);
+            message.startsWith("Nothing declares the solved file bay/data/solved/item."), message);
         assertTrue(
             message.endsWith(
                 "If its element may already be built, put the declaration back before you delete anything."),
@@ -93,7 +92,7 @@ class SolveAdmissionConformanceTest {
       }
     }
     assertEquals(plans, published(site));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
     assertEquals("first", Files.readString(first));
     assertEquals("second", Files.readString(second));
     assertEquals("private", Files.readString(saved));
@@ -109,7 +108,7 @@ class SolveAdmissionConformanceTest {
     install(site, "eave:overhangs:-");
     var cover = LinkSite.install(site, "test.cover", "");
     var line = LinkSite.install(site, "test.line", "\"test.cover\"");
-    var lock = site.resolve("ae.lock");
+    var lock = site.resolve("world.lock");
     Files.writeString(
         lock,
         Files.readString(lock)
@@ -120,15 +119,16 @@ class SolveAdmissionConformanceTest {
                     + "\",\"test.line\":\""
                     + line.text()
                     + "\"},\"libraries\":"));
-    var design = site.resolve("site.ae");
+    var design = site.resolve("world.ae");
     Files.writeString(
         design,
         Files.readString(design)
             .replace(
                 "\"fixture.solveadmission\"",
                 "\"fixture.solveadmission\", \"test.line\", \"test.cover\""));
-    Files.writeString(site.resolve("lines.ae"), "line alpha { mode = inspect }\n");
-    var compiled = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    Files.writeString(site.resolve("bay/lines.ae"), "line alpha { mode = inspect }\n");
+    var compiled =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
     assertTrue(
         compiled.blocking().findings().stream()
             .anyMatch(finding -> finding.code() == Code.PHYSICAL_SUPPORT));
@@ -141,11 +141,11 @@ class SolveAdmissionConformanceTest {
     var offers = List.of(result);
     var open = JSON.createObjectNode();
     SolveGuardConformanceTest.check(site, offers, open, true);
-    Files.writeString(
-        site.resolve("routes.ae"), design(site.resolve("data/solved"), "odd", State.UNLISTED, "-"));
+    Files.writeString(site.resolve("bay/routes.ae"), design(site, "odd", State.UNLISTED, "-"));
     var refused = SolveGuardConformanceTest.check(site, offers, open, false);
     assertEquals(
-        "The cells of odd cannot be planned: unlisted_block.", refused.path("reason").asString());
+        "The cells of bay.odd cannot be planned: unlisted_block.",
+        refused.path("reason").asString());
   }
 
   @TestFactory
@@ -196,7 +196,7 @@ class SolveAdmissionConformanceTest {
     for (String line : run.out().lines().toList()) {
       JsonNode event = JSON.readTree(line);
       if (event.path("event").asString().equals("job")) {
-        started.add(event.path("element").asString());
+        started.add(SolveStaleConformanceTest.local(event.path("element").asString()));
       }
     }
     assertEquals(List.of(jobs.split(",", KEEP_EMPTY)), started, run.out());
@@ -222,7 +222,7 @@ class SolveAdmissionConformanceTest {
     assertEquals(
         List.of("AE4361", "AE4360", "AE3005"),
         judged(refusal).map(finding -> finding.path("code").asString()).toList());
-    assertFalse(Files.exists(site.resolve(".ae/jobs")));
+    assertFalse(Files.exists(site.resolve(".ae-world/jobs")));
   }
 
   @Test
@@ -267,7 +267,7 @@ class SolveAdmissionConformanceTest {
   private Solved solveBeside(String name, String design) throws Exception {
     Path site = Files.createDirectory(temp.resolve(name));
     install(site, "road:fresh:-");
-    Files.writeString(site.resolve("air.ae"), design);
+    Files.writeString(site.resolve("bay/air.ae"), design);
     // Sand fills the lowest layer of chunk [0, 0]; dirt stands on it at [5, 1, 5] and [5, 2, 5].
     String world =
         "{\"box\":{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0},\"chunks\":[{\"chunk\":[0,0],"
@@ -277,7 +277,7 @@ class SolveAdmissionConformanceTest {
             + "\"runs\":[0,256,1,85,2,1,1,255,2,1,1,3498],\"status\":\"ok\"}],"
             + "\"dimension\":\"minecraft:overworld\",\"height\":16,\"min_y\":0,\"tick\":1200}";
     String digest = Fingerprint.of(world.getBytes(StandardCharsets.UTF_8)).digits();
-    Files.writeString(site.resolve(".ae/snapshots/" + digest + ".json"), world);
+    Files.writeString(site.resolve(".ae-world/snapshots/" + digest + ".json"), world);
 
     var started = new AtomicInteger();
     var command =
@@ -285,6 +285,7 @@ class SolveAdmissionConformanceTest {
           started.incrementAndGet();
           return new ChildLauncher(root, selected).startStandalone();
         });
+    command.assembly = "bay";
     command.element = "road";
     command.component = COMPONENT;
     command.solver = "route";
@@ -311,7 +312,7 @@ class SolveAdmissionConformanceTest {
     DigestPrefix snapshot = new DigestPrefix(stored.snapshot());
     DigestPrefix registry = new DigestPrefix(stored.registry());
     var inputs = new EditorInputs(Optional.of(snapshot), Optional.of(registry));
-    var compiled = StandaloneCapture.compile(site, inputs).result().findings();
+    var compiled = StaleRun.compile(site, inputs).result().findings();
     // Some cases are about a warning, which the findings kept below leave out.
     String warned =
         row[0].startsWith("shared")
@@ -337,6 +338,7 @@ class SolveAdmissionConformanceTest {
           started.incrementAndGet();
           return new ChildLauncher(root, selected).startStandalone();
         });
+    command.assembly = "bay";
     command.element = row[2];
     command.component = COMPONENT;
     command.solver = "route";
@@ -367,10 +369,23 @@ class SolveAdmissionConformanceTest {
   /// Checks the independently pinned terminal event and process effects of a mixed refusal.
   private static void assertMixedRefusal(Path site, String[] golden, int starts, String output) {
     assertEquals(Integer.parseInt(golden[1]), starts);
-    assertEquals(golden[2], Files.exists(site.resolve(".ae/jobs")) ? "present" : "absent");
+    assertEquals(golden[2], Files.exists(site.resolve(".ae-world/jobs")) ? "present" : "absent");
     List<String> events = output.lines().toList();
     assertEquals(2, events.size(), output);
-    assertEquals(golden[3], events.getLast());
+    var expected = JSON.readTree(golden[3]);
+    for (var finding : expected.path("findings")) {
+      var row = (tools.jackson.databind.node.ObjectNode) finding;
+      String name = row.path("name").asString();
+      row.put("name", "bay." + name);
+      row.put("path", "bay/" + row.path("path").asString());
+      row.put(
+          "message",
+          row.path("message")
+              .asString()
+              .replace(name + " cannot be lowered", "bay." + name + " cannot be lowered")
+              .replace("for " + name, "for bay." + name));
+    }
+    assertEquals(expected, JSON.readTree(events.getLast()));
   }
 
   /// Plans the case to distinguish a successful re-solve from a plan safe to apply, and compares
@@ -382,7 +397,14 @@ class SolveAdmissionConformanceTest {
     var run =
         CaseFiles.run(
             List.of(
-                "--json", "plan", "--snapshot", stored.snapshot(), "--registry", stored.registry()),
+                "--json",
+                "plan",
+                "--assembly",
+                "bay",
+                "--snapshot",
+                stored.snapshot(),
+                "--registry",
+                stored.registry()),
             site);
     assertEquals("", run.err());
     var terminal = JSON.readTree(run.out().lines().toList().getLast());
@@ -393,7 +415,7 @@ class SolveAdmissionConformanceTest {
                     + ":"
                     + finding.path("cause").asString()
                     + ":"
-                    + finding.path("name").asString())
+                    + local(finding.path("name").asString()))
             .toList();
     assertEquals(List.of(findings.split(",", KEEP_EMPTY)), keys);
     assertEquals(disposition, disposition(site, run.status(), terminal), run.out());
@@ -404,7 +426,7 @@ class SolveAdmissionConformanceTest {
 
   /// The plan directories of the site, of which a site with a deleted element has one already.
   private static List<String> published(Path site) throws IOException {
-    Path plans = site.resolve(".ae/plans");
+    Path plans = site.resolve(".ae-world/plans");
     if (!Files.isDirectory(plans)) return List.of();
     try (var listed = Files.list(plans)) {
       return listed.map(path -> path.getFileName().toString()).sorted().toList();
@@ -464,10 +486,19 @@ class SolveAdmissionConformanceTest {
     }
     assertTrue(output.contains("\"event\":\"finished\""), output);
     var result = JSON.readTree(output.lines().toList().getLast()).path("result");
-    OfferDecoder.decode(
-        site.toRealPath(), new OfferEnvelope(OfferEnvelope.Transport.STANDALONE, result));
+    assertTrue(OfferEnvelope.Transport.STANDALONE.accepts(result), result::toString);
+    var review = StaleAcceptance.WorldReview.read(site, List.of(WorldSolverFixture.offer(result)));
+    if (row[0].equals("target-declared")) {
+      review.commit();
+      var after =
+          WorldSolverFixture.jobs(site).engine().compileForEditor(StaleRun.inputs(site), Map.of());
+      assertEquals(before, after.blocking().findings());
+      assertEquals(
+          EditorResult.SolveState.STALE,
+          SolveChanges.element(after, "bay." + row[2]).solved().get("answer"));
+    }
 
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     String job = Files.readString(jobs.resolve("serve-1")).strip();
     byte[] proposed = Files.readAllBytes(jobs.resolve(job).resolve("solution"));
     if (row[0].equals("target-envelope")) {
@@ -487,7 +518,7 @@ class SolveAdmissionConformanceTest {
       assertArrayEquals(
           envelope(8),
           org.assemblyengine.engine.language.TestSites.reservedBytes(
-              site, site.resolve("data/solved/grade.answer")),
+              site.resolve("bay"), site.resolve("bay/data/solved/grade.answer")),
           "solve does not apply the proposal");
     }
   }
@@ -505,7 +536,7 @@ class SolveAdmissionConformanceTest {
             CanonicalJson.write(EventJson.of(new Event.SolveRefused(before, Optional.empty()))),
             StandardCharsets.UTF_8);
     assertEquals(terminal, output.lines().toList().getLast());
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
   }
 
   private static String key(Finding finding) {
@@ -513,7 +544,11 @@ class SolveAdmissionConformanceTest {
         + ":"
         + finding.cause().text()
         + ":"
-        + ((Finding.Named) finding).name();
+        + local(((Finding.Named) finding).name());
+  }
+
+  private static String local(String name) {
+    return name.startsWith("bay.") ? SolveStaleConformanceTest.local(name) : name;
   }
 
   /// The digests of the stored snapshot and registry dump of a case's site.
@@ -531,7 +566,7 @@ class SolveAdmissionConformanceTest {
             .map(element -> element[0])
             .toList();
     installComponent(site, physical, !deleted.isEmpty());
-    Path stored = Files.createDirectories(site.resolve(".ae/snapshots"));
+    Path stored = Files.createDirectories(site.resolve(".ae-world/snapshots"));
     String snapshot = SNAPSHOT;
     if (physical) {
       snapshot = Fingerprint.of(PHYSICAL_WORLD.getBytes(StandardCharsets.UTF_8)).digits();
@@ -547,35 +582,38 @@ class SolveAdmissionConformanceTest {
             : FIXTURES.resolve(
                 "snapshot-store/registry-vanilla-physics/.ae/registry/" + REGISTRY + ".json");
     String registry = Fingerprint.of(Files.readAllBytes(dump)).digits();
-    Path registries = Files.createDirectories(site.resolve(".ae/registry"));
+    Path registries = Files.createDirectories(site.resolve(".ae-world/registry"));
     Files.copy(dump, registries.resolve(registry + ".json"));
     String uses =
         deleted.isEmpty()
             ? "\"fixture.solveadmission\""
             : "\"fixture.solveadmission\", \"fixture.takeout\"";
+    Files.createDirectories(site.resolve("bay"));
     Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = ["
-            + uses
-            + "] }\n");
+        site.resolve("world.ae"), "world town { language = 1 format = 2 uses = [" + uses + "] }\n");
+    Files.writeString(
+        site.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } }\n");
+    Files.writeString(
+        site.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"town\"}");
     for (String name : deleted) {
       buildThenDelete(site, new Stored(snapshot, registry), name);
     }
 
-    Path data = Files.createDirectories(site.resolve("data/solved"));
+    Files.createDirectories(site.resolve("bay/data/solved"));
     var source = new StringBuilder();
     for (String text : Stream.of(elements.split(";", KEEP_EMPTY)).sorted().toList()) {
       String[] element = text.split(":", KEEP_EMPTY);
-      source.append(design(data, element[0], State.of(element[1]), element[2]));
+      source.append(design(site, element[0], State.of(element[1]), element[2]));
     }
-    Files.writeString(site.resolve("routes.ae"), source);
+    Files.writeString(site.resolve("bay/routes.ae"), source);
     return new Stored(snapshot, registry);
   }
 
   /// Applies a span under the name and takes it out of the design again, which leaves the site with
   /// the record of blocks that no element of the design sets.
   private static void buildThenDelete(Path site, Stored stored, String name) throws IOException {
-    Path design = site.resolve("design.ae");
+    Path design = site.resolve("bay/design.ae");
     Files.writeString(design, "span " + name + " { box = { min = [6, 1, 6] max = [7, 1, 6] } }\n");
     new BuilderSite(site.toRealPath(), stored.registry()).build(stored.snapshot());
     Files.delete(design);
@@ -583,7 +621,7 @@ class SolveAdmissionConformanceTest {
 
   /// Makes one saved extension block and any frozen data it names, or nothing for a deleted
   /// element.
-  private static String design(Path data, String name, State state, String inputs)
+  private static String design(Path site, String name, State state, String inputs)
       throws IOException {
     if (state == State.DELETED) return "";
     var source = new StringBuilder(state.kind).append(' ').append(name);
@@ -618,7 +656,8 @@ class SolveAdmissionConformanceTest {
                 RULED ->
                 throw new AssertionError("state has no saved envelope: " + state);
           };
-      Files.write(data.resolve(file), bytes);
+      Files.write(site.resolve("bay/data/solved").resolve(file), bytes);
+      WorldSolverFixture.bind(site, name, "answer");
     }
 
     if (!inputs.equals("-")) {
@@ -691,7 +730,7 @@ class SolveAdmissionConformanceTest {
                     new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
     Fingerprint fingerprint = Fingerprint.of(jar);
 
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    Path components = Files.createDirectories(site.resolve(".ae-world/components"));
     Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
     String pack = "";
     if (vanilla) {
@@ -701,19 +740,28 @@ class SolveAdmissionConformanceTest {
       pack = ",\"vanilla_1_20_1\":\"" + locked.text() + "\"";
     }
     String second =
-        takeOut
-            ? ",\"fixture.takeout\":\""
-                + StillBuiltConformanceTest.installTakeOut(site).text()
-                + "\""
-            : "";
+        takeOut ? ",\"fixture.takeout\":\"" + installTakeOut(site, components).text() + "\"" : "";
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"fixture.solveadmission\":\""
             + fingerprint.text()
             + "\""
             + second
             + pack
             + "},\"libraries\":{}}");
+  }
+
+  /// Reuse the original fixture jar in a separate directory before installing its exact bytes.
+  private static Fingerprint installTakeOut(Path site, Path components) throws IOException {
+    var staging = Files.createTempDirectory(site.getParent(), "component");
+    var legacy = Files.createDirectories(staging.resolve(".ae/components"));
+    var digest = StillBuiltConformanceTest.installTakeOut(staging);
+    String file = digest.digits() + ".jar";
+    Files.move(legacy.resolve(file), components.resolve(file));
+    Files.delete(legacy);
+    Files.delete(staging.resolve(".ae"));
+    Files.delete(staging);
+    return digest;
   }
 
   private static FixtureZip.Entry classEntry(String name) throws IOException {

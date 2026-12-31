@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.layout.WorldView;
 
 /// The reserved solved-file namespace. Inventory includes unsafe entries but never follows them.
 public final class SolvedFiles {
@@ -64,7 +65,13 @@ public final class SolvedFiles {
 
   /// Observes entries in code point order without reading designs or file contents.
   public static Inventory observe(Path site, List<String> libraries) throws EngineIoException {
-    return observe(site, libraries, ReservedRead::prepare);
+    return observe(site, site, libraries, ReservedRead::prepare);
+  }
+
+  /// Read the local reserved directory and the locked library directories independently.
+  public static Inventory observe(WorldView layout, List<String> libraries)
+      throws EngineIoException {
+    return observe(layout.assemblyRoot(), layout.root(), libraries, ReservedRead::prepare);
   }
 
   /// Observes the current entry, independently of the directory walker's earlier type.
@@ -78,11 +85,18 @@ public final class SolvedFiles {
   /// seam.
   static Inventory observe(Path site, List<String> libraries, Preparation prepare)
       throws EngineIoException {
+    return observe(site, site, libraries, prepare);
+  }
+
+  /// Retain the original local data keys while opening files beneath their actual roots.
+  private static Inventory observe(
+      Path assembly, Path root, List<String> libraries, Preparation prepare)
+      throws EngineIoException {
     var reads = new java.util.LinkedHashMap<String, ReservedRead>();
     var entries = new ArrayList<Entry>();
-    collect(site, "", entries, reads, prepare);
+    collect(assembly, "", entries, reads, prepare);
     for (String library : libraries) {
-      collect(site.resolve(library), library + "/", entries, reads, prepare);
+      collect(root.resolve(library), library + "/", entries, reads, prepare);
     }
     entries.sort(java.util.Comparator.comparing(Entry::path, CodePointOrder.INSTANCE));
     return new Inventory(List.copyOf(entries), reads);
@@ -90,7 +104,8 @@ public final class SolvedFiles {
 
   /// Whether a manifest path belongs to a site's or locked library's reserved directory.
   public static boolean reserved(String path) {
-    String libraries = SiteDirectory.LIBRARIES;
+    String libraries =
+        path.startsWith(".ae-world/libraries/") ? ".ae-world/libraries/" : SiteDirectory.LIBRARIES;
     int start = path.startsWith(libraries) ? path.indexOf('/', libraries.length()) + 1 : 0;
     return path.startsWith(RESERVED + "/", start);
   }
@@ -99,6 +114,12 @@ public final class SolvedFiles {
   public static SiteDirectory.Data capture(Path site, List<String> libraries)
       throws EngineIoException {
     return capture(observe(site, libraries));
+  }
+
+  /// Capture the assembly's solved inputs without opening ordinary data files.
+  public static SiteDirectory.Data capture(WorldView layout, List<String> libraries)
+      throws EngineIoException {
+    return capture(observe(layout, libraries));
   }
 
   /// Couples the binding inventory to exactly those bytes this pass accepted.

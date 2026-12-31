@@ -19,29 +19,29 @@ import org.assemblyengine.sync.protocol.Snapshot;
 /// The journal of a tiled fetch in `.ae/fetches/`: the request's dimension and boxes, and the tiles
 /// stored so far. Reading it is all that can be said of a journal here: it is canonical JSON that
 /// matches `schemas/fetch-journal.schema.json`.
-final class FetchJournal {
+public final class FetchJournal {
   /// The directory journals are written in, relative to the site directory.
-  static final String DIRECTORY = ".ae/fetches";
 
   private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
+
   private static final List<String> MEMBERS = List.of("dimension", "stored", "tiles");
   private static final List<String> TILE_MEMBERS = List.of("box", "digest");
 
   private FetchJournal() {}
 
   /// A tile the journal lists as stored: its box and the digest of its stored snapshot.
-  record Stored(Snapshot.Area box, String digest) {}
+  public record Stored(Snapshot.Area box, String digest) {}
 
   /// A journal whose members the schema accepts.
   ///
   /// @param dimension the request's dimension
   /// @param tiles the boxes of the request, in the order the journal lists them
   /// @param stored the tiles stored so far, in the order the journal lists them
-  record Journal(String dimension, List<Snapshot.Area> tiles, List<Stored> stored) {}
+  public record Journal(String dimension, List<Snapshot.Area> tiles, List<Stored> stored) {}
 
   /// Reads the bytes of a journal, or nothing when they are not canonical JSON that matches the
   /// schema.
-  static Optional<Journal> read(byte[] bytes) {
+  public static Optional<Journal> read(byte[] bytes) {
     if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)) {
       return Optional.empty();
     }
@@ -71,11 +71,6 @@ final class FetchJournal {
     String digest = tile.member("digest").string(DIGEST, "must be 64 lowercase hexadecimal digits");
 
     return new Stored(box, digest);
-  }
-
-  /// The path of the journal of a request, relative to the site directory.
-  static String path(String requestDigest) {
-    return DIRECTORY + "/" + requestDigest + ".json";
   }
 
   /// The bytes of a journal as canonical JSON.

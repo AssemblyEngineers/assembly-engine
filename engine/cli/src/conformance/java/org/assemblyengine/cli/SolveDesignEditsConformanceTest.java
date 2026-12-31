@@ -19,7 +19,6 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -58,8 +57,8 @@ class SolveDesignEditsConformanceTest {
   @Test
   void refusesAServedResultWhenADesignFileItEditsHasChanged() throws Exception {
     Path site = site(StaleCase.read(ROOT.resolve(SERVED)), temp.resolve(SERVED));
-    Path walls = site.resolve("walls.ae");
-    Path fresh = site.resolve("fresh.ae");
+    Path walls = site.resolve("bay/walls.ae");
+    Path fresh = site.resolve("bay/fresh.ae");
     String captured = Files.readString(walls);
 
     try (var session = serve(site)) {
@@ -100,7 +99,7 @@ class SolveDesignEditsConformanceTest {
   @Test
   void aProposedKitUsesThePinnedOpenTextAndTheReviewUsesTheCurrentText() throws Exception {
     var fixture = StaleCase.read(ROOT.resolve("served-kits"));
-    var site = temp.resolve("projected");
+    var site = temp.toRealPath().resolve("projected");
     var kinds = fixture.kinds().replace(StaleComponents.DESIGNS, StaleComponents.PROJECTED);
     StaleCase.install(site, kinds, fixture.design(), fixture.solvers(), true, List.of(), Map.of());
     copy(fixture, site, relative -> relative.startsWith("data"));
@@ -114,13 +113,13 @@ class SolveDesignEditsConformanceTest {
     String path = "data/draft.aekit";
     String text = Files.readString(fixture.directory().resolve("open").resolve(path));
     try (var session = serve(site)) {
-      open(session, site.resolve(path), 1, text);
+      open(session, site.resolve("bay").resolve(path), 1, text);
       session.status();
       var result = session.request("ae/job/result", start(session, site, "mended"));
       assertEquals("done", result.path("outcome").asString(), result::toString);
       SolveGuardConformanceTest.guard(result);
       var buffers = JSON.createObjectNode();
-      buffers.putObject(path).put("version", 1).put("text", text);
+      buffers.putObject("bay/" + path).put("version", 1).put("text", text);
       SolveGuardConformanceTest.check(site, List.of(result), buffers, true);
       SolveGuardConformanceTest.check(site, List.of(result), JSON.createObjectNode(), false);
       session.shutdown();
@@ -134,13 +133,17 @@ class SolveDesignEditsConformanceTest {
   void judgesAKitThatAnEditNamesByItsOpenText() throws Exception {
     var c = StaleCase.read(ROOT.resolve("served-kits"));
     Path site = site(c, temp.resolve(c.name()));
-    Files.write(site.resolve("data/latin.aekit"), new byte[] {(byte) 0xff});
+    Files.write(site.resolve("bay/data/latin.aekit"), new byte[] {(byte) 0xff});
     Path open = c.directory().resolve("open");
 
     try (var session = serve(site)) {
       try (var walk = Files.walk(open)) {
         for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
-          open(session, site.resolve(open.relativize(file)), 1, Files.readString(file));
+          open(
+              session,
+              site.resolve("bay").resolve(open.relativize(file)),
+              1,
+              Files.readString(file));
         }
       }
       // A job started before the editor's texts are taken would be judged without them.
@@ -155,7 +158,7 @@ class SolveDesignEditsConformanceTest {
           // The solver is held before it proposes, so its job captured a file that is now gone.
           Path control = site.resolve(StaleCase.CONTROL);
           await(control.resolve("holding"));
-          Files.delete(site.resolve("data/deleted.aekit"));
+          Files.delete(site.resolve("bay/data/deleted.aekit"));
           Files.createFile(control.resolve("release"));
         }
         JsonNode result = session.request("ae/job/result", job);
@@ -167,7 +170,7 @@ class SolveDesignEditsConformanceTest {
           actual.add("summary " + result.path("report").path("summary").stringValue());
         }
       }
-      assertEquals(c.run(), actual);
+      assertEquals(worldTrace(c), actual);
       session.shutdown();
     }
   }
@@ -178,16 +181,18 @@ class SolveDesignEditsConformanceTest {
   @Test
   void judgesAResultAskedForWhileTheJobRunsByTheTextThenHeld() throws Exception {
     Path site = site(StaleCase.read(ROOT.resolve("served-held")), temp.resolve("served-held"));
-    Path walls = site.resolve("walls.ae");
+    Path walls = site.resolve("bay/walls.ae");
 
     try (var session = serve(site)) {
       var job = start(session, site);
       String changed = Files.readString(walls) + "\n# changed\n";
       JsonNode answer = answeredAfterWriting(session, site, job, walls, changed);
 
-      var offered = List.of("fresh.ae null create", "walls.ae null edit");
-      assertEquals(offered, offeredFiles(answer));
+      assertEquals(MODIFIED, offeredFiles(answer));
       assertEquals(MODIFIED, offeredFiles(session.request("ae/job/result", job)));
+      assertEquals(changed, Files.readString(walls));
+      assertFalse(Files.exists(site.resolve("bay/fresh.ae")));
+      assertFalse(Files.exists(site.resolve(StaleBindings.TABLE)));
       session.shutdown();
     }
   }
@@ -201,7 +206,7 @@ class SolveDesignEditsConformanceTest {
 
     try (var session = serve(site)) {
       var job = start(session, site);
-      JsonNode answer = answeredAfterWriting(session, site, job, site.resolve("fresh.ae"), "");
+      JsonNode answer = answeredAfterWriting(session, site, job, site.resolve("bay/fresh.ae"), "");
 
       assertEquals("failed", answer.path("outcome").stringValue());
       assertTrue(answer.path("edit").isNull(), answer::toString);
@@ -246,20 +251,22 @@ class SolveDesignEditsConformanceTest {
     return start(session, site, "trunk");
   }
 
-  /// Starts the job that solves a road and gives the parameters that name it.
-  private static ObjectNode start(PendingSolveSession session, Path site, String road)
+  /// Start at the exact declaration of the target in the saved design.
+  private static ObjectNode start(PendingSolveSession session, Path site, String element)
       throws Exception {
     var start = JSON.createObjectNode().put("component", "test.chain").put("solver", "lay");
-    var design = Files.readAllLines(site.resolve("design.ae"));
+    var design = Files.readAllLines(site.resolve("bay/design.ae"));
+    int line = 0;
+    while (!design.get(line).endsWith(" " + element + " {")) line++;
     start
         .putObject("target")
-        .put("path", "design.ae")
+        .put("path", "bay/design.ae")
         .putObject("start")
-        .put("line", design.indexOf("road " + road + " {"))
+        .put("line", line)
         .put("character", 0);
     String directory = session.request("ae/job/start", start).path("directory").asString();
     return JSON.createObjectNode()
-        .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));
+        .put("job", directory.substring(".ae-world/jobs/".length(), directory.length() - 1));
   }
 
   private static void open(PendingSolveSession session, Path file, int version, String text)
@@ -281,11 +288,12 @@ class SolveDesignEditsConformanceTest {
   /// The path, version and guard of each design file a result offers, or why it offers none.
   private static List<String> offeredFiles(JsonNode result) {
     if (result.path("edit").isNull()) {
-      return List.of("refused " + result.path("refused").path("reason").stringValue());
+      return List.of(
+          "refused " + result.path("refused").path("reason").asString(result.toString()));
     }
     var files = new ArrayList<String>();
     for (JsonNode change : result.path("edit").path("documentChanges")) {
-      if (!change.path("kind").stringValue().equals("designFile")) continue;
+      if (!change.path("kind").asString().equals("designFile")) continue;
       String uri = change.path("uri").stringValue();
       files.add(
           uri.substring(uri.lastIndexOf('/') + 1)
@@ -319,6 +327,7 @@ class SolveDesignEditsConformanceTest {
     Path control = Files.createDirectories(site.resolve(StaleCase.CONTROL));
     for (var element : edits.entrySet()) {
       var lines = element.getValue();
+      lines = lines.stream().map(line -> line.replace("file=site.ae", "file=assembly.ae")).toList();
       if (!c.locked().isEmpty()) {
         String library = lockedLibrary(site);
         lines = lines.stream().map(line -> line.replace("{library}", library)).toList();
@@ -333,7 +342,7 @@ class SolveDesignEditsConformanceTest {
       for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
         Path relative = c.directory().relativize(file);
         if (!chosen.test(relative)) continue;
-        Path target = site.resolve(relative);
+        Path target = site.resolve("bay").resolve(relative);
         Files.createDirectories(target.getParent());
         Files.copy(file, target);
       }
@@ -342,8 +351,8 @@ class SolveDesignEditsConformanceTest {
 
   /// The path of the site's one locked library, as its design files are spelled.
   private static String lockedLibrary(Path site) throws IOException {
-    try (var listed = Files.list(site.resolve(".ae/libraries"))) {
-      return ".ae/libraries/" + listed.findFirst().orElseThrow().getFileName();
+    try (var listed = Files.list(site.resolve(".ae-world/libraries"))) {
+      return ".ae-world/libraries/" + listed.findFirst().orElseThrow().getFileName();
     }
   }
 
@@ -376,8 +385,25 @@ class SolveDesignEditsConformanceTest {
         default -> {}
       }
     }
-    assertEquals(c.run(), actual);
+    assertEquals(worldTrace(c), actual);
     if (Files.exists(directory.resolve("stdout.txt"))) text(c);
+  }
+
+  /// Keep the original golden trace, translating only the world-visible identifiers and paths.
+  private static List<String> worldTrace(StaleCase c) {
+    return c.run().stream()
+        .map(line ->
+            line.replace("member edits of ", "member edits of bay.")
+                .replace("protection allowing ", "protection allowing bay.")
+                .replace(
+                    "an edit does not fit the declaration of ",
+                    "an edit does not fit the declaration of bay.")
+                .replace(".ae/libraries/", ".ae-world/libraries/")
+                .replace("site.ae/x.ae", "assembly.ae/x.ae")
+                .replace(
+                    "site.ae is no design file that the site has or could have",
+                    "the file is outside the editable assembly designs"))
+        .toList();
   }
 
   /// The text a run prints, with each job's id left out.
@@ -389,19 +415,22 @@ class SolveDesignEditsConformanceTest {
     assertEquals("", run.err());
     assertEquals(
         Files.readString(c.directory().resolve("stdout.txt")),
-        run.out().replaceAll("[0-9a-f]{64}", "JOB"));
+        run.out()
+            .replaceAll("[0-9a-f]{64}", "JOB")
+            .replace(".ae-world/jobs/", ".ae/jobs/")
+            .replace("bay.", ""));
   }
 
   /// The files a person's design and solves live in, by path and content.
   private static Map<String, String> authored(Path site) throws IOException {
     var files = new TreeMap<String, String>(SolveStaleConformanceTest.entries(site));
-    files.keySet().removeIf(path -> path.startsWith(".ae"));
+    files.keySet().removeIf(path -> path.startsWith(".ae") && !path.equals(StaleBindings.TABLE));
     return files;
   }
 
   private List<String> command(Path site, String... arguments) throws IOException {
     var inputs = StaleRun.inputs(site);
-    var command = new ArrayList<>(List.of("--json", "solve"));
+    var command = new ArrayList<>(List.of("--json", "solve", "--assembly", "bay"));
     command.addAll(List.of(arguments));
     command.add("--snapshot");
     command.add(inputs.snapshot().orElseThrow().digits());
@@ -428,7 +457,7 @@ class SolveDesignEditsConformanceTest {
   private List<StaleAcceptance.Offer> solve(Path site, String element, List<String> actual)
       throws Exception {
     String component =
-        Files.readString(site.resolve("ae.lock")).contains("\"test.other\"")
+        Files.readString(site.resolve("world.lock")).contains("\"test.other\"")
             ? "test.other"
             : "test.chain";
     var solvedBefore = staged(site);
@@ -449,7 +478,7 @@ class SolveDesignEditsConformanceTest {
 
   /// The solved files that jobs have staged.
   private static List<Path> staged(Path site) throws IOException {
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     if (!Files.isDirectory(jobs)) return List.of();
     try (var walk = Files.walk(jobs)) {
       return walk.filter(file -> file.endsWith("solution")).sorted().toList();
@@ -462,8 +491,9 @@ class SolveDesignEditsConformanceTest {
     var offers = new ArrayList<StaleAcceptance.Offer>();
     for (JsonNode event : events) {
       if (event.path("event").stringValue().equals("job")) {
-        elements.put(event.path("job").stringValue(), event.path("element").stringValue());
-        actual.add("job " + event.path("element").stringValue());
+        var element = SolveStaleConformanceTest.local(event.path("element").stringValue());
+        elements.put(event.path("job").stringValue(), element);
+        actual.add("job " + element);
       }
     }
     var terminal = events.getLast();
@@ -478,7 +508,9 @@ class SolveDesignEditsConformanceTest {
     }
     if (terminal.has("pending")) {
       var names = new ArrayList<String>();
-      terminal.path("pending").forEach(name -> names.add(name.stringValue()));
+      terminal
+          .path("pending")
+          .forEach(name -> names.add(SolveStaleConformanceTest.local(name.stringValue())));
       actual.add("pending " + String.join(" ", names));
     }
     return offers;
@@ -489,6 +521,7 @@ class SolveDesignEditsConformanceTest {
       throws IOException {
     for (JsonNode change : result.path("edit").path("documentChanges")) {
       String kind = change.path("kind").stringValue();
+      if (kind.equals("solutionBindings") || kind.equals("solveGuard")) continue;
       if (!kind.equals("designFile")) {
         actual.add("change " + element + " " + kind);
         continue;
@@ -499,7 +532,7 @@ class SolveDesignEditsConformanceTest {
           "change "
               + element
               + " designFile "
-              + site.relativize(file.toAbsolutePath()).toString().replace('\\', '/')
+              + site.resolve("bay").relativize(file.toAbsolutePath()).toString().replace('\\', '/')
               + (change.path("fingerprint").isNull() ? " create" : " edit"));
     }
     var refusal = result.path("refused");
@@ -511,6 +544,10 @@ class SolveDesignEditsConformanceTest {
   private void accept(
       StaleCase c, Path site, List<StaleAcceptance.Offer> offers, List<String> actual)
       throws IOException {
+    if (offers.isEmpty()) {
+      actual.add("accept refused no_offer");
+      return;
+    }
     var unknown = new ArrayList<StaleAcceptance.Offer>();
     for (var offer : offers) {
       var result = offer.result().deepCopy();
@@ -523,7 +560,13 @@ class SolveDesignEditsConformanceTest {
     }
     assertEquals("unknown_change", StaleAcceptance.refusal(site, unknown).orElseThrow().reason());
 
-    var refusal = StaleAcceptance.refusal(site, offers);
+    if (offers.stream().anyMatch(offer -> offer.result().path("edit").isNull())) {
+      var refusal = StaleAcceptance.refusal(site, offers).orElseThrow();
+      actual.add("accept refused " + refusal.reason());
+      return;
+    }
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    var refusal = review.check();
     if (refusal.isPresent()) {
       actual.add("accept refused " + refusal.orElseThrow().reason());
       return;
@@ -534,16 +577,17 @@ class SolveDesignEditsConformanceTest {
       for (JsonNode change : offer.result().path("edit").path("documentChanges")) {
         if (!change.path("kind").stringValue().equals("designFile")) continue;
         Path file = Path.of(URI.create(change.path("uri").stringValue()));
-        String path = site.relativize(file.toAbsolutePath()).toString().replace('\\', '/');
+        String path =
+            site.resolve("bay").relativize(file.toAbsolutePath()).toString().replace('\\', '/');
         if (!edited.contains(path)) edited.add(path);
       }
     }
 
-    var undo = StaleAcceptance.commit(offers);
+    var undo = review.commit();
     for (String path : edited) {
       assertEquals(
           Files.readString(c.directory().resolve("after").resolve(path), StandardCharsets.UTF_8),
-          Files.readString(site.resolve(path), StandardCharsets.UTF_8),
+          Files.readString(site.resolve("bay").resolve(path), StandardCharsets.UTF_8),
           path);
     }
     var accepted = authored(site);
@@ -551,7 +595,7 @@ class SolveDesignEditsConformanceTest {
     var restored = authored(site);
     restored.keySet().removeIf(path -> path.endsWith("/") && !before.containsKey(path));
     assertEquals(before, restored);
-    StaleAcceptance.commit(offers);
+    review.commit();
     assertEquals(accepted, authored(site));
     actual.add("accept");
   }
@@ -560,14 +604,16 @@ class SolveDesignEditsConformanceTest {
   private static List<String> plan(Path site) throws Exception {
     var lines = new ArrayList<String>();
     var inputs = StaleRun.inputs(site);
-    for (var diagnostic : StandaloneCapture.compile(site, inputs).result().findings()) {
+    for (var diagnostic : StaleRun.compile(site, inputs).result().findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;
       var finding = diagnostic.finding();
       lines.add(
           finding.code().text()
               + " "
               + finding.cause().text()
-              + (finding instanceof Finding.Named named ? " " + named.name() : "")
+              + (finding instanceof Finding.Named named
+                  ? " " + SolveStaleConformanceTest.local(named.name())
+                  : "")
               + " "
               + diagnostic.standing().name().toLowerCase(Locale.ROOT));
     }

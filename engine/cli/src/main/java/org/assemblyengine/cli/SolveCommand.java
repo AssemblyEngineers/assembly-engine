@@ -13,6 +13,7 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -21,6 +22,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.JobLedger;
 import picocli.CommandLine.Command;
@@ -33,7 +35,7 @@ import picocli.CommandLine.Parameters;
     name = "solve",
     description = "Runs one solver and saves its result for review.",
     customSynopsis =
-        "ae solve <element> --component <id> --solver <name> | --stale [--snapshot <hash>] [--registry <hash>] [--help]",
+        "ae solve <element> [--assembly <name>] --component <id> --solver <name> | --assembly <name> --stale [--snapshot <hash>] [--registry <hash>] [--help]",
     preprocessor = ArgumentOrder.SolveArguments.class)
 final class SolveCommand implements SiteCommand {
   private final ChildStart childStart;
@@ -55,8 +57,9 @@ final class SolveCommand implements SiteCommand {
 
   static final String HELP =
       """
-      @|bold Usage:|@ ae solve (<element> --component <id> --solver <name> | --stale) [--snapshot <hash>] [--registry <hash>] [--help]
+      @|bold Usage:|@ ae solve ([--assembly <name>] <element> --component <id> --solver <name> | --assembly <name> --stale) [--snapshot <hash>] [--registry <hash>] [--help]
       Runs one solver and saves its result for review.
+            --assembly <name>  Required for a local element name or --stale.
             --component <id>   The component that registers the solver.
             --solver <name>    The solver to run.
             --stale            Solve every pending element instead, as one review set.
@@ -69,13 +72,21 @@ final class SolveCommand implements SiteCommand {
       index = "0",
       arity = "0..1",
       paramLabel = "<element>",
-      converter = Form.Name.class,
+      converter = Form.Element.class,
       hidden = true)
   String element;
 
   @Option(
-      names = "--component",
+      names = "--assembly",
       order = 0,
+      paramLabel = "<name>",
+      converter = Form.Name.class,
+      description = "Required for a local element name or --stale.")
+  String assembly;
+
+  @Option(
+      names = "--component",
+      order = 1,
       paramLabel = "<id>",
       converter = Form.ComponentId.class,
       description = "The component that registers the solver.")
@@ -83,7 +94,7 @@ final class SolveCommand implements SiteCommand {
 
   @Option(
       names = "--solver",
-      order = 1,
+      order = 2,
       paramLabel = "<name>",
       converter = Form.Name.class,
       description = "The solver to run.")
@@ -91,13 +102,13 @@ final class SolveCommand implements SiteCommand {
 
   @Option(
       names = "--stale",
-      order = 2,
+      order = 3,
       description = "Solve every pending element instead, as one review set.")
   boolean stale;
 
   @Option(
       names = "--snapshot",
-      order = 3,
+      order = 4,
       paramLabel = "<hash>",
       converter = Form.Digest.class,
       description = "The stored snapshot or manifest, by a hash prefix.")
@@ -105,7 +116,7 @@ final class SolveCommand implements SiteCommand {
 
   @Option(
       names = "--registry",
-      order = 4,
+      order = 5,
       paramLabel = "<hash>",
       converter = Form.Digest.class,
       description = "The stored registry dump, by a hash prefix.")
@@ -130,9 +141,20 @@ final class SolveCommand implements SiteCommand {
     try {
       var inputs = new EditorInputs(Optional.ofNullable(snapshot), Optional.ofNullable(registry));
       // Pin the root before reading any sources. A retargeted alias must never mix two sites.
-      Path root = site.toRealPath();
-      if (stale) return new StaleSolve(workers, inputs).run(root, events);
-      return solveOne(root, events, inputs, workers);
+      var layout = WorldLayout.discover(site.toRealPath());
+      var jobs = JobPaths.world(layout);
+      if (assembly != null && !layout.assembly().equals(assembly)) {
+        events.worldFailure("world.ae", "The world has no assembly named " + assembly + ".");
+        return ExitCode.REFUSED;
+      }
+      if (stale) return new StaleSolve(workers, inputs, jobs).run(events);
+      if (assembly != null && !element.contains(".")) element = layout.scope().qualify(element);
+      if (!element.startsWith(layout.assembly() + "."))
+        return refuse(events, Cause.UNKNOWN_ELEMENT);
+      return solveOne(jobs, events, inputs, workers);
+    } catch (WorldView.Invalid invalid) {
+      events.worldFailure(invalid.path(), invalid.getMessage());
+      return ExitCode.REFUSED;
     } catch (IOException failure) {
       events.emit(
           new Event.Failed(
@@ -157,10 +179,10 @@ final class SolveCommand implements SiteCommand {
 
   /// Runs the one solve the line names.
   private ExitCode solveOne(
-      Path site, EventSink events, EditorInputs inputs, StandaloneWorkers workers)
+      JobPaths jobs, EventSink events, EditorInputs inputs, StandaloneWorkers workers)
       throws IOException, ExecutionException, InterruptedException {
     events.emit(new Event.SolveStarted(element, component, solver));
-    var captured = StandaloneCapture.compile(site, inputs);
+    var captured = StandaloneCapture.compile(jobs.engine(), inputs, Map.of());
     if (!SolveAdmission.admits(captured.result())) {
       var findings =
           captured.result().findings().stream()
@@ -173,18 +195,19 @@ final class SolveCommand implements SiteCommand {
     if (captured.checkpoint().isEmpty()) return refuse(events, Cause.INCOMPLETE_CAPTURE);
 
     return solve(
-        site, events, inputs, workers, captured.checkpoint().orElseThrow(), captured.result());
+        jobs, events, inputs, workers, captured.checkpoint().orElseThrow(), captured.result());
   }
 
   /// Sends the pinned checkpoint before allocating a job and holds ownership until worker exit.
   private ExitCode solve(
-      Path site,
+      JobPaths jobs,
       EventSink events,
       EditorInputs inputs,
       StandaloneWorkers workers,
       JsonObject checkpoint,
       EditorResult captured)
       throws IOException, InterruptedException {
+    Path site = jobs.root();
     try (var lease = workers.acquire(site, inputs)) {
       var pipe = lease.pipe();
       pipe.request(
@@ -205,7 +228,10 @@ final class SolveCommand implements SiteCommand {
         return refuse(events, Cause.valueOf(refused.value().toUpperCase(java.util.Locale.ROOT)));
       String binding = ((JsonString) Objects.requireNonNull(first.members().get("ready"))).value();
       var refusal =
-          SolverStore.admission(site, component, captured.bound().orElseThrow().elements());
+          SolverStore.admission(
+              WorkerBinding.dataRoot(site, element),
+              component,
+              captured.bound().orElseThrow().elements());
       if (refusal.isEmpty()) {
         refusal = CurrentCheck.before(captured, element).map(CurrentCheck.Blocked::finding);
       }
@@ -214,7 +240,7 @@ final class SolveCommand implements SiteCommand {
         return ExitCode.REFUSED;
       }
 
-      try (var ledger = JobLedger.open(site)) {
+      try (var ledger = jobs.ledger()) {
         // The worker is reaped before the ownership lock is released.
         try (var owned = lease) {
           String job =
@@ -234,7 +260,7 @@ final class SolveCommand implements SiteCommand {
                   .digits();
           ledger.register(job);
           pipe.send(Map.of("job", new JsonString(job)));
-          var exit = await(pipe, ledger, events, site, inputs);
+          var exit = await(pipe, ledger, events, jobs, inputs);
           if (exit == ExitCode.FINISHED) owned.completed();
           return exit;
         }
@@ -244,7 +270,7 @@ final class SolveCommand implements SiteCommand {
 
   /// Emits progress and commits retention only after receiving a completed result.
   private ExitCode await(
-      WorkerPipe pipe, JobLedger ledger, EventSink events, Path site, EditorInputs inputs)
+      WorkerPipe pipe, JobLedger ledger, EventSink events, JobPaths jobs, EditorInputs inputs)
       throws IOException, InterruptedException {
     try {
       while (true) {
@@ -259,7 +285,7 @@ final class SolveCommand implements SiteCommand {
                       : OptionalLong.empty()));
         } else if (message.members().get("result") instanceof JsonObject result) {
           if (message.members().get("evidence") instanceof JsonObject evidence) {
-            result = guarded(site, inputs, ledger, result, evidence);
+            result = guarded(jobs, inputs, ledger, result, evidence);
           }
           ledger.retain();
           String outcome =
@@ -286,17 +312,17 @@ final class SolveCommand implements SiteCommand {
 
   /// A standalone guard protects the single-job review. Never retain the unguarded draft.
   private static JsonObject guarded(
-      Path site, EditorInputs inputs, JobLedger ledger, JsonObject result, JsonObject evidence)
+      JobPaths jobs, EditorInputs inputs, JobLedger ledger, JsonObject result, JsonObject evidence)
       throws IOException {
     String id = SolveGuard.id(result);
     try {
       var draft = new SolveReview.Draft(result, evidence);
-      var offered = SolveAcceptance.offer(site, inputs, List.of(draft)).getFirst();
-      StandaloneWorker.retain(site.resolve(".ae/jobs").resolve(id), offered);
+      var offered = SolveAcceptance.offer(jobs, inputs, List.of(draft)).getFirst();
+      StandaloneWorker.retain(jobs.directory(id), offered);
       return offered;
     } catch (IllegalArgumentException invalid) {
       return SolveAcceptance.failed(
-          site, ledger, id, Objects.toString(invalid.getMessage(), "invalid solve evidence"));
+          jobs, ledger, id, Objects.toString(invalid.getMessage(), "invalid solve evidence"));
     }
   }
 

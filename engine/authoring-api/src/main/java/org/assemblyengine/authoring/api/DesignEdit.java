@@ -11,20 +11,22 @@ import org.assemblyengine.extension.api.space.Box;
 ///
 /// A [SurveyProposal] uses [NewElement] too, for which [SurveyProposal] gives the rules.
 ///
-/// The engine prints each edit into the captured design and checks the whole site with the result
-/// and the solved file. It refuses the solution, and offers nothing, when an edit uses a name or a
-/// design file that it may not use, when the edited site has a finding of syntax, binding or form
-/// that the captured site does not have, or when the solved file would be stale in the edited site.
+/// The engine prints each edit into the captured design and checks the whole assembly with the
+/// result and the solved file. It refuses the solution, and offers nothing, when an edit uses a
+/// name or a design file that it may not use, when the edited assembly has a finding of syntax,
+/// binding or form that the captured assembly does not have, or when the solved file would be stale
+/// in the edited assembly.
 ///
 /// An edit whose value is what the design already holds changes no text. A new element, a new or
 /// deleted protection, a new box or a name added to a protection may leave other elements of the
-/// site to solve.
+/// assembly to solve.
 ///
-/// A design file is named by its path relative to the site, with `/` between the parts. It is a
-/// design file of the site, or a path at which the site could have one and has nothing, which the
-/// edit creates. `site.ae` and the files of a locked library are refused. A file to create has
-/// names of at most 200 bytes of UTF-8, and its path is not that of another file, below one or a
-/// folder on the way to one, with letter case and Unicode composition left out of the comparison.
+/// A design file is named by its path relative to the assembly, with `/` between the parts. It is a
+/// design file of the assembly, or a path at which the assembly could have one and has nothing,
+/// which the edit creates. Neither header (`world.ae` or `assembly.ae`) nor a locked library file
+/// can be edited. A file to create has names of at most 200 bytes of UTF-8, and its path is not
+/// that of another file, below one or a folder on the way to one, with letter case and Unicode
+/// composition left out of the comparison.
 ///
 /// A value nests at most 64 levels of lists and records, and every text of an edit is valid
 /// Unicode. A solution beyond that is refused like any other.
@@ -48,9 +50,9 @@ public sealed interface DesignEdit {
   }
 
   /// Adds an element. Its kind is one of the solver's own component or of a component that it
-  /// requires, directly or through another, and the `site` block's `uses` lists that component.
+  /// requires, directly or through another, and `uses` in `world.ae` lists that component.
   ///
-  /// When the site has an element with this name and kind, the edit does nothing, whatever its
+  /// When the assembly has an element with this name and kind, the edit does nothing, whatever its
   /// members are, since it may have been changed by hand. When the name belongs to anything else,
   /// the solution is refused. A new element with a solved member waits for a solve of its own. A
   /// solver can instead require [Problem#requireUnused] or [Problem#requireUnusedOrExact].
@@ -151,7 +153,7 @@ public sealed interface DesignEdit {
   }
 
   /// Deletes the `protection` block of this name when its `allows` names the solved element. Any
-  /// other block of that name refuses the solution, and a name the site does not have changes
+  /// other block of that name refuses the solution, and a name the assembly does not have changes
   /// nothing.
   ///
   /// The solved element may be one that a guard of another element lets in, since a protection does

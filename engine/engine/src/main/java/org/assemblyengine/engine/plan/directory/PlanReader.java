@@ -4,6 +4,7 @@ import static org.assemblyengine.engine.plan.directory.PlanCellLayout.ELEMENT_NA
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,6 +33,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.reader.Abort;
@@ -132,17 +134,52 @@ public final class PlanReader {
   /// breaks the format is a refusal; a file that cannot be read is an I/O failure.
   public static Reading<PlanReading.Accepted> read(Path site, String planId)
       throws EngineIoException {
-    String relative = PlanPaths.directory(planId);
+    return read(site, planId, PlanPaths.directory(planId), PlanScope.SITE);
+  }
+
+  /// A historical plan is read only from its declared namespace and checked against its old hash.
+  public static Reading<PlanReading.Accepted> read(WorldView layout, String planId)
+      throws EngineIoException {
+    if (!PLAN_ID.matcher(planId).matches()) {
+      return new Reading.Refused<>(refusalValue(PlanReading.Stage.UNKNOWN, "Invalid plan ID"));
+    }
+    boolean imported = PlanPaths.imported(layout, planId);
+    String relative = PlanPaths.source(layout, planId);
+    if (imported
+        && Files.exists(
+            layout.root().resolve(PlanPaths.directory(layout, planId)),
+            LinkOption.NOFOLLOW_LINKS)) {
+      return new Reading.Refused<>(
+          refusalValue(PlanReading.Stage.IDENTITY, "Plan ID occurs in both namespaces"));
+    }
+    return read(layout.root(), planId, relative, new PlanScope(layout, imported));
+  }
+
+  /// Read one selected directory without falling back to a second namespace on failure.
+  private static Reading<PlanReading.Accepted> read(
+      Path site, String planId, String relative, PlanScope scope) throws EngineIoException {
     Path directory = site.resolve(relative);
 
-    if (!Files.isDirectory(directory)) {
+    if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
       return new Reading.Refused<>(
           refusalValue(PlanReading.Stage.UNKNOWN, relative + " is not a directory"));
     }
     SortedMap<String, byte[]> raw = rawFiles(directory, relative);
 
     try {
-      return new Reading.Accepted<>(check(planId, readFiles(raw)));
+      var world = scope.world();
+      if (scope.imported() && world != null) {
+        var declared = world.legacyHistory().orElseThrow().plans().get(planId);
+        byte[] manifest = raw.get(PlanPaths.MANIFEST);
+        if (declared == null
+            || manifest == null
+            || !declared.manifest().equals(Optional.of(Fingerprint.of(manifest).text()))) {
+          throw refusal(
+              PlanReading.Stage.FINGERPRINTS,
+              relative + "/manifest.json differs from imported evidence");
+        }
+      }
+      return new Reading.Accepted<>(check(planId, readFiles(raw), scope));
     } catch (Abort e) {
       return new Reading.Refused<>(e.refusal());
     }
@@ -153,17 +190,33 @@ public final class PlanReader {
   /// plan id counts, so a file or a copy of a plan beside it neither is found nor makes a prefix,
   /// or the plan's own id, ambiguous. It opens no plan file, so the plan found is not yet read.
   public static NameMatch find(Path site, DigestPrefix prefix) throws EngineIoException {
+    return find(site, PlanPaths.PLANS, prefix);
+  }
+
+  /// Prefixes have one meaning across both plan directories.
+  public static NameMatch find(WorldView layout, DigestPrefix prefix) throws EngineIoException {
+    NameMatch current = find(layout.root(), PlanPaths.plans(layout), prefix);
+    if (!layout.legacy()) return current;
+    NameMatch legacy = find(layout.root(), PlanPaths.legacy(layout), prefix);
+    if (current instanceof NameMatch.None) return legacy;
+    if (legacy instanceof NameMatch.None) return current;
+    return new NameMatch.Several();
+  }
+
+  /// Count only directories named by an exact plan ID.
+  private static NameMatch find(Path site, String plans, DigestPrefix prefix)
+      throws EngineIoException {
     try {
       return NameMatch.find(
-          site.resolve(PlanPaths.PLANS),
+          site.resolve(plans),
           prefix,
           ID_PREFIX,
           "",
           entry ->
-              Files.isDirectory(entry)
+              Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
                   && PLAN_ID.matcher(entry.getFileName().toString()).matches());
     } catch (IOException e) {
-      throw new EngineIoException(PlanPaths.PLANS, "listing the plans", e);
+      throw new EngineIoException(plans, "listing the plans", e);
     }
   }
 
@@ -174,6 +227,12 @@ public final class PlanReader {
   public static Finding unreadable(String plan, Cause cause) {
     return new Finding.Named(
         Code.PLAN_UNREADABLE, cause, new Place.WholeFile(PlanPaths.directory(plan)), plan);
+  }
+
+  /// Places the finding at the selected namespace, including an imported plan.
+  public static Finding unreadable(WorldView layout, String plan, Cause cause) {
+    return new Finding.Named(
+        Code.PLAN_UNREADABLE, cause, new Place.WholeFile(PlanPaths.source(layout, plan)), plan);
   }
 
   /// The id of the plan whose manifest has these members besides `plan_id` and `info`: `p-` and the
@@ -275,18 +334,19 @@ public final class PlanReader {
   }
 
   /// Checks identity before the contents it covers, then assembles the result from validated data.
-  private static PlanReading.Accepted check(String planId, SequencedMap<String, PlanFile> files) {
+  private static PlanReading.Accepted check(
+      String planId, SequencedMap<String, PlanFile> files, PlanScope scope) {
     PlanFile manifestFile = present(files, PlanPaths.MANIFEST);
-    Manifest manifest = manifest(manifestFile.value());
+    Manifest manifest = manifest(manifestFile.value(), scope);
     fingerprints(manifest, files);
     identity(planId, manifestFile.value(), manifest);
 
     PlanFile registry = present(files, REGISTRY);
     checkRegistry(registry.bytes());
-    PlanCellLayout layout = PlanCellLayout.read(files, manifest.declared());
+    PlanCellLayout layout = PlanCellLayout.read(files, manifest.declared(), scope);
 
     if (files.containsKey(PlanPaths.DOWNGRADES)) {
-      downgrades(present(files, PlanPaths.DOWNGRADES));
+      downgrades(present(files, PlanPaths.DOWNGRADES), scope);
     }
     Set<Position> floating =
         files.containsKey(PlanPaths.FLOATING)
@@ -375,7 +435,7 @@ public final class PlanReader {
 
   /// Checks `downgrades.json` against its schema and the order of its entries. What it says is read
   /// by no later stage, so whether each entry is a finding the design downgraded is not checked.
-  private static void downgrades(PlanFile file) {
+  private static void downgrades(PlanFile file, PlanScope scope) {
     Tree root =
         Tree.of(file.value(), PlanReading.Stage.SCHEMA.cause(), PlanPaths.DOWNGRADES)
             .object(List.of(PlanPaths.DOWNGRADE_ENTRIES), List.of());
@@ -384,7 +444,7 @@ public final class PlanReader {
       Tree object = entry.object(DOWNGRADE_MEMBERS, List.of());
       object.member("cause").string(ELEMENT_NAME, NAME_RULE);
       String code = object.member("code").string(CODE, "must be a finding code");
-      String element = object.member("element").string(ELEMENT_NAME, NAME_RULE);
+      String element = scope.element(object.member("element"));
       object.member("reason").nonEmptyString();
       // A name has no NUL, so the joined key orders by element and then code.
       String key = element + "\u0000" + code;
@@ -397,24 +457,30 @@ public final class PlanReader {
   }
 
   /// Reads the manifest against its schema.
-  private static Manifest manifest(JsonValue value) {
+  private static Manifest manifest(JsonValue value, PlanScope scope) {
     Tree root =
         Tree.of(value, PlanReading.Stage.SCHEMA.cause(), PlanPaths.MANIFEST)
-            .object(MANIFEST_MEMBERS, List.of(DATA_FILES, RULE_MARGIN, RELEASES, RELEASED_THROUGH));
+            .object(
+                scope.fields(MANIFEST_MEMBERS),
+                List.of(DATA_FILES, RULE_MARGIN, RELEASES, RELEASED_THROUGH));
     // The member is read for its range and kept in the plan's identity, which covers it.
     root.optional(RULE_MARGIN).ifPresent(margin -> margin.integerBetween(1, MAX_MARGIN));
 
     String planId = root.member("plan_id").string(PLAN_ID, "must be a plan id");
     boolean blocking = root.member("blocking").bool();
     String dimension = root.member("dimension").resourceId();
+    scope.check(root, dimension);
     String model = root.member("model").string(FINGERPRINT, "must be a fingerprint");
 
     String snapshot = snapshotOf(root);
 
     Map<String, String> prints = listedFiles(root.member("files"));
-    Set<String> elements = elements(root.member("elements"));
-    PlanReading.Releases releases = releases(root, elements);
-    List<String> dataFiles = root.optional(DATA_FILES).map(PlanReader::dataFiles).orElse(List.of());
+    Set<String> elements = elements(root.member("elements"), scope);
+    PlanReading.Releases releases = releases(root, elements, scope);
+    List<String> dataFiles =
+        root.optional(DATA_FILES)
+            .map(files -> dataFiles(files, scope.dataFiles()))
+            .orElse(List.of());
     Map<String, PlanCell.Role> roles = roles(root.member("roles"));
 
     return new Manifest(
@@ -481,9 +547,10 @@ public final class PlanReader {
 
   /// The manifest's `releases` and `released_through`, which it has together or not at all. A
   /// release must be no element of the site, so the elements are read first.
-  private static PlanReading.Releases releases(Tree root, Set<String> elements) {
+  private static PlanReading.Releases releases(Tree root, Set<String> elements, PlanScope scope) {
     Optional<Tree> released = root.optional(RELEASES);
-    List<String> names = released.map(listed -> releaseNames(listed, elements)).orElse(List.of());
+    List<String> names =
+        released.map(listed -> releaseNames(listed, elements, scope)).orElse(List.of());
 
     // The point in the index's history the plan released from, in the manifest exactly when it
     // releases.
@@ -497,11 +564,11 @@ public final class PlanReader {
   }
 
   /// The element names of the manifest, which are in strictly ascending code point order.
-  private static Set<String> elements(Tree listed) {
+  private static Set<String> elements(Tree listed, PlanScope scope) {
     var names = new LinkedHashSet<String>();
     var order = new Tree.Ascending();
     for (Tree element : listed.array()) {
-      String name = element.string(ELEMENT_NAME, "must be an element name");
+      String name = scope.element(element);
       order.accept(element, name, NAME_ORDER_RULE);
 
       names.add(name);
@@ -512,14 +579,14 @@ public final class PlanReader {
 
   /// The element names of the manifest's `releases`: at least one, in strictly ascending code point
   /// order, and none of the site's elements.
-  private static List<String> releaseNames(Tree listed, Set<String> elements) {
+  private static List<String> releaseNames(Tree listed, Set<String> elements, PlanScope scope) {
     var names = new ArrayList<String>();
     var order = new Tree.Ascending();
     for (Tree element : listed.array(1)) {
-      String name = element.string(ELEMENT_NAME, "must be an element name");
+      String name = scope.element(element);
       order.accept(element, name, NAME_ORDER_RULE);
       if (elements.contains(name)) {
-        throw element.mismatch("must not be an element of the site");
+        throw element.mismatch("must not be an element of the assembly");
       }
 
       names.add(name);
@@ -530,11 +597,11 @@ public final class PlanReader {
 
   /// The paths of the manifest's `data_files`: at least one, each the path of a data file, in
   /// strictly ascending code point order.
-  private static List<String> dataFiles(Tree listed) {
+  private static List<String> dataFiles(Tree listed, Pattern pattern) {
     var paths = new ArrayList<String>();
     var order = new Tree.Ascending();
     for (Tree file : listed.array(1)) {
-      String path = file.string(DATA_FILE, "must be the path of a data file");
+      String path = file.string(pattern, "must be the path of a data file");
       order.accept(file, path, "must come after the path before it in code point order");
 
       paths.add(path);

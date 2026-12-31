@@ -33,9 +33,9 @@
           "pattern": "^AE[1-8][0-9]{3}$"
         },
         "element": {
-          "description": "The element the finding names and the downgrade block is named for.",
+          "description": "The element the finding names and the downgrade block is named for. The manifest determines whether the name is full or local.",
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*$"
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$"
         },
         "reason": {
           "description": "The text of the downgrade block's reason, its escapes undone. It is not blank.",

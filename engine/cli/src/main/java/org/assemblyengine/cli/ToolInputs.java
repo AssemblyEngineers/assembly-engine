@@ -33,7 +33,7 @@ import org.assemblyengine.extension.api.Rational;
 final class ToolInputs {
   private final ToolDeclaration declaration;
   private final Map<String, EditorResult.Element> captured = new LinkedHashMap<>();
-  private final Map<String, List<Name>> selections = new LinkedHashMap<>();
+  private final Map<String, List<String>> selections = new LinkedHashMap<>();
   private final Map<String, Interval> intervals = new LinkedHashMap<>();
   private final Function<EditorResult.Element, Optional<Element>> reader;
 
@@ -44,7 +44,8 @@ final class ToolInputs {
   sealed interface Checked {
     /// An ordered selection ready for its callback, with its elements when the captured site can
     /// give every one of them.
-    record Selection(String name, List<Name> names, Optional<List<Element>> elements)
+    record Selection(
+        String name, List<String> identities, List<Name> names, Optional<List<Element>> elements)
         implements Checked {}
 
     /// An exact interval ready for its callback.
@@ -103,7 +104,8 @@ final class ToolInputs {
     }
     return new Checked.Selection(
         request.pick(),
-        request.elements().stream().map(Name::new).toList(),
+        request.elements(),
+        request.elements().stream().map(WorkerBinding::local).map(Name::new).toList(),
         handed(request.elements()));
   }
 
@@ -171,7 +173,7 @@ final class ToolInputs {
   /// Publishes only an accepted input after its state and proposal have been validated.
   void accept(Checked input) {
     switch (input) {
-      case Checked.Selection selection -> selections.put(selection.name(), selection.names());
+      case Checked.Selection selection -> selections.put(selection.name(), selection.identities());
       case Checked.Range range -> intervals.put(range.name(), range.value());
       case Checked.Placement _, Checked.Refused _ ->
           throw new IllegalArgumentException("input has no selection or range to publish");
@@ -184,13 +186,10 @@ final class ToolInputs {
         declaration.picks().stream()
             .<JsonValue>map(pick -> {
               var fields = new LinkedHashMap<>(pick(pick).members());
-              List<Name> selected = selections.getOrDefault(pick.name().text(), List.of());
+              List<String> selected = selections.getOrDefault(pick.name().text(), List.of());
               fields.put(
                   "elements",
-                  new JsonArray(
-                      selected.stream()
-                          .<JsonValue>map(name -> new JsonString(name.text()))
-                          .toList()));
+                  new JsonArray(selected.stream().<JsonValue>map(JsonString::new).toList()));
               return new JsonObject(fields);
             })
             .toList());

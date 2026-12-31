@@ -30,6 +30,7 @@ import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// A locked library's directory, checked in the step of the component load that precedes any class
 /// loading and stopping at the first rule it breaks. The rules, in the order they are checked: the
@@ -60,7 +61,13 @@ final class Library {
   /// @throws EngineIoException when reading the directory fails
   static Reading<Kept> check(Path site, Fingerprint fingerprint, Set<String> locked)
       throws EngineIoException {
-    return check(site, fingerprint, locked, Files::readAllBytes);
+    return check(RegistryFiles.original(site), fingerprint, locked, Files::readAllBytes);
+  }
+
+  /// Check the selected library without consulting any other directory.
+  static Reading<Kept> check(RegistryFiles files, Fingerprint fingerprint, Set<String> locked)
+      throws EngineIoException {
+    return check(files, fingerprint, locked, Files::readAllBytes);
   }
 
   /// Reads the descriptor after the directory manifest was checked.
@@ -74,8 +81,15 @@ final class Library {
   static Reading<Kept> check(
       Path site, Fingerprint fingerprint, Set<String> locked, DescriptorReader reader)
       throws EngineIoException {
+    return check(RegistryFiles.original(site), fingerprint, locked, reader);
+  }
+
+  /// Read and verify the descriptor using the same selected root as its inventory.
+  private static Reading<Kept> check(
+      RegistryFiles files, Fingerprint fingerprint, Set<String> locked, DescriptorReader reader)
+      throws EngineIoException {
     try {
-      return new Reading.Accepted<>(checked(site, fingerprint, locked, reader));
+      return new Reading.Accepted<>(checked(files, fingerprint, locked, reader));
     } catch (Abort abort) {
       return new Reading.Refused<>(abort.refusal());
     }
@@ -88,11 +102,11 @@ final class Library {
   ///
   /// @throws EngineIoException when reading the directory fails
   static Reading<Kept> check(
-      Path site, Fingerprint fingerprint, Set<String> locked, CarriedLibrary carried)
+      RegistryFiles files, Fingerprint fingerprint, Set<String> locked, CarriedLibrary carried)
       throws EngineIoException {
     // Without following the link, so that a link to nothing is something at the place.
-    if (Files.exists(site.resolve(LockedLibraries.path(fingerprint)), LinkOption.NOFOLLOW_LINKS)) {
-      return check(site, fingerprint, locked);
+    if (Files.exists(files.root().resolve(files.library(fingerprint)), LinkOption.NOFOLLOW_LINKS)) {
+      return check(files, fingerprint, locked);
     }
 
     var manifest = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
@@ -100,7 +114,7 @@ final class Library {
     try {
       requireLibrary(manifest, fingerprint);
       byte[] descriptor = ComponentRegistry.known(carried.files(), LIBRARY_FILE);
-      String path = LockedLibraries.path(fingerprint) + "/" + LIBRARY_FILE;
+      String path = files.library(fingerprint) + "/" + LIBRARY_FILE;
       return new Reading.Accepted<>(declared(manifest, descriptor, locked, path));
     } catch (Abort abort) {
       return new Reading.Refused<>(abort.refusal());
@@ -128,15 +142,15 @@ final class Library {
 
   /// Checks the directory and its declaration in their rule order.
   private static Kept checked(
-      Path site, Fingerprint fingerprint, Set<String> locked, DescriptorReader reader)
+      RegistryFiles files, Fingerprint fingerprint, Set<String> locked, DescriptorReader reader)
       throws EngineIoException {
-    SortedMap<String, Fingerprint> manifest = files(site, fingerprint);
+    SortedMap<String, Fingerprint> manifest = files(files, fingerprint);
     requireLibrary(manifest, fingerprint);
 
-    String path = LockedLibraries.path(fingerprint) + "/" + LIBRARY_FILE;
+    String path = files.library(fingerprint) + "/" + LIBRARY_FILE;
     byte[] bytes;
     try {
-      bytes = reader.read(site.resolve(path));
+      bytes = reader.read(files.root().resolve(path));
     } catch (IOException e) {
       throw new EngineIoException(path, "reading the library", e);
     }
@@ -192,10 +206,10 @@ final class Library {
 
   /// The fingerprint of each file of a library's directory by its path, once the directory is there
   /// and holds nothing but files and directories.
-  private static SortedMap<String, Fingerprint> files(Path site, Fingerprint fingerprint)
-      throws EngineIoException {
-    String path = LockedLibraries.path(fingerprint);
-    Path directory = site.resolve(path);
+  private static SortedMap<String, Fingerprint> files(
+      RegistryFiles selected, Fingerprint fingerprint) throws EngineIoException {
+    String path = selected.library(fingerprint);
+    Path directory = selected.root().resolve(path);
     if (!Files.isDirectory(directory)) {
       throw Abort.because(Cause.MISSING);
     }

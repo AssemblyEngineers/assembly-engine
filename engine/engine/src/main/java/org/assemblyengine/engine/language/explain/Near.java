@@ -53,19 +53,28 @@ final class Near {
 
     // In code point order, each once, with its code points and letters at the same index.
     private final String[] names;
+    private final String prefix;
     private final int[][] points;
     private final long[] letters;
     private final Map<String, List<Scored>> asked = new LinkedHashMap<>();
 
     /// The known names, in any order and as often as they come.
     Names(Collection<String> known) {
+      this(known, "");
+    }
+
+    /// Keep identities for results and exclusions, but score only the spelling within the scope.
+    Names(Collection<String> known, String prefix) {
+      this.prefix = prefix;
       var sorted = new TreeSet<String>(CodePointOrder.INSTANCE);
-      sorted.addAll(known);
+      for (String name : known) {
+        if (name.startsWith(prefix)) sorted.add(name);
+      }
       names = sorted.toArray(String[]::new);
       points = new int[names.length][];
       letters = new long[names.length];
       for (int i = 0; i < names.length; i++) {
-        points[i] = names[i].codePoints().toArray();
+        points[i] = names[i].substring(prefix.length()).codePoints().toArray();
         letters[i] = Near.letters(points[i]);
       }
     }
@@ -111,7 +120,8 @@ final class Near {
     /// out, closest first and then in code point order. Once that many are held only a closer name
     /// can join them, so the limit narrows and more names are passed over.
     private List<Scored> compared(String written, Set<String> without, int count) {
-      int[] x = written.codePoints().toArray();
+      if (!written.startsWith(prefix)) return List.of();
+      int[] x = written.substring(prefix.length()).codePoints().toArray();
       long has = Near.letters(x);
       int within = limit(x);
       var found = new ArrayList<Scored>();

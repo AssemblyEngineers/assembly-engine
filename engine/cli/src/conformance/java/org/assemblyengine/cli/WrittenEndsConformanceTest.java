@@ -69,27 +69,27 @@ class WrittenEndsConformanceTest {
     }
     var changes = JSON.createObjectNode();
     changes.set("files", files);
-    QuerySite.base(subject).changed(changes).lay(site);
+    QuerySite.base(subject).changed(changes).layWorld(site);
   }
 
   private WorkerProblem problem(String target) throws Exception {
     var checkpoint = WorkerListFixtures.checkpoint(site, QuerySite.inputs());
-    var selection = WorkerSolve.select(checkpoint, COMPONENT, ANSWER, target);
+    var selection = WorkerSolve.select(checkpoint, COMPONENT, ANSWER, "bay." + target);
     var problem = assertInstanceOf(WorkerSolve.Selection.Ready.class, selection).solve().problem();
     problem.captureStore(site, COMPONENT, Map.of());
     return problem;
   }
 
   private EditorResult editor() throws IOException {
-    return new Engine(site).compileForEditor(QuerySite.inputs(), Map.of());
+    return WorldSolverFixture.jobs(site).engine().compileForEditor(QuerySite.inputs(), Map.of());
   }
 
   private SolveState state(String name) throws IOException {
-    return SolveChanges.element(editor(), name).solved().get("answer");
+    return SolveChanges.element(editor(), "bay." + name).solved().get("answer");
   }
 
   private byte[] file(String name) throws IOException {
-    return Files.readAllBytes(site.resolve("data/solved/" + name + ".answer"));
+    return Files.readAllBytes(site.resolve("bay/data/solved/" + name + ".answer"));
   }
 
   private static ObjectNode context(byte[] file) throws IOException {
@@ -111,7 +111,7 @@ class WrittenEndsConformanceTest {
         names(problem.peersNear(TRACE, List.of(new Box(P, Q)))));
     assertThrows(UnsupportedOperationException.class, contacts::clear);
     assertThrows(IllegalStateException.class, () -> contacts.getFirst().dataFile(ANSWER));
-    var binding = Engine.guardedBinding(editor());
+    var binding = WorkerBinding.localBinding(Engine.guardedBinding(editor()), "bay.wide");
     var rows = JSON.readTree(problem.context(ANSWER)).path("peerEnds").get(1);
     var row = rows.get(0);
     assertEquals("wide", row.get(0).asString());
@@ -150,7 +150,7 @@ class WrittenEndsConformanceTest {
     assertEquals("other", rows.get(1).get(2).asString());
     for (var line : List.of("line = [[0,65,0]]", "line = []", "")) {
       Files.writeString(
-          site.resolve("traces.ae"), design.replace("line = [[0,65,0],[20,65,0]]", line));
+          site.resolve("bay/traces.ae"), design.replace("line = [[0,65,0],[20,65,0]]", line));
       var changed = problem("wide");
       assertEquals(
           line.contains("65") ? List.of("a", "b", "c") : List.of(),
@@ -167,16 +167,9 @@ class WrittenEndsConformanceTest {
   }
 
   private void accept(JsonNode result, boolean guarded) throws IOException {
-    var copy = (ObjectNode) result.deepCopy();
-    var changes = (ArrayNode) copy.path("edit").path("documentChanges");
-    if (guarded) {
-      guard(result);
-      check(site, List.of(result), JSON.createObjectNode(), true);
-      changes.remove(changes.size() - 1);
-    } else {
-      assertFalse(changes.get(changes.size() - 1).path("kind").asString().equals("solveGuard"));
-    }
-    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("fixture", copy)));
+    guard(result);
+    if (guarded) check(site, List.of(result), JSON.createObjectNode(), true);
+    WorldSolverFixture.accept(site, result);
   }
 
   private String payload(String name) throws IOException {
@@ -189,11 +182,11 @@ class WrittenEndsConformanceTest {
     String selected = "";
     long best = 0;
     for (var peer : result.bound().orElseThrow().elements()) {
-      if (!peer.kind().equals("trace") || peer.name().equals("wide")) continue;
+      if (!peer.kind().equals("trace") || peer.name().equals("bay.wide")) continue;
+      String name = SolveStaleConformanceTest.local(peer.name());
       var line = ((JsonArray) peer.members().get("line").value()).elements();
       long width = ((JsonInteger) peer.members().get("width").value()).value();
-      if (width >= 13 || width < best || (width == best && peer.name().compareTo(selected) >= 0))
-        continue;
+      if (width >= 13 || width < best || (width == best && name.compareTo(selected) >= 0)) continue;
       for (var points : List.of(line, line.reversed())) {
         var at = ((JsonArray) points.getFirst()).elements();
         var next = ((JsonArray) points.get(1)).elements();
@@ -203,7 +196,7 @@ class WrittenEndsConformanceTest {
             && ((JsonInteger) next.getLast()).value() == 0
             && (((JsonInteger) next.getFirst()).value() - x) * direction < 0) {
           best = width;
-          selected = peer.name();
+          selected = name;
         }
       }
     }
@@ -217,7 +210,7 @@ class WrittenEndsConformanceTest {
     var wider = design.replace("[-20,65,0]] width = 7", "[-20,65,0]] width = 9");
     var turned = wider.replace("[-20,65,0]] width = 9", "[0,65,20]] width = 9");
     for (var text : List.of(design, wider, turned)) {
-      Files.writeString(site.resolve("traces.ae"), text);
+      Files.writeString(site.resolve("bay/traces.ae"), text);
       if (!text.equals(design)) assertEquals(SolveState.STALE, state("wide"));
       accept(offer("wide"), false);
       var result = editor();
@@ -226,7 +219,7 @@ class WrittenEndsConformanceTest {
       assertEquals(SolveState.CURRENT, state("wide"));
     }
     Files.writeString(
-        site.resolve("traces.ae"),
+        site.resolve("bay/traces.ae"),
         turned.replace("[-20,66,0]] width = 7", "[-20,66,0]] width = 9"));
     assertEquals(SolveState.CURRENT, state("wide"));
     var original = file("wide");
@@ -236,8 +229,9 @@ class WrittenEndsConformanceTest {
             fixture("alpha").replace("alpha", "alfa"),
             "")) {
       lay(turned, alpha);
-      Files.createDirectories(site.resolve("data/solved"));
-      Files.write(site.resolve("data/solved/wide.answer"), original);
+      Files.createDirectories(site.resolve("bay/data/solved"));
+      Files.write(site.resolve("bay/data/solved/wide.answer"), original);
+      WorldSolverFixture.bind(site, "wide", "answer");
       assertEquals(SolveState.STALE, state("wide"));
     }
   }
@@ -247,7 +241,7 @@ class WrittenEndsConformanceTest {
     lay(fixture("follower"), "");
     accept(offer("f"), false);
     assertEquals("", payload("f"));
-    var other = site.resolve("other.ae");
+    var other = site.resolve("bay/other.ae");
     Files.writeString(other, fixture("continuation"));
     assertEquals(SolveState.STALE, state("f"));
     accept(offer("f"), false);
@@ -258,8 +252,8 @@ class WrittenEndsConformanceTest {
     var origin = JSON.readTree("[\"peerEnds\",\"fixture.ends\",\"trace\",[\"b\",\"line\"]]");
     assertEquals(origin, ends.get(1).get(3).get(0));
     assertEquals(origin, context.path("links").get(1).get(0).get(2));
-    var replay =
-        SolvedData.read(file("f")).orElseThrow().replayPeers(Engine.guardedBinding(editor()), "f");
+    var binding = WorkerBinding.localBinding(Engine.guardedBinding(editor()), "bay.f");
+    var replay = SolvedData.read(file("f")).orElseThrow().replayPeers(binding, "f");
     assertTrue(replay.matches());
     assertEquals(6, replay.comparisons());
     var changed = context.deepCopy();
@@ -279,7 +273,7 @@ class WrittenEndsConformanceTest {
   void movingFollowerUsesOnlyTheEditedDirectEndsAndGuardsAnEmptyFarAnswer() throws Exception {
     for (var continuation : List.of("", fixture("continuation"))) {
       lay(fixture("follower").replace("mode = far", "mode = move"), "");
-      var other = site.resolve("other.ae");
+      var other = site.resolve("bay/other.ae");
       Files.writeString(other, continuation);
       var result = offer("f");
       guard(result);
@@ -290,7 +284,7 @@ class WrittenEndsConformanceTest {
       check(site, List.of(stripped), JSON.createObjectNode(), false);
       Files.writeString(other, continuation.isEmpty() ? fixture("continuation") : "");
       check(site, List.of(result), JSON.createObjectNode(), false);
-      assertFalse(Files.exists(site.resolve("data/solved/f.answer")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/f.answer")));
       Files.writeString(other, continuation);
       accept(result, true);
       assertEquals(continuation.isEmpty() ? "/b" : "c/b", payload("f"));
@@ -319,7 +313,7 @@ class WrittenEndsConformanceTest {
     var result = offer("f");
     guard(result);
     check(site, List.of(result), JSON.createObjectNode(), true);
-    var other = site.resolve("other.ae");
+    var other = site.resolve("bay/other.ae");
     var added = "trace south { line = [[0,65,20],[0,65,30]] width = 7 mode = idle }\n";
     Files.writeString(other, added);
     check(site, List.of(result), JSON.createObjectNode(), false);

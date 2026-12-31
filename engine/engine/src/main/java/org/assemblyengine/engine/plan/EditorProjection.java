@@ -22,6 +22,7 @@ import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -35,6 +36,7 @@ import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Registry;
+import org.jspecify.annotations.Nullable;
 
 /// Projects a compile's retained facts into the exported editor result.
 final class EditorProjection {
@@ -58,12 +60,13 @@ final class EditorProjection {
                         new Outcome.Done<>(
                             new StoredInputs.RegistryInput(
                                 stored.registryFile(), stored.registry())))));
-    return of(compilation, EditorStatus.planned(selection, compilation), selection);
+    return of(compilation, EditorStatus.planned(selection, compilation), selection, null);
   }
 
   /// Projects a source-only compile: its findings, sources, bound elements and metadata, with no
   /// cells, since no element was lowered.
-  static EditorResult of(Planner.SourceOnly compile, StoredInputs.Selection selection) {
+  static EditorResult of(
+      Planner.SourceOnly compile, StoredInputs.Selection selection, @Nullable WorldView layout) {
     List<EditorResult.Diagnostic> findings =
         compile.findings().stream()
             .map(f -> new EditorResult.Diagnostic(f, Finding.Standing.of(f, Set.of())))
@@ -80,7 +83,8 @@ final class EditorProjection {
                             element(
                                 element,
                                 Map.of(),
-                                captured.solved().getOrDefault(element.name(), Map.of())))
+                                captured.solved().getOrDefault(local(layout, element), Map.of()),
+                                layout))
                         .toList(),
                     Optional.empty(),
                     captured.settings(),
@@ -88,7 +92,9 @@ final class EditorProjection {
                     compile
                         .site()
                         .flatMap(site ->
-                            captured.data().map(data -> authoring(site, data, selection)))));
+                            captured
+                                .data()
+                                .map(data -> authoring(site, data, selection, layout)))));
     Map<String, EditorResult.Source> sources =
         captured.designs().map(EditorProjection::sources).orElse(Map.of());
     return new EditorResult(
@@ -99,7 +105,7 @@ final class EditorProjection {
         captured.metadata(),
         bound,
         EditorStatus.sourceOnly(selection, compile),
-        kits(findings, sources, captured.data().orElse(Map.of())));
+        kits(findings, sources, captured.data().orElse(Map.of()), layout));
   }
 
   /// Projects designs read with no compile: their sources and the lock and jars, and nothing a
@@ -155,7 +161,8 @@ final class EditorProjection {
   static EditorResult of(
       Planner.Compilation compilation,
       EditorResult.Status status,
-      StoredInputs.Selection selection) {
+      StoredInputs.Selection selection,
+      @Nullable WorldView layout) {
     List<EditorResult.Diagnostic> findings =
         switch (compilation.outcome()) {
           case Outcome.Refused<CompiledPlan> refused ->
@@ -182,7 +189,8 @@ final class EditorProjection {
                             element(
                                 element,
                                 compilation.cells().orElse(Map.of()),
-                                compilation.solved().getOrDefault(element.name(), Map.of())))
+                                compilation.solved().getOrDefault(local(layout, element), Map.of()),
+                                layout))
                         .toList(),
                     compilation.design(),
                     compilation.settings(),
@@ -190,7 +198,9 @@ final class EditorProjection {
                     compilation
                         .site()
                         .flatMap(site ->
-                            compilation.data().map(data -> authoring(site, data, selection)))));
+                            compilation
+                                .data()
+                                .map(data -> authoring(site, data, selection, layout)))));
     return new EditorResult(
         findings,
         sources,
@@ -199,7 +209,7 @@ final class EditorProjection {
         compilation.metadata(),
         bound,
         status,
-        kits(findings, sources, compilation.data().orElse(Map.of())));
+        kits(findings, sources, compilation.data().orElse(Map.of()), layout));
   }
 
   /// The captured bytes of each file that is no design and that a finding is placed in, which is a
@@ -207,7 +217,9 @@ final class EditorProjection {
   private static Map<String, EditorResult.Source> kits(
       List<EditorResult.Diagnostic> findings,
       Map<String, EditorResult.Source> sources,
-      Map<String, byte[]> data) {
+      Map<String, byte[]> data,
+      @Nullable WorldView layout) {
+    data = visibleData(layout, data);
     var kits = new LinkedHashMap<String, EditorResult.Source>();
     for (EditorResult.Diagnostic diagnostic : findings) {
       if (diagnostic.finding().place() instanceof Place.Position position
@@ -222,15 +234,26 @@ final class EditorProjection {
     return kits;
   }
 
+  /// Project local data keys to visible editor input identities.
+  static Map<String, byte[]> visibleData(@Nullable WorldView layout, Map<String, byte[]> data) {
+    if (layout == null) return data;
+    var visible = new LinkedHashMap<String, byte[]>();
+    data.forEach((path, bytes) -> visible.put(SiteDirectory.dataPath(layout, path), bytes));
+    return visible;
+  }
+
   /// Captures only named data and the digests computed from this binding's values.
   private static EditorResult.AuthoringCapture authoring(
-      Site bound, Map<String, byte[]> captured, StoredInputs.Selection selection) {
+      Site bound,
+      Map<String, byte[]> captured,
+      StoredInputs.Selection selection,
+      @Nullable WorldView layout) {
     var files = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
     bound
         .dataFiles()
         .forEach(path ->
             files.put(
-                path,
+                layout == null ? path : SiteDirectory.dataPath(layout, path),
                 new EditorResult.Source(java.util.Objects.requireNonNull(captured.get(path)))));
     var digests = new Digests(bound.extensions(), captured);
     var paths = new TreeMap<String, Map<String, String>>(CodePointOrder.INSTANCE);
@@ -245,13 +268,17 @@ final class EditorProjection {
               .effective()
               .forEach((name, value) -> {
                 if (value instanceof Site.MemberValue.DataFileValue file) {
-                  members.put(name, file.path());
+                  members.put(
+                      name,
+                      layout == null ? file.path() : SiteDirectory.dataPath(layout, file.path()));
                 }
               });
-          paths.put(element.name(), members);
-          own.put(element.name(), new EditorResult.Source(digests.own(element.name())));
-          named.put(element.name(), new EditorResult.Source(digests.named(element.name())));
-          texts.put(element.name(), new EditorResult.Source(digests.memberTexts(element.name())));
+          String identity =
+              layout == null ? element.name() : layout.scope().qualify(element.name());
+          paths.put(identity, members);
+          own.put(identity, new EditorResult.Source(digests.own(element.name())));
+          named.put(identity, new EditorResult.Source(digests.named(element.name())));
+          texts.put(identity, new EditorResult.Source(digests.memberTexts(element.name())));
         });
     var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
     bound.namedProtections().forEach((name, box) -> protections.put(name, box(box)));
@@ -290,7 +317,7 @@ final class EditorProjection {
         .registryInput()
         .<EditorResult.RegistrySelection>map(input ->
             new EditorResult.RegistrySelection.Selected(
-                ".ae/registry/" + input.file().fileName(),
+                input.file().path(StoredKind.REGISTRY),
                 new EditorResult.Source(input.file().bytes())));
   }
 
@@ -585,7 +612,21 @@ final class EditorProjection {
       SiteCheck.BoundElement element,
       Map<String, List<EditorCells.Cell>> cells,
       Map<String, EditorResult.SolveState> solved) {
-    List<EditorCells.Cell> found = cells.get(element.name());
+    return element(element, cells, solved, null);
+  }
+
+  /// Lowering and saved solves use local names. Only the editor exposes the full identity.
+  private static String local(@Nullable WorldView layout, SiteCheck.BoundElement element) {
+    return layout == null ? element.name() : layout.scope().local(element.name());
+  }
+
+  /// Project the compiler's local facts back to the element the editor displays.
+  private static EditorResult.Element element(
+      SiteCheck.BoundElement element,
+      Map<String, List<EditorCells.Cell>> cells,
+      Map<String, EditorResult.SolveState> solved,
+      @Nullable WorldView layout) {
+    List<EditorCells.Cell> found = cells.get(local(layout, element));
     Optional<List<EditorResult.Cell>> projected =
         Optional.ofNullable(found)
             .map(list ->
@@ -599,10 +640,27 @@ final class EditorProjection {
                             cell.role() == EditorCells.Role.ADOPT
                                 ? Optional.empty()
                                 : Optional.of(cell.block()),
-                            cell.takenBy()))
+                            layout == null
+                                ? cell.takenBy()
+                                : cell.takenBy().map(layout.scope()::qualify)))
                     .toList());
+    return element(element, element.name(), projected.orElse(null), solved);
+  }
+
+  /// Build a local binding for extension calls without changing the source spans.
+  static EditorResult.Element binding(SiteCheck.BoundElement element, @Nullable WorldView layout) {
+    return element(element, local(layout, element), null, Map.of());
+  }
+
+  /// Share all source positions and members between the two name projections.
+  private static EditorResult.Element element(
+      SiteCheck.BoundElement element,
+      String name,
+      @Nullable List<EditorResult.Cell> cells,
+      Map<String, EditorResult.SolveState> solved) {
+    var projected = Optional.ofNullable(cells);
     return new EditorResult.Element(
-        element.name(),
+        name,
         element.kind(),
         element.component(),
         element.start(),
@@ -643,7 +701,8 @@ final class EditorProjection {
     var inputs = new ArrayList<EditorResult.Input>();
     var effective = designs.effective();
     effective.forEach((path, bytes) -> inputs.add(input("design", path, bytes)));
-    if (!effective.containsKey("site.ae")) inputs.add(absent("design", "site.ae"));
+    if (!effective.containsKey("world.ae") && !effective.containsKey("site.ae"))
+      inputs.add(absent("design", "site.ae"));
     designs.disk().forEach((path, bytes) -> inputs.add(input("disk", path, bytes)));
     designs.absent().forEach(path -> inputs.add(absent("disk", path)));
     inputs.addAll(registryInputs);
@@ -666,7 +725,7 @@ final class EditorProjection {
         input("snapshot", stored.snapshotLoad().path(), stored.snapshotLoad().bytes()),
         input(
             "registry",
-            StoredKind.REGISTRY.directory() + "/" + stored.registryFile().fileName(),
+            stored.registryFile().path(StoredKind.REGISTRY),
             stored.registryFile().bytes()));
   }
 
@@ -686,21 +745,24 @@ final class EditorProjection {
         .registryInput()
         .ifPresent(read ->
             records.add(
-                input(
-                    "registry",
-                    StoredKind.REGISTRY.directory() + "/" + read.file().fileName(),
-                    read.file().bytes())));
+                input("registry", read.file().path(StoredKind.REGISTRY), read.file().bytes())));
     return List.copyOf(records);
   }
 
   /// Fingerprints the lock and every named jar, including refused and absent inputs.
   static List<EditorResult.Input> registryInputs(ComponentRegistry.Inspection inspection) {
+    return registryInputs(inspection, "ae.lock");
+  }
+
+  /// The registry input must retain the spelling of the lock that was actually read.
+  static List<EditorResult.Input> registryInputs(
+      ComponentRegistry.Inspection inspection, String lock) {
     var inputs = new ArrayList<EditorResult.Input>();
     inputs.add(
         inspection
             .lockBytes()
-            .map(bytes -> input("lock", "ae.lock", bytes))
-            .orElseGet(() -> absent("lock", "ae.lock")));
+            .map(bytes -> input("lock", lock, bytes))
+            .orElseGet(() -> absent("lock", lock)));
     inspection.jarBytes().forEach((path, bytes) -> inputs.add(input("jar", path, bytes)));
     inspection.absentJars().forEach(path -> inputs.add(absent("jar", path)));
     inputs.sort(
@@ -712,11 +774,14 @@ final class EditorProjection {
   /// Fingerprints the lock and every jar it names as they were read without a load, recording them
   /// as [#registryInputs(ComponentRegistry.Inspection)] does.
   static List<EditorResult.Input> registryInputs(LockedJars.Read read) {
+    return registryInputs(read, "ae.lock");
+  }
+
+  /// The same input identity as a load, without executing registrations.
+  static List<EditorResult.Input> registryInputs(LockedJars.Read read, String lock) {
     var inputs = new ArrayList<EditorResult.Input>();
     inputs.add(
-        read.lock()
-            .map(bytes -> input("lock", "ae.lock", bytes))
-            .orElseGet(() -> absent("lock", "ae.lock")));
+        read.lock().map(bytes -> input("lock", lock, bytes)).orElseGet(() -> absent("lock", lock)));
     read.jars().forEach((path, bytes) -> inputs.add(input("jar", path, bytes)));
     read.absent().forEach(path -> inputs.add(absent("jar", path)));
     inputs.sort(

@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
@@ -29,6 +30,11 @@ class PruneCommandTest {
   private static final String PLAN = "p-1111111111111111";
 
   @TempDir Path site;
+
+  @BeforeEach
+  void world() throws IOException {
+    PlanHashTest.emptyWorld(site);
+  }
 
   /// What a run of `ae` returned and wrote.
   private record Result(int status, String out, String err) {}
@@ -61,8 +67,8 @@ class PruneCommandTest {
         "remove journal " + A + "\nremove snapshot " + A + "\nremove snapshot " + B + "\n",
         result.out());
     assertEquals("", result.err());
-    assertFalse(Files.exists(site.resolve(".ae/snapshots/" + A + ".json")));
-    assertFalse(Files.exists(site.resolve(".ae/fetches/" + A + ".json")));
+    assertFalse(Files.exists(site.resolve(".ae-world/snapshots/" + A + ".json")));
+    assertFalse(Files.exists(site.resolve(".ae-world/fetches/" + A + ".json")));
   }
 
   @Test
@@ -73,7 +79,7 @@ class PruneCommandTest {
 
     assertEquals(0, result.status());
     assertEquals("would remove snapshot " + A + "\n", result.out());
-    assertTrue(Files.exists(site.resolve(".ae/snapshots/" + A + ".json")));
+    assertTrue(Files.exists(site.resolve(".ae-world/snapshots/" + A + ".json")));
   }
 
   @Test
@@ -130,14 +136,14 @@ class PruneCommandTest {
   @Test
   void aRefusalIsExitOneWithItsFindingLineAndATextRunWritesNothingToStandardError()
       throws IOException {
-    Files.createDirectories(site.resolve(".ae/plans/" + PLAN));
-    Files.writeString(site.resolve(".ae/plans/" + PLAN + "/manifest.json"), "{}");
+    Files.createDirectories(site.resolve(".ae-world/plans/" + PLAN));
+    Files.writeString(site.resolve(".ae-world/plans/" + PLAN + "/manifest.json"), "{}");
 
     Result text = run("prune", "snapshots");
 
     assertEquals(1, text.status());
     assertEquals(
-        "AE8018 plan_unreadable at .ae/plans/"
+        "AE8018 plan_unreadable at .ae-world/plans/"
             + PLAN
             + "/manifest.json: The file "
             + PLAN
@@ -155,7 +161,7 @@ class PruneCommandTest {
                     + PLAN
                     + " cannot be read: plan_unreadable.\",\"name\":\""
                     + PLAN
-                    + "\",\"path\":\".ae/plans/"
+                    + "\",\"path\":\".ae-world/plans/"
                     + PLAN
                     + "/manifest.json\"}]"),
         json.out());
@@ -165,7 +171,7 @@ class PruneCommandTest {
   // process on another channel shows as an overlapping lock, which prune counts as held.
   @Test
   void aLockAnotherCommandHoldsRefusesWithExitOneAndNamesTheCommand() throws IOException {
-    Path store = Files.createDirectories(site.resolve(".ae/snapshots"));
+    Path store = Files.createDirectories(site.resolve(".ae-world/snapshots"));
     for (String lock : List.of(".prune.lock", ".fetch.lock", ".plan.lock")) {
       Files.createFile(store.resolve(lock));
     }
@@ -178,8 +184,8 @@ class PruneCommandTest {
 
       assertEquals(1, result.status());
       assertEquals(
-          "AE8023 fetch_running at .ae/snapshots/.fetch.lock: The snapshots cannot be pruned"
-              + " while ae fetch snapshot runs on this site: fetch_running.\n",
+          "AE8023 fetch_running at .ae-world/snapshots/.fetch.lock: The snapshots cannot be pruned"
+              + " while ae fetch snapshot runs in this world: fetch_running.\n",
           result.out());
     }
   }
@@ -188,14 +194,13 @@ class PruneCommandTest {
   void aStoreThatIsASymbolicLinkIsRefusedWithExitOneAndItsFileStays() throws IOException {
     Path shared = Files.createDirectories(site.resolve("shared"));
     Files.writeString(shared.resolve(A + ".json"), "{}");
-    Files.createDirectories(site.resolve(".ae"));
-    Files.createSymbolicLink(site.resolve(".ae/snapshots"), shared);
+    Files.createSymbolicLink(site.resolve(".ae-world/snapshots"), shared);
 
     Result text = run("prune", "snapshots");
 
     assertEquals(1, text.status());
     assertEquals(
-        "AE8025 store_is_link at .ae/snapshots: The snapshot store cannot be pruned:"
+        "AE8025 store_is_link at .ae-world/snapshots: The snapshot store cannot be pruned:"
             + " store_is_link.\n",
         text.out());
     assertEquals("", text.err());
@@ -208,20 +213,19 @@ class PruneCommandTest {
             .contains(
                 "\"findings\":[{\"cause\":\"store_is_link\",\"code\":\"AE8025\",\"message\":"
                     + "\"The snapshot store cannot be pruned: store_is_link.\","
-                    + "\"path\":\".ae/snapshots\"}]"),
+                    + "\"path\":\".ae-world/snapshots\"}]"),
         json.out());
   }
 
   @Test
   void aFailureToReadTheStoreIsExitFourWithAFaultLine() throws IOException {
-    Files.createDirectories(site.resolve(".ae"));
-    Files.writeString(site.resolve(".ae/snapshots"), "in the way");
+    Files.writeString(site.resolve(".ae-world/snapshots"), "in the way");
 
     Result result = run("prune", "snapshots");
 
     assertEquals(4, result.status());
     assertEquals("", result.out());
-    assertTrue(result.err().startsWith("io failure .ae/snapshots: "), result.err());
+    assertTrue(result.err().startsWith("io failure .ae-world/snapshots: "), result.err());
   }
 
   @Test
@@ -245,7 +249,7 @@ class PruneCommandTest {
     assertEquals(
         """
         Usage: ae prune [--help] COMMAND
-        Removes stored files that nothing in the site needs.
+        Removes stored files that nothing in the world needs.
               --help   Print this help, and run nothing. Not with --json.
         Commands:
           snapshots  Removes the manifests and stored snapshots that nothing keeps.
@@ -257,7 +261,7 @@ class PruneCommandTest {
   @Test
   void aKeepOfPruneSceneThatIsNotSixtyFourDigitsIsAnInvalidValueAndRemovesNothing()
       throws IOException {
-    Path tile = site.resolve(".ae/scene/tiles/" + A + ".json");
+    Path tile = site.resolve(".ae-world/scene/tiles/" + A + ".json");
     Files.createDirectories(tile.getParent());
     Files.writeString(tile, "{}", StandardCharsets.UTF_8);
 
@@ -291,15 +295,15 @@ class PruneCommandTest {
 
   /// Stores a journal that lists no tile as stored.
   private void journal(String digest) throws IOException {
-    Files.createDirectories(site.resolve(".ae/fetches"));
+    Files.createDirectories(site.resolve(".ae-world/fetches"));
     Files.writeString(
-        site.resolve(".ae/fetches/" + digest + ".json"),
+        site.resolve(".ae-world/fetches/" + digest + ".json"),
         "{\"dimension\":\"minecraft:overworld\",\"stored\":[],\"tiles\":["
             + "{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0}]}");
   }
 
   private void store(String directory, String digest) throws IOException {
-    Files.createDirectories(site.resolve(".ae").resolve(directory));
-    Files.writeString(site.resolve(".ae").resolve(directory).resolve(digest + ".json"), "{}");
+    Files.createDirectories(site.resolve(".ae-world").resolve(directory));
+    Files.writeString(site.resolve(".ae-world").resolve(directory).resolve(digest + ".json"), "{}");
   }
 }

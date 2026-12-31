@@ -50,7 +50,7 @@ final class RollbackCommand implements SiteCommand {
       names = "--servers",
       required = true,
       paramLabel = "<file>",
-      description = "The servers.json, relative to the site.")
+      description = "The path to servers.json relative to the world root.")
   String servers;
 
   @Option(
@@ -80,11 +80,12 @@ final class RollbackCommand implements SiteCommand {
   /// returns how it ended, after emitting the event that says so.
   @Override
   public ExitCode run(Path site, EventSink events) {
-    events.emit(new Event.RollbackStarted(receipt, server));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () -> {
-          var engine = new Engine(site);
+        layout -> {
+          events.emit(new Event.RollbackStarted(receipt, server));
+          var engine = new Engine(layout);
           RollbackOutcome outcome =
               stages
                   ? engine.rollBackStages(
@@ -109,7 +110,11 @@ final class RollbackCommand implements SiteCommand {
             case RollbackOutcome.StagesRolledBack staged -> {
               // The events of the stages went out as each ended.
               if (!staged.findings().isEmpty()) {
-                events.emit(new Event.Refused(staged.findings()));
+                events.emit(
+                    staged
+                        .declined()
+                        .<Event>map(RollbackCommand::refusal)
+                        .orElseGet(() -> new Event.Refused(staged.findings())));
                 yield ExitCode.REFUSED;
               }
               events.emit(
@@ -121,11 +126,18 @@ final class RollbackCommand implements SiteCommand {
               yield ExitCode.FINISHED;
             }
             case RollbackOutcome.Stopped stopped -> {
-              events.emit(new Event.Refused(stopped.findings()));
+              events.emit(refusal(stopped));
               yield ExitCode.REFUSED;
             }
           };
         });
+  }
+
+  /// Keep all blocker evidence on both a single refusal and a later stage's refusal.
+  private static Event refusal(RollbackOutcome.Stopped stopped) {
+    return stopped instanceof RollbackOutcome.Declined declined && !declined.blockers().isEmpty()
+        ? new Event.RollbackBlocked(declined)
+        : new Event.Refused(stopped.findings());
   }
 
   /// Emits the event of a stage as soon as its rollback is done and unmerged, so that a fault at a

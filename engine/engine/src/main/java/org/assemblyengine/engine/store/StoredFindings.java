@@ -43,18 +43,18 @@ public final class StoredFindings {
 
   /// A journal or a plan that a command cannot read, named by its digest or its plan id and placed
   /// at its file.
-  static Finding unreadable(Cause cause, String name, String path) {
+  public static Finding unreadable(Cause cause, String name, String path) {
     return new Finding.Named(Code.ENVIRONMENT_UNREADABLE, cause, new Place.WholeFile(path), name);
   }
 
   /// A store that is a symbolic link, placed at the link, which a prune finds before it takes a
   /// lock.
-  static Finding storeIsLink(String link) {
+  public static Finding storeIsLink(String link) {
     return new Finding.Plain(Code.SNAPSHOT_PRUNE, Cause.STORE_IS_LINK, new Place.WholeFile(link));
   }
 
   private static Finding placed(StoredKind kind, StoredFile found, String name, Cause cause) {
-    var place = new Place.WholeFile(kind.directory() + "/" + found.fileName());
+    var place = new Place.WholeFile(found.path(kind));
     return new Finding.Named(Code.STORED_FILE, cause, place, name);
   }
 }

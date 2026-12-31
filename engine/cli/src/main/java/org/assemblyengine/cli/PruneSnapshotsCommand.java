@@ -40,10 +40,11 @@ final class PruneSnapshotsCommand implements SiteCommand {
   public ExitCode run(Path site, EventSink events) {
     var request = new PruneRequest(keep, abandonFetches, dryRun);
     events.emit(new Event.PruneStarted(request));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
+        layout ->
             SiteCommand.finish(
-                events, new Engine(site).pruneSnapshots(request), Event.SnapshotsPruned::new));
+                events, new Engine(layout).pruneSnapshots(request), Event.SnapshotsPruned::new));
   }
 }

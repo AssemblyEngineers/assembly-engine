@@ -568,7 +568,12 @@ final class LspFixtures {
       }
       overlay(work.resolve("effective"));
       currentSnapshot = snapshot();
-      JsonNode planned = planner.plan(effective);
+      // The planner stages a world. The independent transcript reader still needs the original
+      // effective bytes for source positions, open kits and diagnostic ranges.
+      Path planning = work.resolve("planning");
+      remove(planning);
+      copy(effective, planning, CopyMode.ALL);
+      JsonNode planned = planner.plan(planning);
       currentFindings = planned.path("findings");
       // Before the findings are narrowed below, since one of them can say the lock does not load.
       currentFamilies = families(currentFindings);

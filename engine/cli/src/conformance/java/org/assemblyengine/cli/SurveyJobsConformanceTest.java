@@ -22,7 +22,6 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,7 +39,7 @@ class SurveyJobsConformanceTest {
   // Two boxes of one cell each, the first on the one block of the stored world that is not air.
   private static final String PARAMS =
       """
-      {"component":"test.chain","survey":"copy","path":"design.ae","settings":{"edge":"open"},
+      {"component":"test.chain","survey":"copy","path":"bay/design.ae","settings":{"edge":"open"},
        "boxes":[{"min":[3,64,0],"max":[3,64,0]},{"min":[0,64,0],"max":[0,64,0]}]}
       """;
 
@@ -164,7 +163,7 @@ class SurveyJobsConformanceTest {
       var params =
           JSON.readTree(
               "{\"component\":\"test.chain\",\"tool\":\"copy\",\"target\":"
-                  + "{\"path\":\"design.ae\",\"start\":{\"line\":0,\"character\":0}}}");
+                  + "{\"path\":\"bay/design.ae\",\"start\":{\"line\":0,\"character\":0}}}");
       JsonNode reply = session.reply("ae/tool/begin", params);
       if (reply.has("error")) {
         actual.add(refusal(reply.path("error")));
@@ -187,15 +186,16 @@ class SurveyJobsConformanceTest {
       }
       if (!tool.isEmpty()) line = line.replace(tool, "<session>");
       String library = library();
+      line = line.replace("\"path\":\"bay/", "\"path\":\"").replace("assembly.ae", "site.ae");
       return library.isEmpty() ? line : line.replace(library, "@library");
     }
 
     /// The directory of the site's locked library, relative to the site, or nothing.
     private String library() throws IOException {
-      Path libraries = site.resolve(".ae/libraries");
+      Path libraries = site.resolve(".ae-world/libraries");
       if (!Files.isDirectory(libraries)) return "";
       try (var listed = Files.list(libraries)) {
-        return ".ae/libraries/" + listed.findFirst().orElseThrow().getFileName();
+        return ".ae-world/libraries/" + listed.findFirst().orElseThrow().getFileName();
       }
     }
 
@@ -204,13 +204,20 @@ class SurveyJobsConformanceTest {
     private void start(String changes) throws Exception {
       var params = (ObjectNode) JSON.readTree(PARAMS);
       if (!changes.isEmpty()) {
-        for (var change : JSON.readTree(changes.replace("@library", library())).properties()) {
+        for (var change :
+            JSON.readTree(changes.replace("@library", library()).replace("site.ae", "assembly.ae"))
+                .properties()) {
           if (change.getValue().isNull()) {
             params.remove(change.getKey());
           } else {
             params.set(change.getKey(), change.getValue());
           }
         }
+      }
+      if (params.has("path")
+          && !params.path("path").asString().startsWith(".")
+          && !params.path("path").asString().startsWith("bay/")) {
+        params.put("path", "bay/" + params.path("path").asString());
       }
       JsonNode reply = session.reply("ae/job/start", params);
       if (reply.has("error")) {
@@ -219,7 +226,7 @@ class SurveyJobsConformanceTest {
       }
       valid("serve-survey-params", params);
       String directory = valid("serve-job", reply.path("result")).path("directory").stringValue();
-      String job = directory.substring(".ae/jobs/".length(), directory.length() - 1);
+      String job = directory.substring(".ae-world/jobs/".length(), directory.length() - 1);
       if (!jobs.contains(job)) jobs.add(job);
       actual.add("started " + (jobs.indexOf(job) + 1));
     }
@@ -254,11 +261,16 @@ class SurveyJobsConformanceTest {
       if (!summary.isEmpty()) actual.add("summary " + summary);
       for (JsonNode stop : result.path("report").path("stops")) {
         String subject = stop.has("subject") ? " " + stop.path("subject") : "";
+        if (stop.has("subject")) {
+          assertTrue(stop.path("subject").path("element").asString().startsWith("bay."), subject);
+          subject = subject.replace("\"element\":\"bay.", "\"element\":\"");
+        }
         actual.add("stop " + stop.path("reason").stringValue() + " " + stop.path("box") + subject);
       }
       String job = result.path("job").stringValue();
       for (JsonNode file : result.path("files")) {
-        actual.add("file " + file.stringValue().substring((".ae/jobs/" + job + "/").length()));
+        actual.add(
+            "file " + file.stringValue().substring((".ae-world/jobs/" + job + "/").length()));
       }
       describe();
     }
@@ -281,7 +293,7 @@ class SurveyJobsConformanceTest {
 
     private String relative(String uri) {
       Path file = Path.of(URI.create(uri)).toAbsolutePath();
-      return site.relativize(file).toString().replace('\\', '/');
+      return site.resolve("bay").relativize(file).toString().replace('\\', '/');
     }
 
     /// Accepts the last result. An accepted site has the files of the case's `after` directory,
@@ -302,7 +314,7 @@ class SurveyJobsConformanceTest {
           String path = after.relativize(file).toString();
           assertEquals(
               Files.readString(file, StandardCharsets.UTF_8),
-              Files.readString(site.resolve(path), StandardCharsets.UTF_8),
+              Files.readString(site.resolve("bay").resolve(path), StandardCharsets.UTF_8),
               path);
         }
       }
@@ -316,7 +328,7 @@ class SurveyJobsConformanceTest {
 
     /// Writes a file of the case into the site.
     private void write(String[] words) throws IOException {
-      Path target = site.resolve(words[0]);
+      Path target = site.resolve("bay").resolve(words[0]);
       Files.createDirectories(target.getParent());
       Files.copy(
           c.directory().resolve(words[1]),
@@ -326,7 +338,8 @@ class SurveyJobsConformanceTest {
     }
 
     private void delete(String path) throws IOException {
-      Files.delete(site.resolve(path));
+      Files.delete(
+          path.startsWith(".ae/") ? site.resolve(path) : site.resolve("bay").resolve(path));
       design = authored(site);
     }
 
@@ -334,7 +347,7 @@ class SurveyJobsConformanceTest {
     private void open(String[] words) throws Exception {
       var open = JSON.createObjectNode();
       open.putObject("textDocument")
-          .put("uri", site.resolve(words[0]).toUri().toString())
+          .put("uri", site.resolve("bay").resolve(words[0]).toUri().toString())
           .put("languageId", "ae")
           .put("version", 1)
           .put("text", Files.readString(c.directory().resolve(words[1])));
@@ -363,9 +376,9 @@ class SurveyJobsConformanceTest {
   /// A case's site with its other files and what its survey proposes.
   private Path site(StaleCase c, Path root) throws Exception {
     // The data files are there before the compile that checks what the case says is pending.
-    copy(c.directory().resolve("data"), root.resolve("data"));
+    copy(c.directory().resolve("data"), root.resolve("bay/data"));
     Path site = SolveStaleConformanceTest.prepare(temp, c, root);
-    copy(c.directory().resolve("designs"), site);
+    copy(c.directory().resolve("designs"), site.resolve("bay"));
     copy(c.directory().resolve("proposed"), site.resolve(StaleCase.CONTROL).resolve("proposed"));
     use(c, site, "survey.txt");
     return site;
@@ -422,14 +435,16 @@ class SurveyJobsConformanceTest {
   private static List<String> plan(Path site) throws Exception {
     var lines = new ArrayList<String>();
     var inputs = StaleRun.inputs(site);
-    for (var diagnostic : StandaloneCapture.compile(site, inputs).result().findings()) {
+    for (var diagnostic : StaleRun.compile(site, inputs).result().findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;
       var finding = diagnostic.finding();
       lines.add(
           finding.code().text()
               + " "
               + finding.cause().text()
-              + (finding instanceof Finding.Named named ? " " + named.name() : "")
+              + (finding instanceof Finding.Named named
+                  ? " " + named.name().replace("bay.", "")
+                  : "")
               + " "
               + diagnostic.standing().name().toLowerCase(Locale.ROOT));
     }

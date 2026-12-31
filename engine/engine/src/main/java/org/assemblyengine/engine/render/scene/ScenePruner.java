@@ -32,14 +32,20 @@ import org.assemblyengine.engine.core.Place;
 ///
 /// The prune takes no lock: whoever runs it runs it with no scene request in flight.
 public final class ScenePruner {
-  private static final String SCENE = ".ae/scene";
   private static final List<SceneStore.Folder> FOLDERS = List.of(SceneStore.Folder.values());
 
   private final Path site;
+  private final SceneStore store;
 
   /// A pruner of the scene store of the site.
   public ScenePruner(Path site) {
-    this.site = site;
+    this(new SceneStore(site));
+  }
+
+  /// Use the same scene namespace as the requests that produced the cached files.
+  public ScenePruner(SceneStore store) {
+    this.store = store;
+    this.site = store.root();
   }
 
   /// Removes, or with a dry run only lists, every file of the store that the request does not keep,
@@ -48,7 +54,7 @@ public final class ScenePruner {
   /// @throws EngineIoException when the store cannot be listed or a file cannot be removed; the
   ///   files before that one are removed
   public Outcome<ScenePruned> prune(ScenePruneRequest request) throws EngineIoException {
-    Path scene = site.resolve(SCENE);
+    Path scene = site.resolve(store.directory());
     if (Files.isSymbolicLink(scene)) {
       return refused(Cause.STORE_IS_LINK);
     }
@@ -59,7 +65,7 @@ public final class ScenePruner {
       }
     }
 
-    Set<String> kept = Set.copyOf(request.keep().stream().flatMap(ScenePruner::named).toList());
+    Set<String> kept = Set.copyOf(request.keep().stream().flatMap(this::named).toList());
     List<String> removed = files(scene).stream().filter(path -> !kept.contains(path)).toList();
     if (!request.dryRun()) {
       remove(removed);
@@ -68,15 +74,15 @@ public final class ScenePruner {
   }
 
   /// The paths a digest names in the store: its tile and its design cells file.
-  private static Stream<String> named(String digest) {
-    return FOLDERS.stream().map(folder -> SceneStore.path(folder, digest));
+  private Stream<String> named(String digest) {
+    return FOLDERS.stream().map(folder -> store.file(folder, digest));
   }
 
   /// Whether a folder of the store holds a file at `<digest>.json`, a link at that name among them,
   /// looked up without following a link at the folder.
   private boolean holds(SceneStore.Folder folder, String digest) {
-    Path file = site.resolve(SceneStore.path(folder, digest));
-    return Files.isDirectory(site.resolve(SceneStore.path(folder)), LinkOption.NOFOLLOW_LINKS)
+    Path file = site.resolve(store.file(folder, digest));
+    return Files.isDirectory(site.resolve(store.folder(folder)), LinkOption.NOFOLLOW_LINKS)
         && Files.exists(file, LinkOption.NOFOLLOW_LINKS)
         && !Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS);
   }
@@ -91,15 +97,15 @@ public final class ScenePruner {
     // A walk follows no link, so a link to a folder is met as itself and not entered.
     try (Stream<Path> walk = Files.walk(scene)) {
       return walk.filter(path -> !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
-          .map(path -> SCENE + "/" + slashed(scene.relativize(path)))
+          .map(path -> store.directory() + "/" + slashed(scene.relativize(path)))
           .sorted(CodePointOrder.INSTANCE)
           .toList();
     } catch (IOException e) {
-      throw new EngineIoException(SCENE, "listing the scene store", e);
+      throw new EngineIoException(store.directory(), "listing the scene store", e);
     } catch (UncheckedIOException e) {
       // A walk that fails partway wraps the failure, which is always there.
       IOException cause = Objects.requireNonNull(e.getCause(), "a walk's failure has a cause");
-      throw new EngineIoException(SCENE, "listing the scene store", cause);
+      throw new EngineIoException(store.directory(), "listing the scene store", cause);
     }
   }
 

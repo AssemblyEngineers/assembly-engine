@@ -31,6 +31,7 @@ class WorkerReuseConformanceTest {
           return process;
         });
     command.stale = true;
+    command.assembly = "bay";
     var inputs = StaleRun.inputs(site);
     command.snapshot = inputs.snapshot().orElseThrow();
     command.registry = inputs.registry().orElseThrow();
@@ -54,25 +55,15 @@ class WorkerReuseConformanceTest {
 
   static Path install(Path destination, String request) throws IOException {
     var root = Files.createDirectory(destination).toRealPath();
-    PendingSolveSite.installStored(root);
+    PendingSolveSite.installWorld(root, "\"fixture.reuse\"");
     var component = component(request.equals("two") ? "Second" : "Entry");
     var fingerprint = Fingerprint.of(component);
-    var jars = Files.createDirectories(root.resolve(".ae/components"));
+    var jars = Files.createDirectories(root.resolve(".ae-world/components"));
     Files.write(jars.resolve(fingerprint.digits() + ".jar"), component);
     Files.writeString(
-        root.resolve("ae.lock"),
+        root.resolve("world.lock"),
         "{\"components\":{\"fixture.reuse\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
-    Files.writeString(
-        root.resolve("site.ae"),
-        """
-        site trial {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
-          uses = ["fixture.reuse"]
-        }
-        """);
-    Files.writeString(root.resolve("items.ae"), design(request));
+    Files.writeString(root.resolve("bay/items.ae"), design(request));
     return root;
   }
 

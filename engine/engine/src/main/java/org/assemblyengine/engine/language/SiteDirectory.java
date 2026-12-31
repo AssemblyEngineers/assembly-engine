@@ -25,6 +25,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.syntax.Utf8;
+import org.assemblyengine.engine.layout.WorldView;
 
 /// A site directory on disk: which of its files the language reads, and reading and writing them.
 /// Symbolic links are not followed, so a linked file or directory is not read, except that a
@@ -44,6 +45,23 @@ public final class SiteDirectory {
   static final String LIBRARIES = ".ae/libraries/";
 
   private SiteDirectory() {}
+
+  /// Keep the two headers in the model while walking ordinary designs only under the assembly.
+  public static List<String> list(WorldView layout, List<String> libraries)
+      throws EngineIoException {
+    var found = new ArrayList<String>();
+    found.add("world.ae");
+    for (String design : list(layout.assemblyRoot())) {
+      found.add(layout.assembly() + "/" + design);
+    }
+    for (String library : libraries) {
+      for (String design : list(layout.root().resolve(library))) {
+        found.add(library + "/" + design);
+      }
+    }
+    found.sort(CodePointOrder.INSTANCE);
+    return List.copyOf(found);
+  }
 
   /// The files the language reads in a site directory, as paths relative to it with `/` separators,
   /// in code point order: `site.ae` and the design files.
@@ -67,7 +85,7 @@ public final class SiteDirectory {
     } catch (EngineIoException e) {
       throw e;
     } catch (IOException e) {
-      throw new EngineIoException(ROOT, "listing the site", e);
+      throw new EngineIoException(ROOT, "listing the world", e);
     }
 
     return Language.files(found, libraries);
@@ -93,6 +111,47 @@ public final class SiteDirectory {
     data.stream().filter(Formatter::isKit).forEach(files::add);
     files.sort(CodePointOrder.INSTANCE);
     return List.copyOf(files);
+  }
+
+  /// The only editable files are the headers, assembly designs and ordinary assembly kits.
+  public static List<String> formattable(WorldView layout, List<String> named)
+      throws EngineIoException {
+    var paths = new ArrayList<String>();
+    paths.add("world.ae");
+    for (String local : formattable(layout.assemblyRoot(), named)) {
+      paths.add(layout.assembly() + "/" + local);
+    }
+    paths.sort(CodePointOrder.INSTANCE);
+    return List.copyOf(paths);
+  }
+
+  /// Resolve an editor URI only within the selected world, its assembly and locked libraries.
+  public static Optional<String> editorDocumentPath(
+      WorldView layout, List<String> libraries, Path path) throws EngineIoException {
+    if (!path.normalize().equals(path)) return Optional.empty();
+    var candidate = eligiblePath(layout.root(), libraries, path);
+    if (candidate.isEmpty()) return Optional.empty();
+    String identity = candidate.orElseThrow();
+    if (!Language.worldFile(layout, libraries, identity)) return Optional.empty();
+    if (list(layout, libraries).contains(identity)) return candidate;
+    return identity.startsWith(layout.assembly() + "/")
+            && !identity.equals(layout.assembly() + "/assembly.ae")
+            && safeNewPath(layout.root(), libraries, identity)
+        ? candidate
+        : Optional.empty();
+  }
+
+  /// Resolve an assembly's data or a locked library's data to its visible path.
+  public static Optional<String> editorDataPath(
+      WorldView layout, List<String> libraries, Path path) {
+    if (!path.normalize().equals(path)) return Optional.empty();
+    if (path.startsWith(layout.assemblyRoot())) {
+      return editorDataPath(layout.assemblyRoot(), List.of(), path)
+          .map(local -> layout.assembly() + "/" + local);
+    }
+    return editorDataPath(layout.root(), libraries, path)
+        .filter(
+            identity -> libraries.stream().anyMatch(library -> identity.startsWith(library + "/")));
   }
 
   /// Resolves an absolute editor document path to the identity used by capture, or refuses it.
@@ -122,7 +181,7 @@ public final class SiteDirectory {
   static String refusedCreation(
       Path site, List<String> libraries, Collection<String> others, String path)
       throws EngineIoException {
-    String none = path + " is no design file that the site has or could have";
+    String none = path + " is no design file that the assembly has or could have";
     // No file system takes a NUL in a name, and a path that holds one cannot be resolved.
     if (path.indexOf('\0') >= 0
         || path.equals(Language.SITE_FILE)
@@ -178,7 +237,7 @@ public final class SiteDirectory {
     try {
       return occupied(site, List.of(folded.split("/", -1)));
     } catch (IOException e) {
-      throw new EngineIoException(ROOT, "listing the site", e);
+      throw new EngineIoException(ROOT, "listing the world", e);
     }
   }
 
@@ -194,7 +253,7 @@ public final class SiteDirectory {
     try {
       return listsFile(site, List.of(folded.split("/", -1)));
     } catch (IOException e) {
-      throw new EngineIoException(ROOT, "listing the site", e);
+      throw new EngineIoException(ROOT, "listing the world", e);
     }
   }
 
@@ -391,6 +450,21 @@ public final class SiteDirectory {
       return copyBytes(effective);
     }
 
+    /// A missing or invalid header cannot supply a dimension for selecting a snapshot.
+    public Optional<String> dimension(WorldView layout) {
+      String path = layout.assembly() + "/assembly.ae";
+      if (!effective.containsKey("world.ae") || !effective.containsKey(path)) {
+        return Optional.empty();
+      }
+      try {
+        SiteCheck.checkWorld(layout, effective.get("world.ae"));
+        return Optional.of(SiteCheck.assembly(layout, path, effective.get(path)).dimension());
+      } catch (IllegalArgumentException invalid) {
+        // Binding reports the error at the header.
+        return Optional.empty();
+      }
+    }
+
     /// The disk bytes of open designs and kits that exist.
     public Map<String, byte[]> disk() {
       return copyBytes(disk);
@@ -408,6 +482,70 @@ public final class SiteDirectory {
     return java.util.Collections.unmodifiableMap(copy);
   }
 
+  /// The physical path of a locally bound data file. Locked library inputs already carry their own
+  /// world-relative directory.
+  public static String dataPath(WorldView layout, String path) {
+    return path.startsWith("data/") ? layout.assembly() + "/" + path : path;
+  }
+
+  /// Read only the two headers when a selector needs no component load or design walk. Apply the
+  /// same buffer and disk rules as the full capture, without admitting new or linked headers.
+  public static Capture captureHeaders(WorldView layout, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var headers = List.of("world.ae", layout.assembly() + "/assembly.ae");
+    return capture(layout.root(), List.of(), buffers, headers, headers, headers);
+  }
+
+  /// Capture source identities at their visible paths. Only ordinary designs can be created through
+  /// an open buffer, and a path that changes when normalized is inadmissible.
+  public static Capture captureWithDisk(
+      WorldView layout, List<String> libraries, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var headers = List.of("world.ae", layout.assembly() + "/assembly.ae");
+    var disk = list(layout, libraries);
+    var paths = new java.util.LinkedHashSet<>(disk);
+    for (String path : buffers.keySet()) {
+      if (Language.worldFile(layout, libraries, path)
+          && !headers.contains(path)
+          && !path.contains("\\")
+          && !path.contains("//")
+          && safeNewPath(layout.root(), libraries, path)) {
+        paths.add(path);
+      }
+    }
+    return capture(
+        layout.root(),
+        libraries,
+        buffers,
+        disk,
+        paths.stream().sorted(CodePointOrder.INSTANCE).toList(),
+        headers);
+  }
+
+  /// Open files use visible names, while local data members retain their assembly-relative spelling
+  /// and library members already carry the locked library root.
+  public static Opened captureOpen(
+      WorldView layout, List<String> libraries, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var designs = captureWithDisk(layout, libraries, buffers);
+    var data = captureData(layout, libraries);
+    var bytes = new LinkedHashMap<>(data.bytes());
+    var disk = new LinkedHashMap<>(designs.disk);
+    var absent = new java.util.LinkedHashSet<>(designs.absent);
+    for (var buffer : buffers.entrySet()) {
+      String visible = buffer.getKey();
+      if (!Formatter.isKit(visible)) continue;
+      String prefix = layout.assembly() + "/";
+      String path = visible.startsWith(prefix) ? visible.substring(prefix.length()) : visible;
+      byte[] file = data.bytes().get(path);
+      if (file == null || !visible.equals(dataPath(layout, path))) continue;
+      disk.put(visible, file);
+      if (Utf8.decode(visible, file) instanceof Utf8.Decoded.Valid)
+        bytes.put(path, buffer.getValue().clone());
+    }
+    return new Opened(new Capture(designs.effective, disk, absent), new Data(bytes, data.solved()));
+  }
+
   /// Captures the design files with open buffers overlaid, preserving invalid disk UTF-8, and the
   /// disk view beside it, in one read, so a later disk change cannot alter the open-file record. An
   /// open design that is not yet on disk participates when no symbolic link leads to its path. A
@@ -415,7 +553,6 @@ public final class SiteDirectory {
   public static Capture captureWithDisk(
       Path site, List<String> libraries, Map<String, byte[]> buffers) throws EngineIoException {
     List<String> disk = list(site, libraries);
-    Set<String> diskPaths = Set.copyOf(disk);
     var paths = new ArrayList<>(disk);
     for (String buffer : buffers.keySet()) {
       Path absolute = site.resolve(buffer);
@@ -423,11 +560,37 @@ public final class SiteDirectory {
       if (ReservedPaths.correction(relative(owner, absolute), owner, site).isEmpty())
         paths.add(buffer);
     }
+    return capture(
+        site,
+        libraries,
+        buffers,
+        disk,
+        Language.files(paths.stream().distinct().toList(), libraries),
+        List.of());
+  }
+
+  /// Read each listed source once and retain disk evidence alongside accepted buffers.
+  private static Capture capture(
+      Path site,
+      List<String> libraries,
+      Map<String, byte[]> buffers,
+      List<String> disk,
+      List<String> paths,
+      List<String> headers)
+      throws EngineIoException {
+    Set<String> diskPaths = Set.copyOf(disk);
     var captured = new LinkedHashMap<String, byte[]>();
     var diskBytes = new LinkedHashMap<String, byte[]>();
     var absent = new java.util.LinkedHashSet<String>();
 
-    for (String path : Language.files(paths.stream().distinct().toList(), libraries)) {
+    for (String path : paths) {
+      // A header must already exist on disk, even if it vanishes after the walk.
+      boolean header = headers.contains(path);
+      if (header) {
+        Path file = site.resolve(path);
+        if (eligiblePath(site, List.of(), file).isEmpty()
+            || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
+      }
       Optional<byte[]> listed =
           diskPaths.contains(path) ? readListed(site, path) : Optional.empty();
       if (listed.isPresent()) {
@@ -441,7 +604,7 @@ public final class SiteDirectory {
             buffer != null && Utf8.decode(path, bytes) instanceof Utf8.Decoded.Valid
                 ? buffer.clone()
                 : bytes);
-      } else if (buffers.containsKey(path) && safeNewPath(site, libraries, path)) {
+      } else if (!header && buffers.containsKey(path) && safeNewPath(site, libraries, path)) {
         captured.put(path, buffers.get(path).clone());
         absent.add(path);
       }
@@ -555,6 +718,23 @@ public final class SiteDirectory {
     }
   }
 
+  /// A world capture keeps data keys in the same namespace as the assembly's bound members.
+  public static Data captureData(WorldView layout, List<String> libraries)
+      throws EngineIoException {
+    var paths = new ArrayList<String>();
+    collectData(layout.assemblyRoot(), "", paths);
+    for (String library : libraries)
+      collectData(layout.root().resolve(library), library + "/", paths);
+    var bytes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    for (String path : paths) {
+      readListed(layout.root(), dataPath(layout, path))
+          .ifPresent(listed -> bytes.put(path, listed));
+    }
+    var solved = SolvedFiles.capture(SolvedFiles.observe(layout, libraries));
+    bytes.putAll(solved.bytes());
+    return new Data(bytes, solved.solved());
+  }
+
   /// Captures regular data files other than private stores under the site and locked libraries,
   /// without following links below either root. A library directory itself may be a link.
   public static Data captureData(Path site, List<String> libraries) throws EngineIoException {
@@ -607,14 +787,14 @@ public final class SiteDirectory {
               }
               throw new EngineIoException(
                   prefix + Language.DATA_DIRECTORY + "/" + relative(data, file),
-                  "listing the site",
+                  "listing the world",
                   failure);
             }
           });
     } catch (EngineIoException e) {
       throw e;
     } catch (IOException e) {
-      throw new EngineIoException(prefix + Language.DATA_DIRECTORY, "listing the site", e);
+      throw new EngineIoException(prefix + Language.DATA_DIRECTORY, "listing the world", e);
     }
   }
 
@@ -648,7 +828,7 @@ public final class SiteDirectory {
             if (vanished(start, file, failure)) return FileVisitResult.CONTINUE;
             String relative = prefix + relative(start, file);
             String path = relative.isEmpty() ? ROOT : relative;
-            throw new EngineIoException(path, "listing the site", failure);
+            throw new EngineIoException(path, "listing the world", failure);
           }
         });
   }

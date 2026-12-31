@@ -13,11 +13,13 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.PartClasses;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// The components of a load as the worker reads them. Each jar is read again by the fingerprint the
 /// load locked it by, so the worker reads the bytes the registry checked, and each engine part gets
@@ -39,6 +41,14 @@ public final class LockedParts {
       Path site, SortedMap<String, Fingerprint> locked) throws EngineIoException {
     return loaded(
         inspect(locked, (id, fingerprint) -> Jar.inspect(site, id, fingerprint, locked.keySet())));
+  }
+
+  /// Read authoring parts only from the same world store as the checked component load.
+  public static Outcome<List<LockedComponent>> read(
+      WorldView layout, SortedMap<String, Fingerprint> locked) throws EngineIoException {
+    var files = RegistryFiles.of(layout);
+    return loaded(
+        inspect(locked, (id, fingerprint) -> Jar.inspect(files, id, fingerprint, locked.keySet())));
   }
 
   /// Reads only retained jar bytes, refusing a missing capture without consulting the site.
@@ -88,8 +98,9 @@ public final class LockedParts {
     var parts = new TreeMap<String, LockedComponent.AuthoringPart>(CodePointOrder.INSTANCE);
     for (Map.Entry<String, Fingerprint> component : locked.entrySet()) {
       String id = component.getKey();
-      String path = Jar.path(component.getValue());
-      switch (inspector.inspect(id, component.getValue()).result()) {
+      var inspected = inspector.inspect(id, component.getValue());
+      String path = inspected.inputPath();
+      switch (inspected.result()) {
         case Reading.Refused<Jar.Captured> broken ->
             findings.add(ComponentRegistry.refusal(broken.refusal().cause(), path, id));
         case Reading.Accepted<Jar.Captured> accepted -> {

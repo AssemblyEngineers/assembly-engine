@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,8 +18,10 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -80,23 +83,27 @@ class JobsAcceptanceConformanceTest {
 
   private void accept(AcceptanceCase row) throws Exception {
     row.checkFixture();
-    Path root = Files.createDirectory(site.resolve(row.fixture));
-    var transport = TransportJobSite.install(root, WorkerListFixtures.Variant.ACCEPTANCE);
-    transport.writeTrackSite(TRACK);
+    Path root = Files.createDirectory(site.resolve(row.fixture)).toRealPath();
+    var transport =
+        TransportJobSite.installWorld(root, WorkerListFixtures.Variant.ACCEPTANCE, TRACK);
     installStoredInputs(root);
     var checkpoint = WorkerListFixtures.checkpoint(root, editorInputs());
     assertTrue(WorkerSolve.capture(checkpoint).isPresent());
     System.setProperty("assembly.solveFixtureResult", "route.bin");
-    try (var job = transport.worker(transport.retained(checkpoint), "route", "rail")) {
+    try (var job = transport.worker(transport.retained(checkpoint), "route", "bay.rail")) {
       job.start(START);
       job.awaitIdle();
       assertEquals(List.of(job.id()), job.registered());
       job.request(RESULT, "result");
-      var offer = reviewedOffer(root, job.id(), job.response(RESULT));
+      var result = job.response(RESULT);
+      var offer = reviewedOffer(root, job.id(), result);
+      checkSolve(root, result);
       byte[] envelope = Files.readAllBytes(offer.source());
       assertEquals(new JsonString(Fingerprint.of(envelope).text()), offer.solutionFingerprint());
 
       Files.createDirectory(offer.destination().getParent());
+      Path table = root.resolve(".ae-world/bindings/bay.json");
+      byte[] bindings = Files.readAllBytes(offer.source().resolveSibling("bindings.json"));
       byte[] expected;
       if (row == AcceptanceCase.COLLISION) {
         expected = new byte[] {(byte) 0xff};
@@ -107,17 +114,21 @@ class JobsAcceptanceConformanceTest {
       } else {
         expected = envelope;
         Files.copy(offer.source(), offer.destination());
+        Files.createDirectory(table.getParent());
+        Files.copy(offer.source().resolveSibling("bindings.json"), table);
       }
-      assertEquals(TRACK, Files.readString(root.resolve("track.ae")));
+      assertEquals(TRACK, Files.readString(root.resolve("bay/track.ae")));
       job.request(DISCARD, "discard");
       assertTrue(Files.notExists(offer.source().getParent()));
       assertArrayEquals(expected, Files.readAllBytes(offer.destination()));
+      if (row == AcceptanceCase.COLLISION) assertTrue(Files.notExists(table));
+      else assertArrayEquals(bindings, Files.readAllBytes(table));
       if (row == AcceptanceCase.RESTART) planAccepted(root, offer.destination());
     }
   }
 
   private static void installStoredInputs(Path root) throws IOException {
-    Files.createDirectories(root.resolve("data"));
+    Files.createDirectories(root.resolve("bay/data"));
     Files.copy(
         Path.of(
             System.getProperty("assembly.fixtureRoot"),
@@ -125,7 +136,7 @@ class JobsAcceptanceConformanceTest {
             "pool",
             "snapshots",
             SNAPSHOT + ".json"),
-        Files.createDirectories(root.resolve(".ae/snapshots")).resolve(SNAPSHOT + ".json"));
+        Files.createDirectories(root.resolve(".ae-world/snapshots")).resolve(SNAPSHOT + ".json"));
     Files.copy(
         Path.of(
             System.getProperty("assembly.fixtureRoot"),
@@ -134,7 +145,7 @@ class JobsAcceptanceConformanceTest {
             ".ae",
             "registry",
             REGISTRY + ".json"),
-        Files.createDirectories(root.resolve(".ae/registry")).resolve(REGISTRY + ".json"));
+        Files.createDirectories(root.resolve(".ae-world/registry")).resolve(REGISTRY + ".json"));
   }
 
   /// Keeps the advertised file identity available while the review client applies the trace.
@@ -146,14 +157,15 @@ class JobsAcceptanceConformanceTest {
     var changes =
         ((JsonArray) ((JsonObject) result.members().get("edit")).members().get("documentChanges"))
             .elements();
-    assertEquals(1, changes.size());
+    assertEquals(3, changes.size());
+    SolveCommandTest.assertWorldOffer(root, result, "rail");
     var offer = ((JsonObject) changes.getFirst()).members();
     assertEquals(new JsonString("solvedFile"), offer.get("kind"));
     Path source = Path.of(URI.create(((JsonString) offer.get("oldUri")).value()));
     Path destination = Path.of(URI.create(((JsonString) offer.get("newUri")).value()));
-    assertEquals(root.resolve(".ae/jobs/" + job + "/solution"), source);
-    assertEquals(root.resolve("data/solved/rail.answer"), destination);
-    Path design = root.resolve("track.ae");
+    assertEquals(root.resolve(".ae-world/jobs/" + job + "/solution"), source);
+    assertEquals(root.resolve("bay/data/solved/rail.answer"), destination);
+    Path design = root.resolve("bay/track.ae");
     assertEquals(new JsonString(design.toUri().toString()), offer.get("designUri"));
     assertEquals(JsonNull.NULL, offer.get("version"));
     assertEquals(
@@ -164,24 +176,51 @@ class JobsAcceptanceConformanceTest {
     return new ReviewedOffer(source, destination, (JsonString) offer.get("solutionFingerprint"));
   }
 
-  private static void planAccepted(Path root, Path destination) throws Exception {
+  private static void checkSolve(Path root, JsonObject result) {
+    var review =
+        new JsonObject(
+            Map.of("offers", new JsonArray(List.of(result)), "open", new JsonObject(Map.of())));
+    run(
+        root,
+        List.of("--json", "check-solve", "--snapshot", SNAPSHOT, "--registry", REGISTRY),
+        new ByteArrayInputStream(CanonicalJson.write(review)));
+  }
+
+  private static String run(Path root, List<String> arguments, InputStream input) {
     var stdout = new ByteArrayOutputStream();
     var stderr = new ByteArrayOutputStream();
     int code =
         Ae.run(
-            List.of("--json", "plan", "--snapshot", SNAPSHOT, "--registry", REGISTRY),
+            arguments,
             root,
-            InputStream.nullInputStream(),
+            input,
             new Ae.Output(new PrintStream(stdout), new PrintStream(stderr), Ansi.OFF));
     assertEquals(
         SUCCESS_EXIT_CODE,
         code,
         stderr.toString(StandardCharsets.UTF_8) + stdout.toString(StandardCharsets.UTF_8));
-    assertFalse(stdout.toString(StandardCharsets.UTF_8).contains("AE3005"));
+    return stdout.toString(StandardCharsets.UTF_8);
+  }
+
+  private static void planAccepted(Path root, Path destination) throws Exception {
+    String output =
+        run(
+            root,
+            List.of(
+                "--json",
+                "plan",
+                "--assembly",
+                "bay",
+                "--snapshot",
+                SNAPSHOT,
+                "--registry",
+                REGISTRY),
+            InputStream.nullInputStream());
+    assertFalse(output.contains("AE3005"));
     assertTrue(Files.exists(destination));
     var checkpoint = WorkerListFixtures.checkpoint(root, editorInputs());
     var problem =
-        WorkerSolve.prepare(checkpoint, "rail", new Name("route")).orElseThrow().problem();
+        WorkerSolve.prepare(checkpoint, "bay.rail", new Name("route")).orElseThrow().problem();
     var bytes = problem.element().dataFile(new Name("answer"));
     byte[] payload = new byte[bytes.remaining()];
     bytes.get(payload);

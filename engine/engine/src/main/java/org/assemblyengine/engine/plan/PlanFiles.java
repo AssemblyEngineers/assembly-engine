@@ -22,6 +22,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.compose.ConfirmCell;
 import org.assemblyengine.engine.plan.compose.ConflictCell;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
+import org.jspecify.annotations.Nullable;
 
 /// Builds the files of a plan directory and its plan id from the site, the cells and the stored
 /// inputs.
@@ -85,8 +87,10 @@ final class PlanFiles {
   /// stored files it is compiled against. A class rather than a record, since the bytes of the
   /// registry dump are an array that a record should not hold.
   static final class Source {
+    private final @Nullable WorldView layout;
     private final Site site;
     private final List<Site.ModelFile> data;
+    private final List<Site.ModelFile> bindingFiles;
     private final String snapshot;
     private final byte[] dump;
 
@@ -99,14 +103,57 @@ final class PlanFiles {
     /// @param snapshot the content hash of the stored snapshot, in its `sha256:` form
     /// @param dump the bytes of the stored registry dump
     Source(Site site, List<Site.ModelFile> data, String snapshot, byte[] dump) {
+      this(null, site, data, snapshot, dump);
+    }
+
+    /// The compiler keeps local names. The disk writer qualifies only typed element fields.
+    Source(
+        @Nullable WorldView layout,
+        Site site,
+        List<Site.ModelFile> data,
+        String snapshot,
+        byte[] dump) {
+      this(layout, site, data, snapshot, dump, List.of());
+    }
+
+    /// Only the model covers binding evidence. Manifest data_files names the members' files.
+    Source(
+        @Nullable WorldView layout,
+        Site site,
+        List<Site.ModelFile> data,
+        String snapshot,
+        byte[] dump,
+        List<Site.ModelFile> bindingFiles) {
+      this.layout = layout;
       this.site = site;
       this.data = List.copyOf(data);
+      this.bindingFiles = List.copyOf(bindingFiles);
       this.snapshot = snapshot;
       this.dump = dump;
     }
 
     Site site() {
       return site;
+    }
+
+    @Nullable WorldView layout() {
+      return layout;
+    }
+
+    String element(String name) {
+      return layout == null ? name : layout.scope().qualify(name);
+    }
+
+    /// Include the world and assembly in the hashed part of a new manifest.
+    void identity(Map<String, JsonValue> members) {
+      var world = layout;
+      if (world == null) return;
+      if (!site.dimension().equals(world.dimension())) {
+        throw new IllegalArgumentException("The plan dimension differs from the assembly.");
+      }
+      members.put("format", new JsonInteger(2));
+      members.put("world", new JsonString(world.world()));
+      members.put("assembly", new JsonString(world.assembly()));
     }
 
     List<Site.ModelFile> data() {
@@ -178,7 +225,8 @@ final class PlanFiles {
     }
 
     for (Map.Entry<String, List<PlanCell>> chunk : byChunk(cells).entrySet()) {
-      JsonValue file = new JsonArray(chunk.getValue().stream().map(PlanFiles::cell).toList());
+      JsonValue file =
+          new JsonArray(chunk.getValue().stream().map(cell -> cell(source, cell)).toList());
       contents.put(chunk.getKey(), CanonicalJson.write(file));
     }
 
@@ -189,11 +237,14 @@ final class PlanFiles {
 
     // The plan id names what the plan says and what it was compiled from, so `info` is left out.
     var identity = new LinkedHashMap<String, JsonValue>();
+    source.identity(identity);
     identity.put("blocking", downgrades.blocking() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
     identity.put("dimension", new JsonString(site.dimension()));
-    identity.put("elements", elements(site));
+    identity.put("elements", elements(source));
     identity.put("files", new JsonObject(prints));
-    identity.put("model", new JsonString(ModelHash.of(site.files(), data)));
+    var model = new ArrayList<>(site.files());
+    model.addAll(source.bindingFiles);
+    identity.put("model", new JsonString(ModelHash.of(model, data)));
     identity.put("roles", roles(cells));
 
     if (!data.isEmpty()) {
@@ -204,9 +255,7 @@ final class PlanFiles {
     }
 
     if (!releases.names().isEmpty()) {
-      identity.put(
-          "releases",
-          new JsonArray(releases.names().stream().<JsonValue>map(JsonString::new).toList()));
+      identity.put("releases", names(source, releases.names()));
       identity.put("released_through", new JsonInteger(releases.through()));
     }
 
@@ -227,14 +276,14 @@ final class PlanFiles {
 
   /// The name of each element of the site, `cells` and extension elements alike, in code point
   /// order.
-  private static JsonValue elements(Site site) {
+  private static JsonValue elements(Source source) {
     var names = new ArrayList<String>();
-    for (Site.Element element : site.elements()) {
-      names.add(element.name());
+    for (Site.Element element : source.site().elements()) {
+      names.add(source.element(element.name()));
     }
 
-    for (Site.Extension extension : site.extensions()) {
-      names.add(extension.name());
+    for (Site.Extension extension : source.site().extensions()) {
+      names.add(source.element(extension.name()));
     }
 
     names.sort(CodePointOrder.INSTANCE);
@@ -305,7 +354,7 @@ final class PlanFiles {
   }
 
   /// A `write`, `clear`, `confirm` or `conflict` cell as the object a cell file holds.
-  private static JsonValue cell(PlanCell cell) {
+  private static JsonValue cell(Source source, PlanCell cell) {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("at", PositionJson.write(cell.at()));
 
@@ -314,7 +363,7 @@ final class PlanFiles {
         // Only a co-owned cell has `co_owners`, and air is never co-owned, so a clear cell has
         // none.
         if (!write.coOwners().isEmpty()) {
-          members.put("co_owners", names(write.coOwners()));
+          members.put("co_owners", names(source, write.coOwners()));
         }
 
         members.put("from", Contents.write(write.from()));
@@ -322,7 +371,8 @@ final class PlanFiles {
         // `to`.
         members.put("kind", new JsonString(write.clears() ? "clear" : "write"));
         // A written cell no element owns has a null owner.
-        members.put("owner", write.owner().map(PlanFiles::owner).orElse(JsonNull.NULL));
+        members.put(
+            "owner", write.owner().map(owner -> owner(source, owner)).orElse(JsonNull.NULL));
 
         if (!write.clears()) {
           members.put("to", Contents.write(write.to()));
@@ -332,11 +382,11 @@ final class PlanFiles {
       case ConfirmCell confirm -> {
         members.put("from", Contents.write(confirm.from()));
         members.put("kind", new JsonString("confirm"));
-        members.put("owner", owner(confirm.owner()));
+        members.put("owner", owner(source, confirm.owner()));
       }
       // A conflict writes nothing, so it has no `from`, `to` or `owner`, and names its contenders.
       case ConflictCell conflict -> {
-        members.put("elements", names(conflict.elements()));
+        members.put("elements", names(source, conflict.elements()));
         members.put("kind", new JsonString("conflict"));
       }
     }
@@ -344,14 +394,15 @@ final class PlanFiles {
     return new JsonObject(members);
   }
 
-  private static JsonValue names(List<String> names) {
-    return new JsonArray(names.stream().map(name -> (JsonValue) new JsonString(name)).toList());
+  private static JsonValue names(Source source, List<String> names) {
+    return new JsonArray(
+        names.stream().map(name -> (JsonValue) new JsonString(source.element(name))).toList());
   }
 
   /// A cell's owner as the `Owner` object of a cell file.
-  private static JsonValue owner(PlanCell.Owner owner) {
+  private static JsonValue owner(Source source, PlanCell.Owner owner) {
     var members = new LinkedHashMap<String, JsonValue>();
-    members.put("element", new JsonString(owner.element()));
+    members.put("element", new JsonString(source.element(owner.element())));
     members.put("role", new JsonString(owner.role().name()));
 
     return new JsonObject(members);

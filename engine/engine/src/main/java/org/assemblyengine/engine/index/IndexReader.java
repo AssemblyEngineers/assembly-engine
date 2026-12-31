@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -19,11 +20,16 @@ import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
@@ -31,6 +37,7 @@ import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.sync.protocol.Position;
+import org.jspecify.annotations.Nullable;
 
 /// Reads the ownership index of a site, the whole of it or the part that a set of chunks is in, and
 /// refuses it exactly when it breaks a requirement of the reader. It reads no plan and loads no
@@ -69,11 +76,32 @@ public final class IndexReader {
   /// index is half made.
   public static final String PENDING = ".ae/index/pending.json";
 
-  private static final String MANIFEST = INDEX + "/" + IndexManifest.NAME;
+  /// The world index, relative to the world root.
+  public static String directory(WorldView layout) {
+    return layout.store().getFileName() + "/ownership";
+  }
+
+  /// The journal of a world index change.
+  public static String pending(WorldView layout) {
+    return directory(layout) + "/pending.json";
+  }
+
+  private final Path site;
+  private final @Nullable WorldView layout;
+  private final String indexPath;
+  private final String manifestPath;
+  private final String pendingPath;
   // The highest receipt number, of `r-999999999999`.
   private static final long LAST_RECEIPT = 999_999_999_999L;
 
-  private IndexReader() {}
+  /// Choose a namespace once and keep it for all evidence inspected in this read.
+  private IndexReader(Path site, @Nullable WorldView layout) {
+    this.site = site;
+    this.layout = layout;
+    indexPath = layout == null ? INDEX : directory(layout);
+    manifestPath = indexPath + "/" + IndexManifest.NAME;
+    pendingPath = layout == null ? PENDING : pending(layout);
+  }
 
   /// A rule the index breaks, thrown inside the reader and returned as a refusal placed at the
   /// path.
@@ -146,16 +174,27 @@ public final class IndexReader {
   /// Reads the whole index, with the receipts of the store that the receipt reader accepted.
   public static Reading<IndexView> whole(Path site, List<StoredReceipt> receipts)
       throws EngineIoException {
-    try {
-      pending(site);
+    return new IndexReader(site, null).whole(receipts);
+  }
 
-      Listing listing = listing(site);
-      List<IndexAcceptance> acceptances = acceptances(site, receipts, listing.acceptancePaths());
+  /// Reads the whole world's ownership history under the declared identity.
+  public static Reading<IndexView> whole(WorldView layout, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    return new IndexReader(layout.root(), layout).whole(receipts);
+  }
+
+  /// A full read checks every file named by the manifest, including retired records.
+  private Reading<IndexView> whole(List<StoredReceipt> receipts) throws EngineIoException {
+    try {
+      pending();
+
+      Listing listing = listing();
+      List<IndexAcceptance> acceptances = acceptances(receipts, listing.acceptancePaths());
       IndexManifest manifest =
-          listing.hasManifest() ? manifest(site, receipts, acceptances) : emptyManifest(receipts);
+          listing.hasManifest() ? manifest(receipts, acceptances) : emptyManifest(receipts);
 
       Known known = Known.of(manifest, receipts);
-      SortedMap<String, List<IndexRecord>> read = chunks(site, manifest, known, listing.chunks());
+      SortedMap<String, List<IndexRecord>> read = chunks(manifest, known, listing.chunks());
       everyListedFileRead(manifest, read);
 
       return new Reading.Accepted<>(
@@ -169,7 +208,14 @@ public final class IndexReader {
   /// receipts of the store that the receipt reader accepted.
   public static Reading<IndexView> part(
       Path site, List<StoredReceipt> receipts, Collection<Chunk> chunks) throws EngineIoException {
-    return part(site, receipts, chunks, _ -> Set.of());
+    return new IndexReader(site, null).part(receipts, chunks, _ -> Set.of());
+  }
+
+  /// Reads selected world chunks with the complete owner table and acceptance sequence.
+  public static Reading<IndexView> part(
+      WorldView layout, List<StoredReceipt> receipts, Collection<Chunk> chunks)
+      throws EngineIoException {
+    return new IndexReader(layout.root(), layout).part(receipts, chunks, _ -> Set.of());
   }
 
   /// Reads the part of the index as [#part(Path, List, Collection)] does, with every chunk file of
@@ -178,7 +224,14 @@ public final class IndexReader {
   public static Reading<IndexView> partWithDimension(
       Path site, List<StoredReceipt> receipts, Collection<Chunk> chunks, String dimension)
       throws EngineIoException {
-    return part(site, receipts, chunks, _ -> Set.of(dimension));
+    return new IndexReader(site, null).part(receipts, chunks, _ -> Set.of(dimension));
+  }
+
+  /// Includes all records of the dimension in a world read for a release.
+  public static Reading<IndexView> partWithDimension(
+      WorldView layout, List<StoredReceipt> receipts, Collection<Chunk> chunks, String dimension)
+      throws EngineIoException {
+    return new IndexReader(layout.root(), layout).part(receipts, chunks, _ -> Set.of(dimension));
   }
 
   /// Adds to a part already read the chunk files of `chunks` that it lacks, against the manifest
@@ -186,14 +239,29 @@ public final class IndexReader {
   public static Reading<IndexView> extend(
       Path site, List<StoredReceipt> receipts, IndexView read, Collection<Chunk> chunks)
       throws EngineIoException {
+    return new IndexReader(site, null).extend(receipts, read, chunks);
+  }
+
+  /// Extends an accepted world view using its exact owner table.
+  public static Reading<IndexView> extend(
+      WorldView layout, List<StoredReceipt> receipts, IndexView read, Collection<Chunk> chunks)
+      throws EngineIoException {
+    return new IndexReader(layout.root(), layout).extend(receipts, read, chunks);
+  }
+
+  /// Read only the chunks the caller has yet to inspect.
+  private Reading<IndexView> extend(
+      List<StoredReceipt> receipts, IndexView read, Collection<Chunk> chunks)
+      throws EngineIoException {
     try {
+      pending();
       List<Chunk> lacking =
           asked(read.manifest(), chunks, Set.of()).stream()
               .filter(chunk -> !read.chunks().containsKey(chunk.path()))
               .toList();
       var all = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
       all.putAll(read.chunks());
-      all.putAll(chunksAsked(site, read.manifest(), Known.of(read.manifest(), receipts), lacking));
+      all.putAll(chunksAsked(read.manifest(), Known.of(read.manifest(), receipts), lacking));
 
       return new Reading.Accepted<>(
           new IndexView(read.exists(), read.manifest(), all, read.acceptances()));
@@ -222,27 +290,32 @@ public final class IndexReader {
   /// manifest-listed chunk of the plan's dimension, all against the same accepted manifest.
   public static Reading<IndexView> forPlan(Path site, List<StoredReceipt> receipts, PlanScope scope)
       throws EngineIoException {
-    return part(site, receipts, scope.chunks(), scope::wholeDimensions);
+    return new IndexReader(site, null).part(receipts, scope.chunks(), scope::wholeDimensions);
+  }
+
+  /// The plan's supplied names and the owner table both use full element identities.
+  public static Reading<IndexView> forPlan(
+      WorldView layout, List<StoredReceipt> receipts, PlanScope scope) throws EngineIoException {
+    return new IndexReader(layout.root(), layout)
+        .part(receipts, scope.chunks(), scope::wholeDimensions);
   }
 
   /// Reads the manifest once, then selects the dimension-wide coverage from that same manifest.
-  private static Reading<IndexView> part(
-      Path site,
+  private Reading<IndexView> part(
       List<StoredReceipt> receipts,
       Collection<Chunk> chunks,
       Function<IndexManifest, Set<String>> wholeDimensions)
       throws EngineIoException {
     try {
-      pending(site);
+      pending();
 
-      List<IndexAcceptance> acceptances = acceptances(site, receipts, partAcceptancePaths(site));
-      boolean exists = Files.isRegularFile(site.resolve(MANIFEST), LinkOption.NOFOLLOW_LINKS);
-      IndexManifest manifest =
-          exists ? manifest(site, receipts, acceptances) : emptyManifest(receipts);
+      List<IndexAcceptance> acceptances = acceptances(receipts, partAcceptancePaths());
+      boolean exists = Files.isRegularFile(site.resolve(manifestPath), LinkOption.NOFOLLOW_LINKS);
+      IndexManifest manifest = exists ? manifest(receipts, acceptances) : emptyManifest(receipts);
 
       List<Chunk> asked = asked(manifest, chunks, wholeDimensions.apply(manifest));
       Known known = Known.of(manifest, receipts);
-      SortedMap<String, List<IndexRecord>> read = chunksAsked(site, manifest, known, asked);
+      SortedMap<String, List<IndexRecord>> read = chunksAsked(manifest, known, asked);
 
       return new Reading.Accepted<>(
           new IndexView(exists, manifest, new TreeMap<>(read), acceptances));
@@ -252,15 +325,18 @@ public final class IndexReader {
   }
 
   /// Refuses an index with a change half made, whose commit point is still there.
-  private static void pending(Path site) {
-    if (Files.exists(site.resolve(PENDING), LinkOption.NOFOLLOW_LINKS)) {
-      throw breaks(Cause.PENDING, PENDING, "a change to the index is pending");
+  private void pending() {
+    if (Files.isSymbolicLink(site.resolve(indexPath))) {
+      throw breaks(Cause.WRONG_FILES, indexPath, "linked index directory");
+    }
+    if (!Files.notExists(site.resolve(pendingPath), LinkOption.NOFOLLOW_LINKS)) {
+      throw breaks(Cause.PENDING, pendingPath, "a change to the index is pending");
     }
   }
 
   /// The paths of every file under `index/` that is not a directory, relative to it, in code point
   /// order.
-  private static List<String> walk(Path index) throws EngineIoException {
+  private List<String> walk(Path index) throws EngineIoException {
     try {
       return DirectoryTree.paths(index).stream()
           .filter(path -> !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
@@ -268,20 +344,24 @@ public final class IndexReader {
           .sorted(CodePointOrder.INSTANCE)
           .toList();
     } catch (IOException e) {
-      throw new EngineIoException(INDEX, "listing the index", e);
+      throw new EngineIoException(indexPath, "listing the index", e);
     }
   }
 
   /// Sorts every file under `index/` by what it is, refusing the first whose path is none of the
   /// index's files.
-  private static Listing listing(Path site) throws EngineIoException {
-    Path index = site.resolve(INDEX);
+  private Listing listing() throws EngineIoException {
+    Path index = site.resolve(indexPath);
     List<String> files = Files.isDirectory(index) ? walk(index) : List.of();
     boolean hasManifest = false;
     var acceptancePaths = new ArrayList<String>();
     var chunks = new ArrayList<Chunk>();
 
     for (String file : files) {
+      if (layout != null
+          && (file.equals("lock")
+              || file.equals("scope.json")
+              || file.matches("staged/[0-9a-f]{64}"))) continue;
       switch (member(file)) {
         case Member.Manifest _ -> hasManifest = true;
         case Member.Acceptance(String path) -> acceptancePaths.add(path);
@@ -292,7 +372,7 @@ public final class IndexReader {
   }
 
   /// What the file at a path under `index/` is.
-  private static Member member(String file) {
+  private Member member(String file) {
     if (file.equals(IndexManifest.NAME)) {
       return new Member.Manifest();
     }
@@ -302,21 +382,24 @@ public final class IndexReader {
     }
 
     if (!file.endsWith(Chunk.ENDING)) {
-      throw breaks(Cause.WRONG_FILES, INDEX, INDEX + "/" + file + " is not a file of the index");
+      throw breaks(
+          Cause.WRONG_FILES, indexPath, indexPath + "/" + file + " is not a file of the index");
     }
 
     Chunk chunk =
         Chunk.parse(file)
             .orElseThrow(() ->
                 breaks(
-                    Cause.WRONG_FILES, INDEX + "/" + file, "the path is not a chunk file's path"));
+                    Cause.WRONG_FILES,
+                    indexPath + "/" + file,
+                    "the path is not a chunk file's path"));
     return new Member.Chunked(chunk);
   }
 
   /// The paths of the acceptance files under `index/accepted/`, relative to `index/`, in code point
   /// order. Nothing else may be there.
-  private static List<String> partAcceptancePaths(Path site) throws EngineIoException {
-    Path accepted = site.resolve(INDEX).resolve(IndexAcceptance.DIRECTORY);
+  private List<String> partAcceptancePaths() throws EngineIoException {
+    Path accepted = site.resolve(indexPath).resolve(IndexAcceptance.DIRECTORY);
     if (!Files.isDirectory(accepted, LinkOption.NOFOLLOW_LINKS)) {
       return List.of();
     }
@@ -325,7 +408,8 @@ public final class IndexReader {
     for (String file : walk(accepted)) {
       String path = IndexAcceptance.DIRECTORY + "/" + file;
       if (IndexAcceptance.number(path).isEmpty()) {
-        throw breaks(Cause.WRONG_FILES, INDEX, INDEX + "/" + path + " is not a file of the index");
+        throw breaks(
+            Cause.WRONG_FILES, indexPath, indexPath + "/" + path + " is not a file of the index");
       }
       paths.add(path);
     }
@@ -335,29 +419,56 @@ public final class IndexReader {
   /// The acceptance files at the paths, in code point order, which is the order of their numbers.
   /// They are numbered 1 to their count with no gap, and each is canonical JSON that keeps its
   /// schema and names a receipt that has an index.
-  private static List<IndexAcceptance> acceptances(
-      Path site, List<StoredReceipt> receipts, List<String> paths) throws EngineIoException {
+  private List<IndexAcceptance> acceptances(List<StoredReceipt> receipts, List<String> paths)
+      throws EngineIoException {
+    long imported =
+        layout == null
+            ? 0
+            : layout.legacyHistory().map(WorldView.LegacyHistory::acceptances).orElse(0L);
+    if (paths.size() < imported) {
+      throw breaks(Cause.WRONG_FILES, indexPath, "missing imported acceptance");
+    }
     for (int i = 0; i < paths.size(); i++) {
       if (IndexAcceptance.number(paths.get(i)).orElseThrow() != i + 1) {
         throw breaks(
-            Cause.WRONG_FILES, INDEX, "the acceptance files are not numbered from 1 with no gap");
+            Cause.WRONG_FILES,
+            indexPath,
+            "the acceptance files are not numbered from 1 with no gap");
       }
     }
 
     var acceptances = new ArrayList<IndexAcceptance>(paths.size());
+    var inventory =
+        imported == 0 || layout == null
+            ? Optional.<ConversionInventory>empty()
+            : ConversionInventory.read(layout);
+    if (imported > 0 && inventory.isEmpty()) {
+      throw breaks(Cause.INCONSISTENT, indexPath, "missing checked conversion inventory");
+    }
     for (String path : paths) {
-      acceptances.add(acceptance(site, receipts, path));
+      acceptances.add(
+          acceptance(
+              receipts,
+              path,
+              new IndexScope(layout, IndexAcceptance.number(path).orElseThrow() <= imported),
+              inventory.map(ConversionInventory::files).orElseGet(Map::of)));
     }
     return List.copyOf(acceptances);
   }
 
   /// The acceptance file at the path, whose `receipt` names a receipt that has an index.
-  private static IndexAcceptance acceptance(Path site, List<StoredReceipt> receipts, String path)
+  private IndexAcceptance acceptance(
+      List<StoredReceipt> receipts, String path, IndexScope scope, Map<String, String> inventory)
       throws EngineIoException {
-    String shown = INDEX + "/" + path;
-    byte[] bytes = read(site.resolve(INDEX).resolve(path), shown);
+    String shown = indexPath + "/" + path;
+    byte[] bytes = read(site.resolve(shown), shown);
+    if (scope.imported() && !Fingerprint.of(bytes).text().equals(inventory.get(shown))) {
+      throw breaks(
+          Cause.INCONSISTENT, shown, "the acceptance differs from the conversion inventory");
+    }
     JsonValue value = canonical(bytes, shown, "the acceptance file is not canonical JSON");
-    IndexAcceptance acceptance = parseAcceptance(value, shown);
+    IndexAcceptance acceptance =
+        IndexAcceptance.parse(Tree.of(value, Cause.INVALID_MEMBERS, shown, shown), scope);
 
     boolean indexed =
         receipts.stream()
@@ -369,67 +480,120 @@ public final class IndexReader {
     return acceptance;
   }
 
-  /// The acceptance file a value holds, refused when it does not keep the file's schema.
-  private static IndexAcceptance parseAcceptance(JsonValue value, String shown) {
-    return IndexAcceptance.parse(Tree.of(value, Cause.INVALID_MEMBERS, shown, shown));
-  }
-
   /// The manifest, checked to be canonical JSON that keeps its schema, whose tables give no two
   /// members one id and whose ids are all below their counters, and whose `receipt` names a receipt
   /// whose index fingerprint is this manifest's, or whose last acceptance file wrote this manifest.
   /// An index with no manifest is the empty one, whose `files` lists nothing, so a chunk file
   /// without a manifest is a chunk file `files` does not list; and a receipt that has an index with
   /// no manifest is refused.
-  private static IndexManifest manifest(
-      Path site, List<StoredReceipt> receipts, List<IndexAcceptance> acceptances)
+  private IndexManifest manifest(List<StoredReceipt> receipts, List<IndexAcceptance> acceptances)
       throws EngineIoException {
-    byte[] bytes = read(site.resolve(MANIFEST), MANIFEST);
-    JsonValue value = canonical(bytes, MANIFEST, "the manifest is not canonical JSON");
-    IndexManifest manifest = parseManifest(value);
+    byte[] bytes = read(site.resolve(manifestPath), manifestPath);
+    JsonValue value = canonical(bytes, manifestPath, "the manifest is not canonical JSON");
+    String print = Fingerprint.of(bytes).text();
+    boolean imported =
+        layout != null
+            && layout
+                .legacyHistory()
+                .flatMap(WorldView.LegacyHistory::manifest)
+                .equals(Optional.of(print));
+    var tree = Tree.of(value, Cause.INVALID_MEMBERS, manifestPath, manifestPath);
+    var scope = new IndexScope(layout, imported);
+    IndexManifest manifest = IndexManifest.parse(tree, scope);
+    if (layout != null) checkScope(manifest, scope, print);
 
     tablesKeepTheirIds(manifest);
 
-    vouchedFor(manifest, Fingerprint.of(bytes).text(), receipts, acceptances);
+    vouchedFor(manifest, print, receipts, acceptances);
     return manifest;
   }
 
   /// The manifest of an index that has none, which no receipt may have left an index at.
-  private static IndexManifest emptyManifest(List<StoredReceipt> receipts) {
+  private IndexManifest emptyManifest(List<StoredReceipt> receipts) {
+    if (layout != null
+        && (layout.legacyHistory().flatMap(WorldView.LegacyHistory::manifest).isPresent()
+            || !Files.notExists(
+                site.resolve(indexPath + "/scope.json"), LinkOption.NOFOLLOW_LINKS))) {
+      throw breaks(Cause.INCONSISTENT, indexPath, "a declared index manifest is missing");
+    }
     boolean anyIndex = receipts.stream().anyMatch(receipt -> receipt.indexAfter().isPresent());
     if (anyIndex) {
-      throw breaks(Cause.INCONSISTENT, INDEX, "a receipt has an index but there is no manifest");
+      throw breaks(
+          Cause.INCONSISTENT, indexPath, "a receipt has an index but there is no manifest");
     }
     return IndexManifest.empty();
   }
 
-  /// The manifest a value holds, refused when it does not keep the manifest's schema.
-  private static IndexManifest parseManifest(JsonValue value) {
-    return IndexManifest.parse(Tree.of(value, Cause.INVALID_MEMBERS, MANIFEST, MANIFEST));
+  /// The sidecar must be exactly the one-to-one projection of the old table, including removed
+  /// owners.
+  private void checkScope(IndexManifest manifest, IndexScope scope, String print)
+      throws EngineIoException {
+    String path = indexPath + "/scope.json";
+    Path file = site.resolve(path);
+    if (!scope.imported()) {
+      if (!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+        throw breaks(Cause.INCONSISTENT, path, "unexpected legacy scope");
+      }
+      return;
+    }
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      throw breaks(Cause.WRONG_FILES, path, "missing imported owner scope");
+    }
+    var elements = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    manifest.elements().forEach((name, id) -> elements.put(name, new JsonInteger(id)));
+    var expected =
+        new JsonObject(
+            Map.of("manifest", new JsonString(print), "elements", new JsonObject(elements)));
+    if (!expected.equals(canonical(read(file, path), path, "scope is not canonical JSON"))) {
+      throw breaks(Cause.INCONSISTENT, path, "scope differs from the imported owner table");
+    }
   }
 
   /// No two members of a table have one id, and every id is below its counter.
-  private static void tablesKeepTheirIds(IndexManifest manifest) {
+  private void tablesKeepTheirIds(IndexManifest manifest) {
     Collection<Integer> elementIds = manifest.elements().values();
     List<Integer> roleIds = manifest.roles().values().stream().map(IndexManifest.Role::id).toList();
     if (new TreeSet<>(elementIds).size() != elementIds.size()
         || new TreeSet<>(roleIds).size() != roleIds.size()) {
-      throw breaks(Cause.INCONSISTENT, MANIFEST, "two members of a table have one id");
+      throw breaks(Cause.INCONSISTENT, manifestPath, "two members of a table have one id");
     }
 
     if (elementIds.stream().anyMatch(id -> id >= manifest.nextElement())
         || roleIds.stream().anyMatch(id -> id >= manifest.nextRole())) {
-      throw breaks(Cause.INCONSISTENT, MANIFEST, "an id is not less than its counter");
+      throw breaks(Cause.INCONSISTENT, manifestPath, "an id is not less than its counter");
     }
   }
 
   /// The manifest's `receipt` is vouched for by the last acceptance file of that receipt, which
   /// wrote a manifest with the fingerprint `print`, or else by a receipt whose index is that
   /// fingerprint.
-  private static void vouchedFor(
+  private void vouchedFor(
       IndexManifest manifest,
       String print,
       List<StoredReceipt> receipts,
       List<IndexAcceptance> acceptances) {
+    if (layout != null) {
+      var latest =
+          receipts.reversed().stream()
+              .filter(receipt -> receipt.indexAfter().isPresent())
+              .findFirst();
+      if (latest.isEmpty() || !latest.orElseThrow().id().equals(manifest.receipt())) {
+        throw breaks(
+            Cause.INCONSISTENT,
+            manifestPath,
+            "the manifest does not name the latest indexed receipt");
+      }
+      String previous = "";
+      for (var acceptance : acceptances) {
+        if (CodePointOrder.INSTANCE.compare(acceptance.receipt(), previous) < 0) {
+          throw breaks(
+              Cause.INCONSISTENT,
+              manifestPath,
+              "acceptances go backwards through indexed receipts");
+        }
+        previous = acceptance.receipt();
+      }
+    }
     Optional<IndexAcceptance> last =
         acceptances.reversed().stream()
             .filter(acceptance -> acceptance.receipt().equals(manifest.receipt()))
@@ -438,7 +602,7 @@ public final class IndexReader {
       if (!last.get().after().equals(print)) {
         throw breaks(
             Cause.INCONSISTENT,
-            MANIFEST,
+            manifestPath,
             "the last acceptance file of the manifest's receipt wrote another manifest");
       }
       return;
@@ -452,7 +616,7 @@ public final class IndexReader {
     if (!named) {
       throw breaks(
           Cause.INCONSISTENT,
-          MANIFEST,
+          manifestPath,
           "the manifest's receipt does not have this manifest as its index.after");
     }
   }
@@ -479,28 +643,28 @@ public final class IndexReader {
   }
 
   /// The records of every chunk file given, by the file's path.
-  private static SortedMap<String, List<IndexRecord>> chunks(
-      Path site, IndexManifest manifest, Known known, List<Chunk> chunks) throws EngineIoException {
+  private SortedMap<String, List<IndexRecord>> chunks(
+      IndexManifest manifest, Known known, List<Chunk> chunks) throws EngineIoException {
     var read = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     for (Chunk chunk : chunks) {
-      read.put(chunk.path(), chunk(site, manifest, known, chunk));
+      read.put(chunk.path(), chunk(manifest, known, chunk));
     }
     return read;
   }
 
   /// The records of the chunk files that exist, among the chunks asked for. A chunk with no file
   /// has no records, unless the manifest lists its file.
-  private static SortedMap<String, List<IndexRecord>> chunksAsked(
-      Path site, IndexManifest manifest, Known known, List<Chunk> asked) throws EngineIoException {
+  private SortedMap<String, List<IndexRecord>> chunksAsked(
+      IndexManifest manifest, Known known, List<Chunk> asked) throws EngineIoException {
     var read = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     for (Chunk chunk : asked) {
-      Path file = site.resolve(INDEX).resolve(chunk.path());
+      Path file = site.resolve(indexPath).resolve(chunk.path());
       if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-        read.put(chunk.path(), chunk(site, manifest, known, chunk));
+        read.put(chunk.path(), chunk(manifest, known, chunk));
       } else if (manifest.files().containsKey(chunk.path())) {
         throw breaks(
             Cause.FINGERPRINT_MISMATCH,
-            MANIFEST,
+            manifestPath,
             "the manifest's files lists " + chunk.path() + ", which is absent");
       }
     }
@@ -508,13 +672,13 @@ public final class IndexReader {
   }
 
   /// Every file the manifest lists has been read, so a listed file that is not there is refused.
-  private static void everyListedFileRead(
+  private void everyListedFileRead(
       IndexManifest manifest, SortedMap<String, List<IndexRecord>> read) {
     for (String listed : manifest.files().keySet()) {
       if (!read.containsKey(listed)) {
         throw breaks(
             Cause.FINGERPRINT_MISMATCH,
-            MANIFEST,
+            manifestPath,
             "the manifest's files lists " + listed + ", which is absent");
       }
     }
@@ -523,17 +687,17 @@ public final class IndexReader {
   /// The records of one chunk file: the manifest lists it, its bytes have the fingerprint the
   /// manifest gives and are the layout of a chunk file, and its records keep the invariants in the
   /// type comment.
-  private static List<IndexRecord> chunk(
-      Path site, IndexManifest manifest, Known known, Chunk chunk) throws EngineIoException {
+  private List<IndexRecord> chunk(IndexManifest manifest, Known known, Chunk chunk)
+      throws EngineIoException {
     String path = chunk.path();
-    String shown = INDEX + "/" + path;
+    String shown = indexPath + "/" + path;
     String listed = manifest.files().get(path);
     if (listed == null) {
       throw breaks(
           Cause.FINGERPRINT_MISMATCH, shown, "the manifest's files does not list the chunk file");
     }
 
-    byte[] bytes = read(site.resolve(INDEX).resolve(path), shown);
+    byte[] bytes = read(site.resolve(shown), shown);
 
     if (!Fingerprint.of(bytes).text().equals(listed)) {
       throw breaks(

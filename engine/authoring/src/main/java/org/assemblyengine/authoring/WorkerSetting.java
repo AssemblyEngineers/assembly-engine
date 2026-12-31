@@ -18,11 +18,11 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 
-/// One setting as the worker gives it to a part: the value the site's block of its group holds,
+/// One setting as the worker gives it to a part: the value the assembly's block of its group holds,
 /// read as a lowerer reads a setting of its own group. A typed read checks the type before any
 /// check of absence. A required setting has no `has`, since a written block holds it, and its read
-/// when the site writes no block of the group throws an [IllegalStateException] whose message is
-/// the setting's name, ` in settings ` and the group's name, the words that name the block to
+/// when the assembly writes no block of the group throws an [IllegalStateException] whose message
+/// is the setting's name, ` in settings ` and the group's name, the words that name the block to
 /// write.
 final class WorkerSetting implements Setting {
   private final Name group;
@@ -34,8 +34,8 @@ final class WorkerSetting implements Setting {
 
   /// A setting of a group.
   ///
-  /// @param block the value of each setting the site's block of the group holds, by name, or null
-  ///   when the site writes no block of the group that the setting is read from
+  /// @param block the value of each setting the assembly's block of the group holds, by name, or
+  ///   null when the assembly writes no block of the group that the setting is read from
   WorkerSetting(
       SettingsDeclaration declaration,
       Member member,
@@ -162,6 +162,10 @@ final class WorkerSetting implements Setting {
       throw new IllegalStateException(member.name().text() + " in settings " + group.text());
     }
     throw new IllegalStateException(
-        "the site gives " + member.name().text() + " in settings " + group.text() + " no value");
+        "the assembly gives "
+            + member.name().text()
+            + " in settings "
+            + group.text()
+            + " no value");
   }
 }

@@ -52,9 +52,11 @@ final class SceneRecoveryChild {
           new SequenceInputStream(new ByteArrayInputStream(Files.readAllBytes(prepared)), source);
     }
     InputStream input = new FirstRead(source, control);
-    var events = new EventSink(Rendering.TEXT, input, System.out, System.err);
     try {
-      new ServeCommand().serve(wrapped, events);
+      // Exercise the original pre-initialization recovery boundary independently of world clients.
+      var streams = new org.assemblyengine.serve.ServeServer.Streams(input, System.out, System.err);
+      var launcher = new ChildLauncher(wrapped, org.assemblyengine.engine.editor.EditorInputs.NONE);
+      org.assemblyengine.serve.ServeServer.run(streams, new RelayedProtocol(), launcher, wrapped);
     } catch (EngineIoException failure) {
       var injected = new IdentityHashMap<Throwable, Boolean>();
       injected.put(RecoveryFileSystem.injected(wrapped), Boolean.TRUE);

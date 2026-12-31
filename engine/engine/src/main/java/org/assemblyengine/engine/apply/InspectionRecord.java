@@ -14,6 +14,8 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
@@ -38,7 +40,7 @@ public record InspectionRecord(String by, String planId, String snapshot, List<R
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
   private static final Pattern RENDER =
       Pattern.compile(
-          "\\.ae/plans/(p-[0-9a-f]{16})/renders/(iso|top)\\.(after|before|change)\\.png");
+          "(?:\\.ae/plans|\\.ae-world/(?:history/legacy/)?plans)/(p-[0-9a-f]{16})/renders/(iso|top)\\.(after|before|change)\\.png");
   private static final String BEFORE = "before";
   private static final List<String> MEMBERS = List.of("by", "plan_id", "renders", "snapshot");
   private static final List<String> RENDER_MEMBERS = List.of("file", "hash");
@@ -66,18 +68,37 @@ public record InspectionRecord(String by, String planId, String snapshot, List<R
     return REVIEWS + "/" + planId + ".rollback.json";
   }
 
+  /// One record per operation, irrespective of the plan's storage namespace.
+  static String path(WorldView layout, String planId, String suffix) {
+    return layout.store().getFileName() + "/reviews/" + planId + suffix;
+  }
+
+  /// The image must belong to the selected plan, in the namespace declared for its ID.
+  static boolean renderOf(WorldView layout, String planId, String file) {
+    return file.startsWith(PlanPaths.source(layout, planId) + "/renders/")
+        && RENDER.matcher(file).matches();
+  }
+
+  /// A rollback inspection accepts only images of the state before the apply.
+  static boolean rollbackRenderOf(WorldView layout, String planId, String file) {
+    return renderOf(layout, planId, file) && file.endsWith(".before.png");
+  }
+
   /// Whether a path is one that a render of the plan may have: `iso` or `top`, then `after`,
   /// `before` or `change`, in the plan's `renders` directory.
   static boolean renderOf(String planId, String file) {
     var matched = RENDER.matcher(file);
-    return matched.matches() && matched.group(1).equals(planId);
+    return file.startsWith(".ae/plans/") && matched.matches() && matched.group(1).equals(planId);
   }
 
   /// Whether a path is one that a render in the record of a rollback may have: a render of the plan
   /// whose image is `before`, which shows what the rollback gives back.
   static boolean rollbackRenderOf(String planId, String file) {
     var matched = RENDER.matcher(file);
-    return matched.matches() && matched.group(1).equals(planId) && matched.group(3).equals(BEFORE);
+    return file.startsWith(".ae/plans/")
+        && matched.matches()
+        && matched.group(1).equals(planId)
+        && matched.group(3).equals(BEFORE);
   }
 
   /// The canonical bytes of the record.
@@ -113,6 +134,28 @@ public record InspectionRecord(String by, String planId, String snapshot, List<R
   /// nothing.
   static Reading<InspectionRecord> readRollback(byte[] bytes, String planId) {
     return read(bytes, record -> record.isRollbackOf(planId));
+  }
+
+  /// New records always use the world-relative image path, even for an old plan.
+  static Reading<InspectionRecord> read(
+      WorldView layout, byte[] bytes, String planId, String snapshot) {
+    return read(
+        bytes,
+        record ->
+            record.planId().equals(planId)
+                && record.snapshot().equals(snapshot)
+                && record.renders().stream()
+                    .allMatch(render -> renderOf(layout, planId, render.file())));
+  }
+
+  /// A rollback record binds its own plan and before images, without reading the plan.
+  static Reading<InspectionRecord> readRollback(WorldView layout, byte[] bytes, String planId) {
+    return read(
+        bytes,
+        record ->
+            record.planId().equals(planId)
+                && record.renders().stream()
+                    .allMatch(render -> rollbackRenderOf(layout, planId, render.file())));
   }
 
   /// Reads canonical JSON of the record's schema that also meets `holds`.

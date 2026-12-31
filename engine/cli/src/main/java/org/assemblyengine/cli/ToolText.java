@@ -30,7 +30,7 @@ final class ToolText {
     if (open.isPresent()) return open;
     Path relative = Path.of(path);
     if (relative.isAbsolute() || relative.normalize().startsWith("..")) {
-      throw new IllegalArgumentException("a bound source path escapes the site");
+      throw new IllegalArgumentException("a bound source path escapes the world");
     }
     try {
       return Optional.of(

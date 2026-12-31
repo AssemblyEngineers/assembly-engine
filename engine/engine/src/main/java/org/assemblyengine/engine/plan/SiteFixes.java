@@ -21,6 +21,8 @@ import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.explain.Explainer;
+import org.assemblyengine.engine.layout.WorldView;
+import org.jspecify.annotations.Nullable;
 
 /// Applies the fixes the finding catalog marks mechanical to a site's own design files, in passes,
 /// and gives each file in canonical form. It reads and writes no file and loads no component: the
@@ -48,9 +50,14 @@ public final class SiteFixes {
 
   /// The syntax findings of the files, in the order of the files.
   public static List<Finding> syntax(Map<String, byte[]> files) {
+    return syntax(files, null);
+  }
+
+  /// Check the selected grammar before applying any edit.
+  public static List<Finding> syntax(Map<String, byte[]> files, @Nullable WorldView layout) {
     var findings = new ArrayList<Finding>();
     files.forEach((path, bytes) -> {
-      if (Formatter.format(path, bytes) instanceof Outcome.Refused<CanonicalText> refused) {
+      if (format(layout, path, bytes) instanceof Outcome.Refused<CanonicalText> refused) {
         findings.addAll(refused.findings());
       }
     });
@@ -67,11 +74,22 @@ public final class SiteFixes {
       Map<String, byte[]> designs,
       Kinds kinds,
       Function<Map<String, byte[]>, SiteCheck.Inspection> binding) {
-    return switch (passes(designs, kinds, binding)) {
+    return fix(designs, kinds, binding, null);
+  }
+
+  /// Keep the selected language across every repair pass and the final canonical output.
+  public static Outcome<Result> fix(
+      Map<String, byte[]> designs,
+      Kinds kinds,
+      Function<Map<String, byte[]>, SiteCheck.Inspection> binding,
+      @Nullable WorldView layout) {
+    return switch (passes(designs, kinds, binding, layout)) {
       case Outcome.Refused<Result> refused -> refused;
       case Outcome.Done<Result>(var result) -> {
         var canonical = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
-        result.files().forEach((path, bytes) -> canonical.put(path, canonical(path, bytes)));
+        result
+            .files()
+            .forEach((path, bytes) -> canonical.put(path, canonical(layout, path, bytes)));
         yield new Outcome.Done<>(new Result(canonical, result.fixed()));
       }
     };
@@ -83,13 +101,22 @@ public final class SiteFixes {
       Map<String, byte[]> designs,
       Kinds kinds,
       Function<Map<String, byte[]>, SiteCheck.Inspection> binding) {
+    return passes(designs, kinds, binding, null);
+  }
+
+  /// Fix only the selected root's editable files, leaving all locked libraries untouched.
+  private static Outcome<Result> passes(
+      Map<String, byte[]> designs,
+      Kinds kinds,
+      Function<Map<String, byte[]>, SiteCheck.Inspection> binding,
+      @Nullable WorldView layout) {
     var own = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     designs.forEach((path, bytes) -> {
       if (kinds.library(path).isEmpty()) {
         own.put(path, bytes);
       }
     });
-    List<Finding> syntax = syntax(own);
+    List<Finding> syntax = syntax(own, layout);
     if (!syntax.isEmpty()) {
       return new Outcome.Refused<>(syntax);
     }
@@ -173,11 +200,16 @@ public final class SiteFixes {
   }
 
   /// The canonical form of a file that parsed before its fixes and must still parse after them.
-  private static byte[] canonical(String path, byte[] bytes) {
-    return switch (Formatter.format(path, bytes)) {
+  private static byte[] canonical(@Nullable WorldView layout, String path, byte[] bytes) {
+    return switch (format(layout, path, bytes)) {
       case Outcome.Done<CanonicalText>(var text) -> text.bytes();
       case Outcome.Refused<CanonicalText> _ ->
           throw new IllegalStateException(path + " no longer parses after its fixes");
     };
+  }
+
+  private static Outcome<CanonicalText> format(
+      @Nullable WorldView layout, String path, byte[] bytes) {
+    return layout == null ? Formatter.format(path, bytes) : Formatter.formatDesign(path, bytes);
   }
 }

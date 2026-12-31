@@ -7,6 +7,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.workspace.BoundSnapshot;
@@ -41,11 +42,17 @@ public final class StandaloneCapture {
   /// @param designs the text of each replaced or added design file, by its path under the site
   public static Captured compile(Path site, EditorInputs inputs, Map<String, String> designs)
       throws InterruptedException, ExecutionException {
+    return compile(new Engine(site), inputs, designs);
+  }
+
+  /// Use the caller's selected world for the entire saved-site publication.
+  public static Captured compile(Engine engine, EditorInputs inputs, Map<String, String> designs)
+      throws InterruptedException, ExecutionException {
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newSingleThreadExecutor();
     try (var workspace =
         new Workspace(
-            site, EditorContext.start(inputs), new Workspace.Threads(timer, workers), _ -> {})) {
+            engine, EditorContext.start(inputs), new Workspace.Threads(timer, workers), _ -> {})) {
       designs.forEach((path, text) -> workspace.open(path, new OpenBuffers.Buffer(1, text)));
       workspace.start();
       var view = workspace.currentView().get();

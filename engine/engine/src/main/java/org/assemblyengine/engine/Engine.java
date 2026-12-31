@@ -1,6 +1,7 @@
 package org.assemblyengine.engine;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -25,6 +27,7 @@ import org.assemblyengine.engine.apply.Applier;
 import org.assemblyengine.engine.apply.DriftJudge;
 import org.assemblyengine.engine.apply.IndexVerifier;
 import org.assemblyengine.engine.apply.InspectionNote;
+import org.assemblyengine.engine.apply.Reconciler;
 import org.assemblyengine.engine.apply.Rollbacker;
 import org.assemblyengine.engine.apply.Verifier;
 import org.assemblyengine.engine.assetbuild.AssetsBuilder;
@@ -104,6 +107,7 @@ import org.assemblyengine.engine.plan.EditorPresentation;
 import org.assemblyengine.engine.plan.EngineBuild;
 import org.assemblyengine.engine.plan.HeightQueries;
 import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.SolutionBindings;
 import org.assemblyengine.engine.plan.SolvedContext;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
@@ -136,15 +140,17 @@ import org.assemblyengine.engine.store.BoxReader;
 import org.assemblyengine.engine.store.DecodedSnapshots;
 import org.assemblyengine.engine.store.PlanLayout;
 import org.assemblyengine.engine.store.RegionTiles;
+import org.assemblyengine.engine.store.RegistryFiles;
 import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.SnapshotLoad;
-import org.assemblyengine.engine.store.SnapshotPruner;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.engine.store.prune.SnapshotPruner;
 import org.assemblyengine.engine.sync.ServerInfoReader;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.world.snapshot.SnapshotView;
+import org.jspecify.annotations.Nullable;
 
 /// The engine, on one site directory: one method for each operation the command line runs.
 ///
@@ -203,6 +209,7 @@ public final class Engine {
   public static final Duration COMPONENT_READ_TIMEOUT = ComponentAdder.READ_TIMEOUT;
 
   private final Path site;
+  private final @Nullable WorldLayout layout;
   private final ComponentRegistry.Session editorComponents = new ComponentRegistry.Session();
   private final SnapshotCache editorSnapshots = new SnapshotCache();
   private final SnapshotCache sceneSnapshots = new SnapshotCache();
@@ -210,6 +217,42 @@ public final class Engine {
   /// An engine for the site directory.
   public Engine(Path site) {
     this.site = site;
+    this.layout = null;
+  }
+
+  /// Use the world and assembly selected before opening any command or store.
+  public Engine(WorldLayout layout) {
+    this.site = layout.root();
+    this.layout = layout;
+  }
+
+  /// The directory relative to which the engine reports editor inputs.
+  public Path root() {
+    return site;
+  }
+
+  /// Resolve a logical design filename through the selected assembly's relocation table.
+  public String designPath(String local) {
+    return layout == null ? local : layout.designPath(local);
+  }
+
+  /// Scratch proposals can modify captured ordinary designs, never headers or locked libraries.
+  public boolean editableDesign(String path) {
+    var world = layout;
+    if (world == null) return !path.equals("site.ae");
+    String prefix = world.assembly() + "/";
+    return path.startsWith(prefix) && !path.equals(prefix + "assembly.ae");
+  }
+
+  /// Share editor caches across compiles of the selected world.
+  private Planner planner() throws EngineIoException {
+    return layout == null
+        ? new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
+        : new Planner(layout, EngineBuild.current(), editorComponents, editorSnapshots);
+  }
+
+  private SnapshotStore snapshots() {
+    return layout == null ? new SnapshotStore(site) : new SnapshotStore(layout);
   }
 
   // Author
@@ -305,7 +348,9 @@ public final class Engine {
       throws EngineIoException {
     var fingerprints = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
     locked.forEach((id, text) -> fingerprints.put(id, new Fingerprint(text)));
-    return LockedParts.read(site, fingerprints);
+    return layout == null
+        ? LockedParts.read(site, fingerprints)
+        : LockedParts.read(layout, fingerprints);
   }
 
   /// Reconstructs parts with their registration and checks the retained declarations.
@@ -363,12 +408,34 @@ public final class Engine {
         generation.loaded().referencePlaces());
   }
 
+  /// Project the declared consumers of all solved inputs after the checked review.
+  public static Optional<JsonObject> solutionBindings(WorldLayout layout, EditorResult result) {
+    return SolutionBindings.project(layout.scope(), result);
+  }
+
+  /// The sole binding table the selected assembly may write.
+  public static String solutionBindingsPath(WorldLayout layout) {
+    return SolutionBindings.path(layout);
+  }
+
   /// Recheck the lock and jars after the last guarded registration. The host must keep the site
   /// stable during these separate reads and through commit, including external link targets.
   public static void verifyGuardedComponents(Path site, EditorResult result)
       throws EngineIoException {
+    verifyGuardedComponents(RegistryFiles.original(site), result);
+  }
+
+  /// Read the world lock and archives from the same namespace as the selected assembly.
+  public static void verifyGuardedComponents(WorldLayout layout, EditorResult result)
+      throws EngineIoException {
+    verifyGuardedComponents(RegistryFiles.of(layout), result);
+  }
+
+  /// Both layouts must still supply the exact component generation used for the replay.
+  private static void verifyGuardedComponents(RegistryFiles files, EditorResult result)
+      throws EngineIoException {
     var load = result.bound().orElseThrow().registeredLoad().orElseThrow();
-    if (!ComponentRegistry.matchesSite(site, load)) {
+    if (!ComponentRegistry.matchesSite(files, load)) {
       throw new IllegalArgumentException("changed components during solve review");
     }
   }
@@ -387,6 +454,18 @@ public final class Engine {
       Map<String, EditorResult.Source> sources) {
     var world = capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
     BuilderQueries.verify(site, world, binding, target, evidence, () -> capturedDimension(sources));
+  }
+
+  /// A world review replays ownership in the selected store using local names on the solver side.
+  public static void verifyOwnership(
+      WorldLayout layout,
+      EditorResult.SolvedBinding binding,
+      String target,
+      JsonObject evidence,
+      Map<String, EditorResult.Source> sources) {
+    var world = capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
+    BuilderQueries.verify(
+        layout, world, binding, target, evidence, () -> capturedDimension(sources));
   }
 
   /// Reconstructs one generation and its captured world and physics operation.
@@ -518,6 +597,19 @@ public final class Engine {
         .isPresent();
   }
 
+  /// Independently replay an ordinary member's envelope when a lowerer reports the whole element
+  /// stale. Store-dependent answers require the full preflight verdict.
+  public static boolean ordinaryMemberMatches(
+      byte[] bytes, EditorResult.SolvedBinding binding, String target, String member) {
+    return SolvedData.read(bytes)
+        .filter(envelope ->
+            envelope.builders().isEmpty()
+                && envelope.firstBlocks().isEmpty()
+                && envelope.originalBlocks().isEmpty())
+        .filter(envelope -> SolvedContext.matches(binding, target, member, envelope))
+        .isPresent();
+  }
+
   /// The digest that `digestOf` gives for an element whose data file members hold the given bytes,
   /// from the member texts its digests cover.
   ///
@@ -546,6 +638,11 @@ public final class Engine {
     return ByteBuffer.wrap(envelope.payload()).asReadOnlyBuffer();
   }
 
+  /// The editor exposes world-relative paths. Member declarations refer to assembly-local data.
+  private List<EditorResult.Input> printerInputs(List<EditorResult.Input> inputs) {
+    return layout == null ? inputs : DesignPrinter.localInputs(inputs, layout.assembly() + "/");
+  }
+
   /// Gives a canonical block edit using declarations and data captured by an editor compile.
   public MemberEdit printMember(
       String path,
@@ -558,7 +655,7 @@ public final class Engine {
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
     return MemberPrinter.edit(
-        path, source, start, members, name, value, inputs, libraries, libraryIds);
+        path, source, start, members, name, value, printerInputs(inputs), libraries, libraryIds);
   }
 
   /// Gives a single insertion for a new settings block.
@@ -578,7 +675,7 @@ public final class Engine {
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
     return MemberPrinter.proposal(
-        path, source, start, members, edits, inputs, libraries, libraryIds);
+        path, source, start, members, edits, printerInputs(inputs), libraries, libraryIds);
   }
 
   /// Gives a canonical insertion for a proposal of a new element.
@@ -592,8 +689,9 @@ public final class Engine {
       List<EditorResult.Input> inputs,
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
+    if (!editableDesign(path)) return new MemberEdit.UnknownBlock();
     return MemberPrinter.scratch(
-        path, source, kind, name, members, edits, inputs, libraries, libraryIds);
+        path, source, kind, name, members, edits, printerInputs(inputs), libraries, libraryIds);
   }
 
   /// Writes the design files and kits of the site in canonical form, or in check mode refuses when
@@ -605,7 +703,7 @@ public final class Engine {
   public Outcome<Formatted> format(FormatMode mode, List<String> files, Progress progress)
       throws EngineIoException {
     List<String> paths =
-        SiteDirectory.formattable(site, files).stream()
+        formattable(files).stream()
             .filter(path -> files.isEmpty() || files.contains(path))
             .toList();
     var rewrites = new LinkedHashMap<String, byte[]>();
@@ -614,7 +712,11 @@ public final class Engine {
     for (int i = 0; i < paths.size(); i++) {
       String path = paths.get(i);
       byte[] original = SiteDirectory.read(site, path);
-      switch (Formatter.format(path, original)) {
+      var formatted =
+          layout == null || Formatter.isKit(path)
+              ? Formatter.format(path, original)
+              : Formatter.formatDesign(path, original);
+      switch (formatted) {
         case Outcome.Done<CanonicalText>(var canonical) -> {
           if (!Arrays.equals(original, canonical.bytes())) {
             rewrites.put(path, canonical.bytes());
@@ -630,7 +732,13 @@ public final class Engine {
 
   /// Whether each path is one of a file that formatting the whole site reads.
   public boolean formats(List<String> files) throws EngineIoException {
-    return Set.copyOf(SiteDirectory.formattable(site, files)).containsAll(files);
+    return Set.copyOf(formattable(files)).containsAll(files);
+  }
+
+  private List<String> formattable(List<String> files) throws EngineIoException {
+    return layout == null
+        ? SiteDirectory.formattable(site, files)
+        : SiteDirectory.formattable(layout, files);
   }
 
   /// Applies the fixes the finding catalog marks mechanical across the site's own files, in passes
@@ -639,7 +747,7 @@ public final class Engine {
   /// loading the lock and its components. A locked library's files are left as they are, and so are
   /// kits, which [#format] writes.
   public Outcome<Fixed> fix(Progress progress) throws EngineIoException {
-    return new SiteFixer(site).fix(progress);
+    return (layout == null ? new SiteFixer(site) : new SiteFixer(layout)).fix(progress);
   }
 
   /// Refuses on a syntax finding, or in check mode on a file that would change, and otherwise
@@ -675,7 +783,10 @@ public final class Engine {
   ///   it
   public Outcome<ComponentsAdded> addComponents(ComponentSource source, Duration readTimeout)
       throws EngineIoException {
-    return new ComponentAdder(site, readTimeout).add(source);
+    return (layout == null
+            ? new ComponentAdder(site, readTimeout)
+            : new ComponentAdder(layout, readTimeout))
+        .add(source);
   }
 
   /// Whether a text may be a component id on the command line of `ae component add`.
@@ -694,7 +805,7 @@ public final class Engine {
   /// Fetches the registry dump of the server `server` of the `servers` file, and stores it in the
   /// site under its hash. Gives the stored path, relative to the site.
   public Outcome<String> fetchRegistry(String servers, String server) throws EngineIoException {
-    return new SnapshotStore(site).fetchRegistry(servers, server);
+    return snapshots().fetchRegistry(servers, server);
   }
 
   /// Fetches a snapshot of a box of chunks from the server `server` of the `servers` file, and
@@ -702,7 +813,7 @@ public final class Engine {
   /// chunks of the snapshot that hold no blocks.
   public Outcome<FetchedSnapshot> fetchSnapshot(String servers, String server, SnapshotBox box)
       throws EngineIoException {
-    return new SnapshotStore(site).fetchSnapshot(servers, server, box);
+    return snapshots().fetchSnapshot(servers, server, box);
   }
 
   /// Asks the server `server` of the `servers` file for its info and gives its game, mod, protocol
@@ -716,7 +827,7 @@ public final class Engine {
   /// x. It reads only the files of the snapshot, contacts no server, and stores and locks nothing.
   /// A box of more cells than [BoxQuery#MAX_CELLS] is refused before any file is read.
   public Outcome<Queried> query(BoxQuery query) throws EngineIoException {
-    return BoxReader.read(site, query);
+    return layout == null ? BoxReader.read(site, query) : BoxReader.read(layout, query);
   }
 
   /// Removes the manifests, and the files of the snapshot store, that no plan, `--keep` selector or
@@ -725,7 +836,9 @@ public final class Engine {
   /// fetch, a plan or another prune runs on the site.
   public Outcome<Pruned> pruneSnapshots(PruneRequest request) throws EngineIoException {
     var plans = new PlanLayout(PlanPaths.PLANS, PlanPaths.MANIFEST);
-    return new SnapshotPruner(site, plans).prune(request);
+    return layout == null
+        ? new SnapshotPruner(site, plans).prune(request)
+        : new SnapshotPruner(layout).prune(request);
   }
 
   /// Fetches the tiles of some regions from the server `server` of the `servers` file in one
@@ -735,7 +848,7 @@ public final class Engine {
   public Outcome<FetchedSnapshot> fetchTiles(
       String servers, String server, TileFetch request, TileListener listener)
       throws EngineIoException {
-    return new SnapshotStore(site).fetchTiles(servers, server, request, listener);
+    return snapshots().fetchTiles(servers, server, request, listener);
   }
 
   /// Whether regions can be fetched together: no chunk is in two of them, and they cut into at most
@@ -747,7 +860,7 @@ public final class Engine {
   /// Compiles the site against the stored snapshot and registry dump the prefixes name into a plan.
   public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry)
       throws EngineIoException {
-    return new Planner(site, EngineBuild.current()).plan(snapshot, registry);
+    return planner().plan(snapshot, registry);
   }
 
   /// Compiles the plan as [#plan(DigestPrefix, DigestPrefix)] does, and runs `beforeWrite` once, on
@@ -756,7 +869,7 @@ public final class Engine {
   /// it has decided to proceed hold that decision, and the engine reads no clock for it.
   public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry, Runnable beforeWrite)
       throws EngineIoException {
-    return new Planner(site, EngineBuild.current()).plan(snapshot, registry, beforeWrite);
+    return planner().plan(snapshot, registry, beforeWrite);
   }
 
   /// Compiles against open design buffers with whichever stored files are selected, running only
@@ -765,8 +878,7 @@ public final class Engine {
   /// instead of reading it again.
   public EditorResult compileForEditor(EditorInputs inputs, Map<String, byte[]> buffers)
       throws EngineIoException {
-    return new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
-        .editor(inputs, buffers);
+    return planner().editor(inputs, buffers);
   }
 
   /// Compiles as [#compileForEditor(EditorInputs, Map)] does, with proposed solved files standing
@@ -776,9 +888,7 @@ public final class Engine {
   public EditorResult compileWithProposals(
       EditorInputs inputs, Map<String, byte[]> buffers, Map<String, byte[]> solved)
       throws EngineIoException {
-    return new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
-        .proposing(solved)
-        .editor(inputs, buffers);
+    return planner().proposing(solved).editor(inputs, buffers);
   }
 
   /// Reads what [#compileForEditor(EditorInputs, Map)] would read for the same buffers and stored
@@ -788,8 +898,7 @@ public final class Engine {
   /// parse answers without one.
   public EditorCapture captureForEditor(EditorInputs inputs, Map<String, byte[]> buffers)
       throws EngineIoException {
-    return new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
-        .capture(inputs, buffers);
+    return planner().capture(inputs, buffers);
   }
 
   /// Explains every diagnostic of an editor compile from what that compile captured, in the order
@@ -800,12 +909,28 @@ public final class Engine {
 
   /// Judges a selector of a stored snapshot by the rules of `ae plan`, without compiling.
   public StoredResolution resolveSnapshot(DigestPrefix selector) throws EngineIoException {
-    return Planner.resolve(site, StoredKind.SNAPSHOT, selector);
+    return resolveSnapshot(selector, _ -> Optional.empty());
+  }
+
+  /// Judge a snapshot against the editor's open headers, or their disk text when closed.
+  public StoredResolution resolveSnapshot(
+      DigestPrefix selector, Function<String, Optional<String>> openText) throws EngineIoException {
+    var world = layout;
+    if (world == null) return Planner.resolve(site, StoredKind.SNAPSHOT, selector);
+    var buffers = new LinkedHashMap<String, byte[]>();
+    for (String path : List.of("world.ae", world.assembly() + "/assembly.ae")) {
+      openText
+          .apply(path)
+          .ifPresent(text -> buffers.put(path, text.getBytes(StandardCharsets.UTF_8)));
+    }
+    return Planner.resolveSnapshot(world, selector, buffers);
   }
 
   /// Judges a selector of a stored registry dump by the rules of `ae plan`, without compiling.
   public StoredResolution resolveRegistry(DigestPrefix selector) throws EngineIoException {
-    return Planner.resolve(site, StoredKind.REGISTRY, selector);
+    return layout == null
+        ? Planner.resolve(site, StoredKind.REGISTRY, selector)
+        : Planner.resolve(layout, StoredKind.REGISTRY, selector);
   }
 
   /// Reports the first misspelled reserved site directory without opening any store or solved file.
@@ -816,15 +941,29 @@ public final class Engine {
   /// Returns the discovered identity of an absolute editor document path, or empty when it is
   /// ineligible. Reads the lock and site directory without loading components.
   public Optional<String> editorDocumentPath(Path path) throws EngineIoException {
-    Optional<List<String>> libraries = LockedLibraries.paths(site);
-    return SiteDirectory.editorDocumentPath(site, libraries.orElse(List.of()), path);
+    List<String> libraries = libraries();
+    return layout == null
+        ? SiteDirectory.editorDocumentPath(site, libraries, path)
+        : SiteDirectory.editorDocumentPath(layout, libraries, path);
+  }
+
+  private List<String> libraries() throws EngineIoException {
+    return (layout == null ? LockedLibraries.paths(site) : LockedLibraries.paths(layout))
+        .orElse(List.of());
   }
 
   /// Returns the identity of an absolute editor document path that is a kit among the data files of
   /// the site or of a locked library, or empty. A kit is no design document, so it is not among a
   /// compile's sources, though a compile reads an editor's text of it.
   public Optional<String> editorKitPath(Path path) throws EngineIoException {
-    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
+    List<String> libraries = libraries();
+    var world = layout;
+    if (world != null) {
+      return SiteDirectory.editorDataPath(world, libraries, path)
+          .filter(Formatter::isKit)
+          .filter(name -> !name.startsWith(world.assembly() + "/data/solved/"))
+          .filter(name -> !org.assemblyengine.engine.language.SolvedFiles.reserved(name));
+    }
     return SiteDirectory.editorKitPath(site, libraries, path);
   }
 
@@ -839,20 +978,30 @@ public final class Engine {
     if (!path.isAbsolute()) {
       return Optional.empty();
     }
-    if (path.normalize().equals(site.toAbsolutePath().normalize().resolve("ae.lock"))) {
-      return Optional.of(new WatchedInput(WatchedInput.Kind.LOCK, "ae.lock"));
+    String lock = layout == null ? "ae.lock" : "world.lock";
+    if (layout != null && path.equals(site.resolve(SolutionBindings.path(layout)))) {
+      return Optional.of(new WatchedInput(WatchedInput.Kind.DATA, SolutionBindings.path(layout)));
     }
-    Optional<String> jar = LockedJars.watched(site, path);
+    if (path.normalize().equals(site.toAbsolutePath().normalize().resolve(lock))) {
+      return Optional.of(new WatchedInput(WatchedInput.Kind.LOCK, lock));
+    }
+    Optional<String> jar =
+        layout == null ? LockedJars.watched(site, path) : LockedJars.watched(layout, path);
     if (jar.isPresent()) {
       return Optional.of(new WatchedInput(WatchedInput.Kind.JAR, jar.get()));
     }
 
-    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
-    Optional<String> design = SiteDirectory.editorDocumentPath(site, libraries, path);
+    List<String> libraries = libraries();
+    Optional<String> design =
+        layout == null
+            ? SiteDirectory.editorDocumentPath(site, libraries, path)
+            : SiteDirectory.editorDocumentPath(layout, libraries, path);
     if (design.isPresent()) {
       return Optional.of(new WatchedInput(WatchedInput.Kind.DESIGN, design.get()));
     }
-    return SiteDirectory.editorDataPath(site, libraries, path)
+    return (layout == null
+            ? SiteDirectory.editorDataPath(site, libraries, path)
+            : SiteDirectory.editorDataPath(layout, libraries, path))
         .map(identity -> new WatchedInput(WatchedInput.Kind.DATA, identity));
   }
 
@@ -923,7 +1072,7 @@ public final class Engine {
 
   /// Reads a project-relative kit and the selected registry without compiling a design.
   public Outcome<KitHeights> kitHeights(KitHeights.Query query) throws EngineIoException {
-    return HeightQueries.read(site, query);
+    return HeightQueries.read(site, layout, query);
   }
 
   /// Gives the kit a text reads as, or its findings. It reads nothing from disk.
@@ -954,7 +1103,7 @@ public final class Engine {
   /// @param cells from 1 to [#MAX_STAGE_CELLS]
   public Outcome<Planned> planInStages(DigestPrefix snapshot, DigestPrefix registry, int cells)
       throws EngineIoException {
-    return new Planner(site, EngineBuild.current()).plan(snapshot, registry, cells);
+    return planner().plan(snapshot, registry, cells);
   }
 
   /// Compiles the staged plan as [#planInStages(DigestPrefix, DigestPrefix, int)] does, and runs
@@ -962,7 +1111,7 @@ public final class Engine {
   public Outcome<Planned> planInStages(
       DigestPrefix snapshot, DigestPrefix registry, int cells, Runnable beforeWrite)
       throws EngineIoException {
-    return new Planner(site, EngineBuild.current()).plan(snapshot, registry, cells, beforeWrite);
+    return planner().plan(snapshot, registry, cells, beforeWrite);
   }
 
   // Apply
@@ -980,7 +1129,8 @@ public final class Engine {
       ApplyMode mode,
       Consumer<List<Finding>> warned)
       throws EngineIoException {
-    return new Applier(site).apply(plan, servers, server, mode, warned);
+    return (layout == null ? new Applier(site) : new Applier(layout))
+        .apply(plan, servers, server, mode, warned);
   }
 
   /// Applies the plan as [#apply(DigestPrefix, String, String, ApplyMode, Consumer)] does, with
@@ -998,21 +1148,31 @@ public final class Engine {
       Consumer<List<Finding>> warned,
       BiConsumer<String, ApplyOutcome.Sent> finished)
       throws EngineIoException {
-    return new Applier(site).apply(plan, servers, server, mode, warned, finished);
+    return (layout == null ? new Applier(site) : new Applier(layout))
+        .apply(plan, servers, server, mode, warned, finished);
+  }
+
+  /// Reconcile only recorded work and return the receipt IDs in history order.
+  public static Outcome<List<String>> settle(WorldLayout layout, String servers)
+      throws EngineIoException {
+    return Reconciler.settle(layout, servers)
+        .map(receipts -> receipts.stream().map(receipt -> receipt.id()).toList());
   }
 
   /// Rolls back the apply receipt on the server `server` of the `servers` file: a sandbox, or the
   /// live server it was applied to.
   public RollbackOutcome rollBack(String receipt, String servers, String server)
       throws EngineIoException {
-    return new Rollbacker(site).rollBack(receipt, servers, server);
+    return (layout == null ? new Rollbacker(site) : new Rollbacker(layout))
+        .rollBack(receipt, servers, server);
   }
 
   /// Reports a fallback to exact expectations before submission, even if the rollback then fails.
   public RollbackOutcome rollBack(
       String receipt, String servers, String server, Consumer<List<Finding>> warned)
       throws EngineIoException {
-    return new Rollbacker(site, warned).rollBack(receipt, servers, server);
+    return (layout == null ? new Rollbacker(site, warned) : new Rollbacker(layout, warned))
+        .rollBack(receipt, servers, server);
   }
 
   /// Rolls back every done stage of the plan of the apply receipt that was sent to the receipt's
@@ -1026,7 +1186,8 @@ public final class Engine {
       String server,
       Consumer<RollbackOutcome.StageRolledBack> finished)
       throws EngineIoException {
-    return new Rollbacker(site).rollBackStages(receipt, servers, server, finished);
+    return (layout == null ? new Rollbacker(site) : new Rollbacker(layout))
+        .rollBackStages(receipt, servers, server, finished);
   }
 
   /// Reports each fallback before the corresponding stage and each completed stage as it ends.
@@ -1037,26 +1198,28 @@ public final class Engine {
       Consumer<List<Finding>> warned,
       Consumer<RollbackOutcome.StageRolledBack> finished)
       throws EngineIoException {
-    return new Rollbacker(site, warned).rollBackStages(receipt, servers, server, finished);
+    return (layout == null ? new Rollbacker(site, warned) : new Rollbacker(layout, warned))
+        .rollBackStages(receipt, servers, server, finished);
   }
 
   /// Answers whether the build the apply receipt applied landed, against the stored snapshot the
   /// prefix names, a snapshot read after the apply.
   public Verification check(String receipt, DigestPrefix snapshot) throws EngineIoException {
-    return new Verifier(site).verify(receipt, snapshot);
+    return (layout == null ? new Verifier(site) : new Verifier(layout)).verify(receipt, snapshot);
   }
 
   /// Compares completed reversals with one saved snapshot using only local evidence.
   public RestorationComparison compareRollback(RestorationComparison.Query query)
       throws EngineIoException {
-    return new RollbackComparison(site).compare(query);
+    return (layout == null ? new RollbackComparison(site) : new RollbackComparison(layout))
+        .compare(query);
   }
 
   // Inspect
 
   /// Draws one view of a plan as one image kind into the plan's renders.
   public RenderOutcome render(RenderRequest request) throws EngineIoException {
-    return new Renderer(site).render(request);
+    return (layout == null ? new Renderer(site) : new Renderer(layout)).render(request);
   }
 
   /// Whether a text may be the name of whoever looked at the renders of a plan.
@@ -1069,11 +1232,17 @@ public final class Engine {
     return InspectionNote.isRender(planId, path);
   }
 
+  /// Check a render in the actual store declared for this plan.
+  public static boolean isNoteRender(WorldLayout layout, String planId, String path) {
+    return InspectionNote.isRender(layout, planId, path);
+  }
+
   /// Notes that `by` looked at the renders of the plan, each a path [#isNoteRender] accepts and
   /// none given twice.
   public Outcome<Noted> note(String plan, String by, List<String> renders)
       throws EngineIoException {
-    return new InspectionNote(site).note(plan, by, renders);
+    return (layout == null ? new InspectionNote(site) : new InspectionNote(layout))
+        .note(plan, by, renders);
   }
 
   /// Whether a path may be a render of the plan in a note of its rollback.
@@ -1081,32 +1250,43 @@ public final class Engine {
     return InspectionNote.isRollbackRender(planId, path);
   }
 
+  /// Check a rollback image in the actual store declared for this plan.
+  public static boolean isRollbackNoteRender(WorldLayout layout, String planId, String path) {
+    return InspectionNote.isRollbackRender(layout, planId, path);
+  }
+
   /// Notes that `by` looked at the renders of the plan for its rollback, each a path
   /// [#isRollbackNoteRender] accepts and none given twice.
   public Outcome<Noted> noteRollback(String plan, String by, List<String> renders)
       throws EngineIoException {
-    return new InspectionNote(site).noteRollback(plan, by, renders);
+    return (layout == null ? new InspectionNote(site) : new InspectionNote(layout))
+        .noteRollback(plan, by, renders);
   }
 
   /// Verifies that the ownership index of the site agrees with its contract.
   public Outcome<IndexVerified> verifyIndex() throws EngineIoException {
-    return new IndexVerifier(site).verify();
+    return (layout == null ? new IndexVerifier(site) : new IndexVerifier(layout)).verify();
   }
 
   /// Answers whether the ownership index has drift against the stored snapshot the prefix names.
   public DiffOutcome diffIndex(DigestPrefix snapshot) throws EngineIoException {
-    return new DriftJudge(site).diff(snapshot);
+    return (layout == null ? new DriftJudge(site) : new DriftJudge(layout)).diff(snapshot);
   }
 
   /// Retires the records of the ownership index that drifted against the stored snapshot the prefix
   /// names. It has no undo.
   public Outcome<DriftAccepted> acceptDrift(DigestPrefix snapshot) throws EngineIoException {
-    return new DriftJudge(site).accept(snapshot);
+    return (layout == null ? new DriftJudge(site) : new DriftJudge(layout)).accept(snapshot);
   }
 
   /// Removes abandoned scene scratch files before a serving session reads its client.
   public static void recoverScene(Path site) throws EngineIoException {
     new SceneStore(site).recover();
+  }
+
+  /// Recover only the selected world's scratch files after a matching Studio handshake.
+  public static void recoverScene(WorldLayout layout) throws EngineIoException {
+    new SceneStore(layout).recover();
   }
 
   /// Answers `ae/scene/tiles`: writes the scene tiles of a region that the scene store lacks, for
@@ -1126,14 +1306,22 @@ public final class Engine {
   /// Answers a tiles request, obtaining the retained compile only when its design layer needs it.
   public SceneReply sceneTiles(JsonValue params, Supplier<RetainedCompile> retained)
       throws EngineIoException, InterruptedException {
-    return new TilesRequest(site, new SnapshotStore(site, sceneSnapshots)).answer(params, retained);
+    var selected =
+        layout == null
+            ? new SnapshotStore(site, sceneSnapshots)
+            : new SnapshotStore(layout, sceneSnapshots);
+    return new TilesRequest(sceneStore(), selected).answer(params, retained);
+  }
+
+  private SceneStore sceneStore() {
+    return layout == null ? new SceneStore(site) : new SceneStore(layout);
   }
 
   /// Answers `ae/scene/probeColumns` from exact saved inputs without entering a compile. The store
   /// verifies the selected bytes on each request so a changed file cannot answer for its old
   /// digest.
   public SceneReply probeColumns(JsonValue params) throws EngineIoException, InterruptedException {
-    return ColumnProbe.answer(new SnapshotStore(site), params);
+    return ColumnProbe.answer(snapshots(), params);
   }
 
   /// Answers `ae/scene/designCells`: writes the cells every element of the retained compile plans
@@ -1149,13 +1337,13 @@ public final class Engine {
   /// Answers a cells request, obtaining the retained compile after the preceding checks pass.
   public SceneReply designCells(JsonValue params, Supplier<RetainedCompile> retained)
       throws EngineIoException {
-    return DesignCellsRequest.answer(site, params, retained);
+    return DesignCellsRequest.answer(sceneStore(), params, retained);
   }
 
   /// Removes every file of the scene store but the tiles and design cells files the request keeps,
   /// or with its `dryRun` only lists them, or refuses with nothing removed. Writes nothing else.
   public Outcome<ScenePruned> pruneScene(ScenePruneRequest request) throws EngineIoException {
-    return new ScenePruner(site).prune(request);
+    return new ScenePruner(sceneStore()).prune(request);
   }
 
   // Assets

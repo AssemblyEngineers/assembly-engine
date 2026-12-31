@@ -12,10 +12,13 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.RetainedCompile;
 import org.assemblyengine.engine.editor.SceneReply;
@@ -38,7 +41,9 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
   /// The ordinary editor session or the compile process of a serve session.
   enum Mode {
     EDITOR,
-    SERVE
+    WORLD_EDITOR,
+    SERVE,
+    WORLD
   }
 
   /// The workspace is selected once initialization succeeds.
@@ -84,17 +89,39 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     this.mode = mode;
   }
 
+  /// Ordinary editor initialization may omit the Studio identity. An explicit identity must match.
+  @Override
+  public boolean accepts(Initialize.Selection selection, JsonValue params) throws IOException {
+    if (mode != Mode.WORLD_EDITOR) return true;
+    var layout = WorldLayout.open(selection.site());
+    if (!(params instanceof JsonObject root)
+        || !(root.members().get("initializationOptions") instanceof JsonObject options)
+        || !(options.members().get("ae") instanceof JsonObject ae)) return true;
+    var fields = ae.members();
+    if (!fields.containsKey("worldFormat")
+        && !fields.containsKey("world")
+        && !fields.containsKey("assembly")) return true;
+    return new JsonInteger(2).equals(fields.get("worldFormat"))
+        && new JsonString(layout.world()).equals(fields.get("world"))
+        && new JsonString(layout.assembly()).equals(fields.get("assembly"));
+  }
+
   /// Starts from the command line's selection with the initialization options applied over it. Both
   /// together are the session's starting context, generation zero.
   @Override
-  public void initialize(Initialize.Selection selection, LspSession.Output output) {
+  public void initialize(Initialize.Selection selection, LspSession.Output output)
+      throws IOException {
     Initialize.Client client = selection.client();
     EditorContext.Selection context =
         startup.with(client.context(), EditorContext.Origin.INITIALIZATION).atGeneration(0);
     var config =
         new EditorWorkspace.Config(
             selection.site(), context, selection.encoding(), output, threads, client.status());
-    state = new Active(new EditorWorkspace(config, reports), client.hover());
+    var engine =
+        mode == Mode.WORLD || mode == Mode.WORLD_EDITOR
+            ? new Engine(WorldLayout.open(selection.site()))
+            : new Engine(selection.site());
+    state = new Active(new EditorWorkspace(config, reports, engine), client.hover());
   }
 
   @Override
@@ -176,7 +203,7 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
   public Optional<CompletableFuture<Reply>> request(Call call) throws IOException {
     Active active = (Active) state;
     EditorWorkspace workspace = active.workspace();
-    if (mode == Mode.SERVE && call.method().equals(RollbackComparisonRequests.METHOD)) {
+    if (served() && call.method().equals(RollbackComparisonRequests.METHOD)) {
       return Optional.of(
           RollbackComparisonRequests.start(
               call.params().orElse(JsonNull.NULL),
@@ -362,7 +389,12 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
 
   @Override
   public boolean acceptsSceneRequests() {
-    return mode == Mode.SERVE;
+    return served();
+  }
+
+  /// The direct editor never receives the Studio front's job or scene permissions.
+  private boolean served() {
+    return mode == Mode.SERVE || mode == Mode.WORLD;
   }
 
   /// Projects the captured checkpoint and the freshness of its view.

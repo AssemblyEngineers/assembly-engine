@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -118,21 +119,22 @@ class ServeRuntimeConformanceTest {
 
   /// Selectable world inputs let the inspector run the real fixture lowerer.
   private void installSolvedEditorSite() throws Exception {
-    WorkerListFixtures.install(temporary, WorkerListFixtures.Variant.ACCEPTANCE);
+    WorkerListFixtures.installWorld(temporary, WorkerListFixtures.Variant.ACCEPTANCE);
     authoringSite("\"fixture.transport\"");
     Path fixture = Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
     for (String path :
         List.of(
             ".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json",
             ".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json")) {
-      Files.createDirectories(temporary.resolve(path).getParent());
-      Files.copy(fixture.resolve(path), temporary.resolve(path));
+      Path target = temporary.resolve(path.replace(".ae/", ".ae-world/"));
+      Files.createDirectories(target.getParent());
+      Files.copy(fixture.resolve(path), target);
     }
   }
 
   @Test
   void packagedAuthoringListsUseTheBoundComponents() throws Exception {
-    WorkerListFixtures.install(temporary);
+    install(temporary);
     authoringSite("\"fixture.transport\", \"fixture.infrastructure\", \"fixture.earthworks\"");
     AuthoringListRuntime.lists(Path.of(System.getProperty("assembly.engineDir")), temporary);
     org.junit.jupiter.api.Assertions.assertTrue(
@@ -141,9 +143,9 @@ class ServeRuntimeConformanceTest {
 
   @Test
   void packagedChangedJarRefusesEveryPart() throws Exception {
-    var mapping = WorkerListFixtures.install(temporary);
+    var mapping = install(temporary);
     authoringSite("\"fixture.transport\"");
-    Path jars = temporary.resolve(".ae/components");
+    Path jars = temporary.resolve(".ae-world/components");
     Path changed = jars.resolve(mapping.get("fixture.transport").substring(7) + ".jar");
     Path sibling = jars.resolve(mapping.get("fixture.roads").substring(7) + ".jar");
     AuthoringListRuntime.changedJar(
@@ -154,17 +156,17 @@ class ServeRuntimeConformanceTest {
 
   @Test
   void changedIdleLoadRetiresPackagedWorkerAndStartsReplacement() throws Exception {
-    WorkerListFixtures.install(temporary);
+    install(temporary);
     authoringSite("\"fixture.transport\"");
     AuthoringListRuntime.idle(
         Path.of(System.getProperty("assembly.engineDir")),
         temporary,
-        () -> WorkerListFixtures.install(temporary, WorkerListFixtures.Variant.CHANGED));
+        () -> WorkerListFixtures.installWorld(temporary, WorkerListFixtures.Variant.CHANGED));
   }
 
   @Test
   void changedSiteUsesReuseThePackagedWorkerAndRegistrations() throws Exception {
-    WorkerListFixtures.install(temporary);
+    install(temporary);
     authoringSite("\"fixture.transport\"");
     AuthoringListRuntime.changedUses(
         Path.of(System.getProperty("assembly.engineDir")),
@@ -174,7 +176,7 @@ class ServeRuntimeConformanceTest {
 
   @Test
   void registeredPackagedOperationsRefuseUnknownTargets() throws Exception {
-    WorkerListFixtures.install(temporary);
+    install(temporary);
     authoringSite("\"fixture.transport\"");
     AuthoringListRuntime.targetRefusals(
         Path.of(System.getProperty("assembly.engineDir")), temporary);
@@ -182,17 +184,17 @@ class ServeRuntimeConformanceTest {
 
   @Test
   void failedPackagedCompileRetainsThePreviousLists() throws Exception {
-    WorkerListFixtures.install(temporary);
+    install(temporary);
     authoringSite("\"fixture.transport\"");
     AuthoringListRuntime.failedCompile(
         Path.of(System.getProperty("assembly.engineDir")),
         temporary,
-        () -> Files.writeString(temporary.resolve("site.ae"), "invalid"));
+        () -> Files.writeString(temporary.resolve("bay/invalid.ae"), "invalid"));
   }
 
   @Test
   void queuedPackagedStartPrecedesInvalidToolList() throws Exception {
-    WorkerListFixtures.install(temporary);
+    install(temporary);
     authoringSite("\"fixture.transport\"");
     AuthoringListRuntime.queuedStart(Path.of(System.getProperty("assembly.engineDir")), temporary);
   }
@@ -200,7 +202,7 @@ class ServeRuntimeConformanceTest {
   @Test
   @Timeout(60)
   void packagedWorkerAcceptsRetainedControls() throws Exception {
-    var mapping = WorkerListFixtures.install(temporary);
+    var mapping = install(temporary);
     var worker = new PackagedWorker(temporary);
     try (worker) {
       worker.retain(new Delivery.Retained(Optional.empty(), false, Optional.empty()));
@@ -225,7 +227,7 @@ class ServeRuntimeConformanceTest {
   @Test
   @Timeout(120)
   void packagedWorkerRefusesUnknownAndAbsentOperations() throws Exception {
-    var mapping = WorkerListFixtures.install(temporary);
+    var mapping = install(temporary);
     var worker = new PackagedWorker(temporary);
     try (worker) {
       String target = "\"target\":{\"path\":\"missing.ae\",\"start\":{\"line\":0,\"character\":0}}";
@@ -284,7 +286,7 @@ class ServeRuntimeConformanceTest {
   @Test
   @Timeout(60)
   void packagedWorkerReportsRegistrationFailureWithoutEntries() throws Exception {
-    var mapping = WorkerListFixtures.install(temporary);
+    var mapping = install(temporary);
     Files.createDirectory(temporary.resolve("roads-registered"));
     var worker = new PackagedWorker(temporary);
     try (worker) {
@@ -371,8 +373,8 @@ class ServeRuntimeConformanceTest {
   @Test
   @Timeout(60)
   void packagedWorkerReportsFingerprintMismatchBeforeRegistration() throws Exception {
-    var mapping = WorkerListFixtures.install(temporary);
-    Path jars = temporary.resolve(".ae/components");
+    var mapping = install(temporary);
+    Path jars = temporary.resolve(".ae-world/components");
     Path changed = jars.resolve(mapping.get("fixture.transport").substring(7) + ".jar");
     Path sibling = jars.resolve(mapping.get("fixture.roads").substring(7) + ".jar");
     Files.copy(sibling, changed, StandardCopyOption.REPLACE_EXISTING);
@@ -454,7 +456,7 @@ class ServeRuntimeConformanceTest {
 
   private void replayFrontTrace(String[] fields) throws Exception {
     Path site = Files.createDirectory(temporary.resolve(fields[0] + "-front"));
-    WorkerListFixtures.install(site);
+    install(site);
     writeAuthoringSite(site, "\"fixture.transport\"");
     AuthoringListRuntime.frontTrace(
         Path.of(System.getProperty("assembly.engineDir")), site, fields[0]);
@@ -465,7 +467,7 @@ class ServeRuntimeConformanceTest {
 
   private void replayFrontWorkerPrecedence(String[] fields) throws Exception {
     Path site = Files.createDirectory(temporary.resolve(fields[0] + "-worker"));
-    var mapping = WorkerListFixtures.install(site);
+    var mapping = install(site);
     var load = new Delivery.Load(mapping, List.of("fixture.transport"), java.util.List.of());
     boolean scratch = fields[3].equals("scratch");
     String method = scratch ? "ae/tool/scratch" : "ae/tool/begin";
@@ -496,28 +498,28 @@ class ServeRuntimeConformanceTest {
 
   private void replayUnboundReadiness(String[] fields) throws Exception {
     Path site = Files.createDirectory(temporary.resolve(fields[0]));
-    WorkerListFixtures.install(site);
-    Files.writeString(site.resolve("site.ae"), "invalid");
+    install(site);
+    Files.writeString(site.resolve("bay/invalid.ae"), "invalid");
     AuthoringListRuntime.unboundReadiness(Path.of(System.getProperty("assembly.engineDir")), site);
   }
 
   private void replayFailedCompile(String[] fields) throws Exception {
     Path site = Files.createDirectory(temporary.resolve(fields[0]));
-    WorkerListFixtures.install(site);
+    install(site);
     writeAuthoringSite(site, "\"fixture.transport\"");
     AuthoringListRuntime.failedCompile(
         Path.of(System.getProperty("assembly.engineDir")),
         site,
-        () -> Files.writeString(site.resolve("site.ae"), "invalid"));
+        () -> Files.writeString(site.resolve("bay/invalid.ae"), "invalid"));
     org.junit.jupiter.api.Assertions.assertTrue(Files.exists(site.resolve("roads-registered")));
   }
 
   private void replayWorkerTrace(String[] fields) throws Exception {
     Path site = Files.createDirectory(temporary.resolve(fields[0]));
-    var mapping = WorkerListFixtures.install(site);
+    var mapping = install(site);
     if (fields[1].equals("failure")) Files.createDirectory(site.resolve("roads-registered"));
     if (fields[1].equals("mismatch")) {
-      Path jars = site.resolve(".ae/components");
+      Path jars = site.resolve(".ae-world/components");
       Files.copy(
           jars.resolve(mapping.get("fixture.roads").substring(7) + ".jar"),
           jars.resolve(mapping.get("fixture.transport").substring(7) + ".jar"),
@@ -581,11 +583,11 @@ class ServeRuntimeConformanceTest {
 
   private static Delivery.Load boundLoad(Path site, Map<String, String> mapping, List<String> uses)
       throws Exception {
-    byte[] lock = Files.readAllBytes(site.resolve("ae.lock"));
+    byte[] lock = Files.readAllBytes(site.resolve("world.lock"));
     JsonObject checkpoint =
         componentJarsMatch(site, mapping.values())
             ? compileCheckpoint(site, uses)
-            : checkpointForMismatchedJars(mapping, uses, lock);
+            : checkpointForMismatchedJars(site, mapping, uses, lock);
     var initialization =
         new JsonObject(
             Map.of(
@@ -617,7 +619,7 @@ class ServeRuntimeConformanceTest {
   }
 
   private static String componentJar(String digest) {
-    return ".ae/components/" + digest + ".jar";
+    return ".ae-world/components/" + digest + ".jar";
   }
 
   private static JsonObject compileCheckpoint(Path site, List<String> uses) throws Exception {
@@ -631,10 +633,17 @@ class ServeRuntimeConformanceTest {
   /// A compile of the changed jar cannot bind. Give the worker the prior fingerprints so it has to
   /// revalidate the jars on disk before registering authoring code.
   private static JsonObject checkpointForMismatchedJars(
-      Map<String, String> mapping, List<String> uses, byte[] lock) {
+      Path site, Map<String, String> mapping, List<String> uses, byte[] lock) throws IOException {
     var inputs = new ArrayList<EditorResult.Input>();
+    var sources = new TreeMap<String, EditorResult.Source>();
+    for (String path : List.of("world.ae", "bay/assembly.ae")) {
+      byte[] bytes = Files.readAllBytes(site.resolve(path));
+      sources.put(path, new EditorResult.Source(bytes));
+      inputs.add(
+          new EditorResult.Input("design", path, Optional.of(Fingerprint.of(bytes).digits())));
+    }
     inputs.add(
-        new EditorResult.Input("lock", "ae.lock", Optional.of(Fingerprint.of(lock).digits())));
+        new EditorResult.Input("lock", "world.lock", Optional.of(Fingerprint.of(lock).digits())));
     for (String fingerprint : mapping.values()) {
       String digest = fingerprint.substring(SHA256_PREFIX_LENGTH);
       inputs.add(new EditorResult.Input("jar", componentJar(digest), Optional.of(digest)));
@@ -673,7 +682,7 @@ class ServeRuntimeConformanceTest {
         new BoundSnapshot(
             "abc",
             Map.of(),
-            Map.of(),
+            sources,
             List.of(),
             Optional.of(1),
             Optional.of(new EditorResult.Metadata(kinds, Map.of(), List.of())),
@@ -773,6 +782,8 @@ class ServeRuntimeConformanceTest {
     }
 
     PackagedWorker(Path site, Map<String, String> environment) throws IOException {
+      if (!Files.exists(site.resolve("world.ae")))
+        writeAuthoringSite(site, "\"fixture.transport\"");
       workerErrors = site.resolve("worker-stderr");
       Path engine = Path.of(System.getProperty("assembly.engineDir"));
       Path probeClasses = installProbe(site);
@@ -899,16 +910,17 @@ class ServeRuntimeConformanceTest {
     }
   }
 
+  private static Map<String, String> install(Path site) throws IOException {
+    writeAuthoringSite(site, "\"fixture.transport\"");
+    return WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
+  }
+
   /// A site that uses the given components.
   private void authoringSite(String uses) throws java.io.IOException {
     writeAuthoringSite(temporary, uses);
   }
 
   private static void writeAuthoringSite(Path site, String uses) throws java.io.IOException {
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = ["
-            + uses
-            + "]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    WorkerListFixtures.world(site, "min = [0, 0, 0] max = [15, 15, 15]", uses);
   }
 }

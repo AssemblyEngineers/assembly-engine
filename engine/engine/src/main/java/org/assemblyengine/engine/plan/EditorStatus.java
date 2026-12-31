@@ -163,7 +163,15 @@ final class EditorStatus {
     Stored registry =
         selection
             .registry()
-            .map(selected -> stored(selected, digest, StoredKind.REGISTRY.path(digest), findings))
+            .map(selected ->
+                stored(
+                    selected,
+                    digest,
+                    selection
+                        .registryInput()
+                        .map(input -> input.file().path(StoredKind.REGISTRY))
+                        .orElse(""),
+                    findings))
             .orElseGet(Stored.Unselected::new);
     Optional<Cause> merge =
         findings.stream().filter(f -> f.code() == Code.PLAN_MERGE).map(Finding::cause).findFirst();

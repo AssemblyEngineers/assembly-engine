@@ -62,7 +62,7 @@
             "state": {"const": "loaded"},
             "selector": {"$ref": "#/$defs/selector"},
             "digest": {"$ref": "#/$defs/digest"},
-            "path": {"type": "string", "pattern": "^\\.ae/(snapshots|manifests)/[0-9a-f]{64}\\.json$"}
+            "path": {"type": "string", "pattern": "^\\.ae(-world)?/(snapshots|manifests)/[0-9a-f]{64}\\.json$"}
           }
         },
         {"$ref": "#/$defs/unusable"},
@@ -74,7 +74,7 @@
             "state": {"const": "incompatible"},
             "selector": {"$ref": "#/$defs/selector"},
             "digest": {"$ref": "#/$defs/digest"},
-            "path": {"type": "string", "pattern": "^\\.ae/(snapshots|manifests)/[0-9a-f]{64}\\.json$"},
+            "path": {"type": "string", "pattern": "^\\.ae(-world)?/(snapshots|manifests)/[0-9a-f]{64}\\.json$"},
             "cause": {"$ref": "#/$defs/cause"}
           }
         }
@@ -91,7 +91,7 @@
             "state": {"const": "loaded"},
             "selector": {"$ref": "#/$defs/selector"},
             "digest": {"$ref": "#/$defs/digest"},
-            "path": {"type": "string", "pattern": "^\\.ae/registry/[0-9a-f]{64}\\.json$"}
+            "path": {"type": "string", "pattern": "^\\.ae(-world)?/registry/[0-9a-f]{64}\\.json$"}
           }
         },
         {"$ref": "#/$defs/unusable"},
@@ -103,7 +103,7 @@
             "state": {"const": "incompatible"},
             "selector": {"$ref": "#/$defs/selector"},
             "digest": {"$ref": "#/$defs/digest"},
-            "path": {"type": "string", "pattern": "^\\.ae/registry/[0-9a-f]{64}\\.json$"},
+            "path": {"type": "string", "pattern": "^\\.ae(-world)?/registry/[0-9a-f]{64}\\.json$"},
             "cause": {"$ref": "#/$defs/cause"}
           }
         }

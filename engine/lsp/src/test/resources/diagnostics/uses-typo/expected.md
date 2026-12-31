@@ -1,6 +1,6 @@
 # uses-typo
 
-The site's `uses` names a component id with a typo; the lock locks the correctly spelled one.
+The world's `uses` names a component id with a typo; the lock locks the correctly spelled one.
 
 ## Context
 
@@ -29,11 +29,11 @@ site yard {
 
 ### AE2006 not_locked at `site.ae` 8:11 (error, source)
 
-Before: The site cannot use the component fixture.shape: not_locked.
+Before: The world cannot use the component fixture.shape: not_locked.
 
 After:
 
-> The site uses `fixture.shape`, which `ae.lock` does not lock. Did you mean `fixture.shapes`, which it does?
+> The world uses `fixture.shape`, which `world.lock` does not lock. Did you mean `fixture.shapes`, which it does?
 > Use `fixture.shapes` instead of `fixture.shape`.
 
 Facts:
@@ -47,8 +47,8 @@ Next steps:
 
 Code actions:
 
-- (preferred) Use `fixture.shapes` instead of `fixture.shape`: The site uses the locked component `fixture.shapes` and its kinds.
+- (preferred) Use `fixture.shapes` instead of `fixture.shape`: The world uses the locked component `fixture.shapes` and its kinds.
 
 Details:
 
-- The site block's uses names the components whose element kinds the design files may use. not_locked is a string that names no component ae.lock locks, so the site would depend on a component no fingerprint pins. duplicate is a component named twice in one uses, and the finding is placed at each string of that text.
+- The uses list in world.ae names the components whose element kinds the design files may use. not_locked is a string that names no component world.lock locks, so the world would depend on a component no fingerprint pins. duplicate is a component named twice in one uses, and the finding is placed at each string of that text.

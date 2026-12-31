@@ -456,7 +456,7 @@ class ReadExplanationsTest {
     var feature = new EditorResult.KindRead("after", EditorResult.ReadKind.FEATURE, "level");
     String sentence =
         "reads, through `after`, the digest of the element `after` names, which must be an"
-            + " extension element of the site.";
+            + " extension element of the assembly.";
 
     var only = new EditorQueries(routes(design, List.of(digest)));
     var both = new EditorQueries(routes(design, List.of(digest, feature)));

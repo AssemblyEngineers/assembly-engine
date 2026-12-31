@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,7 +35,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /// Solves the walls of the `solver-kits` cases in the worker, whose solver builds each wall from
@@ -79,7 +77,7 @@ class SolverKitConformanceTest {
     expected.put((byte) 1).putInt(context.length).put(context);
     expected.put("walls".getBytes(StandardCharsets.UTF_8));
     assertArrayEquals(
-        expected.array(), Files.readAllBytes(site.resolve("data/solved/eastward.answer")));
+        expected.array(), Files.readAllBytes(site.resolve("bay/data/solved/eastward.answer")));
     assertEquals(List.of(), stale(digits("registry")));
   }
 
@@ -87,7 +85,7 @@ class SolverKitConformanceTest {
   void refusesAnEditThatChangesTheReferenceJustRead() throws Exception {
     lay("kit-solve-library");
     copyKit();
-    Path source = site.resolve("walls.ae");
+    Path source = site.resolve("bay/walls.ae");
     String original = Files.readString(source);
     var run = CaseFiles.run(arguments("eastward", "rename"), site);
     assertNotEquals(0, run.status(), run::printed);
@@ -95,7 +93,7 @@ class SolverKitConformanceTest {
         run.printed().contains("the solved file would be stale in the edited design"),
         run::printed);
     assertEquals(original, Files.readString(source));
-    assertFalse(Files.exists(site.resolve("data/solved/eastward.answer")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/eastward.answer")));
   }
 
   @Test
@@ -116,7 +114,7 @@ class SolverKitConformanceTest {
   /// Changes the reference without changing the file contents after accepting both solves.
   private void repeat(String original, String other, String solver) throws Exception {
     lay("kit-solve-library");
-    Path source = site.resolve("walls.ae");
+    Path source = site.resolve("bay/walls.ae");
     String walls = Files.readString(source);
     String first = walls.substring(0, walls.indexOf("\n\n") + 1).replace(LIBRARY, original);
     Files.writeString(source, first);
@@ -131,19 +129,20 @@ class SolverKitConformanceTest {
           new EditorInputs(
               Optional.of(new DigestPrefix(digits("snapshots"))),
               Optional.of(new DigestPrefix(digits("registry"))));
-      SolveAcceptance.check(site, inputs, review);
+      SolveAcceptance.check(WorldSolverFixture.jobs(site), inputs, review);
       Files.writeString(source, first.replace(original, other));
       assertThrows(
-          IllegalArgumentException.class, () -> SolveAcceptance.check(site, inputs, review));
+          IllegalArgumentException.class,
+          () -> SolveAcceptance.check(WorldSolverFixture.jobs(site), inputs, review));
       Files.writeString(source, first);
-      ((ArrayNode) changes).remove(changes.size() - 1);
     } else {
-      assertEquals(2, changes.size());
+      assertEquals(4, changes.size());
     }
-    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("eastward", offer)));
+    StaleAcceptance.WorldReview.read(site, List.of(new StaleAcceptance.Offer("eastward", offer)))
+        .commit();
     assertEquals(first, Files.readString(source));
     assertTrue(
-        Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + original + "\""));
+        Files.readString(site.resolve("bay/more/walls.ae")).contains("kit = \"" + original + "\""));
     assertEquals(List.of(List.of("kit", original)), references("eastward"));
     assertSecondWall();
 
@@ -153,22 +152,23 @@ class SolverKitConformanceTest {
   }
 
   private void copyKit() throws IOException {
-    try (var files = Files.walk(site.resolve(".ae/libraries"))) {
+    try (var files = Files.walk(site.resolve(".ae-world/libraries"))) {
       var kit = files.filter(path -> path.endsWith("kits/wall.aekit")).findFirst().orElseThrow();
-      Files.copy(kit, Files.createDirectories(site.resolve("data/kits")).resolve("copy.aekit"));
+      Files.copy(kit, Files.createDirectories(site.resolve("bay/data/kits")).resolve("copy.aekit"));
     }
   }
 
   @Test
   void repeatsTheDefaultAndRecordsTheAbsentKit() throws Exception {
     lay("kit-solve-library");
-    Path source = site.resolve("walls.ae");
+    Path source = site.resolve("bay/walls.ae");
     String sample = "sample first { from = { min = [1, 0, 2] max = [1, 0, 2] } }\n";
     Files.writeString(source, sample);
     var offer = done("first", "sample");
-    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("first", offer)));
+    StaleAcceptance.WorldReview.read(site, List.of(new StaleAcceptance.Offer("first", offer)))
+        .commit();
     assertTrue(
-        Files.readString(site.resolve("more/walls.ae")).contains("kit = \"" + LIBRARY + "\""));
+        Files.readString(site.resolve("bay/more/walls.ae")).contains("kit = \"" + LIBRARY + "\""));
     assertEquals(List.of(List.of("extra", ""), List.of("kit", LIBRARY)), references("first"));
     assertSecondWall();
 
@@ -197,7 +197,7 @@ class SolverKitConformanceTest {
 
   /// Reads the context by its framing, independently of the engine's replay.
   private List<List<String>> references(String element) throws IOException {
-    var bytes = Files.readAllBytes(site.resolve("data/solved/" + element + ".answer"));
+    var bytes = Files.readAllBytes(site.resolve("bay/data/solved/" + element + ".answer"));
     int length = ByteBuffer.wrap(bytes).getInt(9);
     var context = JSON.readTree(new String(bytes, 13, length, StandardCharsets.UTF_8));
     var rows = new ArrayList<List<String>>();
@@ -246,10 +246,10 @@ class SolverKitConformanceTest {
   @Test
   void anEngineLowererChecksDeclaredSurfaces() throws Exception {
     lay("kit-solve-record");
-    Path kit = site.resolve("data/kits/wall.aekit");
+    Path kit = site.resolve("bay/data/kits/wall.aekit");
     Files.writeString(kit, withSurface(Files.readString(kit)));
     Files.writeString(
-        site.resolve("walls.ae"),
+        site.resolve("bay/walls.ae"),
         """
         surface_check check {
           kit = "kits/wall.aekit"
@@ -257,20 +257,21 @@ class SolverKitConformanceTest {
         """);
     assertInstanceOf(
         Outcome.Done.class,
-        new Engine(site)
+        WorldSolverFixture.jobs(site)
+            .engine()
             .plan(new DigestPrefix(digits("snapshots")), new DigestPrefix(digits("registry"))));
   }
 
   @Test
   void aSurfaceQuestionGoesStaleWhenTheAnswerChangesEitherWay() throws Exception {
     lay("kit-solve-record");
-    Path kit = site.resolve("data/kits/wall.aekit");
+    Path kit = site.resolve("bay/data/kits/wall.aekit");
     String original = Files.readString(kit);
     accept("own", "has_surface");
     assertEquals(List.of(), stale(digits("registry")));
     Files.writeString(kit, withSurface(original));
     assertEquals(List.of("own"), stale(digits("registry")));
-    Files.delete(site.resolve("data/solved/own.answer"));
+    Files.delete(site.resolve("bay/data/solved/own.answer"));
     accept("own", "has_surface");
     assertEquals(List.of(), stale(digits("registry")));
     Files.writeString(kit, original);
@@ -286,7 +287,7 @@ class SolverKitConformanceTest {
   @Test
   void aSurfaceRecordsOnlyItsAskedForVariants() throws Exception {
     lay("kit-solve-record");
-    Path kit = site.resolve("data/kits/wall.aekit");
+    Path kit = site.resolve("bay/data/kits/wall.aekit");
     String version2 =
         Files.readString(kit)
             .replace(
@@ -308,7 +309,7 @@ class SolverKitConformanceTest {
         StandardCharsets.UTF_8
             .decode(
                 Engine.solvedPayload(
-                    Files.readAllBytes(site.resolve("data/solved/own.answer")), "answer"))
+                    Files.readAllBytes(site.resolve("bay/data/solved/own.answer")), "answer"))
             .toString());
     assertEquals(List.of(), stale(digits("registry")));
     String revised =
@@ -319,7 +320,7 @@ class SolverKitConformanceTest {
     Files.writeString(kit, version2);
     Path copy = kit.resolveSibling("copy.aekit");
     Files.copy(kit, copy);
-    Path design = site.resolve("walls.ae");
+    Path design = site.resolve("bay/walls.ae");
     String source = Files.readString(design);
     Files.writeString(design, source.replace("kits/wall.aekit", "kits/copy.aekit"));
     assertEquals(List.of("own"), stale(digits("registry")));
@@ -330,7 +331,7 @@ class SolverKitConformanceTest {
     lay("kit-solve-record");
     accept("own", "fallback");
     assertEquals(List.of(), stale(digits("registry")));
-    Path kit = site.resolve("data/kits/wall.aekit");
+    Path kit = site.resolve("bay/data/kits/wall.aekit");
     Files.writeString(kit, withSurface(Files.readString(kit)));
     assertEquals(List.of("own"), stale(digits("registry")));
   }
@@ -340,7 +341,7 @@ class SolverKitConformanceTest {
     lay("kit-solve-record");
     accept("south", "whole");
     assertEquals(List.of(), stale(digits("registry")));
-    Path kit = site.resolve("data/kits/wall.aekit");
+    Path kit = site.resolve("bay/data/kits/wall.aekit");
     Files.writeString(kit, Files.readString(kit) + "\n");
     assertEquals(List.of("south"), stale(digits("registry")));
   }
@@ -391,17 +392,19 @@ class SolverKitConformanceTest {
 
     assertNotEquals(0, run.status(), run::printed);
     assertEquals(
-        Files.readAllLines(CASES.resolve("kit-solve-broken/findings.txt")),
+        Files.readAllLines(CASES.resolve("kit-solve-broken/findings.txt")).stream()
+            .map(line -> line.replace(" data/", " bay/data/").replace(" walls.ae", " bay/walls.ae"))
+            .toList(),
         CaseFiles.printedFindings(run.printed()),
         run::printed);
-    assertFalse(Files.exists(site.resolve(".ae/jobs")), "no job was made");
+    assertFalse(Files.exists(site.resolve(".ae-world/jobs")), "no job was made");
   }
 
   @Test
   void noSolverStartsOverAKitWhoseStairsNoPackDescribes() throws Exception {
     lay("kit-solve-walls");
     // Without the pack of the stairs, nothing predicts the shape of the stairs the kits name.
-    Path lock = site.resolve("ae.lock");
+    Path lock = site.resolve("world.lock");
     String pack = "\"fixture.follows\":\"" + PACK + "\",";
     Files.writeString(lock, Files.readString(lock).replace(pack, ""));
 
@@ -410,15 +413,17 @@ class SolverKitConformanceTest {
     assertNotEquals(0, run.status(), run::printed);
     assertTrue(
         CaseFiles.printedFindings(run.printed()).stream()
-            .anyMatch(finding -> finding.startsWith("AE2601 undescribed_state data/kits/")),
+            .anyMatch(finding -> finding.startsWith("AE2601 undescribed_state bay/data/kits/")),
         run::printed);
     assertTrue(run.printed().contains("minecraft:oak_stairs"), run::printed);
-    assertFalse(Files.exists(site.resolve(".ae/jobs")), "no job was made");
+    assertFalse(Files.exists(site.resolve(".ae-world/jobs")), "no job was made");
   }
 
   private static List<String> arguments(String element, String solver) throws IOException {
     return List.of(
         "solve",
+        "--assembly",
+        "bay",
         element,
         "--component",
         COMPONENT,
@@ -444,7 +449,8 @@ class SolverKitConformanceTest {
 
   /// The payload the solver `cells` gave for one element.
   private String solved(String element) throws Exception {
-    Path job = site.resolve(".ae/jobs").resolve(done(element, "cells").path("job").asString());
+    Path job =
+        site.resolve(".ae-world/jobs").resolve(done(element, "cells").path("job").asString());
     byte[] solution = Files.readAllBytes(job.resolve("solution"));
     return StandardCharsets.UTF_8.decode(Engine.solvedPayload(solution, "answer")).toString();
   }
@@ -462,24 +468,29 @@ class SolverKitConformanceTest {
 
   /// Solves one element and puts the solved file in the design, as a review does.
   private void accept(String element, String solver) throws Exception {
-    JsonNode file = done(element, solver).path("edit").path("documentChanges").get(0);
-    Path source = Path.of(URI.create(file.path("oldUri").asString()));
-    Path destination = Path.of(URI.create(file.path("newUri").asString()));
-    Files.createDirectories(Objects.requireNonNull(destination.getParent()));
-    Files.move(source, destination);
+    var offer = new StaleAcceptance.Offer(element, done(element, solver));
+    StaleAcceptance.WorldReview.read(site, List.of(offer)).commit();
   }
 
   /// The elements a plan under a registry dump finds with a stale solved file, by name.
   private List<String> stale(String registry) throws Exception {
     var run =
         CaseFiles.run(
-            List.of("--json", "plan", "--snapshot", digits("snapshots"), "--registry", registry),
+            List.of(
+                "--json",
+                "plan",
+                "--assembly",
+                "bay",
+                "--snapshot",
+                digits("snapshots"),
+                "--registry",
+                registry),
             site);
     JsonNode last = JSON.readTree(run.out().lines().toList().getLast());
     var names = new TreeSet<String>();
     for (JsonNode finding : last.path("findings")) {
       if (finding.path("cause").asString().equals("stale")) {
-        names.add(finding.path("name").asString());
+        names.add(SolveStaleConformanceTest.local(finding.path("name").asString()));
       }
     }
     return List.copyOf(names);
@@ -487,7 +498,7 @@ class SolverKitConformanceTest {
 
   /// Stores the registry dump with the states of one block changed, and gives its digits.
   private String revised(String block, Consumer<ObjectNode> change) throws IOException {
-    Path stored = site.resolve(".ae/registry");
+    Path stored = site.resolve(".ae-world/registry");
     JsonNode dump = JSON.readTree(Files.readAllBytes(stored.resolve(digits("registry") + ".json")));
     change.accept((ObjectNode) dump.path("blocks").path(block).path("states"));
     var read =
@@ -502,7 +513,8 @@ class SolverKitConformanceTest {
   /// The cells a plan of the site gives each element, written as the solver writes them.
   private Map<String, String> planned() throws Exception {
     var outcome =
-        new Engine(site)
+        WorldSolverFixture.jobs(site)
+            .engine()
             .plan(new DigestPrefix(digits("snapshots")), new DigestPrefix(digits("registry")));
     if (!(outcome instanceof Outcome.Done(var plan))) {
       throw new AssertionError(outcome);
@@ -519,7 +531,10 @@ class SolverKitConformanceTest {
             .thenComparingLong(cell -> cell.path("at").get(0).asLong()));
     var planned = new TreeMap<String, String>();
     for (JsonNode cell : cells) {
-      planned.merge(cell.path("owner").path("element").asString(), line(cell), String::concat);
+      planned.merge(
+          SolveStaleConformanceTest.local(cell.path("owner").path("element").asString()),
+          line(cell),
+          String::concat);
     }
     return planned;
   }
@@ -540,11 +555,30 @@ class SolverKitConformanceTest {
   /// Makes the site of a case: its files, the stored snapshot and registry of the lowering cases,
   /// and the component's jar with its lock.
   private void lay(String name) throws IOException {
+    var store = site.resolve(".ae-world");
+    var assembly = Files.createDirectories(site.resolve("bay"));
+    Files.createDirectories(store);
+    Files.writeString(
+        store.resolve("format.json"), "{\"features\":[],\"format\":2,\"world\":\"yard\"}");
+    Files.writeString(
+        site.resolve("world.ae"),
+        "world yard { language = 1 format = 2 uses = [\"" + COMPONENT + "\"] }");
+    var header = expected(name, "site.ae");
+    Files.writeString(
+        assembly.resolve("assembly.ae"),
+        "assembly bay {\n"
+            + header.substring(header.indexOf("  dimension"), header.indexOf("  uses"))
+            + "}\n");
     for (Path root : List.of(CASES.resolve(name), STORED)) {
-      Path target = root.equals(STORED) ? site.resolve(".ae") : site;
+      Path target = root.equals(STORED) ? store : assembly;
       try (Stream<Path> files = Files.walk(root)) {
         for (Path file : files.filter(Files::isRegularFile).toList()) {
-          Path copy = target.resolve(root.relativize(file).toString());
+          Path relative = root.relativize(file);
+          if (relative.equals(Path.of("site.ae"))) continue;
+          Path copy =
+              relative.startsWith(".ae")
+                  ? store.resolve(relative.subpath(1, relative.getNameCount()))
+                  : target.resolve(relative);
           Files.createDirectories(Objects.requireNonNull(copy.getParent()));
           Files.copy(file, copy);
         }
@@ -569,13 +603,13 @@ class SolverKitConformanceTest {
             "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     byte[] jar = FixtureZip.write(entries);
     Fingerprint print = Fingerprint.of(jar);
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    Path components = Files.createDirectories(site.resolve(".ae-world/components"));
     Files.write(components.resolve(print.digits() + ".jar"), jar);
     // A case with a library names it here, since the component's digest is known only now.
-    Path locked = site.resolve("libraries.json");
+    Path locked = site.resolve("bay/libraries.json");
     String libraries = Files.exists(locked) ? Files.readString(locked).strip() : "{}";
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         """
         {"components":{"fixture.follows":"%s","%s":"%s"},"libraries":%s}
         """

@@ -17,6 +17,8 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.RegistrySelection;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.plan.compose.WriteCell;
@@ -304,6 +306,32 @@ public final class CapturedPhysics {
                   elements,
                   _ -> true),
               () -> originalHistory(site, view.dimension())));
+    }
+
+    @Override
+    public OriginalBlocks.History originalHistory(WorldView layout, String dimension) {
+      OpenedWorld.requireValidated(layout);
+      return snapshot
+          .filter(view -> dimension.equals(view.dimension()))
+          .map(view ->
+              OriginalHistory.open(
+                  layout, ElementWrites.Reads.of(layout), dimension, view.tick(), cells::at))
+          .orElseGet(() -> OriginalHistory.withoutSnapshot(layout, dimension));
+    }
+
+    @Override
+    public Optional<BuiltCells> builtCells(WorldView layout, Set<String> elements) {
+      OpenedWorld.requireValidated(layout);
+      return snapshot.map(view ->
+          new StoreCells(
+              new ElementWrites(
+                  layout,
+                  ElementWrites.Reads.of(layout),
+                  view.dimension(),
+                  cells::at,
+                  elements,
+                  _ -> true),
+              () -> originalHistory(layout, view.dimension())));
     }
 
     @Override

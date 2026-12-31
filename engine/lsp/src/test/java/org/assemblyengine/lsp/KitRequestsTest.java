@@ -27,6 +27,8 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
@@ -55,6 +57,58 @@ class KitRequestsTest {
       """;
 
   @TempDir Path site;
+
+  @Test
+  void worldHeightsReadUnsavedAssemblyKitsAndOnlyLockedLibraries() throws Exception {
+    Files.writeString(site.resolve("world.ae"), "world hall { format = 2 language = 1 }");
+    Files.writeString(
+        Files.createDirectory(site.resolve("bay")).resolve("assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    Files.writeString(
+        Files.createDirectory(site.resolve(".ae-world")).resolve("format.json"),
+        "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    var fingerprint = Fingerprint.of(KIT.getBytes(StandardCharsets.UTF_8));
+    Files.writeString(
+        site.resolve("world.lock"),
+        "{\"components\":{},\"libraries\":{\"fixture.walls\":\"" + fingerprint.text() + "\"}}");
+    Files.writeString(site.resolve("ae.lock"), "{\"components\":{},\"libraries\":{}}");
+    String library = ".ae-world/libraries/" + fingerprint.digits() + "/data/wall.aekit";
+    Files.createDirectories(site.resolve(library).getParent());
+    Files.writeString(site.resolve(library), KIT);
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers = Executors.newFixedThreadPool(2);
+    var config =
+        new EditorWorkspace.Config(
+            site,
+            EditorContext.start(EditorInputs.NONE),
+            Encoding.UTF16,
+            _ -> {},
+            new Workspace.Threads(timer, workers),
+            EditorWorkspace.StatusNotifications.OMIT);
+    var engine = new Engine(WorldLayout.open(site));
+    try (var workspace = new EditorWorkspace(config, CompileReports.NONE, engine)) {
+      var draft = worldHeights(workspace, "bay/data/kits/new.aekit");
+      assertInstanceOf(LspSession.Success.class, draft);
+      assertTrue(Files.notExists(site.resolve("bay/data/kits/new.aekit")));
+      assertInstanceOf(LspSession.Success.class, worldHeights(workspace, library));
+      assertInstanceOf(LspSession.Failure.class, worldHeights(workspace, "data/wall.aekit"));
+      assertInstanceOf(
+          LspSession.Failure.class, worldHeights(workspace, "bay/data/solved/a.aekit"));
+      assertInstanceOf(
+          LspSession.Failure.class, worldHeights(workspace, "bay/data/stores/a.aekit"));
+    } finally {
+      timer.shutdownNow();
+      workers.shutdownNow();
+    }
+  }
+
+  /// Exercise the workspace request with text that has not been written to disk.
+  private static LspSession.Reply worldHeights(EditorWorkspace workspace, String path) {
+    var params = new JsonObject(Map.of("path", new JsonString(path), "text", new JsonString(KIT)));
+    return KitRequests.heights(
+        new LspSession.Call("ae/workspace/kitHeights", Optional.of(params)), workspace);
+  }
 
   @Test
   void heightsUseTheOpenTextAndSelectedDump() throws Exception {

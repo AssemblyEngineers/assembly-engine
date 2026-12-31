@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
@@ -16,34 +15,29 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.WorldLayout;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /// Runs every case of `engine/conformance/fixtures/plan-directory` through `ae plan`.
 ///
-/// A case is copied without its `.ae/plans/` and its `.ae/protections.json`, planned against the
-/// stored snapshot and the stored registry dump it holds, and the plan directory and the
-/// protections file the run writes must be the case's: the same file names and the same bytes. The
-/// manifest is compared as text with its `info.engine.build` left out, since no fixture can know
-/// the class path of the build under test, and what a plan's `ir/` and `renders/` directories hold
-/// is left out, since they are outside the plan. A case whose plan has `stages.json` is planned
-/// with `--stage` and the `max_cells` it holds, and any other without `--stage`. The cases are
-/// found by listing the directory, so a new case runs without a change here, and an empty directory
-/// fails. The `conformance` task declares the fixture tree as an input, so a fixture-only change
-/// reruns this class.
+/// Each copied input and its historical index are converted before planning. Compare the world plan
+/// with the case's exact bytes after projecting typed identities, file fingerprints and manifest.
+/// Only the engine build varies between installations. A case with `stages.json` is planned with
+/// `--stage` and the `max_cells` it holds, and any other without `--stage`. The cases are found by
+/// listing the directory, so a new case runs without a change here, and an empty directory fails.
+/// The `conformance` task declares the fixture tree as an input, so a fixture-only change reruns
+/// this class.
 class PlanDirectoryConformanceTest {
   private static final Path FIXTURES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory");
   private static final String INDEX_BASE = "index.base";
   private static final String RECEIPTS_BASE = "receipts.base";
   private static final String PLANS = ".ae/plans/";
-  private static final String PROTECTIONS = ".ae/protections.json";
-  private static final String MANIFEST = "manifest.json";
-  private static final String ENGINE_BUILD = "\"build\":\"sha256:[0-9a-f]{64}\"";
+  private static final String PROTECTIONS = ".ae-world/protections.json";
   private static final Pattern MAX_CELLS = Pattern.compile("\"max_cells\":([0-9]+)");
 
   @TestFactory
@@ -64,7 +58,9 @@ class PlanDirectoryConformanceTest {
       Map<String, byte[]> files = CaseFiles.read(directory);
       for (Map.Entry<String, byte[]> file : files.entrySet()) {
         boolean base = file.getKey().equals(INDEX_BASE) || file.getKey().equals(RECEIPTS_BASE);
-        if (!base && !file.getKey().startsWith(PLANS) && !file.getKey().equals(PROTECTIONS)) {
+        if (!base
+            && !file.getKey().startsWith(PLANS)
+            && !file.getKey().equals(".ae/protections.json")) {
           Path target = work.resolve(file.getKey());
           Files.createDirectories(target.getParent());
           Files.write(target, file.getValue());
@@ -73,11 +69,15 @@ class PlanDirectoryConformanceTest {
       // Historical index entries can produce an empty release set without changing plan identity.
       lay(files, INDEX_BASE, "index", work);
       lay(files, RECEIPTS_BASE, "receipts", work);
+      WorldPlanCases.convert(work);
+      var layout = WorldLayout.open(work);
 
       var arguments =
           new ArrayList<>(
               List.of(
                   "plan",
+                  "--assembly",
+                  "bay",
                   "--snapshot",
                   stored(files, ".ae/snapshots/"),
                   "--registry",
@@ -88,7 +88,7 @@ class PlanDirectoryConformanceTest {
       assertEquals("", run.err(), "stderr");
       assertEquals(0, run.status(), run.out());
       Map<String, byte[]> first = CaseFiles.read(work);
-      assertSamePlan(planFiles(files), planFiles(first));
+      WorldPlanCases.check(layout, files, first);
 
       republish(work, arguments, run, first);
     } finally {
@@ -150,38 +150,5 @@ class PlanDirectoryConformanceTest {
             .toList();
     assertEquals(1, names.size(), "one stored file in " + directory);
     return names.getFirst().substring(0, names.getFirst().length() - ".json".length());
-  }
-
-  // The files of the plan directories under `.ae/plans/`, without what `ir/` and `renders/` hold,
-  // and the protections file.
-  private Map<String, byte[]> planFiles(Map<String, byte[]> files) {
-    var plan = new TreeMap<String, byte[]>();
-    for (Map.Entry<String, byte[]> file : files.entrySet()) {
-      String path = file.getKey();
-      boolean outside = path.contains("/ir/") || path.contains("/renders/");
-      if ((path.startsWith(PLANS) && !outside) || path.equals(PROTECTIONS)) {
-        plan.put(path, file.getValue());
-      }
-    }
-    return plan;
-  }
-
-  private void assertSamePlan(Map<String, byte[]> expected, Map<String, byte[]> actual) {
-    assertEquals(expected.keySet(), actual.keySet(), "files of the plan");
-    for (Map.Entry<String, byte[]> file : expected.entrySet()) {
-      if (file.getKey().endsWith("/" + MANIFEST)) {
-        assertEquals(
-            withoutEngineBuild(file.getValue()),
-            withoutEngineBuild(actual.get(file.getKey())),
-            file.getKey());
-      } else {
-        assertArrayEquals(file.getValue(), actual.get(file.getKey()), file.getKey());
-      }
-    }
-    assertTrue(expected.keySet().stream().anyMatch(path -> path.endsWith("/" + MANIFEST)));
-  }
-
-  private String withoutEngineBuild(byte[] manifest) {
-    return new String(manifest, StandardCharsets.UTF_8).replaceAll(ENGINE_BUILD, "\"build\":\"\"");
   }
 }

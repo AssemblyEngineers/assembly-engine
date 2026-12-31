@@ -16,7 +16,7 @@ final class FetchRegistryCommand implements SiteCommand {
       names = "--servers",
       required = true,
       paramLabel = "<file>",
-      description = "The servers.json, relative to the site.")
+      description = "The path to servers.json relative to the world root.")
   String servers;
 
   @Option(
@@ -28,10 +28,14 @@ final class FetchRegistryCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
-    return FetchCommand.run(
+    return WorldCommand.run(
+        site,
         events,
-        "registry",
-        server,
-        () -> new Engine(site).fetchRegistry(servers, server).map(Event.Stored::new));
+        layout ->
+            FetchCommand.run(
+                events,
+                "registry",
+                server,
+                () -> new Engine(layout).fetchRegistry(servers, server).map(Event.Stored::new)));
   }
 }

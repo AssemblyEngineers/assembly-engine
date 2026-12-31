@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -28,7 +29,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 /// Each fresh solve starts from the same accepted inputs so earlier offers cannot hide a missed
 /// dependency. An independent solver can also expose a question both runs forgot to ask.
 public final class FreshSolves {
-  private static final Path JOBS = Path.of(".ae/jobs");
+  private static final Path JOBS = Path.of(".ae-world/jobs");
   private static final Path SOLVED = Path.of("data/solved");
   private static final Path STORES = Path.of("data/stores");
   private static final String NAME = "[a-z][a-z0-9_]*";
@@ -101,6 +102,7 @@ public final class FreshSolves {
           new Run(
               copy,
               frozen,
+              assembly(copy),
               List.of("--snapshot", snapshot, "--registry", registry),
               command,
               report);
@@ -109,6 +111,24 @@ public final class FreshSolves {
       try (var paths = Files.walk(copy)) {
         for (Path file : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
       }
+    }
+  }
+
+  /// This diagnostic runs with only the canonical JSON library. The command checks both headers;
+  /// identify their single assembly directory before choosing the world-relative inputs.
+  private static String assembly(Path root) throws IOException {
+    require(
+        Files.isRegularFile(root.resolve("world.ae"))
+            && Files.isRegularFile(root.resolve(".ae-world/format.json")),
+        "Expected a world.");
+    try (var paths = Files.list(root)) {
+      var names =
+          paths
+              .filter(path -> Files.isRegularFile(path.resolve("assembly.ae")))
+              .map(path -> path.getFileName().toString())
+              .toList();
+      require(names.size() == 1 && names.getFirst().matches(NAME), "Expected one assembly.");
+      return names.getFirst();
     }
   }
 
@@ -239,6 +259,7 @@ public final class FreshSolves {
   private record Run(
       Path site,
       Map<Path, Fingerprint> frozen,
+      String assembly,
       List<String> selection,
       Command command,
       Consumer<String> report) {
@@ -282,10 +303,11 @@ public final class FreshSolves {
       targets.keySet().forEach(name -> saved.put(name, new Answer(new TreeMap<>(), Map.of())));
       for (var file : frozen.entrySet()) {
         Path path = file.getKey();
-        if (!path.startsWith(SOLVED)) continue;
+        if (!path.startsWith(Path.of(assembly).resolve(SOLVED))) continue;
         String name = path.getFileName().toString();
         require(
-            path.getParent().equals(SOLVED) && name.matches(NAME + "\\." + NAME),
+            path.getParent().equals(Path.of(assembly).resolve(SOLVED))
+                && name.matches(NAME + "\\." + NAME),
             "Unexpected solved path.");
         String element = name.substring(0, name.indexOf('.'));
         require(saved.containsKey(element), "Unlisted solved element " + element);
@@ -303,14 +325,24 @@ public final class FreshSolves {
       require(jobs.size() == review.size(), "The stale review does not cover its jobs.");
       var marked = new ArrayList<String>();
       var stores = new LinkedHashMap<Path, Fingerprint>();
+      var common = new TreeSet<String>();
       for (int i = 0; i < jobs.size(); i++) {
         var job = jobs.get(i);
-        String name = text(job, "element");
+        String qualified = text(job, "element");
+        require(qualified.startsWith(assembly + "."), "A job names another assembly.");
+        String name = qualified.substring(assembly.length() + 1);
         require(targets.containsKey(name) && !marked.contains(name), "Unexpected job for " + name);
         var solver = new Solver(text(job, "component"), text(job, "solver"));
         require(solver.equals(targets.get(name).solver()), "Different solver for " + name);
         var result = object(review.get(i), "review result");
         require(text(job, "job").equals(text(result, "job")), "Stale review order differs.");
+        var changes = array(object(result, "edit"), "documentChanges");
+        require(changes.size() >= 3, "Incomplete world offer.");
+        String table =
+            text(object(changes.get(changes.size() - 2), "solution bindings"), "fingerprint");
+        String guard = text(object(changes.getLast(), "solve guard"), "fingerprint");
+        common.add(table + " " + guard);
+        require(common.size() == 1, "Stale jobs disagree on the final table or review.");
         marked.add(name);
         counts.add(saved.get(name), answer(name, result, saved.get(name), stores));
       }
@@ -338,7 +370,7 @@ public final class FreshSolves {
     }
 
     private List<JsonObject> events(List<String> solve) throws IOException, InterruptedException {
-      var arguments = new ArrayList<>(List.of("--json", "solve"));
+      var arguments = new ArrayList<>(List.of("--json", "solve", "--assembly", assembly));
       arguments.addAll(solve);
       arguments.addAll(selection);
       var lines = command.run(site, arguments);
@@ -360,11 +392,13 @@ public final class FreshSolves {
       require(job.matches(DIGEST), "Invalid job identifier.");
       var changes = new TreeMap<Path, Change>();
       var members = new TreeMap<String, Member>();
-      for (JsonValue item : array(object(result, "edit"), "documentChanges")) {
+      var offered = array(object(result, "edit"), "documentChanges");
+      int end = guarded(offered, job);
+      for (JsonValue item : offered.subList(0, end)) {
         var entry = object(item, "document change");
         switch (text(entry, "kind")) {
           case "solvedFile" -> {
-            Path path = destination(entry, "newUri");
+            Path path = local(entry, "newUri");
             String name = path.getFileName().toString();
             require(
                 path.getParent().equals(SOLVED) && name.matches(element + "\\." + NAME),
@@ -388,6 +422,11 @@ public final class FreshSolves {
 
     private void verifyPrevious(JsonObject entry, Path path) {
       var prior = entry.members().get("previousFingerprint");
+      verifyPreviousValue(prior, Path.of(assembly).resolve(path));
+    }
+
+    /// The table and each solved file identify their own exact previous bytes.
+    private void verifyPreviousValue(JsonValue prior, Path path) {
       require(
           frozen.containsKey(path)
               ? new JsonString(frozen.get(path).text()).equals(prior)
@@ -400,11 +439,11 @@ public final class FreshSolves {
         throws IOException {
       for (JsonValue item : array(entry, "files")) {
         var move = object(item, "store file");
-        Path path = destination(move, "newUri");
+        Path path = local(move, "newUri");
         require(path.startsWith(STORES), "Invalid store path.");
         staged(move, job, "fingerprint");
         var after = new Fingerprint(text(move, "fingerprint"));
-        var previous = stores.getOrDefault(path, frozen.get(path));
+        var previous = stores.getOrDefault(path, frozen.get(Path.of(assembly).resolve(path)));
         if (!after.equals(previous)) {
           changes.put(
               path, new Change(previous == null ? "absent" : previous.text(), after.text()));
@@ -414,7 +453,7 @@ public final class FreshSolves {
     }
 
     private void design(JsonObject entry, Map<Path, Change> changes) {
-      Path path = destination(entry, "uri");
+      Path path = local(entry, "uri");
       require(!path.startsWith(STORES), "Invalid design path.");
       var prior = entry.members().get("fingerprint");
       var edits = entry.members().get("edits");
@@ -423,6 +462,40 @@ public final class FreshSolves {
       String before =
           prior instanceof JsonNull ? "absent" : new Fingerprint(text(entry, "fingerprint")).text();
       changes.put(path, new Change(before, Fingerprint.of(edits).text()));
+    }
+
+    /// Every world offer ends with its own staged copy of the table and the whole-set guard.
+    private int guarded(List<JsonValue> changes, String job) throws IOException {
+      int end = changes.size() - 2;
+      require(end > 0, "Incomplete world offer.");
+      var binding = object(changes.get(end), "solution bindings");
+      var guard = object(changes.getLast(), "solve guard");
+      require(
+          text(guard, "kind").equals("solveGuard")
+              && text(guard, "job").equals(job)
+              && guard.members().size() == 4
+              && new JsonInteger(1).equals(guard.members().get("version")),
+          "Mismatched solve guard.");
+      new Fingerprint(text(guard, "fingerprint"));
+      Path target = Path.of(".ae-world/bindings", assembly + ".json");
+      require(
+          text(binding, "kind").equals("solutionBindings")
+              && binding.members().size() == 5
+              && destination(binding, "newUri").equals(target),
+          "Unexpected solution bindings.");
+      verifyPreviousValue(binding.members().get("previousFingerprint"), target);
+      Path file = staged(binding, job, "fingerprint");
+      require(
+          file.equals(site.resolve(JOBS).resolve(job).resolve("bindings.json")),
+          "Unexpected staged binding path.");
+      return end;
+    }
+
+    /// A design, solved file or store entry is local to the checked assembly.
+    private Path local(JsonObject entry, String field) {
+      Path path = destination(entry, field);
+      require(path.startsWith(assembly) && path.getNameCount() > 1, "Result outside the assembly.");
+      return path.subpath(1, path.getNameCount());
     }
 
     private Path staged(JsonObject entry, String job, String field) throws IOException {
@@ -436,7 +509,8 @@ public final class FreshSolves {
     }
 
     private Path destination(JsonObject entry, String field) {
-      Path path = Path.of(URI.create(text(entry, field))).normalize();
+      Path path = Path.of(URI.create(text(entry, field)));
+      require(path.equals(path.normalize()), "Noncanonical result path.");
       require(path.startsWith(site) && !path.equals(site), "Result outside the site.");
       return site.relativize(path);
     }

@@ -29,6 +29,32 @@ class LspFixturesTest {
   @TempDir Path temp;
 
   @Test
+  void plannerProjectionRequiresVisiblePlacesAndPreservesOpaqueText() throws IOException {
+    var findings =
+        JSON.readTree(
+            """
+            [{"code":"AE3003","name":"bay.unit","path":"bay/item.ae",
+              "message":"bay.unit cannot be lowered: refused: bay.unit is reserved"},
+             {"code":"AE4360","name":"bay.unit","message":"bay.unit is reserved"}]
+            """);
+    var projected = LspPlanning.originalFindings(findings);
+    assertEquals("item.ae", projected.get(0).path("path").asString());
+    assertEquals("unit", projected.get(0).path("name").asString());
+    assertEquals(
+        "unit cannot be lowered: refused: bay.unit is reserved",
+        projected.get(0).path("message").asString());
+    assertEquals("bay.unit", projected.get(1).path("name").asString());
+    assertEquals("bay.unit is reserved", projected.get(1).path("message").asString());
+    for (String invalid :
+        List.of("item.ae", "other/item.ae", ".ae/components/input.jar", "bay/../item.ae")) {
+      assertThrows(IOException.class, () -> FixtureWorld.originalPlace(invalid));
+    }
+    for (String invalid : List.of("unit", "other.unit", "bay.", "bay.bay.unit")) {
+      assertThrows(IOException.class, () -> FixtureWorld.localElement(invalid));
+    }
+  }
+
+  @Test
   void lifetimeTracesRejectReusedLoadsAndPrematureRelease() throws IOException {
     Path root = FixtureRoots.resolve(REPOSITORY, "engine/conformance/fixtures/lsp-lifetime");
     Set<String> ids = LspFixtures.requirementIds(REPOSITORY);

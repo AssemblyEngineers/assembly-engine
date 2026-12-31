@@ -84,13 +84,16 @@ class SolverStoreConformanceTest {
       List.of(
           "--json",
           "solve",
+          "--assembly",
+          "bay",
           "rail",
           "--component",
           PrivateStoreSite.COMPONENT,
           "--solver",
           "route");
   private static final List<String> WORLD_SOLVE = withWorld(SOLVE);
-  private static final List<String> PLAN = withWorld(List.of("--json", "plan"));
+  private static final List<String> PLAN =
+      withWorld(List.of("--json", "plan", "--assembly", "bay"));
 
   @TempDir Path temporary;
 
@@ -105,7 +108,7 @@ class SolverStoreConformanceTest {
     switch (row) {
       case PrivateStoreScenario.Api api -> authoringSurface(api);
       case PrivateStoreScenario.Job job -> {
-        var site = site(job.id());
+        var site = worldSite(job.id());
         site.prepare(job);
         standalone(site, job, SOLVE);
       }
@@ -118,19 +121,22 @@ class SolverStoreConformanceTest {
 
   /// Both front ends must report the same offending directory before allocating a job.
   private void refusedStore(PrivateStoreScenario.StoreRefusal row) throws Exception {
-    var site = site(row.id());
-    Path directory = Files.createDirectories(site.root().resolve(row.directory()));
-    assertRefusedStandalone(site, row);
+    var world = worldSite(row.id());
+    Path directory = Files.createDirectories(world.assembly().resolve(row.directory()));
+    assertRefusedStandalone(world, row);
     Files.createSymbolicLink(directory.resolve("ground.bin"), directory.resolve("absent"));
     if (row.directory().startsWith(".ae/"))
-      Files.createDirectories(site.store().resolve("renamed"));
-    assertRefusedStandalone(site, row);
+      Files.createDirectories(world.store().resolve("renamed"));
+    assertWorldLinkRefusal(world, directory.resolve("ground.bin"));
     if (row.directory().startsWith(".ae/")) {
       Files.delete(directory.resolve("ground.bin"));
       Files.delete(directory);
       Files.createFile(directory);
-      assertRefusedStandalone(site, row);
+      assertRefusedStandalone(world, row);
     }
+    var site = site(row.id() + "-worker");
+    var original = Files.createDirectories(site.root().resolve(row.directory()));
+    Files.createSymbolicLink(original.resolve("ground.bin"), original.resolve("absent"));
     try (var ledger = JobLedger.open(site.root());
         var worker = new PrivateStoreWorker(site, ledger)) {
       worker.start();
@@ -180,16 +186,25 @@ class SolverStoreConformanceTest {
   @Test
   void unreadableStoreFailsTheJobWithoutStoppingTheWorker() throws Exception {
     var site = site("unreadable-store");
+    var world = worldSite("unreadable-world");
+    world.prepare(goldenJob("read-only-empty-store"));
+    Files.createDirectories(world.store());
     site.prepare(goldenJob("read-only-empty-store"));
     Files.createDirectories(site.store());
     var permissions = Files.getPosixFilePermissions(site.store());
     try (var ledger = JobLedger.open(site.root());
         var worker = new PrivateStoreWorker(site, ledger)) {
       Files.setPosixFilePermissions(site.store(), java.util.Set.of());
+      Files.setPosixFilePermissions(world.store(), java.util.Set.of());
       try {
-        var event = terminal(CaseFiles.run(SOLVE, site.root()), REFUSED);
-        assertFalse(stringsOfFindings(event).isEmpty());
-        assertEquals("failed", text(object(event, "result"), "outcome"));
+        var run = CaseFiles.run(SOLVE, world.root());
+        assertEquals(ExitCode.IO.status(), run.status(), run::printed);
+        assertEquals("", run.err());
+        var fault = object(json(run.out()), "fault");
+        assertEquals("io", text(fault, "kind"));
+        assertEquals(world.store().toString(), text(fault, "message"));
+        assertTrue(Files.notExists(world.jobs()));
+        assertTrue(Files.notExists(world.controls().resolve("entered")));
 
         worker.start();
         worker.awaitEnd();
@@ -199,17 +214,18 @@ class SolverStoreConformanceTest {
         worker.assertAcknowledged(PrivateStoreWorker.DISCARD);
       } finally {
         Files.setPosixFilePermissions(site.store(), permissions);
+        Files.setPosixFilePermissions(world.store(), permissions);
       }
     }
   }
 
   private void storeCannotSupplyMember(PrivateStoreScenario.Raw row) throws Exception {
-    var site = site(row.id());
-    Path file = site.root().resolve("data").resolve(row.path());
+    var site = worldSite(row.id());
+    Path file = site.assembly().resolve("data").resolve(row.path());
     Files.createDirectories(file.getParent());
     Files.writeString(file, "private", StandardCharsets.UTF_8);
     Files.writeString(
-        site.root().resolve("track.ae"),
+        site.assembly().resolve("track.ae"),
         "transport rail { raw = \"" + row.path() + "\" }\n",
         StandardCharsets.UTF_8);
 
@@ -248,7 +264,7 @@ class SolverStoreConformanceTest {
     // directly in a standalone job, so an old level cannot pass when this case runs on its own.
     var sample = goldenJob("read-only-empty-store");
     var site =
-        PrivateStoreSite.install(Files.createDirectory(temporary.resolve(api.id())), api.level());
+        PrivateStoreSite.world(Files.createDirectory(temporary.resolve(api.id())), api.level());
     site.prepare(sample);
     standalone(site, sample, SOLVE);
   }
@@ -369,10 +385,11 @@ class SolverStoreConformanceTest {
     var event = terminal(run, done ? SUCCESS : REFUSED);
     assertEquals(done ? "finished" : "refused", text(event, "event"));
     assertEquals(job.after(), site.readFiles(site.store()));
-    assertFalse(Files.exists(site.root().resolve("data/solved")), "standalone applied solved data");
+    assertFalse(
+        Files.exists(site.assembly().resolve("data/solved")), "standalone applied solved data");
     assertEquals(
         PrivateStoreSite.DESIGN,
-        Files.readString(site.root().resolve("track.ae"), StandardCharsets.UTF_8));
+        Files.readString(site.assembly().resolve("track.ae"), StandardCharsets.UTF_8));
     assertTrue(Files.exists(site.controls().resolve("verified")), run.printed());
 
     if (job.outcome() == PrivateStoreScenario.Outcome.CANCELLED) {
@@ -385,8 +402,7 @@ class SolverStoreConformanceTest {
     }
 
     var result = object(event, "result");
-    if (result.members().get("edit") instanceof JsonObject)
-      OfferDecoder.decode(site.root(), OfferEnvelope.standalone(result));
+    if (result.members().get("edit") instanceof JsonObject) worldReview(site, result);
     verifyResult(site, job, result, "solution");
     Path saved = site.jobs().resolve(text(result, "job")).resolve("result.json");
     assertEquals(result, json(Files.readString(saved, StandardCharsets.UTF_8)));
@@ -403,9 +419,13 @@ class SolverStoreConformanceTest {
       String solvedName)
       throws IOException {
     String job = text(result, "job");
-    String directory = ".ae/jobs/" + job + "/";
+    String directory = (site.world() ? ".ae-world/jobs/" : ".ae/jobs/") + job + "/";
     assertEquals(scenario.outcome().text(), text(result, "outcome"));
     var files = new ArrayList<String>();
+    if (site.world() && result.members().get("edit") instanceof JsonObject) {
+      files.add(directory + "bindings.json");
+      files.add(directory + "evidence.json");
+    }
     if (scenario.outcome() == PrivateStoreScenario.Outcome.DONE) files.add(directory + solvedName);
     for (String name : scenario.expected().files()) files.add(directory + "store/" + name);
     files.sort(CodePointOrder.INSTANCE);
@@ -436,7 +456,8 @@ class SolverStoreConformanceTest {
       throws IOException {
     assertEquals(JsonNull.NULL, result.members().getOrDefault("refused", JsonNull.NULL));
     var changes = documentChanges(result);
-    assertEquals(expected.fingerprint().isPresent() ? 2 : 1, changes.size());
+    assertEquals(
+        (expected.fingerprint().isPresent() ? 2 : 1) + (site.world() ? 2 : 0), changes.size());
     Path job = site.jobs().resolve(text(result, "job"));
     Path staged = job.resolve(solvedName);
     var solved = assertInstanceOf(JsonObject.class, changes.getFirst());
@@ -461,13 +482,13 @@ class SolverStoreConformanceTest {
                 "kind",
                 new JsonString("solverStore"),
                 "directory",
-                new JsonString(PrivateStoreSite.STORE),
+                new JsonString((site.world() ? "bay/" : "") + PrivateStoreSite.STORE),
                 "fingerprint",
                 new JsonString(expected.fingerprint().orElseThrow()),
                 "solutionFingerprint",
                 new JsonString(fileFingerprint(staged)),
                 "designFingerprint",
-                new JsonString(fileFingerprint(site.root().resolve("track.ae"))),
+                new JsonString(fileFingerprint(site.assembly().resolve("track.ae"))),
                 "files",
                 new JsonArray(moves)));
     assertEquals(operation, changes.get(1));
@@ -479,7 +500,7 @@ class SolverStoreConformanceTest {
     assertEquals("solvedFile", text(solved, "kind"));
     assertEquals(staged.toUri().toString(), text(solved, "oldUri"));
     assertEquals(solvedDestination(site).toUri().toString(), text(solved, "newUri"));
-    assertEquals(site.root().resolve("track.ae").toUri().toString(), text(solved, "designUri"));
+    assertEquals(site.assembly().resolve("track.ae").toUri().toString(), text(solved, "designUri"));
     assertEquals(fileFingerprint(staged), text(solved, "solutionFingerprint"));
     assertEquals(JsonNull.NULL, solved.members().get("previousFingerprint"));
   }
@@ -494,6 +515,8 @@ class SolverStoreConformanceTest {
     String normalized =
         new String(CanonicalJson.write(actual), StandardCharsets.UTF_8)
             .replace(site.root().toUri().toString(), "file:///site/")
+            .replace(".ae-world/jobs/", ".ae/jobs/")
+            .replace("bay/data/stores/", "data/stores/")
             .replace(text(result, "job"), text(golden, "job"))
             .replace(PrivateStoreSite.COMPONENT, "org.example.solver")
             .replace(text(actual, "solutionFingerprint"), GOLDEN_ENVELOPE)
@@ -535,17 +558,48 @@ class SolverStoreConformanceTest {
 
   /// Rejects a malformed capture before the solver enters and without writing stage data.
   private void invalidCapture(DiskFault fault) throws Exception {
-    var site = site(fault.name());
+    var site = worldSite(fault.name());
     var scenario = goldenJob("read-only-empty-store");
     site.prepare(scenario);
     Files.createFile(site.controls().resolve("release"));
     putDiskFault(site, fault);
 
-    var run = CaseFiles.run(SOLVE, site.root());
-    var result = object(terminal(run, REFUSED), "result");
+    if (fault == DiskFault.FILE_LINK) {
+      assertWorldLinkRefusal(site, site.store().resolve("a"));
+      return;
+    }
+    if (fault == DiskFault.ROOT_LINK) {
+      assertWorldLinkRefusal(site, site.store());
+      return;
+    }
+    if (fault == DiskFault.ANCESTOR_LINK) {
+      assertWorldLinkRefusal(site, site.store().getParent());
+      return;
+    }
+    var result = object(terminal(CaseFiles.run(SOLVE, site.root()), REFUSED), "result");
     assertInvalidStore(site, result);
     assertFalse(
         Files.exists(site.controls().resolve("entered")), "invalid capture called the solver");
+  }
+
+  /// The world refuses symbolic links before opening a worker or interpreting any store.
+  private static void assertWorldLinkRefusal(PrivateStoreSite site, Path entry) throws IOException {
+    var before = CaseFiles.read(site.root());
+    var target = Files.readSymbolicLink(entry);
+    var run = CaseFiles.run(SOLVE, site.root());
+    assertEquals(REFUSED, run.status(), run::printed);
+    assertEquals("", run.err());
+    assertEquals(1, run.out().lines().count(), run::printed);
+    var event = json(run.out());
+    assertEquals("failed", text(event, "event"));
+    var fault = object(event, "fault");
+    assertEquals("io", text(fault, "kind"));
+    assertEquals(site.root().relativize(entry).toString(), text(fault, "path"));
+    assertEquals("Symbolic link in world.", text(fault, "message"));
+    assertEquals(target, Files.readSymbolicLink(entry));
+    CaseFiles.assertSameFiles(before, CaseFiles.read(site.root()));
+    assertTrue(Files.notExists(site.jobs()));
+    assertTrue(Files.notExists(site.controls().resolve("entered")));
   }
 
   /// Materializes a single malformed entry or ancestor without placing it in a design input.
@@ -593,7 +647,7 @@ class SolverStoreConformanceTest {
 
   /// The real worker captures the full store, invokes the solver and stages only a valid overlay.
   private void checkOverlay(JsonObject row) throws Exception {
-    var site = site(text(row, "id"));
+    var site = worldSite(text(row, "id"));
     site.prepare(goldenJob("write-only-is-guarded"));
     Files.delete(site.store().resolve("ground.bin"));
     Path proposed = site.controls().resolve("writes");
@@ -639,7 +693,7 @@ class SolverStoreConformanceTest {
 
   @Test
   void collidingFileAndDirectoryFailBeforeStagingAnything() throws Exception {
-    var site = site("conflicting-owner-path");
+    var site = worldSite("conflicting-owner-path");
     site.prepare(goldenJob("write-only-is-guarded"));
     Files.createDirectories(site.store().resolve("rail"));
     Files.createFile(site.controls().resolve("writes/rail"));
@@ -658,11 +712,11 @@ class SolverStoreConformanceTest {
 
   @Test
   void solverCanReadAnotherBoundOwnersFilesButCannotReplaceThem() throws Exception {
-    var site = site("peer-owner");
+    var site = worldSite("peer-owner");
     var scenario = goldenJob("replacement-and-creation");
     site.prepare(scenario);
     Files.writeString(
-        site.root().resolve("track.ae"),
+        site.assembly().resolve("track.ae"),
         "transport peer { width = 7 }\n",
         StandardCharsets.UTF_8,
         StandardOpenOption.APPEND);
@@ -678,7 +732,7 @@ class SolverStoreConformanceTest {
     assertInvalidStore(site, result);
     assertArrayEquals(
         "peer only".getBytes(StandardCharsets.UTF_8),
-        reservedBytes(site.root(), site.store().resolve("peer/ground.bin")));
+        reservedBytes(site.assembly(), site.store().resolve("peer/ground.bin")));
   }
 
   private static void assertInvalidStore(PrivateStoreSite site, JsonObject result) {
@@ -694,7 +748,7 @@ class SolverStoreConformanceTest {
 
   @Test
   void standaloneStagesExactBinaryBytesWithoutWritingTheStore() throws Exception {
-    var site = site("binary-companion");
+    var site = worldSite("binary-companion");
     var scenario = goldenJob("write-only-is-guarded");
     site.prepare(scenario);
     byte[] binary = {0, (byte) 0xff, (byte) 0x80, 10};
@@ -702,9 +756,14 @@ class SolverStoreConformanceTest {
     Files.createFile(site.controls().resolve("release"));
 
     var result = object(terminal(CaseFiles.run(SOLVE, site.root()), SUCCESS), "result");
-    String directory = ".ae/jobs/" + text(result, "job") + "/";
+    String directory = ".ae-world/jobs/" + text(result, "job") + "/";
     assertEquals(
-        List.of(directory + "solution", directory + "store/ground.bin"), strings(result, "files"));
+        List.of(
+            directory + "bindings.json",
+            directory + "evidence.json",
+            directory + "solution",
+            directory + "store/ground.bin"),
+        strings(result, "files"));
     assertArrayEquals(
         binary, Files.readAllBytes(site.root().resolve(directory + "store/ground.bin")));
     assertEquals(scenario.before(), site.readFiles(site.store()));
@@ -723,7 +782,7 @@ class SolverStoreConformanceTest {
 
   /// The added entry is invisible to the callback but must prevent the offer.
   private void checkSingleRead(String name, PrivateStoreScenario.ReadProbe probe) throws Exception {
-    var site = site(name);
+    var site = worldSite(name);
     var scenario = goldenJob("added-file-refuses");
     site.prepare(scenario, probe);
 
@@ -859,13 +918,15 @@ class SolverStoreConformanceTest {
           var record = object(worker.completedJobs(), worker.job());
           var capture = object(record, "acceptance");
           var guard = WorkerResult.StoreAcceptance.read(capture).orElseThrow();
-          assertEquals(storeOperation(clean), guard.edit(site.root(), text(capture, "file")));
+          assertEquals(
+              storeOperation(clean),
+              guard.edit(site.root(), text(capture, "file"), text(capture, "element")));
         });
   }
 
   @Test
-  void standaloneFileOfferKeepsItsNameWhenADirectoryAppearsAfterCapture() throws Exception {
-    var site = site("standalone\\paths");
+  void standaloneRefusesAChangedDestinationBeforeOfferingAnyChanges() throws Exception {
+    var site = worldSite("standalone\\paths");
     var scenario = goldenJob("write-only-is-guarded");
     site.prepare(scenario);
     Path solved = solvedDestination(site);
@@ -878,23 +939,14 @@ class SolverStoreConformanceTest {
               Files.createDirectories(solved);
               Files.createFile(site.controls().resolve("release"));
             });
-    var result = object(terminal(run, SUCCESS), "result");
+    var result = object(terminal(run, REFUSED), "result");
     Path job = site.jobs().resolve(text(result, "job"));
-    var offer = OfferEnvelope.standalone(result);
-
     assertEquals(result, json(Files.readString(job.resolve("result.json"))));
-    assertEquals(solved, offeredData(result));
-    var refusal =
-        assertThrows(
-            IOException.class,
-            () ->
-                applyProposal(
-                    site,
-                    job.resolve("solution"),
-                    offer,
-                    new DesignView("", JsonNull.NULL),
-                    SolverStoreConformanceTest::syncFile));
-    assertEquals("invalid_source", refusal.getMessage());
+    assertEquals("failed", text(result, "outcome"));
+    assertEquals(JsonNull.NULL, result.members().get("edit"));
+    assertEquals(List.of(), strings(result, "files"));
+    assertTrue(text(object(result, "report"), "summary").contains("bay/data/solved/rail.answer"));
+    assertTrue(Files.notExists(site.root().resolve(".ae-world/bindings/bay.json")));
     assertTrue(Files.isDirectory(solved));
     assertEquals(scenario.before(), site.readFiles(site.store()));
   }
@@ -2119,15 +2171,15 @@ class SolverStoreConformanceTest {
   }
 
   private static Path solvedDestination(PrivateStoreSite site) {
-    return site.root().resolve("data/solved/rail.answer");
+    return site.assembly().resolve("data/solved/rail.answer");
   }
 
   /// Runs fresh compiles, observes the element digest, and compares the exact envelopes and plan
   /// bytes.
   private void planningIsUnchanged(PrivateStoreScenario.Planner planner) throws Exception {
-    var site = site(planner.id());
+    var site = worldSite(planner.id());
     site.installWorld();
-    Files.createDirectories(site.root().resolve(".ae/stores/unrelated"));
+    Files.createDirectories(site.assembly().resolve(".ae/stores/unrelated"));
     var before = planWithStore(site, planner.before());
     var after = planWithStore(site, planner.after());
     for (String observation : planner.unchanged()) {
@@ -2141,15 +2193,10 @@ class SolverStoreConformanceTest {
     }
 
     JsonObject offer = after.result();
-    Path solution = site.jobs().resolve(text(offer, "job")).resolve("solution");
-    applyProposal(
-        site,
-        solution,
-        OfferEnvelope.standalone(offer),
-        new DesignView("", JsonNull.NULL),
-        SolverStoreConformanceTest::syncFile);
+    worldReview(site, offer).commit();
     PrivateStoreSite.replaceFiles(site.store(), planner.before());
-    Files.createDirectories(site.root().resolve(".ae/stores").resolve(PrivateStoreSite.COMPONENT));
+    Files.createDirectories(
+        site.assembly().resolve(".ae/stores").resolve(PrivateStoreSite.COMPONENT));
     Files.createDirectories(site.store().resolve("deleted"));
     var accepted = terminal(CaseFiles.run(PLAN, site.root()), SUCCESS);
     assertEquals("finished", text(accepted, "event"));
@@ -2260,6 +2307,18 @@ class SolverStoreConformanceTest {
   private PrivateStoreSite site(String name) throws IOException {
     return PrivateStoreSite.install(
         Files.createDirectory(temporary.resolve(name)), PrivateStoreSite.API_LEVEL);
+  }
+
+  private PrivateStoreSite worldSite(String name) throws IOException {
+    return PrivateStoreSite.world(
+        Files.createDirectory(temporary.resolve(name)), PrivateStoreSite.API_LEVEL);
+  }
+
+  /// Verify the world review independently, including its table and guard, before acceptance.
+  private static StaleAcceptance.WorldReview worldReview(PrivateStoreSite site, JsonObject result)
+      throws IOException {
+    var node = new tools.jackson.databind.ObjectMapper().readTree(CanonicalJson.write(result));
+    return StaleAcceptance.WorldReview.read(site.root(), List.of(WorldSolverFixture.offer(node)));
   }
 
   private static PrivateStoreScenario.Job goldenJob(String name) throws IOException {

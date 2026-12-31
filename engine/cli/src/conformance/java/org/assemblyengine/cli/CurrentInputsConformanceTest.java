@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,27 +31,17 @@ class CurrentInputsConformanceTest {
   @TempDir Path site;
 
   private void lay(String design) throws IOException {
-    PendingSolveSite.installStored(site);
+    PendingSolveSite.installWorld(site, "\"test.current\"");
     var jar = LinkSite.install(site, "test.current", "");
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"test.current\":\"" + jar.text() + "\"},\"libraries\":{}}");
-    Files.writeString(
-        site.resolve("site.ae"),
-        """
-        site town {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
-          uses = ["test.current"]
-        }
-        """);
-    Files.writeString(site.resolve("lines.ae"), design);
+    Files.writeString(site.resolve("bay/lines.ae"), design);
     side("right");
   }
 
   private void side(String side) throws IOException {
-    Files.writeString(site.resolve("traffic.ae"), "settings traffic { side = " + side + " }\n");
+    Files.writeString(site.resolve("bay/traffic.ae"), "settings traffic { side = " + side + " }\n");
   }
 
   private JsonNode job(String target) throws IOException {
@@ -75,15 +64,9 @@ class CurrentInputsConformanceTest {
   /// The fixture accepts only after the real host approves the complete ordered review.
   private void accept(List<JsonNode> offers) throws IOException {
     check(site, offers, JSON.createObjectNode(), true);
-    var set = new ArrayList<StaleAcceptance.Offer>();
-    for (var result : offers) {
-      guard(result);
-      ObjectNode edit = (ObjectNode) result.deepCopy();
-      var changes = edit.path("edit").path("documentChanges");
-      ((tools.jackson.databind.node.ArrayNode) changes).remove(changes.size() - 1);
-      set.add(new StaleAcceptance.Offer("fixture", edit));
-    }
-    StaleAcceptance.commit(set);
+    offers.forEach(SolveGuardConformanceTest::guard);
+    var set = offers.stream().map(WorldSolverFixture::offer).toList();
+    StaleAcceptance.WorldReview.read(site, set).commit();
   }
 
   private JsonNode batch(List<String> starts, List<String> pending) throws IOException {
@@ -93,10 +76,17 @@ class CurrentInputsConformanceTest {
     var jobs =
         events.stream()
             .filter(event -> event.path("event").asString().equals("job"))
-            .map(event -> event.path("element").asString())
+            .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
             .toList();
     assertEquals(starts, jobs);
-    assertEquals(pending, result.path("pending").valueStream().map(JsonNode::asString).toList());
+    assertEquals(
+        pending,
+        result
+            .path("pending")
+            .valueStream()
+            .map(JsonNode::asString)
+            .map(SolveStaleConformanceTest::local)
+            .toList());
     var offers = result.path("review").valueStream().toList();
     assertEquals(starts.size(), offers.size());
     if (!offers.isEmpty()) accept(offers);
@@ -104,14 +94,14 @@ class CurrentInputsConformanceTest {
   }
 
   private byte[] file(String name) throws IOException {
-    return Files.readAllBytes(site.resolve("data/solved/" + name + ".line"));
+    return Files.readAllBytes(site.resolve("bay/data/solved/" + name + ".line"));
   }
 
   private static ObjectNode startCopy() {
     var params = JSON.createObjectNode().put("component", "test.current").put("solver", "line");
     params
         .putObject("target")
-        .put("path", "lines.ae")
+        .put("path", "bay/lines.ae")
         .putObject("start")
         .put("line", 1)
         .put("character", 0);
@@ -123,19 +113,19 @@ class CurrentInputsConformanceTest {
     lay("guide source {}\nplan planner { source = source offset = 1 }\n");
     side("left");
     batch(List.of("source", "planner"), List.of("a", "b", "planner", "source"));
-    var design = Files.readString(site.resolve("lines.ae"));
+    var design = Files.readString(site.resolve("bay/lines.ae"));
     batch(List.of("source", "planner", "a", "b"), List.of());
-    assertEquals(design, Files.readString(site.resolve("lines.ae")));
+    assertEquals(design, Files.readString(site.resolve("bay/lines.ae")));
   }
 
   @Test
   void changingOwnershipAloneInvalidatesTheNamedAnswer(@TempDir Path other) throws IOException {
-    var built = BuilderSite.install(other);
+    var built = BuilderSite.installWorld(other);
     built.design("lamps base { box = { min = [3, 64, 0] max = [3, 64, 0] } }");
     built.build(built.snapshot(List.of()));
     lay("guide guide {}\n" + COPY + "marker base {}\n");
     var snapshot = LinkSite.inputs(site).snapshot().orElseThrow().digits();
-    Files.delete(site.resolve(".ae/snapshots/" + snapshot + ".json"));
+    Files.delete(site.resolve(".ae-world/snapshots/" + snapshot + ".json"));
     new BuilderSite(site)
         .snapshot(
             List.of(new BuilderSite.Placed(3, 64, 0, "minecraft:oak_log", Map.of("axis", "y"))));
@@ -159,7 +149,8 @@ class CurrentInputsConformanceTest {
     side("left");
     var first = batch(List.of("root", "a", "z"), List.of("a", "many", "root"));
     assertEquals(
-        JSON.readTree("[{\"element\":\"many\",\"blockedBy\":\"root\"}]"), first.path("deferred"));
+        JSON.readTree("[{\"element\":\"bay.many\",\"blockedBy\":\"bay.root\"}]"),
+        first.path("deferred"));
     batch(List.of("root", "a", "many"), List.of());
   }
 
@@ -182,9 +173,9 @@ class CurrentInputsConformanceTest {
         List.of("empty", "root", "a"),
         events.stream()
             .filter(event -> event.path("event").asString().equals("job"))
-            .map(event -> event.path("element").asString())
+            .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
             .toList());
-    assertFalse(Files.exists(site.resolve("data/solved/empty.note")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/empty.note")));
   }
 
   @Test
@@ -204,16 +195,16 @@ class CurrentInputsConformanceTest {
     var refused = events.getLast();
     assertEquals("refused", refused.path("event").asString(), refused::toString);
     var finding = refused.path("findings").get(0);
-    assertEquals("copy", finding.path("name").asString());
+    assertEquals("bay.copy", finding.path("name").asString());
     assertTrue(
         finding.toString().contains("guide does not declare solved line"), finding::toString);
     assertEquals(
         starts,
         events.stream()
             .filter(event -> event.path("event").asString().equals("job"))
-            .map(event -> event.path("element").asString())
+            .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
             .toList());
-    assertFalse(Files.exists(site.resolve("data/solved/alpha.line")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/alpha.line")));
   }
 
   @Test
@@ -231,7 +222,7 @@ class CurrentInputsConformanceTest {
   @Test
   void aHeldServedJobLosesItsEditWhenTheGuideChanges() throws Exception {
     lay("guide guide {}\n" + COPY + "guide idle {}\n");
-    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", offer("guide"))));
+    WorldSolverFixture.accept(site, offer("guide"));
     try (var session =
         PendingSolveSession.start(site, LinkSite.command(site), site.resolve("err"))) {
       session.status();
@@ -259,9 +250,9 @@ class CurrentInputsConformanceTest {
         List.of("empty"),
         events.stream()
             .filter(event -> event.path("event").asString().equals("job"))
-            .map(event -> event.path("element").asString())
+            .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
             .toList());
-    assertFalse(Files.exists(site.resolve("data/solved/empty.note")));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/empty.note")));
   }
 
   @Test
@@ -275,7 +266,7 @@ class CurrentInputsConformanceTest {
     batch(List.of("root", "a", "b"), List.of());
     side("left");
     var result = batch(List.of("root", "a"), List.of("a", "b", "root"));
-    assertEquals("root", result.path("deferred").get(0).path("blockedBy").asString());
+    assertEquals("bay.root", result.path("deferred").get(0).path("blockedBy").asString());
   }
 
   @Test
@@ -290,13 +281,16 @@ class CurrentInputsConformanceTest {
     refused("fallback", "guide");
     var guide = offer("guide");
     refused("copy", "guide");
-    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", guide)));
+    WorldSolverFixture.accept(site, guide);
     var copy = offer("copy");
     guard(copy);
     side("left");
     refused("copy", "guide");
     var plain = offer("plain");
-    assertFalse(plain.toString().contains("solveGuard"));
+    var proof = site.resolve(".ae-world/jobs").resolve(plain.path("job").asString());
+    var facts = JSON.readTree(Files.readString(proof.resolve("evidence.json"))).path("acceptance");
+    assertFalse(facts.has("currentInputs"), facts::toString);
+    guard(plain);
     var history = offer("guide");
     assertTrue(history.toString().contains("history 0"), history::toString);
     check(site, List.of(copy), JSON.createObjectNode(), false);
@@ -312,7 +306,7 @@ class CurrentInputsConformanceTest {
   @Test
   void emptyMarksNeedLoweringOnlyIfAnEditCanIntroduceAPublisher() throws IOException {
     lay("guide guide {}\ncopy copy { offset = 0 }\nmany many { source = [] offset = 0 }\n");
-    var engine = new Engine(site);
+    var engine = WorldSolverFixture.jobs(site).engine();
     var inputs = LinkSite.inputs(site);
     var initial = engine.compileWithProposals(inputs, Map.of(), Map.of());
     var solver = new StaleSchedule.Offered("test.current", "line", Set.of("copy", "many"));
@@ -320,17 +314,19 @@ class CurrentInputsConformanceTest {
         new StaleSolve.Waiting(
             initial,
             List.of(
-                new StaleSchedule.Step("copy", solver), new StaleSchedule.Step("many", solver)));
+                new StaleSchedule.Step("bay.copy", solver),
+                new StaleSchedule.Step("bay.many", solver)));
     assertFalse(waiting.needsLowering(Map.of()));
-    assertTrue(waiting.needsLowering(Map.of("lines.ae", COPY)));
+    assertTrue(waiting.needsLowering(Map.of("bay/lines.ae", COPY)));
     Files.writeString(
-        site.resolve("lines.ae"),
+        site.resolve("bay/lines.ae"),
         "guide guide {}\n" + COPY + "many many { source = [] offset = 0 }\n");
     var changed = engine.compileWithProposals(inputs, Map.of(), Map.of());
     assertTrue(waiting.advance(changed, 0).isEmpty());
     assertTrue(waiting.needsLowering(Map.of()));
     assertEquals(
-        "guide", assertInstanceOf(Finding.Named.class, waiting.check("copy").orElseThrow()).name());
+        "bay.guide",
+        assertInstanceOf(Finding.Named.class, waiting.check("bay.copy").orElseThrow()).name());
   }
 
   @Test
@@ -345,26 +341,28 @@ class CurrentInputsConformanceTest {
     }
     for (var offer : offers.subList(0, 2)) {
       var proof =
-          site.resolve(".ae/jobs").resolve(offer.path("job").asString()).resolve("evidence.json");
+          site.resolve(".ae-world/jobs")
+              .resolve(offer.path("job").asString())
+              .resolve("evidence.json");
       assertEquals(
           JSON.readTree("[[\"source\",\"line\",[]]]"),
           JSON.readTree(Files.readString(proof)).path("acceptance").path("currentInputs"));
     }
     check(site, offers, JSON.createObjectNode(), true);
-    var path = site.resolve("lines.ae");
+    var path = site.resolve("bay/lines.ae");
     var changed = Files.readString(path).replace("source = []", "source = [spare]");
     Files.writeString(path, changed);
     check(site, offers, JSON.createObjectNode(), false);
     assertEquals(changed, Files.readString(path));
     for (String name : List.of("copy", "many", "spare")) {
-      assertFalse(Files.exists(site.resolve("data/solved/" + name + ".line")));
+      assertFalse(Files.exists(site.resolve("bay/data/solved/" + name + ".line")));
     }
   }
 
   @Test
   void anOmittedReferenceStaysGuardedInServeAndBecomesStaleWhenNamed() throws Exception {
     lay("guide guide {}\ncopy copy { offset = 0 }\n");
-    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", offer("guide"))));
+    WorldSolverFixture.accept(site, offer("guide"));
     try (var session =
         PendingSolveSession.start(site, LinkSite.command(site), site.resolve("err"))) {
       session.status();
@@ -374,10 +372,14 @@ class CurrentInputsConformanceTest {
       session.shutdown();
     }
     assertEquals(34, Engine.solvedPayload(file("copy"), "line").remaining());
-    Files.writeString(site.resolve("lines.ae"), "guide guide {}\n" + COPY);
-    var result = new Engine(site).compileWithProposals(LinkSite.inputs(site), Map.of(), Map.of());
+    Files.writeString(site.resolve("bay/lines.ae"), "guide guide {}\n" + COPY);
+    var result =
+        WorldSolverFixture.jobs(site)
+            .engine()
+            .compileWithProposals(LinkSite.inputs(site), Map.of(), Map.of());
     assertEquals(
-        EditorResult.SolveState.STALE, SolveChanges.element(result, "copy").solved().get("line"));
+        EditorResult.SolveState.STALE,
+        SolveChanges.element(result, "bay.copy").solved().get("line"));
   }
 
   @Test
@@ -399,7 +401,7 @@ class CurrentInputsConformanceTest {
         copy copy { offset = 0 }
         """);
     var guide = offer("guide");
-    StaleAcceptance.commit(List.of(new StaleAcceptance.Offer("guide", guide)));
+    WorldSolverFixture.accept(site, guide);
     refused("many", "spare");
     accept(List.of(offer("copy")));
     assertEquals(34, Engine.solvedPayload(file("copy"), "line").remaining());
@@ -413,7 +415,7 @@ class CurrentInputsConformanceTest {
     batch(List.of("guide", "copy", "tip"), List.of());
     var tip = offer("tip");
     var original = LinkSite.inputs(site).snapshot().orElseThrow().digits();
-    Path folder = site.resolve(".ae/snapshots");
+    Path folder = site.resolve(".ae-world/snapshots");
     Path saved = folder.resolve(original + ".json");
     var changed = Files.readString(saved).replace("[0,3,1,1,0,4092]", "[0,4,1,1,0,4091]");
     Files.delete(saved);
@@ -432,11 +434,15 @@ class CurrentInputsConformanceTest {
     lay("guide guide {}\nguide spare {}\n" + COPY);
     batch(List.of("guide", "copy", "spare"), List.of());
     assertTrue(java.util.Arrays.equals(file("guide"), file("spare")));
-    var path = site.resolve("lines.ae");
+    var path = site.resolve("bay/lines.ae");
     Files.writeString(path, Files.readString(path).replace("source = guide", "source = spare"));
-    var result = new Engine(site).compileWithProposals(LinkSite.inputs(site), Map.of(), Map.of());
+    var result =
+        WorldSolverFixture.jobs(site)
+            .engine()
+            .compileWithProposals(LinkSite.inputs(site), Map.of(), Map.of());
     assertEquals(
-        EditorResult.SolveState.STALE, SolveChanges.element(result, "copy").solved().get("line"));
+        EditorResult.SolveState.STALE,
+        SolveChanges.element(result, "bay.copy").solved().get("line"));
   }
 
   @Test
@@ -451,19 +457,23 @@ class CurrentInputsConformanceTest {
         """);
     batch(List.of("source", "owner", "a", "b", "tail"), List.of());
     side("left");
-    Files.writeString(site.resolve("z.ae"), "guide z {}\n");
+    Files.writeString(site.resolve("bay/z.ae"), "guide z {}\n");
     var first =
         batch(List.of("source", "owner", "a", "z"), List.of("a", "b", "owner", "source", "tail"));
     assertEquals(
-        List.of("b", "tail"),
+        List.of("bay.b", "bay.tail"),
         first.path("deferred").valueStream().map(job -> job.path("element").asString()).toList());
-    assertEquals("owner", first.path("deferred").get(0).path("blockedBy").asString());
+    assertEquals("bay.owner", first.path("deferred").get(0).path("blockedBy").asString());
     assertTrue(SolveConformanceTest.eventsSchema().validate(first).isEmpty(), first::toString);
     for (var offer : first.path("review")) {
       var path =
-          site.resolve(".ae/jobs").resolve(offer.path("job").asString()).resolve("review.json");
+          site.resolve(".ae-world/jobs")
+              .resolve(offer.path("job").asString())
+              .resolve("review.json");
       var saved = JSON.readTree(Files.readString(path));
-      assertEquals(JSON.readTree("{\"b\":\"owner\",\"tail\":\"owner\"}"), saved.path("deferred"));
+      assertEquals(
+          JSON.readTree("{\"bay.b\":\"bay.owner\",\"bay.tail\":\"bay.owner\"}"),
+          saved.path("deferred"));
     }
     assertEquals(1, Engine.solvedPayload(file("a"), "line").get(1));
     assertEquals(0, Engine.solvedPayload(file("b"), "line").get(1));

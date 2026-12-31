@@ -1,0 +1,62 @@
+package org.assemblyengine.engine.plan.directory;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.schema.Forms;
+import org.assemblyengine.engine.schema.Tree;
+import org.jspecify.annotations.Nullable;
+
+/// The namespace selected before reading a plan determines its schema and name projection.
+record PlanScope(@Nullable WorldView world, boolean imported) {
+  static final PlanScope SITE = new PlanScope(null, false);
+
+  /// An imported manifest retains its old identity and original file hashes.
+  List<String> fields(List<String> original) {
+    if (world == null || imported) return original;
+    var required = new ArrayList<>(original);
+    required.addAll(List.of("format", "world", "assembly"));
+    return required;
+  }
+
+  /// Require exact identities for new plans and keep the assembly's dimension for both formats.
+  void check(Tree manifest, String dimension) {
+    var layout = world;
+    if (layout == null) return;
+    if (!layout.dimension().equals(dimension)) {
+      throw manifest.member("dimension").mismatch("must match the assembly dimension");
+    }
+    if (imported) return;
+    if (manifest.member("format").integer() != 2
+        || !layout.world().equals(manifest.member("world").string())
+        || !layout.assembly().equals(manifest.member("assembly").string())) {
+      throw manifest.mismatch("must identify this world and assembly in format 2");
+    }
+  }
+
+  /// Validate local evidence before qualifying it. A new plan must already carry full names.
+  String element(Tree node) {
+    var layout = world;
+    if (layout == null || imported) {
+      String local = node.string(PlanCellLayout.ELEMENT_NAME, "must be an element name");
+      return layout == null ? local : layout.scope().qualify(local);
+    }
+    try {
+      return layout.scope().requireFull(node.string());
+    } catch (IllegalArgumentException e) {
+      throw node.mismatch("must be a full element name in assembly " + layout.assembly());
+    }
+  }
+
+  /// A local data path belongs to the selected assembly. A library path belongs to the world.
+  Pattern dataFiles() {
+    var layout = world;
+    if (layout == null || imported) return PlanReader.DATA_FILE;
+    return Pattern.compile(
+        "(?:"
+            + Pattern.quote(layout.assembly())
+            + "/|\\.ae-world/libraries/[0-9a-f]{64}/)data/"
+            + Forms.DATA_PATH.pattern());
+  }
+}

@@ -86,7 +86,7 @@ final class WorkerProposed implements ProposedView {
       DesignEdit.Members edit) {
     this.values = DesignOffer.values(edit.edits());
     this.solver = solver;
-    this.target = original.name();
+    this.target = WorkerBinding.local(original.name());
     this.settings = settings;
     var facts = captured.facts();
     var input =
@@ -263,7 +263,7 @@ final class WorkerProposed implements ProposedView {
             SolveChanges.element(before, target));
     var projected = input.project(site, edits);
     if (fields.get("answers") instanceof JsonObject answers
-        && !new ProposedAnswers(answers).replay(projected, target).matches()) {
+        && !new ProposedAnswers(answers).replay(projected, WorkerBinding.local(target)).matches()) {
       throw new IllegalArgumentException("the proposed answers changed for " + target);
     }
     var presence = (JsonObject) Objects.requireNonNull(fields.get("presence"));

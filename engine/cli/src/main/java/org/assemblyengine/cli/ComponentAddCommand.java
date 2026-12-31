@@ -18,7 +18,7 @@ import picocli.CommandLine.Parameters;
 /// extension code.
 @Command(
     name = "add",
-    description = "Adds a component, and the components it requires, to the site's lock.",
+    description = "Adds a component, and the components it requires, to the world's lock.",
     // The id comes first and the usage has two forms; picocli would write one and wrap it wrongly.
     // Wrapped, so that no line of the help is wider than the 80 columns it wraps at.
     customSynopsis = {
@@ -94,12 +94,13 @@ final class ComponentAddCommand implements SiteCommand {
             : new ComponentSource.Index(id, Optional.ofNullable(version), distribution);
     events.emit(
         id == null ? new Event.ComponentFilesStarted(files) : new Event.ComponentStarted(id));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
+        layout ->
             SiteCommand.finish(
                 events,
-                new Engine(site).addComponents(source, readTimeout),
+                new Engine(layout).addComponents(source, readTimeout),
                 added -> new Event.ComponentsMet(added.met())));
   }
 }

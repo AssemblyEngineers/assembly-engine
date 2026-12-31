@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 import org.assemblyengine.engine.language.syntax.Utf8;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.jspecify.annotations.Nullable;
 
 /// Answers editor requests only from a compile's captured inputs and metadata.
@@ -34,6 +36,7 @@ public final class EditorQueries {
   private final EditorResult result;
   private final Map<String, Document> documents;
   private final List<String> siteUses;
+  private final String assembly;
 
   /// Builds an index of the effective source bytes of one compile.
   public EditorQueries(EditorResult result) {
@@ -43,7 +46,59 @@ public final class EditorQueries {
         .sources()
         .forEach((path, source) -> read.put(path, EditorSyntax.read(path, source.bytes())));
     documents = Collections.unmodifiableMap(read);
-    siteUses = Optional.ofNullable(read.get("site.ae")).map(EditorQueries::uses).orElse(List.of());
+    String worldHeader = worldHeader();
+    assembly = scope(read).map(ElementScope::assembly).orElse("");
+    siteUses =
+        Optional.ofNullable(read.get(worldHeader)).map(EditorQueries::uses).orElse(List.of());
+  }
+
+  /// Use only the selected top-level assembly directory, even when a buffer is incomplete.
+  private static Optional<ElementScope> scope(Map<String, Document> files) {
+    if (!files.containsKey("world.ae")) return Optional.empty();
+    var headers =
+        files.keySet().stream().filter(path -> path.matches("[^/]+/assembly[.]ae")).toList();
+    if (headers.size() != 1) return Optional.empty();
+    try {
+      String path = headers.getFirst();
+      return Optional.of(ElementScope.of(path.substring(0, path.indexOf('/'))));
+    } catch (IllegalArgumentException _) {
+      return Optional.empty();
+    }
+  }
+
+  /// Only original captures combine both headers in one file.
+  String worldHeader() {
+    return documents.containsKey("world.ae") ? "world.ae" : Language.SITE_FILE;
+  }
+
+  String assemblyHeader() {
+    return assembly.isEmpty() ? Language.SITE_FILE : assembly + "/assembly.ae";
+  }
+
+  /// Normalize only typed element references. Foreign qualifiers cannot select local declarations.
+  String identity(String name) {
+    return name.contains(".") ? name : elementPrefix() + name;
+  }
+
+  private String elementPrefix() {
+    return assembly.isEmpty() ? "" : assembly + ".";
+  }
+
+  /// Compare local spellings without changing the identities used for matches and exclusions.
+  Near.Names elementNames(Collection<String> identities) {
+    return new Near.Names(identities, elementPrefix());
+  }
+
+  private boolean header(String path) {
+    return path.equals(Language.SITE_FILE)
+        || path.equals("world.ae")
+        || (!assembly.isEmpty() && path.equals(assembly + "/assembly.ae"));
+  }
+
+  private List<String> kernelKinds(String path) {
+    if (path.equals("world.ae")) return List.of("world");
+    if (!assembly.isEmpty() && path.equals(assembly + "/assembly.ae")) return List.of("assembly");
+    return Binder.editorKinds(path);
   }
 
   /// Gives the binder's declared type of a kernel member.
@@ -65,7 +120,11 @@ public final class EditorQueries {
   public Optional<String> format(String path) {
     EditorResult.Source source = result.sources().get(path);
     if (source == null || isLibraryFile(path)) return Optional.empty();
-    return switch (Formatter.format(path, source.bytes())) {
+    var formatted =
+        assembly.isEmpty()
+            ? Formatter.format(path, source.bytes())
+            : Formatter.formatDesign(path, source.bytes());
+    return switch (formatted) {
       case Outcome.Done<CanonicalText> done -> Optional.of(done.value().text());
       case Outcome.Refused<CanonicalText> _ -> Optional.empty();
     };
@@ -79,7 +138,7 @@ public final class EditorQueries {
         .filter(block -> block.complete() && element(path, block).isPresent())
         .map(block ->
             new EditorQuery.Symbol(
-                block.name().spelling(), range(path, block.kind().start(), block.end())))
+                identity(block.name().spelling()), range(path, block.kind().start(), block.end())))
         .toList();
   }
 
@@ -92,7 +151,7 @@ public final class EditorQueries {
     if (cursor.suppressesCompletion()) return List.of();
 
     var items = new TreeMap<String, EditorQuery.Completion>(CodePointOrder.INSTANCE);
-    if (!path.equals(Language.SITE_FILE) && inSettingsName(document, offset)) {
+    if (!header(path) && inSettingsName(document, offset)) {
       String prefix = prefix(document, offset, Tokens.Kind.NAME);
       groups(path)
           .forEach(group ->
@@ -162,9 +221,9 @@ public final class EditorQueries {
   private void completeHeader(
       String path, Cursor cursor, Map<String, EditorQuery.Completion> items) {
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
-    for (String kind : Binder.editorKinds(path))
+    for (String kind : kernelKinds(path))
       add(items, prefix, kind, EditorQuery.CompletionKind.BLOCK, "kernel");
-    if (path.equals(Language.SITE_FILE)) return;
+    if (header(path)) return;
     var components = used(path);
     for (EditorResult.Kind kind :
         result.metadata().stream().flatMap(metadata -> metadata.kinds().stream()).toList()) {
@@ -590,7 +649,7 @@ public final class EditorQueries {
   /// change: the library's lock entry holds the digest of its files. The path alone says so, so the
   /// answer is the same when no compile has loaded the library.
   public static boolean isLibraryFile(String path) {
-    return path.startsWith(".ae/libraries/");
+    return path.startsWith(".ae-world/libraries/") || path.startsWith(".ae/libraries/");
   }
 
   /// Why no name of a file can be renamed, in one sentence. A locked library's files cannot be
@@ -658,7 +717,10 @@ public final class EditorQueries {
           .map(metadata -> metadata.libraryIds().get(library.library()))
           .flatMap(library::file);
     }
-    String owner = library(design).map(directory -> directory + "/").orElse("");
+    String owner =
+        library(design)
+            .map(directory -> directory + "/")
+            .orElse(assembly.isEmpty() ? "" : assembly + "/");
     return Optional.of(owner + "data/" + written);
   }
 
@@ -682,7 +744,7 @@ public final class EditorQueries {
     if (selected.isEmpty()) return List.of();
 
     Declaration declaration = selected.orElseThrow();
-    String name = declaration.block().name().spelling();
+    String name = identity(declaration.block().name().spelling());
     var locations = new ArrayList<EditorQuery.Range>();
     if (include == EditorQuery.Declaration.INCLUDE) {
       Token token = declaration.block().name();
@@ -698,7 +760,8 @@ public final class EditorQueries {
                   .flatMap(member ->
                       elementNames(fields.getOrDefault(member.name().spelling(), ""), member)
                           .stream())
-                  .filter(token -> named(token).filter(name::equals).isPresent())
+                  .filter(
+                      token -> named(token).map(this::identity).filter(name::equals).isPresent())
                   .forEach(token -> locations.add(range(file, token.start(), token.end())));
             }));
     return locations.stream()
@@ -751,10 +814,10 @@ public final class EditorQueries {
     }
     if (name == null) return Optional.empty();
 
-    String target = name;
+    String target = identity(name);
     List<Declaration> matches =
         declarations().stream()
-            .filter(value -> value.block().name().spelling().equals(target))
+            .filter(value -> identity(value.block().name().spelling()).equals(target))
             .toList();
     return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
   }
@@ -783,8 +846,8 @@ public final class EditorQueries {
 
   /// The visible owner of an unambiguous kind.
   Optional<String> component(String path, String kind) {
-    if (Binder.editorKinds(path).contains(kind)) return Optional.of("kernel");
-    if (path.equals(Language.SITE_FILE)) return Optional.empty();
+    if (kernelKinds(path).contains(kind)) return Optional.of("kernel");
+    if (header(path)) return Optional.empty();
     List<String> used = used(path);
     List<String> components =
         result.metadata().stream()
@@ -801,7 +864,7 @@ public final class EditorQueries {
   /// for.
   Map<String, String> members(String path, Block block) {
     String kind = block.kind().spelling();
-    if (Binder.editorKinds(path).contains(kind)) {
+    if (kernelKinds(path).contains(kind)) {
       return group(path, block)
           .map(EditorResult.Group::members)
           .orElseGet(() -> Binder.editorMembers(kind));
@@ -830,7 +893,7 @@ public final class EditorQueries {
   /// The members of an unambiguous block kind or of a group that a block may leave out.
   Set<String> optional(String path, Block block) {
     String kind = block.kind().spelling();
-    if (Binder.editorKinds(path).contains(kind)) {
+    if (kernelKinds(path).contains(kind)) {
       return group(path, block)
           .map(EditorResult.Group::optional)
           .orElseGet(() -> Binder.editorOptionalMembers(kind));
@@ -899,7 +962,8 @@ public final class EditorQueries {
   /// Reads complete uses lists from the first site block.
   private static List<String> uses(Document document) {
     return document.blocks().stream()
-        .filter(block -> block.kind().spelling().equals("site"))
+        .filter(block ->
+            block.kind().spelling().equals("site") || block.kind().spelling().equals("world"))
         .findFirst()
         .stream()
         .flatMap(block -> block.members().stream())

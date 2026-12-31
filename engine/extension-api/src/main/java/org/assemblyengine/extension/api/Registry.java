@@ -95,8 +95,8 @@ public interface Registry {
   /// @throws IllegalStateException when the component's `register` has returned
   void report(ReportDeclaration report);
 
-  /// Declares the component's one group of settings: values that hold for a whole site, which a
-  /// site writes in a `settings` block named for the group.
+  /// Declares the component's one group of settings: values that hold for a whole assembly, which a
+  /// assembly writes in a `settings` block named for the group.
   ///
   /// @param settings the group
   /// @throws NullPointerException when the declaration is null

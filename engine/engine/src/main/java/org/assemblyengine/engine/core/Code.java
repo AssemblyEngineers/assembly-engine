@@ -19,12 +19,12 @@ public enum Code {
   NUMBER_SYNTAX("AE1004", "The number cannot be read: {cause}."),
 
   // Binding the design files (AE2xxx).
-  SITE_FILE("AE2001", "site.ae must hold exactly one site block: {cause}."),
+  SITE_FILE("AE2001", "The original header site.ae must hold exactly one site block: {cause}."),
   BLOCK_TYPE("AE2002", "The {type} block is not accepted: {cause}."),
   MEMBER("AE2003", "The member {member} is {cause}."),
   VALUE("AE2004", "The value of {member} is not accepted: {cause}."),
   DUPLICATE_ELEMENT("AE2005", "Another block of the design files is also named {name}."),
-  USES("AE2006", "The site cannot use the component {name}: {cause}."),
+  USES("AE2006", "The world cannot use the component {name}: {cause}."),
   OWNS("AE2320", "The owns block for {name} cannot be used: {cause}."),
   DATA_FILE("AE2340", "The data file {name} cannot be used: {cause}."),
   WRITTEN_SOLVED_MEMBER(
@@ -51,8 +51,8 @@ public enum Code {
   KIT_SURFACE("AE2605", "The surface {name} cannot be used: {cause}."),
 
   // The form of the design, and lowering and composing it (AE3xxx).
-  OUTSIDE_BOUNDS("AE3001", "The element's box reaches outside the site's bounds."),
-  VIEW_OUTSIDE_BOUNDS("AE3480", "The view's box reaches outside the site's bounds."),
+  OUTSIDE_BOUNDS("AE3001", "The element's box reaches outside the assembly's bounds."),
+  VIEW_OUTSIDE_BOUNDS("AE3480", "The view's box reaches outside the assembly's bounds."),
   OVERLAPPING_PROTECTIONS(
       "AE3002", "The protection's box shares a cell with another protection's box."),
   LOWERING("AE3003", "{name} cannot be lowered: {cause}."),
@@ -109,7 +109,7 @@ public enum Code {
   ROLLBACK_RECEIPT("AE6009", "The receipt {name} cannot be rolled back: {cause}."),
   CHECK_BUILD("AE6010", "The build of the receipt {name} was not checked: {cause}."),
   APPLY_GATE("AE6011", "The live apply of {name} is refused: {cause}."),
-  APPLY_PROTECTIONS("AE6012", "The site's protections file cannot be used: {cause}."),
+  APPLY_PROTECTIONS("AE6012", "The world's protections file cannot be used: {cause}."),
   APPLY_FIDELITY("AE6013", "The payload family {name} has not passed fidelity sampling: {cause}."),
   APPLY_RECONCILE("AE6014", "The receipt {name} cannot be reconciled: {cause}."),
   APPLY_LIVE("AE6015", "The live server {name} was not compared with the sandbox: {cause}."),
@@ -148,7 +148,7 @@ public enum Code {
       "AE8004",
       "The block {name} is not registered on the server as the plan was compiled against:"
           + " {cause}."),
-  LOCK_FILE("AE8005", "ae.lock is not accepted: {cause}."),
+  LOCK_FILE("AE8005", "The lock file is not accepted: {cause}."),
   LOCK_COMPONENT("AE8006", "The component {name} cannot be loaded: {cause}."),
   LOCK_LIBRARY("AE8007", "The library {name} cannot be used: {cause}."),
   REGISTRATION("AE8008", "The component cannot register {name}: {cause}."),
@@ -169,7 +169,7 @@ public enum Code {
       "The parts of the component {name} are not as its component.json declares them: {cause}."),
   AUTHORING_PART("AE8022", "The authoring part of {name} cannot be loaded: {cause}."),
   ENVIRONMENT_BUSY(
-      "AE8023", "The snapshots cannot be pruned while {name} runs on this site: {cause}."),
+      "AE8023", "The snapshots cannot be pruned while {name} runs in this world: {cause}."),
   QUERY_SIZE("AE8024", "The query {name} reads too many cells: {cause}."),
   SNAPSHOT_PRUNE("AE8025", "The snapshot store cannot be pruned: {cause}."),
   SOLVE("AE8026", "The solve for {name} cannot finish: {cause}."),

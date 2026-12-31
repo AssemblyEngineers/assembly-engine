@@ -30,6 +30,7 @@ import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.RestoredWater;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -72,6 +73,7 @@ public final class Rollbacker {
   private static final SortedMap<String, String> EMPTY = new TreeMap<>();
 
   private final Path site;
+  private final ApplyHistory history;
   private final Consumer<List<Finding>> warned;
   private final int maxBodyBytes;
 
@@ -87,7 +89,23 @@ public final class Rollbacker {
 
   /// A smaller bound exercises the same selection without a 64 MiB test body.
   Rollbacker(Path site, Consumer<List<Finding>> warned, int maxBodyBytes) {
-    this.site = site;
+    this(new ApplyHistory(site), warned, maxBodyBytes);
+  }
+
+  /// A rollback reads the shared history under the world operation lock.
+  public Rollbacker(WorldView layout) {
+    this(layout, _ -> {});
+  }
+
+  /// Reports fallback findings before submitting the inverse.
+  public Rollbacker(WorldView layout, Consumer<List<Finding>> warned) {
+    this(new ApplyHistory(layout), warned, TransactionRequest.MAX_BODY_BYTES);
+  }
+
+  /// Keep the selected receipt and index namespace for the whole operation.
+  private Rollbacker(ApplyHistory history, Consumer<List<Finding>> warned, int maxBodyBytes) {
+    this.history = history;
+    this.site = history.root();
     this.warned = warned;
     this.maxBodyBytes = maxBodyBytes;
   }
@@ -111,7 +129,7 @@ public final class Rollbacker {
   }
 
   /// The apply receipt being undone, its cells and the index covering them before unmerge.
-  record Undo(StoredReceipt applied, Cells cells, IndexView view) {}
+  record Undo(StoredReceipt applied, Cells cells, IndexView view, String directory) {}
 
   /// The server a rollback is sent to, the post property and the corner property of each block that
   /// has one, by block id, which the rollback's masks may add, and the bytes of the record the gate
@@ -183,15 +201,17 @@ public final class Rollbacker {
   /// Under the index lock, finish any pending index change and reconcile outstanding receipts
   /// before evaluating the requested rollback.
   private RollbackOutcome start(Run run) throws EngineIoException {
-    try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
-      var store = new ReceiptStore(site);
+    try (IndexFiles.Lock lock = history.lock()) {
+      var pending = history.unsettled();
+      if (pending.isPresent()) return new RollbackOutcome.Refused(List.of(pending.orElseThrow()));
+      var store = history.receipts();
       Outcome<List<StoredReceipt>> read = IndexFiles.settled(lock, site, store);
       if (!(read instanceof Outcome.Done<List<StoredReceipt>>(var receipts))) {
         return new RollbackOutcome.Refused(Refusals.findings(read));
       }
 
       Outcome<Reconciler.Settled> reconciled =
-          new Reconciler(site, lock, store, run.serversFile()).run(receipts);
+          new Reconciler(history, lock, store, run.serversFile()).run(receipts);
       if (!(reconciled instanceof Outcome.Done<Reconciler.Settled>(var settled))) {
         return new RollbackOutcome.Refused(Refusals.findings(reconciled));
       }
@@ -214,7 +234,7 @@ public final class Rollbacker {
             .filter(receipt -> receipt.id().equals(run.receiptId()))
             .findFirst();
     if (named.isEmpty()) {
-      return new RollbackOutcome.Declined(run.receiptId(), RollbackOutcome.Reason.UNKNOWN_RECEIPT);
+      return declined(run.receiptId(), RollbackOutcome.Reason.UNKNOWN_RECEIPT);
     }
 
     StoredReceipt applied = named.get();
@@ -239,7 +259,8 @@ public final class Rollbacker {
       case Check.Stop stop -> {
         return stop.outcome();
       }
-      case Check.Clear clear -> undo = new Undo(applied, clear.cells(), clear.view());
+      case Check.Clear clear ->
+          undo = new Undo(applied, clear.cells(), clear.view(), held.store().directory());
     }
 
     return execute(run, held, undo, rest);
@@ -301,12 +322,15 @@ public final class Rollbacker {
   private Check check(Held held, StoredReceipt applied) throws EngineIoException {
     String id = applied.id();
     Optional<RollbackOutcome.Reason> declined = declined(held, applied);
-    if (declined.isPresent()) {
+    if (declined.isPresent()
+        && (history.layout() == null || declined.get() != RollbackOutcome.Reason.LATER_STAGE)) {
       return new Check.Stop(refusal(applied, declined.get()));
     }
 
     Cells cells = cells(held.store(), applied);
-    Reading<IndexView> reading = IndexReader.part(site, held.receipts(), cells.chunks());
+    Reading<IndexView> reading = history.part(held.receipts(), cells.chunks());
+    if (history.layout() != null)
+      return worldCheck(held, applied, cells, reading, history.layout());
     if (reading instanceof Reading.Accepted<IndexView> index
         && RollbackDependents.claimedInIndex(index.value(), applied, cells)) {
       return new Check.Stop(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.CLAIMED));
@@ -334,13 +358,65 @@ public final class Rollbacker {
     };
   }
 
+  /// Keep the original refusal precedence while exposing the complete checked evidence.
+  private Check worldCheck(
+      Held held, StoredReceipt applied, Cells cells, Reading<IndexView> reading, WorldView layout)
+      throws EngineIoException {
+    var index = reading instanceof Reading.Accepted<IndexView>(var view) ? view : null;
+    var evidence =
+        WorldDependents.find(layout, held.store(), held.receipts(), applied, cells, index);
+    var extra = evidence.blockerChunks();
+    if (index != null && !extra.isEmpty()) {
+      var extended = IndexReader.extend(layout, held.receipts(), index, extra);
+      if (extended instanceof Reading.Refused<IndexView>(var refusal)) {
+        return new Check.Stop(new RollbackOutcome.Refused(List.of(refusal.finding(Code.INDEX))));
+      }
+      evidence.includeOwners(
+          ((Reading.Accepted<IndexView>) extended).value(), held.receipts(), extra);
+    }
+    var blockers = evidence.blockers();
+    if (!blockers.isEmpty()) {
+      var reason = evidence.reason();
+      String placedAt =
+          reason == RollbackOutcome.Reason.DEPENDENT
+              ? blockers.stream()
+                  .filter(blocker -> blocker.reason() == reason)
+                  .findFirst()
+                  .orElseThrow()
+                  .receiptId()
+              : applied.id();
+      return new Check.Stop(
+          new RollbackOutcome.Declined(
+              applied.id(),
+              reason,
+              placedAt,
+              Optional.empty(),
+              held.store().directory(),
+              blockers));
+    }
+    if (reading instanceof Reading.Refused<IndexView>(var refusal)) {
+      return new Check.Stop(new RollbackOutcome.Refused(List.of(refusal.finding(Code.INDEX))));
+    }
+    return new Check.Clear(cells, ((Reading.Accepted<IndexView>) reading).value());
+  }
+
   /// Declines the named receipt for what it is. It can be a failed apply or rollback that left
   /// cells, which the refusal then names, so that they can be asked about after the run that
   /// learned of them.
-  private static RollbackOutcome.Declined refusal(
-      StoredReceipt receipt, RollbackOutcome.Reason reason) {
+  private RollbackOutcome.Declined refusal(StoredReceipt receipt, RollbackOutcome.Reason reason) {
+    String directory = history.receipts().directory();
     return new RollbackOutcome.Declined(
-        receipt.id(), reason, receipt.id(), NotPutBack.finding(receipt.id(), receipt.status()));
+        receipt.id(),
+        reason,
+        receipt.id(),
+        NotPutBack.finding(directory, receipt.id(), receipt.status()),
+        directory,
+        List.of());
+  }
+
+  private RollbackOutcome.Declined declined(String id, RollbackOutcome.Reason reason) {
+    return new RollbackOutcome.Declined(
+        id, reason, id, Optional.empty(), history.receipts().directory(), List.of());
   }
 
   /// A done rollback blocks a second undo even if the original still says `done`. The reader
@@ -455,7 +531,10 @@ public final class Rollbacker {
       return unsent(held, undo, unposted, List.of()).outcome();
     }
 
-    Outcome<Families> packs = ComponentRegistry.read(site);
+    Outcome<Families> packs =
+        history.layout() == null
+            ? ComponentRegistry.read(site)
+            : ComponentRegistry.read(history.layout());
     if (!(packs instanceof Outcome.Done<Families>(var blockPacks))) {
       return new RollbackOutcome.Refused(Refusals.findings(packs));
     }
@@ -482,7 +561,10 @@ public final class Rollbacker {
       throws EngineIoException {
     Servers.Server server = selected.server();
     if (!server.sandbox()) {
-      return LiveGate.rollback(site, undo.applied().planId()).map(Optional::of);
+      return (history.layout() == null
+              ? LiveGate.rollback(site, undo.applied().planId())
+              : LiveGate.rollback(history.layout(), undo.applied().planId()))
+          .map(Optional::of);
     }
 
     return ServerRules.sharesPortWithLiveServer(server, selected.servers())
@@ -502,14 +584,14 @@ public final class Rollbacker {
     if (!server.sandbox()) {
       return applied.server().equals(name)
           ? Optional.empty()
-          : Optional.of(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.OTHER_SERVER));
+          : Optional.of(declined(id, RollbackOutcome.Reason.OTHER_SERVER));
     }
     if (held.store().holdsReview(applied)) {
-      return Optional.of(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.LIVE_APPLY));
+      return Optional.of(declined(id, RollbackOutcome.Reason.LIVE_APPLY));
     }
 
     return undo.view().accepted(id)
-        ? Optional.of(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.ACCEPTED))
+        ? Optional.of(declined(id, RollbackOutcome.Reason.ACCEPTED))
         : Optional.empty();
   }
 
@@ -538,7 +620,8 @@ public final class Rollbacker {
       throws EngineIoException {
     ReceiptStore store = held.store();
     var result =
-        LiveRollback.sandbox(target.server(), undo.applied(), store.request(undo.applied()));
+        LiveRollback.sandbox(
+            target.server(), undo.applied(), store.request(undo.applied()), undo.directory());
     if (result instanceof Outcome.Refused<LiveRollback.Readback> refused) {
       return new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
     }
@@ -564,7 +647,11 @@ public final class Rollbacker {
         StoredReceipt prepared = candidate.orElseThrow().publish();
 
         yield switch (Submission.run(
-            target.server(), prepared, store.requestBytes(prepared), water.profile())) {
+            target.server(),
+            prepared,
+            store.requestBytes(prepared),
+            water.profile(),
+            store.directory())) {
           case Submission.Result.Open open ->
               new Step.Stopped(new RollbackOutcome.Refused(open.findings()));
           case Submission.Result.Ended ended -> {
@@ -602,10 +689,10 @@ public final class Rollbacker {
   }
 
   /// Neither the relaxed nor the exact request fits, so the apply receipt remains available.
-  private static List<Finding> tooLarge(Undo undo) {
+  private List<Finding> tooLarge(Undo undo) {
     var place =
         new org.assemblyengine.engine.core.Place.WholeFile(
-            ReceiptStore.RECEIPTS + "/" + undo.applied().id());
+            history.receipts().directory() + "/" + undo.applied().id());
     return List.of(new Finding.Plain(Code.APPLY_REFUSED, Cause.BODY_TOO_LARGE, place));
   }
 
@@ -673,7 +760,12 @@ public final class Rollbacker {
     Target target = run.target();
     long cells = run.request().cellCount();
     return switch (LiveRollback.left(
-        target.server(), run.undo().applied(), run.request(), run.masks(), from.places())) {
+        target.server(),
+        run.undo().applied(),
+        run.request(),
+        run.masks(),
+        from.places(),
+        run.undo().directory())) {
       case Outcome.Refused<LiveRollback.Readback> refused -> stopped(refused.findings());
       case Outcome.Done<LiveRollback.Readback> read
           when from.failed().filter(failed -> failed.leavesNoMore(read.value())).isPresent() ->
@@ -733,7 +825,11 @@ public final class Rollbacker {
     water.warn(run.undo(), warned);
     StoredReceipt prepared = candidate.orElseThrow().publish();
     return switch (Submission.run(
-        target.server(), prepared, store.requestBytes(prepared), water.profile())) {
+        target.server(),
+        prepared,
+        store.requestBytes(prepared),
+        water.profile(),
+        store.directory())) {
       case Submission.Result.Open open -> stopped(open.findings());
       case Submission.Result.Ended ended -> {
         var completed = store.complete(prepared, ended.status());
@@ -842,7 +938,7 @@ public final class Rollbacker {
               new RollbackOutcome.RolledBack(
                   completed.id(),
                   applied.id(),
-                  ReceiptStore.RECEIPTS + "/" + completed.id(),
+                  held.store().directory() + "/" + completed.id(),
                   completed.request().cellCount(),
                   completed.kind() instanceof StoredReceipt.Kind.Rollback kind
                       ? kind.left()
@@ -857,7 +953,7 @@ public final class Rollbacker {
   private Outcome<List<StoredReceipt>> unmerge(
       Held current, StoredReceipt applied, StoredReceipt rollback, Cells cells)
       throws EngineIoException {
-    return switch (IndexReader.part(site, current.receipts(), cells.chunks())) {
+    return switch (history.part(current.receipts(), cells.chunks())) {
       case Reading.Refused<IndexView> refused ->
           new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
       case Reading.Accepted<IndexView> index ->
@@ -892,7 +988,12 @@ public final class Rollbacker {
       Step step = nextStage(current, next, target);
       switch (step) {
         case Step.Stopped stopped -> {
-          return new RollbackOutcome.StagesRolledBack(rolledBack, stopped.outcome().findings());
+          var declined =
+              stopped.outcome() instanceof RollbackOutcome.Declined refusal
+                  ? Optional.of(refusal)
+                  : Optional.<RollbackOutcome.Declined>empty();
+          return new RollbackOutcome.StagesRolledBack(
+              rolledBack, stopped.outcome().findings(), declined);
         }
         case Step.Done done -> {
           rolledBack.add(stageRolledBack(next, done.outcome()));
@@ -910,7 +1011,7 @@ public final class Rollbacker {
     return switch (check(current, next)) {
       case Check.Stop stop -> new Step.Stopped(stop.outcome());
       case Check.Clear clear -> {
-        var undo = new Undo(next, clear.cells(), clear.view());
+        var undo = new Undo(next, clear.cells(), clear.view(), current.store().directory());
         Optional<RollbackOutcome.Stopped> refused =
             onServer(current, undo, target.name(), target.server());
 

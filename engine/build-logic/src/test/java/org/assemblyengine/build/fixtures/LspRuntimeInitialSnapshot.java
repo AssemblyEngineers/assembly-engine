@@ -58,20 +58,28 @@ final class LspRuntimeInitialSnapshot {
     }
     Map<String, JsonNode> records = new TreeMap<>(ReferenceJson::compareCodePoints);
     var libraries = new ArrayList<String>();
-    Path lock = site.resolve("ae.lock");
+    boolean world = Files.exists(site.resolve("world.ae"));
+    String store = world ? ".ae-world/" : ".ae/";
+    String lockName = world ? "world.lock" : "ae.lock";
+    Path lock = site.resolve(lockName);
     if (Files.isRegularFile(lock)) {
       JsonNode contents = JSON.readTree(Files.readAllBytes(lock));
       for (var item : contents.path("libraries").properties()) {
-        libraries.add(".ae/libraries/" + item.getValue().asString().substring("sha256:".length()));
+        libraries.add(
+            store + "libraries/" + item.getValue().asString().substring("sha256:".length()));
       }
       for (var item : contents.path("components").properties()) {
         String path =
-            ".ae/components/" + item.getValue().asString().substring("sha256:".length()) + ".jar";
+            store
+                + "components/"
+                + item.getValue().asString().substring("sha256:".length())
+                + ".jar";
         add(records, site, "jar", path);
       }
     }
 
-    for (String path : Language.files(files, libraries)) {
+    var designs = world ? worldDesigns(files, libraries) : Language.files(files, libraries);
+    for (String path : designs) {
       add(records, site, "design", path);
     }
 
@@ -89,25 +97,19 @@ final class LspRuntimeInitialSnapshot {
       versions.put(path, entry.getValue().version());
     }
 
-    if (!records.containsKey("design:site.ae")) {
+    if (!world && !records.containsKey("design:site.ae")) {
       add(records, site, "design", "site.ae");
     }
-    add(records, site, "lock", "ae.lock");
-    for (String path : files) {
-      if (path.startsWith("data/")) {
-        add(records, site, "data", path);
-      } else if (path.startsWith(".ae/snapshots/") && selected.snapshot()) {
-        add(records, site, "snapshot", path);
-      } else if (path.startsWith(".ae/registry/") && selected.registry()) {
-        add(records, site, "registry", path);
-      }
-    }
+    add(records, site, "lock", lockName);
+    addStoredInputs(records, site, files, libraries, selected, store);
 
-    var language = LspFixtures.language(repository);
-    var editor =
-        new LspEditorFixtures(new LspEditorFixtures.Inputs(repository, site, language, false));
-    for (String path : editor.dataFiles()) {
-      add(records, site, "data", path);
+    if (!world) {
+      var language = LspFixtures.language(repository);
+      var editor =
+          new LspEditorFixtures(new LspEditorFixtures.Inputs(repository, site, language, false));
+      for (String path : editor.dataFiles()) {
+        add(records, site, "data", path);
+      }
     }
     ObjectNode identity = JSON.createObjectNode();
     identity.set("inputs", JSON.valueToTree(records.values()));
@@ -117,6 +119,39 @@ final class LspRuntimeInitialSnapshot {
       return ReferenceJson.fingerprint(canonical).substring("sha256:".length());
     } catch (ReferenceJson.Refused failure) {
       throw new IOException("initial input identity is invalid JSON", failure);
+    }
+  }
+
+  private static List<String> worldDesigns(List<String> files, List<String> libraries) {
+    return files.stream()
+        .filter(path ->
+            path.equals("world.ae")
+                || path.startsWith("bay/") && path.endsWith(".ae") && !path.startsWith("bay/data/")
+                || path.endsWith(".ae") && libraries.stream().anyMatch(path::startsWith))
+        .toList();
+  }
+
+  /// Data stays under its assembly or locked library. Stored selections remain world-wide.
+  private static void addStoredInputs(
+      Map<String, JsonNode> records,
+      Path site,
+      List<String> files,
+      List<String> libraries,
+      Selected selected,
+      String store)
+      throws IOException {
+    boolean world = store.equals(".ae-world/");
+    for (String path : files) {
+      String local = world ? FixtureWorld.original(path) : path;
+      if (!LspEditorFixtures.excludedInput(local)
+          && (local.startsWith("data/")
+              || libraries.stream().anyMatch(library -> path.startsWith(library + "/data/")))) {
+        add(records, site, "data", path);
+      } else if (path.startsWith(store + "snapshots/") && selected.snapshot()) {
+        add(records, site, "snapshot", path);
+      } else if (path.startsWith(store + "registry/") && selected.registry()) {
+        add(records, site, "registry", path);
+      }
     }
   }
 

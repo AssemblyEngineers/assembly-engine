@@ -17,8 +17,8 @@ import picocli.CommandLine.Parameters;
 @Command(
     name = "apply",
     description =
-        "Applies a plan of the site to a server and keeps a receipt of the transaction in the"
-            + " site.",
+        "Applies a plan of the world to a server and keeps a receipt of the transaction in the"
+            + " world.",
     // The plan comes first; picocli would write it after the options.
     customSynopsis = "ae apply <plan> --servers <file> --server <name> [--dry-run] [--help]",
     preprocessor = ArgumentOrder.Arguments.class)
@@ -34,7 +34,7 @@ final class ApplyCommand implements SiteCommand {
       names = "--servers",
       required = true,
       paramLabel = "<file>",
-      description = "The servers.json, relative to the site.")
+      description = "The path to servers.json relative to the world root.")
   String servers;
 
   @Option(
@@ -58,11 +58,12 @@ final class ApplyCommand implements SiteCommand {
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.ApplyStarted(Engine.PLAN_ID_PREFIX + plan.digits(), server));
     ApplyMode mode = dryRun ? ApplyMode.DRY_RUN : ApplyMode.APPLY;
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () -> {
+        layout -> {
           ApplyOutcome outcome =
-              new Engine(site)
+              new Engine(layout)
                   .apply(
                       plan,
                       servers,

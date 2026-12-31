@@ -29,6 +29,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -257,6 +258,31 @@ public final class BuilderQueries {
         world
             .builtCells(site, extensionElements(binding))
             .orElseGet(CapturedWorld.BuiltCells::none);
+    verify(cells, binding, target, evidence, () -> world.originalHistory(site, dimension.get()));
+  }
+
+  /// Replay against the original history and index selected by this world.
+  public static void verify(
+      WorldView layout,
+      CapturedWorld world,
+      EditorResult.SolvedBinding binding,
+      String target,
+      JsonObject evidence,
+      Supplier<String> dimension) {
+    var cells =
+        world
+            .builtCells(layout, extensionElements(binding))
+            .orElseGet(CapturedWorld.BuiltCells::none);
+    verify(cells, binding, target, evidence, () -> world.originalHistory(layout, dimension.get()));
+  }
+
+  /// The original history is read only when the captured solver asked about it.
+  private static void verify(
+      CapturedWorld.BuiltCells cells,
+      EditorResult.SolvedBinding binding,
+      String target,
+      JsonObject evidence,
+      Supplier<OriginalBlocks.History> history) {
     var current = new BuilderQueries(binding, target);
     current.observe(positions(evidence, "builders"), cells::writers);
     current.observeOwn(positions(evidence, "ownBlocks"), cells::writers);
@@ -264,9 +290,8 @@ public final class BuilderQueries {
     first.observe(positions(evidence, "firstBlocks"), cells::firstBlocks);
     var replay = first.review(current.review());
     if (evidence.members().get("originalBlocks") instanceof JsonObject original) {
-      var history = world.originalHistory(site, dimension.get());
       var answers = new LinkedHashMap<>(replay.members());
-      answers.put("originalBlocks", OriginalBlocks.review(original, history));
+      answers.put("originalBlocks", OriginalBlocks.review(original, history.get()));
       replay = new JsonObject(answers);
     }
     if (!replay.equals(evidence)) {

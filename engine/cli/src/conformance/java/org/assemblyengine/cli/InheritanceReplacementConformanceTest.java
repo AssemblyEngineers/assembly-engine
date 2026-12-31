@@ -52,12 +52,13 @@ class InheritanceReplacementConformanceTest {
     // The completed apply, receipt and ownership index remain in place throughout the upgrade.
     byte[] original = saved("a");
     FreshSolvesConformanceTest.removeObservation(answer("a"), "inheritance");
+    WorldSolverFixture.bind(site, "a", "answer");
     byte[] legacy = saved("a");
     assertFalse(context(legacy).has("inheritance"));
     var fixed = inputs();
-    assertTrue(fixed.containsKey("receipts/r-000000000001/receipt.json"));
-    assertTrue(fixed.containsKey("index/manifest.json"));
-    assertEquals(List.of("a"), builder.stale(snapshot));
+    assertTrue(fixed.containsKey(".ae-world/history/entries/r-000000000001/receipt.json"));
+    assertTrue(fixed.containsKey(".ae-world/ownership/manifest.json"));
+    assertEquals(List.of("bay.a"), builder.stale(snapshot));
     accept(stale(), List.of("a"));
     byte[] refreshed = saved("a");
     assertEquals(Engine.solvedPayload(legacy, "answer"), Engine.solvedPayload(refreshed, "answer"));
@@ -75,9 +76,10 @@ class InheritanceReplacementConformanceTest {
     inputs
         .keySet()
         .removeIf(path ->
-            path.startsWith(".ae/jobs/")
-                || path.startsWith(".ae/plans/")
-                || path.equals("data/solved/a.answer"));
+            path.startsWith(".ae-world/jobs/")
+                || path.startsWith(".ae-world/plans/")
+                || path.equals(StaleBindings.TABLE)
+                || path.equals("bay/data/solved/a.answer"));
     return inputs;
   }
 
@@ -114,8 +116,10 @@ class InheritanceReplacementConformanceTest {
   @Test
   void aLegacyOmissionIsRepairedOnce() throws Exception {
     prepare("unchanged");
-    for (String name : READERS)
+    for (String name : READERS) {
       FreshSolvesConformanceTest.removeObservation(answer(name), "inheritance");
+      WorldSolverFixture.bind(site, name, "answer");
+    }
     assertState(SolveState.STALE);
     accept(stale());
     assertState(SolveState.CURRENT);
@@ -129,14 +133,16 @@ class InheritanceReplacementConformanceTest {
   void directAndPeerViewsExpandEligibilityOnlyWhenInScope() throws Exception {
     prepare("absent");
     Files.writeString(
-        site.resolve("traces.ae"),
+        site.resolve("bay/traces.ae"),
         "trace a {}\ntrace b { width = 8 neighbor = a }\ntrace c { width = 9 }\n");
     var checkpoint = WorkerListFixtures.checkpoint(site, StaleRun.inputs(site));
     var solver = new Name("trace");
     var named =
-        (WorkerSolve.Selection.Ready) WorkerSolve.select(checkpoint, "fixture.fresh", solver, "b");
+        (WorkerSolve.Selection.Ready)
+            WorkerSolve.select(checkpoint, "fixture.fresh", solver, "bay.b");
     var other =
-        (WorkerSolve.Selection.Ready) WorkerSolve.select(checkpoint, "fixture.fresh", solver, "c");
+        (WorkerSolve.Selection.Ready)
+            WorkerSolve.select(checkpoint, "fixture.fresh", solver, "bay.c");
     var answer = new Name("answer");
     var reader = named.solve().problem();
     var unrelated = other.solve().problem();
@@ -153,11 +159,16 @@ class InheritanceReplacementConformanceTest {
 
   /// Replaying through the editor without a snapshot must give the same state as planning.
   private void assertState(SolveState expected) throws Exception {
-    var engine = new Engine(site);
+    var engine = WorldSolverFixture.jobs(site).engine();
     for (var input : List.of(EditorInputs.NONE, StaleRun.inputs(site))) {
       var result = engine.compileForEditor(input, Map.of());
       var elements = result.bound().orElseThrow().elements();
-      assertEquals(READERS, elements.stream().map(element -> element.name()).sorted().toList());
+      assertEquals(
+          READERS,
+          elements.stream()
+              .map(element -> SolveStaleConformanceTest.local(element.name()))
+              .sorted()
+              .toList());
       for (var element : elements) {
         assertEquals(expected, element.solved().get("answer"), element.name());
       }
@@ -169,7 +180,10 @@ class InheritanceReplacementConformanceTest {
     var findings = new ArrayList<String>();
     for (var finding : events.getLast().path("findings")) {
       if (finding.path("code").asString().equals("AE3005"))
-        findings.add(finding.path("cause").asString() + " " + finding.path("name").asString());
+        findings.add(
+            finding.path("cause").asString()
+                + " "
+                + SolveStaleConformanceTest.local(finding.path("name").asString()));
     }
     assertEquals(
         expected == SolveState.CURRENT ? List.of() : List.of("stale a", "stale b"),
@@ -228,7 +242,7 @@ class InheritanceReplacementConformanceTest {
   }
 
   private Path answer(String name) {
-    return site.resolve("data/solved/" + name + ".answer");
+    return site.resolve("bay/data/solved/" + name + ".answer");
   }
 
   private byte[] saved(String name) throws IOException {
@@ -242,6 +256,7 @@ class InheritanceReplacementConformanceTest {
   private List<JsonNode> command(int status, String... words) {
     var args = new ArrayList<>(List.of("--json"));
     args.addAll(List.of(words));
+    args.addAll(List.of("--assembly", "bay"));
     args.addAll(List.of("--snapshot", snapshot, "--registry", PendingSolveSite.REGISTRY));
     var run = CaseFiles.run(args, site);
     assertEquals(status, run.status(), run::printed);
@@ -269,7 +284,10 @@ class InheritanceReplacementConformanceTest {
     var offers = new ArrayList<StaleAcceptance.Offer>();
     for (int i = 0; i < jobs.size(); i++) {
       assertEquals(jobs.get(i).path("job"), review.get(i).path("job"));
-      offers.add(new StaleAcceptance.Offer(jobs.get(i).path("element").asString(), review.get(i)));
+      offers.add(
+          new StaleAcceptance.Offer(
+              SolveStaleConformanceTest.local(jobs.get(i).path("element").asString()),
+              review.get(i)));
     }
     return offers;
   }
@@ -281,7 +299,9 @@ class InheritanceReplacementConformanceTest {
   private void accept(List<StaleAcceptance.Offer> offers, List<String> expected)
       throws IOException {
     assertEquals(expected, offers.stream().map(StaleAcceptance.Offer::element).toList());
-    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
-    StaleAcceptance.commit(offers);
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    var selectors = List.of("--snapshot", snapshot, "--registry", PendingSolveSite.REGISTRY);
+    assertEquals(Optional.empty(), review.check(selectors));
+    review.commit(selectors);
   }
 }

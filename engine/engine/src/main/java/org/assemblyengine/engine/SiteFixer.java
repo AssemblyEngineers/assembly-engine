@@ -18,6 +18,7 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.SiteFixes;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
+import org.jspecify.annotations.Nullable;
 
 /// Applies the fixes the finding catalog marks mechanical across a site's own files and writes each
 /// file whose canonical form differs from what it holds. It loads the locked components as a plan
@@ -25,27 +26,36 @@ import org.assemblyengine.engine.registry.Loaded;
 /// are done, so a refusal leaves the site as it was.
 final class SiteFixer {
   private final Path site;
+  private final @Nullable WorldLayout layout;
 
   SiteFixer(Path site) {
     this.site = site;
+    this.layout = null;
+  }
+
+  SiteFixer(WorldLayout layout) {
+    this.site = layout.root();
+    this.layout = layout;
   }
 
   /// Fixes the site, or refuses with the syntax findings of its files or the findings of loading
   /// its lock and components.
   Outcome<Fixed> fix(Progress progress) throws EngineIoException {
-    List<String> paths = SiteDirectory.list(site);
+    List<String> paths =
+        layout == null ? SiteDirectory.list(site) : SiteDirectory.list(layout, List.of());
     var original = new LinkedHashMap<String, byte[]>();
     for (int i = 0; i < paths.size(); i++) {
       original.put(paths.get(i), SiteDirectory.read(site, paths.get(i)));
       progress.reached(i + 1, paths.size());
     }
 
-    List<Finding> syntax = SiteFixes.syntax(original);
+    List<Finding> syntax = SiteFixes.syntax(original, layout);
     if (!syntax.isEmpty()) {
       return new Outcome.Refused<>(syntax);
     }
 
-    Outcome<Loaded> loaded = ComponentRegistry.load(site);
+    Outcome<Loaded> loaded =
+        layout == null ? ComponentRegistry.load(site) : ComponentRegistry.load(layout);
     if (loaded instanceof Outcome.Refused<Loaded> refused) {
       return new Outcome.Refused<>(refused.findings());
     }
@@ -53,22 +63,32 @@ final class SiteFixer {
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
 
     var designs = new LinkedHashMap<String, byte[]>(original);
-    for (String path : SiteDirectory.list(site, libraries)) {
+    var all =
+        layout == null
+            ? SiteDirectory.list(site, libraries)
+            : SiteDirectory.list(layout, libraries);
+    for (String path : all) {
       designs.putIfAbsent(path, SiteDirectory.read(site, path));
     }
-    SiteDirectory.Data data = SiteDirectory.captureData(site, libraries);
+    SiteDirectory.Data data =
+        layout == null
+            ? SiteDirectory.captureData(site, libraries)
+            : SiteDirectory.captureData(layout, libraries);
     Outcome<SiteFixes.Result> fixed =
-        SiteFixes.fix(
-            designs,
-            kinds,
-            files ->
-                SiteCheck.inspect(
-                    files, kinds, path -> data.bytes().containsKey(path), data.solved()));
+        SiteFixes.fix(designs, kinds, files -> inspect(files, kinds, data), layout);
     return switch (fixed) {
       case Outcome.Refused<SiteFixes.Result> refused -> new Outcome.Refused<>(refused.findings());
       case Outcome.Done<SiteFixes.Result>(var result) ->
           new Outcome.Done<>(write(original, result));
     };
+  }
+
+  /// Bind each pass using exactly the paths and grammar of the selected root.
+  private SiteCheck.Inspection inspect(
+      Map<String, byte[]> files, Kinds kinds, SiteDirectory.Data data) {
+    return layout == null
+        ? SiteCheck.inspect(files, kinds, data.bytes()::containsKey, data.solved())
+        : SiteCheck.inspect(layout, files, kinds, data.bytes()::containsKey, data.solved());
   }
 
   /// Writes each file whose canonical form differs from its bytes before the run.

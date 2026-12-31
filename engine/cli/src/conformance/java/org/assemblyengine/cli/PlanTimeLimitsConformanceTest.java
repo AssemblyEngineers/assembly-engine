@@ -35,7 +35,7 @@ class PlanTimeLimitsConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Path CASES = FIXTURES.resolve("plan-time-limits");
   private static final String BASE = "base";
-  private static final String PLANS = ".ae/plans";
+  private static final String PLANS = ".ae-world/plans";
   // The timed-out cases arm 1s, so a bound of 30s still tells that apart from an armed minute.
   private static final long WAIT_SECONDS = 30;
 
@@ -60,18 +60,15 @@ class PlanTimeLimitsConformanceTest {
     Path work = Files.createTempDirectory("time-limit-case");
     Path output = Files.createTempDirectory("time-limit-output");
     try {
-      Map<String, byte[]> before = before(directory);
-      for (Map.Entry<String, byte[]> file : before.entrySet()) {
-        Path target = work.resolve(file.getKey());
-        Files.createDirectories(target.getParent());
-        Files.write(target, file.getValue());
-      }
+      prepare(directory, work);
+      Map<String, byte[]> before = CaseFiles.read(work);
       var directories = directories(work);
 
-      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
+      var arguments = new ArrayList<>(CaseFiles.lines(directory.resolve("command.txt")));
+      arguments.addAll(arguments.indexOf("plan") + 1, List.of("--assembly", "bay"));
       CaseFiles.Run run = launch(arguments, work, output);
 
-      CaseFiles.assertOutputs(directory, arguments, run);
+      CaseFiles.assertOutputs(directory, arguments, run, PlanTimeLimitsConformanceTest::worldText);
       assertFiles(directory, before, directories, work);
     } finally {
       CaseFiles.delete(work);
@@ -79,20 +76,49 @@ class PlanTimeLimitsConformanceTest {
     }
   }
 
-  // The files the run starts with: the base site the case's `base.txt` names, then the case's own
-  // files laid over it. A case with no `base.txt` reads no site. A site with a snapshot store holds
-  // the store's lock files, so the lock a run takes creates no file, not even one the limit ends.
-  private Map<String, byte[]> before(Path directory) throws IOException {
-    var files = new TreeMap<String, byte[]>();
+  /// Convert the untouched historical base before applying the independent case's edits and faults.
+  /// The timer sees a fetched store with all its lock files already present.
+  private void prepare(Path directory, Path work) throws IOException {
     Path base = directory.resolve("base.txt");
-    if (Files.exists(base)) {
-      files.putAll(CaseFiles.read(FIXTURES.resolve(CaseFiles.text(base).strip())));
+    if (!Files.exists(base)) return;
+    CaseFiles.copy(FIXTURES.resolve(CaseFiles.text(base).strip()), work);
+    WorldPlanCases.convert(work);
+    Path overlay = directory.resolve("site");
+    if (Files.isDirectory(overlay)) {
+      for (var file : CaseFiles.read(overlay).entrySet()) {
+        String path = file.getKey();
+        Path target =
+            work.resolve(
+                path.startsWith(".ae/")
+                    ? ".ae-world/" + path.substring(".ae/".length())
+                    : "bay/" + path);
+        Files.createDirectories(target.getParent());
+        Files.write(target, file.getValue());
+      }
     }
-    if (Files.isDirectory(directory.resolve("site"))) {
-      files.putAll(CaseFiles.read(directory.resolve("site")));
+    for (String lock : List.of(".fetch.lock", ".plan.lock", ".prune.lock")) {
+      Files.write(work.resolve(".ae-world/snapshots").resolve(lock), new byte[0]);
     }
-    CaseFiles.storeLocks(files);
-    return files;
+    Path ownership = Files.createDirectories(work.resolve(".ae-world/ownership"));
+    Files.write(ownership.resolve("lock"), new byte[0]);
+  }
+
+  /// Project only the changed visible paths and identities. Each time-limited and unlimited case
+  /// still compares its complete output and the bytes left on disk with independent expectations.
+  private static String worldText(String text) {
+    return text.replace(".ae/", ".ae-world/")
+        .replace("broken.ae", "bay/broken.ae")
+        .replace("p-e2dec734a4265cdd", "p-ab3dc3a884b68b5c")
+        .replace("p-4b05f0f22e4dade8", "p-9532354c7fb35116")
+        .replace(
+            "Usage: ae plan --snapshot <hash> --registry <hash> [--time-limit <duration>]\n"
+                + "               [--stage <cells>] [--help]",
+            "Usage: ae plan --assembly <name> --snapshot <hash> --registry <hash>\n"
+                + "               [--time-limit <duration>] [--stage <cells>] [--help]")
+        .replace("Compiles the site", "Compiles an assembly")
+        .replace(
+            "      --snapshot <hash>",
+            "      --assembly <name>   The assembly to plan.\n" + "      --snapshot <hash>");
   }
 
   // Starts `ae` in its own JVM in the site directory and waits for it to end. Its streams go to
@@ -152,12 +178,12 @@ class PlanTimeLimitsConformanceTest {
       return;
     }
 
-    String plan = CaseFiles.text(planned).strip();
+    String plan = worldText(CaseFiles.text(planned).strip());
     Map<String, byte[]> rest = new TreeMap<>(after);
     rest.keySet().removeIf(path -> path.startsWith(plan + "/"));
     // The protections the plan publishes are those of the base site, which holds none.
     Map<String, byte[]> expected = new TreeMap<>(before);
-    expected.put(CaseFiles.PUBLICATION_LOCK, new byte[0]);
+    expected.put(".ae-world/.publish.lock", new byte[0]);
     CaseFiles.assertSameFiles(expected, rest);
 
     assertTrue(after.containsKey(plan + "/manifest.json"), "the plan has its manifest");

@@ -1,6 +1,5 @@
 package org.assemblyengine.engine.registry;
 
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +20,7 @@ import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.registry.isolation.Api;
 import org.assemblyengine.engine.registry.isolation.Reach;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// Captures component archives and checks the rules that must hold before any class is loaded.
 final class ComponentArchives {
@@ -36,7 +36,7 @@ final class ComponentArchives {
   /// The jars that kept the checks and the bytes those checks read.
   record Checked(SortedMap<String, Jar.Held> held, Map<String, byte[]> bytes, Set<String> absent) {}
 
-  private final Path site;
+  private final RegistryFiles files;
   private final Map<Fingerprint, byte[]> staged;
   private final Set<String> locked;
   private final CaptureMode mode;
@@ -44,8 +44,8 @@ final class ComponentArchives {
 
   /// The cache belongs to one capture and must not supply archives to a later one.
   private ComponentArchives(
-      Path site, Map<Fingerprint, byte[]> staged, Set<String> locked, CaptureMode mode) {
-    this.site = site;
+      RegistryFiles files, Map<Fingerprint, byte[]> staged, Set<String> locked, CaptureMode mode) {
+    this.files = files;
     this.staged = staged;
     this.locked = locked;
     this.mode = mode;
@@ -53,13 +53,13 @@ final class ComponentArchives {
 
   /// Admit archives in lock order before judging the package claims of the whole candidate set.
   static Checked check(
-      Path site,
+      RegistryFiles files,
       Lock lock,
       Map<Fingerprint, byte[]> staged,
       List<Finding> findings,
       CaptureMode mode)
       throws EngineIoException {
-    var sources = new ComponentArchives(site, staged, lock.components().keySet(), mode);
+    var sources = new ComponentArchives(files, staged, lock.components().keySet(), mode);
     var segments = new TreeMap<String, Integer>(CodePointOrder.INSTANCE);
     lock.components().keySet().forEach(id -> segments.merge(segment(id), 1, Integer::sum));
 
@@ -86,19 +86,20 @@ final class ComponentArchives {
         mode == CaptureMode.PLAN && idRefusal.isPresent()
             ? Optional.empty()
             : Optional.of(inspect(id, fingerprint));
-    return new Archive(id, Jar.path(fingerprint), idRefusal, inspection);
+    return new Archive(id, files.jar(fingerprint), idRefusal, inspection);
   }
 
   /// One editor capture reads a fingerprint once, but checks the descriptor against each id.
   private Jar.Inspection inspect(String id, Fingerprint fingerprint) throws EngineIoException {
     Jar.Inspection previous = captured.get(fingerprint);
-    if (previous != null) return Jar.recheck(previous, id, fingerprint, locked);
+    if (previous != null)
+      return Jar.recheck(previous, id, fingerprint, locked, files.jar(fingerprint));
 
     byte[] bytes = staged.get(fingerprint);
     Jar.Inspection inspection =
         bytes == null
-            ? Jar.inspect(site, id, fingerprint, locked)
-            : Jar.inspect(bytes, id, fingerprint, locked);
+            ? Jar.inspect(files, id, fingerprint, locked)
+            : Jar.inspect(bytes, id, fingerprint, locked, files.jar(fingerprint));
     if (mode == CaptureMode.EDITOR) captured.put(fingerprint, inspection);
     return inspection;
   }

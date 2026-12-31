@@ -21,6 +21,8 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.schema.Tree;
@@ -41,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 /// the directory name and its metadata to the request and result.
 final class ReceiptFiles {
   static final String RECEIPT = "receipt.json";
+  static final String VERSION = "ae_version";
   static final String REQUEST = "request.json";
   static final Pattern ID = Pattern.compile("r-[0-9]{12}");
   private static final Pattern PLAN_ID = Pattern.compile("p-[0-9a-f]{16}");
@@ -133,7 +136,17 @@ final class ReceiptFiles {
   ///
   /// @param supports the positions of the `supports` member, empty when it has none
   /// @param rollbackOrder the zero-based request unit indices in undo order, if recorded
-  record Unkept(List<Position> supports, Optional<List<Integer>> rollbackOrder) {
+  /// @param version the release label of the original writer, if present
+  record Unkept(
+      List<Position> supports, Optional<List<Integer>> rollbackOrder, Optional<String> version) {
+    Unkept(List<Position> supports, Optional<List<Integer>> rollbackOrder) {
+      this(supports, rollbackOrder, Optional.empty());
+    }
+
+    Unkept withVersion(String release) {
+      return new Unkept(supports, rollbackOrder, Optional.of(release));
+    }
+
     /// Nothing kept out of memory.
     static final Unkept NONE = new Unkept(List.of(), Optional.empty());
 
@@ -147,7 +160,18 @@ final class ReceiptFiles {
   /// The bytes of `receipt.json` for a receipt, in canonical JSON. A receipt keeps its `supports`
   /// and `rollback_order` out of memory, so the caller gives them.
   static byte[] receiptBytes(StoredReceipt receipt, Unkept unkept) {
+    return receiptBytes(receipt, unkept, null);
+  }
+
+  /// New world receipts bind the transaction to the assembly of its plan or rollback target.
+  static byte[] receiptBytes(StoredReceipt receipt, Unkept unkept, @Nullable WorldView layout) {
     var members = new LinkedHashMap<String, JsonValue>();
+    if (layout != null) {
+      members.put("format", new JsonInteger(2));
+      members.put("world", new JsonString(layout.world()));
+      members.put("assembly", new JsonString(layout.assembly()));
+      unkept.version().ifPresent(version -> members.put(VERSION, new JsonString(version)));
+    }
     members.put("kind", new JsonString(kindText(receipt.kind())));
     members.put("plan_id", new JsonString(receipt.planId()));
     members.put("receipt_id", new JsonString(receipt.id()));
@@ -268,6 +292,11 @@ final class ReceiptFiles {
   /// The request file's bytes, absent when the receipt sends no transaction.
   record RequestBytes(Optional<byte[]> bytes) {}
 
+  /// A competing reversal cannot be excluded using an identity from a different world.
+  static void checkIdentity(JsonValue value, ReceiptReading.Context context) {
+    context.schema(value, REQUIRED, OPTIONAL);
+  }
+
   /// Validates one receipt from its supplied file bytes. Scan the request cell by cell and keep a
   /// temporary outline for checks such as the rollback order. The stored receipt retains the key,
   /// cell count, expiry and fingerprint without retaining the cells.
@@ -297,7 +326,7 @@ final class ReceiptFiles {
     }
 
     ReceiptScan.Scanned scanned = ReceiptScan.scan(receiptBytes, _ -> {}, context);
-    Tree root = context.tree(scanned.value()).object(REQUIRED, OPTIONAL);
+    Tree root = context.schema(scanned.value(), REQUIRED, OPTIONAL);
     String id = root.member("receipt_id").string();
     String planId = root.member("plan_id").string(PLAN_ID, "must be a plan id");
     String fingerprint = sentFingerprint(root, root.member("request"));
@@ -357,13 +386,19 @@ final class ReceiptFiles {
       byte[] receiptBytes,
       @Nullable RequestFile requestFile,
       ReceiptReading.Context context) {
-    Tree root = context.tree(scanned.value()).object(REQUIRED, OPTIONAL);
+    Tree root = context.schema(scanned.value(), REQUIRED, OPTIONAL);
     String id = root.member("receipt_id").string(ID, "must be a receipt id");
     String planId = root.member("plan_id").string(PLAN_ID, "must be a plan id");
 
     StoredReceipt.Request request = request(root, requestFile, context);
     String server = root.member("server").string(Servers.NAME, "must be a server name");
     StoredReceipt.Kind kind = kind(root, scanned, receiptBytes, context);
+    if (context.layout() != null
+        && !ReceiptStore.imported(context.layout(), context.id())
+        && kind instanceof StoredReceipt.Kind.Apply
+        && PlanPaths.imported(context.layout(), planId)) {
+      throw root.member("plan_id").mismatch("must not apply an imported plan");
+    }
     if (requestFile != null) {
       checkRollbackOrder(root, requestFile.outline(), context);
     }
@@ -592,26 +627,35 @@ final class ReceiptFiles {
   /// Loads supports and rollback order together so a metadata rewrite can preserve them.
   static Unkept unkept(byte[] receiptBytes) {
     var supports = new ArrayList<Position>();
-    Optional<List<Integer>> order = rollbackOrder(receiptBytes, supports::add);
-
-    return new Unkept(supports, order);
+    var metadata = metadata(receiptBytes, supports::add);
+    return new Unkept(supports, metadata.order(), metadata.version());
   }
 
   /// Reads the recorded rollback order, if present. Noncanonical JSON or an invalid order shape on
   /// this reread is an [EngineFault].
   static Optional<List<Integer>> rollbackOrder(byte[] receiptBytes) {
-    return rollbackOrder(receiptBytes, _ -> {});
+    return metadata(receiptBytes, _ -> {}).order();
   }
+
+  /// The writer's label is kept out of transaction and ownership decisions.
+  static String version(byte[] receiptBytes) {
+    return metadata(receiptBytes, _ -> {}).version().orElse("unknown");
+  }
+
+  /// The small fields retained from a scan that streams support positions.
+  private record Metadata(Optional<List<Integer>> order, Optional<String> version) {}
 
   /// The `rollback_order` of the bytes, as [#rollbackOrder(byte[])] reads it, giving each position
   /// of the `supports` to the consumer on the way.
-  private static Optional<List<Integer>> rollbackOrder(
-      byte[] receiptBytes, Consumer<Position> supports) {
+  private static Metadata metadata(byte[] receiptBytes, Consumer<Position> supports) {
     var context = new ReceiptReading.Context("");
     try {
       ReceiptScan.Scanned scanned = ReceiptScan.scan(receiptBytes, supports, context);
 
-      return context.tree(scanned.value()).optional(ROLLBACK_ORDER).map(ReceiptFiles::orderOf);
+      Tree root = context.tree(scanned.value());
+      return new Metadata(
+          root.optional(ROLLBACK_ORDER).map(ReceiptFiles::orderOf),
+          root.optional(VERSION).map(Tree::nonEmptyString));
     } catch (Abort e) {
       throw new EngineFault(
           "receipt-was-read-valid", e.refusal().cause().text() + ": " + e.refusal().reason());

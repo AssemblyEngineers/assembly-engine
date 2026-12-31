@@ -54,6 +54,31 @@ public final class LspRuntimeConformance {
 
   /// Replays one case against the packaged server, observing its operation entries.
   private static void replay(Path engine, Path fixture, Path site) throws Exception {
+    if (fixture.getFileName().toString().equals("no-place")) {
+      missingWorld(engine, fixture, site.resolveSibling("missing"), false);
+      var command = new ArrayList<>(command(engine, fixture));
+      String classes =
+          Path.of(LegacyEditor.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+              .toString();
+      command.set(1, "-cp");
+      command.set(
+          2,
+          classes
+              + File.pathSeparator
+              + command.get(2)
+              + File.pathSeparator
+              + engine.resolve("cli/build/library-jars/*"));
+      command.remove(3);
+      command.set(3, LegacyEditor.class.getName());
+      LspRuntimeReplay.run(
+          engine.getParent(),
+          fixture,
+          site,
+          command,
+          TIMEOUT,
+          LspRuntimeProcess.Observation.REQUIRED);
+      return;
+    }
     LspRuntimeReplay.run(
         engine.getParent(),
         fixture,
@@ -61,6 +86,52 @@ public final class LspRuntimeConformance {
         command(engine, fixture),
         TIMEOUT,
         LspRuntimeProcess.Observation.REQUIRED);
+  }
+
+  /// Both packaged fronts refuse a missing world, before accepting any design buffers.
+  static void missingWorld(Path engine, Path fixture, Path site, boolean serve) throws Exception {
+    LspRuntimeCases.materialize(FixtureRoots.fromEngine(engine), fixture, site);
+    var before = LspRuntimeCases.contents(site);
+    var command = command(engine, fixture, serve ? "serve" : "lsp");
+    try (var process = new LspRuntimeProcess(command, site, TIMEOUT)) {
+      if (serve) {
+        process.requireExit(1);
+        if (!process.diagnostics().strip().equals("world.ae No enclosing world header.")) {
+          throw new IOException("Unexpected missing-world refusal: " + process.diagnostics());
+        }
+      } else {
+        process.sendAll(
+            List.of(LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).getFirst()));
+        LspRuntimeComparison.requireEqual(
+            "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"Expected a regular file.\"}}",
+            process.read().orElseThrow());
+      }
+    }
+    if (!before.equals(LspRuntimeCases.contents(site)))
+      throw new IOException("Missing world changed");
+  }
+
+  /// The original missing-site diagnostic belongs to the legacy editor entry point. This subprocess
+  /// keeps the same framed comparison and operation observer as the world cases.
+  public static final class LegacyEditor {
+    public static void main(String[] args) throws Exception {
+      Class<?> prefix = Class.forName("org.assemblyengine.engine.command.DigestPrefix");
+      var constructor = prefix.getConstructor(String.class);
+      Class<?> inputs = Class.forName("org.assemblyengine.engine.editor.EditorInputs");
+      var selection =
+          inputs
+              .getConstructor(java.util.Optional.class, java.util.Optional.class)
+              .newInstance(
+                  java.util.Optional.of(constructor.newInstance(args[2])),
+                  java.util.Optional.of(constructor.newInstance(args[4])));
+      var server = Class.forName("org.assemblyengine.lsp.LspServer");
+      int status =
+          (int)
+              server
+                  .getMethod("run", java.io.InputStream.class, java.io.OutputStream.class, inputs)
+                  .invoke(null, System.in, System.out, selection);
+      if (status != 0) throw new IOException("Original editor exited " + status);
+    }
   }
 
   /// A body that works in a temporary directory.

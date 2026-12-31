@@ -25,7 +25,6 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.ContentEquality;
-import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -40,7 +39,6 @@ import org.jspecify.annotations.Nullable;
 /// share. Each step must match the applied stage's co-ownership change to the immediately preceding
 /// record of the same cell and role.
 public final class OwnershipHistory {
-  private final Path site;
   private final ReceiptStore store;
   private final IndexView index;
   private final Map<Long, StoredReceipt> receipts;
@@ -57,7 +55,12 @@ public final class OwnershipHistory {
       IndexView index,
       Map<Long, StoredReceipt> receipts,
       String dimension) {
-    this.site = site;
+    this(store, index, receipts, dimension);
+  }
+
+  /// Read the receipt's plan through the same namespace that supplied the checked history.
+  public OwnershipHistory(
+      ReceiptStore store, IndexView index, Map<Long, StoredReceipt> receipts, String dimension) {
     this.store = store;
     this.index = index;
     this.receipts = receipts;
@@ -307,7 +310,7 @@ public final class OwnershipHistory {
   /// Preserve the plan reader's finding when a receipt needs plan evidence. Only then rescan the
   /// fingerprinted request, since direct writes can supply content without a plan directory.
   private Outcome<AppliedPlan> readPlan(StoredReceipt since) throws EngineIoException {
-    return project(since, PlanReader.read(site, since.planId()));
+    return project(since, store.readPlan(since.planId()));
   }
 
   /// Select only the stage that this receipt applied.
@@ -315,7 +318,7 @@ public final class OwnershipHistory {
       throws EngineIoException {
     return switch (reading) {
       case Reading.Refused(var refused) ->
-          new Outcome.Refused<>(List.of(PlanReader.unreadable(since.planId(), refused.cause())));
+          new Outcome.Refused<>(List.of(store.unreadablePlan(since.planId(), refused.cause())));
       case Reading.Accepted(var whole) -> appliedRequest(since, whole);
     };
   }
@@ -478,8 +481,8 @@ public final class OwnershipHistory {
   }
 
   /// A checked receipt and its plan must account for the ownership evidence at the cell.
-  private static <T> Outcome<T> wrongPlan(StoredReceipt since) {
-    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + since.id());
+  private <T> Outcome<T> wrongPlan(StoredReceipt since) {
+    var place = new Place.WholeFile(store.directory() + "/" + since.id());
     return new Outcome.Refused<>(
         List.of(new Finding.Named(Code.INDEX_DRIFT, Cause.WRONG_PLAN, place, since.id())));
   }

@@ -55,8 +55,8 @@ public interface Session {
   State remove(Name handle, int index);
 
   /// Replaces the entire selection for a declared pick by the names of the elements. The engine
-  /// validates the count, unique names and accepted kinds against the captured site. The default
-  /// always refuses.
+  /// validates the count, unique names and accepted kinds against the captured assembly. The
+  /// default always refuses.
   ///
   /// The engine calls [#pickElements], whose default calls this method. It calls this method itself
   /// instead when it cannot hand over one of the picked elements, for the reasons given there. A
@@ -87,8 +87,8 @@ public interface Session {
   ///
   /// The engine does not call this method when it cannot hand over one of the picked elements:
   ///
-  /// - the captured site holds no authoring data, as after a finding that keeps the whole site from
-  ///   lowering such as a box outside the bounds
+  /// - the captured assembly holds no authoring data, as after a finding that keeps the whole
+  ///   assembly from lowering such as a box outside the bounds
   /// - an element is of a kind of the kernel, such as `cells`
   /// - a finding on an element leaves it incomplete, as when its kind reads the digest of the
   ///   element that a member names and the member names one that has no digest, such as a `cells`

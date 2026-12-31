@@ -43,8 +43,11 @@ final class RollbackReceiptScope {
   }
 
   /// Checks the identity that can hide a competing reversal, even when its request is unreadable.
-  void scan(String id, byte[] bytes) {
-    var context = new ReceiptReading.Context(ReceiptStore.RECEIPTS + "/" + id + ": ");
+  void scan(String id, byte[] bytes, ReceiptReading.Context context) {
+    if (context.layout() != null) {
+      var scanned = ReceiptScan.scan(bytes, _ -> {}, context);
+      ReceiptFiles.checkIdentity(scanned.value(), context);
+    }
     Tree identity = context.tree(identity(bytes, context));
     if (!identity.member(ID).string(ReceiptFiles.ID, "must be a receipt id").equals(id)) {
       throw context.abort(Cause.MISNAMED, "receipt_id is not the name of the directory");

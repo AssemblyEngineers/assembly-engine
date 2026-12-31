@@ -34,6 +34,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.sync.ModProtocol;
 import org.assemblyengine.engine.sync.Servers;
@@ -61,6 +62,8 @@ public final class SnapshotStore {
   private static final Pattern DIGEST_NAME = Pattern.compile("[0-9a-f]{64}\\.json");
 
   private final Path site;
+  private final StorePaths paths;
+  private final @Nullable String dimension;
   private final @Nullable SnapshotCache cache;
   private final FileBytes fileBytes;
 
@@ -75,7 +78,40 @@ public final class SnapshotStore {
   }
 
   SnapshotStore(Path site, @Nullable SnapshotCache cache, FileBytes fileBytes) {
+    this(site, StorePaths.SITE, null, cache, fileBytes);
+  }
+
+  /// Opens the world's shared store, checking selectors against the assembly's dimension.
+  public SnapshotStore(WorldView layout) {
+    this(layout, null);
+  }
+
+  /// Uses the editor's cache only after resolving the selector in the world store.
+  public SnapshotStore(WorldView layout, @Nullable SnapshotCache cache) {
+    this(layout.root(), StorePaths.world(layout), layout.dimension(), cache, Files::readAllBytes);
+  }
+
+  /// Check even a cached snapshot against the editor's effective assembly header.
+  public SnapshotStore(
+      WorldView layout, @Nullable SnapshotCache cache, SiteDirectory.Capture designs) {
+    this(
+        layout.root(),
+        StorePaths.world(layout),
+        designs.dimension(layout).orElse(null),
+        cache,
+        Files::readAllBytes);
+  }
+
+  /// Keeps the dimension check with the store even when the editor reuses a cached load.
+  private SnapshotStore(
+      Path site,
+      StorePaths paths,
+      @Nullable String dimension,
+      @Nullable SnapshotCache cache,
+      FileBytes fileBytes) {
     this.site = site;
+    this.paths = paths;
+    this.dimension = dimension;
     this.cache = cache;
     this.fileBytes = fileBytes;
   }
@@ -100,7 +136,8 @@ public final class SnapshotStore {
   /// prune runs while it stores.
   public Outcome<FetchedSnapshot> fetchSnapshot(
       String serversFile, String serverName, SnapshotBox box) throws EngineIoException {
-    try (StoreLocks.Fetch lock = StoreLocks.fetch(site)) {
+    if (otherDimension(box.dimension())) return wrongDimension();
+    try (StoreLocks.Fetch lock = StoreLocks.fetch(site, paths)) {
       return lock.keeping(fetchSnapshot(serversFile, serverName, box, lock::beforeStore));
     }
   }
@@ -171,8 +208,9 @@ public final class SnapshotStore {
       TileListener listener,
       Duration idle)
       throws EngineIoException {
-    try (StoreLocks.Fetch lock = StoreLocks.fetch(site)) {
-      var tiled = new TiledFetch(site, idle);
+    if (otherDimension(request.dimension())) return wrongDimension();
+    try (StoreLocks.Fetch lock = StoreLocks.fetch(site, paths)) {
+      var tiled = new TiledFetch(site, paths, idle);
       return lock.keeping(tiled.fetch(serversFile, serverName, request, listener, lock));
     }
   }
@@ -195,19 +233,20 @@ public final class SnapshotStore {
   /// contacts no server. The file is not yet checked: [StoreReader] does that. A snapshot selector,
   /// which may name a manifest too, is read by [#loadSnapshot].
   public Outcome<StoredFile> open(StoredKind kind, DigestPrefix prefix) throws EngineIoException {
-    Path directory = site.resolve(kind.directory());
+    String relative = paths.directory(kind);
+    Path directory = site.resolve(relative);
     NameMatch match;
     try {
       match = NameMatch.find(directory, prefix, "", ".json", _ -> true);
     } catch (IOException e) {
-      throw new EngineIoException(kind.directory(), "listing the directory", e);
+      throw new EngineIoException(relative, "listing the directory", e);
     }
 
     return switch (match) {
       case NameMatch.None _ -> absent(prefix, Cause.UNKNOWN);
       case NameMatch.Several _ -> absent(prefix, Cause.AMBIGUOUS);
       case NameMatch.One(var name) ->
-          new Outcome.Done<>(new StoredFile(name, readBytes(kind.directory() + "/" + name)));
+          new Outcome.Done<>(new StoredFile(relative, name, readBytes(relative + "/" + name)));
     };
   }
 
@@ -216,10 +255,11 @@ public final class SnapshotStore {
   /// the same finding as a selector that names none.
   public Outcome<StoredFile> openRegistry(Fingerprint fingerprint) throws EngineIoException {
     String digest = fingerprint.digits();
-    Optional<byte[]> bytes = readIfPresent(StoredKind.REGISTRY.path(digest));
+    String directory = paths.directory(StoredKind.REGISTRY);
+    String name = StoredKind.REGISTRY.fileName(digest);
+    Optional<byte[]> bytes = readIfPresent(directory + "/" + name);
     if (bytes.isEmpty()) return refusal(StoredFindings.absent(digest, Cause.UNKNOWN));
-    return new Outcome.Done<>(
-        new StoredFile(StoredKind.REGISTRY.fileName(digest), bytes.orElseThrow()));
+    return new Outcome.Done<>(new StoredFile(directory, name, bytes.orElseThrow()));
   }
 
   /// Finds the one stored snapshot or manifest whose digest starts with the prefix and reads it, a
@@ -261,21 +301,39 @@ public final class SnapshotStore {
     Selectable one = named.getFirst();
     SnapshotCache kept = cache;
     if (kept == null) {
-      return load(one, prefix, checkpoint);
+      return selected(load(one, prefix, checkpoint), prefix);
     }
 
     Optional<SnapshotLoad> reused = kept.reuse(site, one.path());
     checkpoint.check();
     if (reused.isPresent()) {
-      return new Outcome.Done<>(reused.orElseThrow());
+      return selected(new Outcome.Done<>(reused.orElseThrow()), prefix);
     }
 
-    Outcome<SnapshotLoad> loaded = load(one, prefix, checkpoint);
+    Outcome<SnapshotLoad> loaded = selected(load(one, prefix, checkpoint), prefix);
     checkpoint.check();
     if (loaded instanceof Outcome.Done<SnapshotLoad> done) {
       kept.keep(site, done.value());
     }
     return loaded;
+  }
+
+  /// The manifest and its tiles have one dimension, checked on every selection.
+  private Outcome<SnapshotLoad> selected(Outcome<SnapshotLoad> result, DigestPrefix prefix) {
+    if (result instanceof Outcome.Done<SnapshotLoad>(var load)
+        && otherDimension(load.snapshot().dimension())) {
+      return refusal(StoredFindings.otherDimension(load, prefix.digits()));
+    }
+    return result;
+  }
+
+  private boolean otherDimension(String requested) {
+    // Only an original site can select a snapshot without a checked assembly dimension.
+    return dimension == null ? !paths.equals(StorePaths.SITE) : !dimension.equals(requested);
+  }
+
+  private static <T> Outcome<T> wrongDimension() {
+    return refusal(new Finding.Plain(Code.SYNC_ANSWER, Cause.OTHER_DIMENSION, Place.NONE));
   }
 
   /// Reads the one file a snapshot selector named, a manifest with every tile it lists, and gives
@@ -287,18 +345,18 @@ public final class SnapshotStore {
     checkpoint.check();
     if (present.isEmpty()) return absent(prefix, Cause.UNKNOWN);
     byte[] bytes = present.orElseThrow();
-    if (one.directory().equals(ManifestFile.DIRECTORY)) {
+    if (one.directory().equals(paths.manifests())) {
       return ManifestFile.load(
-          one.fileName(), bytes, prefix.digits(), this::readIfPresent, checkpoint);
+          paths, one.fileName(), bytes, prefix.digits(), this::readIfPresent, checkpoint);
     }
 
-    return switch (StoreReader.readSnapshot(one.fileName(), bytes, checkpoint)) {
+    return switch (StoreReader.readSnapshot(paths, one.fileName(), bytes, checkpoint)) {
       case Reading.Accepted<SnapshotLoad> accepted -> new Outcome.Done<>(accepted.value());
       case Reading.Refused<SnapshotLoad> refused ->
           refusal(
               StoredFindings.refused(
                   StoredKind.SNAPSHOT,
-                  new StoredFile(one.fileName(), bytes),
+                  new StoredFile(one.directory(), one.fileName(), bytes),
                   prefix.digits(),
                   refused.refusal()));
     };
@@ -317,7 +375,7 @@ public final class SnapshotStore {
   ///
   /// @param directory the file's directory, relative to the site
   /// @param fileName its name, a digest and `.json`
-  record Selectable(String directory, String fileName) {
+  public record Selectable(String directory, String fileName) {
     String path() {
       return directory + "/" + fileName;
     }
@@ -325,9 +383,9 @@ public final class SnapshotStore {
 
   /// The files of both directories named by a digest and `.json` whose digest starts with the
   /// prefix. Any other entry, such as a lock file of the store, is no file a selector names.
-  List<Selectable> selectable(DigestPrefix prefix) throws EngineIoException {
+  public List<Selectable> selectable(DigestPrefix prefix) throws EngineIoException {
     var named = new ArrayList<Selectable>();
-    for (String directory : List.of(StoredKind.SNAPSHOT.directory(), ManifestFile.DIRECTORY)) {
+    for (String directory : List.of(paths.snapshots(), paths.manifests())) {
       Path listed = site.resolve(directory);
       if (!Files.isDirectory(listed)) {
         continue;
@@ -446,8 +504,12 @@ public final class SnapshotStore {
 
         yield refusal(new Finding.Plain(Code.SYNC_ANSWER, refused.cause(), Place.NONE));
       }
-      case Reading.Accepted<T>(var read) ->
-          new Outcome.Done<>(new Written<>(install(kind, digest, body, beforeStore), read));
+      case Reading.Accepted<T>(var read) -> {
+        if (read instanceof StoredSnapshot snapshot && otherDimension(snapshot.dimension())) {
+          yield wrongDimension();
+        }
+        yield new Outcome.Done<>(new Written<>(install(kind, digest, body, beforeStore), read));
+      }
     };
   }
 
@@ -455,10 +517,12 @@ public final class SnapshotStore {
   /// path it is stored at.
   private String install(StoredKind kind, String digest, byte[] body, BeforeStore beforeStore)
       throws EngineIoException {
-    String path = kind.path(digest);
+    String directoryName = paths.directory(kind);
+    String path = directoryName + "/" + kind.fileName(digest);
     beforeStore.run();
     try {
-      Path directory = Files.createDirectories(site.resolve(kind.directory()));
+      WorldView.checkManagedParent(site, site.resolve(directoryName));
+      Path directory = Files.createDirectories(site.resolve(directoryName));
       writeWhole(directory, kind.fileName(digest), body);
     } catch (IOException e) {
       throw new EngineIoException(path, "writing the file", e);

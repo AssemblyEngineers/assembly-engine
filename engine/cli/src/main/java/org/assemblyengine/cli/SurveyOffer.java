@@ -48,7 +48,7 @@ final class SurveyOffer {
   /// @throws IllegalArgumentException when the proposal is refused or a file cannot be staged, with
   ///   why, which fails the job and not its worker as it does for a solve
   static JsonObject stage(
-      Path site,
+      JobPaths jobs,
       String job,
       WorkerSurveys.Admission.Ready ready,
       String file,
@@ -56,7 +56,7 @@ final class SurveyOffer {
       Map<String, EditorResult.Source> open)
       throws IOException {
     var designs =
-        WorkerSurveys.check(site, ready, file, proposal, open).stream()
+        WorkerSurveys.check(jobs.root(), ready, file, proposal, open).stream()
             .map(DesignOffer::offer)
             .<JsonValue>map(DesignOffer::retained)
             .toList();
@@ -67,7 +67,7 @@ final class SurveyOffer {
 
     var staged = new ArrayList<JsonValue>();
     String staging = job;
-    try (var directory = CompanionDirectory.openJob(site.toRealPath(), Path.of(job))) {
+    try (var directory = CompanionDirectory.openJob(jobs, Path.of(job))) {
       for (int index = 0; index < files.size(); index++) {
         String path = files.get(index).path();
         ByteBuffer data = files.get(index).data();
@@ -82,7 +82,7 @@ final class SurveyOffer {
                     PATH,
                     new JsonString(path),
                     FILE,
-                    new JsonString(".ae/jobs/" + job + "/" + name),
+                    new JsonString(jobs.relative(job) + name),
                     FINGERPRINT,
                     new JsonString(Fingerprint.of(bytes).text()))));
       }
@@ -129,16 +129,22 @@ final class SurveyOffer {
     for (JsonValue value : files.elements()) {
       var file = (JsonObject) value;
       String path = WorkerResult.text(file, PATH);
-      if (!Engine.refusedDataFile(site, open, path).isEmpty()) return Optional.empty();
+      String source = WorkerResult.text(file, FILE);
+      var jobs =
+          source.startsWith(".ae-world/jobs/")
+              ? JobPaths.world(org.assemblyengine.engine.WorldLayout.open(site))
+              : JobPaths.original(site);
+      if (!Engine.refusedDataFile(jobs.assembly(), jobs.localDocuments(open), path).isEmpty())
+        return Optional.empty();
       entries.add(
           new JsonObject(
               Map.of(
                   "kind",
                   new JsonString("dataFile"),
                   "oldUri",
-                  WorkerResult.fileUri(site.resolve(WorkerResult.text(file, FILE))),
+                  WorkerResult.fileUri(site.resolve(source)),
                   "newUri",
-                  WorkerResult.fileUri(site.resolve("data/" + path)),
+                  WorkerResult.fileUri(jobs.assembly().resolve("data/" + path)),
                   FINGERPRINT,
                   new JsonString(WorkerResult.text(file, FINGERPRINT)))));
     }

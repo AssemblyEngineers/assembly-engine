@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// Encodes the report shared by live jobs and both standalone result paths.
 final class JobReport {
@@ -44,6 +45,11 @@ final class JobReport {
 
   /// Append review facts only to a successful solve, in the order requested.
   static JsonObject wire(JobEnd end, List<String> reports) {
+    return wire(end, reports, null);
+  }
+
+  /// Qualify only the structured element reference. The solver's own prose is opaque.
+  static JsonObject wire(JobEnd end, List<String> reports, @Nullable JobPaths jobs) {
     String summary =
         switch (end) {
           case JobEnd.Done done -> done.solution().summary();
@@ -60,11 +66,16 @@ final class JobReport {
             "summary",
             new JsonString(summary),
             "stops",
-            new JsonArray(stops(end).stream().map(JobReport::stop).toList())));
+            new JsonArray(stops(end).stream().map(stop -> stop(stop, jobs)).toList())));
   }
 
   /// Encodes one stop, leaving the unaddressed stop's shape unchanged.
   static JsonValue stop(Stop stop) {
+    return stop(stop, null);
+  }
+
+  /// A world report resolves a locally named subject in the job's selected assembly.
+  static JsonValue stop(Stop stop, @Nullable JobPaths jobs) {
     var box =
         new JsonObject(Map.of("min", point(stop.box().min()), "max", point(stop.box().max())));
     var reason = new JsonString(stop.reason());
@@ -72,13 +83,20 @@ final class JobReport {
         stop.subject().isEmpty()
             ? Map.of("box", box, "reason", reason)
             : Map.of(
-                "box", box, "reason", reason, "subject", subject(stop.subject().orElseThrow())));
+                "box",
+                box,
+                "reason",
+                reason,
+                "subject",
+                subject(stop.subject().orElseThrow(), jobs)));
   }
 
   /// Omits each unspecified component of the setting path.
-  private static JsonObject subject(StopSubject subject) {
+  private static JsonObject subject(StopSubject subject, @Nullable JobPaths jobs) {
     var fields = new LinkedHashMap<String, JsonValue>();
-    fields.put("element", new JsonString(subject.element().text()));
+    String local = subject.element().text();
+    var layout = jobs == null ? null : jobs.layout();
+    fields.put("element", new JsonString(layout == null ? local : layout.scope().qualify(local)));
     fields.put("member", new JsonString(subject.member().text()));
     subject.row().ifPresent(row -> fields.put("row", new JsonInteger(row)));
     subject.field().ifPresent(field -> fields.put("field", new JsonString(field.text())));

@@ -46,11 +46,11 @@ final class KindsComponents {
   ///   now in
   record Written(Map<Path, Path> libraries) {}
 
-  /// Writes `.ae/components`, the libraries' directories and `ae.lock` into a copy of a case's
-  /// site.
+  /// Writes `.ae-world/components`, the libraries' directories and `world.lock` into a copy of a
+  /// case's site.
   static Written write(Path site, Path kinds, Path libraries) throws IOException {
     var jars = new TreeMap<String, String>();
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    Path components = Files.createDirectories(site.resolve(".ae-world/components"));
     for (var component : components(Files.readAllLines(kinds, StandardCharsets.UTF_8)).entrySet()) {
       byte[] jar = jar(component.getKey(), component.getValue());
       String digest = sha256(jar);
@@ -63,7 +63,7 @@ final class KindsComponents {
     if (libraries != null) {
       for (String line : Files.readAllLines(libraries, StandardCharsets.UTF_8)) {
         List<String> fields = List.of(line.split(" "));
-        Path named = site.resolve(".ae/libraries").resolve(fields.get(1));
+        Path named = site.resolve(".ae-world/libraries").resolve(fields.get(1));
         Files.writeString(
             named.resolve("library.json"),
             "{\"uses\": ["
@@ -73,21 +73,21 @@ final class KindsComponents {
                 + "]}\n",
             StandardCharsets.UTF_8);
         String digest = fingerprint(named);
-        Path real = site.resolve(".ae/libraries").resolve(digest);
+        Path real = site.resolve(".ae-world/libraries").resolve(digest);
         Files.move(named, real);
         moved.put(real, named);
         locked.put(fields.get(0), "sha256:" + digest);
       }
     }
 
-    Files.writeString(site.resolve("ae.lock"), lock(jars, locked), StandardCharsets.UTF_8);
+    Files.writeString(site.resolve("world.lock"), lock(jars, locked), StandardCharsets.UTF_8);
     return new Written(moved);
   }
 
   /// Takes out what [#write] left in the site, so that what is left is the case's own files.
   static void remove(Path site, Written written) throws IOException {
-    CaseFiles.delete(site.resolve(".ae/components"));
-    Files.deleteIfExists(site.resolve("ae.lock"));
+    CaseFiles.delete(site.resolve(".ae-world/components"));
+    Files.deleteIfExists(site.resolve("world.lock"));
     for (var library : written.libraries().entrySet()) {
       Files.deleteIfExists(library.getKey().resolve("library.json"));
       Files.move(library.getKey(), library.getValue());

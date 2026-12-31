@@ -1,11 +1,15 @@
 package org.assemblyengine.engine.receipt;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.Tree;
+import org.jspecify.annotations.Nullable;
 
 /// Receipt refusal context: every refusal of the receipt store is placed at the store's directory.
 final class ReceiptReading {
@@ -24,7 +28,32 @@ final class ReceiptReading {
   }
 
   /// The immutable directory prefix carried to every place that can refuse receipt files.
-  record Context(String prefix) {
+  record Context(String prefix, @Nullable WorldView layout, String id) {
+    Context(String prefix) {
+      this(prefix, null, "");
+    }
+
+    /// Imported receipts are confined to the declared prefix of the sequence.
+    Tree schema(JsonValue value, List<String> required, List<String> optional) {
+      Tree root = tree(value);
+      var world = layout;
+      if (world == null || ReceiptStore.imported(world, id)) {
+        return root.object(required, optional);
+      }
+      var fields = new ArrayList<>(required);
+      fields.addAll(List.of("format", "world", "assembly"));
+      var additions = new ArrayList<>(optional);
+      additions.add(ReceiptFiles.VERSION);
+      root.object(fields, additions);
+      root.optional(ReceiptFiles.VERSION).ifPresent(Tree::nonEmptyString);
+      if (root.member("format").integer() != 2
+          || !world.world().equals(root.member("world").string())
+          || !world.assembly().equals(root.member("assembly").string())) {
+        throw root.mismatch("must identify this world and assembly in format 2");
+      }
+      return root;
+    }
+
     Abort abort(Cause cause, String reason) {
       return new Abort(refusal(cause, prefix + reason));
     }

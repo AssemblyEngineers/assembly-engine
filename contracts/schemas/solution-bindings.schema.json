@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Solution bindings",
+  "description": "The table in .ae-world/bindings/<assembly>.json and the identical staged bindings.json of each job in a review. Keys are assembly-relative solved paths. The reader checks the assembly of every consumer and the exact ordered pairs against the final design.",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^data/solved/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*$"
+  },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["file", "bindings"],
+    "additionalProperties": false,
+    "properties": {
+      "file": {
+        "description": "The fingerprint of the complete solved file.",
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "bindings": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "prefixItems": [
+            {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"},
+            {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+          ],
+          "items": false
+        }
+      }
+    }
+  }
+}

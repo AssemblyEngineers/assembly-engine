@@ -141,7 +141,7 @@ public final class Servers {
       }
 
       if (!seen.add(path)) {
-        throw site.mismatch("must not repeat a site");
+        throw site.mismatch("must not repeat a world root");
       }
     }
 

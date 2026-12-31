@@ -16,10 +16,24 @@ public final class LspServer {
   /// which may be absent, and stops its compile work when the session ends.
   public static int run(InputStream input, OutputStream output, EditorInputs startup)
       throws IOException {
+    return run(input, output, startup, EditorOperations.Mode.EDITOR);
+  }
+
+  /// A direct world editor keeps the ordinary protocol and never opens a Studio job ledger.
+  public static int runWorld(InputStream input, OutputStream output, EditorInputs startup)
+      throws IOException {
+    return run(input, output, startup, EditorOperations.Mode.WORLD_EDITOR);
+  }
+
+  /// Select the editor's root before the first compile.
+  private static int run(
+      InputStream input, OutputStream output, EditorInputs startup, EditorOperations.Mode mode)
+      throws IOException {
     try (var timer = Executors.newSingleThreadScheduledExecutor();
         var workers = Executors.newFixedThreadPool(2)) {
       var threads = new Workspace.Threads(timer, workers);
-      try (var operations = new EditorOperations(EditorContext.start(startup), threads)) {
+      try (var operations =
+          new EditorOperations(EditorContext.start(startup), threads, CompileReports.NONE, mode)) {
         return new LspSession(input, output, operations).run();
       }
     }
@@ -35,6 +49,17 @@ public final class LspServer {
   /// since the process must still end with the front however the front ended: the compile threads
   /// are daemons that nothing waits for.
   public static int compile(CompileChannel channel, EditorInputs startup) throws IOException {
+    return compile(channel, startup, EditorOperations.Mode.SERVE);
+  }
+
+  /// The Studio front has validated the world handshake before launching this compiler.
+  public static int compileWorld(CompileChannel channel, EditorInputs startup) throws IOException {
+    return compile(channel, startup, EditorOperations.Mode.WORLD);
+  }
+
+  /// Preserve the chosen root type across compiler restarts.
+  private static int compile(
+      CompileChannel channel, EditorInputs startup, EditorOperations.Mode mode) throws IOException {
     var workers =
         Executors.newThreadPerTaskExecutor(
             Thread.ofPlatform().daemon().name("ae-compile-", 1).factory());
@@ -42,8 +67,7 @@ public final class LspServer {
       var threads = new Workspace.Threads(timer, workers);
       var reports = new CompileProcess.Reports(channel);
       try (var operations =
-          new EditorOperations(
-              EditorContext.start(startup), threads, reports, EditorOperations.Mode.SERVE)) {
+          new EditorOperations(EditorContext.start(startup), threads, reports, mode)) {
         var watched = new CompileProcess.Watched(operations, channel);
         return new LspSession(new CompileProcess.Relay(channel), watched).run();
       }

@@ -46,6 +46,9 @@ final class EventJson {
       case Event.Progress progress -> progress(progress.done(), number(progress.total()));
       case Event.Finished finished -> formatted(finished);
       case Event.FixStarted _ -> started("fix");
+      case Event.SettleStarted _ -> started("world settle");
+      case Event.WorldConversion conversion -> conversion.result();
+      case Event.Settled _ -> object(Map.of("event", text("finished")));
       case Event.FixFinished finished -> fixed(finished);
       case Event.FetchStarted started ->
           started("fetch " + started.kind(), "server", text(started.server()));
@@ -99,21 +102,16 @@ final class EventJson {
       case Event.SolveStarted started -> solving(started);
       case Event.SolveProgress progress -> solveProgress(progress);
       case Event.SolveFinished finished -> finished(finished.result());
-      case Event.SolveRefused refused ->
-          solveRefused(
-              findings(refused.findings()),
-              refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
+      case Event.SolveRefused refused -> solveRefused(refused);
       case Event.SolveApproved approved -> approved(approved);
       case Event.SolveCheckRefused refused -> reviewRefused(refused);
       case Event.StaleSolveStarted _ -> started("solve", "stale", JsonBoolean.TRUE);
       case Event.StaleSolveJob job -> staleSolveJob(job);
       case Event.StaleSolveFinished finished -> staleSolveFinished(finished);
-      case Event.StaleSolveRefused refused ->
-          solveRefused(
-              staleFindings(refused.findings(), refused.alone()),
-              refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
+      case Event.StaleSolveRefused refused -> staleSolveRefused(refused);
       case Event.ViewFailed failed -> findingEvent("finished", List.of(failed.finding()));
       case Event.Refused refused -> findingEvent("refused", refused.findings());
+      case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting.findings());
       case Event.Failed failed ->
           object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
@@ -471,6 +469,19 @@ final class EventJson {
   }
 
   /// Both solve modes expose a retained result on refusal, or null when no result was saved.
+  private static JsonValue staleSolveRefused(Event.StaleSolveRefused refused) {
+    return solveRefused(
+        staleFindings(refused.findings(), refused.alone()),
+        refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
+  }
+
+  private static JsonValue solveRefused(Event.SolveRefused refused) {
+    return solveRefused(
+        findings(refused.findings()),
+        refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
+  }
+
+  /// Use the same refusal shape for a single solve and a pending set.
   private static JsonValue solveRefused(JsonValue findings, JsonValue result) {
     return object(Map.of("event", text("refused"), "findings", findings, "result", result));
   }
@@ -698,6 +709,31 @@ final class EventJson {
 
   private static JsonValue findingEvent(String kind, List<Finding> findings) {
     return object(Map.of("event", text(kind), "findings", findings(findings)));
+  }
+
+  /// One refusal event carries all dependencies and the latest receipt that must be undone first.
+  private static JsonValue rollbackBlocked(RollbackOutcome.Declined declined) {
+    var blockers = new ArrayList<JsonValue>();
+    for (var blocker : declined.blockers()) {
+      var at =
+          new JsonArray(List.of(number(blocker.x()), number(blocker.y()), number(blocker.z())));
+      blockers.add(
+          object(
+              Map.of(
+                  "receipt_id", text(blocker.receiptId()),
+                  "assembly", text(blocker.assembly()),
+                  "dimension", text(blocker.dimension()),
+                  "at", at,
+                  "cause", text(blocker.reason().name().toLowerCase(Locale.ROOT)),
+                  "owners", strings(blocker.owners()),
+                  "retained", blocker.retained() ? JsonBoolean.TRUE : JsonBoolean.FALSE)));
+    }
+    return object(
+        Map.of(
+            "event", text("refused"),
+            "findings", findings(declined.findings()),
+            "blockers", new JsonArray(blockers),
+            "undo_first", declined.undoFirst().map(EventJson::text).orElse(JsonNull.NULL)));
   }
 
   /// The findings as [#findings] writes them, each that waits for a solve also with its standing.

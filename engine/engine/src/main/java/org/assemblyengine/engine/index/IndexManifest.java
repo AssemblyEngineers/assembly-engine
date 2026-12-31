@@ -18,8 +18,10 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.SpatialClass;
+import org.jspecify.annotations.Nullable;
 
 /// `index/manifest.json`: the element and role tables, the id counters, the fingerprint of every
 /// chunk file and the receipt that last changed the index. Its shape is
@@ -114,7 +116,13 @@ public record IndexManifest(
 
   /// The manifest's bytes, canonical JSON.
   public byte[] bytes() {
+    return bytes(null);
+  }
+
+  /// Serializes the full owner table with the world that owns it.
+  public byte[] bytes(@Nullable WorldView layout) {
     var members = new LinkedHashMap<String, JsonValue>();
+    IndexScope.identify(members, layout);
     var elementIds = new LinkedHashMap<String, JsonValue>();
     elements.forEach((name, id) -> elementIds.put(name, new JsonInteger(id)));
     members.put("elements", new JsonObject(elementIds));
@@ -145,10 +153,15 @@ public record IndexManifest(
 
   /// Reads the manifest from a tree carrying its reader's context.
   static IndexManifest parse(Tree tree) {
-    Tree root = tree.object(MEMBERS, List.of());
+    return parse(tree, IndexScope.SITE);
+  }
+
+  /// Parse the original schema before applying any name projection.
+  static IndexManifest parse(Tree tree, IndexScope scope) {
+    Tree root = scope.check(tree, MEMBERS);
 
     // The members are read in this order, and the first that is wrong is the one a refusal names.
-    SortedMap<String, Integer> elements = elements(root.member("elements"));
+    SortedMap<String, Integer> elements = elements(root.member("elements"), scope);
     SortedMap<String, Role> roles = roles(root.member("roles"));
     SortedMap<String, String> files = files(root.member("files"));
 
@@ -171,8 +184,13 @@ public record IndexManifest(
   }
 
   /// The id of each element, by its name.
-  private static SortedMap<String, Integer> elements(Tree listed) {
-    return table(listed.entries(), entry -> element(entry.getKey(), entry.getValue()));
+  private static SortedMap<String, Integer> elements(Tree listed, IndexScope scope) {
+    if (scope.layout() == null) {
+      return table(listed.entries(), entry -> element(entry.getKey(), entry.getValue()));
+    }
+    var elements = new TreeMap<String, Integer>(CodePointOrder.INSTANCE);
+    listed.entries().forEach((name, node) -> elements.put(scope.element(name, node), id(node)));
+    return elements;
   }
 
   /// An element's id, after its name is checked.

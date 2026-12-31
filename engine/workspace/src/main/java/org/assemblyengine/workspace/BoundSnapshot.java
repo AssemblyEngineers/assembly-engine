@@ -47,16 +47,18 @@ public record BoundSnapshot(
       EditorResult.RegisteredLoad load = registeredLoad.orElseThrow();
       Optional<byte[]> lock = load.lockBytes();
       Optional<String> lockDigest = lock.map(bytes -> Fingerprint.of(bytes).digits());
+      String lockPath = sources.containsKey("world.ae") ? "world.lock" : "ae.lock";
       if (captured.stream()
           .noneMatch(input ->
               input.kind().equals("lock")
-                  && input.path().equals("ae.lock")
+                  && input.path().equals(lockPath)
                   && input.digest().equals(lockDigest))) {
         throw new IllegalArgumentException("registered load does not match captured lock");
       }
       for (String fingerprint : registeredLoad.orElseThrow().fingerprints().values()) {
         String digest = fingerprint.substring("sha256:".length());
-        String path = ".ae/components/" + digest + ".jar";
+        String store = sources.containsKey("world.ae") ? ".ae-world" : ".ae";
+        String path = store + "/components/" + digest + ".jar";
         if (captured.stream()
             .noneMatch(input ->
                 input.kind().equals("jar")

@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Verification;
+import org.assemblyengine.engine.conversion.evidence.UndoArchive;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
@@ -23,9 +24,9 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.Chunk;
-import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.ownership.RecordedContent;
@@ -33,13 +34,11 @@ import org.assemblyengine.engine.ownership.ScopedClaims;
 import org.assemblyengine.engine.plan.ModelHash;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
-import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
-import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.SnapshotLoad;
-import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
@@ -59,10 +58,18 @@ import org.assemblyengine.world.snapshot.SnapshotTiles;
 /// local files and loads no extension code.
 public final class Verifier {
   private final Path site;
+  private final ApplyHistory history;
 
   /// A verifier for the site directory.
   public Verifier(Path site) {
     this.site = site;
+    history = new ApplyHistory(site);
+  }
+
+  /// Reads the shared history, selected capture and design from the opened world.
+  public Verifier(WorldView layout) {
+    site = layout.root();
+    history = new ApplyHistory(layout);
   }
 
   /// A done apply receipt with the checked store needed to judge ownership. An index-only receipt
@@ -90,7 +97,7 @@ public final class Verifier {
   /// requires coverage of the judged writes in the request's dimension. For a sent request the
   /// snapshot tick must be at least the transaction's finish tick.
   public Verification verify(String receiptId, DigestPrefix snapshot) throws EngineIoException {
-    return switch (new ReceiptStore(site).checked()) {
+    return switch (history.receipts().checked()) {
       case Outcome.Refused<List<StoredReceipt>> refused ->
           new Verification.NotChecked(refused.findings());
       case Outcome.Done<List<StoredReceipt>> read -> {
@@ -104,7 +111,7 @@ public final class Verifier {
   }
 
   /// A done apply supplies the finish tick for a sent request. An index-only apply has none.
-  private static Outcome<Usable> lookup(List<StoredReceipt> receipts, String receiptId) {
+  private Outcome<Usable> lookup(List<StoredReceipt> receipts, String receiptId) {
     return receipts.stream()
         .filter(receipt -> receipt.id().equals(receiptId))
         .findFirst()
@@ -135,31 +142,32 @@ public final class Verifier {
   }
 
   /// Places a receipt eligibility finding at the selected receipt directory.
-  private static Outcome<Usable> refused(String receiptId, Cause cause) {
+  private Outcome<Usable> refused(String receiptId, Cause cause) {
     return new Outcome.Refused<>(List.of(ineligible(receiptId, cause)));
   }
 
   /// Refuses a stored receipt that has no build. For a failed apply or rollback the refusal also
   /// names the cells it left.
-  private static Outcome<Usable> unusable(StoredReceipt receipt, Cause cause) {
+  private Outcome<Usable> unusable(StoredReceipt receipt, Cause cause) {
     var findings = new ArrayList<Finding>();
     findings.add(ineligible(receipt.id(), cause));
-    NotPutBack.finding(receipt.id(), receipt.status()).ifPresent(findings::add);
+    NotPutBack.finding(history.receipts().directory(), receipt.id(), receipt.status())
+        .ifPresent(findings::add);
     return new Outcome.Refused<>(List.copyOf(findings));
   }
 
   /// The finding that says why a receipt has no build to check, at its directory.
-  private static Finding ineligible(String receiptId, Cause cause) {
+  private Finding ineligible(String receiptId, Cause cause) {
     return new Finding.Named(
         Code.CHECK_BUILD,
         cause,
-        new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receiptId),
+        new Place.WholeFile(history.receipts().directory() + "/" + receiptId),
         receiptId);
   }
 
   /// A snapshot must be readable before the check tries to match the receipt to the plan.
   private Verification snapshot(Usable applied, DigestPrefix prefix) throws EngineIoException {
-    return switch (new SnapshotStore(site).loadSnapshot(prefix)) {
+    return switch (history.snapshots().loadSnapshot(prefix)) {
       case Outcome.Refused<SnapshotLoad> unusable ->
           new Verification.NotChecked(unusable.findings());
       case Outcome.Done<SnapshotLoad> loaded -> plan(applied, loaded.value().snapshot());
@@ -168,12 +176,13 @@ public final class Verifier {
 
   /// A readable plan directory still needs a matching request before its cells can be judged.
   private Verification plan(Usable applied, SnapshotTiles snapshot) throws EngineIoException {
-    return switch (PlanReader.read(site, applied.planId())) {
+    var store = history.receipts();
+    return switch (store.readPlan(applied.planId())) {
       case Reading.Refused(var refused) ->
           new Verification.NotChecked(
-              List.of(PlanReader.unreadable(applied.planId(), refused.cause())));
+              List.of(store.unreadablePlan(applied.planId(), refused.cause())));
       case Reading.Accepted(var whole) -> {
-        var own = ReceiptPlan.match(new ReceiptStore(site), applied.receipt(), whole);
+        var own = ReceiptPlan.match(store, applied.receipt(), whole);
         if (own.isEmpty()) {
           yield notChecked(applied.receiptId(), List.of(Cause.WRONG_PLAN));
         }
@@ -190,6 +199,21 @@ public final class Verifier {
         .isEmpty();
   }
 
+  /// Only the declared imported plans require the original header. Without the archive their model
+  /// cannot be verified, even when the visible designs and data are unchanged.
+  static boolean designsChanged(
+      WorldView layout, String planId, List<String> dataFiles, String model)
+      throws EngineIoException {
+    if (!PlanPaths.imported(layout, planId)) {
+      return ModelHash.read(layout, dataFiles).filter(model::equals).isEmpty();
+    }
+    var header = UndoArchive.originalHeader(layout);
+    return header.isEmpty()
+        || ModelHash.readImported(layout, dataFiles, header.orElseThrow())
+            .filter(model::equals)
+            .isEmpty();
+  }
+
   /// An observed difference takes precedence over incomplete evidence. Physics runs only once the
   /// model, coverage, dimension and any finish tick have been checked.
   private Verification judge(
@@ -203,7 +227,13 @@ public final class Verifier {
     }
 
     var causes = new ArrayList<Cause>();
-    if (designsChanged(site, request)) {
+    if (history.layout() == null
+        ? designsChanged(site, request)
+        : designsChanged(
+            history.layout(),
+            request.planId(),
+            request.metadata().dataFiles(),
+            request.origin().model())) {
       causes.add(Cause.DESIGNS_CHANGED);
     }
     if (comparison.unread() > 0) {
@@ -243,8 +273,7 @@ public final class Verifier {
       throws EngineIoException {
     // A pending merge or unmerge makes ownership evidence unreliable even for earlier receipts.
     if (applied.store().stream().anyMatch(RecordedContent::unmerged)
-        || !(IndexReader.whole(site, applied.store())
-            instanceof Reading.Accepted<IndexView> accepted)) {
+        || !(history.whole(applied.store()) instanceof Reading.Accepted<IndexView> accepted)) {
       return Set.of();
     }
 
@@ -256,9 +285,8 @@ public final class Verifier {
     }
     var receipts = new TreeMap<Long, StoredReceipt>();
     applied.store().forEach(receipt -> receipts.put(receipt.number(), receipt));
-    var history =
-        new OwnershipHistory(site, new ReceiptStore(site), view, receipts, request.dimension());
-    return history.retainedFrom(candidates, number);
+    var ownership = new OwnershipHistory(history.receipts(), view, receipts, request.dimension());
+    return ownership.retainedFrom(candidates, number);
   }
 
   /// Only shares at writes in the build's dimension can affect this comparison.
@@ -379,9 +407,9 @@ public final class Verifier {
 
   /// A verdict of not checked: one `AE6010` for each cause, named by the receipt and placed at its
   /// directory.
-  private static Verification notChecked(String receiptId, List<Cause> causes) {
+  private Verification notChecked(String receiptId, List<Cause> causes) {
     var findings = new ArrayList<Finding>();
-    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receiptId);
+    var place = new Place.WholeFile(history.receipts().directory() + "/" + receiptId);
     for (Cause cause : causes) {
       findings.add(new Finding.Named(Code.CHECK_BUILD, cause, place, receiptId));
     }

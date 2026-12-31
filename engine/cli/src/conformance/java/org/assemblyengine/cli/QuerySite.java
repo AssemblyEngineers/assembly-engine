@@ -121,7 +121,18 @@ final class QuerySite {
 
   /// Writes the site in place of whatever the directory holds.
   void lay(Path root) throws IOException {
+    lay(root, false);
+  }
+
+  /// Keep the case's bounds and selected inputs while separating the world and assembly headers.
+  void layWorld(Path root) throws IOException {
+    lay(root, true);
+  }
+
+  private void lay(Path root, boolean world) throws IOException {
     clear(root);
+    Path store = root.resolve(world ? ".ae-world" : ".ae");
+    Path designs = world ? root.resolve("bay") : root;
     var libraries = new TreeMap<String, Map<String, byte[]>>(CodePointOrder.INSTANCE);
     for (var file : files.entrySet()) {
       String path = file.getKey();
@@ -136,29 +147,46 @@ final class QuerySite {
       }
       byte[] content = file.getValue();
       if (path.equals("site.ae")) {
+        if (world) {
+          String header = new String(content, StandardCharsets.UTF_8);
+          write(
+              root.resolve("world.ae"),
+              ("world yard { language = 1 format = 2 " + uses + " }")
+                  .getBytes(StandardCharsets.UTF_8));
+          write(
+              store.resolve("format.json"),
+              "{\"features\":[],\"format\":2,\"world\":\"yard\"}".getBytes(StandardCharsets.UTF_8));
+          write(
+              designs.resolve("assembly.ae"),
+              ("assembly bay {\n"
+                      + header.substring(header.indexOf("  dimension"), header.indexOf("  uses"))
+                      + "}\n")
+                  .getBytes(StandardCharsets.UTF_8));
+          continue;
+        }
         content =
             new String(content, StandardCharsets.UTF_8)
                 .replace(listed(subject), uses)
                 .getBytes(StandardCharsets.UTF_8);
       }
-      write(root.resolve(path), content);
+      write(designs.resolve(path), content);
     }
-    store(root);
+    store(store);
     var locked = new ArrayList<String>();
     for (var library : libraries.entrySet()) {
-      locked.add(pair(library.getKey(), library(root, library.getValue())));
+      locked.add(pair(library.getKey(), libraryIn(store, library.getValue())));
     }
     var installed = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
-    installed.put(OTHERS, install(root, OTHERS, "0.2.9", List.of("Entry"), "Entry"));
+    installed.put(OTHERS, install(store, OTHERS, "0.2.9", List.of("Entry"), "Entry"));
     installed.put(
         subject.component(),
-        install(root, subject.component(), subject.authoring(), subject.classes(), entry));
+        install(store, subject.component(), subject.authoring(), subject.classes(), entry));
     var components = new ArrayList<String>();
     installed.forEach((id, print) -> components.add(pair(id, print)));
     var lock =
         "{\"components\":{%s},\"libraries\":{%s}}"
             .formatted(String.join(",", components), String.join(",", locked));
-    write(root.resolve("ae.lock"), lock.getBytes(StandardCharsets.UTF_8));
+    write(root.resolve(world ? "world.lock" : "ae.lock"), lock.getBytes(StandardCharsets.UTF_8));
   }
 
   /// The stored snapshot and registry that a compile selects.
@@ -172,6 +200,12 @@ final class QuerySite {
   static List<String> command(String... command) throws IOException {
     var arguments = new ArrayList<>(List.of(command));
     arguments.addAll(List.of("--snapshot", stored("snapshots"), "--registry", stored("registry")));
+    return arguments;
+  }
+
+  static List<String> worldCommand(String... command) throws IOException {
+    var arguments = command(command);
+    arguments.addAll(List.of("--assembly", "bay"));
     return arguments;
   }
 
@@ -199,23 +233,27 @@ final class QuerySite {
     Files.write(file, content);
   }
 
-  private static void store(Path root) throws IOException {
+  private static void store(Path store) throws IOException {
     for (String directory : List.of("snapshots", "registry")) {
       String name = stored(directory) + ".json";
       write(
-          root.resolve(".ae").resolve(directory).resolve(name),
+          store.resolve(directory).resolve(name),
           Files.readAllBytes(STORED.resolve(directory).resolve(name)));
     }
   }
 
   static Fingerprint library(Path root, Map<String, byte[]> files) throws IOException {
+    return libraryIn(root.resolve(".ae"), files);
+  }
+
+  static Fingerprint libraryIn(Path store, Map<String, byte[]> files) throws IOException {
     var pairs = new ArrayList<JsonValue>();
     files.forEach((path, bytes) ->
         pairs.add(
             new JsonArray(
                 List.of(new JsonString(path), new JsonString(Fingerprint.of(bytes).text())))));
     Fingerprint print = Fingerprint.of(new JsonArray(pairs));
-    Path directory = root.resolve(".ae/libraries").resolve(print.digits());
+    Path directory = store.resolve("libraries").resolve(print.digits());
     for (var file : files.entrySet()) {
       write(directory.resolve(file.getKey()), file.getValue());
     }
@@ -225,7 +263,7 @@ final class QuerySite {
   /// Packages a fixture component with its authoring part, under the entry class that names a
   /// release of it.
   private static Fingerprint install(
-      Path root, String id, String authoringLevel, List<String> names, String entry)
+      Path store, String id, String authoringLevel, List<String> names, String entry)
       throws IOException {
     String package_ = id.replace('.', '/');
     var classes = new ArrayList<FixtureZip.Entry>();
@@ -246,7 +284,7 @@ final class QuerySite {
             "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     byte[] jar = FixtureZip.write(classes);
     Fingerprint print = Fingerprint.of(jar);
-    write(root.resolve(".ae/components").resolve(print.digits() + ".jar"), jar);
+    write(store.resolve("components").resolve(print.digits() + ".jar"), jar);
     return print;
   }
 

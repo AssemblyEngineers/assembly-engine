@@ -14,8 +14,10 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.schema.Forms;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// The lock of a site for a command that adds to it: the lock as the registry reads it, and the
 /// text of a lock the command writes. The registry stays the one reader of the lock.
@@ -44,7 +46,17 @@ public final class SiteLock {
   ///
   /// @throws EngineIoException when reading the file fails
   public static Outcome<Present> read(Path site) throws EngineIoException {
-    Lock.Inspection inspection = Lock.inspect(site);
+    return read(RegistryFiles.original(site));
+  }
+
+  /// Read just the world's declared component and library lock.
+  public static Outcome<Present> read(WorldView layout) throws EngineIoException {
+    return read(RegistryFiles.of(layout));
+  }
+
+  /// Attribute a refusal to the authoritative lock.
+  private static Outcome<Present> read(RegistryFiles files) throws EngineIoException {
+    Lock.Inspection inspection = Lock.inspect(files);
     return switch (inspection.result()) {
       case Reading.Accepted<Lock> accepted ->
           new Outcome.Done<>(
@@ -54,7 +66,9 @@ public final class SiteLock {
           new Outcome.Refused<>(
               List.of(
                   new Finding.Plain(
-                      Code.LOCK_FILE, refused.refusal().cause(), new Place.WholeFile(Lock.FILE))));
+                      Code.LOCK_FILE,
+                      refused.refusal().cause(),
+                      new Place.WholeFile(files.lock()))));
     };
   }
 

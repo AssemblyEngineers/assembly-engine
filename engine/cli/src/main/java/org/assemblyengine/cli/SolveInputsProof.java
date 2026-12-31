@@ -65,6 +65,7 @@ final class SolveInputsProof {
         facts.load().orElseThrow(),
         facts.authoring().orElseThrow(),
         facts.elements(),
+        facts.inputs().orElse(List.of()),
         target);
   }
 
@@ -89,6 +90,7 @@ final class SolveInputsProof {
         bound.registeredLoad().orElseThrow(),
         bound.authoring().orElseThrow(),
         bound.elements(),
+        bound.inputs(),
         target);
   }
 
@@ -98,7 +100,7 @@ final class SolveInputsProof {
       EditorResult.Metadata metadata, List<EditorResult.Element> elements, JsonObject peers) {
     var remaining = new LinkedHashMap<>(peers.members());
     for (var element : elements) {
-      var expected = remaining.remove(element.name());
+      var expected = remaining.remove(WorkerBinding.local(element.name()));
       if (expected == null) continue;
       var present = WorkerBinding.peerPresence(kind(metadata, element), element);
       if (!expected.equals(present)) {
@@ -117,19 +119,40 @@ final class SolveInputsProof {
       EditorResult.RegisteredLoad load,
       EditorResult.AuthoringCapture authoring,
       List<EditorResult.Element> elements,
+      List<EditorResult.Input> inputs,
       String target) {
     var constraints = authoring.constraints().orElseThrow();
     var components = new LinkedHashMap<String, JsonValue>();
     load.fingerprints()
         .forEach((id, fingerprint) -> components.put(id, new JsonString(fingerprint)));
     var uses = new JsonArray(load.uses().stream().<JsonValue>map(JsonString::new).toList());
-    return new JsonObject(
-        Map.of(
-            "components", new JsonObject(components),
-            "uses", uses,
-            "snapshot", snapshot(constraints.world().orElseThrow()),
-            "registry", registry(constraints.registry().orElseThrow()),
-            "named", named(metadata, elements, target, authoring)));
+    var proof =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "components", new JsonObject(components),
+                "uses", uses,
+                "snapshot", snapshot(constraints.world().orElseThrow()),
+                "registry", registry(constraints.registry().orElseThrow()),
+                "named", named(metadata, elements, target, authoring)));
+    if (target.contains(".")) {
+      String assembly = target.substring(0, target.indexOf('.'));
+      proof.put("worldHeader", fingerprint(inputs, "design", "world.ae"));
+      proof.put("assemblyHeader", fingerprint(inputs, "design", assembly + "/assembly.ae"));
+      proof.put(
+          "solutionBindings",
+          fingerprint(inputs, "data", ".ae-world/bindings/" + assembly + ".json"));
+    }
+    return new JsonObject(proof);
+  }
+
+  /// Capture the exact visible file identity, including an absent prior binding table.
+  private static JsonValue fingerprint(List<EditorResult.Input> inputs, String kind, String path) {
+    return inputs.stream()
+        .filter(input -> input.kind().equals(kind) && input.path().equals(path))
+        .findFirst()
+        .flatMap(EditorResult.Input::digest)
+        .<JsonValue>map(digest -> new JsonString("sha256:" + digest))
+        .orElse(JsonNull.NULL);
   }
 
   /// The content-addressed path names the checked snapshot and, for a manifest, its tiles.
@@ -163,7 +186,10 @@ final class SolveInputsProof {
         Optional.ofNullable(byName.get(target))
             .orElseThrow(() -> new IllegalArgumentException("missing element " + target));
     var kind = kind(metadata, element);
-    var direct = new LinkedHashSet<>(WorkerProblem.directNames(kind, element).orElseThrow());
+    var direct = new LinkedHashSet<String>();
+    WorkerProblem.directNames(kind, element)
+        .orElseThrow()
+        .forEach(name -> direct.add(WorkerBinding.qualified(target, name)));
     if (CurrentCheck.marked(kind)) {
       var publishers = new LinkedHashSet<String>();
       CurrentInputs.requirements(metadata, elements, target)
@@ -203,7 +229,12 @@ final class SolveInputsProof {
     for (var member : WorkerBinding.digestReads(kind)) {
       var names = kind.named(element, member).map(WorkerBinding::digestNames).orElse(List.of());
       reads.put(
-          member, new JsonArray(names.stream().map(name -> digest(authoring, name)).toList()));
+          member,
+          new JsonArray(
+              names.stream()
+                  .map(name -> WorkerBinding.qualified(element.name(), name))
+                  .map(name -> digest(authoring, name))
+                  .toList()));
     }
     return new JsonObject(
         Map.of(

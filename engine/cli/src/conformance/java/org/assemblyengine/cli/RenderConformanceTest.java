@@ -49,7 +49,15 @@ class RenderConformanceTest {
 
       CaseFiles.Run run = CaseFiles.run(arguments, work);
 
-      CaseFiles.assertOutputs(directory, arguments, run);
+      // An unknown plan has no imported identity and is looked up in the new store.
+      CaseFiles.assertOutputs(
+          directory,
+          arguments,
+          run,
+          text ->
+              directory.getFileName().toString().equals("refused-unknown-plan")
+                  ? text.replace(".ae/", ".ae-world/")
+                  : visible(text));
       assertFiles(directory, expected, CaseFiles.read(work));
     } finally {
       CaseFiles.delete(work);
@@ -61,25 +69,38 @@ class RenderConformanceTest {
   private Map<String, byte[]> start(Path directory, Path work) throws IOException {
     Path base = directory.resolve("base.txt");
     String site = Files.exists(base) ? CaseFiles.text(base).strip() : DEFAULT_SITE;
-    var files = new TreeMap<String, byte[]>(CaseFiles.read(FIXTURES.resolve(site)));
-    files.put("assets.zip", Files.readAllBytes(ASSETS));
+    CaseFiles.copy(FIXTURES.resolve(site), work);
+    WorldPlanCases.convert(work);
+    Files.copy(ASSETS, work.resolve("assets.zip"));
+    var files = new TreeMap<>(CaseFiles.read(work));
     Path delete = directory.resolve("delete.txt");
     if (Files.exists(delete)) {
-      CaseFiles.lines(delete).forEach(files::remove);
+      for (String path : CaseFiles.lines(delete)) {
+        Files.delete(work.resolve(visible(path)));
+        files.remove(visible(path));
+      }
     }
     if (Files.isDirectory(directory.resolve("site"))) {
-      files.putAll(CaseFiles.read(directory.resolve("site")));
-    }
-    for (Map.Entry<String, byte[]> file : files.entrySet()) {
-      Path target = work.resolve(file.getKey());
-      Files.createDirectories(target.getParent());
-      Files.write(target, file.getValue());
+      for (var file : CaseFiles.read(directory.resolve("site")).entrySet()) {
+        String path = visible(file.getKey());
+        Path target = work.resolve(path);
+        Files.createDirectories(target.getParent());
+        Files.write(target, file.getValue());
+        files.put(path, file.getValue());
+      }
     }
     var expected = new TreeMap<String, byte[]>(files);
     if (Files.isDirectory(directory.resolve("after"))) {
-      expected.putAll(CaseFiles.read(directory.resolve("after")));
+      CaseFiles.read(directory.resolve("after"))
+          .forEach((path, bytes) -> expected.put(visible(path), bytes));
     }
     return expected;
+  }
+
+  /// Render the original plan, retaining the bytes and ID under the imported plan namespace.
+  private static String visible(String path) {
+    return path.replace(".ae/plans/", ".ae-world/history/legacy/plans/")
+        .replace(".ae/", ".ae-world/");
   }
 
   // The run leaves the files expected and nothing else; a created file only has to exist.
@@ -89,7 +110,8 @@ class RenderConformanceTest {
     List<String> unchecked = Files.exists(created) ? CaseFiles.lines(created) : List.of();
     Map<String, byte[]> wanted = new TreeMap<>(expected);
     Map<String, byte[]> got = new TreeMap<>(after);
-    for (String path : unchecked) {
+    for (String file : unchecked) {
+      String path = visible(file);
       wanted.put(path, new byte[0]);
       got.computeIfPresent(path, (_, _) -> new byte[0]);
     }

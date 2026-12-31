@@ -29,7 +29,6 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
@@ -44,13 +43,13 @@ import org.assemblyengine.serve.ToolBinding;
 /// site once, orders the elements by the digests they read, and runs one job for each, each against
 /// the proposals of the jobs before it.
 final class StaleSolve {
-  private static final String JOBS = ".ae/jobs/";
   private static final String COMPONENT = "component";
   private static final String ELEMENT = "element";
   private static final String SOLVER = "solver";
 
   private final StandaloneWorkers workers;
   private final EditorInputs inputs;
+  private final JobPaths paths;
   private final AtomicBoolean interrupted = new AtomicBoolean();
 
   /// A job that ended `done`: what a later job captures of it and what the review set holds.
@@ -61,15 +60,12 @@ final class StaleSolve {
   private record Done(
       StaleSchedule.Step step,
       String job,
+      String directory,
       JsonObject result,
       Optional<JsonObject> evidence,
       Map<String, String> solved,
       List<String> store,
-      Map<String, String> designs) {
-    String directory() {
-      return JOBS + job;
-    }
-  }
+      Map<String, String> designs) {}
 
   /// The setting of a run: the capture, its member texts and the number of the ownership file. The
   /// capture is made again when a job's offer edits the design.
@@ -210,17 +206,17 @@ final class StaleSolve {
     }
   }
 
-  StaleSolve(StandaloneWorkers workers, EditorInputs inputs) {
+  StaleSolve(StandaloneWorkers workers, EditorInputs inputs, JobPaths paths) {
     this.workers = workers;
     this.inputs = inputs;
+    this.paths = paths;
   }
 
   /// Runs the command, leaving the interruption it met outside a job on the thread when it ends.
-  ExitCode run(Path site, EventSink events)
-      throws IOException, ExecutionException, InterruptedException {
+  ExitCode run(EventSink events) throws IOException, ExecutionException, InterruptedException {
     try {
       events.emit(new Event.StaleSolveStarted());
-      return execute(site, events);
+      return execute(paths.root(), events);
     } finally {
       if (interrupted.get()) Thread.currentThread().interrupt();
     }
@@ -229,7 +225,7 @@ final class StaleSolve {
   /// Compiles once, then refuses or runs, by the order of the checks of the contract.
   private ExitCode execute(Path site, EventSink events)
       throws IOException, ExecutionException, InterruptedException {
-    var captured = compile(site, Map.of());
+    var captured = compile(Map.of());
     var result = captured.result();
     var compiled = result.blocking().findings();
     if (result.bound().isEmpty() || result.metadata().isEmpty()) return refuse(events, compiled);
@@ -296,7 +292,11 @@ final class StaleSolve {
     var elements = bound.elements();
     var selection =
         StaleSchedule.select(
-            site, elements, order, listing.orElseThrow(), bound.authoring().orElseThrow());
+            paths.assembly(),
+            elements,
+            order,
+            listing.orElseThrow(),
+            bound.authoring().orElseThrow());
     if (selection.refused().isPresent()) {
       events.emit(
           new Event.StaleSolveRefused(
@@ -320,10 +320,10 @@ final class StaleSolve {
       List<StaleSchedule.Step> steps,
       StandaloneWorkers.Lease lease)
       throws IOException, ExecutionException, InterruptedException {
-    try (var ledger = JobLedger.open(site);
+    try (var ledger = paths.ledger();
         var owned = lease) {
       var run = new Run(site, events, captured, checkpoint, ledger);
-      var previous = LastStale.read(site, captured.result().bound().orElseThrow());
+      var previous = LastStale.read(paths, captured.result().bound().orElseThrow());
       var done = new ArrayList<Done>();
       var waiting = new Waiting(captured.result(), steps);
 
@@ -335,7 +335,7 @@ final class StaleSolve {
         // A later job sees exactly what it would see once the earlier offers were accepted, which
         // for a changed design takes binding it again.
         if (!done.isEmpty() && !done.getLast().designs().isEmpty()) {
-          var next = compile(site, designs(done));
+          var next = compile(designs(done));
           if (next.checkpoint().isEmpty()) {
             var refusal = StaleSchedule.solve(Cause.INCOMPLETE_CAPTURE, step.element());
             return refuse(events, List.of(refusal));
@@ -422,13 +422,14 @@ final class StaleSolve {
     var solved = new LinkedHashMap<String, byte[]>();
     for (Done job : done) {
       for (var file : job.solved().entrySet()) {
-        String path = "data/solved/" + job.step().element() + "." + file.getKey();
+        String element = job.step().element();
+        String path = WorkerResult.destination(element, file.getKey());
         solved.put(
             path, Files.readAllBytes(site.resolve(job.directory()).resolve(file.getValue())));
       }
     }
 
-    return uninterrupted(() -> new Engine(site).compileWithProposals(inputs, buffers, solved));
+    return uninterrupted(() -> paths.engine().compileWithProposals(inputs, buffers, solved));
   }
 
   /// Whether the offer of a job holds no file for one of the solved members of its element.
@@ -523,7 +524,14 @@ final class StaleSolve {
           Optional.ofNullable(message.members().get("evidence")).map(JsonObject.class::cast);
       done.add(
           new Done(
-              step, job, result, evidence, solved(result), store(result, job), edited(message)));
+              step,
+              job,
+              paths.relative(job),
+              result,
+              evidence,
+              solved(result),
+              store(result, paths.relative(job)),
+              edited(message)));
       return Optional.empty();
     }
 
@@ -565,12 +573,12 @@ final class StaleSolve {
       throws IOException {
     List<JsonObject> results;
     try {
-      results = offers(run.site(), done, waiting);
+      results = offers(done, waiting);
     } catch (IllegalArgumentException invalid) {
       var last = done.getLast();
       var refusal =
           SolveAcceptance.failed(
-              run.site(),
+              paths,
               run.ledger(),
               last.job(),
               Objects.toString(invalid.getMessage(), "invalid solve evidence"));
@@ -603,7 +611,7 @@ final class StaleSolve {
     // retained, but the client cannot accept that set, so it supplies no comparison.
     boolean applicable =
         reviewed.stream().allMatch(job -> job.result().members().get("edit") instanceof JsonObject);
-    if (applicable) LastStale.save(run.site(), reviewed, projection);
+    if (applicable) LastStale.save(paths, reviewed, projection);
     var deferred =
         waiting.deferred.entrySet().stream()
             .map(entry -> new Event.StaleSolveFinished.Deferred(entry.getKey(), entry.getValue()))
@@ -621,9 +629,10 @@ final class StaleSolve {
 
   /// A guard requested by any job covers every result in the run. An ordinary run preserves its
   /// original bytes. A missing capture in a guarded run refuses the whole set.
-  private List<JsonObject> offers(Path site, List<Done> done, Waiting waiting) throws IOException {
+  private List<JsonObject> offers(List<Done> done, Waiting waiting) throws IOException {
     boolean guarded =
-        !waiting.deferred.isEmpty()
+        paths.layout() != null
+            || !waiting.deferred.isEmpty()
             || done.stream()
                 .flatMap(job -> job.evidence().stream())
                 .anyMatch(proof ->
@@ -638,7 +647,7 @@ final class StaleSolve {
                   new IllegalArgumentException("missing evidence for " + job.step().element()));
       drafts.add(new SolveReview.Draft(job.result(), waiting.retain(drafts.size(), proof)));
     }
-    return SolveAcceptance.offer(site, inputs, drafts);
+    return SolveAcceptance.offer(paths, inputs, drafts);
   }
 
   private static String text(JsonObject object, String member) {
@@ -695,7 +704,7 @@ final class StaleSolve {
       if (earlier.solved().isEmpty()) continue;
       var members = new LinkedHashMap<String, JsonValue>();
       for (var file : earlier.solved().entrySet()) {
-        String path = earlier.directory() + "/" + file.getValue();
+        String path = earlier.directory() + file.getValue();
         members.put(file.getKey(), new JsonString(path));
       }
       solved.put(earlier.step().element(), new JsonObject(members));
@@ -710,7 +719,7 @@ final class StaleSolve {
     for (Done earlier : done) {
       if (!earlier.step().solver().component().equals(step.solver().component())) continue;
       for (String file : earlier.store()) {
-        store.put(file, new JsonString(earlier.directory() + "/store/" + file));
+        store.put(file, new JsonString(earlier.directory() + "store/" + file));
       }
     }
     return new JsonObject(store);
@@ -734,8 +743,8 @@ final class StaleSolve {
   }
 
   /// The paths of the store files a job staged, below its own store directory.
-  private static List<String> store(JsonObject result, String job) {
-    String prefix = JOBS + job + "/store/";
+  private static List<String> store(JsonObject result, String directory) {
+    String prefix = directory + "store/";
     var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (JsonValue file : items(result, "files")) {
       String path = ((JsonString) file).value();
@@ -770,9 +779,9 @@ final class StaleSolve {
   }
 
   /// Compiles the site, with the given design texts in place of its files.
-  private StandaloneCapture.Captured compile(Path site, Map<String, String> designs)
+  private StandaloneCapture.Captured compile(Map<String, String> designs)
       throws ExecutionException {
-    return uninterrupted(() -> StandaloneCapture.compile(site, inputs, designs));
+    return uninterrupted(() -> StandaloneCapture.compile(paths.engine(), inputs, designs));
   }
 
   /// Runs a compile without letting an interruption stop it.

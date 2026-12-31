@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/// Editor metadata and fallbacks for a writable member, record field or site setting.
+/// Editor metadata and fallbacks for a writable member, record field or assembly setting.
 ///
 /// Attach facts to the owning declaration through [Declaration] and [Kind]. Constructors and the
 /// builder preserve supplied facts. The registry checks them against the member and its scope and
@@ -60,7 +60,7 @@ public record MemberPresentation(
     boolean footprint,
     Optional<Coordinate> coordinate,
     Optional<Name> inherits) {
-  /// The world axis a numeric declaration measures in the site's dimension.
+  /// The world axis a numeric declaration measures in the assembly's dimension.
   public enum Coordinate {
     /// Height on the world's vertical axis.
     Y
@@ -100,8 +100,8 @@ public record MemberPresentation(
   }
 
   /// The default of an optional member of type [Member.Type#ELEMENT] on an element or part kind:
-  /// the element an element that leaves the member out names. The site has to have it, which is a
-  /// question for each site, so registration judges only the member it is attached to.
+  /// the element an element that leaves the member out names. The assembly must contain it, which
+  /// is a question for each assembly, so registration judges only the member it is attached to.
   ///
   /// A component that uses this declares extension API 0.5.24 or later.
   ///
@@ -388,7 +388,7 @@ public record MemberPresentation(
       return this;
     }
 
-    /// Marks an integer or exact number as an absolute coordinate in the site's dimension.
+    /// Marks an integer or exact number as an absolute coordinate in the assembly's dimension.
     ///
     /// @param axis the world axis measured by the member or field
     /// @return this builder

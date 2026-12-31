@@ -25,7 +25,6 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
-import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -72,8 +71,7 @@ class PendingSolveConformanceTest {
 
     assertEquals(expected.path("compile").path("findings"), compile(site, input));
     plan(site, expected.path("plan"));
-    Optional<List<String>> offered = solved(site);
-    assertEquals(expected.path("solveAdmitted").asBoolean(), offered.isPresent());
+    Optional<List<String>> offered = solved(site, expected.path("solveAdmitted").asBoolean());
     // The findings of these cases leave the route's problem whole, so the server offers on a site
     // the command refuses too.
     List<String> served = served(site, name);
@@ -144,7 +142,8 @@ class PendingSolveConformanceTest {
       if (earlier) {
         assertPrevious(session, input.path("geometry"));
         site.design(routes);
-        session.changed(site, PendingSolveSite.DESIGN, "data/solved/route.answer");
+        session.changed(
+            site, PendingSolveSite.DESIGN, "bay/data/solved/route.answer", StaleBindings.TABLE);
         published = session.published();
       }
 
@@ -163,7 +162,7 @@ class PendingSolveConformanceTest {
     JsonNode elements = session.request("ae/elements");
     for (JsonNode premise : geometry) {
       if (!premise.has("previousX")) continue;
-      JsonNode runs = runs(session, elements, premise.path("name").asString());
+      JsonNode runs = runs(session, elements, "bay." + premise.path("name").asString());
       assertEquals(1, runs.size(), runs.toString());
       assertEquals(premise.path("previousX").asInt(), runs.path(0).path("x").asInt());
     }
@@ -182,14 +181,18 @@ class PendingSolveConformanceTest {
       for (String field : List.of("code", "severity", "source", "range")) {
         kept.set(field, diagnostic.path(field));
       }
-      if (root) kept.set("message", diagnostic.path("message"));
+      String name = data.path("name").asString();
+      String local = SolveStaleConformanceTest.local(name);
+      if (root) kept.put("message", diagnostic.path("message").asString().replace(name, local));
 
       ObjectNode fields = kept.putObject("data");
       List<String> names =
           new ArrayList<>(List.of("catalogMessage", "cause", "name", "line", "column"));
       if (data.has("standing")) names.add("standing");
       if (root) names.addAll(List.of("category", "fixes", "steps"));
-      names.forEach(name -> fields.set(name, data.path(name)));
+      names.forEach(field -> fields.set(field, data.path(field)));
+      fields.put("name", local);
+      fields.put("catalogMessage", data.path("catalogMessage").asString().replace(name, local));
     }
     return projected;
   }
@@ -200,13 +203,13 @@ class PendingSolveConformanceTest {
     var declared = new ArrayList<String>();
     elements.path("elements").forEach(element -> declared.add(element.path("name").asString()));
     var listed = new ArrayList<String>();
-    named.forEach(element -> listed.add(element.path("name").asString()));
+    named.forEach(element -> listed.add("bay." + element.path("name").asString()));
     assertEquals(listed.stream().sorted().toList(), declared.stream().sorted().toList());
 
     ArrayNode projected = JSON.createArrayNode();
     for (String name : listed) {
       JsonNode element = element(elements, name);
-      ObjectNode kept = projected.addObject().put("name", name);
+      ObjectNode kept = projected.addObject().put("name", SolveStaleConformanceTest.local(name));
       kept.set("lowered", element.path("lowered"));
       if (element.has("box")) kept.set("box", element.path("box"));
       kept.set("runs", runs(session, elements, name));
@@ -254,7 +257,7 @@ class PendingSolveConformanceTest {
             Optional.of(new DigestPrefix(site.snapshot())),
             Optional.of(new DigestPrefix(PendingSolveSite.REGISTRY)));
     List<EditorResult.Diagnostic> findings =
-        StandaloneCapture.compile(site.root(), inputs).result().findings();
+        StaleRun.compile(site.root(), inputs).result().findings();
 
     var premises = new ArrayList<String>();
     input.path("findings").forEach(f -> premises.add(f.path("name").asString() + ":" + line(f)));
@@ -263,14 +266,16 @@ class PendingSolveConformanceTest {
     for (EditorResult.Diagnostic diagnostic : findings) {
       var named = (Finding.Named) diagnostic.finding();
       var at = (Place.Position) named.place();
-      places.add(named.name() + ":" + at.line());
+      places.add(SolveStaleConformanceTest.local(named.name()) + ":" + at.line());
       projected
           .addObject()
           .put("code", named.code().text())
           .put("cause", named.cause().text())
-          .put("message", named.message())
-          .put("name", named.name())
-          .put("path", at.path())
+          .put(
+              "message",
+              named.message().replace(named.name(), SolveStaleConformanceTest.local(named.name())))
+          .put("name", SolveStaleConformanceTest.local(named.name()))
+          .put("path", at.path().substring("bay/".length()))
           .put("line", at.line())
           .put("column", at.column())
           .put("standing", diagnostic.standing().text());
@@ -286,11 +291,11 @@ class PendingSolveConformanceTest {
   /// Plans with and without stages. A case with a pending root requires the refusal and no plan
   /// directory; any other publishes its plan as before.
   private static void plan(PendingSolveSite site, JsonNode expected) throws Exception {
-    var json = new ArrayList<>(List.of("--json", "plan"));
+    var json = new ArrayList<>(List.of("--json", "plan", "--assembly", "bay"));
     json.addAll(site.stored());
     var staged = new ArrayList<>(json);
     staged.addAll(List.of("--stage", "1"));
-    Path plans = site.root().resolve(".ae/plans");
+    Path plans = site.root().resolve(".ae-world/plans");
 
     if (expected.isNull()) {
       var run = CaseFiles.run(json, site.root());
@@ -307,11 +312,19 @@ class PendingSolveConformanceTest {
           expected.path(arguments.contains("--stage") ? "stagedExit" : "unstagedExit").asInt();
       assertEquals(exit, run.status(), run.printed());
       assertEquals("", run.err());
-      assertEquals(
-          expected.path("event"), JSON.readTree(run.out().lines().toList().getLast()), run.out());
+      JsonNode terminal = JSON.readTree(run.out().lines().toList().getLast());
+      for (JsonNode entry : terminal.path("findings")) {
+        ObjectNode finding = (ObjectNode) entry;
+        String name = finding.path("name").asString();
+        String local = SolveStaleConformanceTest.local(name);
+        finding.put("name", local);
+        finding.put("message", finding.path("message").asString().replace(name, local));
+        finding.put("path", finding.path("path").asString().substring("bay/".length()));
+      }
+      assertEquals(expected.path("event"), terminal, run.out());
     }
 
-    var text = new ArrayList<>(List.of("plan"));
+    var text = new ArrayList<>(List.of("plan", "--assembly", "bay"));
     text.addAll(site.stored());
     var run = CaseFiles.run(text, site.root());
     assertEquals(expected.path("text").asString(), run.out().lines().toList().getLast());
@@ -321,7 +334,8 @@ class PendingSolveConformanceTest {
   /// The changes standalone `ae solve` of the route offered, or none when it refused without
   /// starting its worker. The language server the case ran first may have left entries in the job
   /// directory, so a refusal must leave it as it was and an admission must add to it.
-  private static Optional<List<String>> solved(PendingSolveSite site) throws Exception {
+  private static Optional<List<String>> solved(PendingSolveSite site, boolean admitted)
+      throws Exception {
     var starts = new AtomicInteger();
     var command =
         new SolveCommand((root, selected) -> {
@@ -329,6 +343,7 @@ class PendingSolveConformanceTest {
           return new ChildLauncher(root, selected).startStandalone();
         });
     command.element = TARGET;
+    command.assembly = "bay";
     command.component = PendingSolveSite.COMPONENT;
     command.solver = "route";
     command.snapshot = new DigestPrefix(site.snapshot());
@@ -346,6 +361,7 @@ class PendingSolveConformanceTest {
     String output = out.toString(StandardCharsets.UTF_8);
 
     boolean finished = exit == ExitCode.FINISHED;
+    assertEquals(admitted, finished, output);
     assertEquals(finished ? 1 : 0, starts.get(), output);
     assertEquals(finished, !jobs(site).equals(before), output);
     assertTrue(finished || exit == ExitCode.REFUSED, output);
@@ -382,18 +398,23 @@ class PendingSolveConformanceTest {
     String directory = session.request("ae/job/start", startOfRoute()).path("directory").asString();
     var job =
         JSON.createObjectNode()
-            .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));
+            .put("job", directory.substring(".ae-world/jobs/".length(), directory.length() - 1));
     return session.request("ae/job/result", job);
   }
 
   /// A result's changes with the site's root and the job's id left out, which the two solves differ
   /// in. The server names its site as the directory it runs in, so its URIs hold a `.` part.
-  private static List<String> changes(PendingSolveSite site, JsonNode result) {
+  private static List<String> changes(PendingSolveSite site, JsonNode result) throws IOException {
+    var offer = new StaleAcceptance.Offer(TARGET, result);
+    var review = StaleAcceptance.WorldReview.read(site.root(), List.of(offer));
+    assertTrue(review.check().isEmpty(), result::toString);
     String root = WorkerResult.fileUri(site.root()).value();
+    String job = result.path("job").asString();
+    String fingerprint = SolveGuardConformanceTest.guard(result).path("fingerprint").asString();
     var changes = new ArrayList<String>();
     for (JsonNode change : result.path("edit").path("documentChanges")) {
       String text = change.toString().replace("/./", "/").replace(root, "file:///site");
-      changes.add(text.replaceAll("jobs/[0-9a-f]{64}", "jobs/J"));
+      changes.add(text.replace(job, "J").replace(fingerprint, "guard"));
     }
     assertFalse(changes.isEmpty(), result.toString());
     return changes;
@@ -401,7 +422,7 @@ class PendingSolveConformanceTest {
 
   /// The entries of the site's job directory, sorted, and none when it is absent.
   private static List<String> jobs(PendingSolveSite site) throws IOException {
-    Path jobs = site.root().resolve(".ae/jobs");
+    Path jobs = site.root().resolve(".ae-world/jobs");
     if (!Files.isDirectory(jobs)) return List.of();
     try (var listed = Files.list(jobs)) {
       return listed.map(path -> path.getFileName().toString()).sorted().toList();

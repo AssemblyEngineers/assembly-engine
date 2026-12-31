@@ -8,8 +8,8 @@ import org.assemblyengine.extension.api.read.Value;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// A read-only view of a site element, its declared members and its component's settings. Declared
-/// reads also give access to named elements' results when available.
+/// A read-only view of an assembly element, its declared members and its component's settings.
+/// Declared reads also give access to named elements' results when available.
 ///
 /// A member the kind declares as [Member.Presence#OPTIONAL] may be absent. An ordinary value read
 /// of an absent member throws [IllegalStateException]. Fallback reads match the supplied [Member]
@@ -223,13 +223,13 @@ public interface Element {
   /// declared. A component reads its own group and no other.
   ///
   /// @param setting the setting's name
-  /// @return the setting, which the site's block for the group may or may not hold
+  /// @return the setting, which the assembly's block for the group may or may not hold
   /// @throws NullPointerException when the name is null
   /// @throws IllegalArgumentException when the group declares no setting of that name, or the
   ///   component declared no group
   Setting setting(Name setting);
 
-  /// The value of a member of type [Member.Type#ELEMENT]: the name of an element of the site.
+  /// The value of a member of type [Member.Type#ELEMENT]: the name of an element of the assembly.
   ///
   /// @param member the member's name
   /// @return the element's name
@@ -280,7 +280,7 @@ public interface Element {
   /// 32 bytes.
   ///
   /// A lowerer, a rule, a report contributor and a solver that are given one element over one
-  /// capture of the site read the same digest. A solver can therefore save the digest of a file it
+  /// capture of the world read the same digest. A solver can therefore save the digest of a file it
   /// read in its solve payload, and the lowerer can compare the two and refuse with
   /// `stale_solution` once the file has changed. A lowerer compares them byte by byte, with `get`
   /// and `remaining`.
@@ -301,8 +301,8 @@ public interface Element {
   /// The kit that a member declared with [Member#kitFile(Name)] names.
   ///
   /// A lowerer, a rule, a report contributor, a solver and a tool that are given one element over
-  /// one capture of the site get the same kit. None of them runs over a kit with a finding, since
-  /// it refuses the site: nothing is lowered, no solver starts and no tool begins.
+  /// one capture of the world get the same kit. None of them runs over a kit with a finding, since
+  /// it refuses the world: nothing is lowered, no solver starts and no tool begins.
   ///
   /// A component that calls this declares extension API 0.5.24 or later.
   ///

@@ -122,7 +122,7 @@ final class StandaloneWorker {
       return true;
     }
     Path site = Path.of(text(request, "site"));
-    if (!site.isAbsolute()) throw new IOException("standalone worker needs an absolute site");
+    if (!site.isAbsolute()) throw new IOException("standalone worker needs an absolute world path");
     System.setProperty("user.dir", site.toString());
     var captured = captures.read(site, request);
     if (captured.isEmpty()) {
@@ -167,7 +167,8 @@ final class StandaloneWorker {
     var acknowledged = reader.next();
     if (acknowledged.isEmpty()) return false;
     String job = text(acknowledged.orElseThrow(), "job");
-    Path directory = site.resolve(".ae/jobs").resolve(job);
+    var jobs = JobPaths.captured(site, selected.binding());
+    Path directory = jobs.directory(job);
     Files.createDirectory(directory);
     if (stale) send(output, Map.of("directory", new JsonString(job)));
 
@@ -185,11 +186,11 @@ final class StandaloneWorker {
     }
     Reported reported;
     try {
-      reported = result(site, job, selected, element, end, earlier);
+      reported = result(jobs, job, selected, element, end, earlier);
     } catch (IllegalArgumentException invalid) {
       String summary = invalid.getClass().getName() + ": " + invalid.getMessage();
       var failed = new JobEnd.Failed(summary);
-      reported = result(site, job, selected, element, failed, earlier);
+      reported = result(jobs, job, selected, element, failed, earlier);
     }
     var result = reported.result();
     // Only the command can finish a guarded offer, once it has checked the whole review.
@@ -244,7 +245,7 @@ final class StandaloneWorker {
           solve,
           selected.solver(),
           selected.problem(),
-          new Name(element),
+          new Name(WorkerBinding.local(element)),
           selected.binding(),
           WorkerSolveTarget.orderedMembers(kind.solved().orElseThrow()),
           staged);
@@ -276,12 +277,13 @@ final class StandaloneWorker {
 
   /// Constructs the retained result and projects the proposed edit against the saved file.
   private static Reported result(
-      Path site, String job, WorkerSolve selected, String element, JobEnd end, Earlier earlier)
+      JobPaths jobs, String job, WorkerSolve selected, String element, JobEnd end, Earlier earlier)
       throws IOException {
+    Path site = jobs.root();
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("job", new JsonString(job));
     members.put("outcome", new JsonString(JobReport.outcome(end)));
-    members.put("report", JobReport.wire(end, selected.problem().reports()));
+    members.put("report", JobReport.wire(end, selected.problem().reports(), jobs));
     members.put("edit", JsonNull.NULL);
     members.put("refused", JsonNull.NULL);
     var edited = new LinkedHashMap<String, JsonValue>();
@@ -289,7 +291,7 @@ final class StandaloneWorker {
     if (end instanceof JobEnd.Done done) {
       var offered =
           WorkerResult.done(
-              site,
+              jobs,
               job,
               selected.binding(),
               element,
@@ -331,14 +333,16 @@ final class StandaloneWorker {
               earlier.designs());
       members.put("edit", projected.members().get("edit"));
       if (projected.members().get("refused") instanceof JsonObject refusal) {
-        if (SolveGuard.required(offered.acceptance())) {
+        // A refused ordinary result has no operations to approve or publish. Keep its report
+        // and artifacts, but never include it in a batch or a guarded review.
+        if (earlier.stale() || SolveGuard.required(offered.acceptance())) {
           throw new IllegalArgumentException(
               element + " cannot offer changed inputs " + WorkerResult.text(refusal, "reason"));
         }
         members.put("refused", refusal.members().get("reason"));
       } else {
         // Even an ordinary job in a run needs its original capture if a later job asks for a guard.
-        if (earlier.stale() || SolveGuard.required(offered.acceptance())) {
+        if (jobs.layout() != null || earlier.stale() || SolveGuard.required(offered.acceptance())) {
           evidence = Optional.of(SolveInputsProof.draft(selected.binding(), offered));
         }
         offered
@@ -349,7 +353,7 @@ final class StandaloneWorker {
                     new JsonString(new String(file.text().bytes(), StandardCharsets.UTF_8))));
       }
     }
-    members.put("files", WorkerResult.files(site, job, WorkerResult.Retention.SAVED));
+    members.put("files", WorkerResult.files(jobs, job, WorkerResult.Retention.SAVED));
     return new Reported(new JsonObject(members), edited, evidence);
   }
 

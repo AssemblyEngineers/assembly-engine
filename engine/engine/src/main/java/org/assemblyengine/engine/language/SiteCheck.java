@@ -16,6 +16,8 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax;
+import org.assemblyengine.engine.layout.WorldView;
+import org.jspecify.annotations.Nullable;
 
 /// The entry for reading a site: runs the language's stages on a site's files, which are syntax,
 /// binding, form and then the building of the [Site], and reports the findings of the first stage
@@ -117,6 +119,71 @@ public final class SiteCheck {
             .map(path -> SourceReader.read(path, Objects.requireNonNull(files.get(path), path)))
             .toList();
 
+    return inspect(null, parsed, kinds, dataFile, solvedEntries);
+  }
+
+  /// Compile the world-relative files selected by the assembly walk, preserving source spelling for
+  /// editor positions and model hashes.
+  public static Inspection inspect(
+      WorldView layout,
+      Map<String, byte[]> files,
+      Kinds kinds,
+      Predicate<String> dataFile,
+      List<SolvedFiles.Entry> solvedEntries) {
+    var parsed =
+        files.keySet().stream()
+            .filter(path -> Language.worldFile(layout, kinds.libraries().keySet(), path))
+            .sorted(CodePointOrder.INSTANCE)
+            .map(path -> worldSource(layout, path, Objects.requireNonNull(files.get(path), path)))
+            .toList();
+    return inspect(layout, parsed, kinds, dataFile, solvedEntries);
+  }
+
+  /// The opened world fixes the two identities. The captured headers supply the editable fields.
+  private static Outcome<Parsed> worldSource(WorldView layout, String path, byte[] bytes) {
+    try {
+      if (path.equals("world.ae")) {
+        checkWorld(layout, bytes);
+      } else if (path.equals(layout.assembly() + "/assembly.ae")) {
+        assembly(layout, path, bytes);
+      } else {
+        return SourceReader.readDesign(path, bytes);
+      }
+      return SourceReader.read(path, bytes);
+    } catch (IllegalArgumentException invalid) {
+      return new Outcome.Refused<>(
+          List.of(
+              new Finding.Plain(
+                  Code.SYNTAX,
+                  org.assemblyengine.engine.core.Cause.UNEXPECTED_CHARACTER,
+                  new Place.WholeFile(path),
+                  Objects.requireNonNull(invalid.getMessage()))));
+    }
+  }
+
+  /// Only the opened world's identity can supply the component declarations.
+  static void checkWorld(WorldView layout, byte[] bytes) {
+    if (!Headers.world("world.ae", bytes).name().equals(layout.world())) {
+      throw new IllegalArgumentException("The world header changed during capture.");
+    }
+  }
+
+  /// Validate the assembly header and its identity before using its dimension or bounds.
+  static Headers.Assembly assembly(WorldView layout, String path, byte[] bytes) {
+    var assembly = Headers.assembly(path, bytes);
+    if (!assembly.name().equals(layout.assembly())) {
+      throw new IllegalArgumentException("The assembly header changed during capture.");
+    }
+    return assembly;
+  }
+
+  /// A stage that fails prevents later stages from consuming incomplete bindings.
+  private static Inspection inspect(
+      @Nullable WorldView layout,
+      List<Outcome<Parsed>> parsed,
+      Kinds kinds,
+      Predicate<String> dataFile,
+      List<SolvedFiles.Entry> solvedEntries) {
     List<Finding> syntax =
         parsed.stream()
             .flatMap(file ->
@@ -134,7 +201,10 @@ public final class SiteCheck {
                     ? Stream.of(done.value())
                     : Stream.empty())
             .toList();
-    Outcome<BoundSite> binding = Binder.bind(valid, kinds, dataFile, solvedEntries);
+    Outcome<BoundSite> binding =
+        layout != null
+            ? Binder.bindWorld(layout, valid, kinds, dataFile, solvedEntries)
+            : Binder.bind(valid, kinds, dataFile, solvedEntries);
     if (binding instanceof Outcome.Refused<BoundSite> refused) {
       return new Inspection(
           ordered(refused.findings()),
@@ -146,7 +216,7 @@ public final class SiteCheck {
 
     BoundSite bound = ((Outcome.Done<BoundSite>) binding).value();
     var ends = BindingProjection.ends(bound.files());
-    List<BoundElement> elements = elements(bound.files(), ends);
+    List<BoundElement> elements = elements(bound.files(), ends, layout);
     List<EditorResult.Setting> settings = BindingProjection.settings(bound.files(), ends);
     List<Finding> form = FormCheck.check(bound);
     return new Inspection(
@@ -159,7 +229,7 @@ public final class SiteCheck {
 
   /// The element blocks in source order, retaining the ranges of the exact parsed bytes.
   private static List<BoundElement> elements(
-      List<BoundFile> files, Map<String, Map<Integer, Integer>> ends) {
+      List<BoundFile> files, Map<String, Map<Integer, Integer>> ends, @Nullable WorldView layout) {
     var elements = new ArrayList<BoundElement>();
     for (BoundFile file : files) {
       SourceText source = file.parsed().source();
@@ -184,12 +254,13 @@ public final class SiteCheck {
           }
         }
         Syntax.Block block = classified.block();
-        int nameEnd =
-            block.name().offset()
-                + block.name().text().codePointCount(0, block.name().text().length());
+        var tokens = Objects.requireNonNull(ends.get(source.path()));
+        int nameEnd = Objects.requireNonNull(tokens.get(block.name().offset()));
+        String name =
+            layout == null ? block.name().text() : layout.scope().qualify(block.name().text());
         elements.add(
             new BoundElement(
-                block.name().text(),
+                name,
                 kind,
                 component,
                 position(source, block.type().offset()),

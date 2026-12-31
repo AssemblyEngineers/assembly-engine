@@ -1,6 +1,6 @@
 # kind-not-in-uses
 
-Blocks of a kind whose component is locked but missing from the site's `uses`.
+Blocks of a kind whose component is locked but missing from the world's `uses`.
 
 ## Context
 
@@ -45,7 +45,7 @@ Before: The plinth block is not accepted: not_accepted.
 
 After:
 
-> `plinth` is a kind of `fixture.shapes`, which is locked but not in the site's `uses`, so this file cannot use it.
+> `plinth` is a kind of `fixture.shapes`, which is locked but not in the world's `uses`, so this file cannot use it.
 > Add `"fixture.shapes"` to `uses` in `site.ae`.
 
 Facts:
@@ -60,8 +60,8 @@ Next steps:
 
 Code actions:
 
-- (preferred) Add `fixture.shapes` to the site's uses: Every design file of the site can then use the kinds `fixture.shapes` registers.
+- (preferred) Add `fixture.shapes` to the world's uses: Every design file of the assembly can then use the kinds `fixture.shapes` registers.
 
 Details:
 
-- site.ae holds only the site block, and design files hold elements: cells and protection blocks, and blocks of an element kind that a component in the site block's uses registers. not_accepted is a block whose type the language does not accept in its file, which is refused rather than ignored, so a misspelled type cannot silently drop part of a design. ambiguous is a block of a design file whose type two or more components in uses register, so no one component's kind can be chosen for it.
+- world.ae holds only the world block and assembly.ae only the assembly block, and design files hold elements: cells and protection blocks, and blocks of an element kind that a component in uses in world.ae registers. not_accepted is a block whose type the language does not accept in its file, which is refused rather than ignored, so a misspelled type cannot silently drop part of a design. ambiguous is a block of a design file whose type two or more components in uses register, so no one component's kind can be chosen for it.

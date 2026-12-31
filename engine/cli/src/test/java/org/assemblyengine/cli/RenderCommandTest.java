@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 /// and image twice leaves the same files.
 class RenderCommandTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
-  private static final String PLAN = ".ae/plans/p-fa33de085ac59a25";
+  private static final String PLAN = ".ae-world/plans/" + PlanHashTest.PLAN_ID;
 
   @TempDir Path site;
   private Set<PosixFilePermission> originalRendersPermissions;
@@ -51,21 +52,14 @@ class RenderCommandTest {
 
   private void layOneBox() throws IOException {
     Path assets = FIXTURES.resolve("renders").resolve("inputs").resolve("assets.zip");
-    Path oneBox = FIXTURES.resolve("plan-directory").resolve("one-box");
-    List<Path> files;
-    try (Stream<Path> walk = Files.walk(oneBox)) {
-      files = walk.filter(Files::isRegularFile).toList();
-    }
-    for (Path file : files) {
-      Path target = site.resolve(oneBox.relativize(file).toString());
-      Files.createDirectories(target.getParent());
-      Files.copy(file, target);
-    }
+    PlanHashTest.oneBoxWorld(site);
+    var planned = run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2");
+    assertEquals(0, planned.status(), planned.err());
     Files.copy(assets, site.resolve("assets.zip"));
   }
 
   private Result render(String... options) {
-    var arguments = new ArrayList<>(List.of("render", "p-fa33de085ac59a25"));
+    var arguments = new ArrayList<>(List.of("render", PlanHashTest.PLAN_ID));
     arguments.addAll(List.of(options));
     return run(arguments.toArray(String[]::new));
   }
@@ -107,7 +101,7 @@ class RenderCommandTest {
           text.err());
       // The failed run left no file in renders/ and no scratch file beside the plans.
       assertEquals(List.of(), names(renders));
-      assertEquals(List.of("p-fa33de085ac59a25"), names(site.resolve(".ae/plans")));
+      assertEquals(List.of(PlanHashTest.PLAN_ID), names(site.resolve(".ae-world/plans")));
     } finally {
       unlock(renders);
     }
@@ -125,7 +119,7 @@ class RenderCommandTest {
           run(
               "--json",
               "render",
-              "p-fa33de085ac59a25",
+              PlanHashTest.PLAN_ID,
               "--assets",
               "assets.zip",
               "--view",
@@ -136,13 +130,38 @@ class RenderCommandTest {
       assertEquals(4, json.status());
       assertEquals(
           """
-          {"command":"render","event":"started","image":"change","plan_id":"p-fa33de085ac59a25","view":"iso"}
-          {"event":"failed","fault":{"kind":"io","message":"writing the renders failed: AccessDeniedException","path":".ae/plans/p-fa33de085ac59a25/renders"}}
+          {"command":"render","event":"started","image":"change","plan_id":"p-b034edb70c1a734f","view":"iso"}
+          {"event":"failed","fault":{"kind":"io","message":"writing the renders failed: AccessDeniedException","path":".ae-world/plans/p-b034edb70c1a734f/renders"}}
           """,
           json.out());
     } finally {
       unlock(renders);
     }
+  }
+
+  @Test
+  void redirectedRendersAndReviewsCannotReplaceOriginalEvidence() throws IOException {
+    layOneBox();
+    var layout = org.assemblyengine.engine.WorldLayout.open(site);
+    var original = Files.createDirectories(site.resolve(".ae/records"));
+    var sentinel = Files.writeString(original.resolve("renders.json"), "keep");
+    var renders = site.resolve(PLAN + "/renders");
+    Files.createSymbolicLink(renders, original);
+    Result blocked = render("--assets", "assets.zip", "--view", "iso", "--image", "before");
+    assertEquals(4, blocked.status(), blocked.err());
+    assertEquals("keep", Files.readString(sentinel));
+    assertEquals(List.of("renders.json"), names(original));
+    Files.delete(renders);
+    assertEquals(
+        0, render("--assets", "assets.zip", "--view", "iso", "--image", "before").status());
+    Files.createSymbolicLink(layout.store().resolve("reviews"), original);
+    var notes = new org.assemblyengine.engine.apply.InspectionNote(layout);
+    assertThrows(
+        org.assemblyengine.engine.core.EngineIoException.class,
+        () ->
+            notes.note(PlanHashTest.PLAN_ID, "reader", List.of(PLAN + "/renders/iso.before.png")));
+    assertEquals("keep", Files.readString(sentinel));
+    assertEquals(List.of("renders.json"), names(original));
   }
 
   @Test

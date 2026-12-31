@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 /// advances. A failed check leaves all disk files, buffers and job artifacts untouched.
 final class SolveChanges {
   private final Path site;
+  private final JobPaths jobs;
   private final Engine engine;
   private final EditorInputs inputs;
   private final Map<String, ToolText.Current> open;
@@ -39,9 +40,15 @@ final class SolveChanges {
   /// Open designs and kits are the initial overlay. Earlier design edits replace those bytes.
   SolveChanges(Path site, EditorInputs inputs, Map<String, ToolText.Current> open)
       throws IOException {
+    this(JobPaths.original(site.toRealPath()), inputs, open);
+  }
+
+  /// Read the same world and artifact namespace that supplied the reviewed solves.
+  SolveChanges(JobPaths jobs, EditorInputs inputs, Map<String, ToolText.Current> open) {
     // A child starts in the real working directory even when its parent used a symlink to it.
-    this.site = site.toRealPath();
-    this.engine = new Engine(this.site);
+    this.jobs = jobs;
+    this.site = jobs.root();
+    this.engine = jobs.engine();
     this.inputs = inputs;
     this.open = Map.copyOf(open);
     this.open.forEach((path, text) -> designs.put(path, text.source().bytes()));
@@ -81,9 +88,11 @@ final class SolveChanges {
     }
     var files = designFiles(before, proof);
     var edit = WorkerResult.edit(site, facts, version(path), files);
-    if (!entry.job().edit().equals(edit)) {
+    var supplied = entry.job().edit();
+    if (jobs.layout() != null) supplied = BindingOffer.ordinary(supplied);
+    if (!supplied.equals(edit)) {
       throw new IllegalArgumentException(
-          target + " has a changed proposal " + mismatch(edit, entry.job().edit()));
+          target + " has a changed proposal " + mismatch(edit, supplied));
     }
     stageSolved(entry, before, element, original);
     stageStore(entry, before, element);
@@ -129,24 +138,26 @@ final class SolveChanges {
       String member = new Name(WorkerResult.text(fact, "member")).text();
       String destination = WorkerResult.destination(name, member);
       var previous = target.solved().get(member);
-      if (previous == null || previous == EditorResult.SolveState.INVALID) {
+      if (previous == null
+          || (previous == EditorResult.SolveState.INVALID
+              && SolveGuard.required(entry.evidence().acceptance()))) {
         throw new IllegalArgumentException(name + " has unreadable solved file " + destination);
       }
-      if (!fingerprint(capture.data().get(destination))
+      if (!fingerprint(capture.data().get(WorkerBinding.visibleData(name, destination)))
           .equals(fact.members().get("previousFingerprint"))) {
         throw new IllegalArgumentException(name + " has changed solved file " + destination);
       }
       String source = index == 0 ? "solution" : "solution." + member;
-      if (!WorkerResult.text(fact, "file").equals(".ae/jobs/" + id + "/" + source)) {
+      if (!WorkerResult.text(fact, "file").equals(jobs.relative(id) + source)) {
         throw new IllegalArgumentException(name + " has the wrong staged file for " + member);
       }
-      var bytes = SolveEvidence.artifact(site, id, List.of(source));
+      var bytes = SolveEvidence.artifact(jobs, id, List.of(source));
       if (!Fingerprint.of(bytes).text().equals(WorkerResult.text(fact, "solutionFingerprint"))
           || solved.putIfAbsent(destination, bytes) != null) {
         throw new IllegalArgumentException(
             name + " has a changed or repeated solution for " + member);
       }
-      if (!Engine.originalPeersMatch(bytes, original, name)) {
+      if (!Engine.originalPeersMatch(bytes, original, WorkerBinding.local(name))) {
         throw new IllegalArgumentException(name + " has changed original peer answers");
       }
     }
@@ -155,7 +166,7 @@ final class SolveChanges {
   /// An absent directory can be created. A file or link in its place must never look like an absent
   /// solution, even when this job made no use of its component's private store.
   private void checkSolvedDirectory(String target) {
-    try (var root = StoreDirectory.open(site)) {
+    try (var root = StoreDirectory.open(WorkerBinding.dataRoot(site, target))) {
       var name = Path.of("data");
       if (root.entry(name).isEmpty()) return;
       try (var data = root.child(name)) {
@@ -178,8 +189,10 @@ final class SolveChanges {
     if (guard.isEmpty()) return;
     var store = guard.orElseThrow();
     var staged = stores.computeIfAbsent(store.component(), _ -> new LinkedHashMap<>());
-    var captured = SolverStore.capture(site, store.component(), staged);
-    captured.checkOwners(before.bound().orElseThrow().elements());
+    var captured =
+        SolverStore.capture(WorkerBinding.dataRoot(site, target.name()), store.component(), staged);
+    captured.checkOwners(
+        before.bound().orElseThrow().elements().stream().map(WorkerBinding::localElement).toList());
     if (!captured.fingerprint().equals(store.fingerprint())
         || !store.designFingerprint().equals(WorkerResult.text(facts, "designFingerprint"))
         || !store.solutionFingerprint().equals(WorkerResult.text(facts, "solutionFingerprint"))) {
@@ -193,7 +206,7 @@ final class SolveChanges {
       path.add(CompanionDirectory.NAME);
       name.owner().ifPresent(owner -> path.add(owner.text()));
       path.add(name.filename());
-      var bytes = SolveEvidence.artifact(site, entry.job().id(), path);
+      var bytes = SolveEvidence.artifact(jobs, entry.job().id(), path);
       if (!Fingerprint.of(bytes).text().equals(companion.fingerprint())
           || moves.putIfAbsent(name.path(), bytes) != null) {
         throw new IllegalArgumentException(
@@ -203,7 +216,7 @@ final class SolveChanges {
     var replacements = new ArrayList<StoreFile>();
     moves.forEach((path, bytes) ->
         replacements.add(new StoreFile(StoreName.parse(path), ByteBuffer.wrap(bytes))));
-    captured.check(new Name(target.name()), replacements);
+    captured.check(new Name(WorkerBinding.local(target.name())), replacements);
     staged.putAll(moves);
   }
 

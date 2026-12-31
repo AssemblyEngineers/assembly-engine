@@ -34,7 +34,7 @@ record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[
     proposed.forEach((element, members) -> {
       var held = new TreeMap<>(files.getOrDefault(element, Map.of()));
       members.forEach((member, bytes) -> {
-        String path = "data/solved/" + element + "." + member;
+        String path = WorkerBinding.visibleData(element, WorkerResult.destination(element, member));
         data.put(path, new EditorResult.Source(bytes));
         held.put(member, path);
       });

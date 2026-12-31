@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Inspection record",
-  "description": "The .ae/reviews/<plan id>.json of a site: who looked at which renders of a plan.",
+  "description": "The inspection record for a plan. The reader checks the plan ID and permits an original .ae path only in an imported record.",
   "type": "object",
   "required": ["by", "plan_id", "renders", "snapshot"],
   "additionalProperties": false,
@@ -26,7 +26,12 @@
       "uniqueItems": true,
       "items": {
         "$ref": "#/$defs/Render"
-      }
+      },
+      "oneOf": [
+        {"items": {"properties": {"file": {"pattern": "^\\.ae/plans/"}}}},
+        {"items": {"properties": {"file": {"pattern": "^\\.ae-world/plans/"}}}},
+        {"items": {"properties": {"file": {"pattern": "^\\.ae-world/history/legacy/plans/"}}}}
+      ]
     }
   },
   "$defs": {
@@ -47,9 +52,9 @@
       "additionalProperties": false,
       "properties": {
         "file": {
-          "description": "The render's path relative to the site.",
+          "description": "The render's path relative to the world root or the original site.",
           "type": "string",
-          "pattern": "^\\.ae/plans/p-[0-9a-f]{16}/renders/(iso|top)\\.(after|before|change)\\.png$"
+          "pattern": "^\\.(ae|ae-world(/history/legacy)?)/plans/p-[0-9a-f]{16}/renders/(iso|top)\\.(after|before|change)\\.png$"
         },
         "hash": {
           "description": "The fingerprint of the render's bytes.",

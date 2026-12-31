@@ -42,7 +42,9 @@ class BatchConformanceTest {
   void malformedAndUnsupportedLinesLeaveTheNextCommandIntact() throws Exception {
     try (var batch = new Batch(temp)) {
       var lines = Files.readAllLines(CASES);
-      for (var line : lines) batch.send(line);
+      for (var line : lines) {
+        batch.send(line.replace("\"plan\",", "\"plan\",\"--assembly\",\"bay\","));
+      }
       batch.send("");
       batch.send("{");
       batch.send("{\"id\":\"\\ud800\"}");
@@ -110,13 +112,13 @@ class BatchConformanceTest {
     try (var batch = new Batch(temp)) {
       var first = batch.next(site, plan);
       assertCommand(batch.reply(), first, CaseFiles.run(plan, site));
-      Files.writeString(site.resolve("items.ae"), "item b {}\n");
+      Files.writeString(site.resolve("bay/items.ae"), "item b {}\n");
       var stale = solve(site, true);
       var second = batch.next(site, stale);
       var reply = batch.reply();
       assertEquals(second, reply.path("id").asString());
       assertEquals(0, reply.path("status").asInt());
-      assertTrue(reply.path("stdout").asString().contains("\"b\""), reply::toString);
+      assertTrue(reply.path("stdout").asString().contains("\"bay.b\""), reply::toString);
       var check = List.of("check", "r-000000000001", "--snapshot", selectors.get(1));
       assertCommand(batch.replyAfter(site, check), "3", CaseFiles.run(check, site));
     }
@@ -127,7 +129,7 @@ class BatchConformanceTest {
   void eitherPipeEndsAPlanWaitingForTheSnapshotLock() throws Exception {
     for (boolean input : List.of(true, false)) {
       var site = WorkerReuseConformanceTest.install(temp.resolve("blocked-" + input), "one");
-      var lock = site.resolve(".ae/snapshots/.plan.lock");
+      var lock = site.resolve(".ae-world/snapshots/.plan.lock");
       var waiting = temp.resolve("waiting-" + input);
       try (var batch = new Batch(temp, waiting)) {
         batch.next(site, solve(site, false));
@@ -152,7 +154,7 @@ class BatchConformanceTest {
     var first = WorkerReuseConformanceTest.install(temp.resolve("a"), "empty");
     var second = WorkerReuseConformanceTest.install(temp.resolve("b"), "empty");
     var alias = Files.createSymbolicLink(temp.resolve("site"), first);
-    var lock = Files.createFile(first.resolve(CaseFiles.PUBLICATION_LOCK));
+    var lock = Files.createFile(first.resolve(".ae-world/.publish.lock"));
     var waiting = temp.resolve("publication");
     var args = plan(first);
     try (var batch = new Batch(temp, waiting)) {
@@ -164,13 +166,13 @@ class BatchConformanceTest {
         Files.createSymbolicLink(alias, second);
       }
       assertEquals(0, batch.reply().path("status").asInt());
-      assertTrue(Files.isDirectory(first.resolve(".ae/plans")));
-      assertTrue(Files.isRegularFile(first.resolve(".ae/protections.json")));
-      assertFalse(Files.exists(second.resolve(".ae/plans")));
-      assertFalse(Files.exists(second.resolve(".ae/protections.json")));
+      assertTrue(Files.isDirectory(first.resolve(".ae-world/plans")));
+      assertTrue(Files.isRegularFile(first.resolve(".ae-world/protections.json")));
+      assertFalse(Files.exists(second.resolve(".ae-world/plans")));
+      assertFalse(Files.exists(second.resolve(".ae-world/protections.json")));
       assertEquals(0, batch.replyAfter(alias, args).path("status").asInt());
-      assertTrue(Files.isDirectory(second.resolve(".ae/plans")));
-      assertTrue(Files.isRegularFile(second.resolve(".ae/protections.json")));
+      assertTrue(Files.isDirectory(second.resolve(".ae-world/plans")));
+      assertTrue(Files.isRegularFile(second.resolve(".ae-world/protections.json")));
     }
   }
 
@@ -188,7 +190,7 @@ class BatchConformanceTest {
   }
 
   private static List<String> plan(Path site) throws IOException {
-    var args = new ArrayList<>(List.of("--json", "plan"));
+    var args = new ArrayList<>(List.of("--json", "plan", "--assembly", "bay"));
     args.addAll(selectors(site));
     return args;
   }
@@ -201,7 +203,7 @@ class BatchConformanceTest {
   }
 
   private static List<String> solve(Path site, boolean stale) throws IOException {
-    var arguments = new ArrayList<>(List.of("--json", "solve"));
+    var arguments = new ArrayList<>(List.of("--json", "solve", "--assembly", "bay"));
     arguments.addAll(
         stale
             ? List.of("--stale")
@@ -234,7 +236,7 @@ class BatchConformanceTest {
         assertEquals(
             mode.equals("timeout") ? 3 : 1, result.path("status").asInt(), result::toString);
         assertFalse(worker.isAlive());
-        assertFalse(Files.exists(site.resolve(".ae/jobs/serve-1")));
+        assertFalse(Files.exists(site.resolve(".ae-world/jobs/serve-1")));
         for (String version : List.of("one", "two")) {
           var next = WorkerReuseConformanceTest.install(temp.resolve(mode + version), version);
           var args = solve(next, false);
@@ -265,7 +267,7 @@ class BatchConformanceTest {
           else batch.process.getInputStream().close();
           batch.ended();
           assertFalse(worker.isAlive());
-          if (!idle) assertFalse(Files.exists(site.resolve(".ae/jobs/serve-1")));
+          if (!idle) assertFalse(Files.exists(site.resolve(".ae-world/jobs/serve-1")));
         }
       }
     }
@@ -490,7 +492,7 @@ class BatchConformanceTest {
 
     /// Wait for the component's log, which is written by the job itself.
     ProcessHandle waitForJob(Path site) throws Exception {
-      var jobs = site.resolve(".ae/jobs");
+      var jobs = site.resolve(".ae-world/jobs");
       var ledger = jobs.resolve("serve-1");
       for (int i = 0; i < 3000 && process.isAlive(); i++) {
         if (Files.exists(ledger)) {

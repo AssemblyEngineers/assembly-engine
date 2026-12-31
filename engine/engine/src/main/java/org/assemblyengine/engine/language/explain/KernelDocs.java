@@ -66,17 +66,17 @@ final class KernelDocs {
 
   private static final Block SITE =
       new Block(
-          "Declares the site: the language version it is written in, the dimension it builds in"
-              + " and the box of cells a plan may write. Every site has exactly one.",
+          "Declares the original format: the language version it is written in, the dimension it builds in"
+              + " and the box of cells a plan may write. The original header has exactly one such block.",
           "`site.ae`, exactly once",
           members(
               "language",
               "The language version, which must be `1`.",
               "dimension",
-              "The dimension the site is in, as a resource id such as"
+              "The dimension the assembly is in, as a resource id such as"
                   + " `\"minecraft:overworld\"`. A stored snapshot must be of this dimension.",
               "bounds",
-              "A box: the only cells any plan of this site may write.",
+              "A box: the only cells any plan of this assembly may write.",
               "uses",
               "Optional. The ids of the locked components whose element kinds the design"
                   + " files may use, such as `[\"example.roads\"]`."),
@@ -123,7 +123,7 @@ final class KernelDocs {
                   + " box, such as `[north_tunnel]`. Every other element is held out, including"
                   + " what a named element carries, requires or is composed with. The server is"
                   + " not told of a protection with this member, so it guards only the plans of"
-                  + " this site. Two protections that both have it may share cells."),
+                  + " this assembly. Two protections that both have it may share cells."),
           "protection well {\n  box = { min = [4, 0, 4] max = [6, 3, 6] }\n}");
 
   private static final Block OWNS =
@@ -155,10 +155,10 @@ final class KernelDocs {
   private static final Block SETTINGS =
       new Block(
           "Holds the settings of one group that a component declares, which hold for the whole"
-              + " site. Its name is the group's, and its members are the settings the group"
-              + " declares, so hover a member to see its type. A site writes at most one block for"
+              + " assembly. Its name is the group's, and its members are the settings the group"
+              + " declares, so hover a member to see its type. An assembly writes at most one block for"
               + " a group, and a library writes none.",
-          "the site's own design files",
+          "the assembly's design files",
           members(),
           "settings transport {\n  min_radius = 48\n}");
 

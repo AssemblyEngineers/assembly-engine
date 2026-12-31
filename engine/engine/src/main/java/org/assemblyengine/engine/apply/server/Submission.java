@@ -12,6 +12,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncAnswer;
@@ -74,27 +75,38 @@ public final class Submission {
   public static Result run(
       Servers.Server server, StoredReceipt receipt, byte[] requestBytes, Info.Profile profile)
       throws EngineIoException {
-    Place place = new Place.WholeFile("receipts/" + receipt.id());
+    return run(server, receipt, requestBytes, profile, ReceiptStore.RECEIPTS);
+  }
+
+  /// Report all submission findings at the durable receipt in the selected store.
+  public static Result run(
+      Servers.Server server,
+      StoredReceipt receipt,
+      byte[] requestBytes,
+      Info.Profile profile,
+      String directory)
+      throws EngineIoException {
+    Place place = new Place.WholeFile(directory + "/" + receipt.id());
     SyncAnswer answer =
         profile == Info.Profile.CURRENT
             ? SyncClient.postInverse(server, requestBytes)
             : SyncClient.post(server, TRANSACTIONS, requestBytes);
     if (answer.statusCode() == HttpURLConnection.HTTP_ACCEPTED) {
-      return accepted(server, receipt, answer.body(), place);
+      return accepted(server, receipt, answer.body(), place, directory);
     }
     return refused(answer, place);
   }
 
   /// The 202 answer holds the transaction's state for the key that was sent.
   private static Result accepted(
-      Servers.Server server, StoredReceipt receipt, byte[] body, Place place)
+      Servers.Server server, StoredReceipt receipt, byte[] body, Place place, String directory)
       throws EngineIoException {
     Optional<TransactionState> state = stateOf(receipt, body);
     if (state.isEmpty()) {
       return open(Cause.INVALID_MEMBERS, place);
     }
     TransactionState current = state.get();
-    Optional<Result> ended = ended(receipt, current, place);
+    Optional<Result> ended = ended(receipt, current, place, directory);
     while (ended.isEmpty()) {
       pause(place);
       SyncAnswer lookup = SyncClient.get(server, TRANSACTIONS + "/" + current.id(), "");
@@ -106,7 +118,7 @@ public final class Submission {
         return open(Cause.INVALID_MEMBERS, place);
       }
       current = state.get();
-      ended = ended(receipt, current, place);
+      ended = ended(receipt, current, place, directory);
     }
 
     return ended.get();
@@ -136,7 +148,7 @@ public final class Submission {
   /// What the receipt becomes when the state is `done` or `failed`, and nothing for a state that is
   /// still on its way.
   private static Optional<Result> ended(
-      StoredReceipt receipt, TransactionState state, Place place) {
+      StoredReceipt receipt, TransactionState state, Place place, String directory) {
     return switch (state.progress()) {
       case Progress.Done _ ->
           Optional.of(new Result.Ended(new StoredReceipt.Status.Done(state), List.of()));
@@ -145,7 +157,7 @@ public final class Submission {
         Cause cause = Answers.failureCause(failed.failure().code());
         var findings = new ArrayList<Finding>();
         findings.add(new Finding.Plain(Code.APPLY_FAILED, cause, place));
-        NotPutBack.finding(receipt.id(), status).ifPresent(findings::add);
+        NotPutBack.finding(directory, receipt.id(), status).ifPresent(findings::add);
         yield Optional.of(new Result.Ended(status, List.copyOf(findings)));
       }
       case Progress.Queued _, Progress.Running _, Progress.Restoring _ -> Optional.empty();

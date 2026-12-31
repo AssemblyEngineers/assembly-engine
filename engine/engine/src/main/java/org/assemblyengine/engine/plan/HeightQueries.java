@@ -26,6 +26,7 @@ import org.assemblyengine.engine.kit.KitJson;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.StoredInputs.RegistryInput;
 import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -47,12 +48,14 @@ public final class HeightQueries {
   private HeightQueries() {}
 
   /// Captures the selected dump and the kit, with open text taking precedence as in a compile.
-  public static Outcome<KitHeights> read(Path site, KitHeights.Query query)
-      throws EngineIoException {
+  public static Outcome<KitHeights> read(
+      Path site, @Nullable WorldView layout, KitHeights.Query query) throws EngineIoException {
     String path = query.path();
-    var libraries = LockedLibraries.paths(site).orElse(List.of());
+    var libraries =
+        (layout == null ? LockedLibraries.paths(site) : LockedLibraries.paths(layout))
+            .orElse(List.of());
     if (path.indexOf('\0') >= 0
-        || !SiteDirectory.isKitOf(site, libraries, path)
+        || !OpenKits.isKit(site, layout, libraries, path)
         || (query.text().isEmpty() && !SiteDirectory.isDataFile(site, libraries, path))) {
       return refusal(path, Code.KIT_SURFACE, Cause.INVALID_REQUEST, path);
     }
@@ -64,10 +67,11 @@ public final class HeightQueries {
     if (query.registry().isEmpty()) {
       return resolve(query, KitReader.read(path, bytes, null, null), null);
     }
-    var stored = new StoredInputs(new SnapshotStore(site)).registry(query.registry().orElseThrow());
+    var store = layout == null ? new SnapshotStore(site) : new SnapshotStore(layout);
+    var stored = new StoredInputs(store).registry(query.registry().orElseThrow());
     if (stored instanceof Outcome.Refused<RegistryInput> refused) return refused.refusedAs();
     var dump = ((Outcome.Done<RegistryInput>) stored).value();
-    var packs = ComponentRegistry.read(site);
+    var packs = layout == null ? ComponentRegistry.read(site) : ComponentRegistry.read(layout);
     if (packs instanceof Outcome.Refused<?> refused) return refused.refusedAs();
     var families = Planner.declarationsOf(((Outcome.Done<Families>) packs).value().families());
     var kit = KitReader.read(path, bytes, dump.registry(), families);

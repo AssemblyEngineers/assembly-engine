@@ -39,6 +39,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.BuilderQueries;
@@ -88,6 +89,7 @@ final class WorkerProblem implements Problem {
   private final StrandedQueries strandedQueries = new StrandedQueries();
   private final CapturedWorld retained;
   private @Nullable Path site;
+  private @Nullable WorldLayout layout;
   private @Nullable Writes writes;
   private @Nullable FirstBlockQueries firstQueries;
   private @Nullable OriginalBlocks originals;
@@ -163,7 +165,7 @@ final class WorkerProblem implements Problem {
     this.physicalCheck = physicalCheck;
 
     this.binding = binding;
-    this.target = printing.target().name();
+    this.target = element.name().text();
     this.namedBy = new NamedByQueries(binding, this.target);
   }
 
@@ -208,7 +210,8 @@ final class WorkerProblem implements Problem {
       var found =
           binding.facts().elements().stream()
               .filter(candidate ->
-                  candidate.name().equals(name) && !candidate.component().equals("kernel"))
+                  WorkerBinding.local(candidate.name()).equals(name)
+                      && !candidate.component().equals("kernel"))
               .findFirst();
       if (found.isPresent()) {
         var value =
@@ -237,17 +240,11 @@ final class WorkerProblem implements Problem {
             world,
             lowering,
             bounds,
-            constraints.against(target.name()).values().stream().map(WorkerProblem::box).toList(),
+            constraints.against(WorkerBinding.local(target.name())).values().stream()
+                .map(WorkerProblem::box)
+                .toList(),
             physicalCheck,
-            new EditorResult.SolvedBinding(
-                    metadata,
-                    load.uses(),
-                    constraints,
-                    binding.facts().elements(),
-                    binding.facts().settings(),
-                    name -> Objects.requireNonNull(authoring.own().get(name), name).bytes())
-                .withNamedDigests(
-                    name -> Objects.requireNonNull(authoring.named().get(name), name).bytes()),
+            WorkerBinding.localBinding(binding, target),
             printing,
             digestRead,
             surfaceReads));
@@ -356,7 +353,12 @@ final class WorkerProblem implements Problem {
     peers = new PeerQueries(binding, solver.component(), target);
     links =
         new WorkerLinks(
-            binding, solver.component(), printing.target(), element, printing.sources(), parts);
+            binding,
+            solver.component(),
+            WorkerBinding.localElement(printing.target()),
+            element,
+            printing.sources(),
+            parts);
     return this;
   }
 
@@ -370,7 +372,7 @@ final class WorkerProblem implements Problem {
     if (proposed == null) {
       proposed =
           new WorkerProposed(
-              Objects.requireNonNull(site, "solver site not captured"),
+              Objects.requireNonNull(site, "solver world not captured"),
               printing.capture(),
               open,
               printing.target(),
@@ -499,11 +501,14 @@ final class WorkerProblem implements Problem {
   synchronized void captureStore(Path site, String component, Map<String, byte[]> staged)
       throws IOException {
     if (store != null) throw new IllegalStateException("solver store already captured");
-    var captured = SolverStore.capture(site, component, staged);
+    var captured =
+        SolverStore.capture(
+            WorkerBinding.dataRoot(site, printing.target().name()), component, staged);
     captured.checkOwners(binding.elements());
     store = captured;
     // The receipts and the index of the same site answer which element built a block.
     this.site = site;
+    if (printing.sources().containsKey("world.ae")) layout = WorldLayout.open(site);
   }
 
   /// Validates the prospective store and returns a precondition only for jobs that used the store.
@@ -896,11 +901,14 @@ final class WorkerProblem implements Problem {
     if (asked.isEmpty()) return Map.of();
     var queries = originals;
     if (queries == null) {
+      String dimension = Engine.capturedDimension(printing.sources());
+      var worldLayout = layout;
       queries =
           new OriginalBlocks(
-              retained.originalHistory(
-                  Objects.requireNonNull(site, "solver site not captured"),
-                  Engine.capturedDimension(printing.sources())));
+              worldLayout == null
+                  ? retained.originalHistory(
+                      Objects.requireNonNull(site, "solver world not captured"), dimension)
+                  : retained.originalHistory(worldLayout, dimension));
       originals = queries;
     }
     return queries.observe(asked);
@@ -941,12 +949,14 @@ final class WorkerProblem implements Problem {
     var opened = builtCells;
     if (opened == null) {
       // Without a snapshot no cell is anybody's, and the recorded reads already say so.
-      opened =
-          retained
-              .builtCells(
-                  Objects.requireNonNull(site, "solver site not captured"),
-                  BuilderQueries.extensionElements(binding))
-              .orElseGet(CapturedWorld.BuiltCells::none);
+      var worldLayout = layout;
+      var names = BuilderQueries.extensionElements(binding);
+      var selected =
+          worldLayout == null
+              ? retained.builtCells(
+                  Objects.requireNonNull(site, "solver world not captured"), names)
+              : retained.builtCells(worldLayout, names);
+      opened = selected.orElseGet(CapturedWorld.BuiltCells::none);
       builtCells = opened;
     }
     return opened;

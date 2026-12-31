@@ -183,7 +183,10 @@ final class SnapshotRequests {
       String groupName) {
     var setting =
         snapshot.settings().stream().filter(value -> value.group().equals(groupName)).findFirst();
-    String path = setting.map(value -> value.start().path()).orElse(SETTINGS_FILE);
+    String path =
+        setting
+            .map(value -> value.start().path())
+            .orElse(workspace.engine().designPath(SETTINGS_FILE));
     if (!sameSource(snapshot, current, path)) {
       return new Failure(-32801, "Content modified");
     }
@@ -256,10 +259,11 @@ final class SnapshotRequests {
       supplied.add(new MemberEdit.SettingValue(name, declaration, value));
     }
 
-    Source source = snapshot.sources().get(SETTINGS_FILE);
+    String path = workspace.engine().designPath(SETTINGS_FILE);
+    Source source = snapshot.sources().get(path);
     byte[] bytes = source == null ? EMPTY_SOURCE : source.bytes();
     var first = new MemberEdit.FirstSettings(group.name(), supplied, form);
-    var edit = workspace.engine().printFirstSettings(SETTINGS_FILE, bytes, first);
+    var edit = workspace.engine().printFirstSettings(path, bytes, first);
     if (edit instanceof MemberEdit.InvalidSettingValue(String name)) {
       return invalidValue(name, java.util.Objects.requireNonNull(group.members().get(name)));
     }

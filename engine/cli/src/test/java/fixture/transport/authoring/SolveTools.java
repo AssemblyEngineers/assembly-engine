@@ -166,13 +166,15 @@ public final class SolveTools implements Authoring {
   }
 
   private static Path jobDirectory() throws IOException {
-    try (var jobs = Files.list(Path.of(".ae/jobs"))) {
+    Path store = Files.exists(Path.of("world.ae")) ? Path.of(".ae-world") : Path.of(".ae");
+    try (var jobs = Files.list(store.resolve("jobs"))) {
       return jobs.filter(Files::isDirectory).findFirst().orElseThrow();
     }
   }
 
   private static void collideWith(String file) throws IOException {
-    Files.createSymbolicLink(jobDirectory().resolve(file), Path.of("../../../track.ae"));
+    Path design = Files.exists(Path.of("world.ae")) ? Path.of("bay/track.ae") : Path.of("track.ae");
+    Files.createSymbolicLink(jobDirectory().resolve(file), Path.of("../../..").resolve(design));
   }
 
   /// Reports whether the two segment records supplied smoothing and what values they held.

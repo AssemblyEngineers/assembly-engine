@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Events of ae info and ae query",
-  "description": "One line of the standard output of `ae --json info` or `ae --json query`. A stream is a `started` event and then one `finished`, `refused` or `failed` event.",
+  "description": "One line of the standard output of `ae --json info` or `ae --json query`. A failure opening the world emits a single `failed` event. Otherwise a stream is a `started` event and then one `finished`, `refused` or `failed` event.",
   "oneOf": [
     {
       "$ref": "#/$defs/InfoStarted"

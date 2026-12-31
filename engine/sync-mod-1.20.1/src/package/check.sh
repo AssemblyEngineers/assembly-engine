@@ -43,10 +43,10 @@ fail() {
   exit 1
 }
 
-# Runs ae in the site and keeps what it printed.
+# Runs ae at the world root and keeps what it printed.
 ae() {
   printf '$ ae %s\n' "$*"
-  (cd "$work/site" && "$work/ae/ae" "$@") >"$work/output.txt" 2>&1 || {
+  (cd "$work/world" && "$work/ae/ae" "$@") >"$work/output.txt" 2>&1 || {
     cat "$work/output.txt"
     fail "ae $1 failed"
   }
@@ -55,7 +55,7 @@ ae() {
 
 # The name of the content that a fetch stored.
 stored() {
-  sed -n 's/^stored: .*\/\([0-9a-f]*\)\.json$/\1/p' "$work/output.txt"
+  sed -n "s|^stored: \\.ae-world/$1/\\([0-9a-f]*\\)\\.json$|\\1|p" "$work/output.txt"
 }
 
 printed() {
@@ -67,7 +67,7 @@ loader=$(unzip -p "$mod" fabric.mod.json | sed -e 's/\\u003e/>/g' -e 's/\\u003d/
   | sed -n 's/.*"fabricloader": *">=\([0-9.]*\)".*/\1/p')
 [ -n "$loader" ] || fail "the mod names no oldest loader"
 
-mkdir -p "$work/ae" "$work/site" "$work/server/mods" "$work/server/config"
+mkdir -p "$work/ae" "$work/world" "$work/server/mods" "$work/server/config"
 tar -xzf "$archive" -C "$work/ae" --strip-components 1
 cp "$mod" "$work/server/mods/"
 curl -fsSL --retry 3 -o "$work/server/server.jar" \
@@ -100,7 +100,7 @@ until grep -q 'Done (' "$work/server/console.txt"; do
   seconds=$((seconds + 1))
 done
 
-cat >"$work/site/site.ae" <<END
+cat >"$work/world/site.ae" <<END
 site hall {
   language = 1
   dimension = "minecraft:overworld"
@@ -108,19 +108,24 @@ site hall {
 }
 END
 # Glass lets light through, so the grass under it stays grass until the rollback.
-cat >"$work/site/floor.ae" <<END
+cat >"$work/world/floor.ae" <<END
 cells floor {
   box = { min = [0, -60, 0] max = [15, -60, 15] }
   block = "minecraft:glass"
 }
 END
-cat >"$work/site/servers.json" <<END
+ae world convert --assembly bay --preview --json
+fingerprint=$(sed -n 's/.*"fingerprint":"\(sha256:[0-9a-f]*\)".*/\1/p' "$work/output.txt")
+[ -n "$fingerprint" ] || fail "the conversion preview has no fingerprint"
+ae world convert --assembly bay --confirm "$fingerprint"
+
+cat >"$work/world/servers.json" <<END
 {
   "check": {
     "port": $sync_port,
     "key": "check-key",
     "sandbox": true,
-    "sites": ["$(cd "$work/site" && pwd -P)"]
+    "sites": ["$(cd "$work/world" && pwd -P)"]
   }
 }
 END
@@ -130,25 +135,25 @@ END
 fetch_blocks() {
   ae fetch snapshot --servers servers.json --server check --dimension minecraft:overworld \
     --cx 0 --cz 0 --count-x 1 --count-z 1
-  snapshot=$(stored)
-  sed 's/,"tick":[0-9]*}$/}/' "$work/site/.ae/snapshots/$snapshot.json" >"$work/$1"
+  snapshot=$(stored snapshots)
+  sed 's/,"tick":[0-9]*}$/}/' "$work/world/.ae-world/snapshots/$snapshot.json" >"$work/$1"
   grep -q '"status":"ok"' "$work/$1" || fail "the snapshot holds no chunk"
 }
 
 ae info --servers servers.json --server check
 ae fetch registry --servers servers.json --server check
-registry=$(stored)
+registry=$(stored registry)
 fetch_blocks before
-ae plan --snapshot "$snapshot" --registry "$registry"
-plan=$(sed -n 's/^planned: \.ae\/plans\///p' "$work/output.txt")
+ae plan --assembly bay --snapshot "$snapshot" --registry "$registry"
+plan=$(sed -n 's|^planned: \.ae-world/plans/||p' "$work/output.txt")
 
 ae apply "$plan" --servers servers.json --server check
-printed '^applied: receipts/r-000000000001$'
+printed '^applied: \.ae-world/history/entries/r-000000000001$'
 fetch_blocks applied
 grep -q '"block":"minecraft:glass"' "$work/applied" || fail "the apply set no block of the plan"
 
 ae rollback r-000000000001 --servers servers.json --server check
-printed '^rolled back: receipts/'
+printed '^rolled back: \.ae-world/history/entries/r-000000000002$'
 fetch_blocks after
 cmp -s "$work/before" "$work/after" || fail "the rollback did not bring back the blocks"
 echo 'check: passed'

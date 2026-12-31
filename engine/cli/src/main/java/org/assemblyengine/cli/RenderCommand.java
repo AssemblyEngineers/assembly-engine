@@ -93,10 +93,11 @@ final class RenderCommand implements SiteCommand {
     var camera = new RenderCamera(orbit, tilt, distance, shift.x(), shift.y(), shift.z());
     var request = new RenderRequest(plan, assets, view, image, camera);
     events.emit(new Event.RenderStarted(request.planId(), request.image(), request.view()));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
-            switch (new Engine(site).render(request)) {
+        layout ->
+            switch (new Engine(layout).render(request)) {
               case RenderOutcome.Rendered rendered -> {
                 events.emit(new Event.Rendered(rendered.path()));
                 yield ExitCode.FINISHED;

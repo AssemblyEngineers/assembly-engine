@@ -175,20 +175,21 @@ record StaleCase(
 
     // A component that another requires is loaded though the `site` block does not list it.
     for (String id : unlisted) {
-      Path file = root.resolve("site.ae");
+      Path file = root.resolve("world.ae");
       Files.writeString(file, Files.readString(file).replace(", \"" + id + "\"", ""));
     }
     if (dimension.isPresent()) {
-      Path file = root.resolve("site.ae");
+      Path file = root.resolve("bay/assembly.ae");
       Files.writeString(
           file, Files.readString(file).replace("minecraft:overworld", dimension.orElseThrow()));
     }
-    if (spelling.isPresent()) Files.createDirectories(root.resolve(spelling.orElseThrow()));
+    if (spelling.isPresent())
+      Files.createDirectories(root.resolve("bay").resolve(spelling.orElseThrow()));
   }
 
   /// Puts the case's stored snapshot in place of the common one, which a run would else select.
-  private static void replaceStored(Path root, String world) throws IOException {
-    Path snapshots = root.resolve(".ae/snapshots");
+  static void replaceStored(Path root, String world) throws IOException {
+    Path snapshots = root.resolve(".ae-world/snapshots");
     try (var listed = Files.list(snapshots)) {
       for (Path common : listed.toList()) Files.delete(common);
     }
@@ -197,8 +198,11 @@ record StaleCase(
   }
 
   /// Puts the case's registry dump in place of the common one, which a run would else select.
-  private static void replaceDump(Path root, Path dump) throws IOException {
-    Path registries = root.resolve(".ae/registry");
+  static void replaceDump(Path root, Path dump) throws IOException {
+    replaceRegistry(root.resolve(".ae-world/registry"), dump);
+  }
+
+  private static void replaceRegistry(Path registries, Path dump) throws IOException {
     try (var listed = Files.list(registries)) {
       for (Path common : listed.toList()) Files.delete(common);
     }
@@ -209,17 +213,19 @@ record StaleCase(
   /// Locks the vanilla block pack beside the site's components and stores the vanilla registry dump
   /// in place of the common one.
   static void lockVanilla(Path root) throws IOException {
+    boolean world = Files.exists(root.resolve("world.ae"));
+    Path store = root.resolve(world ? ".ae-world" : ".ae");
     byte[] pack = Files.readAllBytes(VANILLA.resolve("vanilla-1.20.1.jar"));
     Fingerprint locked = Fingerprint.of(pack);
-    Files.write(root.resolve(".ae/components").resolve(locked.digits() + ".jar"), pack);
-    Path lock = root.resolve("ae.lock");
+    Files.write(store.resolve("components").resolve(locked.digits() + ".jar"), pack);
+    Path lock = root.resolve(world ? "world.lock" : "ae.lock");
     Files.writeString(
         lock,
         Files.readString(lock)
             .replace(
                 "},\"libraries\":",
                 ",\"vanilla_1_20_1\":\"" + locked.text() + "\"},\"libraries\":"));
-    replaceDump(root, VANILLA.resolve("registry-1.20.1.json"));
+    replaceRegistry(store.resolve("registry"), VANILLA.resolve("registry-1.20.1.json"));
   }
 
   /// Puts the site in the state of its solver stores, solvers and interruptions the case gives. An
@@ -238,10 +244,10 @@ record StaleCase(
 
     for (var owner : owners) {
       Files.createDirectories(
-          root.resolve("data/stores").resolve(owner.get(0)).resolve(owner.get(1)));
+          root.resolve("bay/data/stores").resolve(owner.get(0)).resolve(owner.get(1)));
     }
     for (String component : misplaced) {
-      Files.createDirectories(root.resolve(".ae/stores").resolve(component));
+      Files.createDirectories(root.resolve("bay/.ae/stores").resolve(component));
     }
   }
 
@@ -290,8 +296,14 @@ record StaleCase(
     ids.add(owner);
     ids.addAll(solvers.keySet());
 
+    String worldUses = String.join(", ", ids.stream().map(id -> "\"" + id + "\"").toList());
+    Path store = PendingSolveSite.installWorld(root, worldUses);
+    if (!stored) {
+      CaseFiles.delete(store.resolve("snapshots"));
+      CaseFiles.delete(store.resolve("registry"));
+    }
     var lock = new StringBuilder("{\"components\":{");
-    Path components = Files.createDirectories(root.resolve(".ae/components"));
+    Path components = Files.createDirectories(store.resolve("components"));
     String separator = "";
     for (String id : ids) {
       byte[] jar = StaleComponents.jar(id, kinds, solvers.getOrDefault(id, List.of()), owner);
@@ -332,8 +344,7 @@ record StaleCase(
               new JsonArray(
                   List.of(new JsonString(file), new JsonString(Fingerprint.of(bytes).text())))));
       var digest = Fingerprint.of(new JsonArray(entries));
-      Path library =
-          Files.createDirectories(root.resolve(".ae/libraries").resolve(digest.digits()));
+      Path library = Files.createDirectories(store.resolve("libraries").resolve(digest.digits()));
       for (var file : files.entrySet()) {
         Path target = library.resolve(file.getKey());
         Files.createDirectories(target.getParent());
@@ -342,23 +353,16 @@ record StaleCase(
       lock.append('"').append(LIBRARY).append("\":\"").append(digest.text()).append('"');
     }
     lock.append("}}");
-    Files.writeString(root.resolve("ae.lock"), lock);
-
-    String uses = String.join(", ", ids.stream().map(id -> "\"" + id + "\"").toList());
-    Files.writeString(
-        root.resolve("site.ae"),
-        "site town {\n  language = 1\n  dimension = \"minecraft:overworld\"\n"
-            + "  bounds = { min = [0, 64, 0] max = [15, 79, 15] }\n  uses = ["
-            + uses
-            + "]\n}\n",
-        StandardCharsets.UTF_8);
-    Files.writeString(root.resolve("design.ae"), main, StandardCharsets.UTF_8);
-    if (stored) PendingSolveSite.installStored(root);
+    Files.writeString(root.resolve("world.lock"), lock);
+    Files.writeString(root.resolve("bay/design.ae"), main, StandardCharsets.UTF_8);
+    var bindings = new StaleBindings();
     for (var file : solved.entrySet()) {
       if (locked.contains(file.getKey())) continue;
-      Path destination = root.resolve("data/solved").resolve(file.getKey() + "." + member);
+      Path destination = root.resolve("bay/data/solved").resolve(file.getKey() + "." + member);
       Files.createDirectories(destination.getParent());
       Files.write(destination, file.getValue());
+      bindings.bind(file.getKey(), member, file.getValue());
     }
+    bindings.write(root);
   }
 }

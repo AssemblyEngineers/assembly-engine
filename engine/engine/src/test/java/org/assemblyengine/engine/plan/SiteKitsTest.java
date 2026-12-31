@@ -14,6 +14,7 @@ import java.util.OptionalInt;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -29,9 +30,11 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.language.explain.Explainer;
 import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
@@ -70,6 +73,54 @@ class SiteKitsTest {
       """;
 
   @TempDir Path site;
+
+  @Test
+  void resolvesLocalKitConsumersAgainstQualifiedBoundElements() throws Exception {
+    write("world.ae", "world hall { language = 1 format = 2 uses = [\"fixture.kits\"] }");
+    write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    write(
+        "bay/assembly.ae",
+        """
+        assembly bay {
+          dimension = "minecraft:overworld"
+          bounds = { min = [0, 0, 0] max = [1, 1, 1] }
+        }
+        """);
+    write("bay/first.ae", "lamp first {\n  look = \"kits/shared.aekit\"\n}\n");
+    write("bay/second.ae", "lamp bay.second {\n  look = \"kits/shared.aekit\"\n}\n");
+    write("bay/" + SHARED, BROKEN);
+    var layout = WorldLayout.open(site);
+    var compiling = compiling(Planner.CompileMode.PLAN, Map.of());
+    var designs = SiteDirectory.captureWithDisk(layout, List.of(), Map.of());
+    var inspection =
+        SiteCheck.inspect(
+            layout, designs.effective(), compiling.components().kinds(), SHARED::equals, List.of());
+    var read =
+        SiteKits.read(
+            site,
+            inspection,
+            Map.of(),
+            compiling.stored().registry(),
+            Planner.declarationsOf(compiling.components().families()),
+            layout);
+    assertEquals(
+        List.of(
+            unlisted("bay/" + SHARED),
+            unreadable("bay/first.ae", 2, 10, "kits/shared.aekit"),
+            unreadable("bay/second.ae", 2, 10, "kits/shared.aekit")),
+        read.inspection().findings());
+    var planner = new Planner(layout, "test", new ComponentRegistry.Session(), new SnapshotCache());
+    var compilation =
+        planner.compile(
+            compiling(Planner.CompileMode.EDITOR, Map.of()),
+            designs,
+            SiteDirectory.captureData(layout, List.of()));
+    var explanation =
+        new Explainer(EditorProjection.of(compilation))
+            .explain(unreadable("bay/first.ae", 2, 10, "kits/shared.aekit"));
+    assertEquals(Optional.of(unlisted("bay/" + SHARED)), explanation.root());
+    assertTrue(explanation.summary().contains("bay/" + SHARED), explanation.summary());
+  }
 
   @Test
   void aKitNamedByTwoMembersIsJudgedOnceAndEachMemberIsRefused() throws Exception {

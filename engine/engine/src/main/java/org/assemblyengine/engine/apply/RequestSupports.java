@@ -17,7 +17,6 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.ContentEquality;
-import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.sync.Servers;
@@ -39,6 +38,7 @@ final class RequestSupports {
           .thenComparingLong(Position::x);
 
   private final Set<String> falling;
+  private final String directory;
   private final Map<Position, Content> earlierWrites = new LinkedHashMap<>();
 
   /// The content an earlier stage wrote at an external support position.
@@ -46,7 +46,9 @@ final class RequestSupports {
 
   /// The caller has checked a contiguous prefix of matching `done` receipts on the target. Their
   /// matching plan units supply the expected support contents on resume.
-  RequestSupports(List<Family> families, PlanReading.Accepted plan, OptionalInt start) {
+  RequestSupports(
+      List<Family> families, PlanReading.Accepted plan, OptionalInt start, String directory) {
+    this.directory = directory;
     falling =
         families.stream()
             .filter(family ->
@@ -133,7 +135,7 @@ final class RequestSupports {
       return unusable;
     }
 
-    var place = new Place.WholeFile(PlanPaths.directory(request.planId()));
+    var place = new Place.WholeFile(directory);
     return causes.stream()
         .<Finding>map(cause -> new Finding.Named(Code.PLAN_APPLY, cause, place, request.planId()))
         .toList();

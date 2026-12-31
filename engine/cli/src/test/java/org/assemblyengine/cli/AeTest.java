@@ -47,7 +47,7 @@ class AeTest {
 
     assertEquals(ExitCode.IO.status(), result.status());
     assertEquals("", result.out());
-    assertEquals("io failure .: listing the site failed: NoSuchFileException\n", result.err());
+    assertEquals("io failure .: opening the world failed: NoSuchFileException\n", result.err());
   }
 
   @Test
@@ -58,7 +58,7 @@ class AeTest {
     assertEquals(
         """
         {"command":"fmt","event":"started","mode":"rewrite"}
-        {"event":"failed","fault":{"kind":"io","message":"listing the site failed: NoSuchFileException","path":"."}}
+        {"event":"failed","fault":{"kind":"io","message":"opening the world failed: NoSuchFileException","path":"."}}
         """,
         result.out());
     assertEquals("", result.err());
@@ -100,7 +100,9 @@ class AeTest {
   }
 
   @Test
-  void verifyingASiteWithNoIndexFinishesWithNoFilesNoRecordsAndANullReceipt() {
+  void verifyingASiteWithNoIndexFinishesWithNoFilesNoRecordsAndANullReceipt()
+      throws java.io.IOException {
+    PlanHashTest.oneBoxWorld(site);
     Result json = run(site, "--json", "index", "verify");
 
     assertEquals(ExitCode.FINISHED.status(), json.status());
@@ -114,7 +116,8 @@ class AeTest {
   }
 
   @Test
-  void verifyingInTextPrintsTheCountsOnOneLine() {
+  void verifyingInTextPrintsTheCountsOnOneLine() throws java.io.IOException {
+    PlanHashTest.oneBoxWorld(site);
     Result text = run(site, "index", "verify");
 
     assertEquals(ExitCode.FINISHED.status(), text.status());

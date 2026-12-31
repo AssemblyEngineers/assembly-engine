@@ -83,7 +83,7 @@ public record ElementValues(
     return digest.duplicate();
   }
 
-  /// The element a part reads, its settings read from the site's.
+  /// The element a part reads, its settings read from the assembly's.
   public Element element(SiteSettings settings) {
     return element(settings, () -> {});
   }

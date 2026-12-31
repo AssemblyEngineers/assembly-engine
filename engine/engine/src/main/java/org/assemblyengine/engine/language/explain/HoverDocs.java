@@ -424,7 +424,8 @@ final class HoverDocs {
   private HoverDoc referenced(String name, String written) {
     List<EditorQueries.Declaration> declared =
         queries.elementHeaders().stream()
-            .filter(d -> d.block().name().spelling().equals(name))
+            .filter(
+                d -> queries.identity(d.block().name().spelling()).equals(queries.identity(name)))
             .toList();
     if (declared.isEmpty()) {
       return new HoverDoc(
@@ -469,7 +470,8 @@ final class HoverDocs {
     String summary;
     List<String> notes = new ArrayList<>();
     if (member.equals("dimension")) {
-      summary = "The dimension `" + id + "`. A stored snapshot used with this site must be of it.";
+      summary =
+          "The dimension `" + id + "`. A stored snapshot used with this assembly must be of it.";
     } else if (registryMissing()) {
       summary = "The block `" + id + "`.";
       notes.add("No registry is selected, so whether the server knows this block is not checked.");
@@ -505,7 +507,7 @@ final class HoverDocs {
     String said = "The file `data/" + named.path() + "` of the library `" + named.library() + "`";
     Optional<String> directory =
         result.metadata().map(metadata -> metadata.libraryIds().get(named.library()));
-    if (directory.isEmpty()) return said + ", which `ae.lock` does not lock.";
+    if (directory.isEmpty()) return said + ", which `world.lock` does not lock.";
     return said + presence(named.file(directory.orElseThrow()).orElse(""));
   }
 
@@ -523,7 +525,7 @@ final class HoverDocs {
     Optional<EditorResult.Element> bound =
         result.bound().stream()
             .flatMap(b -> b.elements().stream())
-            .filter(e -> e.name().equals(name))
+            .filter(e -> e.name().equals(queries.identity(name)))
             .findFirst();
     if (bound.flatMap(EditorResult.Element::box).isPresent()) {
       EditorResult.Box box = bound.flatMap(EditorResult.Element::box).orElseThrow();
@@ -605,7 +607,7 @@ final class HoverDocs {
         + what
         + " of the element `"
         + read.member()
-        + "` names, which must be an extension element of the site"
+        + "` names, which must be an extension element of the assembly"
         + (read.read() == EditorResult.ReadKind.FEATURE
             ? " whose kind publishes that feature."
             : ".");

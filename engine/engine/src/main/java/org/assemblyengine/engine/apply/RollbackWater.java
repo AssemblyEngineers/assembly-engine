@@ -11,7 +11,6 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncClient;
@@ -59,7 +58,7 @@ enum RollbackWater {
     String key = applied.sentRequest().key();
     String id = TransactionState.idOf(key);
     var answer = SyncClient.inverse(server, id);
-    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + applied.id());
+    var place = new Place.WholeFile(undo.directory() + "/" + applied.id());
     if (Reconciler.unknown(answer)
         || (answer.statusCode() == HttpURLConnection.HTTP_CONFLICT
             && Refusal.read(answer.body(), Route.GET_TRANSACTION)
@@ -88,7 +87,7 @@ enum RollbackWater {
   /// Only a 0.4.0 run that had to give up the relaxed inverse reports a fallback.
   void warn(Rollbacker.Undo undo, Consumer<List<Finding>> warned) {
     if (this == MISSING || this == TOO_LARGE) {
-      var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + undo.applied().id());
+      var place = new Place.WholeFile(undo.directory() + "/" + undo.applied().id());
       var cause = this == MISSING ? Cause.NO_RECORD : Cause.TOO_LARGE;
       warned.accept(List.of(new Finding.Plain(Code.ROLLBACK_FALLBACK, cause, place)));
     }
@@ -120,7 +119,7 @@ enum RollbackWater {
               throw new IllegalStateException("a rollback with no eligible cell reported one");
         };
     var findings = new ArrayList<>(original);
-    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + completed.id());
+    var place = new Place.WholeFile(undo.directory() + "/" + completed.id());
     findings.add(new Finding.Plain(code, cause, place));
     return List.copyOf(findings);
   }

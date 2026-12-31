@@ -41,10 +41,11 @@ final class CheckCommand implements SiteCommand {
   @Override
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.CheckStarted(receipt, snapshot));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () -> {
-          events.emit(new Event.Checked(receipt, new Engine(site).check(receipt, snapshot)));
+        layout -> {
+          events.emit(new Event.Checked(receipt, new Engine(layout).check(receipt, snapshot)));
           return ExitCode.FINISHED;
         });
   }

@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,6 +14,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -23,7 +25,9 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignCells;
+import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.editor.EditorCapture;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -31,7 +35,9 @@ import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.editor.LazyDesign;
 import org.assemblyengine.engine.editor.StoredResolution;
+import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.kit.Kit;
@@ -40,10 +46,12 @@ import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
+import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Connection;
@@ -102,6 +110,7 @@ public final class Planner {
   private static final Mask NO_MASK = new Mask(List.of(), List.of(), List.of());
 
   private final Path site;
+  private final @Nullable WorldView layout;
   private final String engineBuild;
   private final ComponentRegistry.Session editorComponents;
   private final SnapshotCache editorSnapshots;
@@ -126,6 +135,20 @@ public final class Planner {
       ComponentRegistry.Session editorComponents,
       SnapshotCache editorSnapshots) {
     this.site = site;
+    this.layout = null;
+    this.engineBuild = engineBuild;
+    this.editorComponents = editorComponents;
+    this.editorSnapshots = editorSnapshots;
+  }
+
+  /// A world compile shares editor caches only after checking the selected root and assembly.
+  public Planner(
+      WorldView layout,
+      String engineBuild,
+      ComponentRegistry.Session editorComponents,
+      SnapshotCache editorSnapshots) {
+    this.site = layout.root();
+    this.layout = layout;
     this.engineBuild = engineBuild;
     this.editorComponents = editorComponents;
     this.editorSnapshots = editorSnapshots;
@@ -142,8 +165,13 @@ public final class Planner {
   /// proposed solved files in place of those on disk.
   private SiteDirectory.Opened editorSources(List<String> libraries, Map<String, byte[]> buffers)
       throws EngineIoException {
-    var opened = SiteDirectory.captureOpen(site, libraries, buffers);
-    return new SiteDirectory.Opened(opened.designs(), opened.data().with(proposed));
+    var opened =
+        layout == null
+            ? SiteDirectory.captureOpen(site, libraries, buffers)
+            : SiteDirectory.captureOpen(layout, libraries, buffers);
+    var data = opened.data().with(proposed);
+    return new SiteDirectory.Opened(
+        opened.designs(), layout == null ? data : SolutionBindings.capture(layout, data));
   }
 
   /// Plans the site against the stored snapshot and the stored registry dump the prefixes name,
@@ -172,9 +200,7 @@ public final class Planner {
       throws EngineIoException {
     // The lock comes before the snapshot is selected, and a plan that is written stands whatever
     // its release does.
-    try (StoreLocks.Hold lock = StoreLocks.plan(site)) {
-      return lock.keeping(publish(compile(snapshot, registry), beforeWrite));
-    }
+    return planUnderLock(() -> compile(snapshot, registry), beforeWrite);
   }
 
   /// Plans the site as [#plan(DigestPrefix, DigestPrefix)] does, made with `--stage` and the most
@@ -191,9 +217,62 @@ public final class Planner {
   public Outcome<Planned> plan(
       DigestPrefix snapshot, DigestPrefix registry, int stage, Runnable beforeWrite)
       throws EngineIoException {
-    try (StoreLocks.Hold lock = StoreLocks.plan(site)) {
-      return lock.keeping(publish(compile(snapshot, registry, stage), beforeWrite));
+    return planUnderLock(() -> compile(snapshot, registry, stage), beforeWrite);
+  }
+
+  /// Delay reading the selected inputs until the shared history is known to be settled.
+  @FunctionalInterface
+  private interface PlanWork {
+    /// Compile the selected snapshot and registry with the requested staging.
+    Outcome<CompiledPlan> compile() throws EngineIoException;
+  }
+
+  /// World planning and publication take the ownership lock before the snapshot lock. Editor and
+  /// solve reads bypass this writer preflight.
+  private Outcome<Planned> planUnderLock(PlanWork work, Runnable beforeWrite)
+      throws EngineIoException {
+    var world = layout;
+    if (world == null) {
+      try (StoreLocks.Hold lock = StoreLocks.plan(site)) {
+        return lock.keeping(publish(work.compile(), beforeWrite));
+      }
     }
+    // A retained writer must refuse an edited dimension before creating even the lock files.
+    var headers = SiteDirectory.captureHeaders(world, Map.of());
+    if (headers.dimension(world).filter(d -> !world.dimension().equals(d)).isPresent()) {
+      return changedDimension(world);
+    }
+    try (var _ = IndexFiles.lock(world);
+        var lock = StoreLocks.plan(world)) {
+      Optional<PendingOperation> pending;
+      try {
+        pending = PendingOperation.read(world);
+      } catch (IOException failure) {
+        throw new EngineIoException(".ae-world", "reading pending work", failure);
+      }
+      if (pending.isPresent()) {
+        var operation = pending.orElseThrow();
+        return new Outcome.Refused<>(
+            List.of(
+                new Finding.Named(
+                    Code.INDEX,
+                    Cause.PENDING,
+                    new Place.WholeFile(operation.path()),
+                    operation.operation() + " requires ae world settle")));
+      }
+      return lock.keeping(publish(work.compile(), beforeWrite));
+    }
+  }
+
+  /// Report the assembly that needs to be reopened before planning.
+  private static Outcome<Planned> changedDimension(WorldView layout) {
+    return new Outcome.Refused<>(
+        List.of(
+            new Finding.Plain(
+                Code.SYNTAX,
+                Cause.UNEXPECTED_CHARACTER,
+                new Place.WholeFile(layout.assembly() + "/assembly.ae"),
+                "The assembly dimension changed. Reopen the world before planning.")));
   }
 
   /// Produces the bytes of a successful compile and publishes them, and forwards any refusal. The
@@ -203,10 +282,15 @@ public final class Planner {
     return switch (compiled) {
       case Outcome.Refused<CompiledPlan> refused -> refused.refusedAs();
       case Outcome.Done<CompiledPlan> done -> {
+        // The header can change between the writer preflight and the actual design capture.
+        if (layout != null && !layout.dimension().equals(done.value().site().dimension())) {
+          yield changedDimension(layout);
+        }
         PlanFiles.Built files = done.value().files();
         byte[] protections = ProtectionsFile.of(done.value().site());
         beforeWrite.run();
-        yield new Outcome.Done<>(new PlanPublisher(site).publish(files, protections));
+        var publisher = layout == null ? new PlanPublisher(site) : new PlanPublisher(layout);
+        yield new Outcome.Done<>(publisher.publish(files, protections));
       }
     };
   }
@@ -269,34 +353,47 @@ public final class Planner {
       throws EngineIoException {
     var captured = new LinkedHashMap<String, byte[]>();
     buffers.forEach((path, bytes) -> captured.put(path, bytes.clone()));
-    StoredInputs.Selection selection =
-        StoredInputs.select(new SnapshotStore(site, editorSnapshots), selected);
+    try (ComponentRegistry.Inspection inspection = inspectComponents()) {
+      var sources = editorSources(inspection, captured);
+      var selection = StoredInputs.select(editorStore(sources.opened(), captured), selected);
+      return editor(selection, captured, sources);
+    }
+  }
 
+  /// Run the checks available for this selection and project the same captured files in either
+  /// case.
+  private EditorResult editor(
+      StoredInputs.Selection selection, Map<String, byte[]> captured, Sources sources)
+      throws EngineIoException {
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
     Optional<StoredInputs.Loaded> loaded = selection.loaded();
     if (loaded.isPresent()) {
       Compilation compilation =
           components(
-              selected.snapshot().orElseThrow(),
+              selection.snapshot().orElseThrow().selector(),
               loaded.orElseThrow(),
               captured,
-              CompileMode.EDITOR);
+              CompileMode.EDITOR,
+              sources);
       EditorResult planned =
-          EditorProjection.of(compilation, EditorStatus.planned(selection, compilation), selection);
+          EditorProjection.of(
+              compilation, EditorStatus.planned(selection, compilation), selection, layout);
       return OpenKits.read(
           site,
+          layout,
           planned,
           captured,
-          compilation.data().orElse(Map.of()),
+          visibleData(compilation.data().orElse(Map.of())),
           registry,
           compilation.families().orElse(null));
     }
-    SourceOnly checked = sourceOnly(selection, captured);
+    SourceOnly checked = sourceOnly(selection, sources);
     return OpenKits.read(
         site,
-        EditorProjection.of(checked, selection),
+        layout,
+        EditorProjection.of(checked, selection, layout),
         captured,
-        checked.captured().data().orElse(Map.of()),
+        visibleData(checked.captured().data().orElse(Map.of())),
         registry,
         checked.families().orElse(null));
   }
@@ -309,25 +406,110 @@ public final class Planner {
       throws EngineIoException {
     var captured = new LinkedHashMap<String, byte[]>();
     buffers.forEach((path, bytes) -> captured.put(path, bytes.clone()));
-    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
-    var opened = SiteDirectory.captureOpen(site, libraries, captured);
+    List<String> libraries =
+        (layout == null ? LockedLibraries.paths(site) : LockedLibraries.paths(layout))
+            .orElse(List.of());
+    var opened = editorSources(libraries, captured);
     var designs = opened.designs();
     var data = opened.data().bytes();
     List<EditorResult.Input> registryInputs =
-        EditorProjection.registryInputs(LockedJars.read(site));
-    StoredInputs.Selection selection =
-        StoredInputs.select(new SnapshotStore(site, editorSnapshots), selected);
+        layout == null
+            ? EditorProjection.registryInputs(LockedJars.read(site))
+            : EditorProjection.registryInputs(LockedJars.read(layout), "world.lock");
+    StoredInputs.Selection selection = StoredInputs.select(editorStore(opened, captured), selected);
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
-            designs, registryInputs, EditorProjection.stored(selection), data, Set.of());
+            designs,
+            registryInputs,
+            EditorProjection.stored(selection),
+            visibleData(data),
+            Set.of());
     EditorResult parsed = EditorProjection.parsed(designs, registryInputs, inputs);
-    return new EditorCapture(inputs, OpenKits.unjudged(site, parsed, captured, data));
+    return new EditorCapture(
+        inputs, OpenKits.unjudged(site, layout, parsed, captured, visibleData(data)));
   }
 
   /// Judges a selector of a stored file of a kind without compiling, by the rules of `ae plan`.
   public static StoredResolution resolve(Path site, StoredKind kind, DigestPrefix selector)
       throws EngineIoException {
     return StoredInputs.resolve(site, kind, selector);
+  }
+
+  /// Judge a selector in the shared world store without opening a writer.
+  public static StoredResolution resolve(WorldView layout, StoredKind kind, DigestPrefix selector)
+      throws EngineIoException {
+    return StoredInputs.resolve(layout, kind, selector, Map.of());
+  }
+
+  /// Resolve a snapshot without loading a component or selecting any other input.
+  public static StoredResolution resolveSnapshot(
+      WorldView layout, DigestPrefix selector, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    return StoredInputs.resolve(layout, StoredKind.SNAPSHOT, selector, buffers);
+  }
+
+  /// A refused load leaves no designs to bind, but the header still governs snapshot selection.
+  private SnapshotStore editorStore(
+      SiteDirectory.@Nullable Opened opened, Map<String, byte[]> buffers) throws EngineIoException {
+    if (layout == null) return new SnapshotStore(site, editorSnapshots);
+    var designs = opened == null ? SiteDirectory.captureHeaders(layout, buffers) : opened.designs();
+    return new SnapshotStore(layout, editorSnapshots, designs);
+  }
+
+  /// A plan reads its designs after checking registry merges. An editor retains them with the load.
+  private record Sources(
+      Outcome<Loaded> outcome,
+      List<EditorResult.Input> registryInputs,
+      SiteDirectory.@Nullable Opened opened) {}
+
+  /// Capture the libraries selected by this load once for snapshot selection and binding.
+  private Sources editorSources(
+      ComponentRegistry.Inspection inspection, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var inputs =
+        layout == null
+            ? EditorProjection.registryInputs(inspection)
+            : EditorProjection.registryInputs(inspection, "world.lock");
+    var outcome = inspection.outcome();
+    if (outcome instanceof Outcome.Done<Loaded> done) {
+      var libraries = List.copyOf(done.value().kinds().libraries().keySet());
+      return new Sources(outcome, inputs, editorSources(libraries, buffers));
+    }
+    return new Sources(outcome, inputs, null);
+  }
+
+  private ComponentRegistry.Inspection inspectComponents() throws EngineIoException {
+    return layout == null ? editorComponents.inspect(site) : editorComponents.inspect(layout);
+  }
+
+  private Outcome<Loaded> loadComponents() throws EngineIoException {
+    return layout == null ? ComponentRegistry.load(site) : ComponentRegistry.load(layout);
+  }
+
+  /// Project local data keys to visible editor input identities.
+  private Map<String, byte[]> visibleData(Map<String, byte[]> data) {
+    return EditorProjection.visibleData(layout, data);
+  }
+
+  /// Choose the language grammar from the explicitly selected root.
+  private SiteCheck.Inspection bindSources(
+      Map<String, byte[]> designs,
+      Kinds kinds,
+      Predicate<String> dataFile,
+      List<SolvedFiles.Entry> solved) {
+    return layout == null
+        ? SiteCheck.inspect(designs, kinds, dataFile, solved)
+        : SiteCheck.inspect(layout, designs, kinds, dataFile, solved);
+  }
+
+  /// Local data members and library files have different owner roots.
+  private Path dataRoot(String path) {
+    var world = layout;
+    return world != null && path.startsWith("data/") ? world.assemblyRoot() : site;
+  }
+
+  private String visiblePath(String path) {
+    return layout == null ? path : SiteDirectory.dataPath(layout, path);
   }
 
   /// What the checks that need no stored snapshot found.
@@ -384,44 +566,42 @@ public final class Planner {
     }
   }
 
-  /// Loads the components and runs the checks that need no stored snapshot.
-  private SourceOnly sourceOnly(StoredInputs.Selection selection, Map<String, byte[]> buffers)
+  /// Runs the checks that need no stored snapshot.
+  private SourceOnly sourceOnly(StoredInputs.Selection selection, Sources sources)
       throws EngineIoException {
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry);
-    try (ComponentRegistry.Inspection inspection = editorComponents.inspect(site)) {
-      List<EditorResult.Input> registryInputs = EditorProjection.registryInputs(inspection);
-      var findings = new ArrayList<Finding>(selection.findings());
+    List<EditorResult.Input> registryInputs = sources.registryInputs();
+    var findings = new ArrayList<Finding>(selection.findings());
 
-      if (inspection.outcome() instanceof Outcome.Refused<Loaded> refused) {
-        findings.addAll(refused.findings());
-        var captured =
-            new Captured(
-                Optional.empty(),
-                Optional.empty(),
-                Map.of(),
-                List.of(),
-                Optional.empty(),
-                Optional.empty(),
-                registryInputs,
-                Optional.empty(),
-                Optional.empty());
-        return new SourceOnly(
-            findings, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), captured);
-      }
-
-      Loaded components = ((Outcome.Done<Loaded>) inspection.outcome()).value();
-      Optional<List<Finding>> merges =
-          registry.map(dump -> ComponentRegistry.checkMerges(components.families(), dump));
-      merges.ifPresent(findings::addAll);
-      List<String> blockIds = registry.map(EditorProjection::blockIds).orElse(List.of());
-      var blockStates =
-          registry.map(EditorProjection::blockStates).orElse(EditorResult.BlockStates.NONE);
-      return bind(
-          selection,
-          components,
-          buffers,
-          new Before(registryInputs, findings, merges, blockIds, blockStates));
+    if (sources.outcome() instanceof Outcome.Refused<Loaded> refused) {
+      findings.addAll(refused.findings());
+      var captured =
+          new Captured(
+              Optional.empty(),
+              Optional.empty(),
+              Map.of(),
+              List.of(),
+              Optional.empty(),
+              Optional.empty(),
+              registryInputs,
+              Optional.empty(),
+              Optional.empty());
+      return new SourceOnly(
+          findings, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), captured);
     }
+
+    Loaded components = ((Outcome.Done<Loaded>) sources.outcome()).value();
+    Optional<List<Finding>> merges =
+        registry.map(dump -> ComponentRegistry.checkMerges(components.families(), dump));
+    merges.ifPresent(findings::addAll);
+    List<String> blockIds = registry.map(EditorProjection::blockIds).orElse(List.of());
+    var blockStates =
+        registry.map(EditorProjection::blockStates).orElse(EditorResult.BlockStates.NONE);
+    return bind(
+        selection,
+        components,
+        java.util.Objects.requireNonNull(sources.opened()),
+        new Before(registryInputs, findings, merges, blockIds, blockStates));
   }
 
   /// What the source-only compile found before binding.
@@ -450,37 +630,40 @@ public final class Planner {
   private SourceOnly bind(
       StoredInputs.Selection selection,
       Loaded components,
-      Map<String, byte[]> buffers,
+      SiteDirectory.Opened opened,
       Before before)
       throws EngineIoException {
     List<EditorResult.Input> registryInputs = before.registryInputs();
     var findings = new ArrayList<Finding>(before.findings());
     Kinds kinds = components.kinds();
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
-    var opened = editorSources(libraries, buffers);
     SiteDirectory.Capture designs = opened.designs();
     var capture = opened.data();
     var data = capture.bytes();
     Set<String> absentData = new TreeSet<>(CodePointOrder.INSTANCE);
 
     SiteCheck.Inspection binding =
-        SiteCheck.inspect(
+        bindSources(
             designs.effective(),
             kinds,
             path -> {
               boolean present = data.containsKey(path);
-              if (!present && SiteDirectory.recordAbsence(site, libraries, path))
-                absentData.add(path);
+              if (!present && SiteDirectory.recordAbsence(dataRoot(path), libraries, path))
+                absentData.add(visiblePath(path));
               return present;
             },
             capture.solved());
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
     FamilyDeclarations families = declarationsOf(components.families());
     SiteCheck.Inspection inspection =
-        SiteKits.read(site, binding, data, registry, families).inspection();
+        SiteKits.read(site, binding, data, registry, families, layout).inspection();
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
-            designs, registryInputs, EditorProjection.stored(selection), data, absentData);
+            designs,
+            registryInputs,
+            EditorProjection.stored(selection),
+            visibleData(data),
+            absentData);
 
     Optional<Site> bound = Optional.empty();
     List<Finding> unknownReads = List.of();
@@ -488,7 +671,10 @@ public final class Planner {
       case Outcome.Refused<Site> refused -> findings.addAll(refused.findings());
       case Outcome.Done<Site> done -> {
         bound = Optional.of(done.value());
-        unknownReads = Lowering.unknownReads(done.value(), components.registrations());
+        unknownReads =
+            Lowering.unknownReads(done.value(), components.registrations()).stream()
+                .map(finding -> Downgrades.qualify(finding, this::elementIdentity))
+                .toList();
         findings.addAll(unknownReads);
       }
     }
@@ -516,40 +702,39 @@ public final class Planner {
       throws EngineIoException {
     var captured = new LinkedHashMap<String, byte[]>();
     buffers.forEach((path, bytes) -> captured.put(path, bytes.clone()));
-    return switch (StoredInputs.load(new SnapshotStore(site), snapshot, registry)) {
+    if (mode == CompileMode.EDITOR) {
+      try (ComponentRegistry.Inspection inspection = inspectComponents()) {
+        var sources = editorSources(inspection, captured);
+        return switch (StoredInputs.load(
+            editorStore(sources.opened(), captured), snapshot, registry)) {
+          case Outcome.Refused<StoredInputs.Loaded> refused -> refused(refused.findings());
+          case Outcome.Done<StoredInputs.Loaded> loaded ->
+              components(snapshot, loaded.value(), captured, mode, sources);
+        };
+      }
+    }
+    return switch (StoredInputs.load(
+        layout == null ? new SnapshotStore(site) : new SnapshotStore(layout), snapshot, registry)) {
       case Outcome.Refused<StoredInputs.Loaded> refused -> refused(refused.findings());
       case Outcome.Done<StoredInputs.Loaded> loaded ->
-          components(snapshot, loaded.value(), captured, mode);
+          components(
+              snapshot,
+              loaded.value(),
+              captured,
+              mode,
+              new Sources(loadComponents(), List.of(), null));
     };
   }
 
   /// Compiles with the maximum number of cells in a stage, without writing a plan.
   Outcome<CompiledPlan> compile(DigestPrefix snapshot, DigestPrefix registry, int stage)
       throws EngineIoException {
-    return switch (StoredInputs.load(new SnapshotStore(site), snapshot, registry)) {
+    return switch (StoredInputs.load(
+        layout == null ? new SnapshotStore(site) : new SnapshotStore(layout), snapshot, registry)) {
       case Outcome.Refused<StoredInputs.Loaded> refused -> refused.refusedAs();
       case Outcome.Done<StoredInputs.Loaded> loaded ->
           components(snapshot, loaded.value(), stage).outcome();
     };
-  }
-
-  /// Loads the site's components and block packs, checks the families' merges against the registry
-  /// dump, and compiles the site if neither gives a finding.
-  private Compilation components(
-      DigestPrefix name, StoredInputs.Loaded inputs, Map<String, byte[]> buffers, CompileMode mode)
-      throws EngineIoException {
-    if (mode == CompileMode.EDITOR) {
-      try (ComponentRegistry.Inspection inspection = editorComponents.inspect(site)) {
-        return components(
-            name,
-            inputs,
-            buffers,
-            mode,
-            inspection.outcome(),
-            EditorProjection.registryInputs(inspection));
-      }
-    }
-    return components(name, inputs, buffers, mode, ComponentRegistry.load(site), List.of());
   }
 
   /// Compiles with this load and retains its captured input evidence on refusal.
@@ -558,20 +743,23 @@ public final class Planner {
       StoredInputs.Loaded inputs,
       Map<String, byte[]> buffers,
       CompileMode mode,
-      Outcome<Loaded> outcome,
-      List<EditorResult.Input> registryInputs)
+      Sources sources)
       throws EngineIoException {
-    return switch (outcome) {
+    var registryInputs = sources.registryInputs();
+    var opened = sources.opened();
+    return switch (sources.outcome()) {
       case Outcome.Refused<Loaded> refused -> refused(refused.findings(), registryInputs);
       case Outcome.Done<Loaded> done -> {
         Loaded loaded = done.value();
         List<Finding> merges = ComponentRegistry.checkMerges(loaded.families(), inputs.registry());
 
-        yield merges.isEmpty()
-            ? compile(
-                new Compiling(
-                    name, inputs, loaded, OptionalInt.empty(), buffers, mode, registryInputs))
-            : refused(merges, registryInputs, declarationsOf(loaded.families()));
+        if (!merges.isEmpty())
+          yield refused(merges, registryInputs, declarationsOf(loaded.families()));
+        var compiling =
+            new Compiling(name, inputs, loaded, OptionalInt.empty(), buffers, mode, registryInputs);
+        yield opened == null
+            ? compile(compiling)
+            : compile(compiling, opened.designs(), opened.data());
       }
     };
   }
@@ -579,7 +767,7 @@ public final class Planner {
   /// Loads the components and compiles with the given maximum stage size.
   private Compilation components(DigestPrefix name, StoredInputs.Loaded inputs, int stage)
       throws EngineIoException {
-    return switch (ComponentRegistry.load(site)) {
+    return switch (loadComponents()) {
       case Outcome.Refused<Loaded> refused -> refused(refused.findings());
       case Outcome.Done<Loaded> done -> {
         Loaded loaded = done.value();
@@ -628,9 +816,10 @@ public final class Planner {
   private Compilation compile(Compiling compiling) throws EngineIoException {
     Kinds kinds = compiling.components().kinds();
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
-    if (compiling.mode() == CompileMode.EDITOR) {
-      var opened = editorSources(libraries, compiling.buffers());
-      return compile(compiling, opened.designs(), opened.data());
+    if (layout != null) {
+      var designs = SiteDirectory.captureWithDisk(layout, libraries, compiling.buffers());
+      var data = SolutionBindings.capture(layout, SolvedFiles.capture(layout, libraries));
+      return compile(compiling, designs, data);
     }
     SiteDirectory.Capture designs =
         SiteDirectory.captureWithDisk(site, libraries, compiling.buffers());
@@ -699,15 +888,17 @@ public final class Planner {
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
     Set<String> absentData = new TreeSet<>(CodePointOrder.INSTANCE);
     SiteCheck.Inspection inspection =
-        SiteCheck.inspect(
+        bindSources(
             designs.effective(),
             kinds,
             path -> {
               if (!editor && !SolvedFiles.reserved(path))
-                return SiteDirectory.isDataFile(site, libraries, path);
+                return SiteDirectory.isDataFile(dataRoot(path), libraries, path);
               boolean present = capturedData.containsKey(path);
-              if (editor && !present && SiteDirectory.recordAbsence(site, libraries, path))
-                absentData.add(path);
+              if (editor
+                  && !present
+                  && SiteDirectory.recordAbsence(dataRoot(path), libraries, path))
+                absentData.add(visiblePath(path));
               return present;
             },
             capture.solved());
@@ -718,7 +909,7 @@ public final class Planner {
                     designs,
                     compiling.registryInputs(),
                     EditorProjection.stored(compiling.stored()),
-                    capturedData,
+                    visibleData(capturedData),
                     absentData))
             : Optional.empty();
     var metadata =
@@ -732,7 +923,8 @@ public final class Planner {
             inspection,
             capturedData,
             compiling.stored().registry(),
-            declarationsOf(compiling.components().families()));
+            declarationsOf(compiling.components().families()),
+            layout);
     return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);
   }
 
@@ -746,11 +938,12 @@ public final class Planner {
       Optional<LazyDesign> design) {}
 
   /// A source refusal can still have a binding whose solved members the editor needs to see.
-  private static SiteCompilation sourceRefusal(
+  private SiteCompilation sourceRefusal(
       Compiling compiling,
       InspectedSources source,
       Map<String, byte[]> capturedData,
-      Outcome.Refused<Site> refused) {
+      Outcome.Refused<Site> refused)
+      throws EngineIoException {
     Map<String, Map<String, SolveState>> solved =
         compiling.mode() == CompileMode.EDITOR
             ? editorFacts(
@@ -774,7 +967,8 @@ public final class Planner {
       Compiling compiling, InspectedSources source, Map<String, byte[]> capturedData, Site compiled)
       throws EngineIoException {
     var binding =
-        solvedBinding(source.inspection(), source.metadata(), compiled, compiling.components());
+        solvedBinding(
+            source.inspection(), source.metadata(), compiled, compiling.components(), layout);
     CellsBuilt built = cells(compiling, compiled, capturedData, source.kits(), binding);
     boolean editor = compiling.mode() == CompileMode.EDITOR;
     var stored = compiling.stored();
@@ -791,7 +985,7 @@ public final class Planner {
                         declarationsOf(compiling.components().families())))
             : Optional.empty();
     Optional<LazyDesign> design =
-        editor ? built.lowered().map(_ -> new LazyDesign(built.design())) : Optional.empty();
+        editor ? built.lowered().map(_ -> retainDesign(built.design())) : Optional.empty();
     return new SiteCompilation(
         built.outcome(),
         built.solved(),
@@ -799,6 +993,13 @@ public final class Planner {
         built.lowered(),
         editorCells,
         design);
+  }
+
+  /// Qualify before checkpointing, so replacement compilers see the same ownership and conflicts.
+  private LazyDesign retainDesign(Supplier<DesignCells> cells) {
+    if (layout != null && cells instanceof DesignRecipe recipe)
+      return new LazyDesign(RecipeCodec.qualified(recipe, layout.scope()));
+    return new LazyDesign(cells);
   }
 
   /// A refusal before the language has bound any element.
@@ -859,18 +1060,20 @@ public final class Planner {
   }
 
   /// Judges bound members even when no lowering pass can run.
-  private static Map<String, Map<String, SolveState>> editorFacts(
+  private Map<String, Map<String, SolveState>> editorFacts(
       SiteCheck.Inspection inspection,
       EditorResult.Metadata metadata,
       Map<String, byte[]> data,
       CapturedWorld world,
-      Loaded components) {
+      Loaded components)
+      throws EngineIoException {
     if (inspection.boundSite().isEmpty()
         || metadata.kinds().stream().noneMatch(kind -> !kind.solved().orElseThrow().isEmpty()))
       return Map.of();
     var site = inspection.boundSite().orElseThrow();
-    var binding = solvedBinding(inspection, metadata, site, components);
-    return SolvedPreflight.editorFacts(site, data, binding, world);
+    var binding = solvedBinding(inspection, metadata, site, components, layout);
+    var proof = SolutionBindings.check(layout, site, binding, data, proposed.keySet());
+    return SolvedPreflight.editorFacts(site, data, binding, world, proof.stale());
   }
 
   /// The same bound declarations and constraints govern lowering and editor facts.
@@ -879,12 +1082,22 @@ public final class Planner {
       EditorResult.Metadata metadata,
       Site site,
       Loaded components) {
+    return solvedBinding(inspection, metadata, site, components, null);
+  }
+
+  /// Extension digests and solve queries use the same local names as lowering.
+  static SolvedBinding solvedBinding(
+      SiteCheck.Inspection inspection,
+      EditorResult.Metadata metadata,
+      Site site,
+      Loaded components,
+      @Nullable WorldView layout) {
     return new SolvedBinding(
             metadata,
             inspection.uses().orElseThrow(),
             solvedConstraints(site),
             inspection.elements().orElseThrow().stream()
-                .map(element -> EditorProjection.element(element, Map.of(), Map.of()))
+                .map(element -> EditorProjection.binding(element, layout))
                 .toList(),
             inspection.settings(),
             new Digests(site.extensions(), Map.of())::own,
@@ -912,17 +1125,21 @@ public final class Planner {
             : readData(compiled, capturedData);
     List<Site.ModelFile> dataFiles = new ArrayList<>();
     data.forEach((path, bytes) ->
-        dataFiles.add(new Site.ModelFile(path, DataFingerprints.of(bytes).text())));
+        dataFiles.add(new Site.ModelFile(visiblePath(path), DataFingerprints.of(bytes).text())));
+    dataFiles.sort(java.util.Comparator.comparing(Site.ModelFile::path, CodePointOrder.INSTANCE));
 
     // An element reads the group of its own component, and the site's block for it.
     var settings = new GroupSettings(components.settings(), compiled.settings());
     var solveWorld = CapturedPhysics.planningWorld(stored, components);
-    var reads = new StoreReads(site);
+    var reads = layout == null ? new StoreReads(site) : new StoreReads(layout);
     var ownership = ownership(reads, stored.snapshot(), solveWorld, compiled, binding);
+    var proof = SolutionBindings.check(layout, compiled, binding, capturedData, proposed.keySet());
     var checked =
         (compiling.mode() == CompileMode.EDITOR
-                ? SolvedPreflight.forEditor(compiled, data, binding, solveWorld, ownership)
-                : SolvedPreflight.forPlan(compiled, data, binding, solveWorld, ownership))
+                ? SolvedPreflight.forEditor(
+                    compiled, data, binding, solveWorld, ownership, proof.stale())
+                : SolvedPreflight.forPlan(
+                    compiled, data, binding, solveWorld, ownership, proof.stale()))
             .withKits(views(kits, stored.registry()));
     var declared =
         new CellPlanner.Declared(
@@ -931,10 +1148,12 @@ public final class Planner {
             new Reports(components.reports(), checked.data(), settings));
     var source =
         new PlanFiles.Source(
+            layout,
             compiled,
             dataFiles,
             "sha256:" + stored.snapshotDigest(),
-            stored.registryFile().bytes());
+            stored.registryFile().bytes(),
+            proof.model());
 
     Placement placement = place(compiling, compiled, declared, checked, reads);
     var solved = checked.factsAfterLowering(placement.lowered().orElseGet(List::of));
@@ -952,6 +1171,20 @@ public final class Planner {
       SolvedBinding binding) {
     String dimension = snapshot.dimension();
     if (!dimension.equals(compiled.dimension())) return null;
+    if (layout != null) {
+      return cells ->
+          new StoreCells(
+              new ElementWrites(
+                  layout,
+                  reads,
+                  dimension,
+                  CapturedPhysics.contents(world),
+                  BuilderQueries.extensionElements(binding),
+                  cells::contains),
+              () ->
+                  OriginalHistory.open(
+                      layout, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)));
+    }
     return cells ->
         new StoreCells(
             new ElementWrites(
@@ -983,7 +1216,8 @@ public final class Planner {
     // index or the stage split, would refuse the plan on its own.
     if (compiling.mode() == CompileMode.PLAN
         && placement.found().stream().anyMatch(Finding::pendingSolve)) {
-      return new Outcome.Refused<>(Downgrades.of(source.site(), placement.found()).findings());
+      return new Outcome.Refused<>(
+          Downgrades.of(source.site(), placement.found(), source::element).findings());
     }
     return switch (placement.outcome()) {
       case Outcome.Refused<Placed> refused -> refused.refusedAs();
@@ -1266,8 +1500,8 @@ public final class Planner {
     }
 
     var names = new LinkedHashSet<String>();
-    compiled.elements().forEach(element -> names.add(element.name()));
-    compiled.extensions().forEach(extension -> names.add(extension.name()));
+    compiled.elements().forEach(element -> names.add(elementIdentity(element.name())));
+    compiled.extensions().forEach(extension -> names.add(elementIdentity(extension.name())));
     var scope = new IndexReader.PlanScope(chunks.values(), compiled.dimension(), names);
 
     return switch (reads.checked()) {
@@ -1277,24 +1511,8 @@ public final class Planner {
             case Reading.Refused<IndexView> refused ->
                 new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
             case Reading.Accepted<IndexView> index -> {
-              // A cell planned that is a scoped claim: the scoped role of its owner, by cell.
-              var claims =
-                  planned.cells().stream()
-                      .filter(
-                          cell -> cell.owner().filter(owner -> owner.role().scoped()).isPresent())
-                      .collect(
-                          Collectors.toMap(
-                              cell -> Coordinates.toSync(cell.at()),
-                              cell -> cell.owner().orElseThrow().role().name(),
-                              (first, second) -> second,
-                              LinkedHashMap::new));
-
               Set<String> releases = releases(index.value(), names);
-
-              var claimed = new LinkedHashSet<Position>();
-              for (var at : index.value().claimedCells(claims, releases)) {
-                claimed.add(Coordinates.fromSync(at));
-              }
+              var claimed = claimedCells(planned, index.value(), releases);
 
               long through =
                   index
@@ -1308,25 +1526,66 @@ public final class Planner {
                       .map(Coordinates::toSync)
                       .collect(Collectors.toCollection(LinkedHashSet::new));
               var held = index.value().heldRecords(names, asked);
+              var recorded =
+                  layout == null
+                      ? RecordedContent.asLeft(site, read.value(), index.value(), snapshot, held)
+                      : RecordedContent.asLeft(layout, read.value(), index.value(), snapshot, held);
               var built =
-                  RecordedContent.asLeft(site, read.value(), index.value(), snapshot, held).stream()
+                  recorded.stream()
                       .map(Coordinates::fromSync)
                       .collect(Collectors.toCollection(LinkedHashSet::new));
               var stillBuilt =
-                  new StillBuilt(
-                      site,
-                      components.takeOuts(),
-                      read.value(),
-                      index.value(),
-                      snapshot,
-                      names,
-                      releases);
+                  layout == null
+                      ? new StillBuilt(
+                          site,
+                          components.takeOuts(),
+                          read.value(),
+                          index.value(),
+                          snapshot,
+                          names,
+                          releases)
+                      : new StillBuilt(
+                          layout,
+                          components.takeOuts(),
+                          read.value(),
+                          index.value(),
+                          snapshot,
+                          names,
+                          releases);
+              // PlanFiles qualifies the compiler's local names at the serialization boundary.
+              var world = layout;
+              var localReleases =
+                  world == null
+                      ? List.copyOf(releases)
+                      : releases.stream().map(world.scope()::local).toList();
               yield new Outcome.Done<>(
-                  new Cells(
-                      new Releases(List.copyOf(releases), through), claimed, built, stillBuilt));
+                  new Cells(new Releases(localReleases, through), claimed, built, stillBuilt));
             }
           };
     };
+  }
+
+  /// Find existing claims on planned scoped roles after accounting for releases.
+  private static Set<Position> claimedCells(
+      CellPlanner.Planned planned, IndexView index, Set<String> releases) {
+    var claims =
+        planned.cells().stream()
+            .filter(cell -> cell.owner().filter(owner -> owner.role().scoped()).isPresent())
+            .collect(
+                Collectors.toMap(
+                    cell -> Coordinates.toSync(cell.at()),
+                    cell -> cell.owner().orElseThrow().role().name(),
+                    (first, second) -> second,
+                    LinkedHashMap::new));
+    var claimed = new LinkedHashSet<Position>();
+    for (var at : index.claimedCells(claims, releases)) {
+      claimed.add(Coordinates.fromSync(at));
+    }
+    return claimed;
+  }
+
+  private String elementIdentity(String local) {
+    return layout == null ? local : layout.scope().qualify(local);
   }
 
   /// The absent names with live ownership or co-ownership in the captured dimension-wide read.
@@ -1371,7 +1630,8 @@ public final class Planner {
     var data = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     for (String path : compiled.dataFiles()) {
       byte[] bytes = captured.get(path);
-      if (bytes == null && !SolvedFiles.reserved(path)) bytes = SiteDirectory.read(site, path);
+      if (bytes == null && !SolvedFiles.reserved(path))
+        bytes = SiteDirectory.read(dataRoot(path), path);
       data.put(path, java.util.Objects.requireNonNull(bytes));
     }
 

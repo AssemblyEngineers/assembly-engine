@@ -1,6 +1,6 @@
 package org.assemblyengine.authoring.api;
 
-/// An axis of the site's coordinates, along which a handle moves.
+/// An axis of the assembly's coordinates, along which a handle moves.
 public enum Axis {
   /// East and west.
   X,

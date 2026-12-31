@@ -58,6 +58,11 @@ final class EditorWorkspace implements AutoCloseable {
   /// Creates the core for the selected site, telling `reports` of each compile it runs, hands on
   /// and binds, and of each buffer and context it accepts.
   EditorWorkspace(Config config, CompileReports reports) {
+    this(config, reports, new Engine(config.site()));
+  }
+
+  /// The front's selected world must also govern every compile and restarted session.
+  EditorWorkspace(Config config, CompileReports reports, Engine engine) {
     this.config = config;
     this.reports = reports;
     var publisher =
@@ -97,7 +102,7 @@ final class EditorWorkspace implements AutoCloseable {
             reports.unblocked();
           }
         };
-    this.core = new Workspace(config.site(), config.context(), config.threads(), publisher);
+    this.core = new Workspace(engine, config.context(), config.threads(), publisher);
   }
 
   /// Takes up where an ended session's workspace left off, before the first compile: the next

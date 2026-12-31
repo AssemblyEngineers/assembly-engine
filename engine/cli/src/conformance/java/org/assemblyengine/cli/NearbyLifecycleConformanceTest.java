@@ -39,7 +39,7 @@ class NearbyLifecycleConformanceTest {
   /// Read the raw files in name order, independently of the command's review.
   private Map<String, byte[]> saved() throws IOException {
     var files = new LinkedHashMap<String, byte[]>();
-    var directory = site.resolve("data/solved");
+    var directory = site.resolve("bay/data/solved");
     if (!Files.exists(directory)) return files;
     try (var paths = Files.list(directory)) {
       for (var path : paths.sorted().toList()) {
@@ -62,7 +62,7 @@ class NearbyLifecycleConformanceTest {
   private List<JsonNode> events(String... words) throws IOException {
     var args = new ArrayList<>(List.of("--json"));
     args.addAll(List.of(words));
-    var run = CaseFiles.run(QuerySite.command(args.toArray(String[]::new)), site);
+    var run = CaseFiles.run(QuerySite.worldCommand(args.toArray(String[]::new)), site);
     assertEquals(words[0].equals("plan") ? 1 : 0, run.status(), run::printed);
     return run.out().lines().map(JSON::readTree).toList();
   }
@@ -74,17 +74,20 @@ class NearbyLifecycleConformanceTest {
     var started =
         events.stream()
             .filter(event -> event.path("event").asString().equals("job"))
-            .map(event -> event.path("element").asString())
+            .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
             .toList();
     assertEquals(expected, new TreeSet<>(started));
     assertEquals(expected.size(), started.size());
     var offers = new ArrayList<StaleAcceptance.Offer>();
     for (var result : events.getLast().path("review")) {
-      offers.add(new StaleAcceptance.Offer("", result));
+      offers.add(WorldSolverFixture.offer(result));
     }
     assertEquals(started.size(), offers.size(), events.getLast()::toString);
-    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
-    StaleAcceptance.commit(offers);
+    if (!offers.isEmpty()) {
+      var review = StaleAcceptance.WorldReview.read(site, offers);
+      assertEquals(Optional.empty(), review.check());
+      review.commit();
+    }
     var after = saved();
     int samePayload = 0;
     int sameFile = 0;
@@ -110,23 +113,23 @@ class NearbyLifecycleConformanceTest {
       if (finding.path("code").asString().equals("AE5007")) continue;
       assertEquals("AE3005", finding.path("code").asString(), finding::toString);
       assertEquals("stale", finding.path("cause").asString(), finding::toString);
-      names.add(finding.path("name").asString());
+      names.add(SolveStaleConformanceTest.local(finding.path("name").asString()));
     }
     return names;
   }
 
   private void lay(String input) throws IOException {
-    QuerySite.base(QuerySite.NEAR).lay(site);
+    QuerySite.base(QuerySite.NEAR).layWorld(site);
     edit(input);
   }
 
   private void edit(String input) throws IOException {
-    Files.writeString(site.resolve("traces.ae"), input);
+    Files.writeString(site.resolve("bay/traces.ae"), input);
   }
 
   /// The fixture saves the own digest before the ordered list of matching names.
   private String answer(String name) throws IOException {
-    var file = Files.readAllBytes(site.resolve("data/solved/" + name + ".answer"));
+    var file = Files.readAllBytes(site.resolve("bay/data/solved/" + name + ".answer"));
     return text(file);
   }
 
@@ -244,7 +247,7 @@ class NearbyLifecycleConformanceTest {
     var path = fresh.path("result").path("edit").path("documentChanges").path(0).path("oldUri");
     assertEquals(expected, text(Files.readAllBytes(Path.of(URI.create(path.asString())))));
     var checkpoint = WorkerListFixtures.checkpoint(site, QuerySite.inputs());
-    var selected = WorkerSolve.select(checkpoint, "fixture.near", new Name(kind), "a");
+    var selected = WorkerSolve.select(checkpoint, "fixture.near", new Name(kind), "bay.a");
     var problem =
         Assertions.assertInstanceOf(WorkerSolve.Selection.Ready.class, selected).solve().problem();
     var peers = problem.peers(new Name(kind));
@@ -283,8 +286,9 @@ class NearbyLifecycleConformanceTest {
       var fields = (tools.jackson.databind.node.ObjectNode) JSON.readTree(context(file));
       fields.remove("peerNeighborhoods");
       Files.write(
-          site.resolve("data/solved/a.answer"),
+          site.resolve("bay/data/solved/a.answer"),
           Engine.solvedEnvelope(JSON.writeValueAsBytes(fields), payload(file)));
+      WorldSolverFixture.bind(site, "a", "answer");
       assertEquals(Set.of("b", "c"), pending());
       assertEquals("b:7", answer("a"));
       compare(kind, "b:5", 5);

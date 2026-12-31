@@ -97,7 +97,9 @@ final class LspRuntimeReplay {
       throws IOException, InterruptedException {
     Path fixtures = FixtureRoots.resolve(repository, "engine/conformance/fixtures");
     JsonNode scenario = LspRuntimeCases.materialize(fixtures, fixture, site);
-    ReplaySite sites = ReplaySite.prepare(fixtures, fixture, site, serveMode);
+    boolean world = command.contains("--module") && Files.exists(site.resolve("site.ae"));
+    if (world) FixtureWorld.stage(site);
+    ReplaySite sites = ReplaySite.prepare(fixtures, fixture, site, serveMode, world);
     List<LspRuntimeCases.Turn> turns = expectedTurns(fixture, site, scenario, expected);
     boolean legacy = turns.stream().anyMatch(turn -> turn.legacyRetained().isPresent());
     var barrier = new CompileBarrier(elementsSchema(repository), timeout);
@@ -106,7 +108,7 @@ final class LspRuntimeReplay {
     // The final site comparison runs after process teardown, including on a failed replay.
     try (sites;
         var process = startProcess(command, site, timeout, observation, legacy)) {
-      var checkpoints = RetainedCheckpoints.attach(process, legacy);
+      var checkpoints = new RetainedCheckpoints(process, legacy, Optional.empty());
       var session = new ReplaySession(process, sites, barrier, checkpoints, idPrefix);
       session.replayTurns(repository, fixture, scenario, turns, observer);
       session.finish();
@@ -151,20 +153,31 @@ final class LspRuntimeReplay {
   /// Owns the independent expectation for the site through both normal exit and failure.
   private record ReplaySite(Path actual, Path expected, Optional<Path> ledger)
       implements Closeable {
-    static ReplaySite prepare(Path fixtures, Path fixture, Path actual, ServeMode mode)
+    static ReplaySite prepare(
+        Path fixtures, Path fixture, Path actual, ServeMode mode, boolean world)
         throws IOException {
       Path expected = actual.resolveSibling(actual.getFileName() + "-expected");
       LspRuntimeCases.materialize(fixtures, fixture, expected);
+      if (world) FixtureWorld.stage(expected);
       if (mode != ServeMode.TRACK_EXPECTED_LEDGER) {
         return new ReplaySite(actual, expected, Optional.empty());
       }
-      Path ledger = expected.resolve(".ae/jobs/serve-1");
-      Files.createDirectories(ledger.getParent());
-      Files.createFile(ledger);
+      Path ledger = expected.resolve(world ? ".ae-world/jobs/serve-1" : ".ae/jobs/serve-1");
+      if (!world) {
+        Files.createDirectories(ledger.getParent());
+        Files.createFile(ledger);
+      }
       return new ReplaySite(actual, expected, Optional.of(ledger));
     }
 
     void applyDisk(JsonNode disk) throws IOException {
+      if (Files.exists(expected.resolve("world.ae"))) {
+        var projected = JSON.createObjectNode();
+        disk.properties()
+            .forEach(
+                entry -> projected.set(FixtureWorld.visible(entry.getKey()), entry.getValue()));
+        disk = projected;
+      }
       LspRuntimeCases.applyDisk(actual, disk);
       LspRuntimeCases.applyDisk(expected, disk);
     }
@@ -191,8 +204,9 @@ final class LspRuntimeReplay {
     private final LspRuntimeProcess process;
     private final ReplaySite sites;
     private final CompileBarrier barrier;
-    private final RetainedCheckpoints checkpoints;
+    private RetainedCheckpoints checkpoints;
     private final String idPrefix;
+    private final WorldTranscript projection = new WorldTranscript();
     private boolean firstBarrier = true;
     private boolean exited;
     private boolean shutdown;
@@ -241,15 +255,28 @@ final class LspRuntimeReplay {
       }
       boolean fresh = checkpoints.requiresFreshCompile(turn);
       if (fresh) {
-        checkpoints.triggerFreshCompile(sites.actual().resolve("ae.lock"));
+        checkpoints.triggerFreshCompile(sites.actual().resolve("world.lock"));
       }
       boolean exit = hasMethod(turn.client(), "exit");
       if (exit) {
         checkpoints.expectFrontTermination();
       }
+      if (Files.exists(sites.expected().resolve("world.ae"))) {
+        turn = projection.project(repository, sites.expected(), sites.actual(), scenario, turn);
+      }
       process.sendAll(turn.client());
       String initial = expectedInitialSnapshot(repository, scenario, turn);
       List<String> actual = barrier.compareTurn(process, turn, idPrefix + index, initial);
+      if (sites.ledger().isPresent()
+          && turn.server().stream()
+              .anyMatch(line -> JSON.readTree(line).path("result").has("capabilities"))) {
+        Path ledger = sites.ledger().orElseThrow();
+        if (!Files.exists(ledger)) {
+          Files.createDirectories(ledger.getParent());
+          Files.createFile(ledger);
+        }
+        checkpoints = checkpoints.afterInitialization();
+      }
       if (fresh) {
         checkpoints.verifyFreshCheckpoint(idPrefix + "fresh_" + index);
       }
@@ -259,7 +286,7 @@ final class LspRuntimeReplay {
       if (exit && sites.ledger().isPresent()) {
         // The ledger belongs to the live front. Compare its removal only after confirmed exit.
         process.requireExit(exitStatus());
-        Files.delete(sites.ledger().orElseThrow());
+        Files.deleteIfExists(sites.ledger().orElseThrow());
       }
       sites.verify();
       firstBarrier &= !turn.compile();
@@ -303,22 +330,21 @@ final class LspRuntimeReplay {
   private static final class RetainedCheckpoints {
     private final LspRuntimeProcess process;
     private final Optional<LspOperationObserver.Child> child;
+    private final boolean legacy;
     private int modifiedGeneration;
 
     private RetainedCheckpoints(
-        LspRuntimeProcess process, Optional<LspOperationObserver.Child> child) {
+        LspRuntimeProcess process, boolean legacy, Optional<LspOperationObserver.Child> child) {
       this.process = process;
+      this.legacy = legacy;
       this.child = child;
     }
 
-    static RetainedCheckpoints attach(LspRuntimeProcess process, boolean legacy)
-        throws IOException, InterruptedException {
-      if (!legacy) {
-        return new RetainedCheckpoints(process, Optional.empty());
-      }
+    RetainedCheckpoints afterInitialization() throws IOException, InterruptedException {
+      if (!legacy) return this;
       var child = process.compileControl().awaitChild();
       child.release();
-      return new RetainedCheckpoints(process, Optional.of(child));
+      return new RetainedCheckpoints(process, false, Optional.of(child));
     }
 
     void replace(LspRuntimeCases.LegacyRetained control, String id)

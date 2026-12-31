@@ -255,6 +255,36 @@ class LibraryFindingsTest {
   }
 
   @Test
+  void boundsAdvicePointsToTheAssemblyHeaderOutsideTheLockedLibrary() {
+    String library = ".ae-world/libraries/" + "c".repeat(64);
+    String design = library + "/halls.ae";
+    var finding = finding(Code.OUTSIDE_BOUNDS, Cause.OUTSIDE_BOUNDS, design);
+    var metadata = new EditorResult.Metadata(List.of(), Map.of(library, List.of()), List.of());
+    var unselected = new EditorResult.Stored.Unselected();
+    var result =
+        new EditorResult(
+            List.of(),
+            Map.of(
+                "world.ae",
+                source("world hall { format = 2 language = 1 }"),
+                "bay/assembly.ae",
+                source(
+                    "assembly bay { dimension = \"minecraft:overworld\" "
+                        + "bounds = { min = [0,0,0] max = [15,15,15] } }"),
+                design,
+                source("lamp porch {}")),
+            List.of(),
+            Optional.empty(),
+            Optional.of(metadata),
+            Optional.empty(),
+            new EditorResult.Status(unselected, unselected, List.of()));
+
+    assertEquals(
+        List.of("Widen `bounds` in `bay/assembly.ae` if the assembly really is larger.", AUTHOR),
+        texts(new Explainer(result).explain(finding)));
+  }
+
+  @Test
   void onlyTheSitesSideOfTheSameClashIsOffered() {
     var theirs = named(Code.DOWNGRADE, Cause.DUPLICATE_CODE, DESIGN, "porch");
     var findings =
@@ -394,7 +424,7 @@ class LibraryFindingsTest {
     steps.put(
         "AE2601 unlisted_block in a kit",
         List.of("Select the dump of the server that has this block, if one does."));
-    String widen = "Widen `bounds` in `site.ae` if the site really is larger.";
+    String widen = "Widen `bounds` in `site.ae` if the assembly really is larger.";
     add(steps, widen, "AE3001 outside_bounds", "AE3480 outside_bounds", "AE5001 outside_bounds");
     add(
         steps,
@@ -426,9 +456,9 @@ class LibraryFindingsTest {
         "AE5001 undeclared_field");
     add(
         steps,
-        "Write `settings halls { ... }` in a design file of the site, with `width` and the other"
+        "Write `settings halls { ... }` in a design file of the assembly, with `width` and the other"
             + " required settings of the group. If the component that declares the group is not in"
-            + " `uses` in `site.ae`, add it first.",
+            + " `uses` in `world.ae`, add it first.",
         "AE3510 missing_setting");
     physicalSteps(steps);
     planningSteps(steps);

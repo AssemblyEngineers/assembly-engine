@@ -65,7 +65,7 @@ final class ValueExplanations {
           .summary(
               "`language` asks for version " + actual + ", but this engine reads only version `1`.")
           .step(
-              "Write `language = 1`, or use an engine that reads the version this site was written"
+              "Write `language = 1`, or use an engine that reads the version this assembly was written"
                   + " for.");
     } else if (cause == Cause.UNSUPPORTED_ADOPTION) {
       draft
@@ -478,6 +478,7 @@ final class ValueExplanations {
     String owner = at.block().map(Explainer::label).orElse("The element");
     if (bounds.isEmpty() || box.isEmpty()) return;
 
+    String header = explainer.queries().assemblyHeader();
     long[] site = bounds.orElseThrow();
     long[] element = box.orElseThrow();
     var outside = new ArrayList<String>();
@@ -489,7 +490,7 @@ final class ValueExplanations {
                 + element[axis]
                 + " to "
                 + element[axis + 3]
-                + ", the site "
+                + ", the assembly "
                 + site[axis]
                 + " to "
                 + site[axis + 3]);
@@ -498,21 +499,27 @@ final class ValueExplanations {
     draft
         .summary(
             owner
-                + " reaches outside the site's bounds on "
+                + " reaches outside the assembly's bounds on "
                 + String.join("; ", outside)
-                + ". A plan may only set cells inside the bounds in `site.ae`.")
+                + ". A plan may only set cells inside the bounds in `"
+                + header
+                + "`.")
         .fact("outside", String.join("; ", outside))
         .step(
-            "Move or shrink the element so it fits, or widen `bounds` in `site.ae` if the site"
-                + " really is larger. Which one is right is your decision.");
+            "Move or shrink the element so it fits, or widen `bounds` in `"
+                + header
+                + "` if the assembly"
+                + " really is larger.");
   }
 
-  /// The site's bounds as min x, y, z then max x, y, z, when `site.ae` spells them.
+  /// The assembly's bounds as min x, y, z then max x, y, z, when the header spells them.
   private static Optional<long[]> siteBounds(Explainer explainer) {
-    Document site = explainer.queries().documents().get(Language.SITE_FILE);
+    String path = explainer.queries().assemblyHeader();
+    Document site = explainer.queries().documents().get(path);
     if (site == null) return Optional.empty();
+    String kind = path.equals(Language.SITE_FILE) ? "site" : "assembly";
     return site.blocks().stream()
-        .filter(block -> block.kind().spelling().equals("site"))
+        .filter(block -> block.kind().spelling().equals(kind))
         .flatMap(block -> block.members().stream())
         .filter(member -> member.name().spelling().equals("bounds"))
         .findFirst()

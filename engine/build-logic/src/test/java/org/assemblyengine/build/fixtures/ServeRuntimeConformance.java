@@ -163,6 +163,10 @@ public final class ServeRuntimeConformance {
 
   private static void replay(Path engine, Path fixture, Path site, UnaryOperator<String> expected)
       throws Exception {
+    if (fixture.getFileName().toString().equals("no-place")) {
+      LspRuntimeConformance.missingWorld(engine, fixture, site, true);
+      return;
+    }
     List<String> command = LspRuntimeConformance.command(engine, fixture, "serve");
     if (fixture.getFileName().toString().equals("print-parity")) {
       ServeRuntimeParity.run(engine, fixture, site, command, expected);
@@ -220,7 +224,7 @@ public final class ServeRuntimeConformance {
 
   /// Runs the body in a fresh temporary directory and deletes the directory afterwards.
   private static void inTemporary(Body body) throws Exception {
-    Path temporary = Files.createTempDirectory("ae-serve-replay-");
+    Path temporary = Files.createTempDirectory("ae-serve-replay-").toRealPath();
     try {
       body.run(temporary);
     } finally {

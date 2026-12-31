@@ -116,7 +116,7 @@ final class SessionEffects {
   }
 
   static void verifyEngineEvent(Path engine, Path directory, Duration timeout) throws Exception {
-    Files.createDirectories(directory);
+    eventWorld(directory);
     var command = new ArrayList<>(LspRuntimeConformance.cli(engine));
     command.addAll(List.of("--json", "info", "--servers", "absent.json", "--server", "control"));
     try (var observer = new LspOperationObserver(command, directory, timeout, null, true)) {
@@ -134,7 +134,7 @@ final class SessionEffects {
 
   static void verifyChildEngineEvent(Path engine, Path directory, Duration timeout)
       throws Exception {
-    Files.createDirectories(directory);
+    eventWorld(directory);
     var child = new ArrayList<>(LspRuntimeConformance.cli(engine));
     child.addAll(List.of("--json", "info", "--servers", "absent.json", "--server", "control"));
     String classes =
@@ -160,6 +160,15 @@ final class SessionEffects {
         throw new IOException("child engine event control was not observed: " + effects);
       }
     }
+  }
+
+  private static void eventWorld(Path directory) throws IOException {
+    Files.createDirectories(directory);
+    Files.writeString(
+        directory.resolve("site.ae"),
+        "site hall {\n  language = 1\n  dimension = \"minecraft:overworld\"\n"
+            + "  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    FixtureWorld.stage(directory);
   }
 
   public static final class EventFront {
@@ -350,8 +359,9 @@ final class SessionEffects {
   }
 
   private boolean forbiddenResolvedWrite(Path resolved) throws IOException {
-    Path jobs = site.resolve(".ae/jobs");
-    Path scene = site.resolve(".ae/scene");
+    String store = Files.exists(site.resolve("world.ae")) ? ".ae-world" : ".ae";
+    Path jobs = site.resolve(store).resolve("jobs");
+    Path scene = site.resolve(store).resolve("scene");
     Path resolvedJobs = resolve(jobs);
     Path resolvedScene = resolve(scene);
     boolean allowedJobs = resolvedJobs.startsWith(jobs) && resolved.startsWith(resolvedJobs);

@@ -34,6 +34,15 @@ import org.assemblyengine.engine.core.Finding;
 /// `explain` and `component add`, then the view of `ae render` that finished without an image, the
 /// refusal and the failure.
 sealed interface Event {
+  /// A conversion preview, confirmation or recovery returns one complete canonical object.
+  record WorldConversion(JsonObject result) implements Event {}
+
+  /// The world settlement checks only recorded operations.
+  record SettleStarted() implements Event {}
+
+  /// Every recorded operation has settled.
+  record Settled() implements Event {}
+
   /// `ae fmt` began, before it read anything.
   record Started(FormatMode mode) implements Event {}
 
@@ -146,6 +155,9 @@ sealed interface Event {
   /// `ae rollback` began, before it read anything, with the receipt and the server it was told to
   /// use. It fires no progress, for the reason `ae apply` fires none.
   record RollbackStarted(String receiptId, String server) implements Event {}
+
+  /// A refusal with every later apply that still depends on the target.
+  record RollbackBlocked(RollbackOutcome.Declined declined) implements Event {}
 
   /// `ae rollback` succeeded: the rollback receipt is in the site at a path relative to it, the
   /// receipt `rollsBack` is `rolled_back`, and `left` lists the cells that stayed as they are.

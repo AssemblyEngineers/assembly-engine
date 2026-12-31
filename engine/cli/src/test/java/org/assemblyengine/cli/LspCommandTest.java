@@ -25,10 +25,13 @@ class LspCommandTest {
 
   @Test
   void writesOnlyFramedMessagesAndReturnsTheLifecycleStatus() throws Exception {
+    world();
     var input = new ByteArrayOutputStream();
     frame(
         input,
-        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///site\"}}");
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+            + site.toUri()
+            + "\"}}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
     var bytes = new ByteArrayOutputStream();
@@ -39,7 +42,7 @@ class LspCommandTest {
           0,
           Ae.run(
               List.of("lsp", "--snapshot", "bda5", "--registry", "0fd2"),
-              Path.of("."),
+              site,
               new ByteArrayInputStream(input.toByteArray()),
               new Ae.Output(output, error, Ansi.OFF)));
     }
@@ -51,18 +54,31 @@ class LspCommandTest {
 
   @Test
   void freshProcessesReturnIdenticalFramesForTheSameKernelInputs() throws Exception {
+    world();
     Path fixture = Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
+    Files.copy(fixture.resolve("floor.ae"), site.resolve("bay/floor.ae"));
     for (String name :
         List.of(
-            "site.ae",
-            "floor.ae",
             ".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json",
             ".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json")) {
-      Path target = site.resolve(name);
+      Path target = site.resolve(name.replace(".ae/", ".ae-world/"));
       Files.createDirectories(target.getParent());
       Files.copy(fixture.resolve(name), target);
     }
     assertArrayEquals(runSession(), runSession());
+  }
+
+  /// Prepare the editor's world before sending a direct initialization.
+  private void world() throws IOException {
+    Files.createDirectories(site.resolve("bay"));
+    Files.createDirectories(site.resolve(".ae-world"));
+    Files.writeString(site.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    Files.writeString(
+        site.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
+    Files.writeString(
+        site.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
   }
 
   /// Runs one session in a fresh JVM and retains the exact response frames.
@@ -100,6 +116,7 @@ class LspCommandTest {
       assertTrue(elementsText.contains("\"id\":2"));
       assertTrue(elementsText.contains("\"stale\":false"));
       assertTrue(elementsText.contains("\"snapshot\":\""));
+      assertTrue(elementsText.contains("\"bay.floor\""));
       frames.write(elements);
       send(input, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}");
       byte[] shutdown =

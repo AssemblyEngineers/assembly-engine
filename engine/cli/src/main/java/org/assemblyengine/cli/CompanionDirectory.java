@@ -17,8 +17,13 @@ final class CompanionDirectory {
 
   /// Opens the job through the site root without following even an intermediate symbolic link.
   static StoreDirectory openJob(Path realSite, Path jobName) throws IOException {
-    try (var root = StoreDirectory.open(realSite);
-        var state = root.child(Path.of(".ae"));
+    return openJob(JobPaths.original(realSite), jobName);
+  }
+
+  /// Pin the selected store as well as the job before touching any artifacts.
+  static StoreDirectory openJob(JobPaths paths, Path jobName) throws IOException {
+    try (var root = StoreDirectory.open(paths.root().toRealPath());
+        var state = root.child(Path.of(paths.store()));
         var jobs = state.child(Path.of("jobs"))) {
       return jobs.child(jobName);
     }

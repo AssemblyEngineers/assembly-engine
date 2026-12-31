@@ -3,6 +3,7 @@ package org.assemblyengine.lsp;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Path;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -63,5 +64,10 @@ public final class LspProtocol {
   public static Optional<JsonObject> initialize(JsonValue params) {
     return Initialize.read(params)
         .map(selection -> Initialize.result(selection.encoding(), selection.client().rename()));
+  }
+
+  /// The serving front must agree with the folder the compiler will actually read.
+  public static Optional<Path> workspace(JsonValue params) {
+    return Initialize.read(params).map(Initialize.Selection::site);
   }
 }

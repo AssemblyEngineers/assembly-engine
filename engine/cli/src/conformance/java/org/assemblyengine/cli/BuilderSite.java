@@ -60,7 +60,7 @@ record BuilderSite(Path root, String registry) {
   /// Writes the component, its lock, the registry dump and the site, with no element yet.
   static BuilderSite install(Path path) throws IOException {
     Path root = Files.createDirectories(path).toRealPath();
-    installComponent(root);
+    installComponent(root.resolve(".ae"), root.resolve("ae.lock"));
     PendingSolveSite.installStored(root);
     Files.writeString(
         root.resolve("site.ae"),
@@ -75,9 +75,26 @@ record BuilderSite(Path root, String registry) {
     return new BuilderSite(root);
   }
 
+  /// Create matching world evidence for the guarded review's separate ownership fixture.
+  static BuilderSite installWorld(Path path) throws IOException {
+    Path root = Files.createDirectories(path).toRealPath();
+    Path store = PendingSolveSite.installWorld(root, "\"fixture.builders\"");
+    installComponent(store, root.resolve("world.lock"));
+    return new BuilderSite(root);
+  }
+
+  private boolean world() {
+    return Files.exists(root.resolve("world.ae"));
+  }
+
+  private Path store() {
+    return root.resolve(world() ? ".ae-world" : ".ae");
+  }
+
   /// Rewrites the design's elements, one declaration on each line.
   void design(String... elements) throws IOException {
-    Files.writeString(root.resolve("design.ae"), String.join("\n", elements) + "\n");
+    Files.writeString(
+        root.resolve(world() ? "bay/design.ae" : "design.ae"), String.join("\n", elements) + "\n");
   }
 
   /// Stores a snapshot of the chunk at the origin, from Y 64 and 16 high, that holds the blocks in
@@ -96,20 +113,22 @@ record BuilderSite(Path root, String registry) {
 
   private String stored(byte[] bytes) throws IOException {
     String hash = Fingerprint.of(bytes).digits();
-    Files.write(root.resolve(".ae/snapshots/" + hash + ".json"), bytes);
+    Files.write(store().resolve("snapshots/" + hash + ".json"), bytes);
     return hash;
   }
 
   /// The arguments of a command that reads the snapshot and the registry dump.
   List<String> stored(String snapshot, String... command) {
     var arguments = new ArrayList<>(List.of(command));
+    if (world() && !arguments.isEmpty()) arguments.addAll(List.of("--assembly", "bay"));
     arguments.addAll(List.of("--snapshot", snapshot, "--registry", registry));
     return arguments;
   }
 
   /// The last event of `ae plan` on the snapshot.
   JsonNode plan(String snapshot) throws IOException {
-    var run = CaseFiles.run(stored(snapshot, "--json", "plan"), root);
+    var command = stored(snapshot, "--json", "plan");
+    var run = CaseFiles.run(command, root);
     return JSON.readTree(run.out().lines().toList().getLast());
   }
 
@@ -148,6 +167,11 @@ record BuilderSite(Path root, String registry) {
     assertEquals(0, run.status(), run::printed);
     JsonNode result = JSON.readTree(run.out().lines().toList().getLast()).path("result");
     assertEquals("done", result.path("outcome").asString(), run::printed);
+    if (world()) {
+      StaleAcceptance.WorldReview.read(root, List.of(WorldSolverFixture.offer(result)))
+          .commit(stored(snapshot));
+      return;
+    }
     JsonNode file = result.path("edit").path("documentChanges").get(0);
     Path source = Path.of(URI.create(file.path("oldUri").asString()));
     Path destination = Path.of(URI.create(file.path("newUri").asString()));
@@ -157,12 +181,20 @@ record BuilderSite(Path root, String registry) {
 
   /// What the saved solve of the bridge was told, a line for each cell that has an answer.
   String answers() throws IOException {
-    byte[] file = Files.readAllBytes(root.resolve("data/solved/bridge.answer"));
+    byte[] file =
+        Files.readAllBytes(
+            root.resolve(world() ? "bay/data/solved/bridge.answer" : "data/solved/bridge.answer"));
     return new String(SolvedData.read(file).orElseThrow().payload(), StandardCharsets.UTF_8);
   }
 
   /// The elements whose solved files a plan on the snapshot finds stale.
   List<String> stale(String snapshot) throws IOException {
+    if (world()
+        && org.assemblyengine.engine.history.PendingOperation.read(
+                org.assemblyengine.engine.WorldLayout.open(root))
+            .isPresent()) {
+      return pendingStale(snapshot);
+    }
     var found = new ArrayList<String>();
     for (JsonNode finding : plan(snapshot).path("findings")) {
       if (finding.path("code").asString().equals("AE3005")) {
@@ -171,6 +203,23 @@ record BuilderSite(Path root, String registry) {
       }
     }
     return found;
+  }
+
+  /// Pending work blocks publication but editor checking still reports the live solver verdicts.
+  private List<String> pendingStale(String snapshot) throws IOException {
+    var inputs =
+        new org.assemblyengine.engine.editor.EditorInputs(
+            org.assemblyengine.engine.command.DigestPrefix.parse(snapshot),
+            org.assemblyengine.engine.command.DigestPrefix.parse(registry));
+    var result = WorldSolverFixture.jobs(root).engine().compileForEditor(inputs, Map.of());
+    return result.blocking().findings().stream()
+        .filter(finding -> finding.code().text().equals("AE3005"))
+        .map(org.assemblyengine.engine.core.Finding.Named.class::cast)
+        .map(finding -> {
+          assertEquals("stale", finding.cause().text());
+          return finding.name();
+        })
+        .toList();
   }
 
   /// The count of the cells that a plan on the snapshot writes.
@@ -187,7 +236,7 @@ record BuilderSite(Path root, String registry) {
       // An apply reads the cells that its plan adopts before it sends anything.
       mod.on(
           "GET /v1/snapshot",
-          reply(200, Files.readString(root.resolve(".ae/snapshots/" + snapshot + ".json"))));
+          reply(200, Files.readString(store().resolve("snapshots/" + snapshot + ".json"))));
       var applied = against("apply", planId);
       assertEquals(0, applied.status(), applied::printed);
     }
@@ -245,21 +294,28 @@ record BuilderSite(Path root, String registry) {
     }
   }
 
-  /// Rolls back the last receipt, whose answer was lost, against a mod that says its transaction
+  /// Settle the last receipt, whose answer was lost, against a mod that says its transaction
   /// failed.
-  void settleAsFailed(String planId, String skipped) throws IOException {
+  CaseFiles.Run settleAsFailed(String planId, String skipped) throws IOException {
     long open = receipts();
-    String receipt =
-        Files.readString(root.resolve("receipts/r-%012d/receipt.json".formatted(open)));
-    String request = JSON.readTree(receipt).path("request").asString();
+    String receipt = Files.readString(receipt(open));
+    var prepared = JSON.readTree(receipt);
+    assertEquals("prepared", prepared.path("state").asString());
+    assertEquals(planId, prepared.path("plan_id").asString());
+    String request = prepared.path("request").asString();
+    Path file = receipt(open).resolveSibling("request.json");
+    assertEquals(request, Fingerprint.of(Files.readAllBytes(file)).text());
     String key = "%s:r-%012d".formatted(planId, open);
     try (var mod = mod()) {
-      mod.on(
-          "GET /v1/transactions/tx-" + sha256(key),
-          reply(200, failed(planId, open, request, written(planId), skipped)));
-      var rolled = against("rollback", "r-%012d".formatted(open));
-      // A failed apply has nothing to roll back.
-      assertNotEquals(0, rolled.status(), rolled::printed);
+      String result = failed(planId, open, request, written(planId), skipped);
+      mod.on("GET /v1/transactions/tx-" + sha256(key), reply(200, result));
+      var settled = CaseFiles.run(List.of("--json", "world", "settle"), root);
+      var retained = JSON.readTree(Files.readString(receipt(open)));
+      assertEquals("failed", retained.path("state").asString());
+      assertEquals(JSON.readTree(result), retained.path("result"));
+      assertEquals(request, Fingerprint.of(Files.readAllBytes(file)).text());
+      assertEquals(open, receipts());
+      return settled;
     }
   }
 
@@ -267,14 +323,17 @@ record BuilderSite(Path root, String registry) {
   /// receipt's transaction ended done and writes any other one.
   CaseFiles.Run settle(String command, String argument, String planId) throws IOException {
     long open = receipts();
-    String receipt =
-        Files.readString(root.resolve("receipts/r-%012d/receipt.json".formatted(open)));
+    String receipt = Files.readString(receipt(open));
     String key = "%s:r-%012d".formatted(planId, open);
     try (var mod = mod()) {
       mod.on(
           "GET /v1/transactions/tx-" + sha256(key),
           reply(200, done(planId, open, JSON.readTree(receipt).path("request").asString())));
       mod.on("POST /v1/transactions", reply(202, done(planId, open + 1, posted())));
+      if (world()) {
+        var settled = CaseFiles.run(List.of("--json", "world", "settle"), root);
+        assertEquals(0, settled.status(), settled::printed);
+      }
       return against(command, argument);
     }
   }
@@ -315,7 +374,8 @@ record BuilderSite(Path root, String registry) {
   }
 
   private String planned(String snapshot) throws IOException {
-    var run = CaseFiles.run(stored(snapshot, "--json", "plan"), root);
+    var command = stored(snapshot, "--json", "plan");
+    var run = CaseFiles.run(command, root);
     assertEquals(0, run.status(), run::printed);
     return JSON.readTree(run.out().lines().toList().getLast()).path("plan_id").asString();
   }
@@ -342,11 +402,17 @@ record BuilderSite(Path root, String registry) {
   }
 
   long receipts() throws IOException {
-    Path receipts = root.resolve("receipts");
+    Path receipts = root.resolve(world() ? ".ae-world/history/entries" : "receipts");
     if (!Files.isDirectory(receipts)) return 0;
     try (var listed = Files.list(receipts)) {
       return listed.count();
     }
+  }
+
+  /// Resolve the retained transaction body under the selected store.
+  Path receipt(long id) {
+    Path entries = root.resolve(world() ? ".ae-world/history/entries" : "receipts");
+    return entries.resolve("r-%012d/receipt.json".formatted(id));
   }
 
   private static String posted() {
@@ -362,7 +428,7 @@ record BuilderSite(Path root, String registry) {
   }
 
   private String registryDump() throws IOException {
-    return Files.readString(root.resolve(".ae/registry/" + registry + ".json"));
+    return Files.readString(store().resolve("registry/" + registry + ".json"));
   }
 
   /// The state of a transaction that wrote the plan's cells, under the key of the receipt of that
@@ -391,7 +457,7 @@ record BuilderSite(Path root, String registry) {
   /// The count of the cells that the stored plan writes, a cleared cell among them, which a plan
   /// that only releases has none of.
   private long written(String planId) throws IOException {
-    Path cells = root.resolve(".ae/plans/" + planId + "/cells");
+    Path cells = store().resolve("plans/" + planId + "/cells");
     long written = 0;
     if (!Files.isDirectory(cells)) return written;
     try (var listed = Files.list(cells)) {
@@ -415,7 +481,7 @@ record BuilderSite(Path root, String registry) {
   }
 
   /// Packages the engine entry and the authoring entry in a locked component jar.
-  private static void installComponent(Path root) throws IOException {
+  private static void installComponent(Path store, Path lock) throws IOException {
     String descriptor =
         "{\"id\":\"fixture.builders\",\"api\":\"0.5.15\",\"requires\":[],\"exports\":[],"
             + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.14\","
@@ -433,10 +499,10 @@ record BuilderSite(Path root, String registry) {
     byte[] jar = FixtureZip.write(entries);
     Fingerprint fingerprint = Fingerprint.of(jar);
 
-    Path components = Files.createDirectories(root.resolve(".ae/components"));
+    Path components = Files.createDirectories(store.resolve("components"));
     Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
     Files.writeString(
-        root.resolve("ae.lock"),
+        lock,
         "{\"components\":{\"fixture.builders\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
   }
 

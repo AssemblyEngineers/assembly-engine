@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
@@ -22,6 +23,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.junit.jupiter.api.DynamicTest;
@@ -66,18 +68,44 @@ class StillBuiltConformanceTest {
         }
       }
 
-      assertEquals(CaseFiles.lines(directory.resolve("expected.txt")), run.outcome);
+      var expected =
+          CaseFiles.lines(directory.resolve("expected.txt")).stream()
+              .map(StillBuiltConformanceTest::worldLine)
+              .toList();
+      assertEquals(expected, run.outcome);
       assertEquals(
-          CaseFiles.lines(directory.resolve("findings.txt")),
+          CaseFiles.lines(directory.resolve("findings.txt")).stream()
+              .map(line -> line.replace(" design.ae ", " bay/design.ae "))
+              .toList(),
           CaseFiles.printedFindings(String.join("\n", run.outcome)));
     } finally {
       CaseFiles.delete(work);
     }
   }
 
+  /// The compiler qualifies typed names, including release and downgrade entries. A malformed
+  /// downgrade still identifies the local spelling, and the author's reason stays verbatim.
+  private static String worldLine(String line) {
+    String placed = line.replace(" at design.ae:", " at bay/design.ae:");
+    if (placed.startsWith("releases ") && !placed.equals("releases none")) {
+      return "releases bay." + placed.substring("releases ".length()).replace(" ", " bay.");
+    }
+    return placed
+        .replaceFirst("^(cells|downgraded) ", "$1 bay.")
+        .replaceFirst("^(AE5009 blocks_stand: )", "$1bay.")
+        .replaceFirst("^(AE5007 .*: )([a-z]+ wrote nothing:)", "$1bay.$2")
+        .replaceFirst("^(AE5001 .*The cells of )", "$1bay.")
+        .replaceFirst("^(AE3005 .*The solved data for )", "$1bay.")
+        .replaceFirst("^(AE5470 .*The downgrade for )", "$1bay.");
+  }
+
   /// Stores the jar of the take-out component among the site's components and gives its
   /// fingerprint, which the site's lock has to name.
   static Fingerprint installTakeOut(Path root) throws IOException {
+    return installTakeOutIn(root.resolve(".ae/components"));
+  }
+
+  private static Fingerprint installTakeOutIn(Path components) throws IOException {
     String descriptor =
         "{\"id\":\"fixture.takeout\",\"api\":\"0.5.26\",\"requires\":[],\"exports\":[],"
             + "\"entry\":\"fixture.takeout.engine.Entry\"}";
@@ -95,7 +123,7 @@ class StillBuiltConformanceTest {
             "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     byte[] jar = FixtureZip.write(entries);
     Fingerprint fingerprint = Fingerprint.of(jar);
-    Files.write(root.resolve(".ae/components/" + fingerprint.digits() + ".jar"), jar);
+    Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
     return fingerprint;
   }
 
@@ -108,14 +136,15 @@ class StillBuiltConformanceTest {
     private String dimension = "minecraft:overworld";
     // The plan of the last apply, which a rollback names.
     private String applied = "";
+    private String unanswered = "";
 
     Case(Path work) throws IOException {
-      site = BuilderSite.install(work);
-      JSON.readTree(Files.readString(site.root().resolve("ae.lock")))
+      site = BuilderSite.installWorld(work);
+      JSON.readTree(Files.readString(site.root().resolve("world.lock")))
           .path("components")
           .properties()
           .forEach(entry -> lock.put(entry.getKey(), entry.getValue().asString()));
-      lock.put(TAKEOUT, installTakeOut(site.root()).text());
+      lock.put(TAKEOUT, installTakeOutIn(site.root().resolve(".ae-world/components")).text());
       writeSite();
       for (long z = 0; z < 16; z++) {
         for (long x = 0; x < 16; x++) {
@@ -134,8 +163,10 @@ class StillBuiltConformanceTest {
         }
         case "rollback" -> site.rollbackLast(applied, Long.parseLong(words.get(1)));
         case "rollback-failed" -> site.rollbackFails(applied);
-        case "apply-unanswered" ->
-            apply(site.buildAndLoseTheAnswer(snapshot(1200, Long.MAX_VALUE, Set.of())));
+        case "apply-unanswered" -> {
+          unanswered = site.buildAndLoseTheAnswer(snapshot(1200, Long.MAX_VALUE, Set.of()));
+          apply(unanswered);
+        }
         case "unlock" -> {
           lock.remove(words.get(1));
           writeSite();
@@ -173,7 +204,7 @@ class StillBuiltConformanceTest {
 
     /// Writes the cells of the plan to the world, as the transaction of its apply does.
     private void apply(String planId) throws IOException {
-      Path cells = site.root().resolve(".ae/plans/" + planId + "/cells");
+      Path cells = site.root().resolve(".ae-world/plans/" + planId + "/cells");
       if (!Files.isDirectory(cells)) return;
       List<Path> files;
       try (var listed = Files.list(cells)) {
@@ -227,6 +258,10 @@ class StillBuiltConformanceTest {
 
       var command = new ArrayList<>(site.stored(snapshot, "plan"));
       command.addAll(arguments);
+      if (!unanswered.isEmpty()) {
+        checkPending(command, snapshot);
+        return;
+      }
       var run = CaseFiles.run(command, site.root());
       Optional<Path> planned = Optional.empty();
       for (String printed : run.out().lines().toList()) {
@@ -247,6 +282,45 @@ class StillBuiltConformanceTest {
       }
     }
 
+    /// While the answer is outstanding the CLI refuses publication. The editor still checks the
+    /// last settled ownership. Once the failed transaction is accounted for, the snapshot can
+    /// establish that the old blocks are gone. The release must survive both judgments.
+    private void checkPending(List<String> command, String snapshot) throws Exception {
+      var before = CaseFiles.read(site.root());
+      var refusal = CaseFiles.run(command, site.root());
+      assertEquals(
+          new CaseFiles.Run(
+              1,
+              "AE5003 pending at .ae-world/history/entries/r-000000000002/receipt.json: "
+                  + "The ownership index is invalid: apply requires ae world settle (pending).\n",
+              ""),
+          refusal);
+      boolean blocking = compile(snapshot);
+      CaseFiles.assertSameFiles(before, CaseFiles.read(site.root()));
+      assertEquals(
+          new CaseFiles.Run(
+              0,
+              "{\"command\":\"world settle\",\"event\":\"started\"}\n{\"event\":\"finished\"}\n",
+              ""),
+          site.settleAsFailed(unanswered, "[]"));
+      var settled = CaseFiles.run(command, site.root());
+      assertEquals(0, settled.status(), settled::printed);
+      assertEquals("", settled.err());
+      var lines = settled.out().lines().toList();
+      assertEquals(2, lines.size());
+      assertEquals(
+          "AE5007 nothing_written at bay/design.ae:1:6: bay.pier wrote nothing: nothing_written.",
+          lines.getFirst());
+      String prefix = "planned: .ae-world/plans/";
+      assertTrue(lines.getLast().startsWith(prefix), settled::printed);
+      Path plan = site.root().resolve(lines.getLast().substring("planned: ".length()));
+      var manifest = JSON.readTree(Files.readString(plan.resolve("manifest.json")));
+      assertFalse(manifest.path("blocking").asBoolean());
+      assertFalse(Files.exists(plan.resolve("downgrades.json")));
+      outcome.add("blocking " + blocking);
+      recordReleases(manifest);
+    }
+
     /// Records the cells each finding of the plan lists, which the text output leaves out.
     private void listCells(List<String> command) throws IOException {
       var arguments = new ArrayList<>(List.of("--json"));
@@ -265,23 +339,24 @@ class StillBuiltConformanceTest {
       }
     }
 
-    private void compile(String snapshot) throws Exception {
+    private boolean compile(String snapshot) throws Exception {
       var inputs =
           new EditorInputs(
               Optional.of(new DigestPrefix(snapshot)),
               Optional.of(new DigestPrefix(PendingSolveSite.REGISTRY)));
-      for (var found : new Engine(site.root()).compileForEditor(inputs, Map.of()).findings()) {
+      var engine = new Engine(WorldLayout.open(site.root()));
+      var result = engine.compileForEditor(inputs, Map.of());
+      for (var found : result.findings()) {
         outcome.add(Lines.finding(found.finding()));
       }
+      return !result.blocking().findings().isEmpty();
     }
 
     /// Whether the plan blocks, what it releases and what it downgraded.
     private void record(Path plan) throws IOException {
       JsonNode manifest = JSON.readTree(Files.readString(plan.resolve("manifest.json")));
       outcome.add("blocking " + manifest.path("blocking").asBoolean());
-      var releases = new ArrayList<String>();
-      manifest.path("releases").forEach(name -> releases.add(name.asString()));
-      outcome.add("releases " + (releases.isEmpty() ? "none" : String.join(" ", releases)));
+      recordReleases(manifest);
 
       Path downgrades = plan.resolve("downgrades.json");
       if (Files.exists(downgrades)) {
@@ -296,17 +371,23 @@ class StillBuiltConformanceTest {
       }
     }
 
+    private void recordReleases(JsonNode manifest) {
+      var releases = new ArrayList<String>();
+      manifest.path("releases").forEach(name -> releases.add(name.asString()));
+      outcome.add("releases " + (releases.isEmpty() ? "none" : String.join(" ", releases)));
+    }
+
     /// Stores a snapshot of the world's first `chunks` chunks along x and gives its hash.
     private String snapshot(long tick, long chunks, Set<Long> unread) throws IOException {
       List<BuilderSite.Placed> blocks =
           world.values().stream().filter(block -> Math.floorDiv(block.x(), 16) < chunks).toList();
       byte[] bytes = BuilderSite.SnapshotBytes.of(dimension, 64, 16, blocks, tick, unread);
       String hash = Fingerprint.of(bytes).digits();
-      Files.write(site.root().resolve(".ae/snapshots/" + hash + ".json"), bytes);
+      Files.write(site.root().resolve(".ae-world/snapshots/" + hash + ".json"), bytes);
       return hash;
     }
 
-    /// Writes `ae.lock` and `site.ae` for the components locked and the dimension.
+    /// The world owns the component lock and the assembly selects the dimension.
     private void writeSite() throws IOException {
       var components = new ArrayList<String>();
       var uses = new ArrayList<String>();
@@ -315,19 +396,20 @@ class StillBuiltConformanceTest {
         uses.add("\"" + id + "\"");
       });
       Files.writeString(
-          site.root().resolve("ae.lock"),
+          site.root().resolve("world.lock"),
           "{\"components\":{" + String.join(",", components) + "},\"libraries\":{}}");
       Files.writeString(
-          site.root().resolve("site.ae"),
+          site.root().resolve("world.ae"),
+          "world town { language = 1 format = 2 uses = [" + String.join(", ", uses) + "] }");
+      Files.writeString(
+          site.root().resolve("bay/assembly.ae"),
           """
-          site town {
-            language = 1
+          assembly bay {
             dimension = "%s"
             bounds = { min = [0, 64, 0] max = [31, 79, 15] }
-            uses = [%s]
           }
           """
-              .formatted(dimension, String.join(", ", uses)));
+              .formatted(dimension));
     }
   }
 }

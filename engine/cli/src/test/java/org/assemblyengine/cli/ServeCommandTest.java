@@ -24,7 +24,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,7 +44,6 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
@@ -74,7 +72,8 @@ class ServeCommandTest {
   @TempDir Path registeredInThisJvm;
 
   @BeforeEach
-  void putTheMarkerOfAPartRegisteredInThisJvmBesideTheSite() {
+  void putTheMarkerOfAPartRegisteredInThisJvmBesideTheSite() throws IOException {
+    site = site.toRealPath();
     // A worker child runs in the site's directory, where the part's default marker lands, so the
     // site's marker says what a child registered and this JVM's own captures leave it alone.
     System.setProperty(
@@ -110,8 +109,11 @@ class ServeCommandTest {
       this((input, output, error) ->
           launcher == null
               ? Ae.run(arguments, directory, input, new Ae.Output(output, error, Ansi.OFF))
-              : ServeServer.run(
-                  new ServeServer.Streams(input, output, error), new RelayedProtocol(), launcher));
+              : ServeServer.runWorld(
+                  new ServeServer.Streams(input, output, error),
+                  new RelayedProtocol(directory),
+                  launcher,
+                  org.assemblyengine.engine.WorldLayout.open(directory)));
     }
 
     /// Starts a front in this JVM with the supplied client streams.
@@ -312,26 +314,60 @@ class ServeCommandTest {
   }
 
   private void copySite() throws IOException {
-    Files.copy(FIXTURE.resolve("site.ae"), site.resolve("site.ae"));
-    Files.copy(FIXTURE.resolve("floor.ae"), site.resolve("floor.ae"));
+    WorkerListFixtures.world(site, "min = [0, 0, 0] max = [15, 15, 15]", "");
+    Files.copy(FIXTURE.resolve("floor.ae"), site.resolve("bay/floor.ae"));
+  }
+
+  private void copyInputs() throws IOException {
+    for (String folder : List.of("snapshots", "registry")) {
+      copy(FIXTURE.resolve(".ae").resolve(folder), site.resolve(".ae-world").resolve(folder));
+    }
   }
 
   private String initialize() {
-    return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-        + site.toUri()
-        + "\"}}";
+    return WorkerListFixtures.initialize(site, "");
+  }
+
+  @Test
+  void rejectsAMismatchedAssemblyBeforeOpeningTheJobLedger() throws Exception {
+    installRouteSolverSite();
+    var scene = Files.createDirectories(site.resolve(".ae-world/scene"));
+    var scratch = Files.writeString(scene.resolve("scratch-0-0-0.tmp"), "partial");
+    try (var session = new Session()) {
+      session.send(initialize().replace("\"assembly\":\"bay\"", "\"assembly\":\"other\""));
+      String refused = session.until("\"id\":1").getLast();
+      assertTrue(refused.contains("\"code\":-32602"), refused);
+      assertTrue(
+          refused.contains("The selected world or assembly differs from the inspection."), refused);
+      assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
+      assertTrue(Files.notExists(site.resolve(".ae")));
+      assertEquals("partial", Files.readString(scratch));
+    }
+  }
+
+  @Test
+  void recoversWorldScratchBeforeReplyingToAnAcceptedInitialization() throws Exception {
+    copySite();
+    var scene = Files.createDirectories(site.resolve(".ae-world/scene"));
+    var scratch = Files.writeString(scene.resolve("scratch-0-0-0.tmp"), "partial");
+    try (var session = new Session()) {
+      session.send(initialize());
+      var reply = session.until("\"id\":1").getLast();
+      assertTrue(reply.contains("\"result\""), reply);
+      assertTrue(Files.notExists(scratch));
+    }
   }
 
   @Test
   void sceneRequestsUseTheRetainedDesignAndItsFreshness() throws Exception {
     copySite();
-    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
+    copyInputs();
     Path inputs = Path.of(System.getProperty("assembly.fixtureRoot"), "scene-tiles", "inputs");
     Files.copy(inputs.resolve("assets.zip"), site.resolve("assets.zip"));
-    Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
+    Path snapshots = Files.createDirectories(site.resolve(".ae-world/snapshots"));
     String snapshot = "17308509efb0907bd041c240b45fe42b080eff358c71dda3c7b924229d89d54c.json";
     Files.copy(inputs.resolve("snapshots").resolve(snapshot), snapshots.resolve(snapshot));
-    Path floor = site.resolve("floor.ae");
+    Path floor = site.resolve("bay/floor.ae");
     try (var session =
         new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
       session.send(initialize());
@@ -366,14 +402,14 @@ class ServeCommandTest {
       String tiles = session.until("\"id\":4").getLast();
 
       assertTrue(cells.contains("\"stale\":false"), cells);
-      assertTrue(cells.contains("\"versions\":{\"floor.ae\":5}"), cells);
-      assertTrue(cells.contains(".ae/scene/cells/"), cells);
+      assertTrue(cells.contains("\"versions\":{\"bay/floor.ae\":5}"), cells);
+      assertTrue(cells.contains(".ae-world/scene/cells/"), cells);
       var path = java.util.regex.Pattern.compile("\\\"path\\\":\\\"([^\\\"]+)\\\"").matcher(cells);
       assertTrue(path.find(), cells);
       assertTrue(Files.size(site.resolve(path.group(1))) > 0);
       assertTrue(tiles.contains("\"layer\":\"design\""), tiles);
       assertTrue(tiles.contains("\"layer\":\"world\""), tiles);
-      assertTrue(tiles.contains("\"versions\":{\"floor.ae\":5}"), tiles);
+      assertTrue(tiles.contains("\"versions\":{\"bay/floor.ae\":5}"), tiles);
 
       session.send(
           "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
@@ -383,7 +419,7 @@ class ServeCommandTest {
               + "}}");
       String stale = session.until("\"id\":5").getLast();
       assertTrue(stale.contains("\"stale\":true"), stale);
-      assertTrue(stale.contains("\"versions\":{\"floor.ae\":5}"), stale);
+      assertTrue(stale.contains("\"versions\":{\"bay/floor.ae\":5}"), stale);
       children("compile").forEach(ProcessHandle::destroyForcibly);
       session.until("ae/compile/stopped");
       Files.delete(site.resolve(path.group(1)));
@@ -395,7 +431,7 @@ class ServeCommandTest {
               + "}}");
       String restored = session.until("\"id\":6").getLast();
       assertTrue(restored.contains("\"stale\":true"), restored);
-      assertTrue(restored.contains("\"versions\":{\"floor.ae\":5}"), restored);
+      assertTrue(restored.contains("\"versions\":{\"bay/floor.ae\":5}"), restored);
       assertTrue(restored.contains("\"path\":\"" + path.group(1) + "\""), restored);
       assertTrue(restored.contains("\"built\":true"), restored);
     }
@@ -406,7 +442,7 @@ class ServeCommandTest {
     copySite();
     Path inputs = Path.of(System.getProperty("assembly.fixtureRoot"), "scene-tiles", "inputs");
     Files.copy(inputs.resolve("assets.zip"), site.resolve("assets.zip"));
-    Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
+    Path snapshots = Files.createDirectories(site.resolve(".ae-world/snapshots"));
     String snapshot = "17308509efb0907bd041c240b45fe42b080eff358c71dda3c7b924229d89d54c.json";
     Files.copy(inputs.resolve("snapshots").resolve(snapshot), snapshots.resolve(snapshot));
     try (var session = new Session()) {
@@ -451,7 +487,7 @@ class ServeCommandTest {
               + ",\"assets\":\"missing.zip\",\"detail\":0,\"layers\":[\"design\"],\"registry\":null,\"snapshot\":\"1730850\"}}");
       String missingAssets = session.until("\"id\":7").getLast();
       assertTrue(missingAssets.contains("\"code\":\"AE7003\""), missingAssets);
-      assertTrue(Files.notExists(site.resolve(".ae/scene")));
+      assertTrue(Files.notExists(site.resolve(".ae-world/scene")));
 
       session.send(
           "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/scene/tiles\",\"params\":{\"compile\":null,\"region\":"
@@ -477,13 +513,13 @@ class ServeCommandTest {
       String tiles = session.until("\"id\":3").getLast();
       assertTrue(cells.contains("\"code\":-32601"), cells);
       assertTrue(tiles.contains("\"code\":-32601"), tiles);
-      assertTrue(Files.notExists(site.resolve(".ae/scene")));
+      assertTrue(Files.notExists(site.resolve(".ae-world/scene")));
     }
   }
 
   @Test
   void packagedServeComparesSavedEvidenceBeforeCompilation() throws Exception {
-    copySite();
+    Files.copy(FIXTURE.resolve("site.ae"), site.resolve("site.ae"));
     Path fixtures = FIXTURE.getParent().getParent();
     String snapshot = "4dcfc7f221a6a211d44f38f3754c7da0b689da23c63d9f44f2a391ffe39cf3c0";
     Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
@@ -491,6 +527,7 @@ class ServeCommandTest {
         fixtures.resolve("index/snapshots").resolve(snapshot + ".json"),
         snapshots.resolve(snapshot + ".json"));
     copy(fixtures.resolve("receipt/live-rolled-back-left/receipts"), site.resolve("receipts"));
+    convertSavedReceipts();
     String reversal =
         "{\"receipt_id\":\"r-000000000002\",\"request\":\"sha256:b7d1fbc66dcc0fc9dd00b4800ed4a961e8704f233abc5341dad73f0d44f4ef1c\",\"rolls_back\":\"r-000000000001\"}";
     String request =
@@ -529,6 +566,29 @@ class ServeCommandTest {
     assertEquals(before, siteContents());
   }
 
+  /// Preserve the original receipts byte for byte through the same conversion a client runs.
+  private void convertSavedReceipts() {
+    var output = new ByteArrayOutputStream();
+    var stream = new PrintStream(output, true, StandardCharsets.UTF_8);
+    var command = List.of("world", "convert", "--assembly", "bay");
+    var preview = new ArrayList<>(command);
+    preview.addAll(List.of("--preview", "--json"));
+    assertEquals(0, Ae.run(preview, site, stream, stream), output::toString);
+    String text = output.toString(StandardCharsets.UTF_8);
+    assertTrue(text.endsWith("\n"), text);
+    var result =
+        (JsonObject)
+            ((ReadResult.Accepted)
+                    CanonicalJson.read(
+                        text.substring(0, text.length() - 1).getBytes(StandardCharsets.UTF_8)))
+                .value();
+    String fingerprint = ((JsonString) result.members().get("fingerprint")).value();
+    var confirm = new ArrayList<>(command);
+    confirm.addAll(List.of("--confirm", fingerprint));
+    output.reset();
+    assertEquals(0, Ae.run(confirm, site, stream, stream), output::toString);
+  }
+
   @Test
   void plainLspDoesNotDispatchRollbackComparison() throws Exception {
     copySite();
@@ -548,9 +608,9 @@ class ServeCommandTest {
   @Test
   void replacementRestoresTheComposedConflictAfterSourcesChange() throws Exception {
     copySite();
-    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
+    copyInputs();
     Files.writeString(
-        site.resolve("other.ae"),
+        site.resolve("bay/other.ae"),
         "cells other { box = { min = [0, 0, 0] max = [0, 0, 0] } block = \"minecraft:dirt\" }\n");
     try (var session =
         new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
@@ -565,14 +625,14 @@ class ServeCommandTest {
       assertTrue(match.find(), elements);
       String identity = match.group(1);
 
-      session.send(open(site.resolve("floor.ae"), 1, "invalid {"));
+      session.send(open(site.resolve("bay/floor.ae"), 1, "invalid {"));
       session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/elements\"}");
       String stale = session.until("\"id\":4").getLast();
       assertTrue(stale.contains("\"stale\":true"), stale);
       assertTrue(stale.contains(identity), stale);
-      Files.delete(site.resolve("other.ae"));
+      Files.delete(site.resolve("bay/other.ae"));
       Files.writeString(
-          site.resolve("floor.ae"),
+          site.resolve("bay/floor.ae"),
           "cells floor { box = { min = [1, 0, 0] max = [1, 0, 0] } block = \"minecraft:stone\" }\n");
       List<ProcessHandle> original = children("compile");
       assertEquals(1, original.size(), original.toString());
@@ -588,7 +648,7 @@ class ServeCommandTest {
       assertTrue(cells.contains(identity), cells);
       assertTrue(children("compile").stream().noneMatch(original::contains));
       assertEquals(
-          "{\"region\":{\"max\":[0,0,0],\"min\":[0,0,0]},\"runs\":[{\"elements\":[\"floor\",\"other\"],\"length\":1,\"role\":\"conflict\",\"x\":0,\"y\":0,\"z\":0}]}",
+          "{\"region\":{\"max\":[0,0,0],\"min\":[0,0,0]},\"runs\":[{\"elements\":[\"bay.floor\",\"bay.other\"],\"length\":1,\"role\":\"conflict\",\"x\":0,\"y\":0,\"z\":0}]}",
           Files.readString(site.resolve(path.group(1))));
     }
   }
@@ -596,9 +656,9 @@ class ServeCommandTest {
   @Test
   void sceneCellsContainTheComposedConflict() throws Exception {
     copySite();
-    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
+    copyInputs();
     Files.writeString(
-        site.resolve("other.ae"),
+        site.resolve("bay/other.ae"),
         "cells other { box = { min = [0, 0, 0] max = [0, 0, 0] } block = \"minecraft:dirt\" }\n");
     try (var session =
         new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
@@ -620,16 +680,16 @@ class ServeCommandTest {
       assertTrue(path.find(), cells);
       String output = Files.readString(site.resolve(path.group(1)));
       assertTrue(output.contains("\"role\":\"conflict\""), output);
-      assertTrue(output.contains("\"floor\""), output);
-      assertTrue(output.contains("\"other\""), output);
+      assertTrue(output.contains("\"bay.floor\""), output);
+      assertTrue(output.contains("\"bay.other\""), output);
     }
   }
 
   @Test
   void sceneCellsAcceptAnEmptyLoweredDesign() throws Exception {
     copySite();
-    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
-    Files.delete(site.resolve("floor.ae"));
+    copyInputs();
+    Files.delete(site.resolve("bay/floor.ae"));
     try (var session =
         new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
       session.send(initialize());
@@ -684,28 +744,26 @@ class ServeCommandTest {
 
   @Test
   void realWorkerRunsToolSessionsAndReturnsCanonicalEdits() throws Exception {
-    var fingerprints = WorkerListFixtures.install(site);
+    var fingerprints = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"fixture.earthworks\":\""
             + fingerprints.get("fixture.earthworks")
             + "\"},\"libraries\":{}}");
     String source = "bank bank1 { width = 41 }\n";
     String disk = "bank disk { width = 9 }\n";
-    Files.writeString(site.resolve("bank.ae"), disk);
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    installHeaders("\"fixture.earthworks\"");
+    Files.writeString(site.resolve("bay/bank.ae"), disk);
     try (var session = new Session()) {
       session.send(initialize());
       session.until("\"id\":1");
       session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-      session.send(open(site.resolve("bank.ae"), 9, source));
+      session.send(open(site.resolve("bay/bank.ae"), 9, source));
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
       Map<String, String> before = siteContents();
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bay/bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
       String opened = session.until("\"id\":3").getLast();
       assertTrue(opened.contains("\"position\":[41,17,39]"), opened);
       session.send(
@@ -740,19 +798,42 @@ class ServeCommandTest {
       assertTrue(committed.contains("width = 501"), committed);
       assertTrue(committed.contains("\"version\":9"), committed);
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"path\":\"bank.ae\",\"kind\":\"bank\",\"name\":\"bank2\"}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"path\":\"bay/bank.ae\",\"kind\":\"bank\",\"name\":\"bank2\"}}");
       assertTrue(session.until("\"id\":7").getLast().contains("\"session\":\"2\""));
       session.send(
           "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ae/tool/cancel\",\"params\":{\"session\":\"2\"}}");
       assertTrue(session.until("\"id\":8").getLast().contains("\"result\":null"));
       assertEquals(before, siteContents(), "tool sessions must not write workspace files");
     }
-    assertEquals(disk, Files.readString(site.resolve("bank.ae")));
+    assertEquals(disk, Files.readString(site.resolve("bay/bank.ae")));
+  }
+
+  @Test
+  void firstSettingCreatesAnAssemblyDesignAndIgnoresTheRootNamesake() throws Exception {
+    WorkerListFixtures.world(site, "min = [0,0,0] max = [15,15,15]", "\"fixture.transport\"");
+    WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.FALLBACK_ORIGINAL);
+    Files.writeString(site.resolve("settings.ae"), "outside");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send(
+          """
+          {"jsonrpc":"2.0","id":2,"method":"ae/workspace/print","params":{
+            "target":{"group":"transport_settings"},"member":"limit","value":4}}
+          """
+              .strip());
+      var reply = session.until("\"id\":2").getLast();
+      assertTrue(reply.contains("\"kind\":\"create\""), reply);
+      assertTrue(reply.contains("/bay/settings.ae"), reply);
+      assertFalse(Files.exists(site.resolve("bay/settings.ae")));
+      assertEquals("outside", Files.readString(site.resolve("settings.ae")));
+    }
   }
 
   @Test
   void aScratchGestureUsesTheOrdinaryPreviewAndCommitWithoutWriting() throws Exception {
-    WorkerGestureFixture.install(site, WorkerGestureFixture.PLACEMENT);
+    WorkerGestureFixture.installWorld(site, WorkerGestureFixture.PLACEMENT);
     try (var session = new Session()) {
       session.send(initialize());
       session.until("\"id\":1");
@@ -768,8 +849,19 @@ class ServeCommandTest {
           listed.contains(
               "\"gesture\":{\"closed\":true,\"max\":3,\"min\":3,\"type\":\"sequence\"}"),
           listed);
+      for (String header : List.of("world.ae", "bay/assembly.ae")) {
+        session.send(
+            """
+            {"jsonrpc":"2.0","id":9,"method":"ae/tool/scratch","params":{
+              "component":"fixture.placement","tool":"box","path":"%s","kind":"route","name":"new_item"}}
+            """
+                .formatted(header)
+                .strip());
+        var reply = session.until("\"id\":9").getLast();
+        assertTrue(reply.contains("\"error\""), reply);
+      }
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.placement\",\"tool\":\"box\",\"path\":\"route.ae\",\"kind\":\"route\",\"name\":\"new_item\"}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.placement\",\"tool\":\"box\",\"path\":\"bay/route.ae\",\"kind\":\"route\",\"name\":\"new_item\"}}");
       String opened = session.until("\"id\":4").getLast();
       assertTrue(opened.contains("\"session\":\"1\""), opened);
 
@@ -778,7 +870,7 @@ class ServeCommandTest {
           {"jsonrpc":"2.0","id":5,"method":"ae/tool/gesture","params":{"session":"1","gesture":{"type":"box","first":[4,3,2],"second":[-1,0,1]}}}
           """
               .strip();
-      Path route = site.resolve("route.ae");
+      Path route = site.resolve("bay/route.ae");
       session.send(open(route, 1, "route edited {}\n"));
       session.send(gesture.replace("\"id\":5", "\"id\":7"));
       String refused = session.until("\"id\":7").getLast();
@@ -806,8 +898,8 @@ class ServeCommandTest {
 
   @Test
   void aToolReadsAPickedRoadAndItsRefusalTextReachesTheClient() throws Exception {
-    WorkerGestureFixture.install(site, WorkerGestureFixture.PICKED);
-    WorkerGestureFixture.lockHalls(site, WorkerGestureFixture.PICKED_LIBRARY);
+    WorkerGestureFixture.installWorld(site, WorkerGestureFixture.PICKED);
+    WorkerGestureFixture.lockWorldLibrary(site, WorkerGestureFixture.PICKED_LIBRARY);
     try (var session = new Session()) {
       session.send(initialize());
       session.until("\"id\":1");
@@ -815,16 +907,16 @@ class ServeCommandTest {
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.picked\",\"tool\":\"elements\",\"path\":\"route.ae\",\"kind\":\"road\",\"name\":\"drawing\"}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.picked\",\"tool\":\"elements\",\"path\":\"bay/route.ae\",\"kind\":\"road\",\"name\":\"drawing\"}}");
       String opened = session.until("\"id\":3").getLast();
       assertTrue(opened.contains("\"session\":\"1\""), opened);
 
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/pick\",\"params\":{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"b\"]}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/pick\",\"params\":{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"bay.b\"]}}");
       String picked = session.until("\"id\":4").getLast();
       assertTrue(picked.contains("\"lines\":[{\"cells\":[[0,1,6],[1,1,6],[2,1,6]]"), picked);
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/tool/pick\",\"params\":{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"own\"]}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/tool/pick\",\"params\":{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"bay.own\"]}}");
       String refused = session.until("\"id\":5").getLast();
       assertTrue(
           refused.contains(
@@ -843,18 +935,18 @@ class ServeCommandTest {
       session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/list\"}");
       session.until("\"id\":3");
       ProcessHandle first = onlyChild(front, "worker");
-      Files.move(site.resolve(".ae/jobs"), site.resolve(".ae/jobs-saved"));
-      Files.writeString(site.resolve(".ae/jobs"), "not a directory");
+      Files.move(site.resolve(".ae-world/jobs"), site.resolve(".ae-world/jobs-saved"));
+      Files.writeString(site.resolve(".ae-world/jobs"), "not a directory");
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"bay/track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
       String stopped = session.until("ae/worker/stopped").getLast();
       // The front can reap the broken worker before its stderr is flushed. The stop notice
       // and the next worker's successful list are the observable guarantees.
       assertTrue(
           stopped.contains("\"reason\":\"exited\""), stopped + "\n" + Files.readString(error));
       first.onExit().get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-      Files.delete(site.resolve(".ae/jobs"));
-      Files.move(site.resolve(".ae/jobs-saved"), site.resolve(".ae/jobs"));
+      Files.delete(site.resolve(".ae-world/jobs"));
+      Files.move(site.resolve(".ae-world/jobs-saved"), site.resolve(".ae-world/jobs"));
       session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/job/list\"}");
       assertTrue(session.until("\"id\":5").getLast().contains("\"route\""));
       assertFalse(onlyChild(front, "worker").equals(first));
@@ -870,17 +962,22 @@ class ServeCommandTest {
     try (var session = new Session(front)) {
       bindRouteSolver(session);
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"bay/track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
       var started = jobResult(session.until("\"id\":3").getLast());
       String job = ((JsonString) started.members().get("job")).value();
-      Path directory = site.resolve(".ae/jobs/" + job);
+      Path directory = site.resolve(".ae-world/jobs/" + job);
 
       JsonObject original = readJobResult(session, 4, job);
       assertEquals(new JsonString("done"), original.members().get("outcome"));
+      SolveCommandTest.assertWorldOffer(site, original);
       assertTrue(original.members().get("edit") instanceof JsonObject, original.toString());
       assertFalse(original.members().containsKey("refused"), original.toString());
       assertEquals(
-          new JsonArray(List.of(new JsonString(".ae/jobs/" + job + "/solution"))),
+          new JsonArray(
+              List.of(
+                  new JsonString(".ae-world/jobs/" + job + "/bindings.json"),
+                  new JsonString(".ae-world/jobs/" + job + "/evidence.json"),
+                  new JsonString(".ae-world/jobs/" + job + "/solution"))),
           original.members().get("files"));
       assertEquals(
           "solver stdout\nsolver stderr\n", Files.readString(directory.resolve("worker.log")));
@@ -897,7 +994,7 @@ class ServeCommandTest {
 
       session.send(
           "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\""
-              + site.resolve("track.ae").toUri()
+              + site.resolve("bay/track.ae").toUri()
               + "\",\"version\":2},\"contentChanges\":[{\"text\":\"transport track {}\\n\"}]}}");
       String cleared = session.until("textDocument/publishDiagnostics").getLast();
       assertTrue(cleared.contains("track.ae"), cleared);
@@ -916,23 +1013,11 @@ class ServeCommandTest {
   }
 
   private void installRouteSolverSite() throws Exception {
-    var mapping = new TreeMap<>(WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE));
-    mapping.remove("fixture.roads");
-    var components = new LinkedHashMap<String, JsonValue>();
-    mapping.forEach((name, digest) -> components.put(name, new JsonString(digest)));
-    Files.write(
-        site.resolve("ae.lock"),
-        CanonicalJson.write(
-            new JsonObject(
-                Map.of(
-                    "components",
-                    new JsonObject(components),
-                    "libraries",
-                    new JsonObject(Map.of())))));
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
-    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+    TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, "transport track {}\n");
+  }
+
+  private void installHeaders(String uses) throws IOException {
+    WorkerListFixtures.world(site, "min = [0, 0, 0] max = [15, 15, 15]", uses);
   }
 
   private void bindRouteSolver(Session session) throws Exception {
@@ -946,7 +1031,7 @@ class ServeCommandTest {
 
   private void assertJobRefusalSurvivesChildReplacement(Session session, Process front, String job)
       throws Exception {
-    session.send(open(site.resolve("track.ae"), DOCUMENT_VERSION, "this is not a design {"));
+    session.send(open(site.resolve("bay/track.ae"), DOCUMENT_VERSION, "this is not a design {"));
     String diagnostics = session.until("textDocument/publishDiagnostics").getLast();
     assertTrue(diagnostics.contains("track.ae"), diagnostics);
     assertTrue(diagnostics.contains("AE1001"), diagnostics);
@@ -1011,18 +1096,16 @@ class ServeCommandTest {
 
   @Test
   void realWorkerRefusesChangedClosedAndOpenTextBeforeCommit() throws Exception {
-    var fingerprints = WorkerListFixtures.install(site);
+    var fingerprints = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"fixture.earthworks\":\""
             + fingerprints.get("fixture.earthworks")
             + "\"},\"libraries\":{}}");
     String source = "bank bank1 { width = 41 }\n";
-    Path design = site.resolve("bank.ae");
+    installHeaders("\"fixture.earthworks\"");
+    Path design = site.resolve("bay/bank.ae");
     Files.writeString(design, source);
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
     try (var session = new Session()) {
       session.send(initialize());
       session.until("\"id\":1");
@@ -1030,7 +1113,7 @@ class ServeCommandTest {
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       session.until("\"id\":2");
       String begin =
-          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bay/bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
       session.send(begin);
       String first = session.until("\"id\":3").getLast();
       assertTrue(first.contains("\"session\":\"1\""), first);
@@ -1063,12 +1146,10 @@ class ServeCommandTest {
 
   @Test
   void realWorkerReportsFailuresAndKeepsSessionIdsAcrossReplacement() throws Exception {
-    WorkerListFixtures.install(site);
-    Files.writeString(site.resolve("bad.ae"), "bank bad { width = 666 }\n");
-    Files.writeString(site.resolve("good.ae"), "bank good { width = 41 }\n");
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
+    installHeaders("\"fixture.earthworks\"");
+    Files.writeString(site.resolve("bay/bad.ae"), "bank bad { width = 666 }\n");
+    Files.writeString(site.resolve("bay/good.ae"), "bank good { width = 41 }\n");
     try (var session = new Session()) {
       session.send(initialize());
       session.until("\"id\":1");
@@ -1076,7 +1157,7 @@ class ServeCommandTest {
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       session.until("\"id\":2");
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bad.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bay/bad.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
       List<String> failedBegin = session.until("ae/worker/stopped");
       assertTrue(
           failedBegin.toString().contains("\"message\":\"Worker stopped\""),
@@ -1085,7 +1166,7 @@ class ServeCommandTest {
           failedBegin.getLast().contains("\"reason\":\"tool_failure\""), failedBegin.toString());
       assertTrue(failedBegin.getLast().contains("\"sessions\":[]"), failedBegin.toString());
       String goodBegin =
-          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"good.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bay/good.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
       session.send(goodBegin);
       String opened = session.until("\"id\":4").getLast();
       assertTrue(opened.contains("\"session\":\"1\""), opened);
@@ -1105,10 +1186,8 @@ class ServeCommandTest {
 
   @Test
   void listsTheToolsAndSolversOfUsedComponentsInTheRealWorker() throws Exception {
-    WorkerListFixtures.install(site);
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.transport\", \"fixture.infrastructure\", \"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
+    installHeaders("\"fixture.transport\", \"fixture.infrastructure\", \"fixture.earthworks\"");
     try (var session = new Session()) {
       session.send(initialize());
       session.until("\"id\":1");
@@ -1132,10 +1211,8 @@ class ServeCommandTest {
 
   @Test
   void aChangedValidJarLoadsNoAuthoringPartInTheRealWorker() throws Exception {
-    var mapping = WorkerListFixtures.install(site);
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.transport\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    var mapping = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
+    installHeaders("\"fixture.transport\"");
     Path error = site.resolve("worker-stderr");
     try (var session = new Session(startServeProcess(ProcessBuilder.Redirect.to(error.toFile())))) {
       session.send(initialize());
@@ -1144,7 +1221,7 @@ class ServeCommandTest {
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       List<String> messages = session.until("\"id\":2");
       assertTrue(messages.getLast().contains("\"stale\":false"), messages.toString());
-      Path components = site.resolve(".ae/components");
+      Path components = site.resolve(".ae-world/components");
       Path changed = components.resolve(mapping.get("fixture.transport").substring(7) + ".jar");
       Path sibling = components.resolve(mapping.get("fixture.roads").substring(7) + ".jar");
       Files.copy(sibling, changed, StandardCopyOption.REPLACE_EXISTING);
@@ -1160,11 +1237,9 @@ class ServeCommandTest {
 
   @Test
   void anUnreadableCapturedJarLeavesTheWorkerRunningWithNoRegistrations() throws Exception {
-    var mapping = WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE);
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.transport\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
-    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+    var mapping = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.SOLVE);
+    installHeaders("\"fixture.transport\"");
+    Files.writeString(site.resolve("bay/track.ae"), "transport track {}\n");
     assertTrue(WorkerSolve.capture(WorkerListFixtures.checkpoint(site)).isPresent());
     Path error = site.resolve("worker-stderr");
     Process front = startServeProcess(ProcessBuilder.Redirect.to(error.toFile()));
@@ -1175,7 +1250,7 @@ class ServeCommandTest {
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
       Path jar =
-          site.resolve(".ae/components")
+          site.resolve(".ae-world/components")
               .resolve(mapping.get("fixture.transport").substring(7) + ".jar");
       var permissions = Files.getPosixFilePermissions(jar);
       try {
@@ -1188,7 +1263,8 @@ class ServeCommandTest {
         assertEquals(
             "{\"id\":4,\"jsonrpc\":\"2.0\",\"result\":{\"jobs\":[]}}",
             session.until("\"id\":4").getLast());
-        String target = "\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}";
+        String target =
+            "\"target\":{\"path\":\"bay/track.ae\",\"start\":{\"line\":0,\"character\":0}}";
         session.send(
             "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.transport\",\"tool\":\"track\","
                 + target
@@ -1212,7 +1288,7 @@ class ServeCommandTest {
                     child.info().arguments().stream()
                         .flatMap(Arrays::stream)
                         .anyMatch("worker"::equals)));
-        assertEquals("", Files.readString(site.resolve(".ae/jobs/serve-1")));
+        assertEquals("", Files.readString(site.resolve(".ae-world/jobs/serve-1")));
         assertTrue(Files.notExists(site.resolve("roads-registered")));
       } finally {
         Files.setPosixFilePermissions(jar, permissions);
@@ -1224,10 +1300,8 @@ class ServeCommandTest {
 
   @Test
   void changedIdleLoadRetiresWorkerAndStartsReplacement() throws Exception {
-    var original = WorkerListFixtures.install(site);
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.transport\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    var original = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
+    installHeaders("\"fixture.transport\"");
     try (var session = new Session()) {
       session.send(initialize());
       session.until("\"id\":1");
@@ -1245,7 +1319,7 @@ class ServeCommandTest {
 
       String watched =
           "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\""
-              + site.resolve("ae.lock").toUri()
+              + site.resolve("world.lock").toUri()
               + "\",\"type\":2}]}}";
       session.send(watched);
       session.send("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/elements\"}");
@@ -1256,7 +1330,7 @@ class ServeCommandTest {
       assertTrue(sameReplies.getLast().contains("\"name\":\"track\""), sameReplies.toString());
       assertEquals(List.of(first), children("worker"));
 
-      var changed = WorkerListFixtures.install(site, WorkerListFixtures.Variant.CHANGED);
+      var changed = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.CHANGED);
       assertEquals(original.get("fixture.earthworks"), changed.get("fixture.earthworks"));
       assertTrue(!original.get("fixture.transport").equals(changed.get("fixture.transport")));
       session.send(watched);
@@ -1291,13 +1365,14 @@ class ServeCommandTest {
 
   @Test
   void aToolDoesNotBeginOnASiteWhoseKitHasAFinding() throws Exception {
-    var transport = TransportJobSite.install(site, WorkerListFixtures.Variant.GENERATION);
-    transport.writeTrackSite(
+    TransportJobSite.installWorld(
+        site,
+        WorkerListFixtures.Variant.GENERATION,
         """
-        transport rail { width = 1 raw = "kits/rail.aekit" dependency = bridge }
-        transport bridge { length = 4 }
+        transport rail { width = 1 raw = "kits/rail.aekit" dependency = peer }
+        transport peer { length = 4 }
         """);
-    Path kit = Files.createDirectories(site.resolve("data/kits")).resolve("rail.aekit");
+    Path kit = Files.createDirectories(site.resolve("bay/data/kits")).resolve("rail.aekit");
     Files.writeString(kit, "kit plain {}\n");
     try (var session = new Session()) {
       session.send(initialize());
@@ -1336,7 +1411,7 @@ class ServeCommandTest {
   private static String inspectRail(int id) {
     return "{\"jsonrpc\":\"2.0\",\"id\":"
         + id
-        + ",\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.transport\",\"tool\":\"inspect\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
+        + ",\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.transport\",\"tool\":\"inspect\",\"target\":{\"path\":\"bay/track.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
   }
 
   private static String changed(Path file) {
@@ -1353,7 +1428,8 @@ class ServeCommandTest {
       session.send(initialize());
       session.until("\"id\":1");
       session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-      session.send(open(site.resolve("floor.ae"), 5, Files.readString(site.resolve("floor.ae"))));
+      session.send(
+          open(site.resolve("bay/floor.ae"), 5, Files.readString(site.resolve("bay/floor.ae"))));
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       session.until("\"id\":2");
 
@@ -1364,10 +1440,10 @@ class ServeCommandTest {
       String again = session.until("\"id\":3").getLast();
 
       assertTrue(stopped.contains("\"reason\":\"exited\""), stopped);
-      assertTrue(stopped.contains("\"versions\":{\"floor.ae\":5}"), stopped);
+      assertTrue(stopped.contains("\"versions\":{\"bay/floor.ae\":5}"), stopped);
       // The new process compiles the buffer the ended one had accepted.
       assertTrue(again.contains("\"stale\":false"), again);
-      assertTrue(again.contains("\"versions\":{\"floor.ae\":5}"), again);
+      assertTrue(again.contains("\"versions\":{\"bay/floor.ae\":5}"), again);
       assertTrue(children("compile").stream().noneMatch(compile::contains));
     }
   }
@@ -1376,7 +1452,7 @@ class ServeCommandTest {
   @Test
   void aCompileGoesOnWithOpenKitsAtPathsThatHoldNoFile() throws Exception {
     copySite();
-    Path kits = Files.createDirectories(site.resolve("data/kits"));
+    Path kits = Files.createDirectories(site.resolve("bay/data/kits"));
     Files.writeString(
         kits.resolve("wall.aekit"), "kit wall { version = 1 roles = {} legend = {} }");
     Path below = Files.createDirectories(kits.resolve("sub"));
@@ -1404,7 +1480,7 @@ class ServeCommandTest {
       String listed = read.getLast();
 
       assertTrue(listed.contains("\"stale\":false"), listed);
-      assertTrue(listed.contains("\"data/kits/sub/a.aekit\":1"), listed);
+      assertTrue(listed.contains("\"bay/data/kits/sub/a.aekit\":1"), listed);
       assertTrue(
           read.stream().noneMatch(frame -> frame.contains("ae/compile/stopped")), () -> "" + read);
       for (Path kit : unsaved) {
@@ -1432,8 +1508,15 @@ class ServeCommandTest {
   void aCompilePastTheLimitEndsItsProcessAndItsInputsAreNotCompiledAgainUntilTheyChange()
       throws Exception {
     Path limits = Path.of(System.getProperty("assembly.fixtureRoot"), "plan-time-limits");
-    copy(limits.resolve("base").resolve("site"), site);
-    copy(limits.resolve("timed-out").resolve("site"), site);
+    WorkerListFixtures.world(site, "min = [0,-1,0] max = [15,15,15]", "\"fixture.timelimit\"");
+    Path base = limits.resolve("base/site");
+    for (String folder : List.of("snapshots", "registry", "components")) {
+      copy(base.resolve(".ae").resolve(folder), site.resolve(".ae-world").resolve(folder));
+    }
+    Files.copy(base.resolve("ae.lock"), site.resolve("world.lock"));
+    for (String file : List.of("stuck.ae", "ok.ae")) {
+      Files.copy(limits.resolve("timed-out/site").resolve(file), site.resolve("bay").resolve(file));
+    }
     var startup = new EditorInputs(DigestPrefix.parse("bda5"), DigestPrefix.parse("505d"));
     var launcher = new ChildLauncher(site, startup);
     var deadline = new CompileDeadlineFixture();
@@ -1442,12 +1525,12 @@ class ServeCommandTest {
             deadline.run(
                 site,
                 new ServeServer.Streams(input, output, error),
-                new RelayedProtocol(),
+                new RelayedProtocol(site),
                 launcher))) {
       session.send(
           "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
               + site.toUri()
-              + "\",\"initializationOptions\":{\"ae\":{\"serve\":{\"compileLimit\":1}}}}}");
+              + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\",\"serve\":{\"compileLimit\":1}}}}}");
       session.until("\"id\":1");
       List<ProcessHandle> first =
           children("compile").stream()
@@ -1467,7 +1550,7 @@ class ServeCommandTest {
       original.onExit().get(60, TimeUnit.SECONDS);
       session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
       String refused = session.until("\"id\":2").getLast();
-      Path stuck = site.resolve("stuck.ae");
+      Path stuck = site.resolve("bay/stuck.ae");
       session.send(
           "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\""
               + stuck.toUri()
@@ -1488,7 +1571,7 @@ class ServeCommandTest {
           refused);
       assertTrue(formatted.startsWith("{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":"), formatted);
       assertTrue(elements.contains("\"stale\":false"), elements);
-      assertTrue(elements.contains("\"versions\":{\"stuck.ae\":1}"), elements);
+      assertTrue(elements.contains("\"versions\":{\"bay/stuck.ae\":1}"), elements);
     }
   }
 

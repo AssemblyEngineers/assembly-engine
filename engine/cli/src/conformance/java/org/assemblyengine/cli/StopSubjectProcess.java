@@ -65,6 +65,8 @@ final class StopSubjectProcess implements AutoCloseable {
         List.of(
             "--json",
             "solve",
+            "--assembly",
+            "bay",
             target,
             "--component",
             StopSubjectSite.COMPONENT,
@@ -105,11 +107,15 @@ final class StopSubjectProcess implements AutoCloseable {
 
   /// Initializes the client, waits for a bound design and remembers its identity.
   String initialize(Path root) throws Exception {
-    request(
-        "initialize",
-        JSON.createObjectNode()
-            .put("rootUri", root.toUri().toString())
-            .set("capabilities", JSON.readTree("{\"experimental\":{\"ae\":{\"status\":true}}}")));
+    var params = JSON.createObjectNode().put("rootUri", root.toUri().toString());
+    params.set("capabilities", JSON.readTree("{\"experimental\":{\"ae\":{\"status\":true}}}"));
+    params
+        .putObject("initializationOptions")
+        .putObject("ae")
+        .put("worldFormat", 2)
+        .put("world", "hall")
+        .put("assembly", "bay");
+    request("initialize", params);
     notify("initialized", JSON.createObjectNode());
     return currentSnapshot();
   }
@@ -125,7 +131,7 @@ final class StopSubjectProcess implements AutoCloseable {
     notify("textDocument/didOpen", JSON.createObjectNode().set("textDocument", document));
     await(message ->
         message.path("method").asString().equals("ae/status")
-            && message.path("params").path("versions").path(path.getFileName().toString()).asInt()
+            && message.path("params").path("versions").path("bay/" + path.getFileName()).asInt()
                 == 1);
   }
 
@@ -139,7 +145,7 @@ final class StopSubjectProcess implements AutoCloseable {
   /// Selects the element from its file's start in the latest published binding.
   String start(String target) throws Exception {
     var start = JSON.createObjectNode().put("line", 0).put("character", 0);
-    var element = JSON.createObjectNode().put("path", target + ".ae").set("start", start);
+    var element = JSON.createObjectNode().put("path", "bay/" + target + ".ae").set("start", start);
     var params =
         JSON.createObjectNode()
             .put("component", StopSubjectSite.COMPONENT)

@@ -1,10 +1,12 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.store.prune;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -14,6 +16,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
@@ -21,9 +24,25 @@ import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.PruneRequest;
 import org.assemblyengine.engine.command.Pruned;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.index.IndexAcceptance;
+import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.store.FetchJournal;
+import org.assemblyengine.engine.store.ManifestFile;
+import org.assemblyengine.engine.store.PlanLayout;
+import org.assemblyengine.engine.store.SnapshotStore;
+import org.assemblyengine.engine.store.StoreLocks;
+import org.assemblyengine.engine.store.StorePaths;
+import org.assemblyengine.engine.store.StoredFindings;
+import org.jspecify.annotations.Nullable;
 
 /// Removes the files of the snapshot store that nothing keeps. What prune keeps is what a root
 /// reaches. The roots are the snapshot or manifest each plan names, each `--keep` selector and,
@@ -37,21 +56,32 @@ import org.assemblyengine.engine.core.Outcome;
 /// journals, and the `manifest.json` of each plan. It reads no tile, and no clock.
 public final class SnapshotPruner {
   private static final String EXTENSION = ".json";
-  private static final String SNAPSHOTS = StoredKind.SNAPSHOT.directory();
-  // The directory the store is in and the three directories prune reads and removes in.
-  private static final List<String> STORE_DIRECTORIES =
-      List.of(".ae", SNAPSHOTS, ManifestFile.DIRECTORY, FetchJournal.DIRECTORY);
   private static final Pattern DIGEST_NAME = Pattern.compile("[0-9a-f]{64}\\.json");
   private static final Pattern PLAN_ID = Pattern.compile("p-[0-9a-f]{16}");
   private static final Pattern PLAN_SNAPSHOT = Pattern.compile("sha256:([0-9a-f]{64})");
 
   private final Path site;
   private final PlanLayout plans;
+  private final StorePaths paths;
+  private final SnapshotStore store;
+  private final @Nullable WorldView layout;
 
   /// A pruner for the store of the site directory, whose plans are kept as the layout says.
   public SnapshotPruner(Path site, PlanLayout plans) {
     this.site = site;
     this.plans = plans;
+    paths = StorePaths.SITE;
+    store = new SnapshotStore(site);
+    layout = null;
+  }
+
+  /// A world also retains the snapshots named by imported plans and drift acceptances.
+  public SnapshotPruner(WorldView layout) {
+    this.layout = layout;
+    site = layout.root();
+    plans = new PlanLayout(PlanPaths.plans(layout), PlanPaths.MANIFEST);
+    paths = StorePaths.world(layout);
+    store = new SnapshotStore(layout);
   }
 
   /// What prune has read of the store, filled in the order prune reads it: the files `--keep`
@@ -80,7 +110,24 @@ public final class SnapshotPruner {
       return new Outcome.Refused<>(List.of(linked.orElseThrow()));
     }
 
-    return switch (StoreLocks.prune(site)) {
+    if (layout == null) return pruneStore(request);
+    try (var _ = IndexFiles.lock(layout)) {
+      if (!Files.notExists(site.resolve(IndexReader.pending(layout)), LinkOption.NOFOLLOW_LINKS)) {
+        return new Outcome.Refused<>(
+            List.of(
+                new Finding.Named(
+                    Code.INDEX,
+                    Cause.PENDING,
+                    new Place.WholeFile(IndexReader.pending(layout)),
+                    "pending.json")));
+      }
+      return pruneStore(request);
+    }
+  }
+
+  /// The world lock precedes snapshot locks, as it does when a plan is published.
+  private Outcome<Pruned> pruneStore(PruneRequest request) throws EngineIoException {
+    return switch (StoreLocks.prune(site, paths)) {
       case Outcome.Refused<StoreLocks.Prune> refused -> refused.refusedAs();
       case Outcome.Done<StoreLocks.Prune>(var locks) -> {
         try (locks) {
@@ -93,7 +140,8 @@ public final class SnapshotPruner {
   /// The finding for the first of `.ae` and the three directories of the store, in that order, that
   /// is a symbolic link. A link is judged as it stands, never followed.
   private Optional<Finding> linkedStore() {
-    for (String directory : STORE_DIRECTORIES) {
+    for (String directory :
+        List.of(paths.base(), paths.snapshots(), paths.manifests(), paths.fetches())) {
       if (Files.isSymbolicLink(site.resolve(directory))) {
         return Optional.of(StoredFindings.storeIsLink(directory));
       }
@@ -114,11 +162,14 @@ public final class SnapshotPruner {
     if (stop.isEmpty()) {
       stop = readPlans(reading);
     }
+    if (stop.isEmpty() && layout != null) {
+      stop = readHistory(layout, reading);
+    }
     if (stop.isPresent()) {
       return new Outcome.Refused<>(List.of(stop.orElseThrow()));
     }
 
-    for (String name : files(SNAPSHOTS)) {
+    for (String name : files(paths.snapshots())) {
       reading.stored.add(digest(name));
     }
     return new Outcome.Done<>(removal(reading, request));
@@ -130,7 +181,6 @@ public final class SnapshotPruner {
   /// or of a link to nothing is no file that can be kept, and names none.
   private Optional<Finding> select(List<DigestPrefix> keeps, Reading reading)
       throws EngineIoException {
-    var store = new SnapshotStore(site);
     for (DigestPrefix keep : keeps) {
       List<SnapshotStore.Selectable> named = store.selectable(keep);
       if (named.size() > 1) {
@@ -152,10 +202,10 @@ public final class SnapshotPruner {
   /// Reads each manifest of `.ae/manifests/` as far as its members, or gives the finding for the
   /// first that is refused by its name, its form or its members.
   private Optional<Finding> readManifests(Reading reading) throws EngineIoException {
-    for (String name : files(ManifestFile.DIRECTORY)) {
+    for (String name : files(paths.manifests())) {
       String digest = digest(name);
-      byte[] bytes = read(ManifestFile.DIRECTORY, name);
-      switch (ManifestFile.tileDigests(name, bytes, digest)) {
+      byte[] bytes = read(paths.manifests(), name);
+      switch (ManifestFile.tileDigests(paths, name, bytes, digest)) {
         case Outcome.Refused<List<String>>(var findings) -> {
           return Optional.of(findings.getFirst());
         }
@@ -167,12 +217,11 @@ public final class SnapshotPruner {
 
   /// Reads each journal of `.ae/fetches/`, or gives the finding for the first that is no journal.
   private Optional<Finding> readJournals(Reading reading) throws EngineIoException {
-    for (String name : files(FetchJournal.DIRECTORY)) {
+    for (String name : files(paths.fetches())) {
       String digest = digest(name);
-      Optional<FetchJournal.Journal> journal =
-          FetchJournal.read(read(FetchJournal.DIRECTORY, name));
+      Optional<FetchJournal.Journal> journal = FetchJournal.read(read(paths.fetches(), name));
       if (journal.isEmpty()) {
-        String path = FetchJournal.DIRECTORY + "/" + name;
+        String path = paths.fetches() + "/" + name;
         return Optional.of(StoredFindings.unreadable(Cause.JOURNAL_UNREADABLE, digest, path));
       }
       List<String> stored =
@@ -187,11 +236,118 @@ public final class SnapshotPruner {
   private Optional<Finding> readPlans(Reading reading) throws EngineIoException {
     for (String id : planIds()) {
       String path = plans.manifestPath(id);
-      Matcher snapshot = PLAN_SNAPSHOT.matcher(snapshotOf(path));
+      Matcher snapshot = PLAN_SNAPSHOT.matcher(snapshotOf(path, null));
       if (!snapshot.matches()) {
         return Optional.of(StoredFindings.unreadable(Cause.PLAN_UNREADABLE, id, path));
       }
       reading.planned.add(snapshot.group(1));
+    }
+    return Optional.empty();
+  }
+
+  /// Check the imported manifest fingerprint before using its snapshot as a retention root.
+  private Optional<Finding> readHistory(WorldView world, Reading reading) throws EngineIoException {
+    var legacy = new PlanLayout(PlanPaths.legacy(world), PlanPaths.MANIFEST);
+    if (world.legacyHistory().isPresent()) {
+      var history = world.legacyHistory().orElseThrow();
+      for (String id : history.plans().keySet().stream().sorted().toList()) {
+        String path = legacy.manifestPath(id);
+        var evidence = Objects.requireNonNull(history.plans().get(id)).manifest();
+        if (evidence.isEmpty() && Files.notExists(site.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+          continue;
+        }
+        Matcher snapshot = PLAN_SNAPSHOT.matcher(snapshotOf(path, evidence.orElse(null)));
+        if (evidence.isEmpty() || !snapshot.matches()) {
+          return Optional.of(StoredFindings.unreadable(Cause.PLAN_UNREADABLE, id, path));
+        }
+        reading.planned.add(snapshot.group(1));
+      }
+    }
+    var records =
+        readReviews(world.store().getFileName() + "/reviews", ReviewSource.NOTES, reading);
+    if (records.isPresent()) return records;
+    var captured = readReviews(new ReceiptStore(world).directory(), ReviewSource.RECEIPTS, reading);
+    return captured.isPresent() ? captured : readAcceptances(world, reading);
+  }
+
+  /// A review is either a note in the review directory or a file inside a receipt directory.
+  private enum ReviewSource {
+    NOTES,
+    RECEIPTS
+  }
+
+  /// A surviving review can be the only remaining reference to a capture.
+  private Optional<Finding> readReviews(String directory, ReviewSource source, Reading reading)
+      throws EngineIoException {
+    boolean captured = source == ReviewSource.RECEIPTS;
+    Path listed = site.resolve(directory);
+    if (Files.notExists(listed, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+    if (!Files.isDirectory(listed, LinkOption.NOFOLLOW_LINKS)) {
+      return Optional.of(
+          new Finding.Named(
+              Code.APPLY_RECEIPTS, Cause.WRONG_FILES, new Place.WholeFile(directory), "reviews"));
+    }
+    try (var files = Files.list(listed)) {
+      for (Path entry : files.sorted().toList()) {
+        Path review = captured ? entry.resolve("review.json") : entry;
+        String name = entry.getFileName().toString();
+        String path = directory + "/" + name + (captured ? "/review.json" : "");
+        boolean safe = !captured || Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS);
+        if (safe && captured && Files.notExists(review, LinkOption.NOFOLLOW_LINKS)) continue;
+        if (!safe || !keepReview(review, reading)) {
+          return Optional.of(
+              new Finding.Named(
+                  Code.APPLY_RECEIPTS, Cause.INVALID_MEMBERS, new Place.WholeFile(path), name));
+        }
+      }
+    } catch (IOException failure) {
+      throw new EngineIoException(directory, "reading the review history", failure);
+    }
+    return Optional.empty();
+  }
+
+  /// A present but unreadable reference prevents deletion.
+  private static boolean keepReview(Path review, Reading reading) throws IOException {
+    if (!Files.isRegularFile(review, LinkOption.NOFOLLOW_LINKS)
+        || !(CanonicalJson.read(Files.readAllBytes(review))
+            instanceof ReadResult.Accepted(var value))
+        || !(value instanceof JsonObject object)
+        || !(object.members().get("snapshot") instanceof JsonString digest)
+        || !PLAN_SNAPSHOT.matcher(digest.value()).matches()) return false;
+    reading.planned.add(digest.value().substring("sha256:".length()));
+    return true;
+  }
+
+  /// Every acceptance names its own snapshot, even when its receipt's plan used a different one.
+  private Optional<Finding> readAcceptances(WorldView world, Reading reading)
+      throws EngineIoException {
+    String directory = IndexReader.directory(world) + "/" + IndexAcceptance.DIRECTORY;
+    Path listed = site.resolve(directory);
+    if (Files.notExists(listed, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+    if (!Files.isDirectory(listed, LinkOption.NOFOLLOW_LINKS)) {
+      return Optional.of(
+          new Finding.Named(
+              Code.INDEX, Cause.WRONG_FILES, new Place.WholeFile(directory), "accepted"));
+    }
+    try (var files = Files.list(listed)) {
+      for (Path file : files.sorted().toList()) {
+        String name = file.getFileName().toString();
+        String path = directory + "/" + name;
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+            || IndexAcceptance.number(IndexAcceptance.DIRECTORY + "/" + name).isEmpty()
+            || !(CanonicalJson.read(Files.readAllBytes(file))
+                instanceof ReadResult.Accepted(var value))
+            || !(value instanceof JsonObject object)
+            || !(object.members().get("snapshot") instanceof JsonString digest)
+            || !PLAN_SNAPSHOT.matcher(digest.value()).matches()) {
+          return Optional.of(
+              new Finding.Named(
+                  Code.INDEX, Cause.INVALID_MEMBERS, new Place.WholeFile(path), name));
+        }
+        reading.planned.add(digest.value().substring("sha256:".length()));
+      }
+    } catch (IOException e) {
+      throw new EngineIoException(directory, "reading the acceptance history", e);
     }
     return Optional.empty();
   }
@@ -202,7 +358,7 @@ public final class SnapshotPruner {
     var kept = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (SnapshotStore.Selectable keep : reading.selected) {
       String digest = digest(keep.fileName());
-      if (keep.directory().equals(ManifestFile.DIRECTORY)) {
+      if (keep.directory().equals(paths.manifests())) {
         keepManifest(digest, reading, keptManifests, kept);
       } else {
         keepFile(digest, reading, kept);
@@ -308,9 +464,9 @@ public final class SnapshotPruner {
 
   /// The `info.snapshot` of a plan's `manifest.json` when it is there, a JSON value in any layout
   /// and holds a string, and otherwise the empty string, which no snapshot is.
-  private String snapshotOf(String path) throws EngineIoException {
+  private String snapshotOf(String path, @Nullable String expected) throws EngineIoException {
     Path file = site.resolve(path);
-    if (!Files.isRegularFile(file)) {
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
       return "";
     }
 
@@ -321,6 +477,9 @@ public final class SnapshotPruner {
       throw new EngineIoException(path, "reading the file", e);
     }
 
+    if (expected != null && !expected.equals(Fingerprint.of(bytes).text())) {
+      return "";
+    }
     if (CanonicalJson.readValue(bytes) instanceof ReadResult.Accepted(var value)
         && value instanceof JsonObject root
         && root.members().get("info") instanceof JsonObject info
@@ -344,9 +503,9 @@ public final class SnapshotPruner {
   private void remove(Pruned.File file) throws EngineIoException {
     String directory =
         switch (file.kind()) {
-          case MANIFEST -> ManifestFile.DIRECTORY;
-          case JOURNAL -> FetchJournal.DIRECTORY;
-          case SNAPSHOT -> SNAPSHOTS;
+          case MANIFEST -> paths.manifests();
+          case JOURNAL -> paths.fetches();
+          case SNAPSHOT -> paths.snapshots();
         };
     String path = directory + "/" + file.digest() + EXTENSION;
     try {

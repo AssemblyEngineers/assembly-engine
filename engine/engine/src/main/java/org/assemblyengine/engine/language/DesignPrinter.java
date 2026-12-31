@@ -28,7 +28,10 @@ import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Utf8;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.solve.DesignRewrite;
+import org.jspecify.annotations.Nullable;
 
 /// Prints the changes a solve or a survey proposes into the captured design files. A block that
 /// exists is rewritten where it stands and a new one goes to the end of its file, so the text that
@@ -39,11 +42,12 @@ public final class DesignPrinter {
   private static final String ALLOWS = "allows";
 
   // The blocks whose names are not held apart from the others.
-  private static final Set<String> UNNAMED = Set.of("site", "settings", "owns", "downgrade");
+  private static final Set<String> UNNAMED = Set.of("settings", "owns", "downgrade");
 
   private static final String NOT_UNICODE = "a text is not valid Unicode";
 
   private final Path site;
+  private final @Nullable WorldView layout;
   private final DesignRewrite.Request request;
   private final List<String> libraries;
   private final List<EditorResult.Input> inputs;
@@ -63,24 +67,43 @@ public final class DesignPrinter {
 
   /// Indexes the captured blocks by name. A captured design that the site bound has no file that
   /// fails to parse, so such a file holds no block that a change could be of.
-  private DesignPrinter(Path site, DesignRewrite.Request request) {
+  private DesignPrinter(Path site, DesignRewrite.Request request, @Nullable WorldView layout) {
     this.site = site;
+    this.layout = layout;
     this.request = request;
     this.libraries = List.copyOf(request.metadata().libraries().keySet());
-    this.inputs = inputs(request);
-    named.putAll(index(request.sources()));
+    this.inputs = inputs(request, layout);
+    named.putAll(index(request.sources(), layout));
   }
 
   /// The captured inputs, with the data files that a survey proposes, so that a value of a new
   /// element can name one.
-  private static List<EditorResult.Input> inputs(DesignRewrite.Request request) {
+  private static List<EditorResult.Input> inputs(
+      DesignRewrite.Request request, @Nullable WorldView layout) {
+    String prefix = layout == null ? "" : layout.assembly() + "/";
+    var inputs = localInputs(request.inputs(), prefix);
     if (!(request.origin() instanceof DesignRewrite.Origin.Surveyed survey)) {
-      return request.inputs();
+      return inputs;
     }
-    var inputs = new ArrayList<>(request.inputs());
     for (var file : survey.data()) {
       var digest = Fingerprint.of(file.bytes().bytes()).digits();
       inputs.add(new EditorResult.Input("data", "data/" + file.path(), Optional.of(digest)));
+    }
+    return inputs;
+  }
+
+  /// Both printing a proposal and digesting it must resolve data references in assembly scope.
+  public static List<EditorResult.Input> localInputs(
+      List<EditorResult.Input> captured, String prefix) {
+    var inputs = new ArrayList<EditorResult.Input>();
+    for (var input : captured) {
+      String path = input.path();
+      if (path.startsWith(prefix + "data/")) {
+        inputs.add(
+            new EditorResult.Input(input.kind(), path.substring(prefix.length()), input.digest()));
+      } else {
+        inputs.add(input);
+      }
     }
     return inputs;
   }
@@ -116,16 +139,31 @@ public final class DesignPrinter {
 
   /// The named blocks of design files by name, those of a later path over those of an earlier one.
   /// A file that does not parse has none.
-  private static Map<String, Found> index(Map<String, EditorResult.Source> sources) {
+  private static Map<String, Found> index(
+      Map<String, EditorResult.Source> sources, @Nullable WorldView layout) {
     var found = new LinkedHashMap<String, Found>();
     var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
     paths.addAll(sources.keySet());
     for (String path : paths) {
-      var read = SourceReader.read(path, Objects.requireNonNull(sources.get(path)).bytes());
+      var bytes = Objects.requireNonNull(sources.get(path)).bytes();
+      boolean world = layout != null || sources.containsKey("world.ae");
+      if (world
+          ? path.equals("world.ae")
+              || (path.endsWith("/assembly.ae") && path.indexOf('/') == path.lastIndexOf('/'))
+          : path.equals(Language.SITE_FILE)) continue;
+      var read = world ? SourceReader.readDesign(path, bytes) : SourceReader.read(path, bytes);
       if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       for (Syntax.Block block : done.value().blocks()) {
         if (!UNNAMED.contains(block.type().text())) {
-          found.put(block.name().text(), new Found(done.value(), block));
+          String name = block.name().text();
+          if (world && name.contains(".")) {
+            var scope =
+                layout == null
+                    ? ElementScope.of(name.substring(0, name.indexOf('.')))
+                    : layout.scope();
+            name = scope.local(name);
+          }
+          found.put(name, new Found(done.value(), block));
         }
       }
     }
@@ -134,7 +172,13 @@ public final class DesignPrinter {
 
   /// The names that the named blocks of the captured design files hold, which no new block takes.
   public static Set<String> names(Map<String, EditorResult.Source> sources) {
-    return Collections.unmodifiableSet(index(sources).keySet());
+    return names(sources, null);
+  }
+
+  /// Include local names of already bound qualified declarations in the reservation namespace.
+  public static Set<String> names(
+      Map<String, EditorResult.Source> sources, @Nullable WorldView layout) {
+    return Collections.unmodifiableSet(index(sources, layout).keySet());
   }
 
   /// Why a new block cannot go to a file, or nothing. A file that the capture has takes it, unless
@@ -150,6 +194,13 @@ public final class DesignPrinter {
       Collection<String> others,
       String file)
       throws EngineIoException {
+    if (captured.contains("world.ae")) {
+      try {
+        return refusedFile(OpenedWorld.open(site), captured, others, file);
+      } catch (java.io.IOException failure) {
+        throw new EngineIoException("world.ae", "opening the captured world", failure);
+      }
+    }
     boolean held =
         captured.contains(file)
             && !file.equals(Language.SITE_FILE)
@@ -161,7 +212,14 @@ public final class DesignPrinter {
   /// judged against the captured design, since no two changes are of one block.
   public static DesignRewrite print(Path site, DesignRewrite.Request request)
       throws EngineIoException {
-    var printer = new DesignPrinter(site, request);
+    return print(site, request, null);
+  }
+
+  /// Print in the assembly's namespace and keep the original visible paths and source positions.
+  public static DesignRewrite print(
+      Path site, DesignRewrite.Request request, @Nullable WorldView layout)
+      throws EngineIoException {
+    var printer = new DesignPrinter(site, request, layout);
     for (DesignChange change : request.changes()) {
       String refusal = printer.apply(change);
       if (!refusal.isEmpty()) {
@@ -190,10 +248,20 @@ public final class DesignPrinter {
     if (!values.values().stream().allMatch(value -> beyondLimits(value).isEmpty())) {
       return Optional.empty();
     }
+    String prefix = path.substring(0, path.indexOf('/') + 1);
     MemberEdit printed =
         MemberPrinter.proposal(
-            path, source, start, declarations(kind), values, inputs, libraries, libraryIds);
+            path,
+            source,
+            start,
+            declarations(kind),
+            values,
+            localInputs(inputs, prefix),
+            libraries,
+            libraryIds);
     if (!(printed instanceof MemberEdit.Edited edited)) return Optional.empty();
+    var proposed = scopedBlock(path, edited.block(), kind, inputs);
+    if (proposed.isEmpty()) return Optional.empty();
     var elementDefaults = new LinkedHashMap<String, String>();
     kind.members()
         .forEach((member, type) -> {
@@ -203,9 +271,30 @@ public final class DesignPrinter {
         });
     return Optional.of(
         Sites.digestTexts(
-            block(path, edited.block()),
+            proposed.orElseThrow(),
             member -> Kinds.Type.DATA_FILE.name().equals(kind.members().get(member)),
             elementDefaults));
+  }
+
+  /// Digest the same local element references as binding, leaving opaque values untouched.
+  private static Optional<Syntax.Block> scopedBlock(
+      String path, String text, EditorResult.Kind kind, List<EditorResult.Input> inputs) {
+    var parsed =
+        (Outcome.Done<Parsed>) SourceReader.readDesign(path, text.getBytes(StandardCharsets.UTF_8));
+    var written = parsed.value().blocks().getFirst();
+    if (inputs.stream().noneMatch(input -> input.path().equals("world.ae"))) {
+      return Optional.of(written);
+    }
+    int slash = path.indexOf('/');
+    if (slash < 1) return Optional.empty();
+    var scope = ElementScope.of(path.substring(0, slash));
+    var fields = new LinkedHashMap<String, Kinds.Declared>();
+    declarations(kind).forEach((name, value) -> fields.put(name, MemberPrinter.declared(value)));
+    var findings = new ArrayList<org.assemblyengine.engine.core.Finding>();
+    var local =
+        new ScopedDesign(scope, parsed.value().source(), findings)
+            .extension(written, Binder.fields(fields));
+    return findings.isEmpty() ? Optional.of(local) : Optional.empty();
   }
 
   /// Records what one change does to its file, and gives why it cannot, or nothing.
@@ -285,11 +374,12 @@ public final class DesignPrinter {
   /// Rewrites the solved element's block with the values that differ from what it holds.
   private String members(Map<String, String> values) {
     var element = solved();
-    Found target = named.get(element.name());
+    String local = layout == null ? element.name() : layout.scope().local(element.name());
+    Found target = named.get(local);
     var kind = kind(element.component(), element.kind());
     if (target == null || kind.isEmpty()) return "the solved element has no block to edit";
 
-    String refused = refusedValues(target.path(), element.name(), kind.orElseThrow(), values);
+    String refused = refusedValues(target.path(), local, kind.orElseThrow(), values);
     if (!refused.isEmpty()) return refused;
     MemberEdit printed = proposal(target, kind.orElseThrow(), values);
     if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
@@ -328,7 +418,7 @@ public final class DesignPrinter {
       return component + " is neither the " + proposer() + "'s component nor one that it requires";
     }
     if (!request.load().uses().contains(component)) {
-      return "the site block's uses does not list " + component;
+      return "The uses list in world.ae omits " + component;
     }
     var kind = kind(component, added.kind());
     if (kind.isEmpty()) return component + " registers no kind " + added.kind();
@@ -346,7 +436,7 @@ public final class DesignPrinter {
       return again ? "" : "the name belongs to a " + held + " block";
     }
 
-    String file = added.file().orElse(defaultFile());
+    String file = added.file().map(this::designPath).orElse(defaultFile());
     String refusal = refusedFile(file);
     if (!refusal.isEmpty()) return refusal;
     String refused = refusedValues(file, added.name(), kind.orElseThrow(), added.values());
@@ -355,6 +445,11 @@ public final class DesignPrinter {
     if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
     append(file, edited.block().stripTrailing());
     return "";
+  }
+
+  /// Translate an explicit extension path to the captured design path.
+  private String designPath(String path) {
+    return layout == null ? path : layout.designPath(path);
   }
 
   /// Compare the proposal as printed, ignoring comments and member order but preserving omissions.
@@ -381,8 +476,9 @@ public final class DesignPrinter {
     if (!unicode(guard.file().orElse(""))) return NOT_UNICODE;
     var box = guard.box();
     var lets = new ArrayList<String>();
-    lets.add(solved().name());
-    guard.allows().stream().filter(name -> !name.equals(solved().name())).forEach(lets::add);
+    String local = layout == null ? solved().name() : layout.scope().local(solved().name());
+    lets.add(local);
+    guard.allows().stream().filter(name -> !name.equals(local)).forEach(lets::add);
     String written =
         "protection "
             + guard.name()
@@ -405,7 +501,7 @@ public final class DesignPrinter {
 
     Found existing = named.get(guard.name());
     if (existing == null) {
-      String file = guard.file().orElse(defaultFile());
+      String file = guard.file().map(this::designPath).orElse(defaultFile());
       String refusal = refusedFile(file);
       if (!refusal.isEmpty()) return refusal;
       append(file, Canonical.of(new Syntax.FileTree(List.of(block))).stripTrailing());
@@ -452,7 +548,9 @@ public final class DesignPrinter {
   private boolean guards(Found found) {
     var allows = request.authoring().constraints().orElseThrow().allows();
     return found.block().type().text().equals(PROTECTION)
-        && allows.getOrDefault(found.block().name().text(), Set.of()).contains(solved().name());
+        && allows
+            .getOrDefault(found.block().name().text(), Set.of())
+            .contains(layout == null ? solved().name() : layout.scope().local(solved().name()));
   }
 
   private String notGuard(String name) {
@@ -486,7 +584,32 @@ public final class DesignPrinter {
     if (request.origin() instanceof DesignRewrite.Origin.Surveyed survey) {
       survey.data().forEach(data -> others.add("data/" + data.path()));
     }
-    return refusedFile(site, libraries, request.sources().keySet(), others, file);
+    return layout == null
+        ? refusedFile(site, libraries, request.sources().keySet(), others, file)
+        : refusedFile(layout, request.sources().keySet(), others, file);
+  }
+
+  /// Only an ordinary file beneath the selected assembly may receive a proposed block.
+  public static String refusedFile(
+      WorldView layout, Set<String> captured, Collection<String> others, String file)
+      throws EngineIoException {
+    String prefix = layout.assembly() + "/";
+    if (!file.startsWith(prefix) || file.equals(prefix + "assembly.ae"))
+      return "the file is outside the editable assembly designs";
+    String path = file.substring(prefix.length());
+    if (layout.designPaths().containsValue(path)
+        && (!captured.contains(file)
+            || !java.nio.file.Files.isRegularFile(
+                layout.root().resolve(file), java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
+      return "the relocated design is missing";
+    }
+    if (captured.contains(file)) return "";
+    var local =
+        others.stream()
+            .filter(other -> other.startsWith(prefix))
+            .map(other -> other.substring(prefix.length()))
+            .toList();
+    return SiteDirectory.refusedCreation(layout.assemblyRoot(), List.of(), local, path);
   }
 
   private Optional<EditorResult.Kind> kind(String component, String name) {
@@ -538,7 +661,7 @@ public final class DesignPrinter {
 
   /// Parses the text of one block that the engine wrote itself.
   private static Syntax.Block block(String name, String text) {
-    var read = SourceReader.read(name, text.getBytes(StandardCharsets.UTF_8));
+    var read = SourceReader.readDesign(name, text.getBytes(StandardCharsets.UTF_8));
     return ((Outcome.Done<Parsed>) read).value().blocks().getFirst();
   }
 

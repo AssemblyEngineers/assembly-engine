@@ -90,7 +90,8 @@ final class SourceExplanations {
                   + "` is too large: integers in a design must fit in 64 bits, from"
                   + " -9223372036854775808 to 9223372036854775807.")
           .fact("integer", spelling)
-          .step("Use a value in that range. Coordinates and counts in a site are far smaller.");
+          .step(
+              "Use a value in that range. Coordinates and counts in an assembly are far smaller.");
     }
   }
 
@@ -111,7 +112,7 @@ final class SourceExplanations {
                 + spelling
                 + "` does not fit: a number in a design must reduce to a numerator and a"
                 + " denominator of 64 bits, and none of its parts may have more than 256 digits.")
-        .step("Use a number in that range. Coordinates and ratios in a site are far smaller.");
+        .step("Use a number in that range. Coordinates and ratios in an assembly are far smaller.");
   }
 
   /// The file ends inside a block, a list or a member.
@@ -365,17 +366,18 @@ final class SourceExplanations {
     if (cause == Cause.MISSING) {
       draft
           .summary(
-              "The site has no `site.ae`. Every site needs one, holding the site block that gives"
+              "The original files have no `site.ae`. Conversion needs the site block that gives"
                   + " its language version, dimension and bounds.")
-          .step("Create `site.ae` in the site directory with one site block.", example);
+          .step("Restore the original `site.ae` with one site block.", example);
     } else if (cause == Cause.NO_SITE_BLOCK) {
       draft
-          .summary("`site.ae` holds no site block, so the site has no dimension or bounds.")
+          .summary(
+              "`site.ae` holds no site block, so the original dimension and bounds are missing.")
           .step("Add one site block to `site.ae`.", example);
     } else if (cause == Cause.SEVERAL_SITE_BLOCKS) {
       draft
           .summary(
-              "`site.ae` holds more than one site block; a site has exactly one, so the engine"
+              "`site.ae` holds more than one site block. The engine"
                   + " cannot tell which bounds apply.")
           .step("Keep the site block you mean and delete the others.");
     }
@@ -395,13 +397,13 @@ final class SourceExplanations {
                   + type
                   + "` is registered by "
                   + String.join(" and ", quoted(owners))
-                  + (library ? ", which the library uses" : ", which the site uses")
+                  + (library ? ", which the library uses" : ", which the world uses")
                   + " together, so no single kind can be chosen for it.")
           .fact("components", String.join(", ", owners))
           .step(
               "Keep only one of "
                   + String.join(", ", quoted(owners))
-                  + " in `uses` in `site.ae`,"
+                  + " in `uses` in `world.ae`,"
                   + " or move the blocks that need the other into a library that uses it.");
       return;
     }
@@ -415,7 +417,7 @@ final class SourceExplanations {
                   + ".ae`.");
       return;
     }
-    if (type.equals("site")) {
+    if (type.equals("site") && explainer.queries().worldHeader().equals(Language.SITE_FILE)) {
       draft
           .summary("The site block belongs in `site.ae`, not in a design file.")
           .step("Move it to `site.ae`, or remove it if `site.ae` already has one.");
@@ -457,7 +459,7 @@ final class SourceExplanations {
         "Use one of the block types this file accepts: "
             + String.join(", ", quoted(List.copyOf(visible)))
             + ". A kind of another component becomes available once its id is in `uses` in"
-            + " `site.ae` and the component is locked in `ae.lock`.");
+            + " `world.ae` and the component is locked in `world.lock`.");
   }
 
   /// The block's kind belongs to a component the library does not list, which no file of the site
@@ -484,7 +486,7 @@ final class SourceExplanations {
                 + type
                 + "` is a kind of `"
                 + component
-                + "`, which is locked but not in the site's `uses`, so this file cannot use it.")
+                + "`, which is locked but not in the world's `uses`, so this file cannot use it.")
         .fact("component", component);
     Optional<Block> site = siteBlock(explainer);
     Optional<Member> uses =
@@ -492,7 +494,8 @@ final class SourceExplanations {
             block.members().stream()
                 .filter(m -> m.name().spelling().equals(Language.USES))
                 .findFirst());
-    String step = "Add `\"" + component + "\"` to `uses` in `site.ae`.";
+    String header = explainer.queries().worldHeader();
+    String step = "Add `\"" + component + "\"` to `uses` in `" + header + "`.";
     if (unused.size() > 1) {
       draft.step(
           step.replace("`\"" + component + "\"`", "one of " + String.join(", ", quoted(unused)))
@@ -507,21 +510,25 @@ final class SourceExplanations {
       boolean empty = uses.orElseThrow().value().size() == 2;
       draft.fix(
           new Explanation.Fix(
-              "Add `" + component + "` to the site's uses",
-              "Every design file of the site can then use the kinds `" + component + "` registers.",
+              "Add `" + component + "` to the world's uses",
+              "Every design file of the assembly can then use the kinds `"
+                  + component
+                  + "` registers.",
               List.of(
                   new Explanation.Edit(
-                      Explainer.range(Language.SITE_FILE, close.start(), close.start()),
+                      Explainer.range(header, close.start(), close.start()),
                       (empty ? "" : ", ") + "\"" + component + "\"")),
               true));
     }
   }
 
-  /// The site block of `site.ae`, when it was recovered.
+  /// The recovered header that declares the components in use.
   private static Optional<Block> siteBlock(Explainer explainer) {
-    Document site = explainer.queries().documents().get(Language.SITE_FILE);
+    String path = explainer.queries().worldHeader();
+    Document site = explainer.queries().documents().get(path);
     if (site == null) return Optional.empty();
-    return site.blocks().stream().filter(b -> b.kind().spelling().equals("site")).findFirst();
+    String kind = path.equals(Language.SITE_FILE) ? "site" : "world";
+    return site.blocks().stream().filter(b -> b.kind().spelling().equals(kind)).findFirst();
   }
 
   /// The components that register a kind, optionally among a set of components.
@@ -871,7 +878,8 @@ final class SourceExplanations {
   /// `AE2005`: two blocks share a name.
   static void duplicateElement(Explainer explainer, Draft draft, Located at) {
     String name = ((Finding.Named) draft.finding()).name();
-    List<EditorQueries.Declaration> all = explainer.declarations().getOrDefault(name, List.of());
+    List<EditorQueries.Declaration> all =
+        explainer.declarations().getOrDefault(explainer.queries().identity(name), List.of());
     var places = new ArrayList<String>();
     for (EditorQueries.Declaration declaration : all) {
       Token token = declaration.block().name();
@@ -922,9 +930,9 @@ final class SourceExplanations {
     draft
         .category(Category.ENVIRONMENT)
         .summary(
-            "The site uses `"
+            "The world uses `"
                 + id
-                + "`, but `ae.lock` does not lock it, so its jar is never loaded and its kinds"
+                + "`, but `world.lock` does not lock it, so its jar is never loaded and its kinds"
                 + " are unavailable.")
         .fact("locked_components", String.join(", ", locked));
     Optional<String> near = Near.single(id, locked);
@@ -933,15 +941,15 @@ final class SourceExplanations {
       draft
           .category(Category.SOURCE)
           .summary(
-              "The site uses `"
+              "The world uses `"
                   + id
-                  + "`, which `ae.lock` does not lock. Did you mean `"
+                  + "`, which `world.lock` does not lock. Did you mean `"
                   + near.orElseThrow()
                   + "`, which it does?")
           .fix(
               new Explanation.Fix(
                   "Use `" + near.orElseThrow() + "` instead of `" + id + "`",
-                  "The site uses the locked component `" + near.orElseThrow() + "` and its kinds.",
+                  "The world uses the locked component `" + near.orElseThrow() + "` and its kinds.",
                   List.of(
                       new Explanation.Edit(
                           Explainer.range(at.path(), token.start(), token.end()),
@@ -952,8 +960,8 @@ final class SourceExplanations {
     draft.step(
         "Lock the component: add `\""
             + id
-            + "\": \"sha256:<jar digest>\"` under `components` in `ae.lock` and put its jar in"
-            + " `.ae/components/`. If you did not mean to use it, remove it from `uses`.");
+            + "\": \"sha256:<jar digest>\"` under `components` in `world.lock` and put its jar in"
+            + " `.ae-world/components/`. If you did not mean to use it, remove it from `uses`.");
   }
 
   /// `AE2490`: a name in `allows` that no element has. It may be misspelled or its element gone,
@@ -967,6 +975,7 @@ final class SourceExplanations {
         || at.token().isEmpty()) return;
     Token token = at.token().orElseThrow();
     String name = token.spelling();
+    String identity = explainer.queries().identity(name);
     List<Token> list = at.member().orElseThrow().value();
     draft
         .summary(
@@ -975,11 +984,11 @@ final class SourceExplanations {
                 + name
                 + "` through, but no design file declares an element of that name. The name may be"
                 + " misspelled, or the element may be gone.")
-        .fact("element", name);
+        .fact("element", identity);
 
     // A name written as a string is in the list too, and proposing it would repeat it.
     Set<String> listed = explainer.listed(at.path(), at.member().orElseThrow());
-    Optional<String> near = explainer.elementNames().single(name, listed);
+    Optional<String> near = explainer.elementNames().single(identity, listed);
     near.ifPresent(other -> renamedAllowance(draft, at.path(), token, other));
     removedAllowance(draft, at.path(), list, token);
     if (near.isEmpty()) {
@@ -1043,12 +1052,13 @@ final class SourceExplanations {
   static void namedElement(Explainer explainer, Draft draft, Located at) {
     if (draft.finding().cause() != Cause.UNKNOWN_ELEMENT) return;
     String name = ((Finding.Named) draft.finding()).name();
-    Optional<String> near = explainer.elementNames().single(name);
+    String identity = explainer.queries().identity(name);
+    Optional<String> near = explainer.elementNames().single(identity);
     String block = at.block().map(Explainer::label).orElse("This block");
     draft
         .summary(
             block + " names `" + name + "`, but no design file declares an element of that name.")
-        .fact("name", name);
+        .fact("name", identity);
     if (near.isPresent() && at.block().isPresent()) {
       Token token = at.block().orElseThrow().name();
       draft
@@ -1132,7 +1142,8 @@ final class SourceExplanations {
                   true));
       return;
     }
-    draft.step("Create `data/" + path + "` in the site, or name a file that exists under `data/`.");
+    draft.step(
+        "Create `data/" + path + "` in the assembly, or name a file that exists under `data/`.");
   }
 
   /// A string that is neither a path nor a library's id, a colon and a path.
@@ -1182,9 +1193,10 @@ final class SourceExplanations {
                   + written
                   + "` names a file of the library `"
                   + named.library()
-                  + "`, which `ae.lock` does not lock.")
-          .step("Add `" + named.library() + "` under `libraries` in `ae.lock`, or correct the id.")
-          .stepIfLocked("Add `" + named.library() + "` under `libraries` in `ae.lock`.");
+                  + "`, which `world.lock` does not lock.")
+          .step(
+              "Add `" + named.library() + "` under `libraries` in `world.lock`, or correct the id.")
+          .stepIfLocked("Add `" + named.library() + "` under `libraries` in `world.lock`.");
       return;
     }
     if (named.file(directory.orElseThrow()).isEmpty()) {
@@ -1271,16 +1283,7 @@ final class SourceExplanations {
   /// A kit with findings of its own. The first of them leads from the member that names the kit to
   /// what to fix.
   private static void unreadableKit(Explainer explainer, Draft draft, Located at, String named) {
-    String kit =
-        LibraryPath.read(named)
-            .flatMap(library -> libraryDirectory(explainer, library).flatMap(library::file))
-            .orElseGet(() ->
-                explainer.result().metadata().stream()
-                    .flatMap(metadata -> metadata.libraries().keySet().stream())
-                    .filter(directory -> at.path().startsWith(directory + "/"))
-                    .findFirst()
-                    .map(directory -> directory + "/data/" + named)
-                    .orElse("data/" + named));
+    String kit = explainer.queries().namedFile(at.path(), named).orElse("data/" + named);
     draft
         .category(Category.ENVIRONMENT)
         .summary(

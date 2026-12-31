@@ -29,6 +29,11 @@ record SolveReviewRequest(List<JsonObject> offers, Map<String, ToolText.Current>
   /// Reads exactly one JSON document. The job's edit and the evidence it names are checked
   /// separately, so an empty result or a missing buffer map cannot imply an approval.
   static SolveReviewRequest read(Path site, InputStream input) throws IOException {
+    return read(new Engine(site), input);
+  }
+
+  /// Validate buffer identities with the same engine that checks the proposal.
+  static SolveReviewRequest read(Engine engine, InputStream input) throws IOException {
     if (!(CanonicalJson.readValue(input.readAllBytes()) instanceof ReadResult.Accepted parsed)
         || !(parsed.value() instanceof JsonObject object)
         || !object.members().keySet().equals(Set.of("offers", "open"))
@@ -44,14 +49,13 @@ record SolveReviewRequest(List<JsonObject> offers, Map<String, ToolText.Current>
       }
       results.add(result);
     }
-    return new SolveReviewRequest(results, buffers(site, open));
+    return new SolveReviewRequest(results, buffers(engine, open));
   }
 
   /// Uses the editor's path and spelling rules, including for an open file absent on disk.
-  private static Map<String, ToolText.Current> buffers(Path site, JsonObject open)
+  private static Map<String, ToolText.Current> buffers(Engine engine, JsonObject open)
       throws IOException {
-    var root = site.toAbsolutePath().normalize();
-    var engine = new Engine(root);
+    var root = engine.root().toAbsolutePath().normalize();
     var buffers = new LinkedHashMap<String, ToolText.Current>();
     for (var entry : open.members().entrySet()) {
       String path = entry.getKey();

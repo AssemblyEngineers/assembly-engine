@@ -9,10 +9,9 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexFiles;
-import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
-import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 
 /// `ae index verify` below the command line: reads the receipt store and the whole ownership index
@@ -20,10 +19,18 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 /// they agree with their contracts. It reads no plan, sends no request and loads no extension code.
 public final class IndexVerifier {
   private final Path site;
+  private final ApplyHistory history;
 
   /// A verifier of the index of the site in the directory.
   public IndexVerifier(Path site) {
     this.site = Objects.requireNonNull(site, "site");
+    history = new ApplyHistory(site);
+  }
+
+  /// Verifies the world index and its receipt sequence under the same operation lock.
+  public IndexVerifier(WorldView layout) {
+    site = layout.root();
+    history = new ApplyHistory(layout);
   }
 
   /// Verifies the index. The lock is held from before the store is read until the answer is known,
@@ -31,12 +38,12 @@ public final class IndexVerifier {
   ///
   /// @throws EngineIoException when a file of the site cannot be read or written
   public Outcome<IndexVerified> verify() throws EngineIoException {
-    try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
-      var store = new ReceiptStore(site);
+    try (IndexFiles.Lock lock = history.lock()) {
+      var store = history.receipts();
       return switch (IndexFiles.settled(lock, site, store)) {
         case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
         case Outcome.Done<List<StoredReceipt>> receipts ->
-            switch (IndexReader.whole(site, receipts.value())) {
+            switch (history.whole(receipts.value())) {
               case Reading.Refused<IndexView> refused ->
                   new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
               case Reading.Accepted<IndexView> index -> verified(index.value());

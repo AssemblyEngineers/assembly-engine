@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -13,11 +14,13 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
+import org.jspecify.annotations.Nullable;
 
 /// One `index/accepted/a-<12 digits>.json`: the evidence of one acceptance of drift, the records it
 /// retired by the names the manifest gives their ids, with the content each receipt left and the
@@ -98,10 +101,15 @@ public record IndexAcceptance(
 
   /// Reads the acceptance from a tree carrying its reader's context.
   static IndexAcceptance parse(Tree tree) {
-    Tree root = tree.object(MEMBERS, List.of());
+    return parse(tree, IndexScope.SITE);
+  }
+
+  /// Read the acceptance in its original namespace before resolving its element references.
+  static IndexAcceptance parse(Tree tree, IndexScope scope) {
+    Tree root = scope.check(tree, MEMBERS);
 
     // The records are read first, and the other members after them in the order of their names.
-    List<Accepted> records = records(root.member("records"));
+    List<Accepted> records = records(root.member("records"), scope);
     Details details = details(root);
 
     return new IndexAcceptance(
@@ -129,17 +137,17 @@ public record IndexAcceptance(
   }
 
   /// The records an acceptance retired, of which there is at least one.
-  private static List<Accepted> records(Tree listed) {
-    return listed.array(1).stream().map(IndexAcceptance::retired).toList();
+  private static List<Accepted> records(Tree listed, IndexScope scope) {
+    return listed.array(1).stream().map(node -> retired(node, scope)).toList();
   }
 
   /// One retired record: its co-owners, then its cell, element, expected and found content, role
   /// and `since`.
-  private static Accepted retired(Tree node) {
+  private static Accepted retired(Tree node, IndexScope scope) {
     node.object(RECORD_MEMBERS, List.of());
-    List<String> coOwners = elementNames(node.member("co_owners"));
+    List<String> coOwners = elementNames(node.member("co_owners"), scope);
     Position at = node.member("at").position();
-    String element = node.member("element").string(ELEMENT, "must be an element name");
+    String element = element(node.member("element"), scope);
     Content expected = Contents.read(node.member("expected"));
     Content found = Contents.read(node.member("found"));
     String role = node.member("role").resourceId();
@@ -149,23 +157,42 @@ public record IndexAcceptance(
   }
 
   /// The element names in an array, which may be empty.
-  private static List<String> elementNames(Tree listed) {
-    return listed.array().stream()
-        .map(name -> name.string(ELEMENT, "must be an element name"))
-        .toList();
+  private static List<String> elementNames(Tree listed, IndexScope scope) {
+    return listed.array().stream().map(name -> element(name, scope)).toList();
+  }
+
+  private static String element(Tree node, IndexScope scope) {
+    if (scope.layout() == null) return node.string(ELEMENT, "must be an element name");
+    return scope.element(node.string(), node);
   }
 
   /// The acceptance file's bytes, canonical JSON.
   public byte[] bytes() {
+    return bytes(null);
+  }
+
+  /// Records the world identity along with the retired owners and the exact capture.
+  public byte[] bytes(@Nullable WorldView layout) {
+    return bytes(layout, UnaryOperator.identity());
+  }
+
+  /// The historical prefix includes the original local spellings, before the table was qualified.
+  public byte[] prefixBytes(WorldView layout, long number) {
+    long last = layout.legacyHistory().map(WorldView.LegacyHistory::acceptances).orElse(0L);
+    return number <= last ? bytes(null, layout.scope()::local) : bytes(layout);
+  }
+
+  /// The owner projection applies only to element fields, including co-owners in their ID order.
+  private byte[] bytes(@Nullable WorldView layout, UnaryOperator<String> element) {
     var list = new ArrayList<JsonValue>(records.size());
     for (Accepted record : records) {
       var coOwners = new ArrayList<JsonValue>();
-      record.coOwners().forEach(name -> coOwners.add(new JsonString(name)));
+      record.coOwners().forEach(name -> coOwners.add(new JsonString(element.apply(name))));
 
       var members = new LinkedHashMap<String, JsonValue>();
       members.put("at", PositionJson.write(record.at()));
       members.put("co_owners", new JsonArray(coOwners));
-      members.put("element", new JsonString(record.element()));
+      members.put("element", new JsonString(element.apply(record.element())));
       members.put("expected", Contents.write(record.expected()));
       members.put("found", Contents.write(record.found()));
       members.put("role", new JsonString(record.role()));
@@ -175,6 +202,7 @@ public record IndexAcceptance(
     }
 
     var members = new LinkedHashMap<String, JsonValue>();
+    IndexScope.identify(members, layout);
     members.put("after", new JsonString(after));
     members.put("dimension", new JsonString(dimension));
     members.put("receipt", new JsonString(receipt));

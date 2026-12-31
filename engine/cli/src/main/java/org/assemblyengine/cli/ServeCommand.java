@@ -2,7 +2,9 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.serve.ServeServer;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -26,10 +28,15 @@ final class ServeCommand implements SiteCommand {
   /// Serves the client, passing scene recovery failures to the command boundary.
   ExitCode serve(Path site, EventSink events) throws EngineIoException {
     var streams = new ServeServer.Streams(events.input(), events.protocol(), events.error());
-    var launcher = new ChildLauncher(site, selectors.startup());
     try {
-      int status = ServeServer.run(streams, new RelayedProtocol(), launcher, site);
+      var world = WorldLayout.discover(site);
+      var launcher = new ChildLauncher(world.root(), selectors.startup());
+      int status =
+          ServeServer.runWorld(streams, new RelayedProtocol(world.root()), launcher, world);
       return status == 0 ? ExitCode.FINISHED : ExitCode.REFUSED;
+    } catch (WorldView.Invalid invalid) {
+      events.error().println(invalid.path() + " " + invalid.getMessage());
+      return ExitCode.REFUSED;
     } catch (EngineIoException failure) {
       throw failure;
     } catch (IOException failure) {

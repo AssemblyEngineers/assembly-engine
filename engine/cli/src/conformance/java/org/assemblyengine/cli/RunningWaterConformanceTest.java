@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
@@ -61,7 +62,7 @@ class RunningWaterConformanceTest {
     String snapshot = site.laterSnapshot(block(row[1]));
     long writes = Long.parseLong(row[2]);
     long planned = site.writes(snapshot);
-    var engine = new Engine(site.root());
+    var engine = engine(site.root());
     var digest = new DigestPrefix(snapshot);
     Verification check = engine.check(FIRST, digest);
     assertEquals(
@@ -103,29 +104,28 @@ class RunningWaterConformanceTest {
     BuilderSite site = site(work);
     site.design(channel("flow", "bed", 0));
     String plan = site.build(site.snapshot(block("stone")));
-    CaseFiles.delete(work.resolve(".ae/plans"));
+    CaseFiles.delete(work.resolve(".ae-world/plans"));
     rollback(site, plan, FIRST, value);
-    JsonNode cell =
-        json(work.resolve("receipts/" + SECOND + "/request.json")).path("units").get(0).get(0);
+    JsonNode cell = requestUnits(SECOND).get(0).get(0);
     assertEquals(expectedBlock, cell.path("expect").path("block").asString());
     if (value.equals("11")) {
       assertEquals(value, cell.path("expect").path("properties").path("level").asString());
     }
     assertEquals("minecraft:stone", cell.path("write").path("block").asString());
     assertFalse(receipt(SECOND).has("running_water"));
-    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
     if (value.equals("11")) {
-      Path original = work.resolve("receipts/" + FIRST + "/receipt.json");
+      Path original = work.resolve(".ae-world/history/entries/" + FIRST + "/receipt.json");
       String bytes = Files.readString(original);
       Files.writeString(original, bytes.replace("\"running_water\":[0],", ""));
-      assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Refused<?>);
+      assertTrue(engine(work).verifyIndex() instanceof Outcome.Refused<?>);
     }
   }
 
   @Test
   void sandboxSendsBothUnitsWhenTheMarkedCellHoldsASource() throws IOException {
     BuilderSite site = site(work);
-    site.design(channel("flow", "bed", 0), channel("dry", "tunnel", 1));
+    site.design(channel("flow", "bed", 0), channel("dry", "cap", 1));
     String plan = site.build(site.snapshot(List.of(stone(0), stone(1))));
     failedThenRetried(site, plan, "0", "11", 2);
   }
@@ -149,7 +149,7 @@ class RunningWaterConformanceTest {
     assertEquals("failed", receipt(SECOND).path("state").asString());
     assertFalse(receipt(SECOND).has("left"));
     assertEquals("done", receipt(FIRST).path("state").asString());
-    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
     JsonNode units = requestUnits(SECOND);
     assertEquals(count, units.size());
     for (int x = 0; x < count; x++) {
@@ -175,7 +175,7 @@ class RunningWaterConformanceTest {
       assertEquals("minecraft:water", expect.path("block").asString());
       assertEquals(recovered, expect.path("properties").path("level").asString());
     }
-    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
   }
 
   /// A fallback is selected before posting, and a failed submission is never retried.
@@ -282,7 +282,7 @@ class RunningWaterConformanceTest {
       } else {
         assertEquals(1, site.receipts());
       }
-      assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+      assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
     }
   }
 
@@ -313,7 +313,7 @@ class RunningWaterConformanceTest {
       assertTrue(mod.requests().get(1).contains("?inverse=true"));
       assertFalse(requestUnits(SECOND).get(0).get(0).has("running_water_of"));
       assertEquals("rolled_back", receipt(FIRST).path("state").asString());
-      assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+      assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
     }
   }
 
@@ -341,7 +341,7 @@ class RunningWaterConformanceTest {
       mod.on(
           "GET /v1/snapshot",
           new ScriptedMod.Reply(
-              200, Files.readString(work.resolve(".ae/snapshots/" + snapshot + ".json"))));
+              200, Files.readString(work.resolve(".ae-world/snapshots/" + snapshot + ".json"))));
       String lookup = "GET /v1/transactions/" + done.path("id").asString();
       mod.on(
           lookup,
@@ -365,7 +365,7 @@ class RunningWaterConformanceTest {
           finding == 1 ? "minecraft:water" : "minecraft:air",
           inverse.path("expect").path("block").asString());
       assertEquals("done", receipt(FIRST).path("state").asString());
-      assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+      assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
     }
   }
 
@@ -374,7 +374,7 @@ class RunningWaterConformanceTest {
     assertEquals("warned", event.path("event").asString());
     var warning = event.path("findings").get(0);
     assertEquals(
-        CaseFiles.lines(CASES.resolve("findings.txt")).get(3),
+        finding(3),
         warning.path("code").asString()
             + " "
             + warning.path("cause").asString()
@@ -390,7 +390,7 @@ class RunningWaterConformanceTest {
     Path registry = Path.of(".ae/registry", SOIL_REGISTRY + ".json");
     Files.copy(
         PendingSolveSite.FIXTURES.resolve("renders/inputs/biomes").resolve(registry),
-        work.resolve(registry));
+        work.resolve(".ae-world/registry").resolve(registry.getFileName()));
     var site = new BuilderSite(work, SOIL_REGISTRY);
     site.design(
         channel("flow", "bed", 0),
@@ -405,7 +405,7 @@ class RunningWaterConformanceTest {
       mod.on(
           "GET /v1/snapshot",
           new ScriptedMod.Reply(
-              200, Files.readString(work.resolve(".ae/snapshots/" + snapshot + ".json"))));
+              200, Files.readString(work.resolve(".ae-world/snapshots/" + snapshot + ".json"))));
       mod.on(
           "POST /v1/transactions",
           new ScriptedMod.Reply(
@@ -417,7 +417,7 @@ class RunningWaterConformanceTest {
               .getFirst());
     }
     assertFalse(requestUnits(SECOND).toString().contains("running_water_of"));
-    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
   }
 
   private static void assertWaterFinding(CaseFiles.Run result, int index) throws IOException {
@@ -428,6 +428,7 @@ class RunningWaterConformanceTest {
     var findings = JSON.readTree(result.out().lines().toList().getLast()).path("findings");
     assertEquals(2, findings.size(), result::printed);
     assertEquals("AE6007", findings.get(0).path("code").asString());
+    assertEquals(".ae-world/history/entries/" + SECOND, findings.get(0).path("path").asString());
     var water = findings.get(1);
     String observed =
         water.path("code").asString()
@@ -436,20 +437,26 @@ class RunningWaterConformanceTest {
             + " "
             + water.path("path").asString()
             + " -";
-    assertEquals(expected, observed);
+    assertEquals(expected.replace("receipts/", ".ae-world/history/entries/"), observed);
+  }
+
+  private static String finding(int index) throws IOException {
+    return CaseFiles.lines(CASES.resolve("findings.txt"))
+        .get(index)
+        .replace("receipts/", ".ae-world/history/entries/");
   }
 
   @Test
   void sandboxSendsBothHalvesOfOneUnitWithOnlyOneMarkedCell() throws IOException {
     // The two halves of the original tall grass join the clears into a single unit.
     String registry = "f72c60b95293c7c0705cbe2d9f1736ea09d4cfe7ee43a266e03c3eed5e3b37aa";
-    Path dump = Path.of(".ae/registry", registry + ".json");
+    Path dump = Path.of("registry", registry + ".json");
     site(work);
     Files.copy(
-        PendingSolveSite.FIXTURES.resolve("plan-directory/door-removed").resolve(dump),
-        work.resolve(dump));
+        PendingSolveSite.FIXTURES.resolve("plan-directory/door-removed/.ae").resolve(dump),
+        work.resolve(".ae-world").resolve(dump));
     var site = new BuilderSite(work, registry);
-    site.design(channel("flow", "bed", 0, 65), channel("dry", "tunnel", 0, 66));
+    site.design(channel("flow", "bed", 0, 65), channel("dry", "cap", 0, 66));
     var lower = new BuilderSite.Placed(0, 65, 0, "minecraft:tall_grass", Map.of("half", "lower"));
     var upper = new BuilderSite.Placed(0, 66, 0, "minecraft:tall_grass", Map.of("half", "upper"));
     String plan = site.build(site.snapshot(List.of(stone(0), lower, upper)));
@@ -467,7 +474,7 @@ class RunningWaterConformanceTest {
     assertEquals("minecraft:air", unit.get(0).path("expect").path("block").asString());
     assertEquals("[0,65,0]", unit.get(1).path("at").toString());
     assertEquals("12", unit.get(1).path("expect").path("properties").path("level").asString());
-    assertTrue(new Engine(work).verifyIndex() instanceof Outcome.Done<?>);
+    assertTrue(engine(work).verifyIndex() instanceof Outcome.Done<?>);
   }
 
   /// Answers a fresh read and the inverse transaction for the first apply.
@@ -478,7 +485,7 @@ class RunningWaterConformanceTest {
       mod.on(
           "GET /v1/snapshot",
           new ScriptedMod.Reply(
-              200, Files.readString(work.resolve(".ae/snapshots/" + snapshot + ".json"))));
+              200, Files.readString(work.resolve(".ae-world/snapshots/" + snapshot + ".json"))));
       mod.on("POST /v1/transactions", new ScriptedMod.Reply(202, reply));
       var result = site.against("rollback", FIRST);
       assertEquals(
@@ -490,7 +497,7 @@ class RunningWaterConformanceTest {
   }
 
   private JsonNode requestUnits(String id) throws IOException {
-    return json(work.resolve("receipts/" + id + "/request.json")).path("units");
+    return json(work.resolve(".ae-world/history/entries/" + id + "/request.json")).path("units");
   }
 
   @Test
@@ -513,7 +520,7 @@ class RunningWaterConformanceTest {
     String earlier = site.build(site.snapshot(block("stone")));
     site.design(channel("dry", "cover", 0).replace("box =", "fill = stone box ="));
     String plan = site.build(site.laterSnapshot(block("air")));
-    Files.move(work.resolve(".ae/plans").resolve(earlier), work.resolve("archived-plan"));
+    Files.move(work.resolve(".ae-world/plans").resolve(earlier), work.resolve("archived-plan"));
 
     rollback(site, plan, SECOND, "stone");
     assertFalse(receipt(THIRD).has("running_water"));
@@ -541,7 +548,7 @@ class RunningWaterConformanceTest {
         new RestorationComparison.Query(
             plan, "sandbox", site.laterSnapshot(block(value)), List.of(claim));
     return assertInstanceOf(
-            RestorationComparison.Compared.class, new Engine(work).compareRollback(query))
+            RestorationComparison.Compared.class, engine(work).compareRollback(query))
         .different();
   }
 
@@ -553,7 +560,8 @@ class RunningWaterConformanceTest {
           new ScriptedMod.Reply(
               200,
               Files.readString(
-                  work.resolve(".ae/snapshots/" + site.laterSnapshot(block(value)) + ".json"))));
+                  work.resolve(
+                      ".ae-world/snapshots/" + site.laterSnapshot(block(value)) + ".json"))));
       mod.on(
           "POST /v1/transactions",
           new ScriptedMod.Reply(
@@ -587,8 +595,7 @@ class RunningWaterConformanceTest {
       assertFalse(
           mod.requests().stream().anyMatch(request -> request.startsWith("GET /v1/snapshot")));
     }
-    var cell =
-        json(work.resolve("receipts/r-000000000004/request.json")).path("units").get(0).get(0);
+    var cell = requestUnits("r-000000000004").get(0).get(0);
     assertEquals("minecraft:air", cell.path("expect").path("block").asString());
   }
 
@@ -606,7 +613,7 @@ class RunningWaterConformanceTest {
     site.design(channel("flow", "bed", 1));
     site.build(site.laterSnapshot(List.of(block("3").getFirst(), stone(1))));
     assertEquals("{\"class\":\"body\",\"id\":1,\"running_water\":true,\"scoped\":false}", role());
-    assertEquals(new DiffOutcome.Agrees(2), new Engine(work).diffIndex(new DigestPrefix(water)));
+    assertEquals(new DiffOutcome.Agrees(2), engine(work).diffIndex(new DigestPrefix(water)));
     assertFalse(receipt(FIRST).has("running_water"));
     install(work, "$Legacy");
     site.design(channel("flow", "bed", 2));
@@ -615,16 +622,19 @@ class RunningWaterConformanceTest {
   }
 
   private String role() throws IOException {
-    return json(work.resolve("index/manifest.json")).path("roles").path("channel:flow").toString();
+    return json(work.resolve(".ae-world/ownership/manifest.json"))
+        .path("roles")
+        .path("channel:flow")
+        .toString();
   }
 
   @Test
   void manifestsRecordOnlyTheOptedInRole() throws IOException {
     BuilderSite site = site(work);
-    site.design(channel("dry", "tunnel", 1), channel("flow", "bed", 0));
+    site.design(channel("dry", "cap", 1), channel("flow", "bed", 0));
     String plan = site.build(site.snapshot(List.of(stone(0), stone(1))));
-    assertRoles("roles.json", ".ae/plans/" + plan + "/manifest.json");
-    assertRoles("index-roles.json", "index/manifest.json");
+    assertRoles("roles.json", ".ae-world/plans/" + plan + "/manifest.json");
+    assertRoles("index-roles.json", ".ae-world/ownership/manifest.json");
     assertEquals("[0]", receipt(FIRST).path("running_water").toString());
   }
 
@@ -647,7 +657,7 @@ class RunningWaterConformanceTest {
         channel("flow", "bed", 1),
         channel("flow", "ground", 0).replace("box =", "fill = stone box ="));
     String plan = site.build(site.laterSnapshot(List.of(block("2").getFirst(), stone(1))));
-    var cells = json(work.resolve("receipts/" + SECOND + "/request.json")).path("units");
+    var cells = requestUnits(SECOND);
     var writes = new ArrayList<JsonNode>();
     for (JsonNode unit : cells) {
       unit.forEach(writes::add);
@@ -670,23 +680,25 @@ class RunningWaterConformanceTest {
   }
 
   private JsonNode receipt(String id) throws IOException {
-    return json(work.resolve("receipts/" + id + "/receipt.json"));
+    return json(work.resolve(".ae-world/history/entries/" + id + "/receipt.json"));
   }
 
   private static JsonNode json(Path path) throws IOException {
     return JSON.readTree(Files.readString(path));
   }
 
+  private static Engine engine(Path root) throws IOException {
+    return new Engine(WorldLayout.open(root));
+  }
+
   private static BuilderSite site(Path root) throws IOException {
-    BuilderSite.install(root);
-    Path registry = Path.of(".ae/registry", REGISTRY + ".json");
+    Path store = PendingSolveSite.installWorld(root, "\"fixture.channel\"");
+    Files.createDirectories(store.resolve("components"));
+    Path registry = Path.of("registry", REGISTRY + ".json");
     Files.copy(
-        PendingSolveSite.FIXTURES.resolve("plan/sand-over-water/site").resolve(registry),
-        root.resolve(registry));
+        PendingSolveSite.FIXTURES.resolve("plan/sand-over-water/site/.ae").resolve(registry),
+        store.resolve(registry));
     install(root, "");
-    Files.writeString(
-        root.resolve("site.ae"),
-        Files.readString(root.resolve("site.ae")).replace("fixture.builders", "fixture.channel"));
     return new BuilderSite(root, REGISTRY);
   }
 
@@ -709,9 +721,9 @@ class RunningWaterConformanceTest {
             "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     byte[] jar = FixtureZip.write(entries);
     Fingerprint hash = Fingerprint.of(jar);
-    Files.write(root.resolve(".ae/components/" + hash.digits() + ".jar"), jar);
+    Files.write(root.resolve(".ae-world/components/" + hash.digits() + ".jar"), jar);
     Files.writeString(
-        root.resolve("ae.lock"),
+        root.resolve("world.lock"),
         "{\"components\":{\"fixture.channel\":\"" + hash.text() + "\"},\"libraries\":{}}");
   }
 

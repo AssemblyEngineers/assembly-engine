@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -85,8 +86,18 @@ public interface CapturedWorld {
     return Optional.empty();
   }
 
+  /// The same captured cells, using the world's shared ownership and the assembly's local names.
+  default Optional<BuiltCells> builtCells(WorldView layout, Set<String> elements) {
+    return Optional.empty();
+  }
+
   /// The original states of the site's dimension, unknown without a matching snapshot.
   default OriginalBlocks.History originalHistory(Path site, String dimension) {
+    throw new UnsupportedOperationException("the capture has no original block history");
+  }
+
+  /// The first blocks proven by the world's receipts, including retained original history.
+  default OriginalBlocks.History originalHistory(WorldView layout, String dimension) {
     throw new UnsupportedOperationException("the capture has no original block history");
   }
 

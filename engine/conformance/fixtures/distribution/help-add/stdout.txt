@@ -1,7 +1,7 @@
 Usage: ae component add <id> --distribution <file> [--version <version>]
                         [--help]
        ae component add --file <jar> [--file <jar> ...] [--help]
-Adds a component, and the components it requires, to the site's lock.
+Adds a component, and the components it requires, to the world's lock.
       --distribution <file>   The distribution file: where the index is hosted
                                 and the public keys that sign it.
       --version <version>     The version to add: MAJOR.MINOR.PATCH. The

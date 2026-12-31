@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -23,8 +24,8 @@ class ReceiptNoteConformanceTest {
   // The site every case starts from: the one-box site with its plan and its stored snapshot.
   private static final String SITE = "plan-directory/one-box";
   private static final String PLAN_ID = "p-fa33de085ac59a25";
-  private static final String RECORD = ".ae/reviews/" + PLAN_ID + ".json";
-  private static final String ROLLBACK_RECORD = ".ae/reviews/" + PLAN_ID + ".rollback.json";
+  private static final String RECORD = ".ae-world/reviews/" + PLAN_ID + ".json";
+  private static final String ROLLBACK_RECORD = ".ae-world/reviews/" + PLAN_ID + ".rollback.json";
 
   @TestFactory
   Stream<DynamicTest> everyCase() throws IOException {
@@ -42,23 +43,37 @@ class ReceiptNoteConformanceTest {
     Path work = Files.createTempDirectory("note-case");
     try {
       CaseFiles.copy(FIXTURES.resolve(SITE), work);
+      WorldPlanCases.convert(work);
       if (Files.isDirectory(directory.resolve("site"))) {
-        CaseFiles.copy(directory.resolve("site"), work);
+        for (var file : CaseFiles.read(directory.resolve("site")).entrySet()) {
+          Path target = work.resolve(worldPaths(file.getKey()));
+          Files.createDirectories(target.getParent());
+          Files.write(target, file.getValue());
+        }
       }
       Map<String, byte[]> expected = new TreeMap<>(CaseFiles.read(work));
-      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
+      List<String> arguments =
+          CaseFiles.lines(directory.resolve("command.txt")).stream()
+              .map(ReceiptNoteConformanceTest::worldPaths)
+              .toList();
       Path record = directory.resolve("record.json");
       if (Files.exists(record)) {
         String path = arguments.contains("--rollback") ? ROLLBACK_RECORD : RECORD;
-        expected.put(path, Files.readAllBytes(record));
+        expected.put(path, worldPaths(CaseFiles.text(record)).getBytes(StandardCharsets.UTF_8));
       }
 
       CaseFiles.Run run = CaseFiles.run(arguments, work);
 
-      CaseFiles.assertOutputs(directory, arguments, run);
+      CaseFiles.assertOutputs(directory, arguments, run, ReceiptNoteConformanceTest::worldPaths);
       CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
     } finally {
       CaseFiles.delete(work);
     }
+  }
+
+  private static String worldPaths(String text) {
+    return text.replace(".ae/plans/" + PLAN_ID, ".ae-world/history/legacy/plans/" + PLAN_ID)
+        .replace(".ae/plans/", ".ae-world/plans/")
+        .replace(".ae/reviews", ".ae-world/reviews");
   }
 }

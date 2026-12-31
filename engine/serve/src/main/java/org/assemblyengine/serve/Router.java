@@ -189,6 +189,8 @@ final class Router implements Child.Listener {
   private final Destination worker = new Destination(Launcher.Role.WORKER);
   private final RoutedRequests requests = new RoutedRequests();
   private final WorkerJobState jobs;
+  private @Nullable ClientHandshake handshake;
+  private @Nullable JobLedger clientLedger;
   private final RetainedPublication publication = new RetainedPublication();
   // The compiles that have started and not ended, by their run.
   private final NavigableMap<Integer, Run> running = new TreeMap<>();
@@ -264,6 +266,16 @@ final class Router implements Child.Listener {
   /// Starts the compile process, which waits for the session to begin.
   synchronized void start() {
     startCompile();
+  }
+
+  /// A world session cannot launch a compiler, recover or create its ledger until initialize.
+  synchronized void expectHandshake(ClientHandshake selected) {
+    handshake = selected;
+  }
+
+  /// Close the ledger after finishAsync has waited for all outstanding job operations.
+  synchronized void closeClientLedger() throws IOException {
+    if (clientLedger != null) clientLedger.close();
   }
 
   /// Completes when the session has ended, with how it ended, or fails when a pipe of the front
@@ -382,6 +394,13 @@ final class Router implements Child.Listener {
       send(Messages.error(id, -32600, "Invalid Request"));
       return;
     }
+    if (handshake != null) {
+      Optional<String> refusal = handshake.refusal(params);
+      if (refusal.isPresent()) {
+        send(Messages.error(id, -32602, refusal.orElseThrow()));
+        return;
+      }
+    }
     Optional<ServeOptions> serve = params.value().flatMap(ServeOptions::read);
     Optional<JsonObject> result = params.value().flatMap(protocol::initialize);
     if (serve.isEmpty() || result.isEmpty()) {
@@ -389,6 +408,7 @@ final class Router implements Child.Listener {
       return;
     }
 
+    if (handshake != null && !openClient(handshake)) return;
     phase = Phase.OPEN;
     options = serve.orElseThrow();
     begin = new Delivery.Begin(params.value().orElseThrow(), false, JsonNull.NULL);
@@ -401,6 +421,19 @@ final class Router implements Child.Listener {
       toCompile(new Activating());
     }
     send(Messages.result(id, Capabilities.withServe(result.orElseThrow())));
+  }
+
+  /// The first accepted initialization owns the ledger until every child has exited.
+  private boolean openClient(ClientHandshake selected) {
+    try {
+      clientLedger = selected.open();
+      jobs.attach(clientLedger);
+      startCompile();
+      return phase != Phase.ENDED;
+    } catch (IOException failure) {
+      failed(failure);
+      return false;
+    }
   }
 
   /// Puts a message in the queue of its destination. A message for the worker waits first while the

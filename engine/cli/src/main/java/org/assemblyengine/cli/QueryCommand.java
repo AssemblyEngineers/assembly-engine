@@ -62,13 +62,15 @@ final class QueryCommand implements SiteCommand {
   /// the box is judged before any file is read.
   @Override
   public ExitCode run(Path site, EventSink events) {
-    events.emit(new Event.QueryStarted(snapshot, min, max));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
-            SiteCommand.finish(
-                events,
-                new Engine(site).query(new BoxQuery(snapshot.prefix(), min, max)),
-                answer -> new Event.QueryAnswered(answer)));
+        layout -> {
+          events.emit(new Event.QueryStarted(snapshot, min, max));
+          return SiteCommand.finish(
+              events,
+              new Engine(layout).query(new BoxQuery(snapshot.prefix(), min, max)),
+              answer -> new Event.QueryAnswered(answer));
+        });
   }
 }

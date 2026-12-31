@@ -17,14 +17,17 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The site's protections file, `.ae/protections.json`, which `ae plan` writes from the site's
 /// `protection` blocks and `ae apply` reads, never the design files. It names the site by its
@@ -78,30 +81,44 @@ public final class ProtectionsFile {
   /// and that no two of its boxes share a cell, which the language guarantees of the blocks it is
   /// written from.
   public static Reading<Content> read(Path site) throws EngineIoException {
+    return read(site, null, PATH);
+  }
+
+  /// The world name is the server's protection identity, including after conversion.
+  public static Reading<Content> read(WorldView layout) throws EngineIoException {
+    return read(layout.root(), layout, layout.store().getFileName() + "/protections.json");
+  }
+
+  /// Checks only the committed file, using the same schema in both namespaces.
+  private static Reading<Content> read(Path site, @Nullable WorldView layout, String path)
+      throws EngineIoException {
     byte[] bytes;
     try {
-      bytes = committedBytes(site);
+      bytes = committedBytes(site, layout, path);
     } catch (NoSuchFileException e) {
-      return refused(Cause.MISSING, PATH + " does not exist");
+      return refused(Cause.MISSING, path + " does not exist");
     } catch (EngineIoException e) {
       throw e;
     } catch (IOException e) {
-      throw new EngineIoException(PATH, "reading the protections", e);
+      throw new EngineIoException(path, "reading the protections", e);
     }
 
     JsonValue value;
     switch (CanonicalJson.read(bytes)) {
       case ReadResult.Refused _ -> {
-        return refused(Cause.NOT_CANONICAL, PATH + " is not canonical JSON");
+        return refused(Cause.NOT_CANONICAL, path + " is not canonical JSON");
       }
       case ReadResult.Accepted accepted -> value = accepted.value();
     }
 
     try {
-      Tree root = Tree.of(value, Cause.INVALID_MEMBERS, PATH);
+      Tree root = Tree.of(value, Cause.INVALID_MEMBERS, path);
       root.object(MEMBERS, List.of());
 
       String name = root.member("site").string(SITE_NAME, SITE_NAME_RULE);
+      if (layout != null && !name.equals(layout.world())) {
+        throw root.member("site").mismatch("must match the world name");
+      }
       return new Reading.Accepted<>(new Content(name, boxes(root.member("protections"))));
     } catch (Abort e) {
       return new Reading.Refused<>(e.refusal());
@@ -109,27 +126,39 @@ public final class ProtectionsFile {
   }
 
   /// Reads one committed version without creating a lock file at sites that have never published.
-  private static byte[] committedBytes(Path site) throws IOException {
-    if (StoreLocks.publicationLockAbsent(site)) {
+  private static byte[] committedBytes(Path site, @Nullable WorldView layout, String path)
+      throws IOException {
+    if (lockAbsent(site, layout)) {
       // Legacy sites have no lock file. If the first publisher created it during our read, the
       // bytes may be provisional and must be read again under the lock. Publishers keep the lock
       // file in place, so a second absence is enough even if publication starts immediately after.
       try {
-        byte[] bytes = Files.readAllBytes(site.resolve(PATH));
-        if (StoreLocks.publicationLockAbsent(site)) {
+        byte[] bytes = Files.readAllBytes(site.resolve(path));
+        if (lockAbsent(site, layout)) {
           return bytes;
         }
       } catch (IOException e) {
-        if (StoreLocks.publicationLockAbsent(site)) {
+        if (lockAbsent(site, layout)) {
           throw e;
         }
       }
     }
 
-    try (StoreLocks.Publication lock = StoreLocks.readPublication(site)) {
-      Path committed = new PlanPublication(site).visibleProtections();
+    try (StoreLocks.Publication lock =
+        layout == null ? StoreLocks.readPublication(site) : StoreLocks.readPublication(layout)) {
+      var publication =
+          layout == null
+              ? new PlanPublication(site)
+              : new PlanPublication(layout, FileDurability.SYSTEM);
+      Path committed = publication.visibleProtections();
       return lock.keeping(Files.readAllBytes(committed));
     }
+  }
+
+  private static boolean lockAbsent(Path site, @Nullable WorldView layout) {
+    return layout == null
+        ? StoreLocks.publicationLockAbsent(site)
+        : StoreLocks.publicationLockAbsent(layout);
   }
 
   private static Reading<Content> refused(Cause cause, String reason) {

@@ -7,7 +7,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -55,11 +54,11 @@ final class HostedChild extends Process {
         "compile",
         error,
         error,
-        channel -> LspServer.compile(new CompileRelay(channel), EditorInputs.NONE));
+        channel -> LspServer.compileWorld(new CompileRelay(channel), EditorInputs.NONE));
   }
 
   /// The worker, whose authoring code prints to the log of the job that runs.
-  static HostedChild worker(Path site, PrintStream error) {
+  static HostedChild worker(JobPaths jobs, PrintStream error) {
     var log = new WorkerLog(error);
     var prints = new PrintStream(log, true, StandardCharsets.UTF_8);
     return new HostedChild(
@@ -67,12 +66,12 @@ final class HostedChild extends Process {
         error,
         prints,
         channel -> {
-          var lists = new WorkerLists(site);
-          var tools = new WorkerTools(site, lists);
+          var lists = new WorkerLists(jobs.engine());
+          var tools = new WorkerTools(jobs.root(), lists);
           var authoring = Executors.newSingleThreadExecutor();
           try {
             return Worker.run(
-                channel, lists, tools, new WorkerJobs(site, tools, authoring, log), authoring);
+                channel, lists, tools, new WorkerJobs(jobs, tools, authoring, log), authoring);
           } finally {
             authoring.shutdownNow();
           }

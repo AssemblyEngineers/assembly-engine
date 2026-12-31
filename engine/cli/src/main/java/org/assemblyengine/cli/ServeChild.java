@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.lsp.LspServer;
@@ -72,13 +74,18 @@ public final class ServeChild {
   private static int run(List<String> arguments, ChildChannel channel, WorkerLog log)
       throws IOException {
     if (arguments.equals(List.of("worker"))) {
-      Path site = Path.of(".");
-      var lists = new WorkerLists(site);
+      var world = WorldLayout.open(Path.of("").toAbsolutePath());
+      Path site = world.root();
+      var lists = new WorkerLists(new Engine(world));
       var tools = new WorkerTools(site, lists);
       var authoring = Executors.newSingleThreadExecutor();
       try {
         return Worker.run(
-            channel, lists, tools, new WorkerJobs(site, tools, authoring, log), authoring);
+            channel,
+            lists,
+            tools,
+            new WorkerJobs(JobPaths.world(world), tools, authoring, log),
+            authoring);
       } finally {
         authoring.shutdownNow();
       }
@@ -86,7 +93,7 @@ public final class ServeChild {
     if (arguments.isEmpty() || !arguments.getFirst().equals("compile")) {
       throw new IllegalArgumentException("a child of ae serve is `compile` or `worker`");
     }
-    return LspServer.compile(
+    return LspServer.compileWorld(
         new CompileRelay(channel), startup(arguments.subList(1, arguments.size())));
   }
 

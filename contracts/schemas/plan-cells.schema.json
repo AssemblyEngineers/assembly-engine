@@ -77,9 +77,9 @@
       }
     },
     "ElementName": {
-      "description": "The name of an element, the second name of its `cells` block (`Name` in `../language.ebnf`).",
+      "description": "The full name in a format 2 plan or the local name in a legacy plan. The manifest determines which spelling the reader accepts.",
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*$"
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$"
     },
     "Owner": {
       "description": "The element that owns a cell and the role it owns the cell under.",

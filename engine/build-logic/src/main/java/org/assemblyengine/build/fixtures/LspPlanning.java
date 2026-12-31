@@ -23,8 +23,10 @@ final class LspPlanning {
 
   /// Plans effective source bytes without contacting a world or starting a language server.
   JsonNode plan(Path site) throws IOException {
+    if (!Files.exists(site.resolve("site.ae"))) return missingOriginal(site);
     String snapshot = selector(site.resolve(".ae/snapshots"));
     String registry = selector(site.resolve(".ae/registry"));
+    FixtureWorld.stage(site);
     Path output = site.resolve("planner.stdout");
     Path errors = site.resolve("planner.stderr");
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
@@ -36,6 +38,8 @@ final class LspPlanning {
             "org.assemblyengine.cli.Main",
             "--json",
             "plan",
+            "--assembly",
+            "bay",
             "--snapshot",
             snapshot,
             "--registry",
@@ -62,7 +66,7 @@ final class LspPlanning {
     for (String line : Files.readAllLines(output, StandardCharsets.UTF_8)) {
       JsonNode event = JSON.readTree(line);
       if (event.has("findings")) {
-        result = event.path("findings");
+        result = originalFindings(event.path("findings"));
         plan = event.path("path").asString("");
       }
     }
@@ -79,9 +83,57 @@ final class LspPlanning {
       if (Files.isRegularFile(downgrades)) {
         outputValue.set(
             "downgraded", JSON.readTree(Files.readAllBytes(downgrades)).path("entries"));
+        for (JsonNode entry : outputValue.path("downgraded")) {
+          ((ObjectNode) entry)
+              .put("element", FixtureWorld.localElement(entry.path("element").asString()));
+        }
       }
     }
     return outputValue;
+  }
+
+  /// The checker reads the historical transcript. Only typed element identities and places change
+  /// across that boundary, never extension names or member names.
+  static JsonNode originalFindings(JsonNode findings) throws IOException {
+    for (JsonNode finding : findings) {
+      ObjectNode row = (ObjectNode) finding;
+      if (row.has("path")) row.put("path", FixtureWorld.originalPlace(row.path("path").asString()));
+      if (FixtureWorld.ELEMENT_CODES.contains(row.path("code").asString())) {
+        String name = row.path("name").asString("");
+        String local = FixtureWorld.localElement(name);
+        String message = row.path("message").asString();
+        int offset = message.indexOf(name);
+        if (offset < 0) throw new IOException("Finding message omits " + name);
+        row.put("name", local);
+        row.put(
+            "message",
+            message.substring(0, offset) + local + message.substring(offset + name.length()));
+      }
+    }
+    return findings;
+  }
+
+  /// The original missing-header case cannot open a world. Check its original binding failure
+  /// directly, including the catalog message and absence of a source position.
+  private JsonNode missingOriginal(Path site) throws IOException {
+    Path output = site.resolve("binding.stdout");
+    var process =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp",
+                classpath,
+                "org.assemblyengine.engine.plan.LspOracle",
+                site.toString())
+            .redirectOutput(output.toFile())
+            .redirectError(ProcessBuilder.Redirect.INHERIT)
+            .start();
+    await(process);
+    if (process.exitValue() != 0) throw new IOException("Original binding oracle failed");
+    var result = JSON.createObjectNode();
+    result.putArray("findings").add(JSON.readTree(Files.readAllBytes(output)));
+    result.putObject("lowered").put("_bound", false);
+    result.putArray("downgraded");
+    return result;
   }
 
   /// Reads each element's lowering before composition from the engine's test runner.

@@ -1,6 +1,6 @@
 Usage: ae plan --snapshot <hash> --registry <hash> [--time-limit <duration>]
                [--stage <cells>] [--help]
-Compiles the site against a stored snapshot and registry dump into a plan.
+Compiles an assembly against a stored snapshot and registry dump into a plan.
       --snapshot <hash>   The stored snapshot: its digest or a prefix of it.
       --registry <hash>   The stored registry dump: its digest or a prefix of
                             it.

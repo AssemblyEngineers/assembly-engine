@@ -23,28 +23,28 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 
 /// A single advisory comparison with the preceding review. No acceptance status is inferred. The
 /// record never participates in admission, the solve, or the changes a client can apply.
 final class LastStale {
   private static final Path RECORD = Path.of("last-stale.json");
-  private static final Path AE = Path.of(".ae");
   private static final Path JOBS = Path.of("jobs");
   private static final int MAX_BYTES = 64 * 1024 * 1024;
 
   private LastStale() {}
 
   /// The pending list only when the saved site is the previous review's projected site.
-  static List<String> read(Path site, EditorResult.Bound bound) {
-    try (var root = StoreDescriptor.root(site);
-        var ae = root.directory(AE);
+  static List<String> read(JobPaths paths, EditorResult.Bound bound) {
+    try (var root = StoreDescriptor.root(paths.root());
+        var ae = root.directory(Path.of(paths.store()));
         var jobs = ae.directory(JOBS)) {
       var record = object(bytes(jobs, RECORD));
       var ids = names(record, "jobs");
       var pending = names(record, "pending");
       if (ids.isEmpty() || pending.isEmpty()) return List.of();
-      if (!projection(site, root, bound, Map.of()).equals(field(record, "projection")))
+      if (!projection(paths, root, bound, Map.of(), "").equals(field(record, "projection")))
         return List.of();
       return record.equals(evidence(jobs, ids, pending, field(record, "projection")))
           ? pending
@@ -57,11 +57,13 @@ final class LastStale {
   /// Publish only after all results and their common review are retained. Remove the old comparison
   /// on settlement or when a new projection cannot be recorded.
   static Optional<Exception> save(
-      Path site, List<Event.StaleSolveFinished.Reviewed> review, StaleSolve.Projection projection) {
+      JobPaths paths,
+      List<Event.StaleSolveFinished.Reviewed> review,
+      StaleSolve.Projection projection) {
     var pending = projection.pending();
     var bound = projection.bound();
-    try (var root = StoreDirectory.open(site);
-        var ae = root.child(AE);
+    try (var root = StoreDirectory.open(paths.root());
+        var ae = root.child(Path.of(paths.store()));
         var jobs = ae.child(JOBS)) {
       if (pending.isEmpty() || bound.isEmpty()) {
         jobs.deleteFile(RECORD);
@@ -69,7 +71,7 @@ final class LastStale {
       }
       try {
         var ids = review.stream().map(job -> WorkerResult.text(job.result(), "job")).toList();
-        var bytes = contents(site, review, ids, pending, bound.orElseThrow());
+        var bytes = contents(paths, review, ids, pending, bound.orElseThrow());
         replace(jobs, Path.of(ids.getFirst() + ".pending"), bytes);
         return Optional.empty();
       } catch (IOException | IllegalArgumentException | IllegalStateException failure) {
@@ -84,16 +86,21 @@ final class LastStale {
 
   /// Use the same pinned job directory for staged store files and retained results.
   private static byte[] contents(
-      Path site,
+      JobPaths paths,
       List<Event.StaleSolveFinished.Reviewed> review,
       List<String> ids,
       List<String> pending,
       EditorResult.Bound bound)
       throws IOException {
-    try (var root = StoreDescriptor.root(site);
-        var ae = root.directory(AE);
+    try (var root = StoreDescriptor.root(paths.root());
+        var ae = root.directory(Path.of(paths.store()));
         var jobs = ae.directory(JOBS)) {
-      String projected = projection(site, root, bound, stores(jobs, review));
+      String staged = "";
+      if (paths.layout() != null) {
+        var table = nested(jobs, Path.of(ids.getFirst(), BindingOffer.FILE));
+        staged = Fingerprint.of(table).digits();
+      }
+      String projected = projection(paths, root, bound, stores(jobs, review), staged);
       return CanonicalJson.write(evidence(jobs, ids, pending, projected));
     }
   }
@@ -187,21 +194,31 @@ final class LastStale {
   /// The effective design in a proposed compile stands in place of its disk copy. Include all other
   /// inputs, and the ownership manifest that identifies the index's chunk contents.
   private static String projection(
-      Path site,
+      JobPaths paths,
       StoreDescriptor root,
       EditorResult.Bound bound,
-      Map<String, Map<String, byte[]>> stores)
+      Map<String, Map<String, byte[]>> stores,
+      String stagedBindings)
       throws IOException {
     var inputs = new ArrayList<JsonValue>();
-    for (var input : bound.inputs()) {
-      if (!input.kind().equals("disk"))
-        inputs.add(strings(List.of(input.kind(), input.path(), input.digest().orElse(""))));
+    String table = paths.layout() == null ? "" : Engine.solutionBindingsPath(paths.layout());
+    // A first solve has no binding input yet. Insert its projected table in capture order.
+    if (!stagedBindings.isEmpty()) {
+      inputs.add(strings(List.of("data", table, stagedBindings)));
     }
-    inputs.add(strings(List.of("index", optional(root, "index", "manifest.json"))));
-    inputs.add(strings(List.of("pending", optional(root, ".ae", "index", "pending.json"))));
+    for (var input : bound.inputs()) {
+      if (input.kind().equals("disk")) continue;
+      if (input.path().equals(table) && !stagedBindings.isEmpty()) continue;
+      inputs.add(strings(List.of(input.kind(), input.path(), input.digest().orElse(""))));
+    }
+    inputs.add(
+        strings(List.of("index", optional(root, paths.store(), "ownership", "manifest.json"))));
+    inputs.add(
+        strings(List.of("pending", optional(root, paths.store(), "ownership", "pending.json"))));
     for (String component : bound.registeredLoad().orElseThrow().uses()) {
       var digest =
-          SolverStore.fingerprint(site, component, stores.getOrDefault(component, Map.of()));
+          SolverStore.fingerprint(
+              paths.assembly(), component, stores.getOrDefault(component, Map.of()));
       inputs.add(strings(List.of("store", component, digest)));
     }
     return Fingerprint.of(new JsonArray(inputs)).text();
@@ -231,7 +248,8 @@ final class LastStale {
           ((JsonArray) Objects.requireNonNull(edit.members().get("documentChanges"))).elements()) {
         var entry = (JsonObject) change;
         if (!"solverStore".equals(WorkerResult.text(entry, "kind"))) continue;
-        String component = WorkerResult.text(entry, "directory").substring("data/stores/".length());
+        String directoryName = WorkerResult.text(entry, "directory");
+        String component = directoryName.substring(directoryName.lastIndexOf('/') + 1);
         var files = stores.computeIfAbsent(component, _ -> new TreeMap<>());
         try (var directory = jobs.directory(Path.of(WorkerResult.text(result, "job")));
             var store = directory.directory(Path.of("store"))) {

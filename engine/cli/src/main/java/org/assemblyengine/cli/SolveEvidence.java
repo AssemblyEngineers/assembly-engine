@@ -57,13 +57,31 @@ record SolveEvidence(
 
   /// Adds the evidence file to an otherwise complete result in code point order.
   static JsonObject listing(JsonObject result) {
-    String id = SolveGuard.id(result);
+    return listing(result, ".ae/jobs/" + SolveGuard.id(result) + "/");
+  }
+
+  /// Use the actual front-selected job directory for the evidence file.
+  static JsonObject listing(JsonObject result, String directory) {
+    return listing(result, directory, List.of(FILE));
+  }
+
+  /// Reserve the world table's name in every member's retained artifact list.
+  static JsonObject listing(JsonObject result, JobPaths jobs) {
+    var files = jobs.layout() == null ? List.of(FILE) : List.of(FILE, BindingOffer.FILE);
+    return listing(result, jobs.relative(SolveGuard.id(result)), files);
+  }
+
+  /// Register each artifact once before the proof of the reviewed set is written.
+  private static JsonObject listing(JsonObject result, String directory, List<String> names) {
     var members = new LinkedHashMap<>(result.members());
     if (!(members.get("files") instanceof JsonArray files)) {
-      throw new IllegalArgumentException("missing files for job " + id);
+      throw new IllegalArgumentException("missing files for job " + SolveGuard.id(result));
     }
     var paths = new ArrayList<>(files.elements());
-    paths.add(new JsonString(path(id)));
+    for (String name : names) {
+      var path = new JsonString(directory + name);
+      if (!paths.contains(path)) paths.add(path);
+    }
     paths.sort(
         Comparator.comparing(value -> ((JsonString) value).value(), CodePointOrder.INSTANCE));
     members.put("files", new JsonArray(paths));
@@ -81,14 +99,22 @@ record SolveEvidence(
         || !new JsonString("done").equals(members.get("outcome"))
         || !(members.get("report") instanceof JsonObject)
         || !(members.get("files") instanceof JsonArray files)
-        || !files.elements().contains(new JsonString(path(id)))) {
+        || !hasEvidence(files, id)) {
       throw new IllegalArgumentException("invalid guarded result for job " + id);
     }
     return new JsonObject(members);
   }
 
-  private static String path(String id) {
-    return ".ae/jobs/" + id + "/" + FILE;
+  /// A proof can refer to only one namespace, and every artifact must be in the same job.
+  private static boolean hasEvidence(JsonArray files, String id) {
+    for (String store : List.of(".ae-world", ".ae")) {
+      String prefix = store + "/jobs/" + id + "/";
+      if (files.elements().contains(new JsonString(prefix + FILE))) {
+        return files.elements().stream()
+            .allMatch(value -> value instanceof JsonString path && path.value().startsWith(prefix));
+      }
+    }
+    return false;
   }
 
   /// The canonical bytes identify both the observations and the conditions that live only until
@@ -105,10 +131,10 @@ record SolveEvidence(
   }
 
   /// Stages the evidence under its registered job's pinned directory, never replacing a file.
-  Fingerprint write(Path site) throws IOException {
+  Fingerprint write(JobPaths jobs) throws IOException {
     var id = SolveGuard.id(metadata);
     byte[] bytes = CanonicalJson.write(wire());
-    try (var directory = CompanionDirectory.openJob(site.toRealPath(), Path.of(id))) {
+    try (var directory = CompanionDirectory.openJob(jobs, Path.of(id))) {
       WorkerResult.writeStaged(directory, Path.of(FILE), ByteBuffer.wrap(bytes));
     }
     return Fingerprint.of(bytes);
@@ -116,7 +142,12 @@ record SolveEvidence(
 
   /// Verifies canonical framing, the identity of the job and the complete evidence shape.
   static SolveEvidence read(Path site, String id) throws IOException {
-    byte[] bytes = artifact(site, id, List.of(FILE));
+    return read(JobPaths.original(site), id);
+  }
+
+  /// Read only from the selected job namespace and require its own evidence path.
+  static SolveEvidence read(JobPaths jobs, String id) throws IOException {
+    byte[] bytes = artifact(jobs, id, List.of(FILE));
     if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)) {
       throw new IllegalArgumentException("invalid evidence for job " + id);
     }
@@ -125,7 +156,10 @@ record SolveEvidence(
       throw new IllegalArgumentException("unknown evidence for job " + id);
     }
     var result = object(fields.get("result"));
-    if (!id.equals(SolveGuard.id(result)) || !result.equals(metadata(result))) {
+    if (!id.equals(SolveGuard.id(result))
+        || !result.equals(metadata(result))
+        || !(result.members().get("files") instanceof JsonArray files)
+        || !files.elements().contains(new JsonString(jobs.relative(id) + FILE))) {
       throw new IllegalArgumentException("wrong evidence for job " + id);
     }
     var proof =
@@ -149,14 +183,19 @@ record SolveEvidence(
   /// Opens only direct children of pinned directories. A symbolic link anywhere in the path cannot
   /// redirect a read to a different job or site.
   static byte[] artifact(Path site, String id, List<String> path) throws IOException {
+    return artifact(JobPaths.original(site), id, path);
+  }
+
+  /// Resolve every artifact from the pinned directory of the selected store.
+  static byte[] artifact(JobPaths jobs, String id, List<String> path) throws IOException {
     new Fingerprint("sha256:" + id);
-    try (var job = CompanionDirectory.openJob(site.toRealPath(), Path.of(id))) {
+    try (var job = CompanionDirectory.openJob(jobs, Path.of(id))) {
       return read(job, path);
     }
   }
 
   /// The caller supplies a validated job artifact path, with no untrusted absolute URI.
-  private static byte[] read(StoreDirectory directory, List<String> parts) throws IOException {
+  static byte[] read(StoreDirectory directory, List<String> parts) throws IOException {
     Path entry = StoreDirectory.name(Path.of(parts.getFirst()));
     if (parts.size() > 1) {
       try (var child = directory.child(entry)) {

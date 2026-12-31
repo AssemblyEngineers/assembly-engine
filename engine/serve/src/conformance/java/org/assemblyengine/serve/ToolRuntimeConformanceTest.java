@@ -107,16 +107,14 @@ class ToolRuntimeConformanceTest {
 
   private Path site(String name) throws Exception {
     Path site = Files.createDirectory(temporary.resolve(name));
-    var mapping = WorkerListFixtures.install(site, WorkerListFixtures.Variant.REPLAY);
+    var mapping = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.REPLAY);
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"fixture.earthworks\":\""
             + mapping.get("fixture.earthworks")
             + "\"},\"libraries\":{}}");
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site hall {\n  language = 1\n  uses = [\"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
-    Files.writeString(site.resolve("bank.ae"), "bank bank1 { width = 41 }\n");
+    WorkerListFixtures.world(site, "min = [0, 0, 0] max = [15, 15, 15]", "\"fixture.earthworks\"");
+    Files.writeString(site.resolve("bay/bank.ae"), "bank bank1 { width = 41 }\n");
     return site;
   }
 }

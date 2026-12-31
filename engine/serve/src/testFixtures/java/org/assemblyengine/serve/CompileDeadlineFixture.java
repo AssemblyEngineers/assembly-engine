@@ -20,7 +20,7 @@ public final class CompileDeadlineFixture {
         Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().factory());
     try {
       var timers = Timers.on(scheduler);
-      return ServeServer.run(
+      return ServeServer.runWorld(
           streams,
           protocol,
           launcher,

@@ -36,7 +36,7 @@ class ComponentAddProcessTest {
           "components",
           "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar");
   private static final String STORED =
-      ".ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar";
+      ".ae-world/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar";
   private static final long WAIT_SECONDS = 60;
   private static final long HELD_SECONDS = 3;
 
@@ -59,6 +59,7 @@ class ComponentAddProcessTest {
 
   private Path site() throws IOException {
     Path site = Files.createDirectory(work.resolve("site"));
+    PlanHashTest.emptyWorld(site);
     Files.copy(JAR, site.resolve("bedrock.jar"));
     return site;
   }
@@ -73,7 +74,8 @@ class ComponentAddProcessTest {
     String printed = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 
     assertEquals(0, process.waitFor(), printed);
-    for (String path : List.of(".ae", ".ae/components", STORED, "ae.lock", ".ae/components.lock")) {
+    for (String path :
+        List.of(".ae-world/components", STORED, "world.lock", ".ae-world/components.lock")) {
       assertEquals(
           Files.isDirectory(site.resolve(path)) ? "rwxr-x---" : "rw-r-----",
           PosixFilePermissions.toString(Files.getPosixFilePermissions(site.resolve(path))),
@@ -100,8 +102,7 @@ class ComponentAddProcessTest {
   void aRunWaitsForTheLockOfTheComponentsAnotherProcessHolds()
       throws IOException, InterruptedException {
     Path site = site();
-    Files.createDirectories(site.resolve(".ae"));
-    Path lockFile = site.resolve(".ae/components.lock");
+    Path lockFile = site.resolve(".ae-world/components.lock");
 
     Process process;
     try (FileChannel channel =
@@ -111,13 +112,13 @@ class ComponentAddProcessTest {
       boolean ended = process.waitFor(HELD_SECONDS, TimeUnit.SECONDS);
 
       assertFalse(ended, "the run went on while another process held the lock");
-      assertFalse(Files.exists(site.resolve("ae.lock")), "the run wrote while it waited");
+      assertFalse(Files.exists(site.resolve("world.lock")), "the run wrote while it waited");
       assertTrue(held.isValid());
     }
 
     String printed = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     assertTrue(process.waitFor(WAIT_SECONDS, TimeUnit.SECONDS), "the run did not end");
     assertEquals(0, process.exitValue(), printed);
-    assertTrue(Files.exists(site.resolve("ae.lock")));
+    assertTrue(Files.exists(site.resolve("world.lock")));
   }
 }

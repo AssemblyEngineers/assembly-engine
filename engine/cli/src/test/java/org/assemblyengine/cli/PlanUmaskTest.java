@@ -26,19 +26,19 @@ class PlanUmaskTest {
       throws IOException, InterruptedException {
     assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
     Path site = work.resolve("site");
-    PlanHashTest.copyWithoutPlans(PlanHashTest.ONE_BOX, site);
+    PlanHashTest.oneBoxWorld(site);
 
     String printed =
         PlanHashTest.run(List.of("sh", "-c", "umask 027 && exec \"$0\" \"$@\""), List.of(), site);
 
-    assertTrue(printed.startsWith("planned: .ae/plans/p-"), printed);
-    for (String path : List.of(".ae/protections.json", ".ae/.publish.lock")) {
+    assertTrue(printed.startsWith("planned: .ae-world/plans/p-"), printed);
+    for (String path : List.of(".ae-world/protections.json", ".ae-world/.publish.lock")) {
       assertEquals(
           "rw-r-----",
           PosixFilePermissions.toString(Files.getPosixFilePermissions(site.resolve(path))),
           path);
     }
-    try (Stream<Path> walk = Files.walk(site.resolve(".ae/plans"))) {
+    try (Stream<Path> walk = Files.walk(site.resolve(".ae-world/plans"))) {
       List<Path> stored = walk.toList();
       assertTrue(stored.size() > 1);
       for (Path entry : stored) {

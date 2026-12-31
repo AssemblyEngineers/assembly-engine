@@ -25,7 +25,7 @@ public interface Tool {
   }
 
   /// Opens an edit for a new element. The engine calls this with an accepted kind and a name unused
-  /// in the captured site.
+  /// in the captured assembly.
   ///
   /// @param kind the declared kind to create
   /// @param element the unused name to give the new element

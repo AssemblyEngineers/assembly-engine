@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,8 +29,6 @@ import org.junit.jupiter.api.io.TempDir;
 /// Drives a real `ae lsp` process over standard input and output: startup with no stored files,
 /// then selecting, rejecting and clearing them during the session.
 class LspContextProcessTest {
-  private static final Path FIXTURE =
-      Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
   private static final String SNAPSHOT =
       "bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7";
   private static final String REGISTRY =
@@ -95,7 +92,7 @@ class LspContextProcessTest {
       JsonObject stale =
           session.request(
               "ae/elementCells",
-              "{\"path\":\"floor.ae\",\"start\":{\"line\":0,\"character\":0},\"snapshot\":\""
+              "{\"path\":\"bay/floor.ae\",\"start\":{\"line\":0,\"character\":0},\"snapshot\":\""
                   + cellsSnapshot
                   + "\"}");
       assertEquals(-32801, integer(member(stale, "error"), "code"));
@@ -121,7 +118,7 @@ class LspContextProcessTest {
       session.send(
           "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":"
               + "{\"uri\":\""
-              + site.resolve("floor.ae").toUri()
+              + site.resolve("bay/floor.ae").toUri()
               + "\",\"languageId\":\"ae\",\"version\":1,\"text\":\"cells floor { box = \"}}}");
       JsonObject diagnostics =
           session.notification(
@@ -151,16 +148,7 @@ class LspContextProcessTest {
   }
 
   private void copySite() throws IOException {
-    for (String name :
-        List.of(
-            "site.ae",
-            "floor.ae",
-            ".ae/snapshots/" + SNAPSHOT + ".json",
-            ".ae/registry/" + REGISTRY + ".json")) {
-      Path target = site.resolve(name);
-      Files.createDirectories(target.getParent());
-      Files.copy(FIXTURE.resolve(name), target);
-    }
+    PlanHashTest.oneBoxWorld(site);
   }
 
   /// One `ae lsp` process and the messages it has sent so far.

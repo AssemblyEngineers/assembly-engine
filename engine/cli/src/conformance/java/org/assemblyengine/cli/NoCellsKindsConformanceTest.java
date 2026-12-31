@@ -74,12 +74,12 @@ class NoCellsKindsConformanceTest {
                 + "follower copy { guide = track x = "
                 + each.x()
                 + " }\n";
-    Files.writeString(site.resolve("design.ae"), "datum base { value = 1 }\n" + target);
+    Files.writeString(site.resolve("bay/design.ae"), "datum base { value = 1 }\n" + target);
     switch (each.preparation()) {
       case "accepted" -> accept(site);
       case "changed" -> {
         accept(site);
-        Files.writeString(site.resolve("design.ae"), "datum base { value = 2 }\n" + target);
+        Files.writeString(site.resolve("bay/design.ae"), "datum base { value = 2 }\n" + target);
       }
       case "-", "absent" -> {}
       default -> throw new AssertionError(each.preparation());
@@ -91,6 +91,8 @@ class NoCellsKindsConformanceTest {
             List.of(
                 "--json",
                 "plan",
+                "--assembly",
+                "bay",
                 "--snapshot",
                 inputs.snapshot().orElseThrow().digits(),
                 "--registry",
@@ -107,7 +109,7 @@ class NoCellsKindsConformanceTest {
       assertEquals("needs_solve", result.path("reason").asString());
       assertTrue(
           findings.valueStream().allMatch(f -> f.path("standing").asString().equals("pending")));
-      assertFalse(Files.exists(site.resolve(".ae/plans")));
+      assertFalse(Files.exists(site.resolve(".ae-world/plans")));
       assertEquals(List.of(), each.writes());
       return;
     }
@@ -128,7 +130,7 @@ class NoCellsKindsConformanceTest {
   }
 
   private static String finding(JsonNode finding) {
-    return finding.required("name").asString()
+    return SolveStaleConformanceTest.local(finding.required("name").asString())
         + " "
         + finding.required("code").asString()
         + " "
@@ -146,7 +148,7 @@ class NoCellsKindsConformanceTest {
         for (JsonNode cell : JSON.readTree(Files.readAllBytes(file))) {
           var at = cell.required("at");
           writes.add(
-              cell.path("owner").path("element").asString()
+              SolveStaleConformanceTest.local(cell.path("owner").path("element").asString())
                   + " "
                   + at.get(0).asLong()
                   + " "
@@ -165,9 +167,10 @@ class NoCellsKindsConformanceTest {
   private static void accept(Path site) throws Exception {
     var offered = solve(site, List.of("track"));
     var offers = List.of(new StaleAcceptance.Offer("track", offered.get(0)));
-    assertTrue(StaleAcceptance.refusal(site, offers).isEmpty());
-    StaleAcceptance.commit(offers);
-    Path file = site.resolve("data/solved/track.answer");
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    assertTrue(review.check().isEmpty());
+    review.commit();
+    Path file = site.resolve("bay/data/solved/track.answer");
     byte[] accepted = Files.readAllBytes(file);
     assertEquals(32, Engine.solvedPayload(accepted, "answer").remaining());
     solve(site, List.of());
@@ -182,7 +185,7 @@ class NoCellsKindsConformanceTest {
         starts,
         events.stream()
             .filter(event -> event.path("event").asString().equals("job"))
-            .map(event -> event.path("element").asString())
+            .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
             .toList(),
         run.out());
     var review = events.getLast().required("review");
@@ -210,25 +213,15 @@ class NoCellsKindsConformanceTest {
                     "component.json",
                     new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
     Fingerprint print = Fingerprint.of(jar);
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    var store = PendingSolveSite.installWorld(site, "\"fixture.nocells\"");
+    Path components = Files.createDirectories(store.resolve("components"));
     Files.write(components.resolve(print.digits() + ".jar"), jar);
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         """
         {"components":{"fixture.nocells":"%s"},"libraries":{}}
         """
             .formatted(print.text()));
-    PendingSolveSite.installStored(site);
-    Files.writeString(
-        site.resolve("site.ae"),
-        """
-        site town {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
-          uses = ["fixture.nocells"]
-        }
-        """);
   }
 
   private static FixtureZip.Entry entry(String name) throws IOException {

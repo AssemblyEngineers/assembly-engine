@@ -28,7 +28,7 @@ final class FetchSnapshotCommand implements SiteCommand {
       names = "--servers",
       required = true,
       paramLabel = "<file>",
-      description = "The servers.json, relative to the site.")
+      description = "The path to servers.json relative to the world root.")
   String servers;
 
   @Option(
@@ -90,7 +90,11 @@ final class FetchSnapshotCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
-    var engine = new Engine(site);
+    return WorldCommand.run(site, events, layout -> fetch(new Engine(layout), events));
+  }
+
+  /// A single box and tiled requests share the selected world's snapshot store.
+  private ExitCode fetch(Engine engine, EventSink events) {
     if (regions.isEmpty()) {
       var box = new SnapshotBox(dimension, cx, cz, countX, countZ);
       return FetchCommand.run(

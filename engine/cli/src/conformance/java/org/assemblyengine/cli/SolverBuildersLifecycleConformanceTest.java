@@ -11,10 +11,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexSites;
+import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.ownership.OwnershipHistory;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
@@ -39,7 +46,7 @@ class SolverBuildersLifecycleConformanceTest {
 
   @Test
   void originalProposalRequiresTheExactHistoryAtAcceptance() throws IOException {
-    var site = BuilderSite.install(directory.resolve("review"));
+    var site = BuilderSite.installWorld(directory.resolve("review"));
     site.design(ARCH, POST);
     site.build(site.snapshot(List.of()));
     site.design(ARCH, POST, BRIDGE);
@@ -63,7 +70,7 @@ class SolverBuildersLifecycleConformanceTest {
     var selectors = site.stored(snapshot);
     var open = json.createObjectNode();
     SolveGuardConformanceTest.check(site.root(), List.of(result), open, true, selectors);
-    var receipt = site.root().resolve("receipts/r-000000000001/receipt.json");
+    var receipt = site.receipt(1);
     Files.writeString(receipt, Files.readString(receipt).replace("\"sandbox\"", "\"other\""));
     var refusal =
         SolveGuardConformanceTest.check(site.root(), List.of(result), open, false, selectors);
@@ -73,11 +80,11 @@ class SolverBuildersLifecycleConformanceTest {
   @Test
   void originalSurvivesTheBuildButAnIndependentReadGoesStale() throws IOException {
     for (String solver : List.of("original", "standing")) {
-      var site = BuilderSite.install(directory.resolve(solver));
+      var site = BuilderSite.installWorld(directory.resolve(solver));
       site.design(ARCH, POST, BRIDGE);
       var before = site.snapshot(List.of());
       site.solve("bridge", solver, before);
-      var saved = Files.readAllBytes(site.root().resolve("data/solved/bridge.answer"));
+      var saved = Files.readAllBytes(site.root().resolve("bay/data/solved/bridge.answer"));
       var envelope = org.assemblyengine.engine.plan.element.SolvedData.read(saved).orElseThrow();
       assertEquals(9, envelope.originalBlocks().orElseThrow().rows().size());
       assertTrue(envelope.firstBlocks().isEmpty());
@@ -85,12 +92,13 @@ class SolverBuildersLifecycleConformanceTest {
       var blocks = lamps();
       blocks.add(rail());
       var after = site.laterSnapshot(blocks);
-      assertEquals(solver.equals("standing") ? List.of("bridge") : List.of(), site.stale(after));
+      assertEquals(
+          solver.equals("standing") ? List.of("bay.bridge") : List.of(), site.stale(after));
       assertEquals(solver.equals("standing") ? "STALE" : "CURRENT", editorState(site, after));
       site.solve("bridge", "original", after);
       assertTrue(site.answers().contains("0,64,0 minecraft:air\n"));
       assertEquals(List.of(), site.stale(after));
-      assertEquals(List.of("bridge"), site.stale(site.snapshot(blocks)));
+      assertEquals(List.of("bay.bridge"), site.stale(site.snapshot(blocks)));
     }
   }
 
@@ -106,7 +114,7 @@ class SolverBuildersLifecycleConformanceTest {
             site.root());
     assertEquals(0, accepted.status(), accepted::printed);
 
-    assertEquals(List.of("bridge"), site.stale(standing));
+    assertEquals(List.of("bay.bridge"), site.stale(standing));
     assertEquals("STALE", editorState(site, standing), "an editor compile has the index too");
     site.solve(standing);
     assertEquals("1,64,0 arch false\n5,64,0 post false\n", site.answers());
@@ -117,8 +125,8 @@ class SolverBuildersLifecycleConformanceTest {
   @Test
   void aRevertedReleaseDoesNotBringTheNamesBack() throws IOException {
     var site = solved();
-    Path design = site.root().resolve("design.ae");
-    Path saved = site.root().resolve("data/solved/bridge.answer");
+    Path design = site.root().resolve("bay/design.ae");
+    Path saved = site.root().resolve("bay/data/solved/bridge.answer");
     byte[] committedDesign = Files.readAllBytes(design);
     byte[] committedSolve = Files.readAllBytes(saved);
     String standing = site.snapshot(lamps());
@@ -128,12 +136,13 @@ class SolverBuildersLifecycleConformanceTest {
     site.build(standing);
     Files.write(design, committedDesign);
     Files.write(saved, committedSolve);
+    WorldSolverFixture.bind(site.root(), "bridge", "answer");
 
     var after = lamps();
     after.add(rail());
     String world = site.snapshot(after);
     assertEquals(ALL, site.answers());
-    assertEquals(List.of("bridge"), site.stale(world));
+    assertEquals(List.of("bay.bridge"), site.stale(world));
     site.solve(world);
     assertEquals("5,64,0 post false\n", site.answers());
   }
@@ -153,7 +162,7 @@ class SolverBuildersLifecycleConformanceTest {
     after.add(lamp(9, 9));
     after.add(rail());
     String world = site.snapshot(after);
-    assertEquals(List.of("bridge"), site.stale(world));
+    assertEquals(List.of("bay.bridge"), site.stale(world));
     site.solve(world);
     assertEquals("5,64,0 post false\n", site.answers());
   }
@@ -178,13 +187,14 @@ class SolverBuildersLifecycleConformanceTest {
                     new IndexSites.Block(
                         0, 64, 0, "minecraft:oak_log", Map.of("axis", "y"), Optional.of(theirs))))),
         IndexSites.Merge.MERGED);
+    WorldPlanCases.convert(site.root());
     site.design(ARCH, BRIDGE);
     String written = site.snapshot(List.of(sign(theirs)));
     site.solve(written);
     assertEquals("0,64,0 arch false\n", site.answers());
     assertEquals(List.of(), site.stale(written));
 
-    assertEquals(List.of("bridge"), site.stale(site.snapshot(List.of(sign(other)))));
+    assertEquals(List.of("bay.bridge"), site.stale(site.snapshot(List.of(sign(other)))));
   }
 
   @Test
@@ -193,7 +203,7 @@ class SolverBuildersLifecycleConformanceTest {
     site.design(ARCH, POST, TUFT, BRIDGE);
     String planId = site.buildAndLoseTheAnswer(site.snapshot(lamps()));
     assertEquals(
-        List.of("bridge"), site.stale(site.snapshot(lamps())), "nothing confirms the names");
+        List.of("bay.bridge"), site.stale(site.snapshot(lamps())), "nothing confirms the names");
 
     var after = lamps();
     after.add(lamp(3, 0));
@@ -205,7 +215,7 @@ class SolverBuildersLifecycleConformanceTest {
 
     var settled = site.settle("apply", planId, planId);
     assertTrue(receipt(site, "r-000000000002").contains("\"index\""), settled::printed);
-    assertEquals(List.of("bridge"), site.stale(world), "now it can be told more");
+    assertEquals(List.of("bay.bridge"), site.stale(world), "now it can be told more");
     site.solve(world);
     assertEquals(
         "0,64,0 arch false\n1,64,0 arch false\n3,64,0 tuft false\n5,64,0 post false\n",
@@ -224,7 +234,7 @@ class SolverBuildersLifecycleConformanceTest {
 
     var settled = site.settle("rollback", "r-000000000002", planId);
     assertEquals(0, settled.status(), settled::printed);
-    assertEquals(List.of("bridge"), site.stale(restored));
+    assertEquals(List.of("bay.bridge"), site.stale(restored));
     site.solve(restored);
     assertEquals(ALL, site.answers());
     assertEquals(List.of(), site.stale(restored));
@@ -232,7 +242,7 @@ class SolverBuildersLifecycleConformanceTest {
 
   @Test
   void eachSolvedElementIsAskedAboutItsOwnCells() throws IOException {
-    var site = BuilderSite.install(directory.resolve("two"));
+    var site = BuilderSite.installWorld(directory.resolve("two"));
     site.design(ARCH, POST);
     site.build(site.snapshot(List.of()));
     site.design(
@@ -266,6 +276,7 @@ class SolverBuildersLifecycleConformanceTest {
                     new IndexSites.Block(
                         0, 64, 0, "minecraft:oak_log", Map.of("axis", "y"), Optional.empty())))),
         IndexSites.Merge.MERGED);
+    WorldPlanCases.convert(site.root());
     site.design(ARCH, BRIDGE);
     String standing = site.netherSnapshot(List.of(lamp(0, 0)));
     site.solve(standing);
@@ -304,7 +315,7 @@ class SolverBuildersLifecycleConformanceTest {
   /// the written block in, and a further one says the same.
   @Test
   void aSolveThatAsksForItsOwnBlocksSettlesAfterOneMoreSolve() throws IOException {
-    var site = BuilderSite.install(directory.resolve("own"));
+    var site = BuilderSite.installWorld(directory.resolve("own"));
     site.design(BRIDGE);
     String air = site.snapshot(List.of());
     site.solveForOwnBlocks(air);
@@ -313,13 +324,13 @@ class SolverBuildersLifecycleConformanceTest {
     site.build(air);
 
     String built = site.snapshot(List.of(rail()));
-    assertEquals(List.of("bridge"), site.stale(built), "a cell that the solve read changed");
+    assertEquals(List.of("bay.bridge"), site.stale(built), "a cell that the solve read changed");
     site.solveForOwnBlocks(built);
     assertEquals("0,64,2\n", site.answers());
     assertEquals(List.of(), site.stale(built));
     assertEquals("CURRENT", editorState(site, built));
 
-    Path saved = site.root().resolve("data/solved/bridge.answer");
+    Path saved = site.root().resolve("bay/data/solved/bridge.answer");
     byte[] settled = Files.readAllBytes(saved);
     site.solveForOwnBlocks(built);
     assertArrayEquals(settled, Files.readAllBytes(saved));
@@ -328,7 +339,7 @@ class SolverBuildersLifecycleConformanceTest {
 
   @Test
   void aRollbackUnderAnAdoptedBlockOfTheSameStateEndsTheOwnBlock() throws IOException {
-    var site = BuilderSite.install(directory.resolve("own"));
+    var site = BuilderSite.installWorld(directory.resolve("own"));
     site.design(BRIDGE);
     String planId = site.build(solvedForOwnBlocks(site, List.of()));
     String built = solvedForOwnBlocks(site, List.of(rail()));
@@ -336,7 +347,7 @@ class SolverBuildersLifecycleConformanceTest {
     assertEquals(List.of(), site.stale(built));
 
     site.rollback("r-000000000001", planId);
-    assertEquals(List.of("bridge"), site.stale(built), "the block is no longer the bridge's");
+    assertEquals(List.of("bay.bridge"), site.stale(built), "the block is no longer the bridge's");
     assertEquals("STALE", editorState(site, built), "an editor compile has the index too");
 
     // Somebody places the same block, and another element of the design takes it in as it stands,
@@ -344,16 +355,15 @@ class SolverBuildersLifecycleConformanceTest {
     String footing =
         "cells footing { box = { min = [0, 64, 2] max = [1, 64, 2] }"
             + " block = \"minecraft:stone\" adopt = in_place }";
-    Path saved = site.root().resolve("data/solved/bridge.answer");
+    Path saved = site.root().resolve("bay/data/solved/bridge.answer");
     byte[] counted = Files.readAllBytes(saved);
     Files.delete(saved);
     site.design(footing);
     site.build(built);
-    var records = IndexSites.records(site.root(), "minecraft:overworld");
-    assertTrue(records.stream().anyMatch(row -> row.startsWith("0,64,2 footing adopted ")));
+    assertAdopted(site);
     Files.write(saved, counted);
     site.design(BRIDGE, footing);
-    assertEquals(List.of("bridge"), site.stale(built));
+    assertEquals(List.of("bay.bridge"), site.stale(built));
     site.solveForOwnBlocks(built);
     assertEquals("", site.answers());
     assertEquals(List.of(), site.stale(built));
@@ -361,7 +371,7 @@ class SolverBuildersLifecycleConformanceTest {
 
   @Test
   void anAcceptedSolveThatWasNeverAppliedOwnsNoBlock() throws IOException {
-    var site = BuilderSite.install(directory.resolve("own"));
+    var site = BuilderSite.installWorld(directory.resolve("own"));
     site.design(BRIDGE);
     solvedForOwnBlocks(site, List.of());
 
@@ -374,7 +384,7 @@ class SolverBuildersLifecycleConformanceTest {
   /// both leave. The bridge asks after each plan what the cells held before the design built there.
   @Test
   void theFirstBlockOutlastsATakeOverAndEndsWithTheOwnership() throws IOException {
-    var site = BuilderSite.install(directory.resolve("first"));
+    var site = BuilderSite.installWorld(directory.resolve("first"));
     site.design("lamps arch { box = { min = [0, 64, 0] max = [0, 64, 0] } }");
     site.build(site.snapshot(List.of(block(0, 0, "minecraft:stone"))));
 
@@ -397,7 +407,7 @@ class SolverBuildersLifecycleConformanceTest {
 
     var taken = List.of(block(0, 0, "minecraft:bedrock"), lamp(3, 0), rail());
     String moved = site.snapshot(taken);
-    assertEquals(List.of("bridge"), site.stale(moved), "cells that the solve read changed");
+    assertEquals(List.of("bay.bridge"), site.stale(moved), "cells that the solve read changed");
     site.solveForFirstBlocks("bridge", moved);
     assertEquals(
         "0,64,0 minecraft:stone\n3,64,0 minecraft:air\n0,64,2 minecraft:air\n", site.answers());
@@ -406,11 +416,11 @@ class SolverBuildersLifecycleConformanceTest {
     assertEquals(0, site.writes(moved));
 
     site.design(BRIDGE);
-    Path saved = site.root().resolve("data/solved/bridge.answer");
+    Path saved = site.root().resolve("bay/data/solved/bridge.answer");
     byte[] current = Files.readAllBytes(saved);
     site.build(moved);
     assertArrayEquals(current, Files.readAllBytes(saved));
-    assertEquals(List.of("bridge"), site.stale(moved), "no element owns the cells any more");
+    assertEquals(List.of("bay.bridge"), site.stale(moved), "no element owns the cells any more");
     assertEquals("STALE", editorState(site, moved), "an editor compile has the index too");
     site.solveForFirstBlocks("bridge", moved);
     assertEquals("0,64,2 minecraft:air\n", site.answers());
@@ -432,7 +442,7 @@ class SolverBuildersLifecycleConformanceTest {
 
   /// The arch and the post built, and the bridge solved over their lamps.
   private BuilderSite solved() throws IOException {
-    var site = BuilderSite.install(directory.resolve("site"));
+    var site = BuilderSite.installWorld(directory.resolve("site"));
     site.design(ARCH, POST);
     site.build(site.snapshot(List.of()));
     site.design(ARCH, POST, BRIDGE);
@@ -462,7 +472,29 @@ class SolverBuildersLifecycleConformanceTest {
   }
 
   private static String receipt(BuilderSite site, String id) throws IOException {
-    return Files.readString(site.root().resolve("receipts/" + id + "/receipt.json"));
+    return Files.readString(
+        site.root().resolve(".ae-world/history/entries/" + id + "/receipt.json"));
+  }
+
+  /// Inspect the adopted share through the world index and its establishing receipt.
+  private static void assertAdopted(BuilderSite site) throws IOException {
+    var layout = WorldLayout.open(site.root());
+    var store = new ReceiptStore(layout);
+    var receipts = ((Outcome.Done<List<StoredReceipt>>) store.checked()).value();
+    var view = ((Reading.Accepted<IndexView>) IndexReader.whole(layout, receipts)).value();
+    var owner = view.manifest().elements().get("bay.footing");
+    var live =
+        view.chunks().values().stream()
+            .flatMap(List::stream)
+            .filter(record -> record.isLive() && owner.equals(record.element()))
+            .filter(record -> record.x() == 0 && record.y() == 64 && record.z() == 2)
+            .toList();
+    assertEquals(1, live.size());
+    var byNumber = new java.util.TreeMap<Long, StoredReceipt>();
+    receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
+    var history = new OwnershipHistory(store, view, byNumber, "minecraft:overworld");
+    assertTrue(
+        history.established(live).get(live.getFirst()) instanceof OwnershipHistory.Confirmed);
   }
 
   /// The state of the bridge's saved answer as an editor compile gives it.
@@ -470,10 +502,10 @@ class SolverBuildersLifecycleConformanceTest {
     var inputs =
         new EditorInputs(
             DigestPrefix.parse(snapshot), DigestPrefix.parse(PendingSolveSite.REGISTRY));
-    var compiled = new Engine(site.root()).compileForEditor(inputs, Map.of());
+    var compiled = WorldSolverFixture.jobs(site.root()).engine().compileForEditor(inputs, Map.of());
     var bridge =
         compiled.bound().orElseThrow().elements().stream()
-            .filter(element -> element.name().equals("bridge"))
+            .filter(element -> element.name().equals("bay.bridge"))
             .findFirst()
             .orElseThrow();
     return bridge.solved().get("answer").name();

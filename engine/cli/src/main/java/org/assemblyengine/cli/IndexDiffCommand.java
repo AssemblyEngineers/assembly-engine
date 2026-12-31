@@ -11,7 +11,7 @@ import picocli.CommandLine.Option;
 /// verdict is an answer, so the command finishes with each, and only a fault ends it otherwise.
 @Command(
     name = "diff",
-    description = "Answers whether the site's ownership index has drift against a snapshot.",
+    description = "Answers whether the world's ownership index has drift against a snapshot.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class IndexDiffCommand implements SiteCommand {
   @Option(
@@ -27,10 +27,11 @@ final class IndexDiffCommand implements SiteCommand {
   @Override
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.DiffStarted(snapshot));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () -> {
-          events.emit(new Event.Diffed(new Engine(site).diffIndex(snapshot)));
+        layout -> {
+          events.emit(new Event.Diffed(new Engine(layout).diffIndex(snapshot)));
           return ExitCode.FINISHED;
         });
   }

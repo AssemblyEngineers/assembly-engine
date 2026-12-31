@@ -28,7 +28,7 @@ class NearbyAreaSolveConformanceTest {
     install();
     peer(8);
     accept(solve(ExitCode.FINISHED), List.of("cut", "peer"));
-    Path answer = site.resolve("data/solved/cut.answer");
+    Path answer = site.resolve("bay/data/solved/cut.answer");
     byte[] retained = Files.readAllBytes(answer);
 
     peer(7);
@@ -47,7 +47,7 @@ class NearbyAreaSolveConformanceTest {
             """
             {"reason":"Area 2 overlaps an area in peer. Details: Work area overlaps peer.areas[0].box.",
              "box":{"min":[5,65,1],"max":[5,65,1]},
-             "subject":{"element":"cut","member":"areas","row":1,"field":"box"}}
+             "subject":{"element":"bay.cut","member":"areas","row":1,"field":"box"}}
             """),
         stops.get(0));
     assertArrayEquals(retained, Files.readAllBytes(answer));
@@ -71,27 +71,17 @@ class NearbyAreaSolveConformanceTest {
                     "component.json",
                     new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
     Fingerprint print = Fingerprint.of(jar);
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    var store = PendingSolveSite.installWorld(site, "\"" + COMPONENT + "\"");
+    Path components = Files.createDirectories(store.resolve("components"));
     Files.write(components.resolve(print.digits() + ".jar"), jar);
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         """
         {"components":{"%s":"%s"},"libraries":{}}
         """
             .formatted(COMPONENT, print.text()));
-    PendingSolveSite.installStored(site);
     Files.writeString(
-        site.resolve("site.ae"),
-        """
-        site town {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
-          uses = ["fixture.nearbyareas"]
-        }
-        """);
-    Files.writeString(
-        site.resolve("cut.ae"),
+        site.resolve("bay/cut.ae"),
         """
         earthwork cut {
           areas = [
@@ -113,7 +103,7 @@ class NearbyAreaSolveConformanceTest {
 
   private void peer(int x) throws IOException {
     Files.writeString(
-        site.resolve("peer.ae"),
+        site.resolve("bay/peer.ae"),
         """
         earthwork peer { areas = [{ box = { min = [%d, 65, 1] max = [%d, 66, 2] } }] }
         """
@@ -130,7 +120,7 @@ class NearbyAreaSolveConformanceTest {
   private static List<String> jobs(List<JsonNode> events) {
     return events.stream()
         .filter(event -> event.path("event").asString().equals("job"))
-        .map(event -> event.path("element").asString())
+        .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
         .toList();
   }
 
@@ -142,7 +132,8 @@ class NearbyAreaSolveConformanceTest {
     for (int index = 0; index < review.size(); index++) {
       offers.add(new StaleAcceptance.Offer(elements.get(index), review.get(index)));
     }
-    assertTrue(StaleAcceptance.refusal(site, offers).isEmpty());
-    StaleAcceptance.commit(offers);
+    var reviewSet = StaleAcceptance.WorldReview.read(site, offers);
+    assertTrue(reviewSet.check().isEmpty());
+    reviewSet.commit();
   }
 }

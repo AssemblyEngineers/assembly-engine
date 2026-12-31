@@ -316,19 +316,34 @@ final class WorkerGestureFixture implements AutoCloseable {
 
   private static Map<String, String> install(Path site, Extension extension, String max)
       throws IOException {
+    String uses = uses(extension);
     Files.writeString(
         site.resolve("site.ae"),
         "site hall { language = 1 uses = [\""
-            + String.join(
-                "\", \"",
-                extension
-                    .neighbor()
-                    .filter(Neighbor::requiresTool)
-                    .map(other -> List.of(other.component()))
-                    .orElseGet(extension::uses))
+            + uses
             + "\"] dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = "
             + max
             + " } }\n");
+    return install(site, site.resolve(".ae"), site.resolve("ae.lock"), extension);
+  }
+
+  static void installWorld(Path root, Extension extension) throws IOException {
+    WorkerListFixtures.world(root, "min = [0,0,0] max = [15,15,15]", "\"" + uses(extension) + "\"");
+    install(root.resolve("bay"), root.resolve(".ae-world"), root.resolve("world.lock"), extension);
+  }
+
+  private static String uses(Extension extension) {
+    return String.join(
+        "\", \"",
+        extension
+            .neighbor()
+            .filter(Neighbor::requiresTool)
+            .map(other -> List.of(other.component()))
+            .orElseGet(extension::uses));
+  }
+
+  private static Map<String, String> install(Path site, Path store, Path lock, Extension extension)
+      throws IOException {
     Files.writeString(site.resolve("route.ae"), extension.route());
     for (var file : extension.files().entrySet()) {
       Path target = site.resolve(file.getKey());
@@ -344,7 +359,7 @@ final class WorkerGestureFixture implements AutoCloseable {
     installed.put(
         extension.component(),
         lay(
-            site,
+            store,
             extension.engine(),
             """
             {"id":"%s","api":"%s","requires":[],"exports":[],"entry":"%s","authoring":{"api":"%s","entry":"%s","exports":[]}}
@@ -361,7 +376,7 @@ final class WorkerGestureFixture implements AutoCloseable {
       installed.put(
           other.component(),
           lay(
-              site,
+              store,
               other.engine(),
               """
               {"id":"%s","api":"0.5.0","requires":%s,"exports":[],"entry":"%s"}
@@ -374,14 +389,12 @@ final class WorkerGestureFixture implements AutoCloseable {
     }
     var locked = new ArrayList<String>();
     installed.forEach((id, fingerprint) -> locked.add("\"" + id + "\":\"" + fingerprint + "\""));
-    Files.writeString(
-        site.resolve("ae.lock"),
-        "{\"components\":{" + String.join(",", locked) + "},\"libraries\":{}}");
+    Files.writeString(lock, "{\"components\":{" + String.join(",", locked) + "},\"libraries\":{}}");
     return installed;
   }
 
   /// Writes one component jar where its fingerprint says, and gives the fingerprint.
-  private static String lay(Path site, Class<?> engine, String metadata, Map<String, byte[]> parts)
+  private static String lay(Path store, Class<?> engine, String metadata, Map<String, byte[]> parts)
       throws IOException {
     var component = new ByteArrayOutputStream();
     try (var zip = new ZipOutputStream(component)) {
@@ -393,13 +406,22 @@ final class WorkerGestureFixture implements AutoCloseable {
     }
     byte[] bytes = component.toByteArray();
     Fingerprint fingerprint = Fingerprint.of(bytes);
-    Path jars = Files.createDirectories(site.resolve(".ae/components"));
+    Path jars = Files.createDirectories(store.resolve("components"));
     Files.write(jars.resolve(fingerprint.digits() + ".jar"), bytes);
     return fingerprint.text();
   }
 
   /// Lays the library where its fingerprint says and names it in the installed lock.
   static void lockHalls(Path site, Map<String, String> shipped) throws IOException {
+    lockHalls(site.resolve(".ae"), site.resolve("ae.lock"), shipped);
+  }
+
+  static void lockWorldLibrary(Path root, Map<String, String> shipped) throws IOException {
+    lockHalls(root.resolve(".ae-world"), root.resolve("world.lock"), shipped);
+  }
+
+  private static void lockHalls(Path store, Path lock, Map<String, String> shipped)
+      throws IOException {
     var files = new TreeMap<String, String>(shipped);
     files.putIfAbsent("library.json", "{\"uses\":[]}\n");
     var manifest = new ArrayList<JsonValue>();
@@ -412,13 +434,12 @@ final class WorkerGestureFixture implements AutoCloseable {
                       Fingerprint.of(file.getValue().getBytes(StandardCharsets.UTF_8)).text()))));
     }
     Fingerprint version = Fingerprint.of(new JsonArray(manifest));
-    Path directory = site.resolve(".ae/libraries/" + version.digits());
+    Path directory = store.resolve("libraries/" + version.digits());
     for (var file : files.entrySet()) {
       Path target = directory.resolve(file.getKey());
       Files.createDirectories(target.getParent());
       Files.writeString(target, file.getValue());
     }
-    Path lock = site.resolve("ae.lock");
     Files.writeString(
         lock,
         Files.readString(lock)

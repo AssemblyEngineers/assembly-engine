@@ -258,10 +258,10 @@ final class DiagnosticProjection {
     return place instanceof Place.Position position ? range.apply(position) : zeroRange();
   }
 
-  /// Places a finding without a file on the site document.
+  /// Places a finding without a file on the world header.
   static String path(Place place) {
     return switch (place) {
-      case Place.None _ -> "site.ae";
+      case Place.None _ -> "world.ae";
       case Place.WholeFile whole -> whole.path();
       case Place.Position position -> position.path();
     };

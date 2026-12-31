@@ -29,7 +29,7 @@ public final class MemberPrinter {
       List<EditorResult.Input> inputs,
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
-    var parsed = SourceReader.read(path, source);
+    var parsed = SourceReader.readDesign(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
     Parsed file = done.value();
     var found =
@@ -71,7 +71,7 @@ public final class MemberPrinter {
     String block = Canonical.of(new Syntax.FileTree(List.of(original)));
     block = block.substring(0, block.length() - 1);
     for (var edit : values.entrySet()) {
-      var current = SourceReader.read(path, block.getBytes(StandardCharsets.UTF_8));
+      var current = SourceReader.readDesign(path, block.getBytes(StandardCharsets.UTF_8));
       Syntax.Block target = ((Outcome.Done<Parsed>) current).value().blocks().getFirst();
       block = BlockEdit.edit(target, edit.getKey(), List.of(edit.getValue())).block();
     }
@@ -89,7 +89,7 @@ public final class MemberPrinter {
       List<EditorResult.Input> inputs,
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
-    var parsed = SourceReader.read(path, source);
+    var parsed = SourceReader.readDesign(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
     String initial = kind + " " + name + " {}";
     byte[] block = initial.getBytes(StandardCharsets.UTF_8);
@@ -117,7 +117,7 @@ public final class MemberPrinter {
   /// Validates the proposed settings together and appends their block in declaration order.
   public static MemberEdit firstSettings(
       String path, byte[] source, MemberEdit.FirstSettings settings) {
-    var parsed = SourceReader.read(path, source);
+    var parsed = SourceReader.readDesign(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
 
     var block = new StringBuilder("settings ").append(settings.group()).append(" {\n");
@@ -171,7 +171,7 @@ public final class MemberPrinter {
       List<EditorResult.Input> inputs,
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
-    var parsed = SourceReader.read(path, source);
+    var parsed = SourceReader.readDesign(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) {
       return new MemberEdit.UnknownBlock();
     }
@@ -253,7 +253,7 @@ public final class MemberPrinter {
   }
 
   /// Converts retained metadata to the binder's declaration.
-  private static Kinds.Declared declared(MemberEdit.Declaration declaration) {
+  static Kinds.Declared declared(MemberEdit.Declaration declaration) {
     var fields =
         declaration.fields().stream()
             .map(field ->

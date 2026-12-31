@@ -120,7 +120,17 @@ tasks.named<Test>("conformance") {
     inputs.files(replayFiles).withPropertyName("replayClasspath")
     inputs.dir(cliTestClasses).withPropertyName("cliTestClasses")
     inputs.files(rootProject.file("../bin/ae"), rootProject.file("../bin/ae-java"))
+    inputs.files(
+        rootProject.file("../contracts/schemas/index-manifest.schema.json"),
+        rootProject.file("../contracts/schemas/index-acceptance.schema.json"),
+        rootProject.file("../contracts/schemas/plan-manifest.schema.json"),
+        rootProject.file("../contracts/schemas/plan-cells.schema.json"),
+        rootProject.file("../contracts/schemas/plan-downgrades.schema.json"),
+        rootProject.file("../contracts/schemas/world-format.schema.json")
+    ).withPropertyName("planContracts")
     inputs.files(layout.projectDirectory.file("src/conformance/resources/solve-offer-fields.txt"),
+        rootProject.file("../contracts/schemas/check-solve.schema.json"),
+        rootProject.file("../contracts/schemas/solution-bindings.schema.json"),
         rootProject.file("../contracts/schemas/serve-job.schema.json"),
         rootProject.file("../contracts/schemas/serve-pending-solves.schema.json"),
         rootProject.file("../contracts/schemas/serve-jobs.schema.json"),

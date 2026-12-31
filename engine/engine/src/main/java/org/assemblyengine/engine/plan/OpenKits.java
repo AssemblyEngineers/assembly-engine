@@ -16,6 +16,8 @@ import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.language.SolvedFiles;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.registry.LockedLibraries;
 import org.assemblyengine.sync.protocol.Registry;
@@ -39,13 +41,14 @@ final class OpenKits {
   ///   because its lock does not load
   static EditorResult read(
       Path site,
+      @Nullable WorldView layout,
       EditorResult result,
       Map<String, byte[]> buffers,
       Map<String, byte[]> captured,
       @Nullable Registry registry,
       @Nullable FamilyDeclarations families)
       throws EngineIoException {
-    Map<String, byte[]> open = texts(site, buffers, captured);
+    Map<String, byte[]> open = texts(site, layout, buffers, captured);
     if (open.isEmpty()) return result;
 
     var found = new ArrayList<Finding>();
@@ -74,9 +77,13 @@ final class OpenKits {
   /// The compile with the bytes of each open kit held and none of them judged, for inputs that are
   /// read without being compiled.
   static EditorResult unjudged(
-      Path site, EditorResult result, Map<String, byte[]> buffers, Map<String, byte[]> captured)
+      Path site,
+      @Nullable WorldView layout,
+      EditorResult result,
+      Map<String, byte[]> buffers,
+      Map<String, byte[]> captured)
       throws EngineIoException {
-    return held(result, texts(site, buffers, captured), List.of());
+    return held(result, texts(site, layout, buffers, captured), List.of());
   }
 
   /// Adds the open texts to the kits the compile holds, and the findings to those beside it.
@@ -89,7 +96,10 @@ final class OpenKits {
 
   /// The bytes a compile reads of each open document that is a kit, in path order.
   private static Map<String, byte[]> texts(
-      Path site, Map<String, byte[]> buffers, Map<String, byte[]> captured)
+      Path site,
+      @Nullable WorldView layout,
+      Map<String, byte[]> buffers,
+      Map<String, byte[]> captured)
       throws EngineIoException {
     var open = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     buffers.forEach((path, bytes) -> {
@@ -97,16 +107,30 @@ final class OpenKits {
     });
     if (open.isEmpty()) return open;
 
-    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
+    List<String> libraries =
+        (layout == null ? LockedLibraries.paths(site) : LockedLibraries.paths(layout))
+            .orElse(List.of());
     var texts = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     for (var kit : open.entrySet()) {
       String path = kit.getKey();
-      if (!SiteDirectory.isKitOf(site, libraries, path)) continue;
+      if (!isKit(site, layout, libraries, path)) continue;
       byte[] bytes = captured.get(path);
       if (bytes == null) bytes = SiteDirectory.openKitText(site, path, kit.getValue());
       texts.put(path, bytes);
     }
 
     return texts;
+  }
+
+  /// Only ordinary data beneath the selected assembly or a locked library can be an open kit.
+  static boolean isKit(Path site, @Nullable WorldView layout, List<String> libraries, String path)
+      throws EngineIoException {
+    if (layout == null) return SiteDirectory.isKitOf(site, libraries, path);
+    if (!Formatter.isKit(path)) return false;
+    if (path.startsWith(layout.assembly() + "/data/solved/") || SolvedFiles.reserved(path))
+      return false;
+    return SiteDirectory.editorDataPath(layout, libraries, site.resolve(path))
+        .filter(path::equals)
+        .isPresent();
   }
 }

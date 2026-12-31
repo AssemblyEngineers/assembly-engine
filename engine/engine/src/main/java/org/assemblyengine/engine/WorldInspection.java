@@ -1,0 +1,172 @@
+package org.assemblyengine.engine;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.language.Headers;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The single read before Studio starts a session. This never opens a worker or runs recovery.
+public final class WorldInspection {
+  private static final JsonArray EMPTY = new JsonArray(List.of());
+  private static final JsonArray FORMATS = new JsonArray(List.of(new JsonInteger(2)));
+  private static final JsonObject ENGINE =
+      new JsonObject(Map.of("read", FORMATS, "write", FORMATS, "features", EMPTY));
+  private static final String ORIGINAL = "site.ae";
+
+  private WorldInspection() {}
+
+  /// Returns a verdict even for an unrelated or unreadable directory.
+  public static JsonObject inspect(Path directory) {
+    try {
+      Path root = OpenedWorld.checkedDirectory(directory);
+      try {
+        OpenedWorld.checkFence(root);
+      } catch (WorldView.Invalid interrupted) {
+        return interrupted(root, interrupted.path());
+      }
+      if (Files.notExists(root.resolve(OpenedWorld.WORLD), LinkOption.NOFOLLOW_LINKS)
+          && Files.isRegularFile(root.resolve(ORIGINAL), LinkOption.NOFOLLOW_LINKS)) {
+        return original(root);
+      }
+      return opened(WorldLayout.open(root));
+    } catch (WorldView.Invalid invalid) {
+      return invalid(invalid.path(), Objects.requireNonNull(invalid.getMessage()));
+    } catch (IOException failure) {
+      return invalid(".", "Could not read the world directory.");
+    }
+  }
+
+  /// A convertible verdict identifies the original header. Preview checks the rest of the input.
+  private static JsonObject original(Path root) throws IOException {
+    WorldLayout.checkOriginal(root);
+    try {
+      String name = Headers.originalName(ORIGINAL, Files.readAllBytes(root.resolve(ORIGINAL)));
+      return result(
+          "convertible",
+          ORIGINAL,
+          new JsonString(name),
+          EMPTY,
+          new JsonString(OpenedWorld.CONVERSION_MESSAGE),
+          JsonNull.NULL,
+          JsonNull.NULL);
+    } catch (IllegalArgumentException invalid) {
+      return invalid(ORIGINAL, Objects.requireNonNull(invalid.getMessage()));
+    }
+  }
+
+  /// The journal's direction is descriptive. Only recovery may act on its contents.
+  private static JsonObject interrupted(Path root, String path) throws IOException {
+    JsonValue operation = JsonNull.NULL;
+    Path staging = OpenedWorld.staging(root);
+    Path journal = staging.resolve("journal.json");
+    if (Files.isDirectory(staging, LinkOption.NOFOLLOW_LINKS)
+        && Files.isRegularFile(journal, LinkOption.NOFOLLOW_LINKS)
+        && CanonicalJson.read(Files.readAllBytes(journal)) instanceof ReadResult.Accepted accepted
+        && accepted.value() instanceof JsonObject object
+        && object.members().get("direction") instanceof JsonString direction
+        && List.of("convert", "undo").contains(direction.value())) {
+      operation = direction;
+    }
+    return result(
+        "interrupted",
+        path,
+        JsonNull.NULL,
+        EMPTY,
+        new JsonString("Interrupted world operation."),
+        operation,
+        new JsonString("ae world recover"));
+  }
+
+  /// The assembly list has one entry in format 2.
+  private static JsonObject opened(WorldLayout layout) throws IOException {
+    var bounds =
+        new JsonObject(
+            Map.of("min", position(layout.bounds().min()), "max", position(layout.bounds().max())));
+    var assembly =
+        new JsonObject(
+            Map.of(
+                "name",
+                new JsonString(layout.assembly()),
+                "dimension",
+                new JsonString(layout.dimension()),
+                "bounds",
+                bounds));
+    var pending = PendingOperation.read(layout);
+    return result(
+        "world",
+        pending.map(PendingOperation::path).orElse(OpenedWorld.WORLD),
+        new JsonString(layout.world()),
+        new JsonArray(List.of(assembly)),
+        JsonNull.NULL,
+        pending
+            .<JsonValue>map(operation -> new JsonString(operation.operation()))
+            .orElse(JsonNull.NULL),
+        pending.isPresent() ? new JsonString("ae world settle") : JsonNull.NULL);
+  }
+
+  /// Coordinates use the language's x, y, z order.
+  private static JsonArray position(Position point) {
+    return new JsonArray(
+        List.of(
+            new JsonInteger(point.x()), new JsonInteger(point.y()), new JsonInteger(point.z())));
+  }
+
+  /// An invalid root cannot offer an assembly for editing.
+  private static JsonObject invalid(String path, String reason) {
+    return result(
+        "invalid",
+        path,
+        JsonNull.NULL,
+        EMPTY,
+        new JsonString(reason),
+        JsonNull.NULL,
+        JsonNull.NULL);
+  }
+
+  /// The handshake keeps unknown identities and absent operations explicit.
+  private static JsonObject result(
+      String kind,
+      String path,
+      JsonValue world,
+      JsonArray assemblies,
+      JsonValue reason,
+      JsonValue operation,
+      JsonValue settlement) {
+    return new JsonObject(
+        Map.of(
+            "kind",
+            new JsonString(kind),
+            "path",
+            new JsonString(path),
+            "world",
+            world,
+            "assemblies",
+            assemblies,
+            "engine",
+            ENGINE,
+            "features",
+            EMPTY,
+            "reason",
+            reason,
+            "operation",
+            operation,
+            "settlement",
+            settlement));
+  }
+}

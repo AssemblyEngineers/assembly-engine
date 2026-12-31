@@ -86,7 +86,8 @@ final class LiveRollback {
       StoredReceipt applied,
       TransactionRequest request,
       Map<String, Mask> masks,
-      Set<Position> places)
+      Set<Position> places,
+      String directory)
       throws EngineIoException {
     return read(
             target,
@@ -94,7 +95,8 @@ final class LiveRollback {
             request,
             masks,
             cells(request),
-            marked(request, applied.sentRequest().runningWater()))
+            marked(request, applied.sentRequest().runningWater()),
+            directory)
         .map(reads -> {
           var left = leftUnits(request, reads.changed, places);
           var unproven = new LinkedHashSet<>(reads.changed);
@@ -110,7 +112,7 @@ final class LiveRollback {
   /// original expectation, and the server still checks the entire request. It sends every cell or
   /// none, so a turned cell, which a proven inverse could only leave, keeps it on the exact one.
   static Outcome<Readback> sandbox(
-      Servers.Server target, StoredReceipt applied, TransactionRequest request)
+      Servers.Server target, StoredReceipt applied, TransactionRequest request, String directory)
       throws EngineIoException {
     var marked = marked(request, applied.sentRequest().runningWater());
     var selected =
@@ -118,7 +120,7 @@ final class LiveRollback {
             .filter(
                 cell -> marked.contains(cell.at()) || ContentEquality.isTurningSoil(cell.write()))
             .toList();
-    return read(target, applied, request, request.masks(), selected, marked)
+    return read(target, applied, request, request.masks(), selected, marked, directory)
         .map(reads ->
             new Readback(
                 List.of(), reads.expectations, leftUnits(request, reads.turned, Set.of())));
@@ -131,7 +133,8 @@ final class LiveRollback {
       TransactionRequest request,
       Map<String, Mask> masks,
       List<Cell> cells,
-      Set<Position> marked)
+      Set<Position> marked,
+      String directory)
       throws EngineIoException {
     var equality = new Equality(masks);
     var reads = new Reads();
@@ -148,7 +151,13 @@ final class LiveRollback {
     }
     if (reads.unknown) {
       var declined =
-          new RollbackOutcome.Declined(applied.id(), RollbackOutcome.Reason.UNKNOWN_CONTENT);
+          new RollbackOutcome.Declined(
+              applied.id(),
+              RollbackOutcome.Reason.UNKNOWN_CONTENT,
+              applied.id(),
+              java.util.Optional.empty(),
+              directory,
+              List.of());
       return new Outcome.Refused<>(declined.findings());
     }
 

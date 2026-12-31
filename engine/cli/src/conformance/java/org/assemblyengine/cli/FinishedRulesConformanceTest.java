@@ -138,15 +138,15 @@ class FinishedRulesConformanceTest {
 
     Site(Path dir, List<Placed> blocks) throws IOException {
       root = Files.createDirectories(dir).toRealPath();
+      PendingSolveSite.installWorld(root, "\"fixture.finished\"");
       install(root);
-      PendingSolveSite.installStored(root);
       var bytes = snapshot(blocks);
       snapshot = Fingerprint.of(bytes).digits();
-      Files.write(root.resolve(".ae/snapshots/" + snapshot + ".json"), bytes);
+      Files.write(root.resolve(".ae-world/snapshots/" + snapshot + ".json"), bytes);
       Files.writeString(
-          root.resolve("site.ae"),
-          "site yard { language = 1 dimension = \"minecraft:overworld\" "
-              + "bounds = { min = [0,64,0] max = [31,143,47] } uses = [\"fixture.finished\"] }\n");
+          root.resolve("bay/assembly.ae"),
+          "assembly bay { dimension = \"minecraft:overworld\" "
+              + "bounds = { min = [0,64,0] max = [31,143,47] } }\n");
     }
 
     /// The snapshot helper writes one row of chunks. Place the post's row one chunk south.
@@ -179,13 +179,20 @@ class FinishedRulesConformanceTest {
     }
 
     void design(String text) throws IOException {
-      Files.writeString(root.resolve("design.ae"), text + "\n");
+      Files.writeString(root.resolve("bay/design.ae"), text + "\n");
     }
 
     private JsonNode command(String... args) {
       var words = new ArrayList<>(List.of("--json"));
       words.addAll(List.of(args));
-      words.addAll(List.of("--snapshot", snapshot, "--registry", PendingSolveSite.REGISTRY));
+      words.addAll(
+          List.of(
+              "--assembly",
+              "bay",
+              "--snapshot",
+              snapshot,
+              "--registry",
+              PendingSolveSite.REGISTRY));
       var run = CaseFiles.run(words, root);
       assertTrue(run.status() == 0 || run.status() == 1, run::printed);
       return JSON.readTree(run.out().lines().toList().getLast());
@@ -207,12 +214,14 @@ class FinishedRulesConformanceTest {
         offers.add(new StaleAcceptance.Offer(file.substring(0, file.indexOf('.')), result));
       }
       assertEquals(List.of(expected), offers.stream().map(StaleAcceptance.Offer::element).toList());
-      accept(offers);
+      if (!offers.isEmpty()) accept(offers);
     }
 
     private void accept(List<StaleAcceptance.Offer> offers) throws IOException {
-      assertTrue(StaleAcceptance.refusal(root, offers).isEmpty());
-      StaleAcceptance.commit(offers);
+      var review = StaleAcceptance.WorldReview.read(root, offers);
+      var selectors = List.of("--snapshot", snapshot, "--registry", PendingSolveSite.REGISTRY);
+      assertTrue(review.check(selectors).isEmpty());
+      review.commit(selectors);
     }
 
     void blocked(JsonNode expected) throws IOException {
@@ -262,10 +271,11 @@ class FinishedRulesConformanceTest {
                     "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring))));
     var key = Fingerprint.of(jar);
     Files.write(
-        Files.createDirectories(root.resolve(".ae/components")).resolve(key.digits() + ".jar"),
+        Files.createDirectories(root.resolve(".ae-world/components"))
+            .resolve(key.digits() + ".jar"),
         jar);
     Files.writeString(
-        root.resolve("ae.lock"),
+        root.resolve("world.lock"),
         "{\"components\":{\"fixture.finished\":\"" + key.text() + "\"},\"libraries\":{}}");
   }
 

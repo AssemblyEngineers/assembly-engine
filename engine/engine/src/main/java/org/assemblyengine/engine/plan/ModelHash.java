@@ -15,9 +15,11 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.CanonicalText;
 import org.assemblyengine.engine.language.Formatter;
+import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.registry.LockedLibraries;
 
 /// The model hash of the files a site reads: the fingerprint of each file's path and the
@@ -76,6 +78,162 @@ public final class ModelHash {
     }
     return readObserved(
         site, dataFiles, libraries.get(), SolvedFiles.observe(site, libraries.get()));
+  }
+
+  /// Recompute a new world's model from visible paths, without ever loading component code.
+  public static Optional<String> read(WorldView layout, List<String> dataFiles)
+      throws EngineIoException {
+    var locked = LockedLibraries.paths(layout);
+    if (locked.isEmpty()) return Optional.empty();
+    var libraries = locked.orElseThrow();
+    for (String library : libraries) {
+      if (!Files.isDirectory(layout.root().resolve(library))) return Optional.empty();
+    }
+    var inventory = SolvedFiles.observe(layout, libraries);
+    var files = new ArrayList<Site.ModelFile>();
+    for (String path : SiteDirectory.list(layout, libraries)) {
+      var text = Formatter.formatDesign(path, SiteDirectory.read(layout.root(), path));
+      if (!(text instanceof Outcome.Done<CanonicalText> canonical)) return Optional.empty();
+      files.add(new Site.ModelFile(path, Fingerprint.of(canonical.value().bytes()).text()));
+    }
+    var bindingFiles = SolutionBindings.model(layout, dataFiles);
+    if (bindingFiles.isEmpty()) return Optional.empty();
+    files.addAll(bindingFiles.orElseThrow());
+    return worldData(layout, libraries, dataFiles, inventory).map(data -> of(files, data));
+  }
+
+  /// Compare an imported model using the original header supplied by the checked archive reader.
+  /// The manifest's data paths are logical. Only their physical locations are used for reads.
+  public static Optional<String> readImported(
+      WorldView layout, List<String> dataFiles, byte[] originalHeader) throws EngineIoException {
+    if (!layout.legacy() || matchingHeader(layout, originalHeader).isEmpty())
+      return Optional.empty();
+    var locked = LockedLibraries.paths(layout);
+    if (locked.isEmpty()) return Optional.empty();
+    var libraries = locked.orElseThrow();
+    for (String library : libraries) {
+      if (!Files.isDirectory(layout.root().resolve(library))) return Optional.empty();
+    }
+    var inventory = SolvedFiles.observe(layout, libraries);
+    var files = importedDesigns(layout, libraries, originalHeader);
+    if (files.isEmpty()) return Optional.empty();
+    var visible = new ArrayList<String>();
+    for (String path : dataFiles) {
+      if (path.startsWith("data/")) {
+        visible.add(SiteDirectory.dataPath(layout, path));
+      } else if (path.startsWith(".ae/libraries/")) {
+        visible.add(".ae-world/" + path.substring(".ae/".length()));
+      } else {
+        return Optional.empty();
+      }
+    }
+    var data = worldData(layout, libraries, visible, inventory);
+    if (data.isEmpty()) return Optional.empty();
+    var logical = new ArrayList<Site.ModelFile>();
+    for (int i = 0; i < dataFiles.size(); i++) {
+      logical.add(new Site.ModelFile(dataFiles.get(i), data.orElseThrow().get(i).canonical()));
+    }
+    return Optional.of(of(files.orElseThrow(), logical));
+  }
+
+  /// Recheck the visible headers in case the layout was selected before an edit.
+  private static Optional<Headers.Original> matchingHeader(WorldView layout, byte[] originalHeader)
+      throws EngineIoException {
+    String assemblyPath = layout.assembly() + "/assembly.ae";
+    try {
+      var original = Headers.original("site.ae", originalHeader);
+      var world = Headers.world("world.ae", SiteDirectory.read(layout.root(), "world.ae"));
+      var assembly =
+          Headers.assembly(assemblyPath, SiteDirectory.read(layout.root(), assemblyPath));
+      boolean matches =
+          world.name().equals(layout.world())
+              && original.name().equals(world.name())
+              && original.uses().equals(world.uses())
+              && assembly.name().equals(layout.assembly())
+              && original.dimension().equals(assembly.dimension())
+              && original.bounds().equals(assembly.bounds());
+      return matches ? Optional.of(original) : Optional.empty();
+    } catch (IllegalArgumentException _) {
+      return Optional.empty();
+    }
+  }
+
+  /// Retain the archived header's original syntax and restore logical paths only for hashing.
+  private static Optional<List<Site.ModelFile>> importedDesigns(
+      WorldView layout, List<String> libraries, byte[] originalHeader) throws EngineIoException {
+    var files = new ArrayList<Site.ModelFile>();
+    var original = Formatter.format("site.ae", originalHeader);
+    if (!(original instanceof Outcome.Done<CanonicalText> header)) return Optional.empty();
+    files.add(new Site.ModelFile("site.ae", Fingerprint.of(header.value().bytes()).text()));
+    String prefix = layout.assembly() + "/";
+    var paths = SiteDirectory.list(layout, libraries);
+    for (String mapped : layout.designPaths().values()) {
+      if (!paths.contains(prefix + mapped)) return Optional.empty();
+    }
+    for (String path : paths) {
+      if (path.equals("world.ae") || path.equals(prefix + "assembly.ae")) continue;
+      String logical = logicalDesign(layout, path);
+      if (logical.equals("site.ae")) return Optional.empty();
+      var text = Formatter.formatDesign(path, SiteDirectory.read(layout.root(), path));
+      if (!(text instanceof Outcome.Done<CanonicalText> canonical)) return Optional.empty();
+      files.add(new Site.ModelFile(logical, Fingerprint.of(canonical.value().bytes()).text()));
+    }
+    return Optional.of(files);
+  }
+
+  /// The validated mapping has at most one entry. Library designs keep their old store prefix.
+  private static String logicalDesign(WorldView layout, String path) {
+    if (path.startsWith(".ae-world/libraries/")) {
+      return ".ae/" + path.substring(".ae-world/".length());
+    }
+    String local = path.substring(layout.assembly().length() + 1);
+    return local.equals(layout.designPaths().get("assembly.ae")) ? "assembly.ae" : local;
+  }
+
+  /// Match the complete inventory before using a reserved file. Ordinary data must be below this
+  /// assembly or one of its locked libraries.
+  private static Optional<List<Site.ModelFile>> worldData(
+      WorldView layout,
+      List<String> libraries,
+      List<String> dataFiles,
+      SolvedFiles.Inventory inventory)
+      throws EngineIoException {
+    var data = new ArrayList<Site.ModelFile>();
+    var solved = new ArrayList<String>();
+    String prefix = layout.assembly() + "/";
+    for (String visible : dataFiles) {
+      String path = visible.startsWith(prefix) ? visible.substring(prefix.length()) : visible;
+      if (visible.contains("\\")
+          || visible.contains("//")
+          || visible.contains("/../")
+          || visible.contains("/./")
+          || !visible.equals(SiteDirectory.dataPath(layout, path))) return Optional.empty();
+      byte[] bytes;
+      if (SolvedFiles.reserved(path)) {
+        var safe = inventory.read(path);
+        if (safe.isEmpty()) return Optional.empty();
+        solved.add(path);
+        bytes = safe.orElseThrow();
+      } else {
+        if (!isWorldData(layout, libraries, path)) return Optional.empty();
+        bytes = SiteDirectory.read(layout.root(), visible);
+      }
+      data.add(new Site.ModelFile(visible, Fingerprint.of(bytes).text()));
+    }
+    if (!inventory.entries().stream()
+        .map(SolvedFiles.Entry::path)
+        .toList()
+        .equals(solved.stream().sorted(CodePointOrder.INSTANCE).toList())) return Optional.empty();
+    return Optional.of(data);
+  }
+
+  /// Apply the original per-owner reserved directory and symlink checks.
+  private static boolean isWorldData(WorldView layout, List<String> libraries, String path) {
+    if (path.startsWith("data/")) {
+      return SiteDirectory.isDataFile(layout.assemblyRoot(), List.of(), path);
+    }
+    return libraries.stream().anyMatch(library -> path.startsWith(library + "/data/"))
+        && SiteDirectory.isDataFile(layout.root(), libraries, path);
   }
 
   /// Replays a single inventory. An entry observed before design hashing is not reopened as a new

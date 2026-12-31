@@ -159,8 +159,8 @@ final class WorkerResult {
     }
 
     /// Groups the ordered companion moves under the registering component's guarded root.
-    JsonObject edit(Path site, String file) {
-      String directory = "data/stores/" + component;
+    JsonObject edit(Path site, String file, String element) {
+      String directory = WorkerBinding.visibleData(element, "data/stores/" + component);
       Path staged = site.resolve(companionPrefix(file));
       Path target = site.resolve(directory);
       var moves =
@@ -187,7 +187,7 @@ final class WorkerResult {
   /// @throws IllegalArgumentException when the solution is refused, with why, or when not all of
   ///   its files can be staged
   static Done done(
-      Path site,
+      JobPaths jobs,
       String job,
       ToolBinding binding,
       String name,
@@ -210,7 +210,8 @@ final class WorkerResult {
     byte[] source = Objects.requireNonNull(binding.sources().get(element.start().path())).bytes();
     String designFingerprint = Fingerprint.of(source).text();
     var designs =
-        DesignOffer.of(site, binding, problem, name, component, proposed, solution.edits(), open);
+        DesignOffer.of(
+            jobs.root(), binding, problem, name, component, proposed, solution.edits(), open);
     var links = problem.linkEvidence();
     if (problem.linkProposal().isPresent()) {
       // Binding the printed additions determines the continuing answer for every solved member.
@@ -230,7 +231,7 @@ final class WorkerResult {
         || newElementProtections.isPresent()) {
       refuseUnreadable(name, facts, proposed);
     }
-    List<Companion> staged = stage(site, job, proposed, companions);
+    List<Companion> staged = stage(jobs, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
     if (originals) accepted.put("ownership", ownership);
@@ -241,11 +242,11 @@ final class WorkerResult {
     accepted.put("element", new JsonString(name));
     accepted.put("path", new JsonString(element.start().path()));
     accepted.put("designFingerprint", new JsonString(designFingerprint));
-    var first = retained(facts, job, proposed, 0);
+    var first = retained(facts, name, jobs.relative(job), proposed, 0);
     accepted.putAll(first.members());
     var others = new ArrayList<JsonValue>();
     for (int index = 1; index < proposed.size(); index++) {
-      others.add(retained(facts, job, proposed, index));
+      others.add(retained(facts, name, jobs.relative(job), proposed, index));
     }
     if (!others.isEmpty()) accepted.put(OTHER_MEMBERS, new JsonArray(others));
     if (store.isPresent()) {
@@ -272,7 +273,7 @@ final class WorkerResult {
       String name, ToolBinding.Facts facts, List<DesignRewrite.SolvedFile> proposed) {
     var data = facts.authoring().orElseThrow().data();
     for (var file : proposed) {
-      var previous = data.get(file.path());
+      var previous = data.get(WorkerBinding.visibleData(name, file.path()));
       if (previous == null) continue;
       try {
         Engine.solvedPayload(previous.bytes(), file.member());
@@ -308,7 +309,7 @@ final class WorkerResult {
   }
 
   static String destination(String element, String member) {
-    return "data/solved/" + element + "." + member;
+    return "data/solved/" + WorkerBinding.local(element) + "." + member;
   }
 
   /// The name of a solved file in the job directory. The first keeps the name a solution of one
@@ -319,11 +320,17 @@ final class WorkerResult {
 
   /// What a retained acceptance keeps of one solved file.
   private static JsonObject retained(
-      ToolBinding.Facts facts, String job, List<DesignRewrite.SolvedFile> proposed, int index) {
+      ToolBinding.Facts facts,
+      String element,
+      String directory,
+      List<DesignRewrite.SolvedFile> proposed,
+      int index) {
     var file = proposed.get(index);
     var previous =
         facts.inputs().orElseThrow().stream()
-            .filter(input -> input.kind().equals("data") && input.path().equals(file.path()))
+            .filter(input ->
+                input.kind().equals("data")
+                    && input.path().equals(WorkerBinding.visibleData(element, file.path())))
             .findFirst()
             .flatMap(EditorResult.Input::digest);
     return new JsonObject(
@@ -337,7 +344,7 @@ final class WorkerResult {
             "solutionFingerprint",
             new JsonString(Fingerprint.of(file.envelope().bytes()).text()),
             "file",
-            new JsonString(".ae/jobs/" + job + "/" + stagedName(proposed, index))));
+            new JsonString(directory + stagedName(proposed, index))));
   }
 
   /// Writes staged artifacts through directory handles so a changed path cannot redirect bytes. A
@@ -346,10 +353,16 @@ final class WorkerResult {
   static List<Companion> stage(
       Path site, String job, List<DesignRewrite.SolvedFile> proposed, List<StoreFile> files)
       throws IOException {
-    Path realSite = site.toRealPath();
-    Path jobPath = realSite.resolve(".ae/jobs").resolve(job);
+    return stage(JobPaths.original(site), job, proposed, files);
+  }
+
+  /// Keep the pinned filesystem path and the visible result in the same job namespace.
+  static List<Companion> stage(
+      JobPaths jobs, String job, List<DesignRewrite.SolvedFile> proposed, List<StoreFile> files)
+      throws IOException {
     String staging = files.isEmpty() ? stagedName(proposed, 0) : CompanionDirectory.NAME;
-    try (var directory = CompanionDirectory.openJob(realSite, Path.of(job))) {
+    try (var directory = CompanionDirectory.openJob(jobs, Path.of(job))) {
+      Path jobPath = jobs.directory(job).toRealPath();
       var staged = new StagedArtifacts(directory);
       try {
         List<Companion> companions =
@@ -434,8 +447,8 @@ final class WorkerResult {
   }
 
   /// Lists the retained artifacts and diagnostics, excluding the worker's own result metadata.
-  static JsonArray files(Path site, String job, Retention retention) throws IOException {
-    Path directory = site.resolve(".ae/jobs").resolve(job);
+  static JsonArray files(JobPaths jobs, String job, Retention retention) throws IOException {
+    Path directory = jobs.directory(job);
     Path log = directory.resolve("worker.log");
     Path result = directory.resolve("result.json");
     Path review = directory.resolve("review.json");
@@ -447,7 +460,7 @@ final class WorkerResult {
               .filter(path -> !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
               .filter(path ->
                   !path.equals(log) && !(saved && (path.equals(result) || path.equals(review))))
-              .map(path -> site.relativize(path).toString().replace('\\', '/'))
+              .map(path -> jobs.root().relativize(path).toString().replace('\\', '/'))
               .sorted(CodePointOrder.INSTANCE)
               .<JsonValue>map(JsonString::new)
               .toList());
@@ -514,12 +527,17 @@ final class WorkerResult {
     }
     String refusal = refusal(acceptance, request);
     if (!refusal.isEmpty()) return refused(result, refusal);
-    Path offerSite = SolveGuard.required(acceptance) ? site.toRealPath() : site;
+    // World offers carry a binding-table check even for ordinary jobs.
+    boolean checked = text(acceptance, "element").contains(".") || SolveGuard.required(acceptance);
+    Path offerSite = checked ? site.toRealPath() : site;
     var files = designFiles(offerSite, acceptance, request);
     if (files.isEmpty()) return refused(result, "content_modified");
     var store = StoreAcceptance.read(acceptance);
     if (store.isPresent()) {
-      String storeRefusal = store.orElseThrow().refusal(site, request.staged());
+      String storeRefusal =
+          store
+              .orElseThrow()
+              .refusal(WorkerBinding.dataRoot(site, text(acceptance, "element")), request.staged());
       if (!storeRefusal.isEmpty()) return refused(result, storeRefusal);
     }
 
@@ -537,13 +555,15 @@ final class WorkerResult {
   private static JsonObject guarded(
       Path site, Map<String, JsonValue> result, JsonString fingerprint, Request request) {
     try {
-      var offer = SolveReview.project(new JsonObject(result), new Fingerprint(fingerprint.value()));
       var load = request.retained().load().orElseThrow();
       var binding = ToolBinding.read(load.checkpoint().orElseThrow());
+      var jobs = JobPaths.captured(site, binding);
+      var listed = SolveEvidence.listing(new JsonObject(result), jobs);
+      var offer = SolveReview.project(listed, new Fingerprint(fingerprint.value()));
       var selectors = selectors(binding);
       var open = ToolText.buffers(load.current());
-      SolveAcceptance.check(site, selectors, new SolveReviewRequest(List.of(offer), open));
-      return offer;
+      return SolveAcceptance.prepare(jobs, selectors, new SolveReviewRequest(List.of(offer), open))
+          .getFirst();
     } catch (IOException
         | IllegalArgumentException
         | IllegalStateException
@@ -575,7 +595,8 @@ final class WorkerResult {
     for (var member : members(acceptance))
       changes.add(solvedFile(site, acceptance, member, version));
     StoreAcceptance.read(acceptance)
-        .ifPresent(guard -> changes.add(guard.edit(site, text(acceptance, "file"))));
+        .ifPresent(guard ->
+            changes.add(guard.edit(site, text(acceptance, "file"), text(acceptance, "element"))));
     changes.addAll(files);
     return new JsonObject(Map.of("documentChanges", new JsonArray(changes)));
   }
@@ -594,7 +615,9 @@ final class WorkerResult {
   /// the guard on the design text is that of the whole acceptance.
   private static JsonObject solvedFile(
       Path site, JsonObject acceptance, JsonObject solved, JsonValue version) {
-    String destination = destination(text(acceptance, "element"), text(solved, "member"));
+    String element = text(acceptance, "element");
+    String destination =
+        WorkerBinding.visibleData(element, destination(element, text(solved, "member")));
     return new JsonObject(
         Map.of(
             "kind",

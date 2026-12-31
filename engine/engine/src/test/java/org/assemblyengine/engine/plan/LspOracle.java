@@ -4,8 +4,13 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
@@ -27,10 +32,15 @@ public final class LspOracle {
   /// Loads the site and stored inputs named by the fixture gate, then emits its lowering.
   public static void main(String[] args) throws Exception {
     Path root = Path.of(args[0]);
+    if (args.length == 1) {
+      missingOriginal(root);
+      return;
+    }
+    var layout = WorldLayout.open(root);
     var stored =
         StoredInputs.load(
-            new SnapshotStore(root), new DigestPrefix(args[1]), new DigestPrefix(args[2]));
-    var components = ComponentRegistry.load(root);
+            new SnapshotStore(layout), new DigestPrefix(args[1]), new DigestPrefix(args[2]));
+    var components = ComponentRegistry.load(layout);
     if (!(stored instanceof Outcome.Done<StoredInputs.Loaded> loaded)
         || !(components instanceof Outcome.Done<Loaded> registered)) {
       System.out.println("U");
@@ -40,11 +50,12 @@ public final class LspOracle {
     var kinds = registered.value().kinds();
     var libraries = List.copyOf(kinds.libraries().keySet());
     var files = new LinkedHashMap<String, byte[]>();
-    for (String path : SiteDirectory.list(root, libraries)) {
+    for (String path : SiteDirectory.list(layout, libraries)) {
       files.put(path, SiteDirectory.read(root, path));
     }
+    var captured = SiteDirectory.captureData(layout, libraries);
     var inspection =
-        SiteCheck.inspect(files, kinds, path -> SiteDirectory.isDataFile(root, libraries, path));
+        SiteCheck.inspect(layout, files, kinds, captured.bytes()::containsKey, captured.solved());
     if (!(inspection.outcome() instanceof Outcome.Done<Site> done)) {
       System.out.println("U");
       return;
@@ -53,7 +64,7 @@ public final class LspOracle {
     Site site = done.value();
     var data = new LinkedHashMap<String, byte[]>();
     for (String path : site.dataFiles()) {
-      data.put(path, SiteDirectory.read(root, path));
+      data.put(path, captured.bytes().get(path));
     }
     var payloads = new LinkedHashMap<String, String>();
     var merges = new LinkedHashMap<String, List<String>>();
@@ -77,6 +88,27 @@ public final class LspOracle {
             List.of(),
             new PartPayloads(loaded.value().registry(), payloads, Map.of()));
     emit(site, lowered, composition, new SnapshotView(loaded.value().snapshot()));
+  }
+
+  private static void missingOriginal(Path root) throws Exception {
+    var registered = (Outcome.Done<Loaded>) ComponentRegistry.load(root);
+    var files = new LinkedHashMap<String, byte[]>();
+    for (String path : SiteDirectory.list(root)) files.put(path, SiteDirectory.read(root, path));
+    var inspection = SiteCheck.inspect(files, registered.value().kinds(), path -> false);
+    var findings = ((Outcome.Refused<Site>) inspection.outcome()).findings();
+    if (findings.size() != 1
+        || !findings.getFirst().place().equals(new Place.WholeFile("site.ae"))) {
+      throw new IllegalStateException("Expected one whole-file finding at site.ae: " + findings);
+    }
+    var finding = findings.getFirst();
+    System.out.write(
+        CanonicalJson.write(
+            new JsonObject(
+                Map.of(
+                    "code", new JsonString(finding.code().text()),
+                    "cause", new JsonString(finding.cause().text()),
+                    "path", new JsonString("site.ae"),
+                    "message", new JsonString(finding.message())))));
   }
 
   private static void emit(

@@ -154,7 +154,7 @@ class LibraryFileEditorTest {
         "The file `data/stores/list.txt` of the library `fixture.halls`, which does not exist.",
         hover("a.ae", "fixture.halls:stores/list.txt"));
     assertEquals(
-        "The file `data/beams.txt` of the library `fixture.bridges`, which `ae.lock` does not"
+        "The file `data/beams.txt` of the library `fixture.bridges`, which `world.lock` does not"
             + " lock.",
         hover("a.ae", "fixture.bridges:beams.txt"));
   }
@@ -175,10 +175,10 @@ class LibraryFileEditorTest {
 
     assertEquals(
         "`fixture.bridges:beams.txt` names a file of the library `fixture.bridges`, which"
-            + " `ae.lock` does not lock.",
+            + " `world.lock` does not lock.",
         explanation.summary());
     assertEquals(
-        "Add `fixture.bridges` under `libraries` in `ae.lock`, or correct the id.",
+        "Add `fixture.bridges` under `libraries` in `world.lock`, or correct the id.",
         explanation.steps().getFirst().text());
     assertEquals(List.of(), explanation.fixes());
   }

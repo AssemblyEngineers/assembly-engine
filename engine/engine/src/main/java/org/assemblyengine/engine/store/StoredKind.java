@@ -1,11 +1,13 @@
 package org.assemblyengine.engine.store;
 
+import org.assemblyengine.engine.layout.WorldView;
+
 /// The two kinds of stored file, each with its own directory in the site.
 public enum StoredKind {
   /// A stored snapshot, from a 200 answer to `GET /v1/snapshot`.
-  SNAPSHOT(".ae/snapshots"),
+  SNAPSHOT("snapshots"),
   /// A stored registry dump, from a 200 answer to `GET /v1/registry`.
-  REGISTRY(".ae/registry");
+  REGISTRY("registry");
 
   private static final String EXTENSION = ".json";
 
@@ -18,6 +20,15 @@ public enum StoredKind {
   /// The directory the kind's files are written directly in, relative to the site directory, with
   /// `/` separators.
   public String directory() {
+    return ".ae/" + directory;
+  }
+
+  /// The directory relative to the world root.
+  public String directory(WorldView layout) {
+    return StorePaths.world(layout).directory(this);
+  }
+
+  String directoryName() {
     return directory;
   }
 
@@ -28,6 +39,6 @@ public enum StoredKind {
 
   /// The path of a stored file of this kind, relative to the site directory.
   public String path(String digest) {
-    return directory + "/" + fileName(digest);
+    return directory() + "/" + fileName(digest);
   }
 }

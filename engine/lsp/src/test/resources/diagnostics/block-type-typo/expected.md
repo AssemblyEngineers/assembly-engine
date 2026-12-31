@@ -43,7 +43,7 @@ Facts:
 Next steps:
 
 1. Change `cels` to `cells`.
-2. Use one of the block types this file accepts: `cells`, `downgrade`, `owns`, `protection`, `settings`, `view`. A kind of another component becomes available once its id is in `uses` in `site.ae` and the component is locked in `ae.lock`.
+2. Use one of the block types this file accepts: `cells`, `downgrade`, `owns`, `protection`, `settings`, `view`. A kind of another component becomes available once its id is in `uses` in `world.ae` and the component is locked in `world.lock`.
 
 Code actions:
 
@@ -51,4 +51,4 @@ Code actions:
 
 Details:
 
-- site.ae holds only the site block, and design files hold elements: cells and protection blocks, and blocks of an element kind that a component in the site block's uses registers. not_accepted is a block whose type the language does not accept in its file, which is refused rather than ignored, so a misspelled type cannot silently drop part of a design. ambiguous is a block of a design file whose type two or more components in uses register, so no one component's kind can be chosen for it.
+- world.ae holds only the world block and assembly.ae only the assembly block, and design files hold elements: cells and protection blocks, and blocks of an element kind that a component in uses in world.ae registers. not_accepted is a block whose type the language does not accept in its file, which is refused rather than ignored, so a misspelled type cannot silently drop part of a design. ambiguous is a block of a design file whose type two or more components in uses register, so no one component's kind can be chosen for it.

@@ -36,8 +36,12 @@ class BadBlockSiteTest {
 
   @BeforeEach
   void copySite() throws IOException {
-    copy(STORED, site.resolve(".ae"));
-    copy(CASE, site);
+    site = site.toRealPath();
+    WorkerListFixtures.world(site, "min = [0,-8,0] max = [47,15,15]", "\"fixture.blocks\"");
+    copy(STORED, site.resolve(".ae-world"));
+    copy(CASE.resolve(".ae/components"), site.resolve(".ae-world/components"));
+    Files.copy(CASE.resolve("ae.lock"), site.resolve("world.lock"));
+    Files.copy(CASE.resolve("bad.ae"), site.resolve("bay/bad.ae"));
   }
 
   @Test
@@ -47,7 +51,7 @@ class BadBlockSiteTest {
 
     int status =
         Ae.run(
-            Stream.concat(Stream.of("plan"), INPUTS.stream()).toList(),
+            Stream.concat(Stream.of("plan", "--assembly", "bay"), INPUTS.stream()).toList(),
             site,
             new PrintStream(out, true, StandardCharsets.UTF_8),
             new PrintStream(err, true, StandardCharsets.UTF_8));
@@ -57,7 +61,7 @@ class BadBlockSiteTest {
     assertEquals(BAD_ELEMENTS, printed.split("AE3003", -1).length - 1, printed);
 
     String order;
-    try (Stream<Path> made = Files.list(site.resolve(".ae").resolve("plans"))) {
+    try (Stream<Path> made = Files.list(site.resolve(".ae-world/plans"))) {
       order = Files.readString(made.findFirst().orElseThrow().resolve("order.json"));
     }
     // `good`, and the two cells of `host`.
@@ -67,10 +71,17 @@ class BadBlockSiteTest {
   @ParameterizedTest
   @ValueSource(strings = {"lsp", "serve"})
   void aServerPublishesEachBadBlockAndStaysUp(String protocol) throws Exception {
-    Path design = site.resolve("bad.ae");
+    Path design = site.resolve("bay/bad.ae");
 
     try (var session = LspContextProcessTest.Session.start(site, protocol, INPUTS)) {
-      session.initialize(false);
+      JsonObject reply =
+          session.request(
+              "initialize",
+              "{\"rootUri\":\""
+                  + site.toUri()
+                  + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}");
+      assertTrue(reply.members().containsKey("result"), text(reply));
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
       session.send(
           "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":"
               + "{\"uri\":\""

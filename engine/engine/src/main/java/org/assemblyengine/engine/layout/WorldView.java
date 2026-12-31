@@ -1,0 +1,188 @@
+package org.assemblyengine.engine.layout;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.extension.api.space.Box;
+
+/// Immutable identities and paths shared by readers. Only a validated WorldLayout authorizes
+/// construction of an Engine.
+public abstract class WorldView {
+  private static final String STORE = ".ae-world";
+  private final Class<? extends WorldView> sourceType;
+  private final Path root;
+  private final String world;
+  private final List<String> uses;
+  private final ElementScope scope;
+  private final String dimension;
+  private final Box bounds;
+  private final WorldFormat format;
+
+  /// Keep the validated identities together so paths and selectors share a single scope.
+  protected WorldView(
+      Path root,
+      String world,
+      List<String> uses,
+      String assembly,
+      String dimension,
+      Box bounds,
+      WorldFormat format) {
+    this.sourceType = getClass();
+    this.root = root;
+    this.world = world;
+    this.uses = List.copyOf(uses);
+    this.scope = ElementScope.of(assembly);
+    this.dimension = dimension;
+    this.bounds = bounds;
+    this.format = format;
+  }
+
+  /// Publish an already opened view without rereading the headers.
+  protected WorldView(WorldView opened) {
+    sourceType = opened.getClass();
+    root = opened.root;
+    world = opened.world;
+    uses = opened.uses;
+    scope = opened.scope;
+    dimension = opened.dimension;
+    bounds = opened.bounds;
+    format = opened.format;
+  }
+
+  /// Only the opener and a direct copy of its immutable fields carry the opener's identity. Copying
+  /// a public layout cannot extend its authority to a caller's subclass.
+  protected static boolean issuedBy(WorldView view, Class<? extends WorldView> opener) {
+    return view.sourceType == opener;
+  }
+
+  /// A missing fingerprint is a recorded gap in the evidence. A plan absent from the map had no
+  /// original directory.
+  public record LegacyHistory(
+      long receipts,
+      long acceptances,
+      Optional<String> manifest,
+      String archive,
+      Map<String, LegacyPlan> plans) {
+    /// Keep the declared plan fingerprints independent of subsequent filesystem changes.
+    public LegacyHistory {
+      plans = Map.copyOf(plans);
+    }
+  }
+
+  /// A recorded plan directory, with no fingerprint when its manifest was already missing.
+  public record LegacyPlan(Optional<String> manifest) {}
+
+  /// Refuses with the offending world-relative path before a caller opens any store for writing.
+  public static final class Invalid extends IOException {
+    private static final long serialVersionUID = 1L;
+    private final String path;
+
+    /// Associate a refusal with its offending path.
+    public Invalid(String path, String reason) {
+      super(reason);
+      this.path = path;
+    }
+
+    /// The path that refused the open.
+    public String path() {
+      return path;
+    }
+  }
+
+  /// Verify each existing parent before creating a store directory or opening a lock. A missing
+  /// child is safe to create, but a link to an existing or missing target must never be followed.
+  public static void checkManagedParent(Path root, Path directory) throws Invalid {
+    Path relative = root.relativize(directory);
+    if (!relative.startsWith(STORE)) return;
+    Path current = root;
+    for (Path part : relative) {
+      current = current.resolve(part);
+      if (Files.isSymbolicLink(current)) {
+        throw new Invalid(root.relativize(current).toString(), "Symbolic link in world store.");
+      }
+    }
+  }
+
+  /// Recheck the selected publication directory when a previously opened world is used again.
+  public static void checkPublication(Path root, Path directory) throws EngineIoException {
+    try {
+      checkManagedParent(root, directory);
+    } catch (Invalid invalid) {
+      throw new EngineIoException(invalid.path(), "checking the publication directory", invalid);
+    }
+  }
+
+  /// Absolute root of the world.
+  public final Path root() {
+    return root;
+  }
+
+  /// World name used for protection publication.
+  public final String world() {
+    return world;
+  }
+
+  /// Components declared by the world in source order.
+  public final List<String> uses() {
+    return uses;
+  }
+
+  /// The sole assembly's name.
+  public final String assembly() {
+    return scope.assembly();
+  }
+
+  /// The assembly's dimension resource ID.
+  public final String dimension() {
+    return dimension;
+  }
+
+  /// Inclusive limits for this assembly.
+  public final Box bounds() {
+    return bounds;
+  }
+
+  /// Directory containing the assembly's designs and data.
+  public final Path assemblyRoot() {
+    return root.resolve(assembly());
+  }
+
+  /// Directory containing world evidence and components.
+  public final Path store() {
+    return root.resolve(STORE);
+  }
+
+  /// Component and library lock path, whether or not the lock exists.
+  public final Path lock() {
+    return root.resolve("world.lock");
+  }
+
+  /// Element identity rules for this assembly.
+  public final ElementScope scope() {
+    return scope;
+  }
+
+  /// Whether the world declares a legacy boundary.
+  public final boolean legacy() {
+    return format.legacyHistory().isPresent();
+  }
+
+  /// The validated declaration alone. Each history reader verifies its own evidence.
+  public final Optional<LegacyHistory> legacyHistory() {
+    return format.legacyHistory();
+  }
+
+  /// Logical to visible assembly-relative paths for a relocated design.
+  public final Map<String, String> designPaths() {
+    return format.designPaths();
+  }
+
+  /// Map an extension's logical file to the actual assembly design, including relocated names.
+  public final String designPath(String local) {
+    return assembly() + "/" + designPaths().getOrDefault(local, local);
+  }
+}

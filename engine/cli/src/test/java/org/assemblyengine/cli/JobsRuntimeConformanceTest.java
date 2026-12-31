@@ -149,6 +149,15 @@ class JobsRuntimeConformanceTest {
   }
 
   private void readiness(String name) throws Exception {
+    Files.createDirectories(site.resolve("bay"));
+    Files.createDirectories(site.resolve(".ae-world"));
+    Files.writeString(site.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    Files.writeString(
+        site.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    Files.writeString(
+        site.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
     String[] fields =
         Files.readString(FIXTURES.resolve(name).resolve("case.txt"))
             .trim()

@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
@@ -26,36 +25,37 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine.Help.Ansi;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
 
 /// Exercises a real solver, the guarded review check and the next compile on private copies.
 class DesignLinkLifecycleConformanceTest {
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final String MAIN = "data/solved/main.answer";
-  private static final String HISTORY = "data/solved/main.history";
-  private static final String EAST = "data/solved/east.answer";
+  private static final String MAIN = "bay/data/solved/main.answer";
+  private static final String HISTORY = "bay/data/solved/main.history";
+  private static final String EAST = "bay/data/solved/east.answer";
 
   @TempDir Path temporary;
 
   @Test
   void textBatchShowsEachSummaryWithItsRequestedReportsUnderItsOwnJob() throws Exception {
     var site = temporary.resolve("text");
-    LinkSite.lay(
+    LinkSite.layWorld(
         site,
         "line alpha {}\nline rack { mode = report }\n",
         "pin moved { on = rack slot = side }\n");
-    var run = CaseFiles.run(LinkSite.command(site, "solve", "--stale"), site);
+    var run = CaseFiles.run(LinkSite.command(site, "solve", "--assembly", "bay", "--stale"), site);
     assertEquals(0, run.status(), run::printed);
     var lines = run.out().lines().toList();
     int rack = lines.indexOf("  old renamed to moved");
     assertTrue(rack > 0, run::printed);
-    assertTrue(lines.get(rack - 2).startsWith("solved: rack,"), run::printed);
+    assertTrue(lines.get(rack - 2).startsWith("solved: bay.rack,"), run::printed);
     assertEquals("  Checked pins", lines.get(rack - 1), run::printed);
     assertTrue(lines.get(rack + 1).startsWith("review set:"), run::printed);
     assertEquals(1, lines.stream().filter("  old renamed to moved"::equals).count());
     var ordinary = temporary.resolve("ordinary");
-    LinkSite.lay(ordinary, "line alpha {}\n", "");
-    var plain = CaseFiles.run(LinkSite.command(ordinary, "solve", "--stale"), ordinary);
+    LinkSite.layWorld(ordinary, "line alpha {}\n", "");
+    var plain =
+        CaseFiles.run(
+            LinkSite.command(ordinary, "solve", "--assembly", "bay", "--stale"), ordinary);
     assertEquals(0, plain.status(), plain::printed);
     var review = plain.out().lines().dropWhile(line -> !line.startsWith("solved:")).toList();
     assertEquals(3, review.size(), plain::printed);
@@ -66,7 +66,7 @@ class DesignLinkLifecycleConformanceTest {
   @Test
   void reviewsAnEarlierPinAlongsideANewOneAndSettlesAfterDeletion() throws Exception {
     var site = temporary.resolve("pins");
-    LinkSite.lay(
+    LinkSite.layWorld(
         site,
         "line alpha {}\nline rack { mode = report }\n",
         "pin moved { on = rack slot = side }\n");
@@ -76,40 +76,44 @@ class DesignLinkLifecycleConformanceTest {
         "Checked pins\nold renamed to moved", rack.path("report").path("summary").asString());
     assertEquals(List.of("covers.ae"), designFiles(rack));
     accept(site, results);
-    assertEquals("old,new", Files.readString(site.resolve("data/stores/test.line/rack/intervals")));
-    var history = Files.readAllBytes(site.resolve("data/solved/rack.history"));
+    assertEquals(
+        "old,new", Files.readString(site.resolve("bay/data/stores/test.line/rack/intervals")));
+    var history = Files.readAllBytes(site.resolve("bay/data/solved/rack.history"));
     assertFalse(context(history).has("links"));
     assertEquals(List.of(), stale(site));
-    Files.delete(site.resolve("covers.ae"));
-    Files.writeString(site.resolve("other.ae"), "pin old { slot = side }\n");
+    Files.delete(site.resolve("bay/covers.ae"));
+    Files.writeString(site.resolve("bay/other.ae"), "pin old { slot = side }\n");
     assertEquals(SolveState.CURRENT, state(site, "rack"));
     assertEquals(List.of(), stale(site));
     var repeat = single(site, "rack");
     assertEquals("Checked pins\nold detached", repeat.path("report").path("summary").asString());
     assertEquals(List.of(), designFiles(repeat));
     accept(site, List.of(repeat));
-    assertArrayEquals(history, Files.readAllBytes(site.resolve("data/solved/rack.history")));
-    assertFalse(Files.exists(site.resolve("covers.ae")));
+    assertArrayEquals(history, Files.readAllBytes(site.resolve("bay/data/solved/rack.history")));
+    assertFalse(Files.exists(site.resolve("bay/covers.ae")));
   }
 
   @Test
   void reportOnlyKeepsTheCapturedSummaryWhenThePinChangesBeforeAcceptance() throws Exception {
     var site = temporary.resolve("review");
-    LinkSite.lay(site, "line rack { mode = review }\n", "pin old { on = rack slot = side }\n");
+    LinkSite.layWorld(site, "line rack { mode = review }\n", "pin old { on = rack slot = side }\n");
     var result = single(site, "rack");
     assertEquals("Checked pins\nold present", result.path("report").path("summary").asString());
-    assertFalse(result.toString().contains("solveGuard"));
+    var proof = site.resolve(".ae-world/jobs").resolve(result.path("job").asString());
+    var facts = JSON.readTree(Files.readString(proof.resolve("evidence.json"))).path("acceptance");
+    assertFalse(facts.has("links"), facts::toString);
+    SolveGuardConformanceTest.guard(result);
     var detached = "pin old { slot = side }\n";
-    Files.writeString(site.resolve("other.ae"), detached);
+    Files.writeString(site.resolve("bay/other.ae"), detached);
     accept(site, List.of(result));
-    assertEquals(detached, Files.readString(site.resolve("other.ae")));
+    assertEquals(detached, Files.readString(site.resolve("bay/other.ae")));
     assertEquals(List.of(), stale(site));
   }
 
   @Test
   void aRequiredKindInALibraryChangesTheAnswerEvenWithoutSiteUse() throws Exception {
     var site = temporary.resolve("library");
-    LinkSite.lay(site, "line main { mode = inspect }\n", "");
+    LinkSite.layWorld(site, "line main { mode = inspect }\n", "");
     LinkSite.useCover(site, false);
     var empty = single(site, "main");
     accept(site, List.of(empty));
@@ -117,7 +121,7 @@ class DesignLinkLifecycleConformanceTest {
     assertEquals(0, context(saved).path("links").get(1).get(0).get(8).size());
     assertEquals(SolveState.CURRENT, state(site, "main"));
 
-    var lock = site.resolve("ae.lock");
+    var lock = site.resolve("world.lock");
     var original = Files.readString(lock);
     Files.writeString(lock, LinkSite.coverLibrary(site, LinkSite.OAK));
     assertEquals(SolveState.STALE, state(site, "main"));
@@ -135,7 +139,7 @@ class DesignLinkLifecycleConformanceTest {
   @Test
   void listingARequiredComponentDoesNotChangeAnEmptyAnswerButASiteMatchDoes() throws Exception {
     var site = temporary.resolve("site");
-    LinkSite.lay(site, "line main { mode = inspect }\n", "");
+    LinkSite.layWorld(site, "line main { mode = inspect }\n", "");
     LinkSite.useCover(site, false);
     accept(site, List.of(single(site, "main")));
     var saved = Files.readAllBytes(site.resolve(MAIN));
@@ -143,22 +147,35 @@ class DesignLinkLifecycleConformanceTest {
     assertEquals(SolveState.CURRENT, state(site, "main"));
     accept(site, List.of(single(site, "main")));
     assertArrayEquals(saved, Files.readAllBytes(site.resolve(MAIN)));
-    Files.writeString(site.resolve("other.ae"), LinkSite.OAK);
+    Files.writeString(site.resolve("bay/other.ae"), LinkSite.OAK);
     assertEquals(SolveState.STALE, state(site, "main"));
     LinkSite.useCover(site, false);
     assertTrue(
-        new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of()).bound().isEmpty());
+        WorldSolverFixture.jobs(site)
+            .engine()
+            .compileForEditor(LinkSite.inputs(site), Map.of())
+            .bound()
+            .isEmpty());
   }
 
   @Test
   void predictingAnAdditionStillRequiresSiteUseAtOfferAndAcceptance() throws Exception {
     var site = temporary.resolve("addition");
-    LinkSite.lay(site, "line main { mode = unkeyed }\n", "");
+    LinkSite.layWorld(site, "line main { mode = unkeyed }\n", "");
     LinkSite.useCover(site, false);
     var refused =
         CaseFiles.run(
             LinkSite.command(
-                site, "--json", "solve", "main", "--component", "test.line", "--solver", "line"),
+                site,
+                "--json",
+                "solve",
+                "--assembly",
+                "bay",
+                "main",
+                "--component",
+                "test.line",
+                "--solver",
+                "line"),
             site);
     assertEquals(1, refused.status(), refused::printed);
     assertTrue(refused.printed().contains("uses"), refused::printed);
@@ -175,14 +192,14 @@ class DesignLinkLifecycleConformanceTest {
   @Test
   void fillsOnlyTheUncoveredGapAndSettlesAfterTheCoversSolve() throws Exception {
     Path site = temporary.resolve("gaps");
-    LinkSite.lay(site);
+    LinkSite.layWorld(site);
     var first = single(site, "main");
     assertEquals(List.of("covers.ae"), designFiles(first));
-    assertFalse(Files.exists(site.resolve("covers.ae")));
+    assertFalse(Files.exists(site.resolve("bay/covers.ae")));
     assertFalse(Files.exists(site.resolve(MAIN)));
     accept(site, List.of(first));
-    assertEquals(LinkSite.OAK, Files.readString(site.resolve("other.ae")));
-    var added = Files.readString(site.resolve("covers.ae"));
+    assertEquals(LinkSite.OAK, Files.readString(site.resolve("bay/other.ae")));
+    var added = Files.readString(site.resolve("bay/covers.ae"));
     assertTrue(added.contains("sleeve east"), added);
     assertTrue(added.contains("from_at = [8, 1, 0]"), added);
     assertTrue(added.contains("to_at = [10, 1, 0]"), added);
@@ -209,35 +226,36 @@ class DesignLinkLifecycleConformanceTest {
     accept(site, List.of(repeat));
     assertArrayEquals(answer, Files.readAllBytes(site.resolve(MAIN)));
     assertArrayEquals(history, Files.readAllBytes(site.resolve(HISTORY)));
-    assertEquals(added, Files.readString(site.resolve("covers.ae")));
+    assertEquals(added, Files.readString(site.resolve("bay/covers.ae")));
     assertEquals(List.of(), stale(site));
 
-    Files.delete(site.resolve("covers.ae"));
+    Files.delete(site.resolve("bay/covers.ae"));
     Files.delete(site.resolve(EAST));
     assertEquals(SolveState.STALE, state(site, "main"));
     assertEquals(SolveState.CURRENT, state(site, "oak"));
     // Oak's own file still matches. Its digest read waits on the pending line.
-    var result = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    var result =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
     var pending =
         result.blocking().findings().stream()
             .filter(Finding::pending)
             .map(Finding.Named.class::cast)
-            .map(f -> f.name() + " " + f.cause().text())
+            .map(f -> SolveStaleConformanceTest.local(f.name()) + " " + f.cause().text())
             .distinct()
             .sorted()
             .toList();
     assertEquals(List.of("main stale", "oak dependency"), pending);
-    var savedOak = Files.readAllBytes(site.resolve("data/solved/oak.answer"));
+    var savedOak = Files.readAllBytes(site.resolve("bay/data/solved/oak.answer"));
     var missing = stale(site, "main", "oak");
     assertEquals(List.of("covers.ae"), designFiles(missing.getFirst()));
     assertEquals(List.of(), designFiles(missing.getLast()));
     accept(site, missing);
-    assertEquals(added, Files.readString(site.resolve("covers.ae")));
+    assertEquals(added, Files.readString(site.resolve("bay/covers.ae")));
     assertArrayEquals(answer, Files.readAllBytes(site.resolve(MAIN)));
     assertArrayEquals(history, Files.readAllBytes(site.resolve(HISTORY)));
-    assertArrayEquals(savedOak, Files.readAllBytes(site.resolve("data/solved/oak.answer")));
-    assertEquals(LinkSite.OAK, Files.readString(site.resolve("other.ae")));
-    assertEquals("line main {}\n", Files.readString(site.resolve("lines.ae")));
+    assertArrayEquals(savedOak, Files.readAllBytes(site.resolve("bay/data/solved/oak.answer")));
+    assertEquals(LinkSite.OAK, Files.readString(site.resolve("bay/other.ae")));
+    assertEquals("line main {}\n", Files.readString(site.resolve("bay/lines.ae")));
     accept(site, stale(site, "east"));
     assertEquals(List.of(), stale(site));
   }
@@ -246,17 +264,19 @@ class DesignLinkLifecycleConformanceTest {
   void onlyTheRequestedDesignChangesAffectTheLineAndASecondLineDetectsTheMissingCrossing()
       throws Exception {
     Path site = temporary.resolve("crossing");
-    LinkSite.lay(site);
+    LinkSite.layWorld(site);
     accept(site, List.of(single(site, "main")));
     accept(site, stale(site));
-    Files.writeString(site.resolve("other.ae"), LinkSite.OAK.replace("width = 9", "width = 11"));
+    Files.writeString(
+        site.resolve("bay/other.ae"), LinkSite.OAK.replace("width = 9", "width = 11"));
     assertEquals(SolveState.CURRENT, state(site, "main"));
-    Files.move(site.resolve("other.ae"), site.resolve("moved.ae"));
+    Files.move(site.resolve("bay/other.ae"), site.resolve("bay/moved.ae"));
     assertEquals(SolveState.CURRENT, state(site, "main"));
-    Files.writeString(site.resolve("moved.ae"), LinkSite.OAK.replace("to = 4", "to = 3"));
+    Files.writeString(site.resolve("bay/moved.ae"), LinkSite.OAK.replace("to = 4", "to = 3"));
     assertEquals(SolveState.STALE, state(site, "main"));
-    Files.writeString(site.resolve("moved.ae"), LinkSite.OAK.replace("width = 9", "width = 11"));
-    Files.writeString(site.resolve("under.ae"), "line under {}\n");
+    Files.writeString(
+        site.resolve("bay/moved.ae"), LinkSite.OAK.replace("width = 9", "width = 11"));
+    Files.writeString(site.resolve("bay/under.ae"), "line under {}\n");
     assertEquals(SolveState.STALE, state(site, "main"));
     var main = single(site, "main");
     assertEquals("oak omits under from across", main.path("report").path("summary").asString());
@@ -267,11 +287,13 @@ class DesignLinkLifecycleConformanceTest {
     assertEquals(List.of(), designFiles(under));
     accept(site, List.of(under));
     var peer =
-        context(Files.readAllBytes(site.resolve("data/solved/under.answer"))).path("links").get(1);
+        context(Files.readAllBytes(site.resolve("bay/data/solved/under.answer")))
+            .path("links")
+            .get(1);
     assertEquals(2, peer.size());
     assertEquals("peers", peer.get(0).get(2).get(0).asString());
     assertEquals(0, peer.get(1).get(8).size());
-    Files.writeString(site.resolve("west.ae"), "cap west { on = under from = 8 to = 10 }\n");
+    Files.writeString(site.resolve("bay/west.ae"), "cap west { on = under from = 8 to = 10 }\n");
     assertEquals(SolveState.STALE, state(site, "under"));
     assertEquals(SolveState.CURRENT, state(site, "main"));
     assertEquals(List.of(), designFiles(single(site, "main")));
@@ -281,7 +303,7 @@ class DesignLinkLifecycleConformanceTest {
   void severalNewElementsAreOneCheckedAnswerAndOneReview() throws Exception {
     for (String mode : List.of("two", "keyed", "unkeyed")) {
       Path site = temporary.resolve(mode);
-      LinkSite.lay(site, "line main { mode = " + mode + " }\n", "");
+      LinkSite.layWorld(site, "line main { mode = " + mode + " }\n", "");
       var offer = single(site, "main");
       assertEquals(List.of("covers.ae"), designFiles(offer));
       accept(site, List.of(offer));
@@ -302,20 +324,29 @@ class DesignLinkLifecycleConformanceTest {
   void anUnpredictedMatchAnOldQueryOrANameConflictOffersNothing() throws Exception {
     for (String mode : List.of("wrong", "legacy", "exhausted", "collision")) {
       Path site = temporary.resolve(mode);
-      LinkSite.lay(site, "line main { mode = " + mode + " }\n", LinkSite.OAK);
+      LinkSite.layWorld(site, "line main { mode = " + mode + " }\n", LinkSite.OAK);
       var run =
           CaseFiles.run(
               LinkSite.command(
-                  site, "--json", "solve", "main", "--component", "test.line", "--solver", "line"),
+                  site,
+                  "--json",
+                  "solve",
+                  "--assembly",
+                  "bay",
+                  "main",
+                  "--component",
+                  "test.line",
+                  "--solver",
+                  "line"),
               site);
       assertEquals(1, run.status(), run::printed);
       var last = JSON.readTree(run.out().lines().toList().getLast());
       assertEquals("refused", last.path("event").asString(), last::toString);
       assertTrue(last.path("result").path("edit").isNull(), last::toString);
-      assertFalse(Files.exists(site.resolve("covers.ae")));
+      assertFalse(Files.exists(site.resolve("bay/covers.ae")));
       assertFalse(Files.exists(site.resolve(MAIN)));
-      assertFalse(Files.exists(site.resolve("data/stores/test.line/main/intervals")));
-      assertEquals(LinkSite.OAK, Files.readString(site.resolve("other.ae")));
+      assertFalse(Files.exists(site.resolve("bay/data/stores/test.line/main/intervals")));
+      assertEquals(LinkSite.OAK, Files.readString(site.resolve("bay/other.ae")));
     }
   }
 
@@ -333,9 +364,9 @@ class DesignLinkLifecycleConformanceTest {
   }
 
   private static SolveState state(Path site, String name, EditorInputs inputs) throws Exception {
-    var result = new Engine(site).compileForEditor(inputs, Map.of());
+    var result = WorldSolverFixture.jobs(site).engine().compileForEditor(inputs, Map.of());
     return result.bound().orElseThrow().elements().stream()
-        .filter(element -> element.name().equals(name))
+        .filter(element -> element.name().equals("bay." + name))
         .findFirst()
         .orElseThrow()
         .solved()
@@ -366,11 +397,17 @@ class DesignLinkLifecycleConformanceTest {
 
   /// Compare both the real starts and their corresponding review entries in solve order.
   private static List<JsonNode> stale(Path site, String... expected) throws IOException {
-    var run = CaseFiles.run(LinkSite.command(site, "--json", "solve", "--stale"), site);
+    var run =
+        CaseFiles.run(
+            LinkSite.command(site, "--json", "solve", "--assembly", "bay", "--stale"), site);
     assertEquals(0, run.status(), run::printed);
     var events = run.out().lines().map(JSON::readTree).toList();
     var jobs = events.stream().filter(e -> e.path("event").asString().equals("job")).toList();
-    assertEquals(List.of(expected), jobs.stream().map(e -> e.path("element").asString()).toList());
+    assertEquals(
+        List.of(expected),
+        jobs.stream()
+            .map(e -> SolveStaleConformanceTest.local(e.path("element").asString()))
+            .toList());
     var offers = new ArrayList<JsonNode>();
     events.getLast().path("review").forEach(offers::add);
     assertEquals(
@@ -382,6 +419,7 @@ class DesignLinkLifecycleConformanceTest {
   private static JsonNode run(Path site, String... arguments) throws IOException {
     var command = new ArrayList<>(List.of("--json"));
     command.addAll(List.of(arguments));
+    command.addAll(List.of("--assembly", "bay"));
     var run = CaseFiles.run(LinkSite.command(site, command.toArray(String[]::new)), site);
     assertEquals(0, run.status(), run::printed);
     var last = JSON.readTree(run.out().lines().toList().getLast());
@@ -389,23 +427,13 @@ class DesignLinkLifecycleConformanceTest {
     return last;
   }
 
-  /// The private test owns the site from approval to commit. Only after approval does it pass the
-  /// checked file changes to the existing fixture writer, which knows no guard entries.
+  /// The private test owns the site from approval to commit.
   private static void accept(Path site, List<JsonNode> results) throws IOException {
-    var first = results.getFirst().path("edit").path("documentChanges");
-    boolean guarded = first.get(first.size() - 1).path("kind").asString().equals("solveGuard");
-    if (guarded) approve(site, results);
-    var offers = new ArrayList<StaleAcceptance.Offer>();
-    for (var result : results) {
-      var copy = result.deepCopy();
-      var edits = (ArrayNode) copy.path("edit").path("documentChanges");
-      if (guarded) {
-        assertEquals("solveGuard", edits.remove(edits.size() - 1).path("kind").asString());
-      }
-      offers.add(new StaleAcceptance.Offer("", copy));
-    }
-    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
-    StaleAcceptance.commit(offers);
+    approve(site, results);
+    var offers = results.stream().map(WorldSolverFixture::offer).toList();
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    assertEquals(Optional.empty(), review.check());
+    review.commit();
   }
 
   private static void approve(Path site, List<JsonNode> results) throws IOException {

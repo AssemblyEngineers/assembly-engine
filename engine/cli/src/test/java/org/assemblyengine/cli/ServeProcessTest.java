@@ -96,6 +96,8 @@ class ServeProcessTest {
   void aSessionGivenUpOnAClientThatReadsNothingEndsTheProcess() throws Exception {
     Path open = Files.createDirectory(site.resolve("open"));
     Path exiting = Files.createDirectory(site.resolve("exit"));
+    PlanHashTest.emptyWorld(open);
+    PlanHashTest.emptyWorld(exiting);
     Path openError = site.resolve("open.err");
     Path exitError = site.resolve("exit.err");
     // Both clients keep their pipes open and read nothing; the second also sends `exit`, which
@@ -151,15 +153,17 @@ class ServeProcessTest {
   void aCompileProcessStuckInALowererEndsWithAFrontThatIsKilled() throws Exception {
     Path spinning = site.resolve("site");
     copy(TIME_LIMITS.resolve("base").resolve("site"), spinning);
-    copy(TIME_LIMITS.resolve("timed-out").resolve("site"), spinning);
+    PlanHashTest.convertBase(spinning);
+    copy(TIME_LIMITS.resolve("timed-out").resolve("site"), spinning.resolve("bay"));
     Process front =
         ae(spinning, site.resolve("err"), "serve", "--snapshot", "bda5", "--registry", "505d");
     OutputStream input = front.getOutputStream();
     input.write(
         frame(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-                + spinning.toUri()
-                + "\"}}"));
+                + spinning.toRealPath().toUri()
+                + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,"
+                + "\"world\":\"yard\",\"assembly\":\"bay\"}}}}"));
     input.write(frame("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}"));
     input.flush();
 
@@ -197,6 +201,7 @@ class ServeProcessTest {
 
   @Test
   void aChildsStandardErrorIsThisProcessesAndNotAPipeLeftUnread() throws Exception {
+    PlanHashTest.emptyWorld(site);
     Process worker = new ChildLauncher(site, EditorInputs.NONE).start(Launcher.Role.WORKER);
     started.add(worker);
     InputStream error = worker.getErrorStream();
@@ -219,6 +224,7 @@ class ServeProcessTest {
 
   @Test
   void whatAChildsCodePrintsOnStandardOutputGoesToStandardErrorAndNotTheFront() throws Exception {
+    PlanHashTest.emptyWorld(site);
     var command = new ArrayList<>(java(PrintingChild.class));
     command.add("worker");
     Process child = new ProcessBuilder(command).directory(site.toFile()).start();

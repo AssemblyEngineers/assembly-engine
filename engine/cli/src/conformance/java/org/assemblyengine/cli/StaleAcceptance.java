@@ -1,5 +1,9 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -13,8 +17,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 /// A client that accepts the review set of a run whole, as a reference for the conformance run: it
 /// checks every offer of the set in solve order before it changes a file, refuses the set with the
@@ -27,16 +39,110 @@ final class StaleAcceptance {
   record Refusal(String reason, String element) {}
 
   /// What accepting a set changed, for one undo step.
-  record Undo(Map<Path, byte[]> replaced, Set<Path> created) {
+  record Undo(Map<Path, byte[]> replaced, Set<Path> created, List<Path> directories) {
     /// Restores every destination to what it was before the acceptance.
     void run() throws IOException {
       for (var file : replaced.entrySet()) Files.write(file.getKey(), file.getValue());
       for (Path file : created) Files.deleteIfExists(file);
+      for (Path directory : directories) Files.delete(directory);
     }
   }
 
   /// One saved result of the set, with the element it solved.
   record Offer(String element, JsonNode result) {}
+
+  /// The old reader checks only the original three kinds. A world client must recognize both
+  /// trailing entries, check every copy of the final table and submit the unmodified set.
+  record WorldReview(Path site, List<Offer> offers, List<Offer> edits, String table) {
+    static WorldReview read(Path directoryRoot, List<Offer> offers) throws IOException {
+      Path site = directoryRoot.toRealPath();
+      assertEquals("unknown_change", refusal(site, offers).orElseThrow().reason());
+      var edits = new ArrayList<Offer>();
+      var proof = new ArrayList<JsonValue>();
+      Path target = site.resolve(StaleBindings.TABLE);
+      var expected = StaleBindings.current(target);
+      expected.omitMissing(site);
+      String prior =
+          Files.exists(target) ? Fingerprint.of(Files.readAllBytes(target)).text() : null;
+      byte[] table = null;
+      String fingerprint =
+          text(SolveGuardConformanceTest.guard(offers.getFirst().result()), "fingerprint");
+      for (Offer offer : offers) {
+        JsonNode result = offer.result().deepCopy();
+        assertEquals(fingerprint, text(SolveGuardConformanceTest.guard(result), "fingerprint"));
+        var changes = (ArrayNode) result.path("edit").path("documentChanges");
+        changes.remove(changes.size() - 1);
+        var directory = site.resolve(".ae-world/jobs").resolve(text(result, "job"));
+        var evidence = Fingerprint.of(Files.readAllBytes(directory.resolve("evidence.json")));
+        var edit =
+            (ReadResult.Accepted)
+                CanonicalJson.read(result.path("edit").toString().getBytes(StandardCharsets.UTF_8));
+        proof.add(
+            new JsonObject(
+                Map.of(
+                    "job", new JsonString(text(result, "job")),
+                    "edit", edit.value(),
+                    "evidence", new JsonString(evidence.text()))));
+        var binding = changes.remove(changes.size() - 1);
+        assertEquals("solutionBindings", text(binding, "kind"));
+        assertEquals(5, binding.size());
+        Path staged = directory.resolve("bindings.json");
+        assertEquals(staged.toUri().toString(), text(binding, "oldUri"));
+        assertEquals(target.toUri().toString(), text(binding, "newUri"));
+        assertEquals(prior, binding.path("previousFingerprint").stringValue());
+        assertTrue(binding.has("previousFingerprint"));
+        byte[] bytes = Files.readAllBytes(staged);
+        assertEquals(Fingerprint.of(bytes).text(), text(binding, "fingerprint"));
+        if (table != null) assertArrayEquals(table, bytes);
+        table = bytes;
+        for (var change : changes) {
+          if (!"solvedFile".equals(text(change, "kind"))) continue;
+          String prefix = offer.element() + ".";
+          Path destination = path(text(change, "newUri"));
+          assertEquals(site.resolve("bay/data/solved"), destination.getParent());
+          String filename = destination.getFileName().toString();
+          assertTrue(filename.startsWith(prefix), filename);
+          expected.bind(
+              offer.element(),
+              filename.substring(prefix.length()),
+              Files.readAllBytes(path(text(change, "oldUri"))));
+        }
+        edits.add(new Offer(offer.element(), result));
+      }
+      assertArrayEquals(expected.bytes(), table);
+      var schema = SolveConformanceTest.schema("solution-bindings.schema.json");
+      var errors = schema.validate(new ObjectMapper().readTree(table));
+      assertTrue(errors.isEmpty(), errors::toString);
+      assertEquals(Fingerprint.of(new JsonArray(proof)).text(), fingerprint);
+      return new WorldReview(
+          site, List.copyOf(offers), edits, new String(table, StandardCharsets.UTF_8));
+    }
+
+    Optional<Refusal> check() throws IOException {
+      return check(SolveGuardConformanceTest.selectors(site));
+    }
+
+    Optional<Refusal> check(List<String> selectors) throws IOException {
+      var refused = refusal(site, edits);
+      SolveGuardConformanceTest.check(
+          site,
+          offers.stream().map(Offer::result).toList(),
+          new ObjectMapper().createObjectNode(),
+          refused.isEmpty(),
+          selectors);
+      return refused;
+    }
+
+    Undo commit() throws IOException {
+      return commit(SolveGuardConformanceTest.selectors(site));
+    }
+
+    Undo commit(List<String> selectors) throws IOException {
+      if (check(selectors).isPresent()) throw new AssertionError("refused world review");
+      return StaleAcceptance.commit(
+          edits, Map.of(site.resolve(StaleBindings.TABLE), table.getBytes(StandardCharsets.UTF_8)));
+    }
+  }
 
   /// What the offers checked so far leave: the store files they move, by component, and the text of
   /// the design files they edit.
@@ -169,9 +275,11 @@ final class StaleAcceptance {
   /// The store's own guard, and its tie to the design and to the first solved file.
   private static Optional<String> checkGuard(Path site, JsonNode store, JsonNode first, Left left)
       throws IOException {
-    String component = text(store, "directory").substring("data/stores/".length());
+    String directory = text(store, "directory");
+    String component = pathComponent(store);
+    Path root = directory.startsWith("bay/") ? site.resolve("bay") : site;
     String actual =
-        SolverStore.fingerprint(site, component, left.stores().getOrDefault(component, Map.of()));
+        SolverStore.fingerprint(root, component, left.stores().getOrDefault(component, Map.of()));
     if (!actual.equals(text(store, "fingerprint"))) return Optional.of("store_modified");
     return text(store, "designFingerprint").equals(text(first, "designFingerprint"))
             && text(store, "solutionFingerprint").equals(text(first, "solutionFingerprint"))
@@ -180,11 +288,7 @@ final class StaleAcceptance {
   }
 
   private static Optional<String> checkStore(JsonNode store, Left left) throws IOException {
-    var moved =
-        left.stores()
-            .computeIfAbsent(
-                text(store, "directory").substring("data/stores/".length()),
-                _ -> new LinkedHashMap<>());
+    var moved = left.stores().computeIfAbsent(pathComponent(store), _ -> new LinkedHashMap<>());
     for (JsonNode move : store.path("files")) {
       byte[] bytes = Files.readAllBytes(path(text(move, "oldUri")));
       if (!Fingerprint.of(bytes).text().equals(text(move, "fingerprint"))) {
@@ -240,6 +344,10 @@ final class StaleAcceptance {
   /// Replaces every destination of the set at once. A store file moved by several offers, or a
   /// design file several edit, is written once, with what the last of them leaves.
   static Undo commit(List<Offer> set) throws IOException {
+    return commit(set, Map.of());
+  }
+
+  private static Undo commit(List<Offer> set, Map<Path, byte[]> extra) throws IOException {
     var writes = new LinkedHashMap<Path, byte[]>();
     var left = new Left();
     for (Offer offer : set) {
@@ -257,14 +365,21 @@ final class StaleAcceptance {
       }
     }
     writes.putAll(left.designs());
+    writes.putAll(extra);
 
     var replaced = new LinkedHashMap<Path, byte[]>();
     var created = new LinkedHashSet<Path>();
+    var directories = new LinkedHashSet<Path>();
     for (Path destination : writes.keySet()) {
       if (Files.exists(destination)) {
         replaced.put(destination, Files.readAllBytes(destination));
       } else {
         created.add(destination);
+        for (Path parent = destination.getParent();
+            Files.notExists(parent);
+            parent = parent.getParent()) {
+          directories.add(parent);
+        }
       }
     }
     var staged = new ArrayList<Path>();
@@ -278,11 +393,21 @@ final class StaleAcceptance {
     for (Path destination : writes.keySet()) {
       Files.move(staged.get(index++), destination, StandardCopyOption.REPLACE_EXISTING);
     }
-    return new Undo(replaced, created);
+    // Empty store owner directories affect the next offer's fingerprint.
+    var remove =
+        directories.stream()
+            .sorted(java.util.Comparator.comparingInt(Path::getNameCount).reversed())
+            .toList();
+    return new Undo(replaced, created, remove);
   }
 
   private static String text(JsonNode node, String member) {
     return node.path(member).stringValue();
+  }
+
+  private static String pathComponent(JsonNode store) {
+    String directory = text(store, "directory");
+    return directory.substring(directory.lastIndexOf('/') + 1);
   }
 
   private static Path path(String uri) {

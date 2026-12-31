@@ -315,7 +315,7 @@ public final class DistributionFixtures {
             + id
             + " cannot be loaded: unknown_requirement: it requires "
             + required
-            + ", which the site does not lock, so add that component first",
+            + ", which the world does not lock, so add that component first",
         id);
   }
 
@@ -1637,7 +1637,7 @@ public final class DistributionFixtures {
             "Usage: ae component add <id> --distribution <file> [--version <version>]\n"
                 + "                        [--help]\n"
                 + "       ae component add --file <jar> [--file <jar> ...] [--help]\n"
-                + "Adds a component, and the components it requires, to the site's lock.\n"
+                + "Adds a component, and the components it requires, to the world's lock.\n"
                 + "      --distribution <file>   The distribution file: where the index is hosted\n"
                 + "                                and the public keys that sign it.\n"
                 + "      --version <version>     The version to add: MAJOR.MINOR.PATCH. The\n"
@@ -1649,10 +1649,10 @@ public final class DistributionFixtures {
         .run("component", "--help")
         .prints(
             "Usage: ae component COMMAND [--help]\n"
-                + "Adds components to the site's lock from a signed index or from disk.\n"
+                + "Adds components to the world's lock from a signed index or from disk.\n"
                 + "      --help   Print this help, and run nothing. Not with --json.\n"
                 + "Commands:\n"
-                + "  add  Adds a component, and the components it requires, to the site's lock.\n");
+                + "  add  Adds a component, and the components it requires, to the world's lock.\n");
   }
 
   private static void configCases(String bedrock) {

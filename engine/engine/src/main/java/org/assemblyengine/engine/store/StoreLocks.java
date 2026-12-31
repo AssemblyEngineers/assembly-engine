@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
 /// The locks of the snapshot store and plan publication. The snapshot locks are `.prune.lock`,
@@ -45,7 +46,6 @@ import org.jspecify.annotations.Nullable;
 /// under two real paths, such as a hard link; it counts the file as held, and closing the second
 /// channel it opened then drops the lock the process holds through the first.
 public final class StoreLocks {
-  private static final String DIRECTORY = ".ae/snapshots";
   private static final String PRUNE = ".prune.lock";
   private static final String FETCH = ".fetch.lock";
   private static final String PLAN = ".plan.lock";
@@ -77,18 +77,24 @@ public final class StoreLocks {
   /// holds none, and gives the `AE8023` finding of the first it could not take. A file this process
   /// already holds counts as taken by another command, and no second channel is opened on it.
   static Outcome<Prune> prune(Path site) throws EngineIoException {
+    return prune(site, StorePaths.SITE);
+  }
+
+  /// Locks the same snapshot directory a fetch or plan uses.
+  public static Outcome<Prune> prune(Path site, StorePaths paths) throws EngineIoException {
+    String directory = paths.snapshots();
     synchronized (SHARED) {
       var taken = new ArrayList<Taken>();
       try {
-        create(site, FILES);
-        Optional<Busy> busy = tryEach(site, taken);
+        create(site.resolve(directory), FILES);
+        Optional<Busy> busy = tryEach(site.resolve(directory), taken);
         if (busy.isEmpty()) {
-          return new Outcome.Done<>(new Prune(taken));
+          return new Outcome.Done<>(new Prune(directory, taken));
         }
 
         end(taken);
         Busy held = busy.orElseThrow();
-        Finding finding = StoredFindings.busy(held.cause(), held.command(), DIRECTORY, held.file());
+        Finding finding = StoredFindings.busy(held.cause(), held.command(), directory, held.file());
         return new Outcome.Refused<>(List.of(finding));
       } catch (IOException e) {
         try {
@@ -96,16 +102,16 @@ public final class StoreLocks {
         } catch (IOException ending) {
           e.addSuppressed(ending);
         }
-        throw new EngineIoException(DIRECTORY, "taking the locks of a prune", e);
+        throw new EngineIoException(directory, "taking the locks of a prune", e);
       }
     }
   }
 
   /// Tries the three locks in order and stops at the first that is held, giving it. Holding the
   /// monitor of `SHARED`.
-  private static Optional<Busy> tryEach(Path site, List<Taken> taken) throws IOException {
+  private static Optional<Busy> tryEach(Path directory, List<Taken> taken) throws IOException {
     for (Busy lock : BUSY) {
-      Path file = site.resolve(DIRECTORY).resolve(lock.file()).toRealPath();
+      Path file = directory.resolve(lock.file()).toRealPath();
       if (!tryExclusively(file, taken)) {
         return Optional.of(lock);
       }
@@ -117,29 +123,58 @@ public final class StoreLocks {
   /// creates `.plan.lock` alone when the store lacks it, and takes no lock and creates nothing when
   /// the site has no `.ae/snapshots/`, which then holds no snapshot to keep.
   public static Hold plan(Path site) throws EngineIoException {
-    if (!Files.isDirectory(site.resolve(DIRECTORY))) {
+    return plan(site, StorePaths.SITE);
+  }
+
+  /// Protects the world's snapshots through plan publication.
+  public static Hold plan(WorldView layout) throws EngineIoException {
+    return plan(layout.root(), StorePaths.world(layout));
+  }
+
+  /// An absent store needs no lock until a snapshot exists.
+  private static Hold plan(Path site, StorePaths paths) throws EngineIoException {
+    if (!Files.isDirectory(site.resolve(paths.snapshots()))) {
       return new Hold(null);
     }
-    return share(site, PLAN, List.of(PLAN));
+    return share(site, paths.snapshots(), PLAN, List.of(PLAN));
   }
 
   /// Takes the site's exclusive publication lock after compilation, while the snapshot lock is
   /// still held. Publication never takes the index lock, which Apply may already hold when it reads
   /// protections under the publication lock.
   public static Publication publish(Path site) throws EngineIoException {
-    return publication(site, PublicationAccess.WRITE);
+    return publication(site, PUBLICATION, PublicationAccess.WRITE);
+  }
+
+  /// Serializes publication of world protections and plans.
+  public static Publication publish(WorldView layout) throws EngineIoException {
+    return publication(layout.root(), publicationPath(layout), PublicationAccess.WRITE);
   }
 
   /// Takes a shared publication lock on an existing lock file. The file is opened for reading so a
   /// dry run can use it without write permission.
   public static Publication readPublication(Path site) throws EngineIoException {
-    return publication(site, PublicationAccess.READ);
+    return publication(site, PUBLICATION, PublicationAccess.READ);
+  }
+
+  /// Reads the committed protections while a world publisher may be active.
+  public static Publication readPublication(WorldView layout) throws EngineIoException {
+    return publication(layout.root(), publicationPath(layout), PublicationAccess.READ);
   }
 
   /// A missing lock allows a legacy protections file to be read without creating any files. The
   /// reader must check again after reading, since the first publisher could have created it.
   public static boolean publicationLockAbsent(Path site) {
     return Files.notExists(site.resolve(PUBLICATION));
+  }
+
+  /// The first publication creates the lock before making any provisional protections visible.
+  public static boolean publicationLockAbsent(WorldView layout) {
+    return Files.notExists(layout.root().resolve(publicationPath(layout)));
+  }
+
+  private static String publicationPath(WorldView layout) {
+    return layout.store().getFileName() + "/.publish.lock";
   }
 
   /// A reader takes a shared OS lock, while a publisher takes an exclusive one.
@@ -149,13 +184,14 @@ public final class StoreLocks {
   }
 
   /// Reserves the file before opening the channel and hands the reservation to the returned hold.
-  private static Publication publication(Path site, PublicationAccess access)
+  private static Publication publication(Path site, String path, PublicationAccess access)
       throws EngineIoException {
     try {
-      Path file = reservePublication(site, access);
+      WorldView.checkManagedParent(site, site.resolve(path));
+      Path file = reservePublication(site.resolve(path), access);
       boolean acquired = false;
       try {
-        var hold = new Publication(new Taken(file, lockPublication(file, access)));
+        var hold = new Publication(path, new Taken(file, lockPublication(file, access)));
         acquired = true;
         return hold;
       } finally {
@@ -164,14 +200,13 @@ public final class StoreLocks {
         }
       }
     } catch (IOException e) {
-      throw new EngineIoException(PUBLICATION, "taking the plan publication lock", e);
+      throw new EngineIoException(path, "taking the plan publication lock", e);
     }
   }
 
   /// Waits for a local holder and marks the file reserved before releasing the monitor.
-  private static Path reservePublication(Path site, PublicationAccess access) throws IOException {
+  private static Path reservePublication(Path path, PublicationAccess access) throws IOException {
     synchronized (SHARED) {
-      Path path = site.resolve(PUBLICATION);
       if (access == PublicationAccess.WRITE) {
         Files.createDirectories(path.getParent());
         createLockFile(path);
@@ -224,8 +259,10 @@ public final class StoreLocks {
   /// second channel on the lock file.
   public static final class Publication implements AutoCloseable {
     private final Taken taken;
+    private final String path;
 
-    private Publication(Taken taken) {
+    private Publication(String path, Taken taken) {
+      this.path = path;
       this.taken = taken;
     }
 
@@ -238,7 +275,7 @@ public final class StoreLocks {
       try {
         taken.channel().close();
       } catch (IOException e) {
-        throw new EngineIoException(PUBLICATION, "releasing the plan publication lock", e);
+        throw new EngineIoException(path, "releasing the plan publication lock", e);
       } finally {
         releaseReservation(taken.file());
       }
@@ -260,8 +297,13 @@ public final class StoreLocks {
   /// holds it. It is taken now when the site has `.ae/snapshots/`, creating any of the three lock
   /// files the store lacks, and otherwise when [Fetch#beforeStore] makes the store.
   public static Fetch fetch(Path site) throws EngineIoException {
-    var fetch = new Fetch(site);
-    if (Files.isDirectory(site.resolve(DIRECTORY))) {
+    return fetch(site, StorePaths.SITE);
+  }
+
+  /// Delays lock creation until the first write when the store is absent.
+  static Fetch fetch(Path site, StorePaths paths) throws EngineIoException {
+    var fetch = new Fetch(site, paths.snapshots());
+    if (Files.isDirectory(site.resolve(paths.snapshots()))) {
       fetch.take();
     }
     return fetch;
@@ -302,10 +344,12 @@ public final class StoreLocks {
   /// The lock of one fetch, taken once the store exists and held until the fetch ends.
   public static final class Fetch implements AutoCloseable {
     private final Path site;
+    private final String directory;
     private Hold hold = new Hold(null);
 
-    private Fetch(Path site) {
+    private Fetch(Path site, String directory) {
       this.site = site;
+      this.directory = directory;
     }
 
     /// Makes `.ae/snapshots/` with its three lock files, if they are not there yet, and takes the
@@ -317,7 +361,7 @@ public final class StoreLocks {
     }
 
     private void take() throws EngineIoException {
-      hold = share(site, FETCH, FILES);
+      hold = share(site, directory, FETCH, FILES);
     }
 
     /// Ends the fetch's hold on its lock.
@@ -333,10 +377,12 @@ public final class StoreLocks {
   }
 
   /// The three exclusive locks of one prune, held until closed.
-  static final class Prune implements AutoCloseable {
+  public static final class Prune implements AutoCloseable {
+    private final String directory;
     private final List<Taken> taken;
 
-    private Prune(List<Taken> taken) {
+    private Prune(String directory, List<Taken> taken) {
+      this.directory = directory;
       this.taken = taken;
     }
 
@@ -347,7 +393,7 @@ public final class StoreLocks {
         try {
           end(taken);
         } catch (IOException e) {
-          throw new EngineIoException(DIRECTORY, "releasing the locks of a prune", e);
+          throw new EngineIoException(directory, "releasing the locks of a prune", e);
         }
       }
     }
@@ -355,7 +401,7 @@ public final class StoreLocks {
     /// Releases the locks once the prune has its outcome, and gives that outcome whatever the
     /// release does: a channel that fails to close counts as closed, and the operating system drops
     /// its lock when the process ends, so the files already removed stand.
-    <T> T keeping(T outcome) {
+    public <T> T keeping(T outcome) {
       try {
         close();
         return outcome;
@@ -451,12 +497,15 @@ public final class StoreLocks {
   }
 
   /// Creates the store and the `created` lock files it lacks, and holds the lock file `name`.
-  private static Hold share(Path site, String name, List<String> created) throws EngineIoException {
-    String path = DIRECTORY + "/" + name;
+  private static Hold share(Path site, String directory, String name, List<String> created)
+      throws EngineIoException {
+    String path = directory + "/" + name;
     Shared shared;
     synchronized (SHARED) {
       try {
-        create(site, created);
+        WorldView.checkManagedParent(site, site.resolve(directory));
+        WorldView.checkManagedParent(site, site.resolve(path));
+        create(site.resolve(directory), created);
         Path file = site.resolve(path).toRealPath();
         awaitPrune(file);
         shared = SHARED.get(file);
@@ -494,8 +543,8 @@ public final class StoreLocks {
   }
 
   /// Creates `.ae/snapshots/` and each of the named lock files that is absent, each in place.
-  private static void create(Path site, List<String> names) throws IOException {
-    Path directory = Files.createDirectories(site.resolve(DIRECTORY));
+  private static void create(Path directory, List<String> names) throws IOException {
+    Files.createDirectories(directory);
     for (String name : names) {
       createLockFile(directory.resolve(name));
     }

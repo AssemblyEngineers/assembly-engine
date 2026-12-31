@@ -20,9 +20,14 @@ import org.junit.jupiter.api.io.TempDir;
 /// file of the site cannot be read or written: the exit status is the I/O status and the event
 /// stream ends with a failed event that names the path, not an exception out of the command.
 class InspectionFaultTest {
-  private static final String PLAN = ".ae/plans/p-fa33de085ac59a25";
+  private static final String PLAN = ".ae-world/plans/p-fa33de085ac59a25";
 
   @TempDir Path site;
+
+  @org.junit.jupiter.api.BeforeEach
+  void world() throws IOException {
+    PlanHashTest.emptyWorld(site);
+  }
 
   /// What a run of `ae` returned and wrote.
   private record Result(int status, String out, String err) {}
@@ -51,7 +56,7 @@ class InspectionFaultTest {
 
   @Test
   void verifyingWithAnIndexDirectoryThatIsAFileIsAnIoFailureAtTheLock() throws IOException {
-    makeAFileOf(".ae/index");
+    makeAFileOf(".ae-world/ownership");
 
     Result result = run("--json", "index", "verify");
 
@@ -59,7 +64,7 @@ class InspectionFaultTest {
     assertEquals(
         """
         {"command":"index verify","event":"started"}
-        {"event":"failed","fault":{"kind":"io","message":"taking the index lock failed: FileAlreadyExistsException","path":".ae/index/lock"}}
+        {"event":"failed","fault":{"kind":"io","message":"taking the index lock failed: FileAlreadyExistsException","path":".ae-world/ownership/lock"}}
         """,
         result.out());
     assertEquals("", result.err());
@@ -67,7 +72,7 @@ class InspectionFaultTest {
 
   @Test
   void diffingWithAReceiptsDirectoryThatIsAFileIsAnIoFailureAtTheReceipts() throws IOException {
-    makeAFileOf("receipts");
+    makeAFileOf(".ae-world/history/entries");
 
     Result result = run("--json", "index", "diff", "--snapshot", "bda5");
 
@@ -75,7 +80,7 @@ class InspectionFaultTest {
     assertEquals(
         """
         {"command":"index diff","event":"started","snapshot":"bda5"}
-        {"event":"failed","fault":{"kind":"io","message":"listing the receipts failed: NotDirectoryException","path":"receipts"}}
+        {"event":"failed","fault":{"kind":"io","message":"listing the receipts failed: NotDirectoryException","path":".ae-world/history/entries"}}
         """,
         result.out());
     assertEquals("", result.err());
@@ -83,7 +88,7 @@ class InspectionFaultTest {
 
   @Test
   void acceptingDriftWithAnIndexDirectoryThatIsAFileIsAnIoFailureAtTheLock() throws IOException {
-    makeAFileOf(".ae/index");
+    makeAFileOf(".ae-world/ownership");
 
     Result result = run("--json", "index", "accept-drift", "--snapshot", "bda5");
 
@@ -91,7 +96,7 @@ class InspectionFaultTest {
     assertEquals(
         """
         {"command":"index accept-drift","event":"started","snapshot":"bda5"}
-        {"event":"failed","fault":{"kind":"io","message":"taking the index lock failed: FileAlreadyExistsException","path":".ae/index/lock"}}
+        {"event":"failed","fault":{"kind":"io","message":"taking the index lock failed: FileAlreadyExistsException","path":".ae-world/ownership/lock"}}
         """,
         result.out());
     assertEquals("", result.err());
@@ -124,7 +129,7 @@ class InspectionFaultTest {
       assertEquals(
           """
           {"command":"render","event":"started","image":"change","plan_id":"p-fa33de085ac59a25","view":"top"}
-          {"event":"failed","fault":{"kind":"io","message":"listing the plan failed: AccessDeniedException","path":".ae/plans/p-fa33de085ac59a25"}}
+          {"event":"failed","fault":{"kind":"io","message":"listing the plan failed: AccessDeniedException","path":".ae-world/plans/p-fa33de085ac59a25"}}
           """,
           result.out());
       assertEquals("", result.err());

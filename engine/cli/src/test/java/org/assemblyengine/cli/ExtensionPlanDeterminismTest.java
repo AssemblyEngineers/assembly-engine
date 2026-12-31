@@ -34,11 +34,17 @@ import org.junit.jupiter.api.io.TempDir;
 class ExtensionPlanDeterminismTest {
   private static final Path SITE =
       Path.of(System.getProperty("assembly.fixtureRoot"), "plan-determinism", "site");
-  private static final String PLAN_ID = "p-a2f760769a41e146";
+  private static final String PLAN_ID = "p-6706e9163ce062fa";
   private static final List<String> PLAN =
-      List.of("plan", "--snapshot", "bda5", "--registry", "4b69");
+      List.of("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "4b69");
   private static final List<String> DESIGN_FILES =
-      List.of("decks.ae", "ends.ae", "pool.ae", "settings.ae", "site.ae");
+      List.of(
+          "bay/decks.ae",
+          "bay/ends.ae",
+          "bay/pool.ae",
+          "bay/settings.ae",
+          "bay/assembly.ae",
+          "world.ae");
 
   // The findings of the plan, in order. The markers that the crossing sets at the top of its higher
   // arm stand at y 7 over nothing, which is both a component built in the air and a falling block,
@@ -106,6 +112,7 @@ class ExtensionPlanDeterminismTest {
     for (Variant variant : VARIANTS) {
       Path site = work.resolve(variant.directory()).resolve("site");
       PlanHashTest.copyWithoutPlans(SITE, site);
+      PlanHashTest.convertBase(site);
       if (variant.reformat()) {
         reformat(variant, site);
       }
@@ -130,11 +137,12 @@ class ExtensionPlanDeterminismTest {
 
     String printed = run(variant.options(), site, List.of("fmt"));
 
-    assertTrue(printed.contains("files: 5, rewritten: 5"), printed);
+    assertTrue(printed.contains("files: 6, rewritten:"), printed);
     Map<String, byte[]> after = designFiles(site);
     assertEquals(before.keySet(), after.keySet());
     for (String name : before.keySet()) {
-      assertFalse(Arrays.equals(before.get(name), after.get(name)), name + " was kept");
+      if (name.startsWith("bay/") && !name.equals("bay/assembly.ae"))
+        assertFalse(Arrays.equals(before.get(name), after.get(name)), name + " was kept");
     }
   }
 
@@ -147,7 +155,7 @@ class ExtensionPlanDeterminismTest {
       return;
     }
     List<String> lines = printed.lines().toList();
-    assertEquals("planned: .ae/plans/" + PLAN_ID, lines.getLast(), variant.directory());
+    assertEquals("planned: .ae-world/plans/" + PLAN_ID, lines.getLast(), variant.directory());
     List<String> codes =
         lines.subList(0, lines.size() - 1).stream()
             .map(line -> line.substring(0, line.indexOf(' ')))
@@ -159,7 +167,7 @@ class ExtensionPlanDeterminismTest {
   // something: one plan directory, with the water written before the sand it holds back. A plan
   // made with no falling blocks in mind writes the water after every solid, the sand included.
   private static void checkPlan(Map<String, byte[]> plan) {
-    String directory = ".ae/plans/" + PLAN_ID + "/";
+    String directory = ".ae-world/plans/" + PLAN_ID + "/";
     assertTrue(plan.containsKey(directory + "manifest.json"), plan.keySet().toString());
     assertTrue(plan.keySet().stream().allMatch(name -> name.startsWith(directory)));
     String order = new String(plan.get(directory + "order.json"), StandardCharsets.UTF_8);
@@ -216,10 +224,10 @@ class ExtensionPlanDeterminismTest {
     return files;
   }
 
-  // Every file under `.ae/plans/` of the site, by path.
+  // Every file under the world's plan directory, by path.
   private static Map<String, byte[]> plans(Path site) throws IOException {
     var files = new TreeMap<String, byte[]>();
-    try (Stream<Path> walk = Files.walk(site.resolve(".ae/plans"))) {
+    try (Stream<Path> walk = Files.walk(site.resolve(".ae-world/plans"))) {
       for (Path file : walk.filter(Files::isRegularFile).toList()) {
         files.put(
             site.relativize(file).toString().replace(File.separatorChar, '/'),

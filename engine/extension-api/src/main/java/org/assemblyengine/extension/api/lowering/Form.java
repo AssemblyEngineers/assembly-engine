@@ -374,7 +374,7 @@ public sealed interface Form {
   /// ground. Without them, an element that only clears cells, by a [GuardedSolid] of air too, one
   /// whose `owns` block drops every part it builds and one whose every block another element
   /// replaces carry nothing. An element does not carry itself, and a name that no element of the
-  /// site has carries nothing.
+  /// assembly has carries nothing.
   ///
   /// Decide what the element carries from its solved data or its members, never from what stands in
   /// the world, which can still hold the blocks of an element that the design no longer has.

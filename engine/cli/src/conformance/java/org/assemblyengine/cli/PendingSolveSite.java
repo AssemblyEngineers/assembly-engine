@@ -16,7 +16,7 @@ record PendingSolveSite(Path root, String snapshot) {
   static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   static final String COMPONENT = "fixture.pendingsolve";
   static final String REGISTRY = "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
-  static final String DESIGN = "routes.ae";
+  static final String DESIGN = "bay/routes.ae";
 
   /// The solved file a route has: none, one for the site's current inputs, one saved for other
   /// bounds, or bytes that are no envelope.
@@ -69,19 +69,9 @@ record PendingSolveSite(Path root, String snapshot) {
   /// Installs the component, the stored files and the routes in a new site directory.
   static PendingSolveSite install(Path path, List<Route> routes) throws IOException {
     Path root = Files.createDirectory(path).toRealPath();
+    installWorld(root, "\"" + COMPONENT + "\"");
     installComponent(root);
-    String snapshot = installStored(root);
-    Files.writeString(
-        root.resolve("site.ae"),
-        """
-        site town {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 64, 0] max = [15, 79, 15] }
-          uses = ["fixture.pendingsolve"]
-        }
-        """,
-        StandardCharsets.UTF_8);
+    String snapshot = StaleRun.inputs(root).snapshot().orElseThrow().digits();
 
     var site = new PendingSolveSite(root, snapshot);
     site.design(routes);
@@ -90,7 +80,8 @@ record PendingSolveSite(Path root, String snapshot) {
 
   /// Rewrites the design and the solved files, removing those the routes no longer have.
   void design(List<Route> routes) throws IOException {
-    Path solved = Files.createDirectories(root.resolve("data/solved"));
+    Path solved = Files.createDirectories(root.resolve("bay/data/solved"));
+    var bindings = new StaleBindings();
     var source = new StringBuilder();
     for (Route route : routes) {
       if (!source.isEmpty()) source.append("\n\n");
@@ -104,7 +95,11 @@ record PendingSolveSite(Path root, String snapshot) {
         case STALE -> Files.write(file, envelope(14));
         case INVALID -> Files.write(file, new byte[] {0});
       }
+      if (route.solved() != Solved.NONE) {
+        bindings.bind(route.name(), "answer", Files.readAllBytes(file));
+      }
     }
+    bindings.write(root);
     Files.writeString(root.resolve(DESIGN), source, StandardCharsets.UTF_8);
   }
 
@@ -124,6 +119,26 @@ record PendingSolveSite(Path root, String snapshot) {
 
   /// Stores one chunk from Y 64 whose only stone is at X 3, Z 0, and the vanilla registry dump.
   static String installStored(Path root) throws IOException {
+    return installSnapshot(root.resolve(".ae"));
+  }
+
+  /// Use the same identity and bounds in the solver and the world that supplied its history.
+  static Path installWorld(Path root, String uses) throws IOException {
+    Files.createDirectories(root.resolve("bay"));
+    Path store = Files.createDirectories(root.resolve(".ae-world"));
+    Files.writeString(
+        root.resolve("world.ae"), "world town { language = 1 format = 2 uses = [" + uses + "] }");
+    Files.writeString(
+        root.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\""
+            + " bounds = { min = [0, 64, 0] max = [15, 79, 15] } }");
+    Files.writeString(
+        store.resolve("format.json"), "{\"features\":[],\"format\":2,\"world\":\"town\"}");
+    installSnapshot(store);
+    return store;
+  }
+
+  static String installSnapshot(Path store) throws IOException {
     byte[] bytes =
         ("{\"box\":{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0},\"chunks\":[{\"chunk\":[0,0],"
                 + "\"palette\":[{\"block\":\"minecraft:air\",\"properties\":{}},"
@@ -132,10 +147,10 @@ record PendingSolveSite(Path root, String snapshot) {
                 + "\"dimension\":\"minecraft:overworld\",\"height\":16,\"min_y\":64,\"tick\":1200}")
             .getBytes(StandardCharsets.UTF_8);
     String snapshot = Fingerprint.of(bytes).digits();
-    Path snapshots = Files.createDirectories(root.resolve(".ae/snapshots"));
+    Path snapshots = Files.createDirectories(store.resolve("snapshots"));
     Files.write(snapshots.resolve(snapshot + ".json"), bytes);
 
-    Path registries = Files.createDirectories(root.resolve(".ae/registry"));
+    Path registries = Files.createDirectories(store.resolve("registry"));
     Files.copy(
         FIXTURES.resolve(
             "snapshot-store/registry-vanilla-physics/.ae/registry/" + REGISTRY + ".json"),
@@ -163,10 +178,10 @@ record PendingSolveSite(Path root, String snapshot) {
                     new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
     Fingerprint fingerprint = Fingerprint.of(jar);
 
-    Path components = Files.createDirectories(root.resolve(".ae/components"));
+    Path components = Files.createDirectories(root.resolve(".ae-world/components"));
     Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
     Files.writeString(
-        root.resolve("ae.lock"),
+        root.resolve("world.lock"),
         "{\"components\":{\"fixture.pendingsolve\":\""
             + fingerprint.text()
             + "\"},\"libraries\":{}}");

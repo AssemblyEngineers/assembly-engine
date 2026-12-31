@@ -61,7 +61,7 @@ class BoundRelayIntegrationTest {
   private static final String STOPPED = "ae/compile/stopped";
   private static final String PARSE_ERROR =
       "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}";
-  private static final String FLOOR = "floor.ae";
+  private static final String FLOOR = "bay/floor.ae";
   private static final int QUEUE_LIMIT = 64 << 20;
   private static final int FRAGMENTED_TEXT = 70_000;
   @TempDir Path site;
@@ -97,11 +97,12 @@ class BoundRelayIntegrationTest {
   }
 
   private static void copySite(Path directory) throws IOException {
-    try (var paths = Files.walk(FIXTURE)) {
-      for (Path path : paths.toList()) {
-        Path target = directory.resolve(FIXTURE.relativize(path));
-        if (Files.isDirectory(path)) Files.createDirectories(target);
-        else Files.copy(path, target);
+    copyDesign(directory);
+    for (String folder : List.of("snapshots", "registry")) {
+      Path stored = FIXTURE.resolve(".ae").resolve(folder);
+      Path destination = Files.createDirectories(directory.resolve(".ae-world").resolve(folder));
+      try (var paths = Files.list(stored)) {
+        for (Path path : paths.toList()) Files.copy(path, destination.resolve(path.getFileName()));
       }
     }
   }
@@ -134,7 +135,7 @@ class BoundRelayIntegrationTest {
 
   @Test
   void closesTheClientReaderOnlyAfterDrainingTheLastReply() throws Exception {
-    Files.copy(FIXTURE.resolve("site.ae"), site.resolve("site.ae"));
+    createWorld(site);
     var session = new Session(site);
     try (session) {
       session.send(initializeRequest(site, false));
@@ -144,7 +145,7 @@ class BoundRelayIntegrationTest {
 
   @Test
   void aBoundCompileWaitsForAcknowledgmentBeforeEditorPublicationAndAnswer() throws Exception {
-    copyDesign();
+    copyDesign(site);
     try (var session = new Session(site)) {
       session.initialize(true);
       session.await(status(1));
@@ -218,7 +219,7 @@ class BoundRelayIntegrationTest {
 
   @Test
   void aReplacementRestoresBeforeReplayingChangesAndStartsWithTheirVersions() throws Exception {
-    copyDesign();
+    copyDesign(site);
     try (var session = new Session(site, Scenario.REPLAY, SeedChange.NONE)) {
       session.initialize(true);
       session.await(status(1));
@@ -251,7 +252,7 @@ class BoundRelayIntegrationTest {
 
   @Test
   void overflowReplaysPendingAndFreshResynchronizationsBeforeActivation() throws Exception {
-    copyDesign();
+    copyDesign(site);
     try (var session = new Session(site, Scenario.REPLAY, SeedChange.NONE)) {
       session.initialize(false);
       String uri = designUri(site);
@@ -282,10 +283,13 @@ class BoundRelayIntegrationTest {
     }
   }
 
-  private void copyDesign() throws IOException {
-    for (String name : List.of("site.ae", FLOOR)) {
-      Files.copy(FIXTURE.resolve(name), site.resolve(name));
-    }
+  private static void createWorld(Path root) throws IOException {
+    WorkerListFixtures.world(root, "min = [0, 0, 0] max = [15, 15, 15]", "");
+  }
+
+  private static void copyDesign(Path root) throws IOException {
+    createWorld(root);
+    Files.copy(FIXTURE.resolve("floor.ae"), root.resolve(FLOOR));
   }
 
   private String fragmentedDesign() throws IOException {
@@ -350,8 +354,7 @@ class BoundRelayIntegrationTest {
   private static String initializeRequest(Path site, boolean status) {
     String capabilities =
         status ? ",\"capabilities\":{\"experimental\":{\"ae\":{\"status\":true}}}" : "";
-    return request(
-        1, "initialize", "{\"rootUri\":" + json(site.toUri().toString()) + capabilities + "}");
+    return WorkerListFixtures.initialize(site, capabilities);
   }
 
   private static String request(int id, String method) {
@@ -604,9 +607,9 @@ class BoundRelayIntegrationTest {
               () -> {
                 serverThread = Thread.currentThread();
                 try (serverOutput) {
-                  return ServeServer.run(
+                  return ServeServer.runWorld(
                       new ServeServer.Streams(input, serverOutput, new PrintStream(errors)),
-                      new RelayedProtocol(),
+                      new RelayedProtocol(site),
                       role -> {
                         Process child;
                         if (role == Launcher.Role.COMPILE
@@ -623,7 +626,8 @@ class BoundRelayIntegrationTest {
                           }
                         }
                         return role == Launcher.Role.COMPILE ? gate.wrap(child) : child;
-                      });
+                      },
+                      org.assemblyengine.engine.WorldLayout.open(site));
                 } catch (IOException failure) {
                   throw new IllegalStateException(failure);
                 }

@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.assemblyengine.build.fixtures.LspRuntimeProcess;
+import org.assemblyengine.engine.WorldLayout;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
@@ -29,9 +30,18 @@ class RollbackComparisonConformanceTest {
 
     try (var server = LspRuntimeProcess.serve(engine, site)) {
       var initialize = JSON.createObjectNode().put("method", "initialize");
-      initialize.putObject("params").put("rootUri", site.toUri().toASCIIString());
+      var layout = WorldLayout.open(site);
+      initialize
+          .putObject("params")
+          .put("rootUri", layout.root().toRealPath().toUri().toASCIIString())
+          .putObject("initializationOptions")
+          .putObject("ae")
+          .put("worldFormat", 2)
+          .put("world", layout.world())
+          .put("assembly", layout.assembly());
       server.sendAll(List.of(JSON.writeValueAsString(envelope(initialize, 0))));
-      assertTrue(JSON.readTree(server.read().orElseThrow()).has("result"));
+      var reply = JSON.readTree(server.read().orElseThrow());
+      assertTrue(reply.has("result"), reply::toString);
 
       // Withhold initialized so this request must work without any retained compile or publication.
       int id = 1;
@@ -62,6 +72,7 @@ class RollbackComparisonConformanceTest {
     Files.copy(FIXTURES.resolve("index/snapshots").resolve(name), stored.resolve(name));
     CaseFiles.copy(
         FIXTURES.resolve("receipt/live-rolled-back-left/receipts"), site.resolve("receipts"));
+    WorldPlanCases.convert(site);
   }
 
   private static ObjectNode envelope(ObjectNode body, int id) {

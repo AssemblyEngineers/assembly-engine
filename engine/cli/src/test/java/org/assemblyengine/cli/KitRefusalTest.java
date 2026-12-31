@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -37,8 +36,10 @@ class KitRefusalTest {
       }
       """;
   private static final List<String> SOLVE =
-      List.of("--json", "solve", "track", "--component", "fixture.transport", "--solver", "route");
-  private static final List<String> STALE = List.of("--json", "solve", "--stale");
+      List.of(
+          "--json", "solve", "bay.track", "--component", "fixture.transport", "--solver", "route");
+  private static final List<String> STALE =
+      List.of("--json", "solve", "--assembly", "bay", "--stale");
   private static final String REGISTRY = "0fd2";
 
   @TempDir Path site;
@@ -53,7 +54,7 @@ class KitRefusalTest {
     Files.writeString(site.resolve("solve-done"), "");
     var out = new ByteArrayOutputStream();
     assertEquals(0, run(SOLVE, out), out.toString(StandardCharsets.UTF_8));
-    assertTrue(Files.exists(site.resolve(".ae/jobs")));
+    assertTrue(Files.exists(site.resolve(".ae-world/jobs")));
   }
 
   @Test
@@ -69,7 +70,7 @@ class KitRefusalTest {
   @Test
   void anEditorClearsAKitsFindingsWhenTheKitIsRepaired() throws Exception {
     install(BROKEN);
-    String design = site.resolve("track.ae").toUri().toString();
+    String design = site.resolve("bay/track.ae").toUri().toString();
     String kit = kit().toUri().toString();
 
     try (var session = LspContextProcessTest.Session.start(site, List.of())) {
@@ -135,12 +136,12 @@ class KitRefusalTest {
   @Test
   void anEditorJudgesAnOpenKitAtAPathThatHoldsNoFile() throws Exception {
     install(SOUND);
-    Path below = Files.createDirectories(site.resolve("data/kits/sub"));
+    Path below = Files.createDirectories(site.resolve("bay/data/kits/sub"));
     Files.writeString(below.resolve("a.aekit"), SOUND);
     List<String> unsaved =
         List.of(
             kit().resolve("y.aekit").toUri().toString(),
-            site.resolve("data/kits/" + "n".repeat(300) + ".aekit").toUri().toString(),
+            site.resolve("bay/data/kits/" + "n".repeat(300) + ".aekit").toUri().toString(),
             below.resolve("a.aekit").toUri().toString());
 
     try (var session = LspContextProcessTest.Session.start(site, List.of())) {
@@ -202,7 +203,7 @@ class KitRefusalTest {
   private void copyRegistry() throws IOException {
     Path stored =
         Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory/one-box/.ae/registry");
-    Path destination = Files.createDirectories(site.resolve(".ae/registry"));
+    Path destination = Files.createDirectories(site.resolve(".ae-world/registry"));
     try (var files = Files.list(stored)) {
       for (Path file : files.toList()) {
         Files.copy(file, destination.resolve(file.getFileName()));
@@ -229,7 +230,7 @@ class KitRefusalTest {
     assertTrue(events.contains("\"event\":\"refused\""), events);
     assertTrue(events.contains("unreadable_kit"), events);
     assertTrue(events.contains("undeclared_role"), events);
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")), "no job");
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")), "no job");
   }
 
   private int run(List<String> command, ByteArrayOutputStream out) {
@@ -238,31 +239,15 @@ class KitRefusalTest {
   }
 
   private Path kit() {
-    return site.resolve("data/kits/lamp.aekit");
+    return site.resolve("bay/data/kits/lamp.aekit");
   }
 
   /// A site whose one element has a solver and names a kit by its raw data member.
   private void install(String kit) throws Exception {
-    var mapping = WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE);
-    String components =
-        mapping.entrySet().stream()
-            .filter(entry -> !entry.getKey().equals("fixture.roads"))
-            .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
-            .collect(Collectors.joining(","));
-    Files.writeString(
-        site.resolve("ae.lock"), "{\"components\":{" + components + "},\"libraries\":{}}");
-    Files.writeString(
-        site.resolve("site.ae"),
-        """
-        site town {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 0, 0] max = [9, 9, 9] }
-          uses = ["fixture.transport"]
-        }
-        """);
-    Files.writeString(
-        site.resolve("track.ae"), "transport track {\n  raw = \"kits/lamp.aekit\"\n}\n");
+    TransportJobSite.installWorld(
+        site,
+        WorkerListFixtures.Variant.SOLVE,
+        "transport track {\n  raw = \"kits/lamp.aekit\"\n}\n");
     Files.createDirectories(kit().getParent());
     Files.writeString(kit(), kit);
   }

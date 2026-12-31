@@ -35,6 +35,12 @@ public final class Formatter {
         .map(parsed -> new CanonicalText(Canonical.of(parsed.tree())));
   }
 
+  /// Keep the written qualifier in the model and canonical design text.
+  public static Outcome<CanonicalText> formatDesign(String path, byte[] bytes) {
+    return SourceReader.readDesign(path, bytes)
+        .map(parsed -> new CanonicalText(Canonical.of(parsed.tree())));
+  }
+
   /// The finding for a file that is not in canonical form, which `ae fmt --check` refuses on.
   public static Finding notCanonical(String path) {
     return new Finding.Plain(Code.NOT_CANONICAL, Cause.NOT_CANONICAL, new Place.WholeFile(path));

@@ -20,7 +20,7 @@ final class LspCommand implements SiteCommand {
   public ExitCode run(Path site, EventSink events) {
     UncaughtFaults.serveASession();
     try {
-      int status = LspServer.run(events.input(), events.output(), selectors.startup());
+      int status = LspServer.runWorld(events.input(), events.output(), selectors.startup());
       return status == 0 ? ExitCode.FINISHED : ExitCode.REFUSED;
     } catch (IOException failure) {
       events.protocolFailure(failure);

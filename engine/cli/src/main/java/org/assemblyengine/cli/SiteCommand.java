@@ -10,7 +10,12 @@ import org.assemblyengine.engine.core.UsageCause;
 /// A command that runs on the site in the current directory: the last command word of a line that
 /// parses, with its arguments bound by picocli.
 sealed interface SiteCommand
-    permits LspCommand,
+    permits WorldInspectCommand,
+        WorldSettleCommand,
+        WorldConversionCommand.Convert,
+        WorldConversionCommand.Undo,
+        WorldConversionCommand.Recover,
+        LspCommand,
         ServeCommand,
         BatchCommand,
         FmtCommand,

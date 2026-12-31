@@ -14,17 +14,16 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
-import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -60,15 +59,15 @@ class SolveStaleConformanceTest {
   @Test
   void saysItCannotTellWhatWaitsWithoutTheStoredFiles() throws IOException {
     Path site = temp.resolve("unstored");
-    LinkSite.lay(site, "line beta {}\nline alpha {}\n", "");
+    LinkSite.layWorld(site, "line beta {}\nline alpha {}\n", "");
 
-    var run = CaseFiles.run(List.of("solve", "--stale"), site);
+    var run = CaseFiles.run(List.of("solve", "--assembly", "bay", "--stale"), site);
 
     assertEquals(0, run.status(), run.printed());
     assertEquals(
         """
         cannot tell what waits for a solve without --snapshot <digest> and --registry <digest>
-        not checked: alpha, beta
+        not checked: bay.alpha, bay.beta
         """,
         run.out());
   }
@@ -83,6 +82,7 @@ class SolveStaleConformanceTest {
 
   private void usage(String[] fields) throws IOException {
     var arguments = new ArrayList<>(List.of("solve"));
+    arguments.addAll(List.of("--assembly", "bay"));
     arguments.addAll(List.of(fields[0].split(",", -1)));
     if (fields[1].equals("accepted")) {
       var run = assertInstanceOf(Invocation.Run.class, Invocation.parse(arguments));
@@ -103,7 +103,14 @@ class SolveStaleConformanceTest {
   void helpIsTheContractsText() throws IOException {
     var run = CaseFiles.run(List.of("solve", "--help"), Files.createDirectories(temp.resolve("h")));
     assertEquals(0, run.status());
-    assertEquals(Files.readString(StaleCase.ROOT.resolve("command-line/help.txt")), run.out());
+    String expected =
+        Files.readString(StaleCase.ROOT.resolve("command-line/help.txt"))
+            .replace("(<element>", "([--assembly <name>] <element>")
+            .replace("| --stale)", "| --assembly <name> --stale)")
+            .replace(
+                "      --component",
+                "      --assembly <name>  Required for a local element name or --stale.\n      --component");
+    assertEquals(expected, run.out());
   }
 
   /// A misspelled store directory that appears once the compile has bound the site reaches the
@@ -112,7 +119,7 @@ class SolveStaleConformanceTest {
   @Test
   void refusesAMisspelledStoreAddedAfterBinding() throws Exception {
     var c = StaleCase.read(StaleCase.ROOT.resolve("chain"));
-    StaleRun.Change misspell = root -> Files.createDirectories(root.resolve("data/Stores"));
+    StaleRun.Change misspell = root -> Files.createDirectories(root.resolve("bay/data/Stores"));
     Path site = prepare(c, temp.resolve("after-binding"));
     var before = tree(site);
 
@@ -137,7 +144,7 @@ class SolveStaleConformanceTest {
             + " spelled data/stores.\n",
         text.out());
     assertEquals(before, tree(site));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs/serve-1")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs/serve-1")));
   }
 
   /// The steps of an ambiguous refusal are followed as written, each running one solver on the
@@ -176,10 +183,13 @@ class SolveStaleConformanceTest {
       assertEquals(3, steps.size(), run.out());
 
       follow(site, "trunk", steps.get(0));
-      follow(site, "bridge", steps.get(choice));
+      follow(
+          site,
+          local(steps.get(choice).path("example").asString().split(" ", -1)[2]),
+          steps.get(choice));
 
       // The fixture kinds set no cells, which each element gets a warning for.
-      var compiled = StandaloneCapture.compile(site, StaleRun.inputs(site));
+      var compiled = StaleRun.compile(site, StaleRun.inputs(site));
       var left =
           compiled.result().findings().stream()
               .filter(found -> found.standing() != Finding.Standing.WARNING);
@@ -196,8 +206,7 @@ class SolveStaleConformanceTest {
     var solved = CaseFiles.run(words, site);
     JsonNode result = JSON.readTree(solved.out().lines().toList().getLast()).path("result");
     var offers = List.of(new StaleAcceptance.Offer(element, result));
-    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers), solved.printed());
-    StaleAcceptance.commit(offers);
+    StaleAcceptance.WorldReview.read(site, offers).commit();
   }
 
   /// A lowerer's reason can hold half of a surrogate pair, which the checkpoint of a compile cannot
@@ -207,11 +216,11 @@ class SolveStaleConformanceTest {
     Path root = temp.resolve("unpaired");
     StaleCase.install(
         root,
-        "kind road\nmember width INTEGER required\nsolved solved\n"
+        "kind panel\nmember width INTEGER required\nsolved solved\n"
             + StaleComponents.UNPAIRED
             + "\n",
-        "road x {\n  width = -1\n}\n",
-        Map.of("test.chain", List.of("solver lay road")),
+        "panel x {\n  width = -1\n}\n",
+        Map.of("test.chain", List.of("solver lay panel")),
         true,
         List.of(),
         Map.of());
@@ -229,10 +238,11 @@ class SolveStaleConformanceTest {
             List.of("solve", "x", "--component", "test.chain", "--solver", "lay"),
             List.of("solve", "--stale"))) {
       var arguments = new ArrayList<>(line);
+      arguments.addAll(1, List.of("--assembly", "bay"));
       arguments.addAll(stored);
       var run = CaseFiles.run(arguments, site);
       assertEquals(1, run.status(), run.printed());
-      assertTrue(run.out().contains("AE3003 refused at design.ae"), run.printed());
+      assertTrue(run.out().contains("AE3003 refused at bay/design.ae"), run.printed());
       assertTrue(run.out().contains("too narrow for \uFFFD"), run.printed());
     }
   }
@@ -240,6 +250,12 @@ class SolveStaleConformanceTest {
   private void check(StaleCase c) throws Exception {
     Path site = prepare(c, temp.resolve(c.name()));
     var before = entries(site);
+    String snapshot =
+        StaleRun.compile(site, StaleRun.inputs(site))
+            .checkpoint()
+            .map(org.assemblyengine.serve.ToolBinding::read)
+            .map(org.assemblyengine.serve.ToolBinding::id)
+            .orElse("");
     var run = StaleRun.run(site, Rendering.JSON, interruptionOf(c));
     assertEquals("", run.err());
 
@@ -268,7 +284,7 @@ class SolveStaleConformanceTest {
 
     if (!c.again().isEmpty()) again(c, site);
     if (!c.planned().isEmpty()) assertEquals(c.planned(), planned(site));
-    compare(c, site, run.out());
+    compare(c, site, run.out(), snapshot);
   }
 
   /// The plan `ae plan` writes of the site as `planned.txt` writes it.
@@ -279,6 +295,8 @@ class SolveStaleConformanceTest {
             List.of(
                 "--json",
                 "plan",
+                "--assembly",
+                "bay",
                 "--snapshot",
                 inputs.snapshot().orElseThrow().digits(),
                 "--registry",
@@ -297,28 +315,36 @@ class SolveStaleConformanceTest {
 
   /// A finding of an event as `findings.txt` writes it.
   static String written(JsonNode finding) {
+    String name = finding.has("name") ? finding.path("name").stringValue() : "-";
     return finding.path("code").stringValue()
         + " "
         + finding.path("cause").stringValue()
         + " "
-        + (finding.has("name") ? finding.path("name").stringValue() : "-");
+        + localNames(name);
+  }
+
+  private static String localNames(String name) {
+    return String.join(
+        ", ",
+        java.util.Arrays.stream(name.split(", ", -1))
+            .map(part -> part.startsWith("bay.") ? local(part) : part)
+            .toList());
   }
 
   /// The events and the text the case holds, with the site's root as the contract spells it.
-  private void compare(StaleCase c, Path site, String json) throws Exception {
-    Path actual = Files.createDirectories(Path.of("build/stale-actual").resolve(c.name()));
+  private void compare(StaleCase c, Path site, String json, String snapshot) throws Exception {
     Path events = c.directory().resolve("events.jsonl");
     if (Files.exists(events)) {
-      Files.writeString(actual.resolve("events.jsonl"), root(site, json));
-      assertEquals(Files.readString(events), root(site, json));
+      String expected = Files.readString(events);
+      assertEquals(
+          StaleGolden.world(c, expected, snapshot), StaleGolden.project(site, root(site, json)));
     }
     Path stdout = c.directory().resolve("stdout.txt");
     if (Files.exists(stdout)) {
       Path again = prepare(c, temp.resolve(c.name() + "-text"));
       var text = StaleRun.run(again, Rendering.TEXT, interruptionOf(c));
       assertEquals("", text.err());
-      Files.writeString(actual.resolve("stdout.txt"), text.out());
-      assertEquals(Files.readString(stdout), text.out());
+      assertEquals(StaleGolden.world(c, Files.readString(stdout), snapshot), text.out());
     }
   }
 
@@ -343,7 +369,7 @@ class SolveStaleConformanceTest {
   private record ObservedJob(
       String element, String id, String component, String solver, List<String> capture) {
     static ObservedJob read(Path site, JsonNode event) throws IOException {
-      String element = event.path("element").stringValue();
+      String element = local(event.path("element").stringValue());
       return new ObservedJob(
           element,
           event.path("job").stringValue(),
@@ -361,7 +387,7 @@ class SolveStaleConformanceTest {
     }
 
     Path directory(Path site) {
-      return site.resolve(".ae/jobs").resolve(id);
+      return site.resolve(".ae-world/jobs").resolve(id);
     }
   }
 
@@ -446,7 +472,7 @@ class SolveStaleConformanceTest {
     if (words[1].equals(proposals.get(element))) return "proposal";
     var payload =
         Engine.solvedPayload(
-            Files.readAllBytes(site.resolve("data/solved").resolve(words[0])),
+            Files.readAllBytes(site.resolve("bay/data/solved").resolve(words[0])),
             words[0].substring(element.length() + 1));
     byte[] bytes = new byte[payload.remaining()];
     payload.get(bytes);
@@ -461,12 +487,14 @@ class SolveStaleConformanceTest {
   private void accept(StaleCase c, Path site, List<StaleAcceptance.Offer> set, List<String> actual)
       throws IOException {
     if (c.modified().isPresent()) {
-      Path solved = site.resolve("data/solved").resolve(c.modified().orElseThrow() + ".solved");
+      Path solved = site.resolve("bay/data/solved").resolve(c.modified().orElseThrow() + ".solved");
       Files.write(solved, new byte[] {'x'}, StandardOpenOption.APPEND);
     }
     var names = set.stream().map(StaleAcceptance.Offer::element).toList();
     var before = tree(site);
-    var refusal = StaleAcceptance.refusal(site, set);
+    var original = entries(site);
+    var review = StaleAcceptance.WorldReview.read(site, set);
+    var refusal = review.check();
     if (refusal.isPresent()) {
       actual.add(
           "accept refused "
@@ -477,20 +505,25 @@ class SolveStaleConformanceTest {
       return;
     }
 
-    var undo = StaleAcceptance.commit(set);
+    var undo = review.commit();
     actual.add("accept " + String.join(" ", names));
     var stores = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (String path : tree(site).keySet()) {
-      if (path.startsWith("data/stores/") && !before.containsKey(path)) stores.add(path);
+      if (path.startsWith("bay/data/stores/") && !before.containsKey(path)) stores.add(path);
     }
     for (String path : stores) {
-      actual.add("commits " + path + " " + Files.readString(site.resolve(path)));
+      actual.add(
+          "commits "
+              + path.substring("bay/".length())
+              + " "
+              + Files.readString(site.resolve(path)));
     }
 
     var accepted = tree(site);
     undo.run();
     assertEquals(before, tree(site), "one undo restores every destination");
-    StaleAcceptance.commit(set);
+    assertEquals(original, entries(site), "one undo restores the store and binding directories");
+    review.commit();
     assertEquals(accepted, tree(site));
   }
 
@@ -514,7 +547,7 @@ class SolveStaleConformanceTest {
   /// own findings check both.
   static List<String> plan(Path site, EditorInputs inputs) throws Exception {
     var lines = new ArrayList<String>();
-    for (var diagnostic : StandaloneCapture.compile(site, inputs).result().findings()) {
+    for (var diagnostic : StaleRun.compile(site, inputs).result().findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;
       if (!(diagnostic.finding() instanceof Finding.Named named)
           || named.place() instanceof Place.WholeFile) continue;
@@ -523,7 +556,7 @@ class SolveStaleConformanceTest {
               + " "
               + named.cause().text()
               + " "
-              + named.name()
+              + (named.code() == Code.MEMBER ? named.name() : local(named.name()))
               + " "
               + diagnostic.standing().name().toLowerCase(Locale.ROOT));
     }
@@ -570,7 +603,15 @@ class SolveStaleConformanceTest {
   private static synchronized byte[] donor(Path temporary) throws Exception {
     if (donor == null) {
       var chain = StaleCase.read(StaleCase.ROOT.resolve("chain"));
-      donor = bootstrap(temporary, chain, "road donor {\n  width = 1\n}\n").get("donor");
+      String kind =
+          chain
+              .design()
+              .lines()
+              .filter(line -> line.endsWith(" trunk {"))
+              .findFirst()
+              .orElseThrow()
+              .split(" ", -1)[0];
+      donor = bootstrap(temporary, chain, kind + " donor {\n  width = 1\n}\n").get("donor");
     }
     return donor;
   }
@@ -590,6 +631,11 @@ class SolveStaleConformanceTest {
         true,
         List.of(),
         Map.of());
+    if (c.registry().isPresent()) {
+      StaleCase.replaceDump(site, StaleCase.ROOT.resolveSibling(c.registry().orElseThrow()));
+    }
+    if (c.vanilla()) StaleCase.lockVanilla(site);
+    if (c.world().isPresent()) StaleCase.replaceStored(site, c.world().orElseThrow());
     Files.createDirectories(site.resolve(StaleCase.CONTROL));
 
     var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
@@ -600,20 +646,19 @@ class SolveStaleConformanceTest {
     for (String line : lines) {
       JsonNode event = JSON.readTree(line);
       if (event.path("event").stringValue().equals("job")) {
-        jobs.put(event.path("job").stringValue(), event.path("element").stringValue());
+        jobs.put(event.path("job").stringValue(), local(event.path("element").stringValue()));
       }
       for (JsonNode result : event.path("review")) {
         set.add(new StaleAcceptance.Offer(jobs.get(result.path("job").stringValue()), result));
       }
     }
-    assertTrue(StaleAcceptance.refusal(site, set).isEmpty());
-    StaleAcceptance.commit(set);
+    StaleAcceptance.WorldReview.read(site, set).commit();
 
     var files = new TreeMap<String, byte[]>();
     for (var offer : set) {
       files.put(
           offer.element(),
-          Files.readAllBytes(site.resolve("data/solved").resolve(offer.element() + ".solved")));
+          Files.readAllBytes(site.resolve("bay/data/solved").resolve(offer.element() + ".solved")));
     }
     return files;
   }
@@ -628,6 +673,11 @@ class SolveStaleConformanceTest {
       }
     }
     return entries;
+  }
+
+  static String local(String qualified) {
+    assertTrue(qualified.startsWith("bay."), qualified);
+    return qualified.substring("bay.".length());
   }
 
   /// Every file under the site by its path, with the fingerprint of its bytes.

@@ -150,10 +150,16 @@ class WorkerSessionConformanceTest {
       var offer =
           terminal.has("review") ? terminal.path("review").path(0) : terminal.path("result");
       var file = offer.path("edit").path("documentChanges").path(0);
-      assertEquals(site.resolve("items.ae").toUri().toString(), file.path("designUri").asString());
-      var id = Files.readString(site.resolve(".ae/jobs/serve-1")).lines().findFirst().orElseThrow();
+      assertEquals(
+          site.resolve("bay/items.ae").toUri().toString(), file.path("designUri").asString());
+      var id =
+          Files.readString(site.resolve(".ae-world/jobs/serve-1"))
+              .lines()
+              .findFirst()
+              .orElseThrow();
       assertEquals(id, offer.path("job").asString());
-      assertTrue(Files.isRegularFile(site.resolve(".ae/jobs").resolve(id).resolve("solution")));
+      assertTrue(
+          Files.isRegularFile(site.resolve(".ae-world/jobs").resolve(id).resolve("solution")));
       assertEquals(
           request.equals("batch") ? "0101,0101,0101" : "0101",
           inspect(site, request, result, CaseFiles.read(site)));
@@ -188,9 +194,9 @@ class WorkerSessionConformanceTest {
   void aRefusedReviewDiscardsTheWorkerBeforeTheNextBatch() throws IOException {
     var expected = SolveGuardConformanceTest.row("worker-after-refusal");
     var rejected = temp.resolve("collision");
-    LinkSite.lay(rejected, "line main { mode = assert }\nline z { mode = duplicate }\n", "");
+    LinkSite.layWorld(rejected, "line main { mode = assert }\nline z { mode = duplicate }\n", "");
     var next = temp.resolve("next");
-    LinkSite.lay(next, "line alpha {}\n", "");
+    LinkSite.layWorld(next, "line alpha {}\n", "");
     var children = new Children();
     try (var workers = new StandaloneWorkers(children, StandaloneWorkers.Retention.SESSION)) {
       var refusal = execute(rejected, "batch", workers, children);
@@ -221,6 +227,7 @@ class WorkerSessionConformanceTest {
     command.snapshot = inputs.snapshot().orElseThrow();
     command.registry = inputs.registry().orElseThrow();
     command.stale = request.startsWith("batch") || request.equals("empty");
+    command.assembly = "bay";
     if (!command.stale) {
       command.element = "a";
       command.component = "fixture.reuse";
@@ -272,7 +279,7 @@ class WorkerSessionConformanceTest {
     if (offers.isEmpty()) return "-";
     var bytes = new ArrayList<String>();
     for (var offer : offers) {
-      var folder = ".ae/jobs/" + offer.path("job").asString() + "/";
+      var folder = ".ae-world/jobs/" + offer.path("job").asString() + "/";
       assertEquals("Previous null", offer.path("report").path("summary").asString());
       var log = new String(files.get(folder + "worker.log"), StandardCharsets.UTF_8);
       checkLog(site, request, log);
@@ -294,7 +301,7 @@ class WorkerSessionConformanceTest {
 
   /// A reported failure keeps its own result. A dead or cancelled child leaves no job.
   private static void checkFailure(String request, JsonNode terminal, Map<String, byte[]> files) {
-    var jobs = files.keySet().stream().filter(path -> path.startsWith(".ae/jobs/")).toList();
+    var jobs = files.keySet().stream().filter(path -> path.startsWith(".ae-world/jobs/")).toList();
     var fault = terminal.path("fault");
     switch (request) {
       case "timeout" -> {
@@ -315,9 +322,9 @@ class WorkerSessionConformanceTest {
         assertTrue(
             message.contains(request.equals("heap") ? "OutOfMemoryError" : "fixture failure"),
             message);
-        var folder = ".ae/jobs/" + result.path("job").asString() + "/";
+        var folder = ".ae-world/jobs/" + result.path("job").asString() + "/";
         assertEquals(
-            List.of(folder + "result.json", folder + "worker.log", ".ae/jobs/serve-1"), jobs);
+            List.of(folder + "result.json", folder + "worker.log", ".ae-world/jobs/serve-1"), jobs);
         return;
       }
       default -> throw new AssertionError(terminal);

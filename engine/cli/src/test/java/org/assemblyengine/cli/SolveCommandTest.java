@@ -18,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
-import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -29,6 +28,7 @@ import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
@@ -54,8 +54,9 @@ class SolveCommandTest {
         0, Ae.run(List.of("solve", "--help"), site, new PrintStream(out), new PrintStream(err)));
     assertEquals(
         """
-        Usage: ae solve (<element> --component <id> --solver <name> | --stale) [--snapshot <hash>] [--registry <hash>] [--help]
+        Usage: ae solve ([--assembly <name>] <element> --component <id> --solver <name> | --assembly <name> --stale) [--snapshot <hash>] [--registry <hash>] [--help]
         Runs one solver and saves its result for review.
+              --assembly <name>  Required for a local element name or --stale.
               --component <id>   The component that registers the solver.
               --solver <name>    The solver to run.
               --stale            Solve every pending element instead, as one review set.
@@ -74,7 +75,35 @@ class SolveCommandTest {
             new PrintStream(err)));
     assertTrue(err.toString(StandardCharsets.UTF_8).contains("unknown_option"));
     assertEquals("", out.toString(StandardCharsets.UTF_8));
-    assertTrue(Files.notExists(site.resolve(".ae")));
+    assertTrue(Files.notExists(site.resolve(".ae-world")));
+  }
+
+  @Test
+  void ordinaryOfferUsesOnePhysicalWorldRootForTheWorkerAndReview() throws Exception {
+    var parent = Files.createDirectory(site.resolve("parent"));
+    var link = Files.createSymbolicLink(site.resolve("alias"), parent);
+    site = Files.createDirectory(link.resolve("world"));
+    install();
+    Files.writeString(site.resolve("solve-done"), "");
+    var output = new ByteArrayOutputStream();
+    int exit =
+        Ae.run(
+            List.of(
+                "--json",
+                "solve",
+                "bay.track",
+                "--component",
+                "fixture.transport",
+                "--solver",
+                "route"),
+            site,
+            new PrintStream(output),
+            new PrintStream(output));
+    String events = output.toString(StandardCharsets.UTF_8);
+    assertEquals(0, exit, events);
+    var uri = WorkerResult.fileUri(site.toRealPath().resolve("bay/track.ae")).value();
+    assertTrue(events.contains("\"designUri\":\"" + uri + "\""), events);
+    assertTrue(events.contains("\"kind\":\"solutionBindings\""), events);
   }
 
   @Test
@@ -89,7 +118,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -101,8 +130,9 @@ class SolveCommandTest {
     assertEquals(0, status, err.toString(StandardCharsets.UTF_8));
     String output = out.toString(StandardCharsets.UTF_8);
     assertTrue(output.contains("\"event\":\"started\""));
+    assertTrue(output.contains("\"element\":\"bay.track\""), output);
     assertTrue(output.contains("\"outcome\":\"done\""));
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     String id = Files.readString(jobs.resolve("serve-1")).trim();
     byte[] envelope = Files.readAllBytes(jobs.resolve(id).resolve("solution"));
     var payload = Engine.solvedPayload(envelope, "answer");
@@ -113,13 +143,18 @@ class SolveCommandTest {
     assertTrue(result.endsWith("\n"));
     assertTrue(
         result.contains(
-            "\"files\":[\".ae/jobs/"
+            "\"files\":[\".ae-world/jobs/"
                 + id
-                + "/a\",\".ae/jobs/"
+                + "/a\",\".ae-world/jobs/"
                 + id
-                + "/nested/z\",\".ae/jobs/"
+                + "/bindings.json\",\".ae-world/jobs/"
                 + id
-                + "/solution\"]"));
+                + "/evidence.json\",\".ae-world/jobs/"
+                + id
+                + "/nested/z\",\".ae-world/jobs/"
+                + id
+                + "/solution\"]"),
+        result);
     assertEquals("", err.toString(StandardCharsets.UTF_8));
   }
 
@@ -129,7 +164,7 @@ class SolveCommandTest {
     Files.writeString(site.resolve("solve-done"), "");
     Files.writeString(site.resolve("solve-record-fields"), "");
     Files.writeString(
-        site.resolve("track.ae"),
+        site.resolve("bay/track.ae"),
         """
         transport track {
           segments = [{ length = 3 }, { length = 5 smooth = 7 }]
@@ -143,6 +178,8 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
+                "--assembly",
+                "bay",
                 "track",
                 "--component",
                 "fixture.transport",
@@ -187,7 +224,7 @@ class SolveCommandTest {
                 modules,
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -209,7 +246,7 @@ class SolveCommandTest {
       var value = ((ReadResult.Accepted) parsed).value();
       assertEquals(line, new String(CanonicalJson.write(value), StandardCharsets.UTF_8));
     }
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     Path ownership = jobs.resolve("serve-1");
     String id = Files.readString(ownership).trim();
     assertTrue(Files.exists(jobs.resolve(id).resolve("solution")));
@@ -242,7 +279,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "missing",
+                "bay.missing",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -253,7 +290,7 @@ class SolveCommandTest {
 
     assertEquals(1, status, err.toString(StandardCharsets.UTF_8));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"cause\":\"unknown_solver\""));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
     assertTrue(Files.notExists(site.resolve("solve-called")));
   }
 
@@ -261,10 +298,8 @@ class SolveCommandTest {
   void targetAndKindRefusalsDoNotAllocateOrCallTheSolver() throws Exception {
     install();
     Files.writeString(site.resolve("solve-observe"), "");
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\", \"fixture.earthworks\"] }");
-    Files.writeString(site.resolve("bank.ae"), "bank embankment { width = 1 }\n");
+    useBothComponents();
+    Files.writeString(site.resolve("bay/bank.ae"), "bank embankment { width = 1 }\n");
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     for (String element : List.of("missing", "embankment")) {
@@ -274,7 +309,7 @@ class SolveCommandTest {
               List.of(
                   "--json",
                   "solve",
-                  element,
+                  "bay." + element,
                   "--component",
                   "fixture.transport",
                   "--solver",
@@ -285,7 +320,7 @@ class SolveCommandTest {
       assertEquals(1, status, err.toString(StandardCharsets.UTF_8));
       String cause = element.equals("missing") ? "unknown_element" : "wrong_kind";
       assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"cause\":\"" + cause + "\""));
-      assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+      assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
       assertTrue(Files.notExists(site.resolve("solve-called")));
     }
   }
@@ -294,9 +329,7 @@ class SolveCommandTest {
   void lockedLibraryIsRefusedAfterKindWithoutStartingTheSolver() throws Exception {
     install();
     Files.writeString(site.resolve("solve-observe"), "");
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\", \"fixture.earthworks\"] }");
+    useBothComponents();
     byte[] declaration =
         "{\"uses\":[\"fixture.earthworks\",\"fixture.transport\"]}\n"
             .getBytes(StandardCharsets.UTF_8);
@@ -318,15 +351,15 @@ class SolveCommandTest {
                         List.of(
                             new JsonString("track.ae"),
                             new JsonString(Fingerprint.of(track).text()))))));
-    Path library = site.resolve(".ae/libraries").resolve(digest.digits());
+    Path library = site.resolve(".ae-world/libraries").resolve(digest.digits());
     Files.createDirectories(library);
     Files.write(library.resolve("library.json"), declaration);
     Files.write(library.resolve("track.ae"), track);
     Files.write(library.resolve("bank.ae"), bank);
-    Files.delete(site.resolve("track.ae"));
-    String lock = Files.readString(site.resolve("ae.lock"));
+    Files.delete(site.resolve("bay/track.ae"));
+    String lock = Files.readString(site.resolve("world.lock"));
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         lock.replace(
             "\"libraries\":{}", "\"libraries\":{\"fixture.halls\":\"" + digest.text() + "\"}"));
     var out = new ByteArrayOutputStream();
@@ -338,7 +371,7 @@ class SolveCommandTest {
               List.of(
                   "--json",
                   "solve",
-                  element,
+                  "bay." + element,
                   "--component",
                   "fixture.transport",
                   "--solver",
@@ -350,7 +383,7 @@ class SolveCommandTest {
       String cause = element.equals("track") ? "locked_library" : "wrong_kind";
       String output = out.toString(StandardCharsets.UTF_8);
       assertTrue(output.contains("\"cause\":\"" + cause + "\""), output);
-      assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+      assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
       assertTrue(Files.notExists(site.resolve("solve-called")));
     }
   }
@@ -358,23 +391,29 @@ class SolveCommandTest {
   @Test
   void blockingCompileAndUnknownSelectorRefuseBeforeJobAllocation() throws Exception {
     install();
-    Files.writeString(site.resolve("track.ae"), "transport track {\n");
+    Files.writeString(site.resolve("bay/track.ae"), "transport track {\n");
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     var args =
         List.of(
-            "--json", "solve", "track", "--component", "fixture.transport", "--solver", "route");
+            "--json",
+            "solve",
+            "bay.track",
+            "--component",
+            "fixture.transport",
+            "--solver",
+            "route");
     assertEquals(1, Ae.run(args, site, new PrintStream(out), new PrintStream(err)));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"event\":\"refused\""));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
 
-    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+    Files.writeString(site.resolve("bay/track.ae"), "transport track {}\n");
     out.reset();
     var selected = new java.util.ArrayList<>(args);
     selected.addAll(List.of("--snapshot", "sha256:ab"));
     assertEquals(1, Ae.run(selected, site, new PrintStream(out), new PrintStream(err)));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"event\":\"refused\""));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
   }
 
   @Test
@@ -388,7 +427,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -401,12 +440,12 @@ class SolveCommandTest {
     String output = out.toString(StandardCharsets.UTF_8);
     assertTrue(output.contains("\"cause\":\"stopped\""));
     assertTrue(output.contains("\"summary\":\"track:9\""));
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     String id = Files.readString(jobs.resolve("serve-1")).trim();
     String retained = Files.readString(jobs.resolve(id).resolve("result.json"));
     assertTrue(
         retained.contains(
-            "\"files\":[\".ae/jobs/" + id + "/a\",\".ae/jobs/" + id + "/nested/z\"]"));
+            "\"files\":[\".ae-world/jobs/" + id + "/a\",\".ae-world/jobs/" + id + "/nested/z\"]"));
     assertTrue(Files.notExists(jobs.resolve(id).resolve("solution")));
   }
 
@@ -421,7 +460,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -440,7 +479,7 @@ class SolveCommandTest {
     install();
     Files.writeString(site.resolve("solve-world"), "");
     Files.writeString(site.resolve("solve-observe"), "");
-    Path snapshots = site.resolve(".ae/snapshots");
+    Path snapshots = site.resolve(".ae-world/snapshots");
     Files.createDirectories(snapshots);
     String first = "bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json";
     String second = "be21214ec88dd5ea67af5ec4593ff599ea215a16c3bd9b78735ed98dab36beb2.json";
@@ -464,7 +503,7 @@ class SolveCommandTest {
             second),
         snapshots.resolve(second));
     String registry = "0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json";
-    Path registries = site.resolve(".ae/registry");
+    Path registries = site.resolve(".ae-world/registry");
     Files.createDirectories(registries);
     Files.copy(
         Path.of(
@@ -481,7 +520,7 @@ class SolveCommandTest {
         List.of(
             "--json",
             "solve",
-            "track",
+            "bay.track",
             "--component",
             "fixture.transport",
             "--solver",
@@ -491,23 +530,23 @@ class SolveCommandTest {
     ambiguous.add("b");
     assertEquals(1, Ae.run(ambiguous, site, new PrintStream(out), new PrintStream(err)));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("ambiguous"));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
 
     out.reset();
     var incomplete = new java.util.ArrayList<>(base);
     incomplete.set(incomplete.indexOf("route"), "missing");
     incomplete.add("bda5");
-    Files.writeString(site.resolve("track.ae"), "transport track {\n");
+    Files.writeString(site.resolve("bay/track.ae"), "transport track {\n");
     assertEquals(1, Ae.run(incomplete, site, new PrintStream(out), new PrintStream(err)));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("AE1001"));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
     assertTrue(Files.notExists(site.resolve("solve-called")));
 
-    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+    Files.writeString(site.resolve("bay/track.ae"), "transport track {}\n");
     out.reset();
     assertEquals(1, Ae.run(incomplete, site, new PrintStream(out), new PrintStream(err)));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"cause\":\"incomplete_capture\""));
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
     assertTrue(Files.notExists(site.resolve("solve-called")));
 
     out.reset();
@@ -523,7 +562,7 @@ class SolveCommandTest {
   void standaloneOffersAClosedDocumentWithoutPublishingItsFile() throws Exception {
     install();
     Files.writeString(site.resolve("solve-done"), "");
-    String design = Files.readString(site.resolve("track.ae"));
+    String design = Files.readString(site.resolve("bay/track.ae"));
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     int status =
@@ -531,7 +570,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -544,8 +583,83 @@ class SolveCommandTest {
     String result = out.toString(StandardCharsets.UTF_8);
     assertTrue(result.contains("\"kind\":\"solvedFile\""), result);
     assertTrue(result.contains("\"version\":null"), result);
-    assertEquals(design, Files.readString(site.resolve("track.ae")));
-    assertTrue(Files.notExists(site.resolve("data")));
+    var event =
+        (JsonObject)
+            ((ReadResult.Accepted)
+                    CanonicalJson.read(
+                        result.lines().toList().getLast().getBytes(StandardCharsets.UTF_8)))
+                .value();
+    var offer = (JsonObject) event.members().get("result");
+    assertWorldOffer(site.toRealPath(), offer);
+    assertEquals(design, Files.readString(site.resolve("bay/track.ae")));
+    assertTrue(Files.notExists(site.resolve("bay/data")));
+  }
+
+  /// The same publication order and complete binding apply to served and standalone jobs.
+  static void assertWorldOffer(Path root, JsonObject offer) throws IOException {
+    assertWorldOffer(root, offer, "track");
+  }
+
+  static void assertWorldOffer(Path root, JsonObject offer, String element) throws IOException {
+    var edit = (JsonObject) offer.members().get("edit");
+    var changes = ((JsonArray) edit.members().get("documentChanges")).elements();
+    var solved = (JsonObject) changes.getFirst();
+    var bindings = (JsonObject) changes.get(changes.size() - 2);
+    var guard = (JsonObject) changes.getLast();
+    String id = ((JsonString) offer.members().get("job")).value();
+    Path directory = root.resolve(".ae-world/jobs").resolve(id);
+    Path staged = directory.resolve("bindings.json");
+    Path destination = root.resolve(".ae-world/bindings/bay.json");
+    String file = Fingerprint.of(Files.readAllBytes(directory.resolve("solution"))).text();
+    byte[] table = Files.readAllBytes(staged);
+    assertEquals(
+        "{\"data/solved/"
+            + element
+            + ".answer\":{\"bindings\":[[\"bay."
+            + element
+            + "\",\"answer\"]],\"file\":\""
+            + file
+            + "\"}}",
+        new String(table, StandardCharsets.UTF_8));
+    assertEquals(new JsonString("solvedFile"), solved.members().get("kind"));
+    assertEquals(
+        new JsonString(root.resolve("bay/data/solved/" + element + ".answer").toUri().toString()),
+        solved.members().get("newUri"));
+    assertEquals(
+        new JsonString(root.resolve("bay/track.ae").toUri().toString()),
+        solved.members().get("designUri"));
+    assertEquals(new JsonString(file), solved.members().get("solutionFingerprint"));
+    assertEquals(5, bindings.members().size());
+    assertEquals(new JsonString("solutionBindings"), bindings.members().get("kind"));
+    assertEquals(new JsonString(staged.toUri().toString()), bindings.members().get("oldUri"));
+    assertEquals(new JsonString(destination.toUri().toString()), bindings.members().get("newUri"));
+    assertEquals(JsonNull.NULL, bindings.members().get("previousFingerprint"));
+    assertEquals(
+        new JsonString(Fingerprint.of(table).text()), bindings.members().get("fingerprint"));
+    assertEquals(new JsonString("solveGuard"), guard.members().get("kind"));
+    assertTrue(Files.notExists(destination));
+  }
+
+  @Test
+  void refusesAnInvalidWorldBeforeContactingTheSolver() throws Exception {
+    install();
+    Files.writeString(site.resolve("solve-observe"), "");
+    Files.writeString(
+        site.resolve(".ae-world/format.json"),
+        "{\"features\":[],\"format\":2,\"world\":\"different\"}");
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    assertEquals(
+        1,
+        Ae.run(
+            List.of("solve", "bay.track", "--component", "fixture.transport", "--solver", "route"),
+            site,
+            new PrintStream(out),
+            new PrintStream(err)));
+    assertTrue(
+        err.toString(StandardCharsets.UTF_8).contains(".ae-world/format.json"), err::toString);
+    assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
+    assertTrue(Files.notExists(site.resolve("solve-called")));
   }
 
   @Test
@@ -560,7 +674,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -572,12 +686,12 @@ class SolveCommandTest {
     assertEquals(1, status, err.toString(StandardCharsets.UTF_8));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"cause\":\"solver_failed\""));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("fixture failure"));
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     String id = Files.readString(jobs.resolve("serve-1")).trim();
     String retained = Files.readString(jobs.resolve(id).resolve("result.json"));
     assertTrue(
         retained.contains(
-            "\"files\":[\".ae/jobs/" + id + "/a\",\".ae/jobs/" + id + "/nested/z\"]"));
+            "\"files\":[\".ae-world/jobs/" + id + "/a\",\".ae-world/jobs/" + id + "/nested/z\"]"));
     assertTrue(Files.notExists(jobs.resolve(id).resolve("solution")));
   }
 
@@ -593,7 +707,7 @@ class SolveCommandTest {
               List.of(
                   "--json",
                   "solve",
-                  "track",
+                  "bay.track",
                   "--component",
                   "fixture.transport",
                   "--solver",
@@ -604,7 +718,7 @@ class SolveCommandTest {
 
       assertEquals(outcome.equals("io") ? 4 : 3, status, err.toString(StandardCharsets.UTF_8));
       assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"event\":\"failed\""));
-      try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
+      try (var jobs = Files.list(site.resolve(".ae-world/jobs"))) {
         assertEquals(0, jobs.count());
       }
       Files.delete(marker);
@@ -615,7 +729,7 @@ class SolveCommandTest {
   void aSolutionCollisionCannotOverwriteTheDesign() throws Exception {
     install();
     Files.writeString(site.resolve("solve-collide"), "");
-    String original = Files.readString(site.resolve("track.ae"));
+    String original = Files.readString(site.resolve("bay/track.ae"));
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     int status =
@@ -623,7 +737,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -635,9 +749,9 @@ class SolveCommandTest {
     assertEquals(1, status, err.toString(StandardCharsets.UTF_8));
     assertTrue(
         out.toString(StandardCharsets.UTF_8).contains("cannot stage solution"), out::toString);
-    assertEquals(original, Files.readString(site.resolve("track.ae")));
+    assertEquals(original, Files.readString(site.resolve("bay/track.ae")));
     // The failed job is retained, and what the solver put in its way is not the job's to remove.
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     String id = Files.readString(jobs.resolve("serve-1")).trim();
     assertTrue(Files.isSymbolicLink(jobs.resolve(id).resolve("solution")));
   }
@@ -646,7 +760,7 @@ class SolveCommandTest {
   void aResultCollisionCannotOverwriteTheDesign() throws Exception {
     install();
     Files.writeString(site.resolve("solve-result-collide"), "");
-    String original = Files.readString(site.resolve("track.ae"));
+    String original = Files.readString(site.resolve("bay/track.ae"));
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     int status =
@@ -654,7 +768,7 @@ class SolveCommandTest {
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
@@ -664,8 +778,8 @@ class SolveCommandTest {
             new PrintStream(err));
 
     assertEquals(4, status, err.toString(StandardCharsets.UTF_8));
-    assertEquals(original, Files.readString(site.resolve("track.ae")));
-    try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
+    assertEquals(original, Files.readString(site.resolve("bay/track.ae")));
+    try (var jobs = Files.list(site.resolve(".ae-world/jobs"))) {
       assertEquals(0, jobs.count());
     }
   }
@@ -688,7 +802,7 @@ class SolveCommandTest {
                     List.of(
                         "--json",
                         "solve",
-                        "track",
+                        "bay.track",
                         "--component",
                         "fixture.transport",
                         "--solver",
@@ -712,7 +826,7 @@ class SolveCommandTest {
       awaitMarker(cancelled);
       assertTrue(worker.isAlive());
       try (var channel =
-          FileChannel.open(site.resolve(".ae/jobs/serve-1"), StandardOpenOption.WRITE)) {
+          FileChannel.open(site.resolve(".ae-world/jobs/serve-1"), StandardOpenOption.WRITE)) {
         org.junit.jupiter.api.Assertions.assertThrows(
             OverlappingFileLockException.class, channel::tryLock);
       }
@@ -734,7 +848,7 @@ class SolveCommandTest {
     assertTrue(!output.contains("\"event\":\"failed\""));
     assertTrue(!worker.isAlive());
     assertEquals(0, Files.size(cancelled), "cancellation acknowledgement must not carry the PID");
-    try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
+    try (var jobs = Files.list(site.resolve(".ae-world/jobs"))) {
       assertEquals(0, jobs.count());
     }
   }
@@ -762,7 +876,7 @@ class SolveCommandTest {
                     List.of(
                         "--json",
                         "solve",
-                        "track",
+                        "bay.track",
                         "--component",
                         "fixture.transport",
                         "--solver",
@@ -788,7 +902,7 @@ class SolveCommandTest {
     assertEquals(1, output.lines().filter(line -> line.contains("\"event\":\"refused\"")).count());
     assertTrue(!output.contains("\"event\":\"finished\""));
     assertTrue(!output.contains("\"event\":\"failed\""));
-    try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
+    try (var jobs = Files.list(site.resolve(".ae-world/jobs"))) {
       assertEquals(0, jobs.count());
     }
   }
@@ -806,7 +920,7 @@ class SolveCommandTest {
           child.set(observed);
           return observed;
         });
-    command.element = "track";
+    command.element = "bay.track";
     command.component = "fixture.transport";
     command.solver = "route";
     var out = new ByteArrayOutputStream();
@@ -843,7 +957,7 @@ class SolveCommandTest {
       assertTrue(thread.isAlive());
       assertTrue(child.get().isAlive());
       try (var channel =
-          FileChannel.open(site.resolve(".ae/jobs/serve-1"), StandardOpenOption.WRITE)) {
+          FileChannel.open(site.resolve(".ae-world/jobs/serve-1"), StandardOpenOption.WRITE)) {
         org.junit.jupiter.api.Assertions.assertThrows(
             OverlappingFileLockException.class, channel::tryLock);
       }
@@ -861,7 +975,7 @@ class SolveCommandTest {
     assertTrue(output.contains("\"cause\":\"cancelled\""), output);
     assertTrue(!output.contains("\"event\":\"finished\""));
     assertTrue(!output.contains("\"event\":\"failed\""));
-    try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
+    try (var jobs = Files.list(site.resolve(".ae-world/jobs"))) {
       assertEquals(0, jobs.count());
     }
   }
@@ -892,7 +1006,7 @@ class SolveCommandTest {
           child.set(observed);
           return observed;
         });
-    command.element = "track";
+    command.element = "bay.track";
     command.component = "fixture.transport";
     command.solver = "route";
     var out = new ByteArrayOutputStream();
@@ -926,7 +1040,7 @@ class SolveCommandTest {
     assertEquals(1, output.lines().filter(line -> line.contains("\"event\":\"refused\"")).count());
     assertTrue(!output.contains("\"event\":\"finished\""));
     assertTrue(!output.contains("\"event\":\"failed\""));
-    try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
+    try (var jobs = Files.list(site.resolve(".ae-world/jobs"))) {
       assertEquals(0, jobs.count());
     }
   }
@@ -1065,7 +1179,7 @@ class SolveCommandTest {
                     List.of(
                         "--json",
                         "solve",
-                        "track",
+                        "bay.track",
                         "--component",
                         "fixture.transport",
                         "--solver",
@@ -1078,14 +1192,14 @@ class SolveCommandTest {
         attempt < WAIT_ATTEMPTS && Files.notExists(site.resolve("solve-waiting"));
         attempt++) Thread.sleep(POLL_MILLIS);
     assertTrue(Files.exists(site.resolve("solve-waiting")));
-    Files.writeString(site.resolve("site.ae"), "invalid changed site");
+    Files.writeString(site.resolve("world.ae"), "invalid changed world");
     Files.delete(site.resolve("solve-ignore"));
     command.join(WAIT_ATTEMPTS * POLL_MILLIS);
 
     assertTrue(!command.isAlive());
     assertEquals(1, status.get(), err.toString(StandardCharsets.UTF_8));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"summary\":\"track:9\""));
-    assertEquals("invalid changed site", Files.readString(site.resolve("site.ae")));
+    assertEquals("invalid changed world", Files.readString(site.resolve("world.ae")));
   }
 
   @Test
@@ -1102,7 +1216,7 @@ class SolveCommandTest {
                     List.of(
                         "--json",
                         "solve",
-                        "track",
+                        "bay.track",
                         "--component",
                         "fixture.transport",
                         "--solver",
@@ -1128,24 +1242,19 @@ class SolveCommandTest {
         "elapsed seconds: " + elapsed);
     assertEquals(3, status.get(), err.toString(StandardCharsets.UTF_8));
     assertTrue(out.toString(StandardCharsets.UTF_8).contains("\"invariant\":\"cancel_timeout\""));
-    try (var jobs = Files.list(site.resolve(".ae/jobs"))) {
+    try (var jobs = Files.list(site.resolve(".ae-world/jobs"))) {
       assertEquals(0, jobs.count());
     }
   }
 
-  /// Installs a complete site and its real registered authoring fixture.
+  /// Installs a complete world and its real registered authoring fixture.
   private void install() throws Exception {
-    var mapping = new TreeMap<>(WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE));
-    mapping.remove("fixture.roads");
-    String components =
-        mapping.entrySet().stream()
-            .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
-            .collect(Collectors.joining(","));
+    TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, "transport track {}\n");
+  }
+
+  private void useBothComponents() throws IOException {
     Files.writeString(
-        site.resolve("ae.lock"), "{\"components\":{" + components + "},\"libraries\":{}}");
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
-    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+        site.resolve("world.ae"),
+        "world hall { format = 2 language = 1 uses = [\"fixture.transport\", \"fixture.earthworks\"] }");
   }
 }

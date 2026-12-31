@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -37,18 +36,12 @@ class FixConformanceTest {
   private void run(Path directory) throws IOException {
     Path work = Files.createTempDirectory("fix-case");
     try {
-      Map<String, byte[]> expectedFiles = new TreeMap<>();
-      if (Files.isDirectory(directory.resolve("site"))) {
-        CaseFiles.copy(directory.resolve("site"), work);
-        expectedFiles.putAll(CaseFiles.read(directory.resolve("site")));
-      }
-      if (Files.isDirectory(directory.resolve("after"))) {
-        expectedFiles.putAll(CaseFiles.read(directory.resolve("after")));
-      }
-      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
+      Map<String, byte[]> expectedFiles = WorldEditCases.install(directory, work);
+      List<String> arguments = WorldEditCases.arguments(directory);
 
       KindsComponents.Written written = null;
-      if (Files.exists(directory.resolve("kinds.txt")) && !Files.exists(work.resolve("ae.lock"))) {
+      if (Files.exists(directory.resolve("kinds.txt"))
+          && !Files.exists(work.resolve("world.lock"))) {
         Path libraries = directory.resolve("libraries.txt");
         written =
             KindsComponents.write(
@@ -57,7 +50,17 @@ class FixConformanceTest {
 
       CaseFiles.Run run = CaseFiles.run(arguments, work);
 
-      CaseFiles.assertOutputs(directory, arguments, run);
+      if (directory.getFileName().toString().equals("uses-word")) {
+        // An invalid world header cannot be used to select components or to edit another file.
+        assertEquals(
+            new CaseFiles.Run(1, "", "world.ae The value of uses is not accepted: wrong_type.\n"),
+            run);
+        KindsComponents.remove(work, java.util.Objects.requireNonNull(written));
+        CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(work));
+        return;
+      }
+      CaseFiles.assertOutputs(
+          directory, arguments, run, text -> WorldEditCases.project(directory, arguments, text));
       if (written != null) {
         // The second run reads the site as the first left it, with the components it was given.
         Map<String, byte[]> first = CaseFiles.read(work);

@@ -75,6 +75,61 @@ class ServeJobSchemaTest {
   }
 
   @Test
+  void worldOffersRequireOneTableAndOneGuardInEveryTransport() throws Exception {
+    Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
+    var schemas = new OfferSchemas(repository);
+    var check =
+        ContractSchemas.load(repository, "check-solve.schema.json").loaded().orElseThrow().schema();
+    var request = JSON.createObjectNode();
+    request.putObject("open");
+    var offers = request.putArray("offers");
+    String table =
+        """
+        {"kind":"solutionBindings","oldUri":"file:///site/.ae-world/jobs/%s/bindings.json",
+         "newUri":"file:///site/.ae-world/bindings/bay.json","previousFingerprint":null,
+         "fingerprint":"sha256:%s"}
+        """
+            .formatted(JOB, "e".repeat(64));
+    String world =
+        EDIT.replace(".ae/jobs/", ".ae-world/jobs/").replace("/site/data/", "/site/bay/data/");
+    for (String tail :
+        List.of(table + "," + GUARD, GUARD, table + "," + table + "," + GUARD, table)) {
+      String edit = world.replace("]}", "," + tail + "]}");
+      boolean valid = tail.equals(table + "," + GUARD);
+      var standalone = result("done", edit, ",\"refused\":null");
+      assertEquals(valid, schemas.accepts(standalone, true), tail);
+      var live = result("done", edit, "");
+      assertEquals(valid, schemas.accepts(live, false), tail);
+      offers.removeAll().add(live);
+      assertEquals(valid, check.validate(request).isEmpty(), tail);
+    }
+  }
+
+  @Test
+  void aWorldDirectoryInTheParentPathDoesNotChangeADirectWorkerOffer() throws Exception {
+    Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
+    var schemas = new OfferSchemas(repository);
+    String edit = EDIT.replace("/site/", "/.ae-world/jobs/" + JOB + "/site/");
+    assertTrue(schemas.accepts(result("done", edit, ""), false));
+    assertTrue(schemas.accepts(result("done", edit, ",\"refused\":null"), true));
+  }
+
+  @Test
+  void aWorldCanFailToOpenBeforeTheFirstEvent() throws Exception {
+    Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
+    var failed =
+        JSON.readTree(
+            """
+            {"event":"failed","fault":{"kind":"io","path":"world.ae","message":"Missing world header."}}
+            """);
+    for (String name : List.of("query-events", "solve-events", "check-solve")) {
+      var schema =
+          ContractSchemas.load(repository, name + ".schema.json").loaded().orElseThrow().schema();
+      assertTrue(schema.validate(failed).isEmpty(), name);
+    }
+  }
+
+  @Test
   void sharedOfferDefinitionsMatchTheServedJob() throws Exception {
     Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
     var served =
@@ -97,6 +152,8 @@ class ServeJobSchemaTest {
             "designName",
             "solvedFile",
             "solverStore",
+            "solutionBindings",
+            "worldChanges",
             "solveGuard",
             "designFile",
             "textEdit",

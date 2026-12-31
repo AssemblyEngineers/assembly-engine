@@ -118,7 +118,7 @@ final class SolveAdmission {
     if (finding.code() == Code.SOLVED_DATA) return finding.pendingSolve();
     return finding.code() == Code.LOWERING
         && finding.cause() == Cause.REFUSED
-        && finding.reason().equals("re-solve " + finding.name())
+        && finding.reason().equals("re-solve " + WorkerBinding.local(finding.name()))
         && hasSolvedData(finding.name(), compile);
   }
 

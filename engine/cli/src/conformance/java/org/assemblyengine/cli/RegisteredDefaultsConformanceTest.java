@@ -10,7 +10,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -85,7 +84,7 @@ class RegisteredDefaultsConformanceTest {
   void writtenSettingsKeepTheirOriginalBytesAcrossReplayAndRegistrationChanges() throws Exception {
     var original = original();
     Files.writeString(
-        site.resolve("settings.ae"),
+        site.resolve("bay/settings.ae"),
         "settings transport_settings { grade = -7/3 limit = 7 mode = slow }\n");
     var checkpoint = WorkerListFixtures.checkpoint(site, INPUTS);
     String groups = settings("[\"present\",[-7,3]]", "[\"present\",7]", "[\"present\",0]");
@@ -207,19 +206,29 @@ class RegisteredDefaultsConformanceTest {
   }
 
   private TransportJobSite original() throws IOException {
-    var original = TransportJobSite.install(site, WorkerListFixtures.Variant.FALLBACK_ORIGINAL);
-    original.writeTrackSite(TRACK);
-    return original;
+    return TransportJobSite.installWorld(site, WorkerListFixtures.Variant.FALLBACK_ORIGINAL, TRACK);
   }
 
   private TransportJobSite reviseDefault() throws IOException {
-    return TransportJobSite.install(site, WorkerListFixtures.Variant.FALLBACK_REVISED);
+    return TransportJobSite.installWorld(
+        site,
+        WorkerListFixtures.Variant.FALLBACK_REVISED,
+        Files.readString(site.resolve("bay/track.ae")));
   }
 
   private Offer solve(String solver) {
     var args =
         new ArrayList<>(
-            List.of("--json", "solve", TARGET, "--component", COMPONENT, "--solver", solver));
+            List.of(
+                "--json",
+                "solve",
+                "--assembly",
+                "bay",
+                TARGET,
+                "--component",
+                COMPONENT,
+                "--solver",
+                solver));
     args.addAll(WORLD);
     var run = CaseFiles.run(args, site);
     assertEquals(0, run.status(), run::printed);
@@ -232,27 +241,34 @@ class RegisteredDefaultsConformanceTest {
   private Offer offer(String job, JsonObject result) {
     var edit = (JsonObject) result.members().get("edit");
     var changes = ((JsonArray) edit.members().get("documentChanges")).elements();
-    assertEquals(1, changes.size());
+    assertEquals(3, changes.size());
     var file = ((JsonObject) changes.getFirst()).members();
     assertEquals(new JsonString("solvedFile"), file.get("kind"));
     Path source = Path.of(URI.create(((JsonString) file.get("oldUri")).value()));
     Path destination = Path.of(URI.create(((JsonString) file.get("newUri")).value()));
-    assertEquals(site.resolve(".ae/jobs").resolve(job).resolve("solution"), source);
-    assertEquals(site.resolve("data/solved/rail.answer"), destination);
+    assertEquals(site.resolve(".ae-world/jobs").resolve(job).resolve("solution"), source);
+    assertEquals(site.resolve("bay/data/solved/rail.answer"), destination);
     return new Offer(
         source,
         destination,
         (JsonString) file.get("solutionFingerprint"),
-        file.get("previousFingerprint"));
+        file.get("previousFingerprint"),
+        site,
+        new tools.jackson.databind.ObjectMapper().readTree(CanonicalJson.write(result)));
   }
 
   /// The review installs the exact offered file before releasing the completed job.
-  private record Offer(Path source, Path destination, JsonString offered, JsonValue previous) {
+  private record Offer(
+      Path source,
+      Path destination,
+      JsonString offered,
+      JsonValue previous,
+      Path site,
+      tools.jackson.databind.JsonNode result) {
     byte[] accept() throws IOException {
       assertEquals(offered, fingerprint(source));
       assertEquals(previous, Files.exists(destination) ? fingerprint(destination) : JsonNull.NULL);
-      Files.createDirectories(destination.getParent());
-      Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+      WorldSolverFixture.accept(site, result);
       CaseFiles.delete(source.getParent());
       return Files.readAllBytes(destination);
     }
@@ -265,7 +281,8 @@ class RegisteredDefaultsConformanceTest {
   private byte[] replay(TransportJobSite original, JsonObject checkpoint, String solver)
       throws Exception {
     try (var job =
-        original.worker(original.retained(TransportJobSite.transfer(checkpoint)), solver, TARGET)) {
+        original.worker(
+            original.retained(TransportJobSite.transfer(checkpoint)), solver, "bay." + TARGET)) {
       job.start(1);
       job.awaitIdle();
       assertEquals(List.of(job.id()), job.registered(), job.message(1)::toString);
@@ -273,14 +290,14 @@ class RegisteredDefaultsConformanceTest {
       var result = job.response(2);
       assertEquals(new JsonString("done"), result.members().get("outcome"), result::toString);
       byte[] bytes =
-          Files.readAllBytes(site.resolve(".ae/jobs").resolve(job.id()).resolve("solution"));
+          Files.readAllBytes(site.resolve(".ae-world/jobs").resolve(job.id()).resolve("solution"));
       job.request(3, "discard");
       return bytes;
     }
   }
 
   private void assertFreshness(SolveState expected) throws Exception {
-    var args = new ArrayList<>(List.of("--json", "plan"));
+    var args = new ArrayList<>(List.of("--json", "plan", "--assembly", "bay"));
     args.addAll(WORLD);
     var plan = CaseFiles.run(args, site);
     assertEquals(expected == SolveState.CURRENT ? 0 : 1, plan.status(), plan::printed);
@@ -298,7 +315,7 @@ class RegisteredDefaultsConformanceTest {
     var binding = WorkerSolve.validate(checkpoint).orElseThrow().binding();
     var rail =
         binding.facts().elements().stream()
-            .filter(element -> element.name().equals(TARGET))
+            .filter(element -> element.name().equals("bay." + TARGET))
             .findFirst()
             .orElseThrow();
     assertEquals(Map.of(ANSWER, expected), rail.solved());
@@ -343,7 +360,7 @@ class RegisteredDefaultsConformanceTest {
   }
 
   private void install(Path stored, String directory, String name) throws IOException {
-    Path destination = Files.createDirectories(site.resolve(".ae").resolve(directory));
+    Path destination = Files.createDirectories(site.resolve(".ae-world").resolve(directory));
     Files.copy(stored.resolve(directory).resolve(name), destination.resolve(name));
   }
 }

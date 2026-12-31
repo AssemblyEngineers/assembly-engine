@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.apply.ScriptedMod;
@@ -84,12 +83,12 @@ class RollbackConformanceTest {
               "{live}",
               Integer.toString(live.port()));
       start(directory, work, ports);
-      script(directory, sandbox);
+      script(directory, sandbox, WorldApplyPlan.unchanged());
       sandbox.before(
           "GET /v1/transactions/tx-7b99faa957c743bb4bc230b2239d78f3cfd14556d2a66ec297b78d4373d89460",
           () -> {
             try {
-              Files.delete(work.resolve("receipts/r-000000000001/request.json"));
+              Files.delete(work.resolve(WorldHistoryCases.ENTRIES + "r-000000000001/request.json"));
             } catch (IOException e) {
               throw new UncheckedIOException(e);
             }
@@ -111,7 +110,7 @@ class RollbackConformanceTest {
       assertEquals(4, json.status());
       assertEquals(3, lines.size(), lines.toString());
       assertEquals(
-          "{\"cells\":1,\"event\":\"stage_finished\",\"path\":\"receipts/r-000000000003\","
+          "{\"cells\":1,\"event\":\"stage_finished\",\"path\":\".ae-world/history/entries/r-000000000003\","
               + "\"receipt_id\":\"r-000000000003\",\"rolls_back\":\"r-000000000002\",\"stage\":1}",
           lines.get(1));
       assertTrue(lines.get(2).startsWith("{\"event\":\"failed\""), lines.get(2));
@@ -130,25 +129,32 @@ class RollbackConformanceTest {
               Integer.toString(sandbox.port()),
               "{live}",
               Integer.toString(live.port()));
-      Map<String, byte[]> expected = start(directory, work, ports);
+      var history = start(directory, work, ports);
+      var plan = history.recoveryPlan();
+      var end = history.original();
+      CaseFiles.expectedReceipts(FIXTURES, directory, end);
+      CaseFiles.expectedIndex(FIXTURES, directory, end);
+      plan.project(end, history.imported());
       List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
-      script(directory, target(arguments, sandbox, live));
+      script(directory, target(arguments, sandbox, live), plan);
 
-      CaseFiles.Run run = CaseFiles.run(arguments, work);
+      var recovery =
+          new WorldSettlementCases.Recovery(directory, history, plan, end, sandbox, live);
+      CaseFiles.Run run = WorldSettlementCases.run(work, arguments, recovery);
 
-      CaseFiles.assertOutputs(directory, arguments, run);
+      CaseFiles.assertOutputs(
+          directory, arguments, run, text -> WorldRollbackEvidence.output(directory, end, text));
       assertEquals(
-          requests(directory, "sandbox.requests.txt"),
+          requests(directory, "sandbox.requests.txt").stream().map(plan::output).toList(),
           sandbox.requests(),
           "requests of the sandbox");
       assertEquals(
           requests(directory, "live.requests.txt"), live.requests(), "requests of the live server");
-      CaseFiles.expectedReceipts(FIXTURES, directory, expected);
-      CaseFiles.expectedIndex(FIXTURES, directory, expected);
+      var expected = history.expected(end);
       // A command line that is accepted takes the index lock before it reads the store, which
       // leaves the lock file empty whatever the run ends with.
       if (run.status() != USAGE) {
-        expected.put(CaseFiles.LOCK, new byte[0]);
+        expected.put(WorldHistoryCases.LOCK, new byte[0]);
       }
       CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
     } finally {
@@ -161,7 +167,7 @@ class RollbackConformanceTest {
   // fixture cases the case's `site.plans` names, the files of the case's `site/`, the
   // `servers.json` with the two mods' ports, and the receipt store the case starts from if it has
   // one.
-  private Map<String, byte[]> start(Path directory, Path work, Map<String, String> ports)
+  private WorldHistoryCases start(Path directory, Path work, Map<String, String> ports)
       throws IOException {
     for (Map.Entry<String, byte[]> file :
         CaseFiles.read(FIXTURES.resolve(site(directory))).entrySet()) {
@@ -170,9 +176,6 @@ class RollbackConformanceTest {
         Files.createDirectories(target.getParent());
         Files.write(target, file.getValue());
       }
-    }
-    if (Files.isDirectory(directory.resolve("site"))) {
-      CaseFiles.copy(directory.resolve("site"), work);
     }
     Path kept = directory.resolve("site.plans");
     if (Files.exists(kept)) {
@@ -196,7 +199,20 @@ class RollbackConformanceTest {
       CaseFiles.copy(store(base), work.resolve("receipts"));
     }
     CaseFiles.layIndex(FIXTURES, directory, work);
-    return new TreeMap<>(CaseFiles.read(work));
+    // These inputs deliberately stop between recording a reversal and marking its target.
+    String name = directory.getFileName().toString();
+    boolean interrupted =
+        WorldSettlementCases.pending(CaseFiles.read(work))
+            || name.equals("refused-rollback-done-merged")
+            || name.equals("refused-stages-later-stage")
+            || name.equals("refused-index")
+            || name.equals("refused-released-chunk-broken")
+            || name.equals("refused-touched-index-refused");
+    var history = WorldHistoryCases.install(work, interrupted);
+    if (Files.isDirectory(directory.resolve("site"))) {
+      history.stageRollback(CaseFiles.read(directory.resolve("site")));
+    }
+    return history;
   }
 
   // The plan directory fixture case the case starts from: the one its `site.base` names, or
@@ -229,9 +245,9 @@ class RollbackConformanceTest {
   // it answers the submissions in order with the transaction queued and the lookup of that
   // transaction with that result, which are the mod's answers of the receipt fixtures; a case may
   // give the submission's answer instead.
-  private void script(Path directory, ScriptedMod sandbox) throws IOException {
+  private void script(Path directory, ScriptedMod sandbox, WorldApplyPlan plan) throws IOException {
     sandbox.on("GET /v1/info", infos(directory));
-    CaseFiles.lookups(FIXTURES, directory, sandbox, "sandbox");
+    plan.lookups(FIXTURES, directory, sandbox, "sandbox");
     var snapshots = new ArrayList<Reply>();
     for (int n = 1; Files.exists(directory.resolve("live-snapshot." + n + ".json")); n++) {
       Path status = directory.resolve("live-snapshot." + n + ".status");
@@ -244,7 +260,7 @@ class RollbackConformanceTest {
     }
 
     var submissions = new ArrayList<Reply>();
-    for (String receipt : newReceipts(directory)) {
+    for (String receipt : newReceipts(directory).stream().map(plan::output).toList()) {
       if (!receipt.contains("\"result\":")) {
         continue;
       }

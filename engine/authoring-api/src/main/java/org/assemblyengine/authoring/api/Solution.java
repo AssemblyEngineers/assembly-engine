@@ -11,8 +11,8 @@ import org.assemblyengine.extension.api.Name;
 /// A solve that proposes data for one or more solved members, optional component store replacements
 /// and optional changes to the design.
 ///
-/// The engine checks each member and any stop subjects against the captured site. It also checks
-/// store ownership, file and directory name collisions, and limits on the whole store after
+/// The engine checks each member and any stop subjects against the captured assembly. It also
+/// checks store ownership, file and directory name collisions, and limits on the whole store after
 /// replacing any previous file of the same name, and it checks the design edits as [DesignEdit]
 /// describes. Returning this result proposes the changes for acceptance, and everything it proposes
 /// is accepted or refused together.

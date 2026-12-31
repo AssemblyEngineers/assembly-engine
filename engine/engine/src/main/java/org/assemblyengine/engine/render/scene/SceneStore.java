@@ -22,6 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 
 /// The files of scene requests in a site's `.ae/scene/`: scene tiles in `tiles/` and design cells
 /// files in `cells/`, each named by a digest.
@@ -59,16 +60,24 @@ public final class SceneStore {
   public record Placed(String path, boolean built) {}
 
   private final Path site;
+  private final String directory;
 
   /// The store of a site.
   public SceneStore(Path site) {
     this.site = site;
+    this.directory = SCENE;
+  }
+
+  /// Scene files belong to the selected world, outside an assembly's input inventory.
+  public SceneStore(WorldView world) {
+    this.site = world.root();
+    this.directory = ".ae-world/scene";
   }
 
   /// Whether `.ae/scene`, its `tiles` or its `cells` is a symbolic link, to a folder or to anything
   /// else.
   public boolean hasLink() {
-    for (String folder : new String[] {SCENE, SCENE + "/tiles", SCENE + "/cells"}) {
+    for (String folder : new String[] {directory, directory + "/tiles", directory + "/cells"}) {
       if (Files.isSymbolicLink(site.resolve(folder))) {
         return true;
       }
@@ -89,7 +98,7 @@ public final class SceneStore {
   ///
   /// @throws EngineIoException when the scene directory cannot be listed or a scratch file removed
   public void recover(LongPredicate live) throws EngineIoException {
-    Path scene = site.resolve(SCENE);
+    Path scene = site.resolve(directory);
     try {
       Optional<BasicFileAttributes> before = entryAttributes(scene);
       if (before.isEmpty() || before.orElseThrow().isSymbolicLink()) {
@@ -126,9 +135,9 @@ public final class SceneStore {
       throw failure;
     } catch (DirectoryIteratorException failure) {
       throw new EngineIoException(
-          SCENE, "listing the scene directory", Objects.requireNonNull(failure.getCause()));
+          directory, "listing the scene directory", Objects.requireNonNull(failure.getCause()));
     } catch (IOException failure) {
-      throw new EngineIoException(SCENE, "listing the scene directory", failure);
+      throw new EngineIoException(directory, "listing the scene directory", failure);
     }
   }
 
@@ -156,13 +165,14 @@ public final class SceneStore {
   }
 
   /// Removes an abandoned regular file using the opened scene directory.
-  private static void removeAbandoned(SecureDirectoryStream<Path> entries, Path name)
+  private void removeAbandoned(SecureDirectoryStream<Path> entries, Path name)
       throws EngineIoException {
     Optional<BasicFileAttributes> attributes;
     try {
       attributes = entryAttributes(entries, name);
     } catch (IOException failure) {
-      throw new EngineIoException(SCENE + "/" + name, "inspecting the scene scratch file", failure);
+      throw new EngineIoException(
+          directory + "/" + name, "inspecting the scene scratch file", failure);
     }
     if (attributes.isEmpty() || !attributes.orElseThrow().isRegularFile()) {
       return;
@@ -173,18 +183,19 @@ public final class SceneStore {
       // this opened directory. Java has no conditional unlink by file type.
       entries.deleteFile(name);
     } catch (IOException failure) {
-      throw new EngineIoException(SCENE + "/" + name, "removing the scene scratch file", failure);
+      throw new EngineIoException(
+          directory + "/" + name, "removing the scene scratch file", failure);
     }
   }
 
   /// Removes an abandoned regular file on a provider without secure directory streams.
-  private static void removeAbandoned(Path entry) throws EngineIoException {
+  private void removeAbandoned(Path entry) throws EngineIoException {
     Optional<BasicFileAttributes> attributes;
     try {
       attributes = entryAttributes(entry);
     } catch (IOException failure) {
       throw new EngineIoException(
-          SCENE + "/" + entry.getFileName(), "inspecting the scene scratch file", failure);
+          directory + "/" + entry.getFileName(), "inspecting the scene scratch file", failure);
     }
     if (attributes.isEmpty() || !attributes.orElseThrow().isRegularFile()) {
       return;
@@ -196,7 +207,7 @@ public final class SceneStore {
       Files.delete(entry);
     } catch (IOException failure) {
       throw new EngineIoException(
-          SCENE + "/" + entry.getFileName(), "removing the scene scratch file", failure);
+          directory + "/" + entry.getFileName(), "removing the scene scratch file", failure);
     }
   }
 
@@ -242,7 +253,27 @@ public final class SceneStore {
   /// Whether the folder holds a file at `<digest>.json`. A link at the name is no file of the
   /// store, and the write that finds it replaces it.
   boolean holds(Folder folder, String digest) {
-    return Files.isRegularFile(site.resolve(path(folder, digest)), LinkOption.NOFOLLOW_LINKS);
+    return Files.isRegularFile(site.resolve(file(folder, digest)), LinkOption.NOFOLLOW_LINKS);
+  }
+
+  /// The root used by asset paths and relative scene replies.
+  Path root() {
+    return site;
+  }
+
+  /// The selected scene directory relative to the root.
+  String directory() {
+    return directory;
+  }
+
+  /// The selected folder relative to the root.
+  String folder(Folder folder) {
+    return directory + "/" + folder.name;
+  }
+
+  /// The same visible path is returned for a fresh file and a cache hit.
+  String file(Folder folder, String digest) {
+    return folder(folder) + "/" + digest + ".json";
   }
 
   /// The first bytes of the file `<digest>.json` of the folder, at most `most` of them, read
@@ -250,7 +281,7 @@ public final class SceneStore {
   ///
   /// @throws EngineIoException when the file cannot be read
   byte[] start(Folder folder, String digest, int most) throws EngineIoException {
-    String path = path(folder, digest);
+    String path = file(folder, digest);
     try (InputStream in = Files.newInputStream(site.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
       return in.readNBytes(most);
     } catch (IOException e) {
@@ -272,7 +303,7 @@ public final class SceneStore {
   ///
   /// @throws EngineIoException when the file or a folder cannot be written
   Placed place(Folder folder, String digest, Content content) throws EngineIoException {
-    String path = path(folder, digest);
+    String path = file(folder, digest);
     Path target = site.resolve(path);
 
     try {
@@ -282,7 +313,7 @@ public final class SceneStore {
         return new Placed(path, false);
       }
 
-      write(site.resolve(SCENE), target, content);
+      write(site.resolve(directory), target, content);
     } catch (IOException e) {
       throw new EngineIoException(path, "writing the scene file", e);
     }

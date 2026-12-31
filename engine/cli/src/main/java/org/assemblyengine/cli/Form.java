@@ -98,6 +98,16 @@ interface Form<T> extends ITypeConverter<T> {
     }
   }
 
+  /// A local name requires an explicit assembly option, checked after the whole line.
+  final class Element implements Form<String> {
+    @Override
+    public Optional<String> read(String text) {
+      return text.matches("[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?")
+          ? Optional.of(text)
+          : Optional.empty();
+    }
+  }
+
   /// The component id of `ae component add`: lowercase names joined by `.`.
   final class ComponentId implements Form<String> {
     @Override

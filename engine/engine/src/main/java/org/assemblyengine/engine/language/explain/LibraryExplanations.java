@@ -26,7 +26,8 @@ final class LibraryExplanations {
           + " fingerprint.";
   private static final String COMPONENT =
       "Report it to the author of the component that registers the element's kind.";
-  private static final String WIDEN = "Widen `bounds` in `site.ae` if the site really is larger.";
+  private static final String WIDEN =
+      "Widen `bounds` in `assembly.ae` if the assembly really is larger.";
 
   /// What the site can do about a finding whose handler says nothing of it, mostly one explained by
   /// the catalog's remedy, which is worded for a reader who can change the file.
@@ -186,9 +187,12 @@ final class LibraryExplanations {
     if (!withheld && !library(explainer, subject(draft.finding(), at))) return;
 
     restate(draft);
+    String header = explainer.queries().assemblyHeader();
     REMEDIES.stream()
         .filter(remedy -> remedy.fits(draft.finding()))
-        .forEach(remedy -> draft.stepIfLocked(remedy.step()));
+        .map(Remedy::step)
+        .map(step -> step.replace("assembly.ae", header))
+        .forEach(draft::stepIfLocked);
     elementStep(explainer, draft, at);
     otherSide(explainer, draft);
     draft.leaveFile();
@@ -201,7 +205,7 @@ final class LibraryExplanations {
     return explainer.queries().library(path).isPresent();
   }
 
-  /// The path a finding is about. Those of the reserved solved directory are placed at `site.ae`,
+  /// The path a finding is about. Those of the reserved solved directory are placed at `world.ae`,
   /// and their names start with the path.
   private static String subject(Finding finding, Located at) {
     boolean namesPath =

@@ -28,7 +28,7 @@ class SolverBuildersSolveConformanceTest {
   @Test
   void aSolverIsToldWhichLampsTheDesignBuiltAndKeepsThatAnswerAcrossLaterPlans()
       throws IOException {
-    var site = BuilderSite.install(directory.resolve("site"));
+    var site = BuilderSite.installWorld(directory.resolve("site"));
     // The sign's ground lies under one of the arch's painted cells, so it co-owns that cell, and
     // deleting it carries the arch's share through a release.
     site.design(
@@ -77,14 +77,25 @@ class SolverBuildersSolveConformanceTest {
         ANSWERS, site.answers(), "the unchanged lamps are still the ones their elements wrote");
 
     // Without the index nothing confirms the names the solve was told.
-    Path index = site.root().resolve("index");
-    Path aside = directory.resolve("index");
-    Files.move(index, aside);
+    Path index = site.root().resolve(".ae-world/ownership");
+    Path aside = Files.createDirectory(directory.resolve("index"));
+    // Planning always locks the world. Remove the records without replacing the lock.
+    moveRecords(index, aside);
     assertTrue(site.plan(last).toString().contains("\"AE3005\""));
-    Files.move(aside, index);
+    moveRecords(aside, index);
     assertEquals(List.of(), site.stale(last));
     design(site, "[5, 64, 1]", "");
-    assertEquals(List.of("bridge"), site.stale(last), "the arch no longer refers to the bridge");
+    assertEquals(
+        List.of("bay.bridge"), site.stale(last), "the arch no longer refers to the bridge");
+  }
+
+  /// Move only the evidence files, keeping the world lock at its original inode.
+  private static void moveRecords(Path from, Path to) throws IOException {
+    try (var paths = Files.list(from)) {
+      for (Path path : paths.filter(p -> !p.endsWith("lock")).toList()) {
+        Files.move(path, to.resolve(path.getFileName()));
+      }
+    }
   }
 
   private static BuilderSite.Placed lamp(long x, long z) {

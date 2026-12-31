@@ -1,17 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Ownership index manifest",
-  "description": "The index/manifest.json of a site: the element and role tables, their id counters, the fingerprint of every chunk file, and the receipt that last changed the index. Older engines refuse a manifest with running_water.",
+  "description": "The manifest in .ae-world/ownership/ or a legacy index. It records the element and role tables, their id counters, the fingerprint of every chunk file, and the receipt that last changed the index.",
   "type": "object",
   "required": ["elements", "files", "next_element", "next_role", "receipt", "roles"],
   "additionalProperties": false,
+  "dependentRequired": {"format": ["world"], "world": ["format"]},
+  "if": {"required": ["format"]},
+  "then": {"properties": {"elements": {"propertyNames": {"$ref": "#/$defs/FullName"}}}},
+  "else": {"properties": {"elements": {"propertyNames": {"$ref": "#/$defs/ElementName"}}}},
   "properties": {
+    "format": {"const": 2},
+    "world": {"$ref": "#/$defs/ElementName"},
     "elements": {
       "description": "The id of each element a merge gave one, by the element's name.",
       "type": "object",
-      "propertyNames": {
-        "$ref": "#/$defs/ElementName"
-      },
       "additionalProperties": {
         "$ref": "#/$defs/Id"
       }
@@ -64,9 +67,13 @@
       "maximum": 2147483647
     },
     "ElementName": {
-      "description": "The name of an element, as a plan's manifest gives it.",
+      "description": "A local name.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "FullName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
     },
     "ResourceId": {
       "description": "A role's name, `<last id segment>:<name>`.",

@@ -11,6 +11,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.extension.api.Name;
 
 /// The continuing part of a current input requirement. Keep the reference even when it names
@@ -39,7 +40,10 @@ public final class CurrentInputs {
     var result = new ArrayList<Requirement>();
     for (var read : kind.reads()) {
       if (read.read() != EditorResult.ReadKind.DIGEST || read.target().isEmpty()) continue;
-      var names = kind.named(element, read.member()).map(CurrentInputs::names).orElse(List.of());
+      var names =
+          kind.named(element, read.member()).map(CurrentInputs::names).orElse(List.of()).stream()
+              .map(name -> ElementScope.reference(target, name))
+              .toList();
       for (String name : names) {
         var declared = kind(metadata, element(elements, name)).solved().orElseThrow();
         if (!declared.contains(read.target())) {

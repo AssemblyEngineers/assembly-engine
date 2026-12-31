@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -148,7 +147,9 @@ class MemberDefaultsConformanceTest {
         run.out()
             .lines()
             .filter(line -> line.startsWith("solved: "))
-            .map(line -> line.substring("solved: ".length(), line.indexOf(',')))
+            .map(line ->
+                SolveStaleConformanceTest.local(
+                    line.substring("solved: ".length(), line.indexOf(','))))
             .toList(),
         run::printed);
   }
@@ -220,7 +221,7 @@ class MemberDefaultsConformanceTest {
     lay(withStyles(library()), ENGINE);
     // No other element names the two files of the library.
     Files.writeString(
-        site.resolve("posts.ae"), "post bare { at = { min = [2, 0, 2] max = [2, 0, 2] } }\n");
+        site.resolve("bay/posts.ae"), "post bare { at = { min = [2, 0, 2] max = [2, 0, 2] } }\n");
 
     planned();
 
@@ -230,9 +231,9 @@ class MemberDefaultsConformanceTest {
     }
     assertEquals(
         List.of(
-            ".ae/libraries/<digest>/data/finishes/plain.txt",
-            ".ae/libraries/<digest>/data/kits/plain.aekit",
-            ".ae/libraries/<digest>/data/notes/plain.txt"),
+            ".ae-world/libraries/<digest>/data/finishes/plain.txt",
+            ".ae-world/libraries/<digest>/data/kits/plain.aekit",
+            ".ae-world/libraries/<digest>/data/notes/plain.txt"),
         files);
   }
 
@@ -265,13 +266,14 @@ class MemberDefaultsConformanceTest {
 
   /// Takes away the styles and puts in the designs that show what is then missing.
   private void lacking() throws IOException {
-    Files.delete(site.resolve("styles.ae"));
+    Files.delete(site.resolve("bay/styles.ae"));
     design("missing/posts.ae");
   }
 
   /// Puts one of the case's designs in the place of the posts.
   private void design(String file) throws IOException {
-    Files.copy(CASES.resolve(file), site.resolve("posts.ae"), StandardCopyOption.REPLACE_EXISTING);
+    Files.copy(
+        CASES.resolve(file), site.resolve("bay/posts.ae"), StandardCopyOption.REPLACE_EXISTING);
   }
 
   @Test
@@ -281,7 +283,7 @@ class MemberDefaultsConformanceTest {
     lay(withStyles(files), ENGINE);
     // Two members of the gate share the default kit, and the gate has one finding.
     Files.writeString(
-        site.resolve("posts.ae"), "\ngate gates {}\n", java.nio.file.StandardOpenOption.APPEND);
+        site.resolve("bay/posts.ae"), "\ngate gates {}\n", java.nio.file.StandardOpenOption.APPEND);
 
     assertFindings("missing/unreadable/findings.txt");
   }
@@ -311,7 +313,16 @@ class MemberDefaultsConformanceTest {
         .lines()
         .filter(line -> line.startsWith("AE"))
         .forEach(line -> findings.append(line.replaceAll("[0-9a-f]{64}", "<digest>")).append('\n'));
-    assertEquals(expected(file), findings.toString(), run::printed);
+    String wanted =
+        expected(file)
+            .replace(" at posts.ae:", " at bay/posts.ae:")
+            .replace(" at styles.ae:", " at bay/styles.ae:")
+            .replace(" at .ae/", " at .ae-world/")
+            .replace("span of main_deck", "span of bay.main_deck");
+    for (String local : List.of("first", "loop", "left", "plain_style", "tall_style")) {
+      wanted = wanted.replace(": " + local + " ", ": bay." + local + " ");
+    }
+    assertEquals(wanted, findings.toString(), run::printed);
   }
 
   /// The site with the default element among its own designs, so that it can be solved and edited.
@@ -328,11 +339,13 @@ class MemberDefaultsConformanceTest {
   private void lay(
       Map<String, byte[]> libraryFiles, List<String> engine, String entry, boolean authored)
       throws IOException {
-    copy(CASES.resolve("site"), site);
+    copy(CASES.resolve("site"), site.resolve("bay"));
+    Files.delete(site.resolve("bay/site.ae"));
+    WorkerListFixtures.world(site, "min = [0,-8,0] max = [47,15,15]", "\"fixture.fallback\"");
     if (libraryFiles.containsKey("styles.ae")) {
-      Files.delete(site.resolve("styles.ae"));
+      Files.delete(site.resolve("bay/styles.ae"));
     }
-    copy(STORED, site.resolve(".ae"));
+    copy(STORED, site.resolve(".ae-world"));
     install(engine, entry, authored);
     lock(libraryFiles);
   }
@@ -417,7 +430,7 @@ class MemberDefaultsConformanceTest {
         new FixtureZip.Entry(
             "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     jar = FixtureZip.write(entries);
-    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    Path components = Files.createDirectories(site.resolve(".ae-world/components"));
     Files.write(components.resolve(Fingerprint.of(jar).digits() + ".jar"), jar);
   }
 
@@ -431,7 +444,7 @@ class MemberDefaultsConformanceTest {
               new JsonArray(
                   List.of(new JsonString(path), new JsonString(Fingerprint.of(bytes).text())))));
       Fingerprint print = Fingerprint.of(new JsonArray(pairs));
-      Path directory = site.resolve(".ae/libraries").resolve(print.digits());
+      Path directory = site.resolve(".ae-world/libraries").resolve(print.digits());
       for (var file : files.entrySet()) {
         Path stored = directory.resolve(file.getKey());
         Files.createDirectories(Objects.requireNonNull(stored.getParent()));
@@ -440,7 +453,7 @@ class MemberDefaultsConformanceTest {
       libraries = "{\"%s\":\"%s\"}".formatted(COMPONENT, print.text());
     }
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         """
         {"components":{"%s":"%s"},"libraries":%s}
         """
@@ -473,19 +486,20 @@ class MemberDefaultsConformanceTest {
 
   private static List<String> stored(String... command) throws IOException {
     var arguments = new ArrayList<>(List.of(command));
+    arguments.addAll(List.of("--assembly", "bay"));
     arguments.addAll(List.of("--snapshot", digits("snapshots"), "--registry", digits("registry")));
     return arguments;
   }
 
   private void rewrite(String file, String from, String to) throws IOException {
-    String text = Files.readString(site.resolve(file));
+    String text = Files.readString(site.resolve("bay").resolve(file));
     assertTrue(text.contains(from), text);
-    Files.writeString(site.resolve(file), text.replace(from, to));
+    Files.writeString(site.resolve("bay").resolve(file), text.replace(from, to));
   }
 
   /// Solves one element and gives the job's directory.
   private Path jobOf(String element, String solver) throws Exception {
-    return site.resolve(".ae/jobs").resolve(done(element, solver).path("job").asString());
+    return site.resolve(".ae-world/jobs").resolve(done(element, solver).path("job").asString());
   }
 
   /// The report the solver gave of one post, which follows the four digests it read.
@@ -509,11 +523,7 @@ class MemberDefaultsConformanceTest {
 
   /// Solves one element and puts the solved file in the design, as a review does.
   private void accept(String element, String solver) throws Exception {
-    JsonNode file = done(element, solver).path("edit").path("documentChanges").get(0);
-    Path source = Path.of(URI.create(file.path("oldUri").asString()));
-    Path destination = Path.of(URI.create(file.path("newUri").asString()));
-    Files.createDirectories(Objects.requireNonNull(destination.getParent()));
-    Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+    WorldSolverFixture.accept(site, done(element, solver));
   }
 
   /// Gives every element with a solver a current solved file.
@@ -535,7 +545,7 @@ class MemberDefaultsConformanceTest {
               + " "
               + finding.path("cause").asString()
               + " "
-              + finding.path("name").asString());
+              + finding.path("name").asString().replace("bay.", ""));
     }
     found.sort(CodePointOrder.INSTANCE);
     return found;
@@ -549,7 +559,8 @@ class MemberDefaultsConformanceTest {
   /// The cells of a plan of the site, one line each with its element, place and block.
   private String planned() throws Exception {
     var outcome =
-        new Engine(site)
+        WorldSolverFixture.jobs(site)
+            .engine()
             .plan(new DigestPrefix(digits("snapshots")), new DigestPrefix(digits("registry")));
     if (!(outcome instanceof Outcome.Done(var plan))) {
       throw new AssertionError(outcome);
@@ -561,7 +572,7 @@ class MemberDefaultsConformanceTest {
         for (JsonNode cell : JSON.readTree(Files.readAllBytes(file))) {
           var at = cell.path("at");
           lines.add(
-              cell.path("owner").path("element").asString()
+              SolveStaleConformanceTest.local(cell.path("owner").path("element").asString())
                   + " "
                   + at.get(0).asLong()
                   + " "

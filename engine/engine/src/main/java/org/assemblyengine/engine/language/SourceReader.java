@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -40,7 +41,17 @@ public final class SourceReader {
   /// Reads one file's bytes through every check of the stage. A file gets no range finding unless
   /// it matches the grammar.
   public static Outcome<Parsed> read(String path, byte[] bytes) {
-    return switch (match(path, bytes)) {
+    return ranged(match(path, bytes));
+  }
+
+  /// Designs can contain qualified element names, unlike headers and kits.
+  public static Outcome<Parsed> readDesign(String path, byte[] bytes) {
+    return ranged(match(path, bytes, Parser::parseDesign));
+  }
+
+  /// Only parsed files can have range findings.
+  private static Outcome<Parsed> ranged(Outcome<Parsed> input) {
+    return switch (input) {
       case Outcome.Refused<Parsed> refused -> refused;
       case Outcome.Done<Parsed>(var parsed) -> ranged(parsed);
     };
@@ -50,16 +61,22 @@ public final class SourceReader {
   /// place of invalid UTF-8 is the first byte of the bad sequence, which is the end of the text
   /// decoded before it.
   static Outcome<Parsed> match(String path, byte[] bytes) {
+    return match(path, bytes, Parser::parse);
+  }
+
+  /// Only assembly designs defer deciding whether a dotted word is legal.
+  private static Outcome<Parsed> match(
+      String path, byte[] bytes, Function<SourceText, Parser.Result> grammar) {
     return switch (Utf8.decode(path, bytes)) {
       case Utf8.Decoded.Invalid invalid ->
           unreadable(invalid.source(), Cause.INVALID_ENCODING, invalid.source().length(), "");
-      case Utf8.Decoded.Valid valid -> parse(valid.source());
+      case Utf8.Decoded.Valid valid -> parse(valid.source(), grammar.apply(valid.source()));
     };
   }
 
   /// Parses a file that is UTF-8.
-  private static Outcome<Parsed> parse(SourceText source) {
-    return switch (Parser.parse(source)) {
+  private static Outcome<Parsed> parse(SourceText source, Parser.Result result) {
+    return switch (result) {
       case Parser.Result.Failed failed -> {
         boolean atEnd = failed.offset() == source.length();
         Cause cause = atEnd ? Cause.UNEXPECTED_END : Cause.UNEXPECTED_CHARACTER;

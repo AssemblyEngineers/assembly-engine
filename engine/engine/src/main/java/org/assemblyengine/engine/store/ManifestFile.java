@@ -31,11 +31,13 @@ import org.assemblyengine.world.snapshot.TiledSnapshot;
 /// height or box is not the manifest's; and last, its tick is not the least of its tiles'. Every
 /// tile is read in full here, before any compile reads a cell, because the view a compile reads
 /// through cannot refuse once a rule has begun.
-final class ManifestFile {
+public final class ManifestFile {
+  static final String DIRECTORY = StorePaths.SITE.manifests();
+
   /// The directory manifests are written directly in, relative to the site directory.
-  static final String DIRECTORY = ".ae/manifests";
 
   private static final String EXTENSION = ".json";
+
   private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
   private static final List<String> MEMBERS =
       List.of("dimension", "height", "min_y", "tick", "tiles");
@@ -54,10 +56,15 @@ final class ManifestFile {
   /// Validates the manifest before asking the reader for its tiles. Findings name the manifest
   /// using the original selector.
   static <E extends Exception> Outcome<SnapshotLoad> load(
-      String fileName, byte[] bytes, String name, TileReader reader, LoadCheckpoint<E> checkpoint)
+      StorePaths paths,
+      String fileName,
+      byte[] bytes,
+      String name,
+      TileReader reader,
+      LoadCheckpoint<E> checkpoint)
       throws EngineIoException, E {
-    String path = DIRECTORY + "/" + fileName;
-    Outcome<Manifest> header = head(fileName, bytes, name);
+    String path = paths.manifests() + "/" + fileName;
+    Outcome<Manifest> header = head(path, fileName, bytes, name);
     checkpoint.check();
     return switch (header) {
       case Outcome.Refused<Manifest> refused -> refused.refusedAs();
@@ -68,19 +75,25 @@ final class ManifestFile {
         }
 
         yield tiles(
-            manifest, new Named(path, StoreReader.digest(bytes), name), bytes, reader, checkpoint);
+            paths,
+            manifest,
+            new Named(path, StoreReader.digest(bytes), name),
+            bytes,
+            reader,
+            checkpoint);
       }
     };
   }
 
   /// Reads a manifest and its exact retained tiles without consulting the site.
-  static Outcome<SnapshotLoad> restore(String fileName, Map<String, byte[]> captured)
-      throws EngineIoException {
-    String path = DIRECTORY + "/" + fileName;
+  static Outcome<SnapshotLoad> restore(
+      StorePaths paths, String fileName, Map<String, byte[]> captured) throws EngineIoException {
+    String path = paths.manifests() + "/" + fileName;
     byte[] bytes = captured.get(path);
     if (bytes == null) return refused(Cause.MISSING_TILE, path, fileName);
     Outcome<SnapshotLoad> loaded =
         load(
+            paths,
             fileName,
             bytes,
             fileName,
@@ -97,8 +110,9 @@ final class ManifestFile {
   /// Reads the manifest as far as its members and gives the digests of the tiles it lists, in the
   /// order it lists them, or refuses it with the first of the causes `misnamed`, `not_canonical`
   /// and `invalid_members` that holds. It reads no tile, and does not judge the order of the list.
-  static Outcome<List<String>> tileDigests(String fileName, byte[] bytes, String name) {
-    return switch (head(fileName, bytes, name)) {
+  public static Outcome<List<String>> tileDigests(
+      StorePaths paths, String fileName, byte[] bytes, String name) {
+    return switch (head(paths.manifests() + "/" + fileName, fileName, bytes, name)) {
       case Outcome.Refused<Manifest> refused -> refused.refusedAs();
       case Outcome.Done<Manifest>(var manifest) ->
           new Outcome.Done<>(manifest.tiles().stream().map(Listed::digest).toList());
@@ -106,8 +120,7 @@ final class ManifestFile {
   }
 
   /// The first three rows of the causes: the name, the canonical form and the members.
-  private static Outcome<Manifest> head(String fileName, byte[] bytes, String name) {
-    String path = DIRECTORY + "/" + fileName;
+  private static Outcome<Manifest> head(String path, String fileName, byte[] bytes, String name) {
     if (!fileName.equals(StoreReader.digest(bytes) + EXTENSION)) {
       return refused(Cause.MISNAMED, path, name);
     }
@@ -205,14 +218,19 @@ final class ManifestFile {
   /// Reads each tile in the manifest's order, all three of its checks before the next tile, and
   /// then the manifest's tick against the least of theirs.
   private static <E extends Exception> Outcome<SnapshotLoad> tiles(
-      Manifest manifest, Named named, byte[] bytes, TileReader reader, LoadCheckpoint<E> checkpoint)
+      StorePaths paths,
+      Manifest manifest,
+      Named named,
+      byte[] bytes,
+      TileReader reader,
+      LoadCheckpoint<E> checkpoint)
       throws EngineIoException, E {
     var read = new ArrayList<StoredSnapshot>();
     var files = new LinkedHashMap<String, byte[]>();
     files.put(named.path(), bytes);
     for (Listed tile : manifest.tiles()) {
       checkpoint.check();
-      String path = StoredKind.SNAPSHOT.path(tile.digest());
+      String path = paths.snapshot(tile.digest());
       Optional<byte[]> retained = reader.read(path);
       checkpoint.check();
       if (retained.isEmpty()) {

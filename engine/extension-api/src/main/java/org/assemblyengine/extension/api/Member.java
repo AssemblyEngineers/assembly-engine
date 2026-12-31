@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/// The declaration of a writable member, record field, site setting or published feature.
+/// The declaration of a writable member, record field, assembly setting or published feature.
 ///
 /// At registration, a choice must declare a nonempty list of unique words with the spelling of a
 /// [Name]. A records member must declare a nonempty list of uniquely named fields. The written list
@@ -81,9 +81,10 @@ public record Member(
     INTEGER,
     /// A string holding a resource id.
     RESOURCE_ID,
-    /// The name of an element in the site. At element scope, a kind can declare reads through it.
+    /// The name of an element in the assembly. At element scope, a kind can declare reads through
+    /// it.
     ELEMENT,
-    /// The path of a file under the site's `data/` directory, read through
+    /// The path of a file under the assembly's `data/` directory, read through
     /// [Element#dataFile(Name)].
     DATA_FILE,
     /// An ordered list of positions.

@@ -492,10 +492,7 @@ final class LspOperationObserver implements AutoCloseable {
     // engine's component session and snapshot cache, so a cached snapshot load happens inside that
     // compile and the return is still that of a real compile. Constant-pool indexes may vary, but
     // a different instruction shape requires a deliberate update.
-    int[] shape = {
-      0xbb, -1, -1, 0x59, 0x2a, 0xb4, -1, -1, 0xb8, -1, -1, 0x2a, 0xb4, -1, -1, 0x2a, 0xb4, -1, -1,
-      0xb7, -1, -1, 0x2b, 0x2c, 0xb6, -1, -1, 0xb0
-    };
+    int[] shape = {0x2a, 0xb6, -1, -1, 0x2b, 0x2c, 0xb6, -1, -1, 0xb0};
     if (code.length != shape.length) {
       throw new IOException("unsupported editor compiler bytecode length: " + code.length);
     }

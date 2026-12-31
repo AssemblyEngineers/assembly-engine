@@ -80,16 +80,20 @@ public final class SnapshotLoad {
       throws EngineIoException {
     byte[] selected = captured.get(path);
     if (selected == null) return Optional.empty();
-    if (path.matches("\\.ae/snapshots/[0-9a-f]{64}\\.json") && captured.size() == 1) {
-      String fileName = path.substring(".ae/snapshots/".length());
-      return StoreReader.readSnapshot(fileName, selected)
+    if (!path.matches("\\.ae(?:-world)?/(snapshots|manifests)/[0-9a-f]{64}\\.json")) {
+      return Optional.empty();
+    }
+    var paths = new StorePaths(path.substring(0, path.indexOf('/')));
+    String fileName = path.substring(path.lastIndexOf('/') + 1);
+    if (path.startsWith(paths.snapshots() + "/")) {
+      if (captured.size() != 1) return Optional.empty();
+      return StoreReader.readSnapshot(paths, fileName, selected, LoadCheckpoint.NONE)
               instanceof Reading.Accepted<SnapshotLoad>(var load)
           ? Optional.of(load)
           : Optional.empty();
     }
-    if (!path.matches("\\.ae/manifests/[0-9a-f]{64}\\.json")) return Optional.empty();
-    String fileName = path.substring(".ae/manifests/".length());
-    return ManifestFile.restore(fileName, captured) instanceof Outcome.Done<SnapshotLoad>(var load)
+    return ManifestFile.restore(paths, fileName, captured)
+            instanceof Outcome.Done<SnapshotLoad>(var load)
         ? Optional.of(load)
         : Optional.empty();
   }

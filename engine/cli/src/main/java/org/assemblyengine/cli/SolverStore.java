@@ -106,7 +106,7 @@ final class SolverStore {
         var stores = admissionDirectory(data, "stores");
         var selected = admissionDirectory(stores, component)) {
       var bound = new LinkedHashSet<String>();
-      for (var element : elements) bound.add(element.name());
+      for (var element : elements) bound.add(WorkerBinding.local(element.name()));
       String first = selected.firstDirectoryOutside(bound);
       if (first.isEmpty()) return Optional.empty();
       return Optional.of(

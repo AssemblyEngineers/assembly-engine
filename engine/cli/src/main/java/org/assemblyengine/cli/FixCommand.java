@@ -14,11 +14,11 @@ import picocli.CommandLine.Command;
     // The line the command list of `ae` shows. The help of this command starts with its usage line,
     // so the header is not written there ([Ae] leaves it out).
     header =
-        "Applies the mechanical fixes of the site's findings, then writes every design file of the"
-            + " site in canonical form. ae fmt formats kits.",
+        "Applies the mechanical fixes of the world's findings, then writes every design file of the"
+            + " world in canonical form. ae fmt formats kits.",
     description =
         "Applies the fixes the finding catalog marks mechanical, then writes every design file of"
-            + " the site in canonical form. ae fmt formats kits.",
+            + " the world in canonical form. ae fmt formats kits.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class FixCommand implements SiteCommand, ArgumentOrder.DashWordIsAnOption {
   /// Runs the command and returns how it ended, after emitting the event that says so. Progress
@@ -27,12 +27,14 @@ final class FixCommand implements SiteCommand, ArgumentOrder.DashWordIsAnOption 
   @Override
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.FixStarted());
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
+        layout ->
             SiteCommand.finish(
                 events,
-                new Engine(site).fix((done, total) -> events.emit(new Event.Progress(done, total))),
+                new Engine(layout)
+                    .fix((done, total) -> events.emit(new Event.Progress(done, total))),
                 fixed -> new Event.FixFinished(fixed.files(), fixed.rewritten(), fixed.fixed())));
   }
 }

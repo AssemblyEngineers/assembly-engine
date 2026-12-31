@@ -1,12 +1,13 @@
 package org.assemblyengine.cli;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.FormatMode;
-import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -17,13 +18,13 @@ import picocli.CommandLine.Parameters;
 /// form, and it loads no extension and needs no lock. `fmt --check` refuses on a negative answer.
 @Command(
     name = "fmt",
-    description = "Writes every file of the site in canonical form.",
+    description = "Writes the world's headers, design files and kits in canonical form.",
     preprocessor = ArgumentOrder.FmtArguments.class)
 final class FmtCommand implements SiteCommand {
   @Parameters(
       arity = "0..*",
       paramLabel = "<file>",
-      description = "A design file or kit to format alone, by its path in the site.")
+      description = "A design file or kit to format alone, by its path relative to the world root.")
   List<String> files = new ArrayList<>();
 
   @Option(
@@ -38,10 +39,10 @@ final class FmtCommand implements SiteCommand {
       return Optional.empty();
     }
     try {
-      return new Engine(site).formats(files)
+      return new Engine(WorldLayout.discover(site)).formats(files)
           ? Optional.empty()
           : Optional.of(UsageCause.INVALID_VALUE);
-    } catch (EngineIoException _) {
+    } catch (IOException _) {
       // The run lists the site again, reports the failure, and reads nothing the listing lacks.
       return Optional.empty();
     }
@@ -54,12 +55,13 @@ final class FmtCommand implements SiteCommand {
   public ExitCode run(Path site, EventSink events) {
     FormatMode mode = check ? FormatMode.CHECK : FormatMode.REWRITE;
     events.emit(new Event.Started(mode));
-    return SiteCommand.reportingFailure(
+    return WorldCommand.run(
+        site,
         events,
-        () ->
+        layout ->
             SiteCommand.finish(
                 events,
-                new Engine(site)
+                new Engine(layout)
                     .format(
                         mode, files, (done, total) -> events.emit(new Event.Progress(done, total))),
                 formatted -> new Event.Finished(formatted.files(), formatted.rewritten())));

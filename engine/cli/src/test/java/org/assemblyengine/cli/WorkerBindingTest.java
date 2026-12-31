@@ -32,6 +32,141 @@ import org.junit.jupiter.api.Test;
 /// Adapts distinct captured element, file, digest and setting values for a tool.
 class WorkerBindingTest {
   @Test
+  void suppliesLocalNamesAndResolvesTheFullDigestKeysOfTheSelectedAssembly() {
+    var at = new Place.Position("bay/part.ae", 1, 1);
+    var kind =
+        new EditorResult.Kind(
+            "fixture.parts",
+            "sample",
+            Map.of("ref", "ELEMENT"),
+            List.of(),
+            List.of(new EditorResult.KindRead("ref", EditorResult.ReadKind.DIGEST, "")),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var element =
+        new EditorResult.Element(
+            "bay.part",
+            "sample",
+            "fixture.parts",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty(),
+            Map.of("ref", new EditorResult.Value(new JsonString("other"), at, at)));
+    var other =
+        new EditorResult.Element(
+            "bay.other",
+            "sample",
+            "fixture.parts",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty());
+    var digest = new EditorResult.Source(new byte[32]);
+    var digests = Map.of("bay.part", digest, "bay.other", digest);
+    var constraints =
+        new EditorResult.SiteConstraints(new EditorResult.Box(0, 0, 0, 1, 1, 1), Map.of());
+    var capture =
+        new EditorResult.AuthoringCapture(
+            Map.of(),
+            Map.of("bay.part", Map.of(), "bay.other", Map.of()),
+            digests,
+            digests,
+            Optional.of(constraints));
+    var facts =
+        new ToolBinding.Facts(
+            List.of(element, other),
+            List.of(),
+            Optional.empty(),
+            Optional.of(new EditorResult.RegisteredLoad(Map.of(), List.of(), Optional.empty())),
+            Optional.of(capture));
+    var binding =
+        new ToolBinding(
+            "snapshot",
+            Optional.of(1),
+            Map.of(),
+            Map.of(),
+            Optional.of(new EditorResult.Metadata(List.of(kind), Map.of(), List.of())),
+            facts);
+    var value = WorkerBinding.element(binding, element).orElseThrow();
+    assertEquals(new Name("part"), value.name());
+    var local = WorkerBinding.localBinding(binding, element);
+    assertEquals(
+        List.of("part", "other"),
+        local.elements().stream().map(EditorResult.Element::name).toList());
+    assertEquals(32, local.ownDigests().apply("other").length);
+    verifyWorldIdentities(binding, element);
+  }
+
+  /// The graph and the report refer to the same local names as the extension.
+  private static void verifyWorldIdentities(ToolBinding binding, EditorResult.Element element) {
+    var order =
+        org.assemblyengine.engine.solve.StaleOrder.of(
+            binding.facts().elements(), binding.metadata().orElseThrow());
+    assertEquals(List.of("bay.other", "bay.part"), order.prerequisites(Set.of("bay.part")));
+    assertEquals("data/solved/part.shape", WorkerResult.destination(element.name(), "shape"));
+    assertEquals(
+        "bay/data/solved/part.shape",
+        WorkerBinding.visibleData(
+            element.name(), WorkerResult.destination(element.name(), "shape")));
+    assertEquals(
+        "bay/data/stores/fixture.parts",
+        WorkerBinding.visibleData(element.name(), "data/stores/fixture.parts"));
+    assertEquals("bay.part", binding.facts().elements().getFirst().name());
+    var subject =
+        new org.assemblyengine.authoring.api.StopSubject(new Name("part"), new Name("ref"));
+    assertEquals(StopSubjects.Resolution.ACCEPTED, StopSubjects.resolve(subject, binding));
+    verifyPick(binding);
+  }
+
+  /// A world selection keeps the client's identifiers while the extension receives local Names.
+  private static void verifyPick(ToolBinding binding) {
+    var kind = new Name("sample");
+    var handle =
+        org.assemblyengine.authoring.api.ToolDeclaration.handles(
+            new Name("sample"), List.of(kind), List.of());
+    var control =
+        new org.assemblyengine.authoring.api.Pick(new Name("targets"), List.of(kind), 1, 1);
+    var declaration =
+        new org.assemblyengine.authoring.api.ToolDeclaration(
+            handle.name(),
+            handle.kinds(),
+            handle.handles(),
+            handle.tool(),
+            List.of(control),
+            List.of());
+    var inputs =
+        new ToolInputs(declaration, binding.facts().elements(), WorkerBinding.reader(binding));
+    var request =
+        ToolRequest.read(
+            "ae/tool/pick",
+            new JsonObject(
+                Map.of(
+                    "session",
+                    new JsonString("1"),
+                    "pick",
+                    new JsonString("targets"),
+                    "elements",
+                    new JsonArray(List.of(new JsonString("bay.other"))))));
+    var selection =
+        (ToolInputs.Checked.Selection) inputs.pick((ToolRequest.Pick) request.orElseThrow());
+    assertEquals(List.of(new Name("other")), selection.names());
+    inputs.accept(selection);
+    var pick = (JsonObject) inputs.picks().elements().getFirst();
+    assertEquals(
+        new JsonArray(List.of(new JsonString("bay.other"))), pick.members().get("elements"));
+    assertTrue(
+        inputs.pick(new ToolRequest.Pick("1", "targets", List.of("other")))
+            instanceof ToolInputs.Checked.Refused);
+  }
+
+  @Test
   void selectsAnElementUsingTheCapturedSourceAndClientEncoding() {
     var start = new Place.Position("road.ae", 1, 2);
     var element =

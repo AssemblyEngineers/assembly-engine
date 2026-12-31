@@ -6,7 +6,7 @@ import picocli.CommandLine.Command;
 /// which files.
 @Command(
     name = "prune",
-    description = "Removes stored files that nothing in the site needs.",
+    description = "Removes stored files that nothing in the world needs.",
     subcommands = {PruneSnapshotsCommand.class, PruneSceneCommand.class},
     synopsisSubcommandLabel = "COMMAND",
     preprocessor = ArgumentOrder.CommandWord.class)

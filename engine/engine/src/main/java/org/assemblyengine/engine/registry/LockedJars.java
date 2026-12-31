@@ -10,7 +10,9 @@ import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.store.RegistryFiles;
 
 /// Identifies watched paths of locked component jars without reading their contents, and reads the
 /// lock and the jars it names without checking or loading any of them.
@@ -46,12 +48,22 @@ public final class LockedJars {
   ///
   /// @throws EngineIoException when reading the lock or a jar fails
   public static Read read(Path site) throws EngineIoException {
-    Lock.Inspection inspection = Lock.inspect(site);
+    return read(RegistryFiles.original(site));
+  }
+
+  /// Capture the world lock and the archives it names without loading a component.
+  public static Read read(WorldView layout) throws EngineIoException {
+    return read(RegistryFiles.of(layout));
+  }
+
+  /// Retain missing archives by their declared input paths.
+  private static Read read(RegistryFiles files) throws EngineIoException {
+    Lock.Inspection inspection = Lock.inspect(files);
     var jars = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     var absent = new TreeSet<String>(CodePointOrder.INSTANCE);
     if (inspection.result() instanceof Reading.Accepted<Lock> read) {
       for (Fingerprint fingerprint : read.value().components().values()) {
-        ArchiveSource source = ArchiveSource.read(site, Jar.path(fingerprint));
+        ArchiveSource source = ArchiveSource.read(files.root(), files.jar(fingerprint));
         source
             .bytes()
             .ifPresentOrElse(
@@ -63,22 +75,33 @@ public final class LockedJars {
 
   /// The captured identity of a locked jar matching an absolute watched path, if any.
   public static Optional<String> watched(Path site, Path watched) throws EngineIoException {
+    return watched(RegistryFiles.original(site), watched);
+  }
+
+  /// Recognize the locked archive at its visible world path.
+  public static Optional<String> watched(WorldView layout, Path watched) throws EngineIoException {
+    return watched(RegistryFiles.of(layout), watched);
+  }
+
+  /// A refused lock names no watched archive.
+  private static Optional<String> watched(RegistryFiles files, Path watched)
+      throws EngineIoException {
     if (!watched.isAbsolute()) {
       return Optional.empty();
     }
-    return switch (Lock.inspect(site).result()) {
+    return switch (Lock.inspect(files).result()) {
       case Reading.Refused<Lock> _ -> Optional.empty();
-      case Reading.Accepted<Lock> read -> watched(site, watched, read.value());
+      case Reading.Accepted<Lock> read -> watched(files, watched, read.value());
     };
   }
 
   /// Matches either a jar's locked path or its resolved target.
-  private static Optional<String> watched(Path site, Path watched, Lock lock)
+  private static Optional<String> watched(RegistryFiles files, Path watched, Lock lock)
       throws EngineIoException {
     for (Fingerprint fingerprint : lock.components().values()) {
-      String path = Jar.path(fingerprint);
-      Path file = site.resolve(path).toAbsolutePath().normalize();
-      String identity = ArchiveSource.inputPath(site, file, path);
+      String path = files.jar(fingerprint);
+      Path file = files.root().resolve(path).toAbsolutePath().normalize();
+      String identity = ArchiveSource.inputPath(files.root(), file, path);
       if (watched.normalize().equals(file)) {
         return Optional.of(identity);
       }

@@ -29,7 +29,7 @@ final class WorkerJobState {
   /// Jobs detached with a worker. Only running jobs get terminal records after cleanup.
   record Retired(List<String> running, List<String> discarding) {}
 
-  private final @Nullable JobLedger ledger;
+  private @Nullable JobLedger ledger;
   private final Router.JobStorage storage;
   private final SortedSet<String> running = new TreeSet<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, JsonValue> completed = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -40,6 +40,12 @@ final class WorkerJobState {
   WorkerJobState(@Nullable JobLedger ledger, Router.JobStorage storage) {
     this.ledger = ledger;
     this.storage = storage;
+  }
+
+  /// Attach storage once, after the front accepts the client's selected world.
+  void attach(JobLedger owner) {
+    if (ledger != null) throw new IllegalStateException("The session already owns a job ledger.");
+    ledger = owner;
   }
 
   long sessionNumber() {

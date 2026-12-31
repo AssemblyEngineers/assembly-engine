@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
@@ -7,23 +8,24 @@ import java.util.OptionalInt;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.layout.WorldView;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
-/// `ae plan`: compiles the site against a stored snapshot and a stored registry dump and writes the
-/// plan in `.ae/plans/`. It reads only the site and the two stored files, contacts no server and
-/// loads no extension. A plan with findings of its elements is still written and the command
-/// finishes, with the findings in its output; the plan blocks unless a `downgrade` block downgrades
-/// each error, and apply refuses a plan that blocks. A stored file or a site file that cannot make
-/// a plan refuses the command.
+/// `ae plan`: compiles one assembly against a stored snapshot and a stored registry dump and writes
+/// the plan in `.ae-world/plans/`. A plan with findings of its elements is still written and the
+/// command finishes, with the findings in its output; the plan blocks unless a `downgrade` block
+/// downgrades each error, and apply refuses a plan that blocks. A stored file or a design that
+/// cannot make a plan refuses the command.
 @Command(
     name = "plan",
-    description = "Compiles the site against a stored snapshot and registry dump into a plan.",
+    description = "Compiles an assembly against a stored snapshot and registry dump into a plan.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class PlanCommand implements SiteCommand {
   /// The optional maximum number of cells in a stage.
@@ -41,8 +43,17 @@ final class PlanCommand implements SiteCommand {
   Function<Duration, Runnable> arming = duration -> TimeLimit.arm(duration)::decide;
 
   @Option(
-      names = "--snapshot",
+      names = "--assembly",
       order = 0,
+      required = true,
+      paramLabel = "<name>",
+      converter = Form.Name.class,
+      description = "The assembly to plan.")
+  String assembly;
+
+  @Option(
+      names = "--snapshot",
+      order = 1,
       required = true,
       paramLabel = "<hash>",
       converter = Form.Digest.class,
@@ -51,7 +62,7 @@ final class PlanCommand implements SiteCommand {
 
   @Option(
       names = "--registry",
-      order = 1,
+      order = 2,
       required = true,
       paramLabel = "<hash>",
       converter = Form.Digest.class,
@@ -63,7 +74,7 @@ final class PlanCommand implements SiteCommand {
   /// Receives the converted limit, in seconds, when the option is present.
   @Option(
       names = "--time-limit",
-      order = 2,
+      order = 3,
       paramLabel = "<duration>",
       converter = Form.LimitSeconds.class,
       description =
@@ -76,7 +87,7 @@ final class PlanCommand implements SiteCommand {
   /// Receives the converted stage size when the option is present.
   @Option(
       names = "--stage",
-      order = 3,
+      order = 4,
       paramLabel = "<cells>",
       converter = Form.StageCells.class,
       description =
@@ -92,18 +103,14 @@ final class PlanCommand implements SiteCommand {
   /// the run prints nothing, `started` included, until it is decided, and the process ends with
   /// exit status 5 if the limit runs out first.
   @Override
-  public ExitCode run(Path site, EventSink events) {
+  public ExitCode run(Path directory, EventSink events) {
     var started =
         new Started(
             events,
             new Event.PlanStarted(snapshot, registry),
             limit.duration().map(arming).orElse(() -> {}));
-    if (limit.duration().isEmpty()) {
-      started.emit();
-    }
-
     try {
-      return SiteCommand.reportingFailure(events, started::emit, () -> plan(site, events, started));
+      return open(directory, events, started);
     } finally {
       // A throwable no command caught reaches the process's fault line, so the run is decided
       // before it leaves. A run that returned has decided already.
@@ -111,11 +118,38 @@ final class PlanCommand implements SiteCommand {
     }
   }
 
+  /// Resolving the world is part of the timed operation, including a refusal to open it.
+  private ExitCode open(Path directory, EventSink events, Started started) {
+    WorldLayout layout;
+    try {
+      layout = WorldLayout.discover(directory);
+    } catch (WorldView.Invalid invalid) {
+      started.decideWithoutStarting();
+      events.worldFailure(invalid.path(), invalid.getMessage());
+      return ExitCode.REFUSED;
+    } catch (IOException failure) {
+      started.decideWithoutStarting();
+      events.worldFailure(".", "Could not open the world.");
+      return ExitCode.IO;
+    }
+    if (!layout.assembly().equals(assembly)) {
+      started.decideWithoutStarting();
+      events.worldFailure("world.ae", "The world has no assembly named " + assembly + ".");
+      return ExitCode.REFUSED;
+    }
+    if (limit.duration().isEmpty()) {
+      started.emit();
+    }
+
+    return SiteCommand.reportingFailure(events, started::emit, () -> plan(layout, events, started));
+  }
+
   /// Compiles and publishes the plan. The run is decided just before the first file is written, or
   /// when the compile ends in a refusal. Only the refusal of a plan an element's solve holds up
   /// carries a solve it waits for, so that refusal says planning waits.
-  private ExitCode plan(Path site, EventSink events, Started started) throws EngineIoException {
-    var engine = new Engine(site);
+  private ExitCode plan(WorldLayout layout, EventSink events, Started started)
+      throws EngineIoException {
+    var engine = new Engine(layout);
 
     Outcome<Planned> outcome =
         stage.cells().isPresent()
@@ -156,6 +190,12 @@ final class PlanCommand implements SiteCommand {
       this.events = events;
       this.started = started;
       this.decide = decide;
+    }
+
+    /// Opening failed before work started. Disarm the timer before reporting the terminal event.
+    void decideWithoutStarting() {
+      emitted = true;
+      decide.run();
     }
 
     /// Decides the run and prints the started event, the first time and no other.

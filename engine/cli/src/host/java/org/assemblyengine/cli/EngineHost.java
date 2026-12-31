@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.serve.Launcher;
 import org.assemblyengine.serve.ServeServer;
 
@@ -108,15 +109,18 @@ public final class EngineHost {
 
   private static void serve(Path site, InputStream input, Session session) throws IOException {
     var error = session.error();
+    var world = WorldLayout.discover(site);
+    var jobs = JobPaths.world(world);
     Launcher launcher =
         role ->
             switch (role) {
               case COMPILE -> HostedChild.compile(error);
-              case WORKER -> HostedChild.worker(site, error);
+              case WORKER -> HostedChild.worker(jobs, error);
             };
     try {
       var streams = new ServeServer.Streams(input, session.output().stream(OUT), error);
-      int status = ServeServer.run(streams, new RelayedProtocol(), launcher, site);
+      int status =
+          ServeServer.runWorld(streams, new RelayedProtocol(world.root()), launcher, world);
       session.end(status == 0 ? ExitCode.FINISHED : ExitCode.REFUSED);
     } catch (IOException failure) {
       session.end(ExitCode.IO, failure);

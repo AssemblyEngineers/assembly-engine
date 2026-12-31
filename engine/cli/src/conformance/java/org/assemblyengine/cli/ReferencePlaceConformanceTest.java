@@ -28,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /// Compare actual starts and accepted bytes against a full scan and fresh jobs on the same site.
@@ -44,8 +43,8 @@ class ReferencePlaceConformanceTest {
     var jar = LinkSite.install(site, "test.places", "", "Entry", List.of("Entry", "Alternate"));
     var span = "span right { line = [[0,0,0],[70,0,0]] }\n";
     var library =
-        QuerySite.library(
-            site,
+        QuerySite.libraryIn(
+            site.resolve(".ae-world"),
             new java.util.TreeMap<>(
                 Map.of(
                     "library.json",
@@ -53,35 +52,34 @@ class ReferencePlaceConformanceTest {
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8),
                     "span.ae", span.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         "{\"components\":{\"test.places\":\""
             + jar.text()
             + "\"},\"libraries\":{\"test.spans\":\""
             + library.text()
             + "\"}}");
     Files.writeString(
-        site.resolve("site.ae"),
+        site.resolve("bay/assembly.ae"),
         """
-        site town {
-          language = 1
+        assembly bay {
           dimension = "minecraft:overworld"
           bounds = { min = [-32, -8, -32] max = [150, 80, 32] }
-          uses = ["test.places"]
         }
         """);
-    Files.writeString(site.resolve("lines.ae"), design);
+    Files.writeString(site.resolve("bay/lines.ae"), design);
     style(site, 9);
     return site;
   }
 
   private static void style(Path site, int pad) throws IOException {
-    Files.writeString(site.resolve("style.ae"), "style t { pad = " + pad + " }\n");
+    Files.writeString(site.resolve("bay/style.ae"), "style t { pad = " + pad + " }\n");
   }
 
   /// Give every synthetic probe known air, including the far contact and elevated fitting.
   private static void terrain(Path site) throws IOException {
-    var original = PendingSolveSite.installStored(site);
-    var directory = site.resolve(".ae/snapshots");
+    var store = PendingSolveSite.installWorld(site, "\"test.places\"");
+    var original = LinkSite.inputs(site).snapshot().orElseThrow().digits();
+    var directory = store.resolve("snapshots");
     Files.delete(directory.resolve(original + ".json"));
     var chunks = new ArrayList<String>();
     for (int z = -1; z <= 1; z++) {
@@ -120,7 +118,7 @@ class ReferencePlaceConformanceTest {
   }
 
   private static byte[] saved(Path site, String name) throws IOException {
-    return Files.readAllBytes(site.resolve("data/solved/" + name + ".answer"));
+    return Files.readAllBytes(site.resolve("bay/data/solved/" + name + ".answer"));
   }
 
   private static ObjectNode context(byte[] bytes) throws IOException {
@@ -130,19 +128,21 @@ class ReferencePlaceConformanceTest {
   /// An independent full scan of the written design. Enumerate every common station, including the
   /// second span from the library, and check both the saved answers and the planned cells.
   private static void scan(Path site, String kind) throws IOException {
-    var compile = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    var compile =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
     var elements = compile.bound().orElseThrow().elements();
     var readerCells = new java.util.LinkedHashMap<String, List<EditorResult.Cell>>();
-    var offers = new ArrayList<JsonNode>();
     for (var reader : elements) {
       if (!reader.kind().equals("reader")) continue;
       var point = written(reader, "at").path("min");
       long x = point.get(0).asLong();
       var hits = new ArrayList<String>();
       for (var joint : elements) {
-        if (joint.kind().equals(kind) && touches(elements, joint, x)) hits.add(joint.name());
+        if (joint.kind().equals(kind) && touches(elements, joint, x))
+          hits.add(SolveStaleConformanceTest.local(joint.name()));
       }
-      var file = saved(site, reader.name());
+      var name = SolveStaleConformanceTest.local(reader.name());
+      var file = saved(site, name);
       var answer = context(file).path("peersNear").get(1).get(0).get(2);
       var expected = kind.equals("broad") ? List.of("j") : hits;
       assertEquals(expected, answer.valueStream().map(pair -> pair.get(0).asString()).toList());
@@ -158,10 +158,10 @@ class ReferencePlaceConformanceTest {
         assertEquals(0, cells.getFirst().z());
         assertEquals("minecraft:stone", cells.getFirst().block().orElseThrow());
       }
-      offers.add(fresh(site, reader.name(), !hits.isEmpty()));
+      WorldSolverFixture.accept(site, fresh(site, name, !hits.isEmpty()));
     }
-    accept(offers);
-    var after = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
+    var after =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
     assertEquals(compile.findings(), after.findings());
     for (var element : after.bound().orElseThrow().elements()) {
       if (element.kind().equals("reader"))
@@ -189,7 +189,7 @@ class ReferencePlaceConformanceTest {
   }
 
   private static EditorResult.Element named(List<EditorResult.Element> elements, String name) {
-    return elements.stream().filter(e -> e.name().equals(name)).findFirst().orElseThrow();
+    return elements.stream().filter(e -> e.name().equals("bay." + name)).findFirst().orElseThrow();
   }
 
   /// Use jobs, including any retries, to count starts. Check the exact offers before accepting.
@@ -198,7 +198,7 @@ class ReferencePlaceConformanceTest {
     var jobs =
         events.stream()
             .filter(event -> event.path("event").asString().equals("job"))
-            .map(event -> event.path("element").asString())
+            .map(event -> SolveStaleConformanceTest.local(event.path("element").asString()))
             .toList();
     assertEquals(expected, new TreeSet<>(jobs), events::toString);
     assertEquals(expected.size(), jobs.size());
@@ -210,18 +210,10 @@ class ReferencePlaceConformanceTest {
     return review;
   }
 
-  /// The last entry carries the guard, which the host has already checked.
-  private static void accept(List<JsonNode> review) throws IOException {
-    var offers = new ArrayList<StaleAcceptance.Offer>();
-    for (var offer : review) {
-      var result = (ObjectNode) offer.deepCopy();
-      var changes = (ArrayNode) result.path("edit").path("documentChanges");
-      if (changes.get(changes.size() - 1).path("kind").asString().equals("solveGuard")) {
-        changes.remove(changes.size() - 1);
-      }
-      offers.add(new StaleAcceptance.Offer("fixture", result));
-    }
-    StaleAcceptance.commit(offers);
+  private static void accept(Path site, List<JsonNode> review) throws IOException {
+    if (review.isEmpty()) return;
+    var offers = review.stream().map(WorldSolverFixture::offer).toList();
+    StaleAcceptance.WorldReview.read(site, offers).commit();
   }
 
   /// Count the actual worker comparisons for one pass without changing the accepted files.
@@ -229,7 +221,8 @@ class ReferencePlaceConformanceTest {
     var checkpoint = WorkerListFixtures.checkpoint(site, LinkSite.inputs(site));
     long comparisons = 0;
     for (var name : readers) {
-      var prepared = WorkerSolve.prepare(checkpoint, name, new Name("answer")).orElseThrow();
+      var prepared =
+          WorkerSolve.prepare(checkpoint, "bay." + name, new Name("answer")).orElseThrow();
       new SolveJob(prepared.catalog(), (_, _) -> {})
           .run(prepared.solver(), prepared.problem(), new Name(name), List.of());
       comparisons += prepared.problem().peerComparisons();
@@ -239,8 +232,9 @@ class ReferencePlaceConformanceTest {
 
   /// Replay each initial file exactly once on the current binding, including skipped readers.
   private static long replay(Path site, Set<String> stale) throws IOException {
-    var compile = new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of());
-    var binding = Engine.guardedBinding(compile);
+    var compile =
+        WorldSolverFixture.jobs(site).engine().compileForEditor(LinkSite.inputs(site), Map.of());
+    var binding = WorkerBinding.localBinding(Engine.guardedBinding(compile), "bay.a");
     long comparisons = 0;
     for (var name : READERS) {
       var replay = SolvedData.read(saved(site, name)).orElseThrow().replayPeers(binding, name);
@@ -264,7 +258,8 @@ class ReferencePlaceConformanceTest {
         bytes, Files.readAllBytes(Path.of(URI.create(change.path("oldUri").asString()))), name);
     assertArrayEquals(bytes, saved(site, name));
     var move = last.path("result").path("edit").path("documentChanges").get(1).path("files").get(0);
-    var store = Files.readAllBytes(site.resolve("data/stores/test.places/" + name + "/contact"));
+    var store =
+        Files.readAllBytes(site.resolve("bay/data/stores/test.places/" + name + "/contact"));
     assertArrayEquals(SolvedData.read(bytes).orElseThrow().payload(), store);
     assertArrayEquals(
         store, Files.readAllBytes(Path.of(URI.create(move.path("oldUri").asString()))));
@@ -275,12 +270,12 @@ class ReferencePlaceConformanceTest {
   void anExcludedCandidatesCalculationCannotLeaveStateForTheSolverOrAnotherCalculation()
       throws IOException {
     var site = site("isolation", contact("joint", "cache", ""));
-    accept(preview(site, Set.copyOf(READERS)));
+    accept(site, preview(site, Set.copyOf(READERS)));
     var first = saved(site, "c");
     assertTrue(context(first).path("peersNear").get(1).get(0).get(2).isEmpty());
     fresh(site, "c", false);
     style(site, 10);
-    accept(preview(site, Set.of("a", "b")));
+    accept(site, preview(site, Set.of("a", "b")));
     assertArrayEquals(first, saved(site, "c"));
     fresh(site, "c", false);
     preview(site, Set.of());
@@ -307,7 +302,7 @@ class ReferencePlaceConformanceTest {
     var all = Set.copyOf(READERS);
     int initial = projected ? 3 : broad ? 6 : 4;
     assertEquals(initial, capture(site, all));
-    accept(preview(site, all));
+    accept(site, preview(site, all));
     assertEquals(initial, replay(site, Set.of()));
     var before = new java.util.LinkedHashMap<String, byte[]>();
     scan(site, kind);
@@ -328,7 +323,7 @@ class ReferencePlaceConformanceTest {
     var spatial = broad ? Set.<String>of() : Set.of("b");
     assertEquals(initial, replay(site, projected ? spatial : starts));
     assertEquals(projected ? starts.size() : broad ? 6 : 4, capture(site, starts));
-    accept(preview(site, starts));
+    accept(site, preview(site, starts));
     scan(site, kind);
     for (var name : READERS) {
       var current = saved(site, name);
@@ -340,11 +335,11 @@ class ReferencePlaceConformanceTest {
               SolvedData.read(current).orElseThrow().payload()));
     }
     preview(site, Set.of());
-    Files.writeString(site.resolve("style.ae"), "style t { pad = 10 note = 2 }\n");
-    accept(preview(site, projected ? Set.of() : starts));
+    Files.writeString(site.resolve("bay/style.ae"), "style t { pad = 10 note = 2 }\n");
+    accept(site, preview(site, projected ? Set.of() : starts));
     scan(site, kind);
     style(site, 9);
-    accept(preview(site, starts));
+    accept(site, preview(site, starts));
     for (var name : READERS) assertArrayEquals(before.get(name), saved(site, name));
     preview(site, Set.of());
   }
@@ -357,9 +352,9 @@ class ReferencePlaceConformanceTest {
               ? contact("joint", mode, "").replace("style = t", "")
               : contact("layered", mode, "").replace("style = t", "layers = [{ style = t }]");
       var site = site(mode, design);
-      Files.writeString(site.resolve("style.ae"), "style t {}\n");
+      Files.writeString(site.resolve("bay/style.ae"), "style t {}\n");
       var all = Set.copyOf(READERS);
-      accept(preview(site, all));
+      accept(site, preview(site, all));
       var context = context(saved(site, "a"));
       assertEquals(mode.equals("normal"), context.has("memberDefaults"));
       assertEquals(
@@ -372,8 +367,8 @@ class ReferencePlaceConformanceTest {
       assertFalse(excluded.has("peerByName"));
       assertFalse(excluded.has("inheritance"));
       assertFalse(excluded.has("memberDefaults"));
-      Files.writeString(site.resolve("limits.ae"), "settings limits { extent = 10 }\n");
-      accept(preview(site, all));
+      Files.writeString(site.resolve("bay/limits.ae"), "settings limits { extent = 10 }\n");
+      accept(site, preview(site, all));
       assertFalse(context(saved(site, "a")).has("settingDefaults"));
       fresh(site, "b", true);
       fresh(site, "c", false);
@@ -390,10 +385,10 @@ class ReferencePlaceConformanceTest {
             + reader("fitting", 70, 20, 0, "normal");
     var site = site("details", design);
     var features = Set.of("corner", "mark", "fitting");
-    accept(preview(site, Set.of("a", "b", "c", "corner", "mark", "fitting")));
+    accept(site, preview(site, Set.of("a", "b", "c", "corner", "mark", "fitting")));
     for (var name : features) fresh(site, name, false);
     style(site, 10);
-    accept(preview(site, Set.of("a", "b", "corner", "mark", "fitting")));
+    accept(site, preview(site, Set.of("a", "b", "corner", "mark", "fitting")));
     for (var name : features) fresh(site, name, true);
     fresh(site, "c", false);
     preview(site, Set.of());
@@ -406,16 +401,22 @@ class ReferencePlaceConformanceTest {
     var last = solve(site, "a", "--component", "test.places", "--solver", "answer").getLast();
     var result = last.path("result");
     check(site, List.of(result), JSON.createObjectNode(), true);
-    accept(List.of(result));
+    accept(site, List.of(result));
     var fields = context(saved(site, "a"));
     assertEquals(fields.path("referencePlaces"), fields.path("proposed").path("referencePlaces"));
     var binding =
-        Engine.guardedBinding(new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of()));
-    var replay = SolvedData.read(saved(site, "a")).orElseThrow().replayPeers(binding, "a");
+        Engine.guardedBinding(
+            WorldSolverFixture.jobs(site)
+                .engine()
+                .compileForEditor(LinkSite.inputs(site), Map.of()));
+    var replay =
+        SolvedData.read(saved(site, "a"))
+            .orElseThrow()
+            .replayPeers(WorkerBinding.localBinding(binding, "bay.a"), "a");
     assertTrue(replay.matches());
     assertEquals(3, replay.comparisons());
     Files.writeString(
-        site.resolve("lines.ae"),
+        site.resolve("bay/lines.ae"),
         contact("joint", "conflict", "").replace("mode = conflict", "mode = conflict note = 0"));
     var failed = solve(site, "a", "--component", "test.places", "--solver", "answer").getLast();
     assertEquals("refused", failed.path("event").asString(), failed::toString);
@@ -453,18 +454,18 @@ class ReferencePlaceConformanceTest {
     var design =
         contact("scaled", "scale", "").replace("at = { min = [0,0,0] max = [0,0,0] } ", "");
     var site = site("default", design);
-    Files.writeString(site.resolve("style.ae"), "scale t {}\n");
-    accept(preview(site, Set.copyOf(READERS)));
+    Files.writeString(site.resolve("bay/style.ae"), "scale t {}\n");
+    accept(site, preview(site, Set.copyOf(READERS)));
     var previous = saved(site, "c");
     var first = context(saved(site, "a"));
     assertEquals(JSON.readTree("[[[\"t\",\"pad\"],\"INTEGER\",9]]"), first.path("memberDefaults"));
     var next =
         LinkSite.install(site, "test.places", "", "Alternate", List.of("Entry", "Alternate"));
-    var lock = site.resolve("ae.lock");
+    var lock = site.resolve("world.lock");
     var original = Files.readString(lock);
     var originalId = JSON.readTree(original).path("components").path("test.places").asString();
     Files.writeString(lock, original.replace(originalId, next.text()));
-    accept(preview(site, Set.of("a", "b")));
+    accept(site, preview(site, Set.of("a", "b")));
     assertArrayEquals(previous, saved(site, "c"));
     var after = context(saved(site, "a"));
     assertEquals(first.path("peerByName"), after.path("peerByName"));
@@ -486,11 +487,11 @@ class ReferencePlaceConformanceTest {
             span other { line = [[0,0,0],[70,0,0]] }
             staged j { first = f second = other style = t }
             """);
-    Files.writeString(site.resolve("style.ae"), "adjustment t { pad = 9 }\n");
+    Files.writeString(site.resolve("bay/style.ae"), "adjustment t { pad = 9 }\n");
     var review = preview(site, Set.of("t", "f"));
-    accept(review);
+    accept(site, review);
     assertArrayEquals(new byte[] {1, 1}, SolvedData.read(saved(site, "f")).orElseThrow().payload());
-    assertTrue(Files.readString(site.resolve("style.ae")).contains("pad = 50"));
+    assertTrue(Files.readString(site.resolve("bay/style.ae")).contains("pad = 50"));
     preview(site, Set.of());
   }
 
@@ -505,21 +506,21 @@ class ReferencePlaceConformanceTest {
         """
             + reader("a", 70, 0, 0, "follow");
     var site = site("follower", design);
-    accept(preview(site, Set.of("a", "f")));
+    accept(site, preview(site, Set.of("a", "f")));
     fresh(site, "a", true);
     Files.writeString(
-        site.resolve("lines.ae"),
+        site.resolve("bay/lines.ae"),
         design.replace(
             "guide s { line = [[0,0,0],[70,0,0]]", "guide s { line = [[0,0,0],[20,0,0]]"));
     var review = preview(site, Set.of("f"));
     var open = JSON.createObjectNode();
-    open.putObject("style.ae").put("version", 2).put("text", "style t { pad = 50 }\n");
+    open.putObject("bay/style.ae").put("version", 2).put("text", "style t { pad = 50 }\n");
     check(site, review, open, false);
     style(site, 50);
     check(site, review, JSON.createObjectNode(), false);
     style(site, 9);
-    accept(review);
-    accept(preview(site, Set.of("a")));
+    accept(site, review);
+    accept(site, preview(site, Set.of("a")));
     fresh(site, "a", false);
     var file = saved(site, "f");
     assertArrayEquals(new byte[] {0, 1}, SolvedData.read(file).orElseThrow().payload());
@@ -536,16 +537,23 @@ class ReferencePlaceConformanceTest {
         proposed.path("peerNeighborhoods").get(1).get(0).get(2));
     preview(site, Set.of());
     Files.writeString(
-        site.resolve("lines.ae"),
-        Files.readString(site.resolve("lines.ae"))
+        site.resolve("bay/lines.ae"),
+        Files.readString(site.resolve("bay/lines.ae"))
             .replace("guide s { line = [[0,0,0],[20,0,0]]", "guide s { line = [[0,0,0],[10,0,0]]"));
     var binding =
-        Engine.guardedBinding(new Engine(site).compileForEditor(LinkSite.inputs(site), Map.of()));
+        Engine.guardedBinding(
+            WorldSolverFixture.jobs(site)
+                .engine()
+                .compileForEditor(LinkSite.inputs(site), Map.of()));
     var returned = proposed.path("peerNeighborhoods").get(1).get(1).get(3).get(0);
     assertEquals("f", returned.get(0).asString());
     assertEquals(
-        java.util.HexFormat.of().formatHex(binding.ownDigests().apply("f")),
+        java.util.HexFormat.of().formatHex(binding.ownDigests().apply("bay.f")),
         returned.get(1).asString());
-    assertFalse(SolvedData.read(file).orElseThrow().replayPeers(binding, "f").matches());
+    assertFalse(
+        SolvedData.read(file)
+            .orElseThrow()
+            .replayPeers(WorkerBinding.localBinding(binding, "bay.f"), "f")
+            .matches());
   }
 }

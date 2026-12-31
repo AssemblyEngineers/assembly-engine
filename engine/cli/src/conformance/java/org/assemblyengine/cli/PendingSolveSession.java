@@ -67,6 +67,7 @@ final class PendingSolveSession implements AutoCloseable {
   /// Starts one of the packaged servers, `serve` or `lsp`, on a site.
   static PendingSolveSession start(String server, Path root, List<String> stored, Path error)
       throws Exception {
+    root = root.toRealPath();
     String modules =
         Stream.concat(
                 MODULES.stream().map(name -> ENGINE.resolve(name + "/build/libs/" + name + ".jar")),
@@ -85,11 +86,18 @@ final class PendingSolveSession implements AutoCloseable {
         new ProcessBuilder(command).directory(root.toFile()).redirectError(error.toFile()).start();
 
     var session = new PendingSolveSession(process, error);
-    session.request(
-        "initialize",
-        JSON.createObjectNode()
-            .put("rootUri", root.toUri().toString())
-            .set("capabilities", JSON.readTree("{\"experimental\":{\"ae\":{\"status\":true}}}")));
+    var params = JSON.createObjectNode().put("rootUri", root.toUri().toString());
+    params.set("capabilities", JSON.readTree("{\"experimental\":{\"ae\":{\"status\":true}}}"));
+    if (Files.exists(root.resolve("world.ae"))) {
+      var world = org.assemblyengine.engine.WorldLayout.open(root);
+      params
+          .putObject("initializationOptions")
+          .putObject("ae")
+          .put("worldFormat", 2)
+          .put("world", world.world())
+          .put("assembly", world.assembly());
+    }
+    session.request("initialize", params);
     session.notify("initialized", JSON.createObjectNode());
     return session;
   }

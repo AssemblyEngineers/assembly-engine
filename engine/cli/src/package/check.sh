@@ -73,7 +73,7 @@ printf 'other\n' >"$work/other/ae"
 refused env AE_BIN="$work/other" sh "$installer"
 same "the other program" "$(cat "$work/other/ae")" other
 
-# The plan is the one the fixture holds, but for the manifest, which names the build of the engine.
+# Retain the original inputs and convert them with the installed command before planning.
 cp "$fixture"/*.ae "$work/site/"
 mkdir "$work/site/.ae"
 cp -R "$fixture/.ae/snapshots" "$fixture/.ae/registry" "$work/site/.ae/"
@@ -81,12 +81,25 @@ cd "$work/site"
 snapshot=$(basename .ae/snapshots/*.json .json)
 registry=$(basename .ae/registry/*.json .json)
 run ae explain AE3004
-run ae plan --snapshot "$snapshot" --registry "$registry"
-diff -r -x manifest.json "$fixture/.ae/plans" .ae/plans >>"$report" 2>&1 \
-  || fail "the plan is not the fixture's"
+preview=$(clean ae world convert --assembly bay --preview --json) || fail "preview failed"
+fingerprint=$(printf '%s\n' "$preview" | sed -n 's/.*"fingerprint":"\(sha256:[0-9a-f]*\)".*/\1/p')
+run ae world convert --assembly bay --confirm "$fingerprint"
+run ae plan --assembly bay --snapshot "$snapshot" --registry "$registry"
+
+# The one-box fixture has one owner and no co-owners. Compare all plan files but the manifest
+# after qualifying that owner, retaining the exact cell contents, order and registry bytes.
+mkdir "$work/expected"
+cp -R "$fixture/.ae/plans/"*/. "$work/expected/"
+sed 's/"element":"floor"/"element":"bay.floor"/g' "$work/expected/cells/c.0.0.json" \
+  >"$work/expected/cells/qualified"
+mv "$work/expected/cells/qualified" "$work/expected/cells/c.0.0.json"
+diff -r -x manifest.json "$work/expected" .ae-world/plans/* >>"$report" 2>&1 \
+  || fail "the plan differs from the fixture"
+grep -q '"assembly":"bay"' .ae-world/plans/*/manifest.json || fail "missing assembly"
+grep -q '"world":"hall"' .ae-world/plans/*/manifest.json || fail "missing world"
 
 # The block pack in the package loads as a component of the site.
 run ae component add --file "$versions/$(basename "$name" .tar.gz)/packs/vanilla-1.20.1/vanilla-1.20.1.jar"
-run ae plan --snapshot "$snapshot" --registry "$registry"
+run ae plan --assembly bay --snapshot "$snapshot" --registry "$registry"
 run ae fmt
 run ae fmt --check

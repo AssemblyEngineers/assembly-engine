@@ -1,11 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Ownership index acceptance",
-  "description": "An index/accepted/a-<12 digits>.json of a site: the evidence of one ae index accept-drift, the records it retired and what the stored snapshot showed at each.",
+  "description": "An acceptance in .ae-world/ownership/accepted/ or a legacy index. It records the evidence of one ae index accept-drift, the records it retired and what the stored snapshot showed at each.",
   "type": "object",
   "required": ["after", "dimension", "receipt", "records", "snapshot", "tick"],
   "additionalProperties": false,
+  "dependentRequired": {"format": ["world"], "world": ["format"]},
+  "if": {"required": ["format"]},
+  "then": {"properties": {"records": {"items": {"properties": {
+    "element": {"$ref": "#/$defs/FullName"},
+    "co_owners": {"items": {"$ref": "#/$defs/FullName"}}
+  }}}}},
+  "else": {"properties": {"records": {"items": {"properties": {
+    "element": {"$ref": "#/$defs/ElementName"},
+    "co_owners": {"items": {"$ref": "#/$defs/ElementName"}}
+  }}}}},
   "properties": {
+    "format": {"const": 2},
+    "world": {"$ref": "#/$defs/ElementName"},
     "after": {
       "description": "The fingerprint of the bytes of the manifest.json the acceptance wrote.",
       "$ref": "#/$defs/Fingerprint"
@@ -47,14 +59,9 @@
         },
         "co_owners": {
           "description": "The names of the record's co-owners, in the order of their ids.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ElementName"
-          }
+          "type": "array"
         },
-        "element": {
-          "$ref": "#/$defs/ElementName"
-        },
+        "element": {"type": "string"},
         "expected": {
           "description": "The content the record's since receipt left at the cell.",
           "$ref": "#/$defs/Content"
@@ -79,9 +86,13 @@
       "pattern": "^r-[0-9]{12}$"
     },
     "ElementName": {
-      "description": "The name of an element, as a plan's manifest gives it.",
+      "description": "A local name.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "FullName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
     },
     "ResourceId": {
       "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",

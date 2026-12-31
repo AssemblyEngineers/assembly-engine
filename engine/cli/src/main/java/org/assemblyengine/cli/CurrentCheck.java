@@ -192,7 +192,7 @@ final class CurrentCheck {
       throw new IllegalArgumentException(blocked.orElseThrow().finding().message());
     }
     var expected = Optional.ofNullable(acceptance.members().get("currentInputs"));
-    if (!CurrentInputs.answers(binding, target).equals(expected)) {
+    if (!CurrentInputs.answers(binding, WorkerBinding.local(target)).equals(expected)) {
       throw new IllegalArgumentException("changed current inputs of " + target);
     }
   }

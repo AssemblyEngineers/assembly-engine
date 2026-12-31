@@ -60,7 +60,7 @@ Related:
 
 Details:
 
-- The name of an element or a protection identifies it across the whole site, in plans, ownership and findings. Two blocks of one name in the design files, in one file or in two, would make every reference to that name ambiguous, so cells, protection and view blocks share one set of names. The site block is not in it.
+- The name of an element or a protection identifies it across the whole assembly, in plans, ownership and findings. Two blocks of one name in the design files, in one file or in two, would make every reference to that name ambiguous, so cells, protection and view blocks share one set of names. The two headers have separate names.
 
 ### AE2005 duplicate_name at `upper.ae` 1:7 (error, source)
 
@@ -85,4 +85,4 @@ Related:
 
 Details:
 
-- The name of an element or a protection identifies it across the whole site, in plans, ownership and findings. Two blocks of one name in the design files, in one file or in two, would make every reference to that name ambiguous, so cells, protection and view blocks share one set of names. The site block is not in it.
+- The name of an element or a protection identifies it across the whole assembly, in plans, ownership and findings. Two blocks of one name in the design files, in one file or in two, would make every reference to that name ambiguous, so cells, protection and view blocks share one set of names. The two headers have separate names.

@@ -63,6 +63,7 @@ public final class Parser {
   }
 
   private final SourceText source;
+  private boolean assemblyDesign;
   private int pos;
   private int failure = -1;
   private String expectation = "";
@@ -91,14 +92,23 @@ public final class Parser {
 
   /// Parses a whole file against the language grammar and the nesting limit.
   public static Result parse(SourceText source) {
+    return new Parser(source).result();
+  }
+
+  /// Keep a dotted candidate intact until binding knows its declared type.
+  public static Result parseDesign(SourceText source) {
     var parser = new Parser(source);
-    FileTree tree = parser.file();
-    if (parser.tooDeep) {
-      return new Result.TooDeep(parser.failure);
+    parser.assemblyDesign = true;
+    return parser.result();
+  }
+
+  /// Stop at the first failed production, including the nesting limit.
+  private Result result() {
+    FileTree tree = file();
+    if (tooDeep) {
+      return new Result.TooDeep(failure);
     }
-    return parser.failed()
-        ? new Result.Failed(parser.failure, parser.expectation)
-        : new Result.Matched(tree);
+    return failed() ? new Result.Failed(failure, expectation) : new Result.Matched(tree);
   }
 
   /// Whether the complete spelling is one numeric token without surrounding layout.
@@ -172,7 +182,7 @@ public final class Parser {
       return Optional.empty();
     }
 
-    Optional<Name> name = name();
+    Optional<Name> name = candidate();
     if (name.isEmpty()) {
       return Optional.empty();
     }
@@ -275,9 +285,18 @@ public final class Parser {
     };
   }
 
-  /// Matches `Word ::= Name`.
+  /// A design's second word and word values may carry one assembly qualifier.
+  private Optional<Name> candidate() {
+    Optional<Name> first = name();
+    if (!assemblyDesign || first.isEmpty() || peek() != '.') return first;
+    pos++;
+    int start = first.orElseThrow().offset();
+    return name().map(segment -> new Name(start, source.spelling(start, pos)));
+  }
+
+  /// Matches a word, preserving its source spelling for typed binding.
   private Optional<WordValue> word() {
-    return name().map(name -> new WordValue(name.offset(), name.text()));
+    return candidate().map(name -> new WordValue(name.offset(), name.text()));
   }
 
   /// Matches `Integer | Decimal | Fraction`. The sign belongs to the first digits, and the minus
@@ -575,7 +594,7 @@ public final class Parser {
     into.add(new Comment(start, source.spelling(start, last)));
   }
 
-  private static boolean isNameStart(int c) {
+  static boolean isNameStart(int c) {
     return c >= 'a' && c <= 'z';
   }
 

@@ -136,7 +136,7 @@ class CommandsTest {
   @Test
   void eachCommandRefusesALineItsContractRefusesWithOneFindingLine() {
     String plan = "p-e4747f74a8ae269a";
-    String iso = ".ae/plans/" + plan + "/renders/iso.change.png";
+    String iso = ".ae-world/plans/" + plan + "/renders/iso.change.png";
     var lines = new LinkedHashMap<List<String>, UsageCause>();
     lines.put(List.of(), UsageCause.MISSING_COMMAND);
     lines.put(List.of("fmt", "--frob"), UsageCause.UNKNOWN_OPTION);
@@ -172,7 +172,6 @@ class CommandsTest {
     lines.put(
         List.of("prune", "snapshots", "--abandon-fetches", "--abandon-fetches"),
         UsageCause.UNEXPECTED_ARGUMENT);
-    lines.put(List.of("plan", "--snapshot", "zz", "--registry", "0fd2"), UsageCause.INVALID_VALUE);
     lines.put(List.of("apply", "p-e47", "--live", "x"), UsageCause.UNKNOWN_OPTION);
     lines.put(List.of("rollback", "r-000000000001", "--stage"), UsageCause.UNKNOWN_OPTION);
     lines.put(
@@ -215,6 +214,15 @@ class CommandsTest {
     for (Map.Entry<List<String>, UsageCause> line : lines.entrySet()) {
       assertRefused(line.getKey(), line.getValue());
     }
+  }
+
+  @Test
+  void requiresAnAssemblyAndValidStoredSelectorsForPlanning() {
+    assertRefused(
+        List.of("plan", "--assembly", "bay", "--snapshot", "zz", "--registry", "0fd2"),
+        UsageCause.INVALID_VALUE);
+    assertRefused(
+        List.of("plan", "--snapshot", "1a", "--registry", "0fd2"), UsageCause.MISSING_OPTION);
   }
 
   @Test

@@ -12,7 +12,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -295,7 +294,7 @@ class MachineFailureProcessTest {
   private Server server(
       ProcessBuilder.Redirect error, String kind, String command, String... javaOptions)
       throws IOException {
-    Path design = Files.createDirectory(site.resolve("site"));
+    Path design = Files.createDirectory(site.resolve("site")).toRealPath();
     writeSite(design, kind);
     var line = new ArrayList<String>();
     line.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
@@ -312,27 +311,25 @@ class MachineFailureProcessTest {
   /// The stored files of the time limit fixtures, this component under its digest, and a design
   /// with one element of the kind.
   private static void writeSite(Path design, String kind) throws IOException {
-    try (Stream<Path> paths = Files.walk(BASE)) {
-      for (Path path : paths.toList()) {
-        Path target = design.resolve(BASE.relativize(path).toString());
-        if (Files.isDirectory(path)) {
-          Files.createDirectories(target);
-        } else {
-          Files.copy(path, target, StandardCopyOption.REPLACE_EXISTING);
-        }
+    PlanHashTest.emptyWorld(design);
+    for (String store : List.of("snapshots", "registry")) {
+      Path target = Files.createDirectories(design.resolve(".ae-world").resolve(store));
+      try (var files = Files.list(BASE.resolve(".ae").resolve(store))) {
+        for (Path file : files.toList()) Files.copy(file, target.resolve(file.getFileName()));
       }
     }
     String digest = sha256(jar);
     Files.write(
-        Files.createDirectories(design.resolve(".ae/components")).resolve(digest + ".jar"), jar);
+        Files.createDirectories(design.resolve(".ae-world/components")).resolve(digest + ".jar"),
+        jar);
     Files.writeString(
-        design.resolve("ae.lock"),
+        design.resolve("world.lock"),
         "{\"components\":{\"" + COMPONENT + "\":\"sha256:" + digest + "\"},\"libraries\":{}}");
-    Path root = design.resolve("site.ae");
     Files.writeString(
-        root, Files.readString(root).replace("\"fixture.timelimit\"", "\"" + COMPONENT + "\""));
+        design.resolve("world.ae"),
+        "world hall { language = 1 format = 2 uses = [\"" + COMPONENT + "\"] }");
     Files.writeString(
-        design.resolve("fault.ae"),
+        design.resolve("bay/fault.ae"),
         kind + " only {\n  at = {\n    min = [2, 0, 2]\n    max = [3, 0, 2]\n  }\n}\n");
   }
 
@@ -342,8 +339,9 @@ class MachineFailureProcessTest {
       send(
           "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
               + design.toUri()
-              + "\"}}");
-      answer(1);
+              + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}}");
+      String reply = answer(1);
+      assertTrue(reply.contains("\"result\""), reply);
       send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
     }
 

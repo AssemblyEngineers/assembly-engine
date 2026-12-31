@@ -4,7 +4,7 @@ import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.BlockState;
 
 /// Read-only access to the stored snapshot selected for a solve. Every coordinate is an absolute
-/// block coordinate. Uncaptured cells are unknown, even within the site's bounds.
+/// block coordinate. Uncaptured cells are unknown, even within the assembly's bounds.
 ///
 /// The engine tracks [#blockState(int, int, int)], [#hasBlockEntity(int, int, int)] and
 /// [#biome(int, int, int)] separately. Each query records the value it exposes or the absence

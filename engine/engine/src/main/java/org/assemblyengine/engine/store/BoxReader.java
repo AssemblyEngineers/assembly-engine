@@ -16,6 +16,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.world.snapshot.SnapshotView;
@@ -31,12 +32,23 @@ public final class BoxReader {
   /// Answers the query, or gives the one finding that refuses it. A box of more cells than
   /// [BoxQuery#MAX_CELLS] is refused before any file is read, whatever the selector names.
   public static Outcome<Queried> read(Path site, BoxQuery query) throws EngineIoException {
+    return read(new SnapshotStore(site), query);
+  }
+
+  /// Reads the selected assembly's dimension from the world store.
+  public static Outcome<Queried> read(WorldView layout, BoxQuery query) throws EngineIoException {
+    return read(new SnapshotStore(layout), query);
+  }
+
+  /// Rejects an oversized box before resolving the selector.
+  private static Outcome<Queried> read(SnapshotStore store, BoxQuery query)
+      throws EngineIoException {
     if (query.tooLarge()) {
       var refusal = new Finding.Named(Code.QUERY_SIZE, Cause.TOO_LARGE, Place.NONE, query.name());
       return new Outcome.Refused<>(List.of(refusal));
     }
 
-    return new SnapshotStore(site).loadSnapshot(query.snapshot()).map(load -> cut(load, query));
+    return store.loadSnapshot(query.snapshot()).map(load -> cut(load, query));
   }
 
   /// Takes the cells of the box in the order y, z, x and cuts them into runs along x. The

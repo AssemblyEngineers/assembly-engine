@@ -40,6 +40,8 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -53,9 +55,10 @@ class SolveConformanceTest {
   @TempDir Path site;
 
   /// Selects which stored world inputs the case installs.
-  private enum StoredFiles {
+  enum StoredFiles {
     SNAPSHOT_ONLY,
-    WITH_REGISTRY
+    WITH_REGISTRY,
+    WITH_REGISTRY_REVERSED
   }
 
   @TestFactory
@@ -68,6 +71,8 @@ class SolveConformanceTest {
 
   private void usage(String[] fields) throws IOException {
     var args = new ArrayList<>(List.of("solve"));
+    if (fields[0].startsWith("--component,")) args.addAll(List.of("--assembly", "bay"));
+    if (fields[0].startsWith("route3,")) args.addAll(List.of("--assembly", "bay"));
     if (!fields[0].equals("-")) args.addAll(List.of(fields[0].split(",")));
     var run = CaseFiles.run(args, site);
     assertEquals(2, run.status());
@@ -94,7 +99,8 @@ class SolveConformanceTest {
             new PrintStream(OutputStream.nullOutputStream()));
     sink.emit(new Event.SolveRefused(List.of(finding), Optional.of(result)));
     assertEquals(
-        Files.readString(FIXTURE.resolve("stopped-human.txt")),
+        Files.readString(FIXTURE.resolve("stopped-human.txt"))
+            .replace(".ae/jobs/", ".ae-world/jobs/"),
         out.toString(StandardCharsets.UTF_8));
   }
 
@@ -112,28 +118,31 @@ class SolveConformanceTest {
     markers(site, "solve-progress");
     var run =
         CaseFiles.run(
-            List.of("solve", "track", "--component", "fixture.transport", "--solver", "route"),
+            List.of("solve", "bay.track", "--component", "fixture.transport", "--solver", "route"),
             site);
     assertEquals(1, run.status());
     assertEquals("", run.err());
     var lines = run.out().lines().toList();
     assertTrue(lines.getFirst().startsWith("result: "));
-    assertEquals("AE8026 stopped: The solve for track cannot finish: stopped.", lines.get(1));
+    assertEquals("AE8026 stopped: The solve for bay.track cannot finish: stopped.", lines.get(1));
     String result = lines.getFirst().substring("result: ".length());
     String job = JSON.readTree(result).path("job").stringValue();
-    String kept = ".ae/jobs/" + job + "/result.json";
-    assertEquals("stopped: track, job " + job + ", result in " + kept, lines.get(2));
+    String kept = ".ae-world/jobs/" + job + "/result.json";
+    assertEquals("stopped: bay.track, job " + job + ", result in " + kept, lines.get(2));
     String summary = JSON.readTree(result).path("report").path("summary").stringValue();
     assertEquals("  " + summary, lines.get(3));
     assertTrue(Files.exists(site.resolve(kept)));
     assertEquals(
         result + "\n",
-        Files.readString(site.resolve(".ae/jobs").resolve(job).resolve("result.json")));
+        Files.readString(site.resolve(".ae-world/jobs").resolve(job).resolve("result.json")));
   }
 
   /// Loads the contract schema from the same registered address as the fixture checker.
   static com.networknt.schema.Schema eventsSchema() throws IOException {
-    String name = "solve-events.schema.json";
+    return schema("solve-events.schema.json");
+  }
+
+  static com.networknt.schema.Schema schema(String name) throws IOException {
     String address = "https://assembly.invalid/schemas/" + name;
     Path path = Path.of("..", "..", "contracts", "schemas", name);
     String schema = Files.readString(path);
@@ -152,48 +161,55 @@ class SolveConformanceTest {
 
   /// Installs the same registered solver used by the command's subprocess tests.
   private static void install(Path site, WorkerListFixtures.Variant variant) throws Exception {
-    var mapping = new TreeMap<>(WorkerListFixtures.install(site, variant));
+    var mapping = new TreeMap<>(WorkerListFixtures.installWorld(site, variant));
     mapping.remove("fixture.roads");
     String components =
         mapping.entrySet().stream()
             .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
             .collect(Collectors.joining(","));
     Files.writeString(
-        site.resolve("ae.lock"), "{\"components\":{" + components + "},\"libraries\":{}}");
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
-    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+        site.resolve("world.lock"), "{\"components\":{" + components + "},\"libraries\":{}}");
+    WorkerListFixtures.world(site, "min = [0, 0, 0] max = [9, 9, 9]", "\"fixture.transport\"");
+    Files.writeString(site.resolve("bay/track.ae"), "transport track {}\n");
   }
 
-  @Test
-  void planningReplaysTheSolveAgainstTheSelectedSnapshot() throws Exception {
+  @ParameterizedTest
+  @EnumSource(
+      value = StoredFiles.class,
+      names = {"WITH_REGISTRY", "WITH_REGISTRY_REVERSED"})
+  void planningReplaysTheSolveAgainstTheSelectedSnapshot(StoredFiles files) throws Exception {
     install(site, WorkerListFixtures.Variant.ACCEPTANCE);
-    snapshot(site, StoredFiles.WITH_REGISTRY);
+    snapshot(site, files);
     markers(site, "solve-read-state", "solve-done");
-    var solved =
-        CaseFiles.run(
+    var selected = List.of("--snapshot", "bda5", "--registry", "0fd2");
+    var other = List.of("--snapshot", "be21", "--registry", "0fd2");
+    var solve =
+        new ArrayList<>(
             List.of(
                 "--json",
                 "solve",
-                "track",
+                "bay.track",
                 "--component",
                 "fixture.transport",
                 "--solver",
-                "route",
-                "--snapshot",
-                "bda5",
-                "--registry",
-                "0fd2"),
-            site);
+                "route"));
+    solve.addAll(selected);
+    var solved = CaseFiles.run(solve, site);
     var terminal =
         verifyEvents(site, solved, new TerminalExpectation("finished", 0), "captured state");
-    String job = terminal.path("result").path("job").stringValue();
-    Path accepted = Files.createDirectories(site.resolve("data/solved")).resolve("track.answer");
-    Files.copy(site.resolve(".ae/jobs").resolve(job).resolve("solution"), accepted);
+    var result = terminal.path("result");
+    var rejected =
+        SolveGuardConformanceTest.check(
+            site, List.of(result), JSON.createObjectNode(), false, other);
+    assertTrue(
+        rejected.path("reason").asString().contains("bay.track has changed snapshot"),
+        rejected::toString);
+    var review = StaleAcceptance.WorldReview.read(site, List.of(WorldSolverFixture.offer(result)));
+    review.commit(selected);
 
-    var fresh =
-        CaseFiles.run(List.of("--json", "plan", "--snapshot", "bda5", "--registry", "0fd2"), site);
+    var plan = new ArrayList<>(List.of("--json", "plan", "--assembly", "bay"));
+    plan.addAll(selected);
+    var fresh = CaseFiles.run(plan, site);
     assertEquals(0, fresh.status(), fresh.out() + fresh.err());
     // The payload-checking lowerer runs and returns no forms on a fresh solution.
     var freshFindings = JSON.readTree(fresh.out().lines().toList().getLast()).required("findings");
@@ -202,8 +218,9 @@ class SolveConformanceTest {
     // Against another snapshot the accepted solution is stale, so planning waits for a solve and
     // publishes nothing beside the fresh plan.
     List<String> published = plans();
-    var stale =
-        CaseFiles.run(List.of("--json", "plan", "--snapshot", "be21", "--registry", "0fd2"), site);
+    var stalePlan = new ArrayList<>(List.of("--json", "plan", "--assembly", "bay"));
+    stalePlan.addAll(other);
+    var stale = CaseFiles.run(stalePlan, site);
     assertEquals(1, stale.status(), stale.out() + stale.err());
     var refusal = JSON.readTree(stale.out().lines().toList().getLast());
     assertEquals("refused", refusal.required("event").stringValue(), stale.out());
@@ -218,7 +235,7 @@ class SolveConformanceTest {
 
   /// The plan directories the site has, sorted.
   private List<String> plans() throws IOException {
-    try (var listed = Files.list(site.resolve(".ae/plans"))) {
+    try (var listed = Files.list(site.resolve(".ae-world/plans"))) {
       return listed.map(path -> path.getFileName().toString()).sorted().toList();
     }
   }
@@ -249,7 +266,7 @@ class SolveConformanceTest {
     String actualJob = terminal.path("result").path("job").stringValue();
     String expectedJob = expected.path("result").path("job").stringValue();
     assertEquals(
-        expected.path("result").path("files").toString(),
+        expected.path("result").path("files").toString().replace(".ae/jobs/", ".ae-world/jobs/"),
         terminal.path("result").path("files").toString().replace(actualJob, expectedJob));
     checkJobs(caseSite, terminal, List.of("save_result"), name, "serve-1");
   }
@@ -284,11 +301,13 @@ class SolveConformanceTest {
     }
 
     List<String> args = prepareScenario(caseSite, name);
-    Path destination = caseSite.resolve("data/solved/track.answer");
+    Path destination = caseSite.resolve("bay/data/solved/track.answer");
     if (name.equals("collision")) seedCollision(caseSite, scenario, args, destination);
     var design = OriginalDesign.read(caseSite);
     CaseFiles.Run run = run(caseSite, args, name);
-    var terminal = verifyEvents(caseSite, run, scenario.terminal(), name);
+    var expected =
+        name.equals("pinned") ? new TerminalExpectation("solver_failed", 1) : scenario.terminal();
+    var terminal = verifyEvents(caseSite, run, expected, name);
 
     checkScenarioOutput(caseSite, name, run, terminal, destination);
     design.check(caseSite, name.equals("pinned"));
@@ -298,7 +317,7 @@ class SolveConformanceTest {
     checkJobs(
         caseSite,
         terminal,
-        scenario.effects(),
+        name.equals("pinned") ? List.of("save_result") : scenario.effects(),
         name,
         name.equals("collision") ? "serve-2" : "serve-1");
   }
@@ -369,13 +388,21 @@ class SolveConformanceTest {
     var arguments =
         new ArrayList<>(
             List.of(
-                "--json", "solve", target, "--component", "fixture.transport", "--solver", solver));
+                "--json",
+                "solve",
+                "--assembly",
+                "bay",
+                target,
+                "--component",
+                "fixture.transport",
+                "--solver",
+                solver));
     arguments.addAll(options);
     return arguments;
   }
 
   private static void breakDesign(Path site) throws IOException {
-    Files.writeString(site.resolve("track.ae"), "transport track {\n");
+    Files.writeString(site.resolve("bay/track.ae"), "transport track {\n");
   }
 
   /// Seeds the destination with a real proposal so the second run must offer its old fingerprint.
@@ -386,10 +413,11 @@ class SolveConformanceTest {
     checkJobs(site, first, scenario.effects(), name, "serve-1");
     Files.createDirectories(destination.getParent());
     Files.copy(
-        site.resolve(".ae/jobs")
+        site.resolve(".ae-world/jobs")
             .resolve(first.path("result").path("job").asString())
             .resolve("solution"),
         destination);
+    WorldSolverFixture.bind(site, "track", "answer");
   }
 
   private static void checkScenarioOutput(
@@ -406,9 +434,10 @@ class SolveConformanceTest {
               "Unknown cell at 0,0,0", Files.readString(site.resolve("solve-world-value")));
       case "snapshot-unique" ->
           assertEquals("minecraft:chest", Files.readString(site.resolve("solve-world-value")));
-      case "pinned" ->
-          assertEquals(
-              "solved:9", terminal.path("result").path("report").path("summary").stringValue());
+      case "pinned" -> {
+        assertTrue(terminal.path("result").path("edit").isNull(), terminal::toString);
+        assertTrue(Files.notExists(site.resolve(".ae-world/bindings/bay.json")));
+      }
       case "collision" -> {
         var offer = terminal.path("result").path("edit").path("documentChanges").path(0);
         assertEquals(destination.toRealPath().toUri().toString(), offer.path("newUri").asString());
@@ -418,22 +447,22 @@ class SolveConformanceTest {
       }
       default -> {}
     }
-    if (!name.equals("collision")) assertTrue(Files.notExists(site.resolve("data")));
+    if (!name.equals("collision")) assertTrue(Files.notExists(site.resolve("bay/data")));
   }
 
   /// The design on disk before solve, which can include a track held in a locked library.
   private record OriginalDesign(String siteText, Optional<String> trackText) {
     static OriginalDesign read(Path site) throws IOException {
-      Path track = site.resolve("track.ae");
+      Path track = site.resolve("bay/track.ae");
       return new OriginalDesign(
-          Files.readString(site.resolve("site.ae")),
+          Files.readString(site.resolve("world.ae")),
           Files.exists(track) ? Optional.of(Files.readString(track)) : Optional.empty());
     }
 
     void check(Path site, boolean replacedSite) throws IOException {
       assertEquals(
-          replacedSite ? CHANGED_SITE : siteText, Files.readString(site.resolve("site.ae")));
-      Path track = site.resolve("track.ae");
+          replacedSite ? CHANGED_SITE : siteText, Files.readString(site.resolve("world.ae")));
+      Path track = site.resolve("bay/track.ae");
       assertEquals(trackText.isPresent(), Files.exists(track), "track.ae presence");
       if (trackText.isPresent()) {
         assertEquals(trackText.orElseThrow(), Files.readString(track));
@@ -451,7 +480,7 @@ class SolveConformanceTest {
           ProcessHandle.of(pid).filter(ProcessHandle::isAlive).isEmpty(),
           "solver process still running: " + pid);
     } else {
-      assertTrue(Files.notExists(site.resolve(".ae/jobs")), scenario.name());
+      assertTrue(Files.notExists(site.resolve(".ae-world/jobs")), scenario.name());
     }
   }
 
@@ -478,8 +507,7 @@ class SolveConformanceTest {
     var terminal = JSON.readTree(lines.getLast());
     var offered = terminal.path("result");
     if (offered.path("edit").isObject())
-      OfferDecoder.decode(
-          site.toRealPath(), new OfferEnvelope(OfferEnvelope.Transport.STANDALONE, offered));
+      StaleAcceptance.WorldReview.read(site, List.of(WorldSolverFixture.offer(offered)));
     String result = expected.result();
     String event =
         result.equals("finished")
@@ -520,40 +548,26 @@ class SolveConformanceTest {
 
   private static void wrongKind(Path site) throws IOException {
     Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\", \"fixture.earthworks\"] }");
-    Files.writeString(site.resolve("bank.ae"), "bank embankment { width = 1 }\n");
+        site.resolve("world.ae"),
+        "world hall { language = 1 format = 2 uses = [\"fixture.transport\", \"fixture.earthworks\"] }");
+    Files.writeString(site.resolve("bay/bank.ae"), "bank embankment { width = 1 }\n");
   }
 
   private static void snapshot(Path site, StoredFiles files) throws IOException {
-    Path snapshots = site.resolve(".ae/snapshots");
+    Path snapshots = site.resolve(".ae-world/snapshots");
     Files.createDirectories(snapshots);
 
     String first = "bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json";
     String second = "be21214ec88dd5ea67af5ec4593ff599ea215a16c3bd9b78735ed98dab36beb2.json";
-    Files.copy(
-        Path.of(
-            System.getProperty("assembly.fixtureRoot"),
-            "plan-directory",
-            "one-box",
-            ".ae",
-            "snapshots",
-            first),
-        snapshots.resolve(first));
+    Path box = FIXTURE.resolveSibling("plan-directory/one-box/.ae/snapshots").resolve(first);
+    Path biomes = FIXTURE.resolveSibling("renders/inputs/biomes/.ae/snapshots").resolve(second);
+    if (files == StoredFiles.WITH_REGISTRY_REVERSED) Files.copy(biomes, snapshots.resolve(second));
+    Files.copy(box, snapshots.resolve(first));
+    if (files == StoredFiles.WITH_REGISTRY) Files.copy(biomes, snapshots.resolve(second));
 
-    if (files == StoredFiles.WITH_REGISTRY) {
-      Files.copy(
-          Path.of(
-              System.getProperty("assembly.fixtureRoot"),
-              "renders",
-              "inputs",
-              "biomes",
-              ".ae",
-              "snapshots",
-              second),
-          snapshots.resolve(second));
+    if (files != StoredFiles.SNAPSHOT_ONLY) {
       String name = "0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json";
-      Path registries = site.resolve(".ae/registry");
+      Path registries = site.resolve(".ae-world/registry");
       Files.createDirectories(registries);
       Files.copy(
           Path.of(
@@ -572,7 +586,7 @@ class SolveConformanceTest {
     try (var command = new RunningSolve(site, args)) {
       command.awaitWorker();
       if (name.equals("pinned")) {
-        Files.writeString(site.resolve("site.ae"), CHANGED_SITE);
+        Files.writeString(site.resolve("world.ae"), CHANGED_SITE);
         Files.delete(site.resolve("solve-ignore"));
       } else {
         command.thread.interrupt();
@@ -641,8 +655,8 @@ class SolveConformanceTest {
     byte[] declaration =
         "{\"uses\":[\"fixture.earthworks\",\"fixture.transport\"]}\n"
             .getBytes(StandardCharsets.UTF_8);
-    byte[] track = Files.readAllBytes(site.resolve("track.ae"));
-    byte[] bank = Files.readAllBytes(site.resolve("bank.ae"));
+    byte[] track = Files.readAllBytes(site.resolve("bay/track.ae"));
+    byte[] bank = Files.readAllBytes(site.resolve("bay/bank.ae"));
 
     var digest =
         Fingerprint.of(
@@ -651,17 +665,17 @@ class SolveConformanceTest {
                     libraryEntry("bank.ae", bank),
                     libraryEntry("library.json", declaration),
                     libraryEntry("track.ae", track))));
-    Path path = site.resolve(".ae/libraries").resolve(digest.digits());
+    Path path = site.resolve(".ae-world/libraries").resolve(digest.digits());
     Files.createDirectories(path);
     Files.write(path.resolve("library.json"), declaration);
     Files.write(path.resolve("track.ae"), track);
     Files.write(path.resolve("bank.ae"), bank);
-    Files.delete(site.resolve("track.ae"));
-    Files.delete(site.resolve("bank.ae"));
+    Files.delete(site.resolve("bay/track.ae"));
+    Files.delete(site.resolve("bay/bank.ae"));
 
-    String lock = Files.readString(site.resolve("ae.lock"));
+    String lock = Files.readString(site.resolve("world.lock"));
     Files.writeString(
-        site.resolve("ae.lock"),
+        site.resolve("world.lock"),
         lock.replace(
             "\"libraries\":{}", "\"libraries\":{\"fixture.halls\":\"" + digest.text() + "\"}"));
   }
@@ -674,7 +688,7 @@ class SolveConformanceTest {
   private static void checkJobs(
       Path site, JsonNode terminal, List<String> effects, String name, String owner)
       throws IOException {
-    Path jobs = site.resolve(".ae/jobs");
+    Path jobs = site.resolve(".ae-world/jobs");
     if (effects.contains("save_result")) {
       String job = terminal.path("result").path("job").stringValue();
       Path directory = jobs.resolve(job);

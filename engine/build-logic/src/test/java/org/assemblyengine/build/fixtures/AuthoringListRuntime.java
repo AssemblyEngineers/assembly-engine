@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.assemblyengine.build.reference.ReferenceJson;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -82,7 +83,7 @@ public final class AuthoringListRuntime {
       require(java.nio.file.Files.exists(marker), "whole load was not registered");
       java.nio.file.Files.delete(marker);
       change.apply();
-      session.watch("site.ae");
+      session.watch("world.ae");
       session.request(4, "ae/elements");
       String nextList = session.request(5, "ae/tool/list").getLast();
       require(nextList.contains("\"name\":\"middle\""), nextList);
@@ -124,7 +125,7 @@ public final class AuthoringListRuntime {
       String before = session.request(3, "ae/tool/list").getLast();
       require(before.contains("\"name\":\"track\""), before);
       change.apply();
-      session.watch("site.ae");
+      session.watch("bay/invalid.ae");
       String failed = session.request(4, "ae/elements").getLast();
       require(failed.contains("\"stale\":true"), failed);
       String tools = session.request(5, "ae/tool/list").getLast();
@@ -148,9 +149,9 @@ public final class AuthoringListRuntime {
     java.nio.file.Files.writeString(gate, "hold");
     try (var session = new Session(engine, site)) {
       session.start();
-      String uri = site.resolve("site.ae").toUri().toString();
+      String uri = site.resolve("world.ae").toRealPath().toUri().toString();
       String content =
-          JSON.writeValueAsString(java.nio.file.Files.readString(site.resolve("site.ae")));
+          JSON.writeValueAsString(java.nio.file.Files.readString(site.resolve("world.ae")));
       session.raw(
           "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\""
               + uri
@@ -206,9 +207,9 @@ public final class AuthoringListRuntime {
   public static void unboundReadiness(Path engine, Path site) throws Exception {
     try (var session = new Session(engine, site)) {
       session.start(false);
-      String uri = site.resolve("site.ae").toUri().toString();
+      String uri = site.resolve("world.ae").toRealPath().toUri().toString();
       String content =
-          JSON.writeValueAsString(java.nio.file.Files.readString(site.resolve("site.ae")));
+          JSON.writeValueAsString(java.nio.file.Files.readString(site.resolve("world.ae")));
       session.raw(
           "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\""
               + uri
@@ -235,9 +236,9 @@ public final class AuthoringListRuntime {
     java.nio.file.Files.writeString(gate, "hold");
     try (var session = new Session(engine, site)) {
       session.start();
-      String uri = site.resolve("site.ae").toUri().toString();
+      String uri = site.resolve("world.ae").toRealPath().toUri().toString();
       String content =
-          JSON.writeValueAsString(java.nio.file.Files.readString(site.resolve("site.ae")));
+          JSON.writeValueAsString(java.nio.file.Files.readString(site.resolve("world.ae")));
       session.raw(
           "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\""
               + uri
@@ -331,10 +332,10 @@ public final class AuthoringListRuntime {
 
   /// Exercises solved facts, authoring refusals and stale replay through the packaged front.
   public static void solvedEditor(Path engine, Path site) throws Exception {
-    Path design = site.resolve("track.ae");
+    Path design = site.resolve("bay/track.ae");
     Files.writeString(design, "transport rail {\n  \n}\n");
-    Path files = Files.createDirectories(site.resolve("data/solved"));
-    String target = "{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}";
+    Path files = Files.createDirectories(site.resolve("bay/data/solved"));
+    String target = "{\"path\":\"bay/track.ae\",\"start\":{\"line\":0,\"character\":0}}";
     Path rows = FixtureRoots.fromEngine(engine).resolve("jobs/solved-editor/case.txt");
     try (var session = new Session(engine, site)) {
       session.start();
@@ -350,7 +351,7 @@ public final class AuthoringListRuntime {
       throws Exception {
     String position =
         "{\"textDocument\":{\"uri\":\""
-            + design.toUri()
+            + design.toRealPath().toUri()
             + "\"},\"position\":{\"line\":1,\"character\":2}}";
     var items =
         JSON.readTree(session.request(3, "textDocument/completion", position).getLast())
@@ -377,9 +378,9 @@ public final class AuthoringListRuntime {
       Session session, Path site, Path files, String target, Path rows) throws Exception {
     // This block binds, but its unrelated form finding prevents lowering.
     Files.writeString(
-        site.resolve("other.ae"),
+        site.resolve("bay/other.ae"),
         "cells outside { box = { min = [16, 0, 0] max = [16, 0, 0] } block = \"minecraft:stone\" }\n");
-    session.watch("other.ae");
+    session.watch("bay/other.ae");
     var plain =
         JSON.readTree(
                 session
@@ -396,7 +397,8 @@ public final class AuthoringListRuntime {
       String[] row = line.split("\\|", -1);
       writeSolvedInput(files.resolve("rail.answer"), row[0]);
       writeSolvedInput(files.resolve("rail.mesh"), row[1]);
-      session.watch("track.ae");
+      bindSolvedInputs(site, files);
+      session.watch("bay/track.ae");
       retained =
           JSON.readTree(session.request(6, "ae/workspace/members", target).getLast())
               .path("result");
@@ -417,8 +419,8 @@ public final class AuthoringListRuntime {
   private static void checkStaleReplay(
       Session session, Path site, Path files, String target, JsonNode retained) throws Exception {
     // With both stores selected, the element's own failed preflight blocks its lowerer.
-    Files.writeString(site.resolve("other.ae"), "");
-    session.watch("other.ae");
+    Files.writeString(site.resolve("bay/other.ae"), "");
+    session.watch("bay/other.ae");
     var context =
         session.request(8, "ae/setContext", "{\"snapshot\":\"bda5\",\"registry\":\"0fd2\"}");
     require(JSON.readTree(context.getLast()).has("result"), context.toString());
@@ -433,10 +435,10 @@ public final class AuthoringListRuntime {
             && planned.path("stale").asBoolean()
             && planned.path("solved").equals(retained.path("solved")),
         planned.toString());
-    Files.writeString(site.resolve("other.ae"), "cells {\n");
+    Files.writeString(site.resolve("bay/other.ae"), "cells {\n");
     Files.delete(files.resolve("rail.answer"));
     Files.delete(files.resolve("rail.mesh"));
-    session.watch("other.ae");
+    session.watch("bay/other.ae");
     var replay =
         JSON.readTree(session.request(7, "ae/workspace/members", target).getLast()).path("result");
     require(replay.equals(planned), replay.toString());
@@ -444,9 +446,9 @@ public final class AuthoringListRuntime {
 
   /// Compares each live verdict with its diagnostic, then replays the binding without its files.
   public static void solvedFinding(Path engine, Path site) throws Exception {
-    Path design = site.resolve("track.ae");
-    Path files = Files.createDirectories(site.resolve("data/solved"));
-    String target = "{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}";
+    Path design = site.resolve("bay/track.ae");
+    Path files = Files.createDirectories(site.resolve("bay/data/solved"));
+    String target = "{\"path\":\"bay/track.ae\",\"start\":{\"line\":0,\"character\":0}}";
     Path rows = FixtureRoots.fromEngine(engine).resolve("serve/members-solved/widths.txt");
 
     try (var session = new Session(engine, site)) {
@@ -459,8 +461,9 @@ public final class AuthoringListRuntime {
       for (String line : Files.readAllLines(rows)) {
         String[] row = line.split("\\|", -1);
         writeSolvedInput(files.resolve("rail.answer"), row[1], (byte) 1, (byte) 2, (byte) 3);
+        bindSolvedInputs(site, files);
         Files.writeString(design, "transport rail { width = " + row[0] + " }\n");
-        session.watch("track.ae");
+        session.watch("bay/track.ae");
 
         var messages = session.request(4, "ae/workspace/members", target);
         var live = JSON.readTree(messages.getLast()).path("result");
@@ -470,7 +473,7 @@ public final class AuthoringListRuntime {
 
         Files.move(files, site.resolve("saved"));
         Files.writeString(design, "transport rail {\n");
-        session.watch("track.ae");
+        session.watch("bay/track.ae");
         var replay =
             JSON.readTree(session.request(5, "ae/workspace/members", target).getLast())
                 .path("result");
@@ -496,7 +499,7 @@ public final class AuthoringListRuntime {
         var data = diagnostic.path("data");
         require(
             data.path("compile").equals(live.path("compile"))
-                && data.path("name").asString().equals("rail"),
+                && data.path("name").asString().equals("bay.rail"),
             diagnostic.toString());
         causes.add(data.path("cause").asString());
       }
@@ -506,6 +509,22 @@ public final class AuthoringListRuntime {
         causes.equals(row[4].equals("none") ? List.of() : List.of(row[4])), messages.toString());
     var expected = JSON.readTree("{\"answer\":\"" + row[2] + "\",\"mesh\":\"" + row[3] + "\"}");
     require(live.path("solved").equals(expected), "expected " + expected + ", got " + live);
+  }
+
+  /// Record exactly the file bytes supplied for each member. The envelope and its binding are
+  /// independent: a malformed envelope still has a matching file fingerprint.
+  private static void bindSolvedInputs(Path site, Path files) throws IOException {
+    var table = JSON.createObjectNode();
+    for (String member : List.of("answer", "mesh")) {
+      String file = "rail." + member;
+      Path path = files.resolve(file);
+      if (!Files.exists(path)) continue;
+      var row = table.putObject("data/solved/" + file);
+      row.putArray("bindings").addArray().add("bay.rail").add(member);
+      row.put("file", ReferenceJson.fingerprint(Files.readAllBytes(path)));
+    }
+    var target = Files.createDirectories(site.resolve(".ae-world/bindings")).resolve("bay.json");
+    Files.write(target, JSON.writeValueAsBytes(table));
   }
 
   /// Writes an independent envelope for the fixture's named member and fixed site constraints.
@@ -549,7 +568,7 @@ public final class AuthoringListRuntime {
     private final LspRuntimeProcess process;
 
     Session(Path engine, Path site) throws IOException {
-      this.site = site;
+      this.site = site.toRealPath();
       var command = new ArrayList<>(LspRuntimeConformance.cli(engine));
       command.add("serve");
       process = new LspRuntimeProcess(command, site, LspRuntimeConformance.TIMEOUT);
@@ -562,10 +581,13 @@ public final class AuthoringListRuntime {
     void start(boolean expectBound) throws Exception {
       process.sendAll(
           List.of(
-              "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-                  + site.toUri()
-                  + "\"}}"));
-      until(1);
+              WorldTranscript.initialize(
+                  "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+                      + site.toUri()
+                      + "\"}}",
+                  "hall")));
+      List<String> initialized = until(1);
+      require(JSON.readTree(initialized.getLast()).has("result"), initialized.toString());
       process.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}"));
       List<String> bound = request(2, "ae/elements");
       require(bound.getLast().contains("\"stale\":" + !expectBound), bound.toString());
@@ -609,7 +631,7 @@ public final class AuthoringListRuntime {
     }
 
     void watch() throws Exception {
-      watch("ae.lock");
+      watch("world.lock");
     }
 
     void watch(String file) throws Exception {

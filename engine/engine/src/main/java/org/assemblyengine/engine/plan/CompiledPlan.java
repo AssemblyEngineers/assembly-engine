@@ -2,9 +2,11 @@ package org.assemblyengine.engine.plan;
 
 import java.util.List;
 import java.util.Set;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.language.SiteDirectory;
 
 /// A plan that is placed, ordered, staged and diagnosed, before any of its bytes exist. Both
 /// callers of a compile share it: an editor reads its findings and stops here, and publication, or
@@ -39,11 +41,19 @@ final class CompiledPlan {
   ///   read
   static CompiledPlan of(PlanFiles.Source source, PlanFiles.Planning planning, String engineBuild) {
     List<String> read = source.data().stream().map(Site.ModelFile::path).toList();
-    if (!List.copyOf(source.site().dataFiles()).equals(read)) {
+    var layout = source.layout();
+    List<String> expected =
+        source.site().dataFiles().stream()
+            .map(path -> layout == null ? path : SiteDirectory.dataPath(layout, path))
+            .sorted(CodePointOrder.INSTANCE)
+            .toList();
+    if (!expected.equals(read)) {
       throw new EngineFault(
-          "data-files-are-the-named-ones", "the data files read are not the ones the site names");
+          "data-files-are-the-named-ones",
+          "the data files read are not the ones the assembly names");
     }
-    Downgrades downgrades = Downgrades.of(source.site(), planning.planned().findings());
+    Downgrades downgrades =
+        Downgrades.of(source.site(), planning.planned().findings(), source::element);
     return new CompiledPlan(source, planning, downgrades, engineBuild);
   }
 

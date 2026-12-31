@@ -29,7 +29,7 @@ final class SettingExplanations {
               .toList();
       draft
           .summary(
-              "No component the site uses declares a group of settings named `"
+              "No component the world uses declares a group of settings named `"
                   + group
                   + "`"
                   + (known.isEmpty()
@@ -38,7 +38,7 @@ final class SettingExplanations {
           .step(
               "Name the block for one of those groups, or add the component that declares `"
                   + group
-                  + "` to `uses` in `site.ae`.");
+                  + "` to `uses` in `world.ae`.");
     } else if (cause == Cause.AMBIGUOUS_GROUP) {
       List<String> owners =
           explainer.queries().groups(at.path()).stream()
@@ -51,13 +51,13 @@ final class SettingExplanations {
                   + group
                   + "` is a group of settings that "
                   + quoted(owners)
-                  + " each declare, and the site uses them together, so no one group can be chosen.")
+                  + " each declare, and the world uses them together, so no one group can be chosen.")
           .fact("components", String.join(", ", owners))
-          .step("Keep only one of " + quoted(owners) + " in `uses` in `site.ae`.");
+          .step("Keep only one of " + quoted(owners) + " in `uses` in `world.ae`.");
     } else if (cause == Cause.SEVERAL) {
       draft
           .summary(
-              "The site holds more than one `settings` block for `"
+              "The assembly holds more than one `settings` block for `"
                   + group
                   + "`, which would leave it two answers for each setting.")
           .step("Keep one block and move the settings of the others into it.");
@@ -66,10 +66,10 @@ final class SettingExplanations {
           .summary(
               "A library's design file holds a `settings` block for `"
                   + group
-                  + "`. A library holds none, since its block and the site's could break the rule"
-                  + " of one block with no change the site could make.")
+                  + "`. A library holds none, since its block and the assembly's could break the rule"
+                  + " of one block with no change the assembly could make.")
           .step(
-              "Remove the block from the library. The site writes the settings its elements read.");
+              "Remove the block from the library. The assembly writes the settings its elements read.");
     }
   }
 
@@ -90,16 +90,16 @@ final class SettingExplanations {
                 + setting
                 + "` of the group `"
                 + group
-                + "`, and the site writes no `settings "
+                + "`, and the assembly writes no `settings "
                 + group
                 + "` block.")
         .stepElsewhere(
             "Write `settings "
                 + group
-                + " { ... }` in a design file of the site, with `"
+                + " { ... }` in a design file of the assembly, with `"
                 + setting
                 + "` and the other required settings of the group. If the component that declares"
-                + " the group is not in `uses` in `site.ae`, add it first.");
+                + " the group is not in `uses` in `world.ae`, add it first.");
   }
 
   private static String quoted(List<String> names) {

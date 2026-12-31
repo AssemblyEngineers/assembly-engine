@@ -24,9 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 /// fixtures show: an I/O failure and an engine fault, in text and as events, and the exit status of
 /// each.
 class PlanCommandTest {
-  private static final Path ONE_BOX =
-      Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
-  private static final String PLAN = ".ae/plans/p-fa33de085ac59a25";
+  private static final String PLAN = ".ae-world/plans/" + PlanHashTest.PLAN_ID;
 
   @TempDir Path site;
 
@@ -49,44 +47,47 @@ class PlanCommandTest {
   }
 
   private void copyOneBox() throws IOException {
-    try (Stream<Path> walk = Files.walk(ONE_BOX)) {
-      for (Path file : walk.filter(Files::isRegularFile).toList()) {
-        Path relative = ONE_BOX.relativize(file);
-        if (!relative.startsWith(Path.of(".ae", "plans"))) {
-          Files.createDirectories(site.resolve(relative).getParent());
-          Files.copy(file, site.resolve(relative));
-        }
-      }
-    }
+    PlanHashTest.oneBoxWorld(site);
   }
 
   @Test
   void stageOptionPublishesStagesWithoutChangingCellsOrOrder() throws IOException {
     copyOneBox();
 
-    Result unstaged = run("--json", "plan", "--snapshot", "bda5", "--registry", "0fd2");
+    Result unstaged =
+        run("--json", "plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2");
     Result staged =
-        run("--json", "plan", "--snapshot", "bda5", "--registry", "0fd2", "--stage", "100");
+        run(
+            "--json",
+            "plan",
+            "--assembly",
+            "bay",
+            "--snapshot",
+            "bda5",
+            "--registry",
+            "0fd2",
+            "--stage",
+            "100");
 
     assertEquals(ExitCode.FINISHED.status(), unstaged.status());
     assertEquals(ExitCode.FINISHED.status(), staged.status());
     assertEquals(
         """
         {"command":"plan","event":"started","registry":"0fd2","snapshot":"bda5"}
-        {"event":"finished","findings":[],"path":".ae/plans/p-fa33de085ac59a25","plan_id":"p-fa33de085ac59a25"}
+        {"event":"finished","findings":[],"path":".ae-world/plans/p-b034edb70c1a734f","plan_id":"p-b034edb70c1a734f"}
         """,
         unstaged.out());
     assertEquals(
         """
         {"command":"plan","event":"started","registry":"0fd2","snapshot":"bda5"}
-        {"event":"finished","findings":[],"path":".ae/plans/p-ccf4bbc2528be088","plan_id":"p-ccf4bbc2528be088"}
+        {"event":"finished","findings":[],"path":".ae-world/plans/p-406adab4223f5a92","plan_id":"p-406adab4223f5a92"}
         """,
         staged.out());
     assertEquals("", unstaged.err());
     assertEquals("", staged.err());
 
     Path unstagedPlan = site.resolve(PLAN);
-    Path stagedPlan = site.resolve(".ae/plans/p-ccf4bbc2528be088");
+    Path stagedPlan = site.resolve(".ae-world/plans/p-406adab4223f5a92");
     assertFalse(Files.exists(unstagedPlan.resolve("stages.json")));
     assertTrue(Files.exists(stagedPlan.resolve("stages.json")));
     assertTrue(Files.readString(stagedPlan.resolve("stages.json")).contains("\"max_cells\":100"));
@@ -105,9 +106,9 @@ class PlanCommandTest {
   @Test
   void aPlansDirectoryThatIsAFileIsAnIoFailureExitFourAtThePlanPath() throws IOException {
     copyOneBox();
-    Files.writeString(site.resolve(".ae/plans"), "a file", StandardCharsets.UTF_8);
+    Files.writeString(site.resolve(".ae-world/plans"), "a file", StandardCharsets.UTF_8);
 
-    Result result = run("plan", "--snapshot", "bda5", "--registry", "0fd2");
+    Result result = run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2");
 
     assertEquals(ExitCode.IO.status(), result.status());
     assertEquals("", result.out());
@@ -121,12 +122,12 @@ class PlanCommandTest {
     copyOneBox();
     assertEquals(
         ExitCode.FINISHED.status(),
-        run("plan", "--snapshot", "bda5", "--registry", "0fd2").status());
+        run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2").status());
     Path oldManifest = site.resolve(PLAN + "/manifest.json");
     byte[] oldPlan = Files.readAllBytes(oldManifest);
     Path guard =
         Files.writeString(
-            site.resolve("guard.ae"),
+            site.resolve("bay/guard.ae"),
             """
             protection guard {
               box = {
@@ -137,25 +138,45 @@ class PlanCommandTest {
             """);
     assertEquals(
         ExitCode.FINISHED.status(),
-        run("plan", "--snapshot", "bda5", "--registry", "0fd2").status());
-    Path protections = site.resolve(".ae/protections.json");
+        run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2").status());
+    Path protections = site.resolve(".ae-world/protections.json");
     byte[] protectedBytes = Files.readAllBytes(protections);
     assertTrue(Files.readString(protections).contains("\"max\":[15,0,15]"));
 
     Files.delete(guard);
-    String destination = ".ae/plans/p-ccf4bbc2528be088";
+    String destination = ".ae-world/plans/p-406adab4223f5a92";
     Path obstruction = Files.writeString(site.resolve(destination), "occupied");
-    Result failed = run("plan", "--snapshot", "bda5", "--registry", "0fd2", "--stage", "100");
+    Result failed =
+        run(
+            "plan",
+            "--assembly",
+            "bay",
+            "--snapshot",
+            "bda5",
+            "--registry",
+            "0fd2",
+            "--stage",
+            "100");
 
     assertEquals(ExitCode.ENGINE_FAULT.status(), failed.status(), failed.err());
-    assertTrue(failed.err().contains("p-ccf4bbc2528be088"), failed.err());
+    assertTrue(failed.err().contains("p-406adab4223f5a92"), failed.err());
     assertEquals("occupied", Files.readString(obstruction));
     assertArrayEquals(oldPlan, Files.readAllBytes(oldManifest));
     byte[] remaining = Files.readAllBytes(protections);
     assertArrayEquals(protectedBytes, remaining, new String(remaining, StandardCharsets.UTF_8));
 
     Files.delete(obstruction);
-    Result retry = run("plan", "--snapshot", "bda5", "--registry", "0fd2", "--stage", "100");
+    Result retry =
+        run(
+            "plan",
+            "--assembly",
+            "bay",
+            "--snapshot",
+            "bda5",
+            "--registry",
+            "0fd2",
+            "--stage",
+            "100");
     assertEquals(ExitCode.FINISHED.status(), retry.status(), retry.err());
     assertEquals("planned: " + destination + "\n", retry.out());
     assertEquals("{\"protections\":[],\"site\":\"hall\"}", Files.readString(protections));
@@ -164,17 +185,19 @@ class PlanCommandTest {
   @Test
   void aPlanDirectoryHoldingOtherBytesThanItsIdNamesIsAnEngineFaultExitThree() throws IOException {
     copyOneBox();
-    assertEquals(0, run("plan", "--snapshot", "bda5", "--registry", "0fd2").status());
+    assertEquals(
+        0, run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2").status());
 
     Files.writeString(site.resolve(PLAN + "/registry.json"), "{}", StandardCharsets.UTF_8);
 
-    Result result = run("--json", "plan", "--snapshot", "bda5", "--registry", "0fd2");
+    Result result =
+        run("--json", "plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2");
 
     assertEquals(ExitCode.ENGINE_FAULT.status(), result.status());
     assertEquals(
         """
         {"command":"plan","event":"started","registry":"0fd2","snapshot":"bda5"}
-        {"event":"failed","fault":{"invariant":"published-plan-is-its-id","kind":"engine","message":"p-fa33de085ac59a25 holds other bytes in registry.json"}}
+        {"event":"failed","fault":{"invariant":"published-plan-is-its-id","kind":"engine","message":"p-b034edb70c1a734f holds other bytes in registry.json"}}
         """,
         result.out());
     assertEquals("", result.err());
@@ -184,7 +207,8 @@ class PlanCommandTest {
   void aPlanDirectoryThatCannotBeReadIsAnIoFailureExitFourAndTheJsonStreamEndsWithFailed()
       throws IOException {
     copyOneBox();
-    assertEquals(0, run("plan", "--snapshot", "bda5", "--registry", "0fd2").status());
+    assertEquals(
+        0, run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2").status());
 
     Path cells = site.resolve(PLAN + "/cells");
     assumeTrue(Files.getFileAttributeView(cells, PosixFileAttributeView.class) != null);
@@ -194,13 +218,14 @@ class PlanCommandTest {
     try {
       // A user that can read it anyway, such as root, cannot show the failure.
       assumeFalse(Files.isReadable(cells));
-      Result result = run("--json", "plan", "--snapshot", "bda5", "--registry", "0fd2");
+      Result result =
+          run("--json", "plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2");
 
       assertEquals(ExitCode.IO.status(), result.status());
       assertEquals(
           """
           {"command":"plan","event":"started","registry":"0fd2","snapshot":"bda5"}
-          {"event":"failed","fault":{"kind":"io","message":"publishing the plan failed: AccessDeniedException","path":".ae/plans/p-fa33de085ac59a25"}}
+          {"event":"failed","fault":{"kind":"io","message":"publishing the plan failed: AccessDeniedException","path":".ae-world/plans/p-b034edb70c1a734f"}}
           """,
           result.out());
     } finally {
@@ -213,18 +238,19 @@ class PlanCommandTest {
       throws IOException {
     copyOneBox();
     Files.writeString(
-        site.resolve("floor.ae"),
-        Files.readString(site.resolve("floor.ae"), StandardCharsets.UTF_8)
+        site.resolve("bay/floor.ae"),
+        Files.readString(site.resolve("bay/floor.ae"), StandardCharsets.UTF_8)
             .replace("minecraft:stone", "minecraft:glass"),
         StandardCharsets.UTF_8);
 
-    Result result = run("--json", "plan", "--snapshot", "bda5", "--registry", "0fd2");
+    Result result =
+        run("--json", "plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2");
 
     assertEquals(ExitCode.FINISHED.status(), result.status());
     assertEquals(
         """
         {"command":"plan","event":"started","registry":"0fd2","snapshot":"bda5"}
-        {"event":"finished","findings":[{"cause":"unlisted_block","code":"AE5001","column":7,"line":1,"message":"The cells of floor cannot be planned: unlisted_block.","name":"floor","path":"floor.ae"}],"path":".ae/plans/p-ffa6ffabcd86362c","plan_id":"p-ffa6ffabcd86362c"}
+        {"event":"finished","findings":[{"cause":"unlisted_block","code":"AE5001","column":7,"line":1,"message":"The cells of bay.floor cannot be planned: unlisted_block.","name":"bay.floor","path":"bay/floor.ae"}],"path":".ae-world/plans/p-ee68a6a369e56da5","plan_id":"p-ee68a6a369e56da5"}
         """,
         result.out());
     assertEquals("", result.err());
@@ -234,10 +260,10 @@ class PlanCommandTest {
   void aDesignNestedTooDeepIsRefusedAtTheBraceThatIsTooDeep() throws IOException {
     copyOneBox();
     Files.writeString(
-        site.resolve("floor.ae"),
+        site.resolve("bay/floor.ae"),
         "cells floor {\n  a = " + "{ a = ".repeat(20_000) + "{}" + " }".repeat(20_000) + "\n}\n");
 
-    Result result = run("plan", "--snapshot", "bda5", "--registry", "0fd2");
+    Result result = run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "0fd2");
 
     assertEquals(ExitCode.REFUSED.status(), result.status(), result.err());
     // The 65th brace, whatever stands after it.
@@ -245,14 +271,27 @@ class PlanCommandTest {
         result
             .out()
             .contains(
-                "AE1001 nested_too_deep at floor.ae:2:391: Lists and records nest at most 64"
+                "AE1001 nested_too_deep at bay/floor.ae:2:391: Lists and records nest at most 64"
                     + " deep."),
         result.out());
   }
 
   @Test
-  void aRefusalIsTheLastEventOfAJsonStreamWithTheNameTheFindingCarries() {
-    Result result = run("--json", "plan", "--snapshot", "0000", "--registry", "sha256:0fd2");
+  void aRefusalIsTheLastEventOfAJsonStreamWithTheNameTheFindingCarries() throws IOException {
+    copyOneBox();
+    Files.delete(
+        site.resolve(".ae-world/registry")
+            .resolve("0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json"));
+    Result result =
+        run(
+            "--json",
+            "plan",
+            "--assembly",
+            "bay",
+            "--snapshot",
+            "0000",
+            "--registry",
+            "sha256:0fd2");
 
     assertEquals(ExitCode.REFUSED.status(), result.status());
     assertEquals(
@@ -263,6 +302,16 @@ class PlanCommandTest {
         result.out());
     assertEquals(
         result,
-        run("--json", "plan", "--snapshot", "0000", "--registry", "sha256:0fd2", "--stage", "100"));
+        run(
+            "--json",
+            "plan",
+            "--assembly",
+            "bay",
+            "--snapshot",
+            "0000",
+            "--registry",
+            "sha256:0fd2",
+            "--stage",
+            "100"));
   }
 }

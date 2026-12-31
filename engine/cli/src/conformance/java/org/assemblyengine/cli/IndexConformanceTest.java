@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
+import tools.jackson.databind.ObjectMapper;
 
 /// Runs `ae index verify` and `ae --json index verify` on the site of every case of
 /// `engine/conformance/fixtures/index`, and each command line of a case's `usage.txt`: standard
@@ -29,7 +31,6 @@ class IndexConformanceTest {
   private static final String RECEIPTS = "receipts";
   private static final String INDEX = "index";
   private static final String STATE = ".ae";
-  private static final String PENDING = ".ae/index/";
   // The directory of the stored snapshots the cases share, which is no case.
   private static final String SNAPSHOTS = "snapshots";
 
@@ -78,19 +79,83 @@ class IndexConformanceTest {
   private void verify(Path directory, List<String> json) throws IOException {
     Path work = Files.createTempDirectory("index-case");
     try {
-      Map<String, byte[]> expected = after(directory, start(directory, work));
+      boolean intermediate = intermediate(directory);
+      if (intermediate) verifyPrefix(directory, json);
+      var history = start(directory, work);
+      var expected = history.expected(after(directory, history.original()));
+      expected.put(WorldHistoryCases.LOCK, new byte[0]);
       var arguments = new ArrayList<String>(json);
       arguments.addAll(List.of("index", "verify"));
       CaseFiles.Run run = CaseFiles.run(arguments, work);
       String output = json.isEmpty() ? "verify.txt" : "verify.json";
       String text = CaseFiles.text(directory.resolve("verify.txt"));
-      assertEquals(CaseFiles.text(directory.resolve(output)), run.out(), "stdout");
+      String stdout =
+          intermediate
+              ? staleManifest(json)
+              : WorldHistoryCases.paths(CaseFiles.text(directory.resolve(output)));
+      assertEquals(stdout, run.out(), "stdout");
       assertEquals("", run.err(), "stderr");
-      assertEquals(text.startsWith("verified: ") ? 0 : 1, run.status(), "exit status");
+      assertEquals(
+          !intermediate && text.startsWith("verified: ") ? 0 : 1, run.status(), "exit status");
       CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
     } finally {
       CaseFiles.delete(work);
     }
+  }
+
+  /// These change fixtures name an intermediate manifest but supply a later receipt too.
+  private static boolean intermediate(Path directory) {
+    return List.of("merged-doorway", "unmerged-staged-other-plan-last")
+        .contains(directory.getFileName().toString());
+  }
+
+  private void verifyPrefix(Path directory, List<String> json) throws IOException {
+    Path work = Files.createTempDirectory("index-prefix");
+    try {
+      lay(directory, work);
+      String change = CaseFiles.text(directory.resolve("change.txt")).strip();
+      String last = change.substring(change.indexOf(' ') + 1);
+      Path entries = work.resolve(RECEIPTS);
+      try (var receipts = Files.list(entries)) {
+        for (var receipt : receipts.toList()) {
+          if (receipt.getFileName().toString().compareTo(last) > 0) CaseFiles.delete(receipt);
+        }
+      }
+      if (change.startsWith("unmerge ")) {
+        // The final reversal has yet to run, so its target still has its earlier 'done' bytes.
+        String first = "r-000000000001/receipt.json";
+        Files.copy(
+            FIXTURES.resolve("receipt/staged-and-other-plan/receipts").resolve(first),
+            entries.resolve(first),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      }
+      var history = WorldHistoryCases.install(work);
+      var expected = history.expected(history.original());
+      expected.put(WorldHistoryCases.LOCK, new byte[0]);
+      var arguments = new ArrayList<>(json);
+      arguments.addAll(List.of("index", "verify"));
+      var run = CaseFiles.run(arguments, work);
+      String output = json.isEmpty() ? "verify.txt" : "verify.json";
+      assertEquals(new CaseFiles.Run(0, CaseFiles.text(directory.resolve(output)), ""), run);
+      CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  private static String staleManifest(List<String> json) {
+    String path = WorldHistoryCases.OWNERSHIP + "manifest.json";
+    String name = "the manifest does not name the latest indexed receipt";
+    String message = "The ownership index is invalid: " + name + " (inconsistent).";
+    if (json.isEmpty()) return "AE5003 inconsistent at " + path + ": " + message + "\n";
+    return "{\"command\":\"index verify\",\"event\":\"started\"}\n"
+        + "{\"event\":\"refused\",\"findings\":[{\"cause\":\"inconsistent\",\"code\":\"AE5003\",\"message\":\""
+        + message
+        + "\",\"name\":\""
+        + name
+        + "\",\"path\":\""
+        + path
+        + "\"}]}\n";
   }
 
   // Runs `ae index diff` in a copy of the case's site, which it must leave as it was: a diff takes
@@ -99,14 +164,16 @@ class IndexConformanceTest {
   private void diff(Path directory, List<String> json) throws IOException {
     Path work = Files.createTempDirectory("index-diff");
     try {
-      Map<String, byte[]> expected = judged(directory, work);
+      var history = judged(directory, work);
+      var expected = history.expected(history.original());
       CaseFiles.Run run = CaseFiles.run(command(directory, json, "diff"), work);
       String output = json.isEmpty() ? "diff.txt" : "diff.json";
-      assertEquals(CaseFiles.text(directory.resolve(output)), run.out(), "stdout");
+      assertEquals(
+          WorldHistoryCases.paths(CaseFiles.text(directory.resolve(output))), run.out(), "stdout");
       assertEquals("", run.err(), "stderr");
       assertEquals(0, run.status(), "exit status");
       if (json.isEmpty()) {
-        CaseFiles.assertFindings(directory, json, run.out());
+        assertFindings(directory, run.out());
       }
       CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
     } finally {
@@ -120,30 +187,83 @@ class IndexConformanceTest {
   private void accept(Path directory, List<String> json) throws IOException {
     Path work = Files.createTempDirectory("index-accept");
     try {
-      var expected = new TreeMap<String, byte[]>(judged(directory, work));
+      var history = judged(directory, work);
+      var end = history.original();
       Path from = directory.resolve("accept.from");
       if (Files.exists(from)) {
-        expected.keySet().removeIf(path -> path.startsWith(INDEX + "/"));
+        end.keySet().removeIf(path -> path.startsWith(INDEX + "/"));
         for (Map.Entry<String, byte[]> file :
             CaseFiles.read(FIXTURES.resolve(CaseFiles.text(from).strip()).resolve(INDEX))
                 .entrySet()) {
-          expected.put(INDEX + "/" + file.getKey(), file.getValue());
+          end.put(INDEX + "/" + file.getKey(), file.getValue());
         }
       }
-      expected.put(CaseFiles.LOCK, new byte[0]);
+      var expected = history.expected(end);
+      expected.put(WorldHistoryCases.LOCK, new byte[0]);
       CaseFiles.Run run = CaseFiles.run(command(directory, json, "accept-drift"), work);
       String output = json.isEmpty() ? "accept.txt" : "accept.json";
       String text = CaseFiles.text(directory.resolve("accept.txt"));
-      assertEquals(CaseFiles.text(directory.resolve(output)), run.out(), "stdout");
+      String expectedOutput = WorldHistoryCases.paths(CaseFiles.text(directory.resolve(output)));
+      boolean pending = WorldSettlementCases.pending(history.original());
+      String receipt =
+          pending
+              ? text.substring(
+                  text.indexOf("receipts/r-") + "receipts/".length(),
+                  text.indexOf("receipts/r-") + "receipts/".length() + 14)
+              : "";
+      if (pending) {
+        expectedOutput = pendingAcceptance(directory, receipt, json);
+      }
+      assertEquals(expectedOutput, run.out(), "stdout");
       assertEquals("", run.err(), "stderr");
       assertEquals(text.startsWith("accepted: ") ? 0 : 1, run.status(), "exit status");
-      if (json.isEmpty() && run.status() == 1) {
-        CaseFiles.assertFindings(directory, json, run.out());
+      if (pending && json.isEmpty()) {
+        assertEquals(
+            List.of("AE5003 pending " + WorldHistoryCases.ENTRIES + receipt + "/receipt.json -"),
+            CaseFiles.printedFindings(run.out()));
+      } else if (json.isEmpty() && run.status() == 1) {
+        assertFindings(directory, run.out());
       }
-      CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
+      var actual = CaseFiles.read(work);
+      CaseFiles.assertSameFiles(expected, actual);
+      if (text.contains(" records in ")) {
+        String id = text.strip().substring(text.lastIndexOf(' ') + 1);
+        validateOwnership(
+            "index-manifest", actual.get(WorldHistoryCases.OWNERSHIP + "manifest.json"));
+        validateOwnership(
+            "index-acceptance",
+            actual.get(WorldHistoryCases.OWNERSHIP + "accepted/" + id + ".json"));
+      }
     } finally {
       CaseFiles.delete(work);
     }
+  }
+
+  /// Validate the published bytes, including the identity of the new world records.
+  private static void validateOwnership(String name, byte[] bytes) throws IOException {
+    var document = new ObjectMapper().readTree(bytes);
+    assertEquals(2, document.path("format").asInt(), name);
+    var errors = SolveConformanceTest.schema(name + ".schema.json").validate(document);
+    assertTrue(errors.isEmpty(), () -> name + " " + errors);
+  }
+
+  /// A pending operation prevents a writer from judging drift. Diff still reads the old evidence.
+  private static String pendingAcceptance(Path directory, String receipt, List<String> json)
+      throws IOException {
+    String path = WorldHistoryCases.ENTRIES + receipt + "/receipt.json";
+    String operation =
+        directory.getFileName().toString().equals("unmerge-interrupted") ? "rollback" : "apply";
+    String name = operation + " requires ae world settle";
+    String message = "The ownership index is invalid: " + name + " (pending).";
+    if (json.isEmpty()) return "AE5003 pending at " + path + ": " + message + "\n";
+    return CaseFiles.lines(directory.resolve("accept.json")).getFirst()
+        + "\n{\"event\":\"refused\",\"findings\":[{\"cause\":\"pending\",\"code\":\"AE5003\",\"message\":\""
+        + message
+        + "\",\"name\":\""
+        + name
+        + "\",\"path\":\""
+        + path
+        + "\"}]}\n";
   }
 
   // `ae [--json] index <command> --snapshot <value>`, with the value the case's `snapshot.txt`
@@ -163,8 +283,7 @@ class IndexConformanceTest {
   // Lays the case's site out and adds what a judgment of drift reads: every stored snapshot of the
   // fixtures, which a value of `--snapshot` names among all of them, and the plans of the plan
   // directory fixture case that `plans.base` names. Returns the files the site holds.
-  private Map<String, byte[]> judged(Path directory, Path work) throws IOException {
-    start(directory, work);
+  private WorldHistoryCases judged(Path directory, Path work) throws IOException {
     CaseFiles.copy(CASES.resolve(SNAPSHOTS), work.resolve(".ae/snapshots"));
     CaseFiles.copy(FIXTURES.resolve("check").resolve(SNAPSHOTS), work.resolve(".ae/snapshots"));
     Path plans = directory.resolve("plans.base");
@@ -172,7 +291,7 @@ class IndexConformanceTest {
       Path source = FIXTURES.resolve(CaseFiles.text(plans).strip()).resolve(".ae/plans");
       CaseFiles.copy(source, work.resolve(".ae/plans"));
     }
-    return new TreeMap<>(CaseFiles.read(work));
+    return start(directory, work);
   }
 
   // Runs one line of `usage.txt`, its cause, the arguments after `ae` and then what the message
@@ -180,7 +299,8 @@ class IndexConformanceTest {
   private void usage(Path directory, String line) throws IOException {
     Path work = Files.createTempDirectory("index-usage");
     try {
-      Map<String, byte[]> expected = start(directory, work);
+      var history = start(directory, work);
+      var expected = history.expected(history.original());
       List<String> parts = Arrays.asList(line.split(" \\| ", 2));
       List<String> words = Arrays.asList(parts.getFirst().split(" ", -1));
       String cause = words.getFirst();
@@ -200,7 +320,24 @@ class IndexConformanceTest {
 
   // Lays the case's site out in the working directory and returns the files it holds: its own
   // `receipts/` or else the store of its `receipts.base`, its `index/` and its `.ae/`.
-  private Map<String, byte[]> start(Path directory, Path work) throws IOException {
+  private WorldHistoryCases start(Path directory, Path work) throws IOException {
+    lay(directory, work);
+    boolean interrupted =
+        WorldSettlementCases.pending(CaseFiles.read(work))
+            || Files.exists(directory.resolve(".ae/index/pending.json"));
+    // A missing manifest is a preserved gap. A present but invalid one is a staged fault.
+    boolean corrupt =
+        Files.exists(directory.resolve("index/manifest.json"))
+            && CaseFiles.text(directory.resolve("verify.txt")).startsWith("AE5003 ");
+    return WorldHistoryCases.install(work, intermediate(directory) || interrupted || corrupt);
+  }
+
+  private void lay(Path directory, Path work) throws IOException {
+    String header = CaseFiles.text(FIXTURES.resolve("plan-directory/one-box/site.ae"));
+    if (directory.getFileName().toString().equals("role-changed")) {
+      header = header.replace("minecraft:overworld", "minecraft:the_nether");
+    }
+    Files.writeString(work.resolve("site.ae"), header);
     Path own = directory.resolve(RECEIPTS);
     CaseFiles.copy(
         Files.isDirectory(own) ? own : store(directory.resolve("receipts.base")),
@@ -210,7 +347,6 @@ class IndexConformanceTest {
         CaseFiles.copy(directory.resolve(part), work.resolve(part));
       }
     }
-    return new TreeMap<>(CaseFiles.read(work));
   }
 
   // The files a verify leaves: the site it started with and the empty lock it takes, except that a
@@ -223,14 +359,23 @@ class IndexConformanceTest {
     if (Files.exists(from)) {
       expected
           .keySet()
-          .removeIf(path -> path.startsWith(RECEIPTS + "/") || path.startsWith(PENDING));
+          .removeIf(path -> path.startsWith(RECEIPTS + "/") || path.startsWith(".ae/index/"));
       for (Map.Entry<String, byte[]> file : CaseFiles.read(store(from)).entrySet()) {
         expected.put(RECEIPTS + "/" + file.getKey(), file.getValue());
       }
     }
     CaseFiles.expectedIndex(FIXTURES, directory, expected);
-    expected.put(CaseFiles.LOCK, new byte[0]);
     return expected;
+  }
+
+  private static void assertFindings(Path directory, String output) throws IOException {
+    Path findings = directory.resolve("findings.txt");
+    if (Files.exists(findings)) {
+      assertEquals(
+          CaseFiles.lines(findings).stream().map(WorldHistoryCases::paths).toList(),
+          CaseFiles.printedFindings(output),
+          "findings");
+    }
   }
 
   // The `receipts/` of the receipt fixture case a file of the case names.

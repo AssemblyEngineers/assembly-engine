@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "World format",
+  "description": "The .ae-world/format.json declaration. The world name must match world.ae. A converted world also records the original history and the assembly that owns it.",
+  "type": "object",
+  "required": ["features", "format", "world"],
+  "additionalProperties": false,
+  "properties": {
+    "features": {"const": []},
+    "format": {"const": 2},
+    "world": {"$ref": "#/$defs/Name"},
+    "legacy": {
+      "type": "object",
+      "required": ["assembly", "receipts", "acceptances", "manifest", "archive", "plans"],
+      "additionalProperties": false,
+      "properties": {
+        "assembly": {"$ref": "#/$defs/Name"},
+        "receipts": {"type": "integer", "minimum": 0},
+        "acceptances": {"type": "integer", "minimum": 0},
+        "manifest": {"$ref": "#/$defs/OptionalFingerprint"},
+        "archive": {"$ref": "#/$defs/Fingerprint"},
+        "plans": {
+          "type": "object",
+          "propertyNames": {"pattern": "^p-[0-9a-f]{16}$"},
+          "additionalProperties": {"$ref": "#/$defs/OptionalFingerprint"}
+        },
+        "design_paths": {
+          "type": "object",
+          "required": ["assembly.ae"],
+          "additionalProperties": false,
+          "properties": {
+            "assembly.ae": {"type": "string", "pattern": "^assembly_design(_([2-9]|[1-9][0-9]+))?\\.ae$"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "Fingerprint": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "OptionalFingerprint": {
+      "description": "Null records an absent original manifest.",
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/Fingerprint"}]
+    }
+  }
+}

@@ -48,19 +48,26 @@ class ComponentLibraryPlanTest {
 
   @Test
   void aPlanUsesAnElementOfTheLibraryThatAddingAComponentBrought() throws IOException {
+    PlanHashTest.emptyWorld(site);
     for (String kept : List.of(".ae/snapshots", ".ae/registry")) {
-      copy(SITE.resolve(kept), site.resolve(kept));
+      copy(SITE.resolve(kept), site.resolve(kept.replace(".ae/", ".ae-world/")));
     }
-    Files.copy(SITE.resolve("site.ae"), site.resolve("site.ae"));
+    Files.writeString(
+        site.resolve("world.ae"),
+        "world hall { language = 1 format = 2 uses = [\"fixture.shapes\"] }");
+    Files.writeString(
+        site.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,-8,0] max = [47,15,15] } }");
     // fixture.shapes lowers only elements with names it lists, `tile` among them.
-    Files.writeString(site.resolve("tile.ae"), "shadow tile {\n  mode = 0\n  on = tablet\n}\n");
+    Files.writeString(site.resolve("bay/tile.ae"), "shadow tile {\n  mode = 0\n  on = tablet\n}\n");
     writeJarWithLibrary(site.resolve("shapes.jar"));
 
     run("component", "add", "--file", "shapes.jar");
-    run("plan", "--snapshot", "bda5", "--registry", "9e13");
+    run("plan", "--assembly", "bay", "--snapshot", "bda5", "--registry", "9e13");
 
     String order;
-    try (Stream<Path> made = Files.list(site.resolve(".ae").resolve("plans"))) {
+    try (Stream<Path> made = Files.list(site.resolve(".ae-world").resolve("plans"))) {
       order = Files.readString(made.findFirst().orElseThrow().resolve("order.json"));
     }
     // The two cells of the library's `tablet`, which its data file makes, and east of them the

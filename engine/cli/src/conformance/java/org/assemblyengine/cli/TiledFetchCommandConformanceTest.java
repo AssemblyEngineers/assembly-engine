@@ -255,6 +255,7 @@ class TiledFetchCommandConformanceTest {
   @Test
   void aFetchOfThreeTilesWritesAProgressEventForEachAndTheManifest() throws Exception {
     Path site = Files.createTempDirectory("tiled-events");
+    CaseFiles.world(site, "minecraft:the_end");
     try (StreamingMod mod = StreamingMod.start()) {
       scripted(mod, List.of(TILE_0, TILE_2, TILE_4), 3, StreamingMod.Ending.CLOSE);
       Files.writeString(site.resolve("servers.json"), servers(site, mod.port()));
@@ -269,14 +270,15 @@ class TiledFetchCommandConformanceTest {
           {"box":{"count_x":1,"count_z":1,"cx":4,"cz":0},"done":3,"event":"progress","path":".ae/snapshots/%s.json","reused":false,"total":3}
           {"event":"finished","path":".ae/manifests/%s.json"}
           """
-              .formatted(TILE_0, TILE_2, TILE_4, MANIFEST),
+              .formatted(TILE_0, TILE_2, TILE_4, MANIFEST)
+              .replace(".ae/", ".ae-world/"),
           run.out());
       assertEquals(0, run.status());
       assertEquals("", run.err());
       assertEquals(
           Files.readString(POOL.resolve("manifests").resolve(MANIFEST + ".json")),
-          Files.readString(site.resolve(".ae/manifests/" + MANIFEST + ".json")));
-      assertFalse(Files.exists(site.resolve(".ae/fetches/" + JOURNAL + ".json")));
+          Files.readString(site.resolve(".ae-world/manifests/" + MANIFEST + ".json")));
+      assertFalse(Files.exists(site.resolve(".ae-world/fetches/" + JOURNAL + ".json")));
     } finally {
       CaseFiles.delete(site);
     }
@@ -287,20 +289,24 @@ class TiledFetchCommandConformanceTest {
   @Test
   void aTileRemovedAfterItWasStoredDoesNotHideWhatTheFetchStored() throws Exception {
     Path site = Files.createTempDirectory("tiled-removed");
+    CaseFiles.world(site, "minecraft:the_end");
     try (StreamingMod mod = StreamingMod.start()) {
       scripted(mod, List.of(TILE_0, TILE_2, TILE_4), 3, StreamingMod.Ending.CLOSE);
       Files.writeString(site.resolve("servers.json"), servers(site, mod.port()));
-      var out = new RemovesAfterTheLastTile(site.resolve(".ae/snapshots/" + TILE_0 + ".json"));
+      var out =
+          new RemovesAfterTheLastTile(site.resolve(".ae-world/snapshots/" + TILE_0 + ".json"));
       var printed = new PrintStream(out, true, StandardCharsets.UTF_8);
 
       int status = Ae.run(fetch("--json", THREE_REGIONS), site, printed, printed);
 
       assertEquals(0, status, out.toString(StandardCharsets.UTF_8));
-      assertFalse(Files.exists(site.resolve(".ae/snapshots/" + TILE_0 + ".json")));
+      assertFalse(Files.exists(site.resolve(".ae-world/snapshots/" + TILE_0 + ".json")));
       assertTrue(
           out.toString(StandardCharsets.UTF_8)
               .endsWith(
-                  "{\"event\":\"finished\",\"path\":\".ae/manifests/" + MANIFEST + ".json\"}\n"),
+                  "{\"event\":\"finished\",\"path\":\".ae-world/manifests/"
+                      + MANIFEST
+                      + ".json\"}\n"),
           out.toString(StandardCharsets.UTF_8));
     } finally {
       CaseFiles.delete(site);
@@ -331,13 +337,14 @@ class TiledFetchCommandConformanceTest {
   @Test
   void aTextRunPrintsOnlyTheManifestItStored() throws Exception {
     Path site = Files.createTempDirectory("tiled-text");
+    CaseFiles.world(site, "minecraft:the_end");
     try (StreamingMod mod = StreamingMod.start()) {
       scripted(mod, List.of(TILE_0, TILE_2, TILE_4), 3, StreamingMod.Ending.CLOSE);
       Files.writeString(site.resolve("servers.json"), servers(site, mod.port()));
 
       CaseFiles.Run run = CaseFiles.run(fetch(null, THREE_REGIONS), site);
 
-      assertEquals("stored: .ae/manifests/" + MANIFEST + ".json\n", run.out());
+      assertEquals("stored: .ae-world/manifests/" + MANIFEST + ".json\n", run.out());
       assertEquals(0, run.status());
     } finally {
       CaseFiles.delete(site);
@@ -347,6 +354,7 @@ class TiledFetchCommandConformanceTest {
   @Test
   void aResumedFetchTellsOfTheTilesItReusedFirstAndAsksForTheRest() throws Exception {
     Path site = Files.createTempDirectory("tiled-resume");
+    CaseFiles.world(site, "minecraft:the_end");
     try (StreamingMod mod = StreamingMod.start()) {
       scripted(mod, List.of(TILE_4), 1, StreamingMod.Ending.CLOSE);
       Files.writeString(site.resolve("servers.json"), servers(site, mod.port()));
@@ -364,7 +372,8 @@ class TiledFetchCommandConformanceTest {
           {"box":{"count_x":1,"count_z":1,"cx":4,"cz":0},"done":3,"event":"progress","path":".ae/snapshots/%s.json","reused":false,"total":3}
           {"event":"finished","path":".ae/manifests/%s.json"}
           """
-              .formatted(TILE_0, TILE_2, TILE_4, MANIFEST),
+              .formatted(TILE_0, TILE_2, TILE_4, MANIFEST)
+              .replace(".ae/", ".ae-world/"),
           run.out());
       assertEquals(0, run.status());
     } finally {
@@ -375,6 +384,7 @@ class TiledFetchCommandConformanceTest {
   @Test
   void aFetchThatEndsEarlyRefusesAfterTheProgressItMadeAndLeavesItsJournal() throws Exception {
     Path site = Files.createTempDirectory("tiled-early");
+    CaseFiles.world(site, "minecraft:the_end");
     try (StreamingMod mod = StreamingMod.start()) {
       scripted(mod, List.of(TILE_0, TILE_2), -1, StreamingMod.Ending.CLOSE);
       Files.writeString(site.resolve("servers.json"), servers(site, mod.port()));
@@ -385,9 +395,9 @@ class TiledFetchCommandConformanceTest {
           "AE6017 unfinished: The stream of the server did not finish as asked: unfinished.\n",
           run.out());
       assertEquals(1, run.status());
-      assertTrue(Files.exists(site.resolve(".ae/fetches/" + JOURNAL + ".json")));
-      assertTrue(Files.exists(site.resolve(".ae/snapshots/" + TILE_0 + ".json")));
-      assertTrue(Files.exists(site.resolve(".ae/snapshots/" + TILE_2 + ".json")));
+      assertTrue(Files.exists(site.resolve(".ae-world/fetches/" + JOURNAL + ".json")));
+      assertTrue(Files.exists(site.resolve(".ae-world/snapshots/" + TILE_0 + ".json")));
+      assertTrue(Files.exists(site.resolve(".ae-world/snapshots/" + TILE_2 + ".json")));
     } finally {
       CaseFiles.delete(site);
     }
@@ -433,7 +443,7 @@ class TiledFetchCommandConformanceTest {
 
   /// Puts a file of the pool in the site, under its own name.
   private static void lay(Path site, String directory, String name) throws IOException {
-    Path target = site.resolve(".ae").resolve(directory).resolve(name + ".json");
+    Path target = site.resolve(".ae-world").resolve(directory).resolve(name + ".json");
     Files.createDirectories(target.getParent());
     Files.copy(POOL.resolve(directory).resolve(name + ".json"), target);
   }

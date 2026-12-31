@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -35,19 +34,13 @@ class FmtConformanceTest {
   private void run(Path directory) throws IOException {
     Path work = Files.createTempDirectory("fmt-case");
     try {
-      Map<String, byte[]> expectedFiles = new TreeMap<>();
-      if (Files.isDirectory(directory.resolve("site"))) {
-        CaseFiles.copy(directory.resolve("site"), work);
-        expectedFiles.putAll(CaseFiles.read(directory.resolve("site")));
-      }
-      if (Files.isDirectory(directory.resolve("after"))) {
-        expectedFiles.putAll(CaseFiles.read(directory.resolve("after")));
-      }
-      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
+      Map<String, byte[]> expectedFiles = WorldEditCases.install(directory, work);
+      List<String> arguments = WorldEditCases.arguments(directory);
 
       CaseFiles.Run run = CaseFiles.run(arguments, work);
 
-      CaseFiles.assertOutputs(directory, arguments, run);
+      CaseFiles.assertOutputs(
+          directory, arguments, run, text -> WorldEditCases.project(directory, arguments, text));
       CaseFiles.assertSameFiles(expectedFiles, CaseFiles.read(work));
     } finally {
       CaseFiles.delete(work);

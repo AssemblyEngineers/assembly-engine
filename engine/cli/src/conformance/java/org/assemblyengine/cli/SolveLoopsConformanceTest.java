@@ -18,7 +18,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.serve.JobLedger;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -165,7 +164,7 @@ class SolveLoopsConformanceTest {
       Files.write(control.resolve("edits." + name), lines);
     }
     if (row.has("store")) {
-      var note = site.resolve("data/stores/test.loops/note");
+      var note = site.resolve("bay/data/stores/test.loops/note");
       Files.createDirectories(note.getParent());
       Files.writeString(note, "old");
       for (String name : names(row.path("starts")))
@@ -185,7 +184,7 @@ class SolveLoopsConformanceTest {
 
   /// Run the CLI and validate every event against the unchanged schema.
   private static List<JsonNode> command(Path site, String target, int status) throws Exception {
-    var args = new ArrayList<>(List.of("--json", "solve"));
+    var args = new ArrayList<>(List.of("--json", "solve", "--assembly", "bay"));
     if (target.isEmpty()) args.add("--stale");
     else args.addAll(List.of(target, "--component", COMPONENT, "--solver", "lay"));
     args.addAll(stored(site));
@@ -202,22 +201,23 @@ class SolveLoopsConformanceTest {
   private static List<String> starts(List<JsonNode> events) {
     return events.stream()
         .filter(e -> e.path("event").asString().equals("job"))
-        .map(e -> e.path("element").asString())
+        .map(e -> SolveStaleConformanceTest.local(e.path("element").asString()))
         .toList();
   }
 
   /// Apply the whole review with the independent client.
   private static void accept(Path site, JsonNode terminal) throws IOException {
-    var offers =
-        terminal.path("review").valueStream().map(e -> new StaleAcceptance.Offer("", e)).toList();
-    assertTrue(StaleAcceptance.refusal(site, offers).isEmpty());
-    StaleAcceptance.commit(offers);
+    var offers = terminal.path("review").valueStream().map(WorldSolverFixture::offer).toList();
+    if (offers.isEmpty()) return;
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    assertTrue(review.check().isEmpty());
+    review.commit();
   }
 
   /// All files a solve must leave untouched before acceptance.
   private static Map<String, String> authored(Path site) throws IOException {
     var files = new TreeMap<>(SolveStaleConformanceTest.entries(site));
-    files.keySet().removeIf(path -> path.startsWith(".ae"));
+    files.keySet().removeIf(path -> path.startsWith(".ae") && !path.equals(StaleBindings.TABLE));
     return files;
   }
 
@@ -238,17 +238,18 @@ class SolveLoopsConformanceTest {
       assertFalse(terminal.has("pending"));
       accept(site, terminal);
       if (id(row).equals("no-addition"))
-        assertFalse(Files.readString(site.resolve("design.ae")).contains("on = b"));
+        assertFalse(Files.readString(site.resolve("bay/design.ae")).contains("on = b"));
       return;
     }
     assertEquals("solver_failed", terminal.path("findings").path(0).path("cause").asString());
     checkFailure(row, terminal.path("result"));
     if (!current) {
-      Path jobs = site.resolve(".ae/jobs");
+      Path jobs = site.resolve(".ae-world/jobs");
       for (var event : events) {
         if (!event.path("event").asString().equals("job")) continue;
         var directory = jobs.resolve(event.path("job").asString());
-        if (!event.path("element").asString().equals(target)) assertFalse(Files.exists(directory));
+        if (!event.path("element").asString().equals("bay." + target))
+          assertFalse(Files.exists(directory));
         else {
           assertFalse(Files.exists(directory.resolve("solution")));
           assertFalse(Files.exists(directory.resolve("store")));
@@ -302,12 +303,12 @@ class SolveLoopsConformanceTest {
             site, stored(site), site.resolveSibling(site.getFileName() + ".err"))) {
       session.status();
       var start = JSON.createObjectNode().put("component", COMPONENT).put("solver", "lay");
-      var lines = Files.readAllLines(site.resolve("design.ae"));
+      var lines = Files.readAllLines(site.resolve("bay/design.ae"));
       int index = 0;
       while (!lines.get(index).startsWith("node " + target + " ")) index++;
       start
           .putObject("target")
-          .put("path", "design.ae")
+          .put("path", "bay/design.ae")
           .putObject("start")
           .put("line", index)
           .put("character", 0);
@@ -327,7 +328,7 @@ class SolveLoopsConformanceTest {
       for (Path root : List.of(site, text)) {
         Files.writeString(root.resolve(StaleCase.CONTROL).resolve("gives.a"), "answer");
         accept(root, command(root, "", 0).getLast());
-        Files.deleteIfExists(root.resolve(".ae/jobs/last-stale.json"));
+        Files.deleteIfExists(root.resolve(".ae-world/jobs/last-stale.json"));
       }
     }
     for (int pass = 0; pass < row.path("runs").size(); pass++) {
@@ -339,13 +340,15 @@ class SolveLoopsConformanceTest {
       var events = runPass(site, row, pass);
       var terminal = events.getLast();
       assertEquals(names(expected.path("starts")), starts(events));
-      assertEquals(names(expected.path("pending")), names(terminal.path("pending")));
+      assertEquals(
+          names(expected.path("pending")),
+          names(terminal.path("pending")).stream().map(SolveStaleConformanceTest::local).toList());
       checkBytes(site, terminal, expected, starts(events));
       var run = textPass(text, row, pass);
       assertEquals(0, run.exit().status(), run.out());
       checkText(expected, run.out());
       if (expected.path("pending").isEmpty())
-        assertFalse(Files.exists(site.resolve(".ae/jobs/last-stale.json")));
+        assertFalse(Files.exists(site.resolve(".ae-world/jobs/last-stale.json")));
       if (pass > 0 || !row.path("discard").asBoolean()) {
         accept(site, terminal);
         accept(text, terminalFor(text, run.out()));
@@ -356,15 +359,14 @@ class SolveLoopsConformanceTest {
     }
   }
 
-  /// An intervening edit can leave a finished review with a refused offer. Even when the pending
-  /// list repeats, the review cannot be applied and must leave the earlier evidence alone.
+  /// An intervening edit refuses the whole world review and leaves the previous evidence intact.
   @Test
   void preservesEvidenceWhenAReviewContainsARefusedOffer() throws Exception {
     var row = cases("runs").filter(r -> id(r).equals("repeat")).findFirst().orElseThrow();
     Path site = install(temp.resolve("held"), row);
     configure(site, row, 0);
     accept(site, command(site, "", 0).getLast());
-    Path record = site.resolve(".ae/jobs/last-stale.json");
+    Path record = site.resolve(".ae-world/jobs/last-stale.json");
     var before = Files.readAllBytes(record);
     configure(site, row, 1);
     Path control = site.resolve(StaleCase.CONTROL);
@@ -384,19 +386,15 @@ class SolveLoopsConformanceTest {
         Thread.sleep(10);
       assertTrue(Files.exists(holding));
       Files.writeString(
-          site.resolve("design.ae"), "\n# changed\n", java.nio.file.StandardOpenOption.APPEND);
+          site.resolve("bay/design.ae"), "\n# changed\n", java.nio.file.StandardOpenOption.APPEND);
     } finally {
       Files.createFile(control.resolve("release"));
     }
     var finished = run.get();
-    assertEquals(0, finished.exit().status(), finished.out());
-    assertFalse(finished.out().contains("The site does not settle."), finished.out());
-    var review = terminalFor(site, finished.out()).path("review");
-    assertEquals(2, review.size());
-    var refused = review.path(0);
-    assertEquals("done", refused.path("outcome").asString());
-    assertTrue(refused.path("edit").isNull());
-    assertEquals("content_modified", refused.path("refused").asString());
+    assertEquals(1, finished.exit().status(), finished.out());
+    assertFalse(finished.out().contains("The world does not settle."), finished.out());
+    assertTrue(finished.out().contains("AE8026"), finished.out());
+    assertTrue(Files.readString(site.resolve("bay/design.ae")).endsWith("# changed\n"));
     assertArrayEquals(before, Files.readAllBytes(record));
   }
 
@@ -411,8 +409,8 @@ class SolveLoopsConformanceTest {
       Files.writeString(control.resolve("stages." + name), "note");
     configure(site, row, 0);
     accept(site, command(site, "", 0).getLast());
-    assertEquals("a", Files.readString(site.resolve("data/stores/test.loops/note")));
-    Path record = site.resolve(".ae/jobs/last-stale.json");
+    assertEquals("a", Files.readString(site.resolve("bay/data/stores/test.loops/note")));
+    Path record = site.resolve(".ae-world/jobs/last-stale.json");
     String before = Files.readString(record);
     configure(site, row, 1);
     Files.writeString(control.resolve("outcome.a"), "failed");
@@ -429,7 +427,7 @@ class SolveLoopsConformanceTest {
   /// Hold a lower numbered ledger during the first run only.
   private static List<JsonNode> runPass(Path site, JsonNode row, int pass) throws Exception {
     if (pass != 0 || !id(row).equals("reused-number")) return command(site, "", 0);
-    try (var ledger = JobLedger.open(site)) {
+    try (var ledger = WorldSolverFixture.jobs(site).ledger()) {
       assertEquals(1, ledger.number());
       return command(site, "", 0);
     }
@@ -439,7 +437,7 @@ class SolveLoopsConformanceTest {
   private static StaleRun.Result textPass(Path site, JsonNode row, int pass) throws Exception {
     if (pass != 0 || !id(row).equals("reused-number"))
       return StaleRun.run(site, Rendering.TEXT, StaleRun.Interruption.NONE);
-    try (var ledger = JobLedger.open(site)) {
+    try (var ledger = WorldSolverFixture.jobs(site).ledger()) {
       assertEquals(1, ledger.number());
       return StaleRun.run(site, Rendering.TEXT, StaleRun.Interruption.NONE);
     }
@@ -451,7 +449,8 @@ class SolveLoopsConformanceTest {
     var review = result.putArray("review");
     for (String line : output.lines().filter(s -> s.startsWith("solved: ")).toList()) {
       review.add(
-          JSON.readTree(Files.readString(site.resolve(line.substring(line.indexOf(".ae/jobs/"))))));
+          JSON.readTree(
+              Files.readString(site.resolve(line.substring(line.indexOf(".ae-world/jobs/"))))));
     }
     return result;
   }
@@ -472,12 +471,14 @@ class SolveLoopsConformanceTest {
 
   /// Only a repeated projection replaces the ordinary invitation.
   private static void checkText(JsonNode expected, String output) {
-    var pending = String.join(", ", names(expected.path("pending")));
+    var pending =
+        String.join(
+            ", ", names(expected.path("pending")).stream().map(name -> "bay." + name).toList());
     switch (expected.path("text").asString()) {
       case "repeat" -> {
         assertTrue(
             output.endsWith(
-                "The site does not settle. The pending list is still " + pending + ".\n"),
+                "The world does not settle. The pending list is still " + pending + ".\n"),
             output);
         assertFalse(output.contains("again once"));
       }
@@ -494,7 +495,7 @@ class SolveLoopsConformanceTest {
     var payloads = new ArrayList<String>();
     for (int i = 0; i < starts.size(); i++) {
       var change = terminal.path("review").path(i).path("edit").path("documentChanges").path(0);
-      Path old = site.resolve("data/solved/" + starts.get(i) + ".answer");
+      Path old = site.resolve("bay/data/solved/" + starts.get(i) + ".answer");
       if (!Files.exists(old)) continue;
       var before = Files.readAllBytes(old);
       var after = Files.readAllBytes(Path.of(URI.create(change.path("oldUri").asString())));
@@ -509,7 +510,7 @@ class SolveLoopsConformanceTest {
   /// Alter one input or one piece of retained evidence between passes.
   private static void intervene(Path root, JsonNode row, String change, Map<Path, byte[]> sentinels)
       throws IOException {
-    Path jobs = root.resolve(".ae/jobs");
+    Path jobs = root.resolve(".ae-world/jobs");
     Path marker = jobs.resolve("last-stale.json");
     if (id(row).equals("legacy")) Files.delete(marker);
     if (id(row).equals("unwritable")) {
@@ -523,9 +524,11 @@ class SolveLoopsConformanceTest {
     switch (change) {
       case "append a design comment" ->
           Files.writeString(
-              root.resolve("design.ae"), "\n# changed\n", java.nio.file.StandardOpenOption.APPEND);
+              root.resolve("bay/design.ae"),
+              "\n# changed\n",
+              java.nio.file.StandardOpenOption.APPEND);
       case "add a store file" -> {
-        var note = root.resolve("data/stores/test.loops/note");
+        var note = root.resolve("bay/data/stores/test.loops/note");
         Files.createDirectories(note.getParent());
         Files.writeString(note, "extra");
       }
@@ -558,7 +561,7 @@ class SolveLoopsConformanceTest {
 
   /// Keep the same world with a different stored tick.
   private static void replaceSnapshot(Path site) throws IOException {
-    Path dir = site.resolve(".ae/snapshots");
+    Path dir = site.resolve(".ae-world/snapshots");
     try (var files = Files.list(dir)) {
       var path = files.findFirst().orElseThrow();
       byte[] bytes =
@@ -572,7 +575,7 @@ class SolveLoopsConformanceTest {
 
   /// Select the other stored registry used by the stale solve fixtures.
   private static void replaceRegistry(Path site) throws IOException {
-    Path dir = site.resolve(".ae/registry");
+    Path dir = site.resolve(".ae-world/registry");
     Files.delete(dir.resolve(PendingSolveSite.REGISTRY + ".json"));
     Path source = ROOT.resolveSibling("plan-directory/lever-on-wall/.ae/registry");
     try (var files = Files.list(source)) {

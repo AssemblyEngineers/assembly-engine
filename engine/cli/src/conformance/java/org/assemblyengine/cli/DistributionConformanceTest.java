@@ -43,9 +43,9 @@ class DistributionConformanceTest {
   private static final Path CASES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "distribution");
   private static final String BASE = "base";
-  private static final String COMPONENTS_LOCK = ".ae/components.lock";
-  private static final String JARS = ".ae/components/";
-  private static final String LIBRARIES = ".ae/libraries/";
+  private static final String COMPONENTS_LOCK = ".ae-world/components.lock";
+  private static final String JARS = ".ae-world/components/";
+  private static final String LIBRARIES = ".ae-world/libraries/";
   private static final Pattern LIBRARY_FILE =
       Pattern.compile(Pattern.quote(LIBRARIES) + "([0-9a-f]{64})/(.+)");
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
@@ -86,7 +86,8 @@ class DistributionConformanceTest {
     Path work = Files.createTempDirectory("distribution-site");
     Path config = Files.createTempDirectory("distribution-config");
     try (var closed = new ClosedPort()) {
-      Map<String, byte[]> site = site(directory);
+      Map<String, byte[]> site = new TreeMap<>(CaseFiles.world(work, "minecraft:overworld"));
+      site.putAll(site(directory));
       write(work, site, Map.of());
       Map<String, String> placeholders = new TreeMap<>();
       placeholders.put("{closed}", Integer.toString(closed.port()));
@@ -102,7 +103,7 @@ class DistributionConformanceTest {
 
         List<String> arguments = new ArrayList<>();
         for (String argument : CaseFiles.lines(directory.resolve("command.txt"))) {
-          arguments.add(expand(argument, placeholders));
+          arguments.add(expand(worldPath(argument), placeholders));
         }
         CaseFiles.Run run = CaseFiles.run(arguments, work, READ_TIMEOUT);
 
@@ -126,7 +127,15 @@ class DistributionConformanceTest {
     for (String removed : DistributionHost.paths(directory.resolve("site-removed.txt"))) {
       site.remove(removed);
     }
-    return site;
+    var world = new TreeMap<String, byte[]>();
+    site.forEach((path, bytes) -> world.put(worldPath(path), bytes));
+    return world;
+  }
+
+  private static String worldPath(String path) {
+    return path.replace("ae.lock is not accepted", "The lock file is not accepted")
+        .replace("ae.lock", "world.lock")
+        .replace(".ae/", ".ae-world/");
   }
 
   /// The site as it is once the host has changed the files the case has it change.
@@ -135,7 +144,7 @@ class DistributionConformanceTest {
     var changed = new TreeMap<>(site);
     for (String line : DistributionHost.paths(directory.resolve("during.txt"))) {
       String file = line.split(" ", 2)[1];
-      changed.put(file, Files.readAllBytes(directory.resolve("during").resolve(file)));
+      changed.put(worldPath(file), Files.readAllBytes(directory.resolve("during").resolve(file)));
     }
     return changed;
   }
@@ -155,7 +164,7 @@ class DistributionConformanceTest {
           parts[0],
           () -> {
             try {
-              Files.write(work.resolve(parts[1]), replacement);
+              Files.write(work.resolve(worldPath(parts[1])), replacement);
             } catch (IOException e) {
               throw new IllegalStateException(e);
             }
@@ -201,11 +210,11 @@ class DistributionConformanceTest {
   private static void assertOutputs(
       Path directory, CaseFiles.Run run, Map<String, String> placeholders) throws IOException {
     assertEquals(
-        expand(CaseFiles.text(directory.resolve("stdout.txt")), placeholders),
+        expand(worldPath(CaseFiles.text(directory.resolve("stdout.txt"))), placeholders),
         run.out(),
         "standard output");
     assertEquals(
-        expand(CaseFiles.text(directory.resolve("stderr.txt")), placeholders),
+        expand(worldPath(CaseFiles.text(directory.resolve("stderr.txt"))), placeholders),
         run.err(),
         "standard error");
     assertEquals(
@@ -217,7 +226,7 @@ class DistributionConformanceTest {
     if (Files.exists(findings)) {
       List<String> expected = new ArrayList<>();
       for (String line : CaseFiles.lines(findings)) {
-        expected.add(expand(line, placeholders));
+        expected.add(expand(worldPath(line), placeholders));
       }
       assertEquals(expected, CaseFiles.printedFindings(run.printed()), "findings");
     }
@@ -237,7 +246,7 @@ class DistributionConformanceTest {
     Set<String> named = DistributionHost.paths(directory.resolve("written.txt"));
     Map<String, byte[]> known = jarsByDigest(started, served);
     for (String path : named) {
-      expected.put(path, writtenBytes(directory, path, known));
+      expected.put(worldPath(path), writtenBytes(directory, worldPath(path), known));
     }
 
     Map<String, byte[]> actual = new TreeMap<>(CaseFiles.read(work));
@@ -258,11 +267,11 @@ class DistributionConformanceTest {
   /// for a file of a library, and for a jar the known one of its digest.
   private static byte[] writtenBytes(Path directory, String path, Map<String, byte[]> jars)
       throws IOException {
-    if (path.equals("ae.lock")) {
+    if (path.equals("world.lock")) {
       return Files.readAllBytes(directory.resolve("lock.txt"));
     }
     if (path.startsWith(LIBRARIES)) {
-      return Files.readAllBytes(directory.resolve(path.substring(".ae/".length())));
+      return Files.readAllBytes(directory.resolve(path.substring(".ae-world/".length())));
     }
     return jars.get(path.substring(JARS.length(), path.length() - ".jar".length()));
   }
@@ -331,7 +340,7 @@ class DistributionConformanceTest {
         allowed.add(parent.toString().replace('\\', '/'));
       }
     }
-    allowed.add(".ae");
+    allowed.add(".ae-world");
 
     try (Stream<Path> walk = Files.walk(work)) {
       for (Path path : walk.filter(Files::isDirectory).toList()) {

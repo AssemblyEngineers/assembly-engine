@@ -252,6 +252,7 @@ final class ServeRuntimeParity implements LspRuntimeReplay.TurnObserver {
     var command = new ArrayList<>(LspRuntimeConformance.cli(engine));
     command.add("--json");
     command.add("plan");
+    command.addAll(List.of("--assembly", "bay"));
     int word = serve.indexOf("serve");
     if (word < 0
         || serve.size() != word + 5

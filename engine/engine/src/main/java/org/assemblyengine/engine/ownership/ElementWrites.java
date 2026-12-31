@@ -17,6 +17,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Written;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.reader.Reading;
@@ -37,7 +38,8 @@ import org.jspecify.annotations.Nullable;
 ///
 /// It takes no lock and writes nothing. A store it cannot judge gives no answer and no finding.
 public final class ElementWrites {
-  private final Path site;
+  private final ReceiptStore history;
+  private final @Nullable WorldView layout;
   private final Reads reads;
   private final String dimension;
   private final Function<Position, Optional<Content>> blocks;
@@ -55,6 +57,14 @@ public final class ElementWrites {
     default Optional<IndexView> whole(Path site, List<StoredReceipt> receipts)
         throws EngineIoException {
       return IndexReader.whole(site, receipts) instanceof Reading.Accepted<IndexView>(var view)
+          ? Optional.of(view)
+          : Optional.empty();
+    }
+
+    /// A whole-world read checks all dimensions against the same qualified table.
+    default Optional<IndexView> whole(WorldView layout, List<StoredReceipt> receipts)
+        throws EngineIoException {
+      return IndexReader.whole(layout, receipts) instanceof Reading.Accepted<IndexView>(var view)
           ? Optional.of(view)
           : Optional.empty();
     }
@@ -84,6 +94,28 @@ public final class ElementWrites {
         }
       };
     }
+
+    /// Uses the selected world for both the receipt sequence and the ownership records.
+    static Reads of(WorldView layout) {
+      return new Reads() {
+        @Override
+        public Optional<List<StoredReceipt>> receipts() throws EngineIoException {
+          return new ReceiptStore(layout).checked()
+                  instanceof Outcome.Done<List<StoredReceipt>>(var receipts)
+              ? Optional.of(receipts)
+              : Optional.empty();
+        }
+
+        @Override
+        public Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
+            throws EngineIoException {
+          return IndexReader.partWithDimension(layout, receipts, List.of(), dimension)
+                  instanceof Reading.Accepted<IndexView>(var view)
+              ? Optional.of(view)
+              : Optional.empty();
+        }
+      };
+    }
   }
 
   /// Answers for cells of one dimension of a site.
@@ -98,7 +130,31 @@ public final class ElementWrites {
       Function<Position, Optional<Content>> blocks,
       Set<String> elements,
       Predicate<Position> cells) {
-    this.site = site;
+    this(new ReceiptStore(site), null, reads, dimension, blocks, elements, cells);
+  }
+
+  /// The published solver sees the assembly's local names, while the history keeps full names.
+  public ElementWrites(
+      WorldView layout,
+      Reads reads,
+      String dimension,
+      Function<Position, Optional<Content>> blocks,
+      Set<String> elements,
+      Predicate<Position> cells) {
+    this(new ReceiptStore(layout), layout, reads, dimension, blocks, elements, cells);
+  }
+
+  /// Keep the evidence source fixed for all subsequent solver queries.
+  private ElementWrites(
+      ReceiptStore history,
+      @Nullable WorldView layout,
+      Reads reads,
+      String dimension,
+      Function<Position, Optional<Content>> blocks,
+      Set<String> elements,
+      Predicate<Position> cells) {
+    this.history = history;
+    this.layout = layout;
     this.reads = reads;
     this.dimension = dimension;
     this.blocks = blocks;
@@ -171,7 +227,8 @@ public final class ElementWrites {
     view.manifest()
         .elements()
         .forEach((name, id) -> {
-          if (elements.contains(name)) names.put(id, name);
+          String local = layout == null ? name : layout.scope().local(name);
+          if (elements.contains(local)) names.put(id, local);
         });
     var records = new LinkedHashMap<org.assemblyengine.sync.protocol.Position, IndexRecord>();
     var byCell = new LinkedHashMap<org.assemblyengine.sync.protocol.Position, List<IndexRecord>>();
@@ -188,7 +245,7 @@ public final class ElementWrites {
 
     var byNumber = new TreeMap<Long, StoredReceipt>();
     receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
-    var accounts = new OwnershipHistory(site, new ReceiptStore(site), view, byNumber, dimension);
+    var accounts = new OwnershipHistory(history, view, byNumber, dimension);
     // Each request is read once and keeps the cells named by then, so every record of an owned cell
     // is named before the first judgment.
     accounts.covering(

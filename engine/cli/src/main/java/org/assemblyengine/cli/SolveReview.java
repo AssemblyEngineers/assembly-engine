@@ -20,8 +20,13 @@ final class SolveReview {
 
   /// The sole proof of a served job, before the host knows the versions at a result take.
   static Fingerprint retain(Path site, JsonObject result, JsonObject draft) throws IOException {
+    return retain(JobPaths.original(site), result, draft);
+  }
+
+  /// Keep the evidence in the same job directory as the artifacts it authenticates.
+  static Fingerprint retain(JobPaths jobs, JsonObject result, JsonObject draft) throws IOException {
     var set = SolveGuard.membership(List.of(SolveGuard.id(result)));
-    return SolveEvidence.of(set, SolveEvidence.listing(result), draft).write(site);
+    return SolveEvidence.of(set, SolveEvidence.listing(result, jobs), draft).write(jobs);
   }
 
   /// Binds the actual edit at take to the evidence from the original solve.
@@ -32,15 +37,41 @@ final class SolveReview {
 
   /// Saves all proofs before constructing even the first outward-facing result.
   static List<JsonObject> seal(Path site, List<Draft> drafts) throws IOException {
+    return seal(JobPaths.original(site), drafts);
+  }
+
+  /// Seal every artifact in the selected job namespace.
+  static List<JsonObject> seal(JobPaths paths, List<Draft> drafts) throws IOException {
     var set = SolveGuard.membership(drafts.stream().map(d -> SolveGuard.id(d.result())).toList());
     var jobs = new ArrayList<SolveGuard.Job>();
     var results = new ArrayList<JsonObject>();
     for (var draft : drafts) {
-      var result = SolveEvidence.listing(draft.result());
+      var result = SolveEvidence.listing(draft.result(), paths);
       var proof = SolveEvidence.of(set, result, draft.evidence());
-      jobs.add(job(result, proof.write(site)));
+      jobs.add(job(result, proof.write(paths)));
       results.add(result);
     }
+    return sealed(results, jobs);
+  }
+
+  /// Bind each member's own staged table into the same final fingerprint.
+  static List<JsonObject> withBindings(
+      List<JsonObject> results, List<Entry> entries, BindingOffer binding) throws IOException {
+    var edits = new ArrayList<JsonObject>();
+    var jobs = new ArrayList<SolveGuard.Job>();
+    for (int index = 0; index < entries.size(); index++) {
+      var job = entries.get(index).job();
+      var composed = binding.stage(job);
+      var fields = new java.util.LinkedHashMap<>(results.get(index).members());
+      fields.put("edit", composed.edit());
+      edits.add(new JsonObject(fields));
+      jobs.add(composed);
+    }
+    return sealed(edits, jobs);
+  }
+
+  /// Seal the exact operations of the complete ordered set.
+  private static List<JsonObject> sealed(List<JsonObject> results, List<SolveGuard.Job> jobs) {
     var fingerprint = SolveGuard.fingerprint(jobs);
     for (int index = 0; index < jobs.size(); index++) {
       results.set(index, jobs.get(index).seal(results.get(index), fingerprint));
@@ -50,11 +81,16 @@ final class SolveReview {
 
   /// Rejects a partial set even if the client has computed another valid fingerprint for it.
   static List<Entry> read(Path site, List<JsonObject> results) throws IOException {
+    return read(JobPaths.original(site), results);
+  }
+
+  /// Keep review and artifact lookup bound to the same selected store.
+  static List<Entry> read(JobPaths jobs, List<JsonObject> results) throws IOException {
     var set = SolveGuard.membership(results.stream().map(SolveGuard::id).toList());
     var expected = SolveGuard.claimed(results.getFirst());
     var entries = new ArrayList<Entry>();
     for (var result : results) {
-      var proof = SolveEvidence.read(site, SolveGuard.id(result));
+      var proof = SolveEvidence.read(jobs, SolveGuard.id(result));
       proof.verify(result, set);
       var job = SolveGuard.Job.read(result, proof.fingerprint(), expected);
       entries.add(new Entry(job, proof));

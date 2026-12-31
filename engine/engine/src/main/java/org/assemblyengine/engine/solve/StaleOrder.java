@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.ElementScope;
 
 /// The digest graph of a bound design: an edge from each extension element to each extension
 /// element that a member it reads a digest through names. It orders the solves of a run that solves
@@ -42,17 +43,21 @@ public final class StaleOrder {
                   .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
                   .forEach(read ->
                       kind.named(element, read.member())
-                          .ifPresent(named -> names(named, elements.keySet(), targets))));
+                          .ifPresent(
+                              named -> names(element.name(), named, elements.keySet(), targets))));
       edges.put(element.name(), targets);
     }
     return new StaleOrder(edges);
   }
 
   /// Adds the extension elements a member names to the targets.
-  private static void names(JsonValue named, Set<String> known, Set<String> targets) {
+  private static void names(String owner, JsonValue named, Set<String> known, Set<String> targets) {
     List<JsonValue> items = named instanceof JsonArray array ? array.elements() : List.of(named);
     for (JsonValue item : items) {
-      if (item instanceof JsonString(String name) && known.contains(name)) targets.add(name);
+      if (item instanceof JsonString(String name)) {
+        String identity = ElementScope.reference(owner, name);
+        if (known.contains(identity)) targets.add(identity);
+      }
     }
   }
 

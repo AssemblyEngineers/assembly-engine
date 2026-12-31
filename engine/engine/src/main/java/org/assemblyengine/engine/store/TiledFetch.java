@@ -55,12 +55,14 @@ final class TiledFetch {
       Comparator.comparingInt(Snapshot.Area::cz).thenComparingInt(Snapshot.Area::cx);
 
   private final Path site;
+  private final StorePaths paths;
   private final Duration idle;
 
   /// A tiled fetch into the site that waits at most `idle` for the answer to a request and for each
   /// line of the stream.
-  TiledFetch(Path site, Duration idle) {
+  TiledFetch(Path site, StorePaths paths, Duration idle) {
     this.site = site;
+    this.paths = paths;
     this.idle = idle;
   }
 
@@ -122,7 +124,7 @@ final class TiledFetch {
     Optional<byte[]> file = request.resume() ? journalFile(digest) : Optional.empty();
     Optional<FetchJournal.Journal> journal = file.flatMap(FetchJournal::read);
     if (file.isPresent() && journal.isEmpty()) {
-      String path = FetchJournal.path(digest);
+      String path = paths.journal(digest);
       return refusal(StoredFindings.unreadable(Cause.JOURNAL_UNREADABLE, digest, path));
     }
 
@@ -140,7 +142,7 @@ final class TiledFetch {
 
   /// The bytes of the journal at a request digest, or nothing when there is no such file.
   private Optional<byte[]> journalFile(String digest) throws EngineIoException {
-    String path = FetchJournal.path(digest);
+    String path = paths.journal(digest);
     try {
       return Optional.of(Files.readAllBytes(site.resolve(path)));
     } catch (NoSuchFileException _) {
@@ -178,8 +180,7 @@ final class TiledFetch {
   private Optional<StoredSnapshot> readTile(FetchJournal.Stored entry) {
     String name = StoredKind.SNAPSHOT.fileName(entry.digest());
     try {
-      byte[] bytes =
-          Files.readAllBytes(site.resolve(StoredKind.SNAPSHOT.directory()).resolve(name));
+      byte[] bytes = Files.readAllBytes(site.resolve(paths.snapshots()).resolve(name));
       return StoreReader.readTile(name, bytes) instanceof Reading.Accepted<StoredSnapshot> read
           ? Optional.of(read.value())
           : Optional.empty();
@@ -197,7 +198,7 @@ final class TiledFetch {
 
   /// Tells the listener of each tile found in the store, in key order, before the stream is asked
   /// for any other.
-  private static void reportReused(Run run) {
+  private void reportReused(Run run) {
     int done = 0;
     for (Held held : run.held.values()) {
       done += 1;
@@ -211,8 +212,8 @@ final class TiledFetch {
     return new Region(box.cx(), box.cz(), box.countX(), box.countZ());
   }
 
-  private static String path(Held held) {
-    return StoredKind.SNAPSHOT.path(held.digest());
+  private String path(Held held) {
+    return paths.snapshot(held.digest());
   }
 
   /// Sends the request for the tiles not held and reads the stream, then finishes the fetch if
@@ -270,13 +271,13 @@ final class TiledFetch {
   private void store(Run run, StoredSnapshot tile, byte[] bytes) throws EngineIoException {
     String digest = StoreReader.digest(bytes);
     run.lock.beforeStore();
-    write(StoredKind.SNAPSHOT.directory(), StoredKind.SNAPSHOT.fileName(digest), bytes);
+    write(paths.snapshots(), StoredKind.SNAPSHOT.fileName(digest), bytes);
 
     var held = new Held(tile.box(), digest, tile);
     run.held.put(tile.box(), held);
     var listed = run.held.values().stream().map(h -> new FetchJournal.Stored(h.box(), h.digest()));
     var journal = new FetchJournal.Journal(run.dimension, run.tiles, listed.toList());
-    write(FetchJournal.DIRECTORY, run.requestDigest + ".json", FetchJournal.write(journal));
+    write(paths.fetches(), run.requestDigest + ".json", FetchJournal.write(journal));
 
     int done = run.held.size();
     run.listener.reached(new TileProgress(region(held), path(held), done, run.tiles.size(), false));
@@ -292,9 +293,9 @@ final class TiledFetch {
 
     byte[] manifest = manifest(run.dimension, all);
     String name = StoreReader.digest(manifest) + ".json";
-    write(ManifestFile.DIRECTORY, name, manifest);
+    write(paths.manifests(), name, manifest);
 
-    String journal = FetchJournal.path(run.requestDigest);
+    String journal = paths.journal(run.requestDigest);
     try {
       Files.deleteIfExists(site.resolve(journal));
     } catch (IOException e) {
@@ -303,7 +304,7 @@ final class TiledFetch {
 
     return new Outcome.Done<>(
         SnapshotStore.fetched(
-            ManifestFile.DIRECTORY + "/" + name, all.stream().map(Held::tile).toList()));
+            paths.manifests() + "/" + name, all.stream().map(Held::tile).toList()));
   }
 
   /// The manifest of tiles in key order: their shared header, and the least tick of them all.
@@ -334,6 +335,7 @@ final class TiledFetch {
   /// Writes a file of the store whole, to a temporary name and then moved into place.
   private void write(String directory, String name, byte[] bytes) throws EngineIoException {
     try {
+      org.assemblyengine.engine.layout.WorldView.checkManagedParent(site, site.resolve(directory));
       Path made = Files.createDirectories(site.resolve(directory));
       SnapshotStore.writeWhole(made, name, bytes);
     } catch (IOException e) {

@@ -71,8 +71,15 @@ public sealed interface RollbackOutcome
   ///   one, since a run that rolls back none is [Declined] or [Refused]
   /// @param findings what stopped the run at the stage after them; empty when every `done` stage of
   ///   the plan is now rolled back
-  record StagesRolledBack(List<StageRolledBack> rolledBack, List<Finding> findings)
+  /// @param declined the structured refusal of the first stage that could not be undone
+  record StagesRolledBack(
+      List<StageRolledBack> rolledBack, List<Finding> findings, Optional<Declined> declined)
       implements RollbackOutcome {
+    /// A completed run or a stop with only findings.
+    public StagesRolledBack(List<StageRolledBack> rolledBack, List<Finding> findings) {
+      this(rolledBack, findings, Optional.empty());
+    }
+
     /// Copies the stages and the findings.
     public StagesRolledBack {
       rolledBack = List.copyOf(rolledBack);
@@ -149,6 +156,36 @@ public sealed interface RollbackOutcome
     DEPENDENT
   }
 
+  /// One surviving later apply's evidence at a position the rollback would change. A retained
+  /// dependency survives a partial reversal and cannot be undone a second time.
+  record Blocker(
+      String receiptId,
+      String assembly,
+      String dimension,
+      long x,
+      long y,
+      long z,
+      Reason reason,
+      List<String> owners,
+      boolean retained) {
+    /// The primary owner comes first, followed by the co-owners in index order.
+    public Blocker {
+      owners = List.copyOf(owners);
+    }
+
+    /// Evidence without a named owner, such as a direct write outside the index.
+    public Blocker(
+        String receiptId,
+        String assembly,
+        String dimension,
+        long x,
+        long y,
+        long z,
+        Reason reason) {
+      this(receiptId, assembly, dimension, x, y, z, reason, List.of(), false);
+    }
+  }
+
   /// The receipt cannot be rolled back. The rollback sent no request of its own, wrote no receipt
   /// and did not change the index; only reconciliation, which comes first, may have.
   ///
@@ -160,8 +197,34 @@ public sealed interface RollbackOutcome
   /// @param notPutBack the `AE6019` finding of the asked receipt, when it is a failed apply or
   ///   rollback that left cells, since the reason for declining it does not say that blocks may
   ///   still stand
-  record Declined(String receiptId, Reason reason, String placedAt, Optional<Finding> notPutBack)
+  /// @param directory the receipt sequence relative to the root
+  /// @param blockers the later applies in receipt order, with each distinct position and reason
+  record Declined(
+      String receiptId,
+      Reason reason,
+      String placedAt,
+      Optional<Finding> notPutBack,
+      String directory,
+      List<Blocker> blockers)
       implements Stopped {
+    /// Keep the reported evidence independent of later changes to the caller's collection.
+    public Declined {
+      blockers = List.copyOf(blockers);
+    }
+
+    /// A refusal using the site's receipt sequence.
+    public Declined(
+        String receiptId, Reason reason, String placedAt, Optional<Finding> notPutBack) {
+      this(receiptId, reason, placedAt, notPutBack, "receipts", List.of());
+    }
+
+    /// The latest blocker can be undone first unless its reversal already left cells behind.
+    public Optional<String> undoFirst() {
+      return blockers.isEmpty() || blockers.getLast().retained()
+          ? Optional.empty()
+          : Optional.of(blockers.getLast().receiptId());
+    }
+
     /// A refusal placed at the directory of the receipt that was asked for.
     public Declined(String receiptId, Reason reason) {
       this(receiptId, reason, receiptId);
@@ -197,7 +260,7 @@ public sealed interface RollbackOutcome
             case DEPENDENT -> Cause.DEPENDENT;
           };
 
-      var place = new Place.WholeFile("receipts/" + placedAt);
+      var place = new Place.WholeFile(directory + "/" + placedAt);
       return new Finding.Named(Code.ROLLBACK_RECEIPT, cause, place, receiptId);
     }
   }

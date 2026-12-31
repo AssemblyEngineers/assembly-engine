@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -14,6 +15,8 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.StoredResolution;
+import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoreReader;
@@ -100,7 +103,24 @@ final class StoredInputs {
   /// share the prefix so that an ambiguous selector can be shown with its choices.
   static StoredResolution resolve(Path site, StoredKind kind, DigestPrefix selector)
       throws EngineIoException {
-    var store = new SnapshotStore(site);
+    return resolve(site, new SnapshotStore(site), kind.directory(), kind, selector);
+  }
+
+  /// A world snapshot needs the current headers. Registry selectors need only the shared store.
+  static StoredResolution resolve(
+      WorldView layout, StoredKind kind, DigestPrefix selector, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var store =
+        kind == StoredKind.SNAPSHOT
+            ? new SnapshotStore(layout, null, SiteDirectory.captureHeaders(layout, buffers))
+            : new SnapshotStore(layout);
+    return resolve(layout.root(), store, kind.directory(layout), kind, selector);
+  }
+
+  /// Uses the selected store for the file and its candidate list.
+  private static StoredResolution resolve(
+      Path site, SnapshotStore store, String directory, StoredKind kind, DigestPrefix selector)
+      throws EngineIoException {
     var inputs = new StoredInputs(store);
     Outcome<StoredResolution.Resolved> read =
         switch (kind) {
@@ -116,7 +136,7 @@ final class StoredInputs {
                 case Outcome.Done<RegistryInput> done -> {
                   String digest = done.value().file().fileName().replaceFirst("\\.json$", "");
                   yield new Outcome.Done<>(
-                      new StoredResolution.Resolved(digest, kind.path(digest)));
+                      new StoredResolution.Resolved(digest, done.value().file().path(kind)));
                 }
                 case Outcome.Refused<RegistryInput> refused -> refused.refusedAs();
               };
@@ -129,14 +149,14 @@ final class StoredInputs {
               refused.findings().getFirst().cause(),
               kind == StoredKind.SNAPSHOT
                   ? store.snapshotCandidates(selector)
-                  : candidates(site, kind, selector));
+                  : candidates(site, directory, selector));
     };
   }
 
   /// The digests of the stored registry dumps whose names start with the prefix.
-  private static List<String> candidates(Path site, StoredKind kind, DigestPrefix selector)
+  private static List<String> candidates(Path site, String relative, DigestPrefix selector)
       throws EngineIoException {
-    Path directory = site.resolve(kind.directory());
+    Path directory = site.resolve(relative);
     if (!Files.isDirectory(directory)) return List.of();
     try (Stream<Path> entries = Files.list(directory)) {
       return entries
@@ -146,7 +166,7 @@ final class StoredInputs {
           .sorted(CodePointOrder.INSTANCE)
           .toList();
     } catch (IOException e) {
-      throw new EngineIoException(kind.directory(), "listing the directory", e);
+      throw new EngineIoException(relative, "listing the directory", e);
     }
   }
 

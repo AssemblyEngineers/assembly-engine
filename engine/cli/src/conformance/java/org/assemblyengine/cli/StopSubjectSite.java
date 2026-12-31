@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -20,7 +19,6 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
-import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.ToolBinding;
 import tools.jackson.databind.JsonNode;
 
@@ -37,17 +35,7 @@ record StopSubjectSite(Path root) {
     Path root = Files.createDirectory(path).toRealPath();
     installComponent(root);
     installStored(root);
-    Files.writeString(
-        root.resolve("site.ae"),
-        """
-        site town {
-          language = 1
-          dimension = "minecraft:overworld"
-          bounds = { min = [0, 0, 0] max = [9, 9, 9] }
-          uses = ["fixture.stopsubjects"]
-        }
-        """,
-        StandardCharsets.UTF_8);
+    WorkerListFixtures.world(root, "min = [0, 0, 0] max = [9, 9, 9]", "\"fixture.stopsubjects\"");
 
     var site = new StopSubjectSite(root);
     site.design(bindings);
@@ -74,10 +62,10 @@ record StopSubjectSite(Path root) {
                     new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
     Fingerprint print = Fingerprint.of(jar);
 
-    Path jars = Files.createDirectories(root.resolve(".ae/components"));
+    Path jars = Files.createDirectories(root.resolve(".ae-world/components"));
     Files.write(jars.resolve(print.digits() + ".jar"), jar);
     Files.write(
-        root.resolve("ae.lock"),
+        root.resolve("world.lock"),
         CanonicalJson.write(
             new JsonObject(
                 Map.of(
@@ -94,8 +82,8 @@ record StopSubjectSite(Path root) {
 
   /// Reuses the stored registry and snapshot independently pinned by the solve admission cases.
   private static void installStored(Path root) throws IOException {
-    Path snapshots = Files.createDirectories(root.resolve(".ae/snapshots"));
-    Path registries = Files.createDirectories(root.resolve(".ae/registry"));
+    Path snapshots = Files.createDirectories(root.resolve(".ae-world/snapshots"));
+    Path registries = Files.createDirectories(root.resolve(".ae-world/registry"));
     Files.copy(
         FIXTURES.resolve("tiled-snapshots/pool/snapshots/" + SNAPSHOT + ".json"),
         snapshots.resolve(SNAPSHOT + ".json"));
@@ -116,7 +104,8 @@ record StopSubjectSite(Path root) {
               + " "
               + designValue(value.path("members"))
               + "\n";
-      Files.writeString(root.resolve(element.getKey() + ".ae"), source, StandardCharsets.UTF_8);
+      Files.writeString(
+          root.resolve("bay/" + element.getKey() + ".ae"), source, StandardCharsets.UTF_8);
     }
   }
 
@@ -145,11 +134,11 @@ record StopSubjectSite(Path root) {
   }
 
   /// Reads the engine's actual captured element values and kind declarations.
-  ToolBinding binding() throws InterruptedException, ExecutionException {
+  ToolBinding binding() throws Exception {
     var inputs =
         new EditorInputs(
             Optional.of(new DigestPrefix(SNAPSHOT)), Optional.of(new DigestPrefix(REGISTRY)));
-    var capture = StandaloneCapture.compile(root, inputs);
+    var capture = StaleRun.compile(root, inputs);
     assertTrue(
         capture.result().findings().stream()
             .allMatch(finding -> finding.standing() == Finding.Standing.WARNING),

@@ -11,9 +11,11 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Comparator;
 import java.util.Map;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.store.FileDurability;
+import org.assemblyengine.engine.store.StoreLocks;
 
 /// The recoverable part of publishing a new plan. The publisher holds the exclusive publication
 /// lock. A reader holds its shared side, so it can use the previous protections if the publisher
@@ -26,7 +28,7 @@ import org.assemblyengine.engine.store.FileDurability;
 /// restored if the protections rename persisted. The marker's deletion is forced before any
 /// remaining staging paths are removed, since their presence distinguishes these states. Each
 /// rename stays within one parent and must survive a crash as a single directory update.
-final class PlanPublication {
+public final class PlanPublication {
   static final String STAGED_PLAN = PlanPaths.PLANS + "/.publish";
   static final String NEXT = ".ae/.protections-next";
   static final String PREVIOUS = ".ae/.protections-previous";
@@ -38,6 +40,7 @@ final class PlanPublication {
   private final Path plans;
   private final Path staged;
   private final Path protections;
+  private final String protectionsPath;
   private final Path next;
   private final Path previous;
   private final Path previousAbsent;
@@ -51,15 +54,26 @@ final class PlanPublication {
 
   /// Uses the given persistence boundary for the staged and published paths.
   PlanPublication(Path site, FileDurability durability) {
+    this(site, site.resolve(".ae"), durability);
+  }
+
+  /// Publication scratch lives beside its targets, inside the same world store.
+  PlanPublication(WorldView layout, FileDurability durability) {
+    this(layout.root(), layout.store(), durability);
+  }
+
+  /// The same rename sequence and recovery rules apply in either storage namespace.
+  private PlanPublication(Path site, Path metadata, FileDurability durability) {
     this.site = site;
-    metadata = site.resolve(".ae");
-    plans = site.resolve(PlanPaths.PLANS);
-    staged = site.resolve(STAGED_PLAN);
-    protections = site.resolve(ProtectionsFile.PATH);
-    next = site.resolve(NEXT);
-    previous = site.resolve(PREVIOUS);
-    previousAbsent = site.resolve(PREVIOUS_ABSENT);
-    pending = site.resolve(PENDING);
+    this.metadata = metadata;
+    plans = metadata.resolve("plans");
+    staged = plans.resolve(".publish");
+    protections = metadata.resolve("protections.json");
+    protectionsPath = metadata.getFileName() + "/protections.json";
+    next = metadata.resolve(".protections-next");
+    previous = metadata.resolve(".protections-previous");
+    previousAbsent = metadata.resolve(".protections-absent");
+    pending = metadata.resolve(".publish-pending");
     this.durability = durability;
   }
 
@@ -89,7 +103,7 @@ final class PlanPublication {
     try {
       durability.write(next, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
     } catch (IOException e) {
-      throw new EngineIoException(ProtectionsFile.PATH, "writing the protections", e);
+      throw new EngineIoException(protectionsPath, "writing the protections", e);
     }
   }
 
@@ -103,7 +117,7 @@ final class PlanPublication {
       Files.createFile(pending);
       durability.force(metadata);
     } catch (IOException e) {
-      throw new EngineIoException(ProtectionsFile.PATH, "preparing protections rollback", e);
+      throw new EngineIoException(protectionsPath, "preparing protections rollback", e);
     }
   }
 
@@ -128,7 +142,7 @@ final class PlanPublication {
       replace(next, protections);
       durability.force(metadata);
     } catch (IOException e) {
-      throw new EngineIoException(ProtectionsFile.PATH, "writing the protections", e);
+      throw new EngineIoException(protectionsPath, "writing the protections", e);
     }
   }
 
@@ -161,6 +175,14 @@ final class PlanPublication {
       }
     }
     clear();
+  }
+
+  /// Recovers only a recorded world publication. The caller holds the world operation lock.
+  public static void recover(WorldView layout) throws IOException {
+    if (!present(layout.root().resolve(PlanPaths.pending(layout)))) return;
+    try (var _ = StoreLocks.publish(layout)) {
+      new PlanPublication(layout, FileDurability.SYSTEM).recover();
+    }
   }
 
   /// A consumed backup means a previous recovery already restored it by atomic rename. Restoring

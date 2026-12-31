@@ -69,7 +69,7 @@ class StaleCaptureConformanceTest {
   private static Run run(Path path, int mode, boolean replace, boolean full) throws Exception {
     var site = WorkerReuseConformanceTest.install(path, "batch");
     Files.writeString(
-        site.resolve("items.ae"),
+        site.resolve("bay/items.ae"),
         """
         item a { mode = %d }
         item b { mode = 10 source = a }
@@ -85,6 +85,7 @@ class StaleCaptureConformanceTest {
           return observed;
         });
     command.stale = true;
+    command.assembly = "bay";
     var inputs = StaleRun.inputs(site);
     command.snapshot = inputs.snapshot().orElseThrow();
     command.registry = inputs.registry().orElseThrow();
@@ -109,8 +110,7 @@ class StaleCaptureConformanceTest {
       offers.add(new StaleAcceptance.Offer(List.of("a", "b", "c").get(offers.size()), result));
     }
     assertEquals(3, offers.size());
-    assertTrue(StaleAcceptance.refusal(site, offers).isEmpty());
-    StaleAcceptance.commit(offers);
+    StaleAcceptance.WorldReview.read(site, offers).commit();
     var current = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
     assertEquals(ExitCode.FINISHED, current.exit(), current.out());
     assertFalse(current.out().contains("\"event\":\"job\""));
@@ -194,7 +194,7 @@ class StaleCaptureConformanceTest {
     job.put("stale", JsonBoolean.TRUE);
     job.put("component", new JsonString("fixture.reuse"));
     job.put("solver", new JsonString("check"));
-    job.put("element", new JsonString("a"));
+    job.put("element", new JsonString("bay.a"));
     job.put("capture", first);
     var request = new JsonObject(job);
     var captures = new StaleCapture();
@@ -219,6 +219,6 @@ class StaleCaptureConformanceTest {
     job.put("capture", reference(3, wrong));
     job.remove("checkpoint");
     assertTrue(captures.read(site, new JsonObject(job)).isEmpty());
-    assertFalse(Files.exists(site.resolve(".ae/jobs")));
+    assertFalse(Files.exists(site.resolve(".ae-world/jobs")));
   }
 }

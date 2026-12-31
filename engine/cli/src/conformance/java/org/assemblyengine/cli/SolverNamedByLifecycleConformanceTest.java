@@ -49,7 +49,7 @@ class SolverNamedByLifecycleConformanceTest {
     assertEquals(0, solveStale());
     assertEquals(accepted, written());
 
-    Files.writeString(site.resolve("stray.ae"), STRAY);
+    Files.writeString(site.resolve("bay/stray.ae"), STRAY);
     assertEquals(List.of("AE5001 protected stray"), findings());
   }
 
@@ -59,7 +59,7 @@ class SolverNamedByLifecycleConformanceTest {
     solveStale();
     var bank = written().get("data/solved/bank.answer");
 
-    Files.writeString(site.resolve("extra.ae"), EXTRA);
+    Files.writeString(site.resolve("bay/extra.ae"), EXTRA);
     // The fits wait for the tunnel they read, which is stale.
     assertEquals(
         List.of("AE3003 dependency bank", "AE3003 dependency extra", "AE3005 stale main"),
@@ -89,11 +89,11 @@ class SolverNamedByLifecycleConformanceTest {
   @Test
   void aSolveThatAskedCannotAddAnElementThatNamesItsTarget() throws Exception {
     lay();
-    Files.writeString(site.resolve("forks.ae"), FORK);
+    Files.writeString(site.resolve("bay/forks.ae"), FORK);
 
     var run =
         CaseFiles.run(
-            QuerySite.command(
+            QuerySite.worldCommand(
                 "--json", "solve", "prong", "--component", "fixture.named", "--solver", "split"),
             site);
     var result = JSON.readTree(run.out().lines().toList().getLast()).path("result");
@@ -112,11 +112,11 @@ class SolverNamedByLifecycleConformanceTest {
     files.put("tunnels.ae", TUNNEL);
     files.put("lamps.ae", LAMP);
     files.put("banks.ae", BANK);
-    QuerySite.base(QuerySite.NAMED).changed(change).lay(site);
+    QuerySite.base(QuerySite.NAMED).changed(change).layWorld(site);
   }
 
   private void assertGuard(String allows) throws IOException {
-    var design = Files.readString(site.resolve("tunnels.ae"));
+    var design = Files.readString(site.resolve("bay/tunnels.ae"));
     assertTrue(design.contains("protection main_guard {"), design);
     assertTrue(design.contains(allows), design);
   }
@@ -125,7 +125,7 @@ class SolverNamedByLifecycleConformanceTest {
   private int solveStale() throws Exception {
     var offers = new ArrayList<StaleAcceptance.Offer>();
     for (JsonNode result : last("solve", "--stale").path("review")) {
-      offers.add(new StaleAcceptance.Offer("", result));
+      offers.add(WorldSolverFixture.offer(result));
     }
     if (!offers.isEmpty()) accept(offers);
     return offers.size();
@@ -139,22 +139,23 @@ class SolverNamedByLifecycleConformanceTest {
   }
 
   private void accept(List<StaleAcceptance.Offer> offers) throws IOException {
-    assertEquals(Optional.empty(), StaleAcceptance.refusal(site, offers));
-    StaleAcceptance.commit(offers);
+    var review = StaleAcceptance.WorldReview.read(site, offers);
+    assertEquals(Optional.empty(), review.check());
+    review.commit();
   }
 
   /// The last event of a command, which has to succeed.
   private JsonNode last(String... command) throws Exception {
     var arguments = new ArrayList<>(List.of("--json"));
     arguments.addAll(List.of(command));
-    var run = CaseFiles.run(QuerySite.command(arguments.toArray(String[]::new)), site);
+    var run = CaseFiles.run(QuerySite.worldCommand(arguments.toArray(String[]::new)), site);
     assertEquals(0, run.status(), run::printed);
     return JSON.readTree(run.out().lines().toList().getLast());
   }
 
   /// What a plan of the site finds, as code, cause and name.
   private List<String> findings() throws Exception {
-    var run = CaseFiles.run(QuerySite.command("--json", "plan"), site);
+    var run = CaseFiles.run(QuerySite.worldCommand("--json", "plan"), site);
     var found = new ArrayList<String>();
     for (JsonNode finding : JSON.readTree(run.out().lines().toList().getLast()).path("findings")) {
       // The elements set their stones in the air, which is a warning of every plan of the site.
@@ -164,7 +165,7 @@ class SolverNamedByLifecycleConformanceTest {
               .formatted(
                   finding.path("code").asString(),
                   finding.path("cause").asString(),
-                  finding.path("name").asString()));
+                  SolveStaleConformanceTest.local(finding.path("name").asString())));
     }
     found.sort(CodePointOrder.INSTANCE);
     return found;
@@ -173,13 +174,14 @@ class SolverNamedByLifecycleConformanceTest {
   /// The design files and the solved files of the site, by path.
   private Map<String, String> written() throws IOException {
     var written = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    try (Stream<Path> files = Files.walk(site)) {
+    var assembly = site.resolve("bay");
+    try (Stream<Path> files = Files.walk(assembly)) {
       for (Path file : files.filter(Files::isRegularFile).toList()) {
-        String path = site.relativize(file).toString().replace('\\', '/');
-        if (path.startsWith(".ae/")) continue;
+        String path = assembly.relativize(file).toString().replace('\\', '/');
         written.put(path, new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
       }
     }
+    written.put(StaleBindings.TABLE, Files.readString(site.resolve(StaleBindings.TABLE)));
     return written;
   }
 }

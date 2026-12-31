@@ -11,14 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -36,8 +34,6 @@ import org.junit.jupiter.api.io.TempDir;
 /// `ae/resync`, and an `ae/setContext` answer after the old context's status and before the new
 /// context's.
 class LspOrderProcessTest {
-  private static final Path FIXTURE =
-      Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
   // Each file has one finding, so the first compile publishes one notification per file, together
   // far more than a pipe holds.
   private static final int FILES_WITH_A_FINDING = 150;
@@ -47,7 +43,7 @@ class LspOrderProcessTest {
   @Test
   void answersARequestFromTheCompileBeforeTheParseError() throws Exception {
     copySite();
-    Path big = site.resolve("big.ae");
+    Path big = site.resolve("bay/big.ae");
     Files.writeString(big, bigDesign());
     try (var session = Session.start(site)) {
       session.initialize();
@@ -108,19 +104,11 @@ class LspOrderProcessTest {
   }
 
   private void copySite() throws IOException {
-    try (Stream<Path> files = Files.walk(FIXTURE)) {
-      for (Path source : files.sorted(Comparator.naturalOrder()).toList()) {
-        Path target = site.resolve(FIXTURE.relativize(source).toString());
-        if (Files.isDirectory(source)) {
-          Files.createDirectories(target);
-        } else {
-          Files.copy(source, target);
-        }
-      }
-    }
+    PlanHashTest.oneBoxWorld(site);
     for (int i = 0; i < FILES_WITH_A_FINDING; i++) {
       String name = "bad%03d".formatted(i);
-      Files.writeString(site.resolve(name + ".ae"), "cells " + name + " {\n  bogus = 1\n}\n");
+      Files.writeString(
+          site.resolve("bay/" + name + ".ae"), "cells " + name + " {\n  bogus = 1\n}\n");
     }
   }
 

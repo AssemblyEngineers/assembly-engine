@@ -83,20 +83,27 @@ class ColumnProbeConformanceTest {
 
   private void initialize(LspRuntimeProcess server) throws IOException, InterruptedException {
     var request = JSON.createObjectNode().put("method", "initialize");
-    request.putObject("params").put("rootUri", site.toUri().toASCIIString());
+    request
+        .putObject("params")
+        .put("rootUri", site.toUri().toASCIIString())
+        .putObject("initializationOptions")
+        .putObject("ae")
+        .put("worldFormat", 2)
+        .put("world", "hall")
+        .put("assembly", "bay");
     assertTrue(exchange(server, request, 0).has("result"));
   }
 
   private void openUnsavedBuffer(LspRuntimeProcess server)
       throws IOException, InterruptedException {
-    var uri = site.resolve("site.ae").toUri().toString();
+    var uri = site.resolve("bay/assembly.ae").toUri().toString();
     var open = JSON.createObjectNode().put("jsonrpc", "2.0").put("method", "textDocument/didOpen");
     open.putObject("params")
         .putObject("textDocument")
         .put("uri", uri)
         .put("languageId", "ae")
         .put("version", 1)
-        .put("text", "site hall {");
+        .put("text", "assembly bay {");
     server.sendAll(
         List.of("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}", JSON.writeValueAsString(open)));
 
@@ -201,23 +208,25 @@ class ColumnProbeConformanceTest {
   }
 
   private void installEvidence() throws IOException {
-    Files.copy(FIXTURES.resolve("plan-directory/one-box/site.ae"), site.resolve("site.ae"));
+    site = site.toRealPath();
+    CaseFiles.world(site, "minecraft:overworld");
     var pool = FIXTURES.resolve("query/pool");
-    CaseFiles.copy(pool.resolve("snapshots"), site.resolve(".ae/snapshots"));
-    CaseFiles.copy(pool.resolve("manifests"), site.resolve(".ae/manifests"));
+    CaseFiles.copy(pool.resolve("snapshots"), site.resolve(".ae-world/snapshots"));
+    CaseFiles.copy(pool.resolve("manifests"), site.resolve(".ae-world/manifests"));
     copyStoredCase("snapshot-double-slab", "snapshots");
     copyStoredCase("registry-sturdy", "registry");
     copyStoredCase("registry-no-traits", "registry");
     for (String line : CaseFiles.lines(PROBE_CASE.resolve("snapshots.jsonl"))) {
       byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
       String name = Fingerprint.of(bytes).digits() + ".json";
-      Files.write(site.resolve(".ae/snapshots").resolve(name), bytes);
+      Files.write(site.resolve(".ae-world/snapshots").resolve(name), bytes);
     }
   }
 
   private void copyStoredCase(String name, String kind) throws IOException {
     Path relative = Path.of(".ae", kind);
     CaseFiles.copy(
-        FIXTURES.resolve("snapshot-store").resolve(name).resolve(relative), site.resolve(relative));
+        FIXTURES.resolve("snapshot-store").resolve(name).resolve(relative),
+        site.resolve(".ae-world").resolve(kind));
   }
 }

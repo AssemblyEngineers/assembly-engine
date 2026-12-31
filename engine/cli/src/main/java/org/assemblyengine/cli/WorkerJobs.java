@@ -49,6 +49,7 @@ final class WorkerJobs implements Worker.Jobs {
           IllegalArgumentException.class.getName() + ": " + WorkerResult.INVALID_STORE);
 
   private final Path site;
+  private final JobPaths jobs;
   private final WorkerTools tools;
   private final ExecutorService authoring;
   private final WorkerLog log;
@@ -132,12 +133,13 @@ final class WorkerJobs implements Worker.Jobs {
       Map<String, ToolText.Current> designs) {}
 
   WorkerJobs(Path site, WorkerTools tools, ExecutorService authoring) {
-    this(site, tools, authoring, new WorkerLog(OutputStream.nullOutputStream()));
+    this(JobPaths.original(site), tools, authoring, new WorkerLog(OutputStream.nullOutputStream()));
   }
 
   /// Shares the process's serialized authoring executor and bounded output router.
-  WorkerJobs(Path site, WorkerTools tools, ExecutorService authoring, WorkerLog log) {
-    this.site = site;
+  WorkerJobs(JobPaths jobs, WorkerTools tools, ExecutorService authoring, WorkerLog log) {
+    this.jobs = jobs;
+    this.site = jobs.root();
     this.tools = tools;
     this.authoring = authoring;
     this.log = log;
@@ -371,7 +373,12 @@ final class WorkerJobs implements Worker.Jobs {
     var registered = offered.orElseThrow();
     var admitted = admitTarget(channel, message, captured, registered.solver());
     if (admitted.isEmpty()
-        || !admitLaunch(channel, message, request.component(), captured.binding())) {
+        || !admitLaunch(
+            channel,
+            message,
+            request.component(),
+            captured.binding(),
+            admitted.orElseThrow().target().element())) {
       return;
     }
     var selection = admitted.orElseThrow();
@@ -394,7 +401,7 @@ final class WorkerJobs implements Worker.Jobs {
     String name = target.element().name();
     try {
       var open = ToolText.buffers(retained.load().orElseThrow().current());
-      var changes = new SolveChanges(site, WorkerResult.selectors(binding), open);
+      var changes = new SolveChanges(jobs, WorkerResult.selectors(binding), open);
       var current = changes.compile();
       var blocked = CurrentCheck.before(current, name);
       if (blocked.isEmpty()) {
@@ -475,7 +482,7 @@ final class WorkerJobs implements Worker.Jobs {
         List.of(),
         ended ->
             ended instanceof JobEnd.Proposed(var proposal)
-                ? Optional.of(SurveyOffer.stage(site, job, ready, file, proposal, texts))
+                ? Optional.of(SurveyOffer.stage(jobs, job, ready, file, proposal, texts))
                 : Optional.empty());
   }
 
@@ -562,10 +569,16 @@ final class WorkerJobs implements Worker.Jobs {
 
   /// Checks mutable admission state on the shared authoring executor before requesting a job.
   private boolean admitLaunch(
-      ChildChannel channel, JsonObject message, String component, ToolBinding binding)
+      ChildChannel channel,
+      JsonObject message,
+      String component,
+      ToolBinding binding,
+      EditorResult.Element target)
       throws IOException {
     if (!noSession(channel, message)) return false;
-    var refusal = SolverStore.admission(site, component, binding.facts().elements());
+    var refusal =
+        SolverStore.admission(
+            WorkerBinding.dataRoot(site, target.name()), component, binding.facts().elements());
     if (refusal.isPresent()) {
       var finding = refusal.orElseThrow();
       error(
@@ -605,7 +618,7 @@ final class WorkerJobs implements Worker.Jobs {
               solve,
               registered.solver(),
               pinned,
-              new Name(start.element()),
+              new Name(WorkerBinding.local(start.element())),
               start.binding(),
               WorkerSolveTarget.orderedMembers(admitted.members()));
     }
@@ -619,7 +632,7 @@ final class WorkerJobs implements Worker.Jobs {
           if (!(ended instanceof JobEnd.Done done)) return Optional.empty();
           var offered =
               WorkerResult.done(
-                  site,
+                  jobs,
                   job,
                   start.binding(),
                   start.element(),
@@ -641,10 +654,10 @@ final class WorkerJobs implements Worker.Jobs {
       List<String> reports)
       throws IOException {
     var acceptance = offered.acceptance();
-    if (!SolveGuard.required(acceptance)) return acceptance;
-    var files = WorkerResult.files(site, job, WorkerResult.Retention.LIVE);
+    if (jobs.layout() == null && !SolveGuard.required(acceptance)) return acceptance;
+    var files = WorkerResult.files(jobs, job, WorkerResult.Retention.LIVE);
     var result = base(job, end, files, reports);
-    var proof = SolveReview.retain(site, result, SolveInputsProof.draft(binding, offered));
+    var proof = SolveReview.retain(jobs, result, SolveInputsProof.draft(binding, offered));
     var members = new LinkedHashMap<>(acceptance.members());
     members.put("guard", new JsonString(proof.text()));
     return new JsonObject(members);
@@ -726,7 +739,7 @@ final class WorkerJobs implements Worker.Jobs {
       remove(directory(job));
       files = new JsonArray(List.of());
     } else {
-      files = WorkerResult.files(site, job, WorkerResult.Retention.LIVE);
+      files = WorkerResult.files(jobs, job, WorkerResult.Retention.LIVE);
     }
 
     var members = new LinkedHashMap<>(base(job, end, files, reports).members());
@@ -762,7 +775,7 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// The immutable report and artifact listing of a completed served job.
-  private static JsonObject base(String job, JobEnd end, JsonArray files, List<String> reports) {
+  private JsonObject base(String job, JobEnd end, JsonArray files, List<String> reports) {
     return new JsonObject(
         Map.of(
             "job",
@@ -772,7 +785,7 @@ final class WorkerJobs implements Worker.Jobs {
             "files",
             files,
             "report",
-            JobReport.wire(end, reports),
+            JobReport.wire(end, reports, jobs),
             "edit",
             JsonNull.NULL));
   }
@@ -813,18 +826,16 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   private Path directory(String job) {
-    return site.resolve(".ae/jobs").resolve(job);
+    return jobs.directory(job);
   }
 
   /// Answers a successful start with its owned directory.
-  private static void started(ChildChannel channel, JsonObject request, String job)
-      throws IOException {
+  private void started(ChildChannel channel, JsonObject request, String job) throws IOException {
     result(
         channel,
         request,
         new JsonObject(
-            Map.of(
-                "job", new JsonString(job), "directory", new JsonString(".ae/jobs/" + job + "/"))));
+            Map.of("job", new JsonString(job), "directory", new JsonString(jobs.relative(job)))));
   }
 
   /// Removes the job directory and its contents.

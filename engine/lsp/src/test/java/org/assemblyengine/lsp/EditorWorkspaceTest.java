@@ -23,6 +23,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -278,6 +279,81 @@ class EditorWorkspaceTest {
 
   private static String lock(String digest) {
     return "{\"components\":{\"fixture.test\":\"sha256:" + digest + "\"},\"libraries\":{}}";
+  }
+
+  @Test
+  void contextUsesSavedAndUnsavedAssemblyDimensions() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Files.move(site.resolve(".ae"), site.resolve(".ae-world"));
+    Files.writeString(
+        site.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    Files.delete(site.resolve("site.ae"));
+    Files.delete(site.resolve("floor.ae"));
+    Files.writeString(site.resolve("world.ae"), "world hall { format = 2 language = 1 }");
+    Path header = Files.createDirectory(site.resolve("bay")).resolve("assembly.ae");
+    String original =
+        "assembly bay { dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [1,1,1] } }";
+    Files.writeString(header, original);
+    Path snapshots = site.resolve(".ae-world/snapshots");
+    Path file;
+    try (var paths = Files.list(snapshots)) {
+      file = paths.toList().getFirst();
+    }
+    String old = Fingerprint.of(Files.readAllBytes(file)).digits();
+    byte[] changed =
+        Files.readString(file).replace("overworld", "the_nether").getBytes(StandardCharsets.UTF_8);
+    String next = Fingerprint.of(changed).digits();
+    Files.write(snapshots.resolve(next + ".json"), changed);
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers = Executors.newFixedThreadPool(2);
+    var threads = new Workspace.Threads(timer, workers);
+    try (var operations =
+        new EditorOperations(
+            EditorContext.start(EditorInputs.NONE),
+            threads,
+            CompileReports.NONE,
+            EditorOperations.Mode.WORLD_EDITOR)) {
+      operations.initialize(new Initialize.Selection(site, Encoding.UTF16, PLAIN_CLIENT), _ -> {});
+      operations.initialized();
+      assertSnapshotSelection(operations, old, next);
+      Files.writeString(header, original.replace("overworld", "the_nether"));
+      assertSnapshotSelection(operations, next, old);
+      String uri = header.toUri().toString();
+      operations.notification(
+          new LspSession.Call(
+              "textDocument/didOpen", Optional.of(openDocumentParams(uri, 1, original))));
+      assertSnapshotSelection(operations, old, next);
+      operations.notification(
+          new LspSession.Call("textDocument/didClose", Optional.of(documentParams(uri))));
+      assertSnapshotSelection(operations, next, old);
+    } finally {
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  /// An obsolete snapshot must leave the accepted selection intact.
+  private static void assertSnapshotSelection(
+      EditorOperations operations, String accepted, String rejected) throws Exception {
+    var select =
+        new LspSession.Call(
+            "ae/setContext",
+            Optional.of(new JsonObject(Map.of("snapshot", new JsonString(accepted)))));
+    var result = operationResult(operations, select);
+    var obsolete =
+        new LspSession.Call(
+            "ae/setContext",
+            Optional.of(new JsonObject(Map.of("snapshot", new JsonString(rejected)))));
+    var failure = assertInstanceOf(LspSession.Failure.class, operationReply(operations, obsolete));
+    assertEquals(ContextRequests.REQUEST_FAILED, failure.code());
+    var data = (JsonObject) failure.data().orElseThrow();
+    var problems = (JsonArray) data.members().get("problems");
+    var problem = (JsonObject) problems.elements().getFirst();
+    assertEquals(new JsonString("other_dimension"), problem.members().get("cause"));
+    assertEquals(
+        result, operationResult(operations, new LspSession.Call("ae/context", Optional.empty())));
   }
 
   @Test

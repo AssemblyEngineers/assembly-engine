@@ -200,7 +200,11 @@ public record Loaded(
         .ifPresent(result -> {
           if (result instanceof Reading.Accepted<Lock>(var lock)) {
             lock.libraries()
-                .forEach((id, fingerprint) -> ids.put(id, LockedLibraries.path(fingerprint)));
+                .forEach((id, fingerprint) ->
+                    libraries.keySet().stream()
+                        .filter(path -> path.endsWith("/" + fingerprint.digits()))
+                        .findFirst()
+                        .ifPresent(path -> ids.put(id, path)));
           }
         });
     return ids;

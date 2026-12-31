@@ -6,6 +6,22 @@
   "required": ["kind", "plan_id", "receipt_id", "server", "state"],
   "additionalProperties": false,
   "properties": {
+    "format": {
+      "const": 2
+    },
+    "world": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "assembly": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "ae_version": {
+      "description": "The release that prepared this world receipt. Informational only, excluded from history fingerprints and decisions.",
+      "type": "string",
+      "minLength": 1
+    },
     "dimension": {
       "description": "The dimension of the chunks of a receipt that sends no transaction, which a request would have named. A receipt with a request has none.",
       "$ref": "#/$defs/ResourceId"
@@ -129,6 +145,21 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "required": ["format"]
+      },
+      "then": {
+        "required": ["world", "assembly"]
+      },
+      "else": {
+        "properties": {
+          "world": false,
+          "assembly": false,
+          "ae_version": false
+        }
+      }
+    },
     {
       "if": {
         "required": ["request"]

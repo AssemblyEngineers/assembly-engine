@@ -13,6 +13,9 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.DesignLinks;
@@ -28,60 +31,92 @@ final class SolveAcceptance {
   /// immediately after it. Only creation assertions must also hold on the final site.
   static Fingerprint check(Path site, EditorInputs inputs, SolveReviewRequest request)
       throws IOException {
-    return Engine.sharingPhysicalReplay(() -> replay(site, inputs, request));
+    return check(JobPaths.original(site.toRealPath()), inputs, request);
+  }
+
+  /// Verify all operations against the selected root without writing the overlay.
+  static Fingerprint check(JobPaths jobs, EditorInputs inputs, SolveReviewRequest request)
+      throws IOException {
+    var entries = SolveReview.read(jobs, request.offers());
+    var result = Engine.sharingPhysicalReplay(() -> replay(jobs, inputs, request, entries));
+    if (jobs.layout() != null) {
+      var binding = BindingOffer.of(jobs, result, entries);
+      for (var entry : entries) binding.verify(entry.job());
+    }
+    return SolveGuard.claimed(request.offers().getFirst());
   }
 
   /// Each staged compile still reads the site and compares each saved answer against its inputs.
-  private static Fingerprint replay(Path site, EditorInputs inputs, SolveReviewRequest request)
+  private static EditorResult replay(
+      JobPaths jobs,
+      EditorInputs inputs,
+      SolveReviewRequest request,
+      List<SolveReview.Entry> entries)
       throws IOException {
-    var entries = SolveReview.read(site, request.offers());
-    var changes = new SolveChanges(site, inputs, request.open());
+    var changes = new SolveChanges(jobs, inputs, request.open());
     var current = changes.compile();
-    SolveAdmission.check(current);
+    // A binding-table guard also covers ordinary served offers. Only a continuing condition or
+    // a batch requires whole-site admission. Every job still replays its exact captured problem.
+    boolean guarded =
+        entries.stream().anyMatch(entry -> SolveGuard.required(entry.evidence().acceptance()));
+    boolean whole = guarded || entries.size() > 1;
+    if (whole) SolveAdmission.check(current);
     for (var entry : entries) {
-      current = checkJob(site, entry, changes, current);
-      SolveAdmission.check(current);
+      current = checkJob(jobs, entry, changes, current, entries.size());
+      if (whole) SolveAdmission.check(current);
     }
-    var finalBinding = Engine.guardedBinding(current);
-    boolean guarded = false;
+    var finalBinding = binding(current, entries.getFirst());
     for (var entry : entries) {
       if (entry.evidence().acceptance().members().get("links") instanceof JsonObject links) {
         DesignLinks.checkFinal(links, finalBinding);
       }
-      if (SolveGuard.required(entry.evidence().acceptance())) guarded = true;
     }
-    if (!guarded) throw new IllegalArgumentException("no guarded condition in the review");
-    Engine.verifyGuardedComponents(site, current);
-    return SolveGuard.claimed(request.offers().getFirst());
+    if (!guarded && jobs.layout() == null)
+      throw new IllegalArgumentException("no guarded condition in the review");
+    if (jobs.layout() == null) Engine.verifyGuardedComponents(jobs.root(), current);
+    else Engine.verifyGuardedComponents(jobs.layout(), current);
+    return current;
+  }
+
+  /// Facts identify the element in the world, while the extension's saved answers use local names.
+  private static EditorResult.SolvedBinding binding(EditorResult result, SolveReview.Entry entry)
+      throws IOException {
+    String owner = WorkerResult.text(entry.evidence().acceptance(), "element");
+    return WorkerBinding.localBinding(Engine.guardedBinding(result), owner);
   }
 
   /// Validates the projection of the captured edit, including the exact answer it saves. A later
   /// job may legitimately put this answer out of date, so this check happens here.
   private static EditorResult checkJob(
-      Path site, SolveReview.Entry entry, SolveChanges changes, EditorResult before)
+      JobPaths jobs, SolveReview.Entry entry, SolveChanges changes, EditorResult before, int count)
       throws IOException {
     var evidence = entry.evidence();
     String target = WorkerResult.text(evidence.acceptance(), "element");
     try {
       var links = evidence.acceptance().members().get("links");
-      var original = Engine.guardedBinding(before);
+      var original = binding(before, entry);
       var protections = evidence.acceptance().members().get("protectionsForNewElement");
       if (protections != null
           && !protections.equals(Engine.newElementProtectionRows(original.constraints()))) {
         throw new IllegalArgumentException("changed protections for a new element");
       }
       if (evidence.acceptance().members().get("proposed") instanceof JsonObject projected) {
-        WorkerProposed.check(site, before, target, projected, changes.openTexts());
+        WorkerProposed.check(jobs.root(), before, target, projected, changes.openTexts());
       }
       if (links instanceof JsonObject conditions) DesignLinks.checkBefore(conditions, original);
       CurrentCheck.verify(before, original, target, evidence.acceptance());
       SolveInputsProof.check(before, evidence);
       if (evidence.acceptance().members().get("ownership") instanceof JsonObject ownership) {
-        Engine.verifyOwnership(site, original, target, ownership, before.sources());
+        var layout = jobs.layout();
+        if (layout == null)
+          Engine.verifyOwnership(jobs.root(), original, target, ownership, before.sources());
+        else
+          Engine.verifyOwnership(
+              layout, original, layout.scope().local(target), ownership, before.sources());
       }
       changes.stage(entry, before, original);
       var after = changes.compile();
-      var edited = Engine.guardedBinding(after);
+      var edited = binding(after, entry);
       if (!evidence.after().members().isEmpty()) {
         var loop = StaleOrder.loopReason(original, edited);
         if (loop.isPresent()) throw new IllegalArgumentException(loop.orElseThrow());
@@ -93,14 +128,7 @@ final class SolveAcceptance {
       if (links instanceof JsonObject conditions) {
         DesignLinks.check(conditions, original, edited);
       }
-      var members = SolveChanges.element(after, target).solved();
-      for (var file : WorkerResult.members(evidence.acceptance())) {
-        String member = WorkerResult.text(file, "member");
-        if (members.get(member) != EditorResult.SolveState.CURRENT) {
-          throw new IllegalArgumentException(
-              "the proposed " + member + " no longer matches its inputs");
-        }
-      }
+      checkMembers(jobs, before, after, edited, evidence.acceptance(), count);
       return after;
     } catch (IllegalArgumentException invalid) {
       throw new IllegalArgumentException(
@@ -110,20 +138,105 @@ final class SolveAcceptance {
     }
   }
 
+  /// Check every submitted member against the edited capture.
+  private static void checkMembers(
+      JobPaths jobs,
+      EditorResult before,
+      EditorResult after,
+      EditorResult.SolvedBinding binding,
+      JsonObject facts,
+      int count) {
+    String target = WorkerResult.text(facts, "element");
+    var members = SolveChanges.element(after, target).solved();
+    var proposed = WorkerResult.members(facts);
+    for (var file : proposed) {
+      String member = WorkerResult.text(file, "member");
+      if (members.get(member) != EditorResult.SolveState.CURRENT
+          && !ordinaryPending(jobs, facts, before, after, binding, member, count)) {
+        throw new IllegalArgumentException(
+            "the proposed " + member + " no longer matches its inputs");
+      }
+    }
+  }
+
+  /// An omitted sibling or an unchanged lowerer refusal can leave a valid submitted member pending.
+  /// The envelope still has to match the edited capture, and the pending verdict stays visible.
+  private static boolean ordinaryPending(
+      JobPaths jobs,
+      JsonObject facts,
+      EditorResult before,
+      EditorResult after,
+      EditorResult.SolvedBinding binding,
+      String member,
+      int count) {
+    String target = WorkerResult.text(facts, "element");
+    var members = SolveChanges.element(after, target).solved();
+    if (jobs.layout() == null
+        || SolveGuard.required(facts)
+        || members.get(member) != EditorResult.SolveState.STALE
+        || members.containsValue(EditorResult.SolveState.INVALID)) return false;
+    if (WorkerResult.members(facts).size() >= members.size()
+        && (count != 1 || !unchangedPending(before, after, target, member))) return false;
+    var capture = after.bound().orElseThrow().authoring().orElseThrow();
+    String destination =
+        WorkerBinding.visibleData(target, WorkerResult.destination(target, member));
+    var source = capture.data().get(destination);
+    return source != null
+        && Engine.ordinaryMemberMatches(
+            source.bytes(), binding, WorkerBinding.local(target), member);
+  }
+
+  /// A single ordinary proposal may retain the same stale finding, with no new blocker.
+  private static boolean unchangedPending(
+      EditorResult before, EditorResult after, String target, String member) {
+    if (SolveChanges.element(before, target).solved().get(member) != EditorResult.SolveState.STALE)
+      return false;
+    var original = before.blocking().findings();
+    var projected = after.blocking().findings();
+    return original.containsAll(projected)
+        && projected.stream()
+            .anyMatch(finding ->
+                finding instanceof Finding.Named named
+                    && named.code() == Code.SOLVED_DATA
+                    && named.cause() == Cause.STALE
+                    && named.name().equals(target));
+  }
+
   /// No result is persisted or sent to a client until all checks succeed.
   static List<JsonObject> offer(Path site, EditorInputs inputs, List<SolveReview.Draft> drafts)
       throws IOException {
-    var results = SolveReview.seal(site, drafts);
-    check(site, inputs, new SolveReviewRequest(results, Map.of()));
-    return results;
+    return offer(JobPaths.original(site.toRealPath()), inputs, drafts);
+  }
+
+  /// Use the front's ledger for the complete evidence set.
+  static List<JsonObject> offer(JobPaths jobs, EditorInputs inputs, List<SolveReview.Draft> drafts)
+      throws IOException {
+    var results = SolveReview.seal(jobs, drafts);
+    return prepare(jobs, inputs, new SolveReviewRequest(results, Map.of()));
+  }
+
+  /// Derive and stage one table from the checked final overlay, then seal the complete offer.
+  static List<JsonObject> prepare(JobPaths jobs, EditorInputs inputs, SolveReviewRequest request)
+      throws IOException {
+    var entries = SolveReview.read(jobs, request.offers());
+    var result = Engine.sharingPhysicalReplay(() -> replay(jobs, inputs, request, entries));
+    if (jobs.layout() == null) return request.offers();
+    var binding = BindingOffer.of(jobs, result, entries);
+    return SolveReview.withBindings(request.offers(), entries, binding);
   }
 
   /// If a condition fails after staging, replace the last job with a failure report only. The
   /// command still owns its directory and any earlier jobs under the same ledger.
   static JsonObject failed(Path site, JobLedger ledger, String id, String reason)
       throws IOException {
+    return failed(JobPaths.original(site), ledger, id, reason);
+  }
+
+  /// Replace the failed result only inside the owner ledger's namespace.
+  static JsonObject failed(JobPaths jobs, JobLedger ledger, String id, String reason)
+      throws IOException {
     ledger.remove(id);
-    var directory = Files.createDirectory(site.resolve(".ae/jobs").resolve(id));
+    var directory = Files.createDirectory(jobs.directory(id));
     var result =
         new JsonObject(
             Map.of(

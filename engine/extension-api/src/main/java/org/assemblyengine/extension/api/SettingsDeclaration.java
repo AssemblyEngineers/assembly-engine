@@ -3,10 +3,10 @@ package org.assemblyengine.extension.api;
 import java.util.List;
 import java.util.Objects;
 
-/// A component's one site-wide settings group, declared with
-/// [Registry#settings(SettingsDeclaration)]. A site may supply a `settings` block named for the
-/// group. A written block must supply every required setting. Read the component's settings through
-/// [Element#setting(Name)].
+/// A component's one assembly-wide settings group, declared with
+/// [Registry#settings(SettingsDeclaration)]. An assembly may supply a `settings` block named for
+/// the group. A written block must supply every required setting. Read the component's settings
+/// through [Element#setting(Name)].
 ///
 /// Registration requires unique setting names and rejects [Member.Type#DATA_FILE],
 /// [Member.Type#ELEMENT], [Member.Type#ELEMENTS] and [Member.Type#NAME], which is local to an
@@ -16,7 +16,7 @@ import java.util.Objects;
 /// A setting can declare display text, a group, numeric units and bounds, choice text or a scalar
 /// default, subject to its type. Setting records have no field presentation.
 ///
-/// @param group the group's name, which the site's `settings` block is named for
+/// @param group the group's name, which the assembly's `settings` block is named for
 /// @param members the settings, in the order declared
 /// @param presentation the settings' display facts and ordered display groups
 public record SettingsDeclaration(
@@ -32,8 +32,8 @@ public record SettingsDeclaration(
 
   /// Declares settings without presentation facts.
   ///
-  /// @param group the name a site uses in its `settings` block
-  /// @param members site-wide settings in declaration order
+  /// @param group the name an assembly uses in its `settings` block
+  /// @param members assembly-wide settings in declaration order
   /// @throws NullPointerException if the group, list or any member is null
   public SettingsDeclaration(Name group, List<Member> members) {
     this(group, members, new MemberPresentation.Kind(List.of(), List.of()));

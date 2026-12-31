@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -13,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCause;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCell;
 import org.assemblyengine.engine.core.Cause;
@@ -23,6 +25,97 @@ import org.junit.jupiter.api.Test;
 
 /// Pins the lifecycle and output order where the JSON stream and terminal render the same events.
 class EventOutputTest {
+  @Test
+  void reportsEveryBlockingPositionAndTheLatestReceiptToUndoFirst() {
+    var declared =
+        new RollbackOutcome.Declined(
+            "r-000000000001",
+            RollbackOutcome.Reason.CLAIMED,
+            "r-000000000001",
+            Optional.empty(),
+            ".ae-world/history/entries",
+            List.of(
+                new RollbackOutcome.Blocker(
+                    "r-000000000002",
+                    "bay",
+                    "minecraft:overworld",
+                    -1,
+                    0,
+                    2,
+                    RollbackOutcome.Reason.CLAIMED),
+                new RollbackOutcome.Blocker(
+                    "r-000000000003",
+                    "bay",
+                    "minecraft:overworld",
+                    0,
+                    1,
+                    2,
+                    RollbackOutcome.Reason.DEPENDENT)));
+    var events = List.<Event>of(new Event.RollbackBlocked(declared));
+    var text = emit(Rendering.TEXT, events).stdout();
+    assertTrue(
+        text.endsWith(
+            """
+            r-000000000002 bay minecraft:overworld [-1,0,2] claimed
+            r-000000000003 bay minecraft:overworld [0,1,2] dependent
+            Undo r-000000000003 first.
+            """));
+    var json = emit(Rendering.JSON, events).stdout();
+    assertEquals(1L, json.lines().count());
+    assertTrue(json.contains("\"event\":\"refused\""));
+    assertTrue(json.contains("\"undo_first\":\"r-000000000003\""));
+    assertTrue(
+        json.contains(
+            "\"blockers\":["
+                + "{\"assembly\":\"bay\",\"at\":[-1,0,2],\"cause\":\"claimed\","
+                + "\"dimension\":\"minecraft:overworld\",\"owners\":[],"
+                + "\"receipt_id\":\"r-000000000002\",\"retained\":false},"
+                + "{\"assembly\":\"bay\",\"at\":[0,1,2],\"cause\":\"dependent\","
+                + "\"dimension\":\"minecraft:overworld\",\"owners\":[],"
+                + "\"receipt_id\":\"r-000000000003\",\"retained\":false}]"));
+  }
+
+  @Test
+  void reportsRetainedOwnersWithoutRecommendingASecondUndo() {
+    var blocker =
+        new RollbackOutcome.Blocker(
+            "r-000000000002",
+            "bay",
+            "minecraft:overworld",
+            1,
+            2,
+            3,
+            RollbackOutcome.Reason.CLAIMED,
+            List.of("bay.first", "bay.second"),
+            true);
+    var decline =
+        new RollbackOutcome.Declined(
+            "r-000000000001",
+            blocker.reason(),
+            blocker.receiptId(),
+            Optional.empty(),
+            ".ae-world/history/entries",
+            List.of(blocker));
+    var events = List.<Event>of(new Event.RollbackBlocked(decline));
+    assertTrue(
+        emit(Rendering.TEXT, events)
+            .stdout()
+            .endsWith("claimed bay.first, bay.second (retained after rollback)\n"));
+    var json = emit(Rendering.JSON, events).stdout();
+    assertTrue(json.contains("\"owners\":[\"bay.first\",\"bay.second\"]"));
+    assertTrue(json.contains("\"retained\":true"));
+    assertTrue(json.contains("\"undo_first\":null"));
+  }
+
+  @Test
+  void emitsTheConversionResultAsOneCanonicalObject() {
+    var result = new JsonObject(Map.of("status", new JsonString("settled")));
+    var events = List.<Event>of(new Event.WorldConversion(result));
+    var expected = new Output("{\"status\":\"settled\"}\n", "");
+    assertEquals(expected, emit(Rendering.JSON, events));
+    assertEquals(expected, emit(Rendering.TEXT, events));
+  }
+
   @Test
   void stagedRollbackKeepsReceiptOrderAndEmitsItsTotalOnlyInJson() {
     List<Event> events =
@@ -99,7 +192,7 @@ class EventOutputTest {
     var subject =
         new JsonObject(
             Map.of(
-                "element", new JsonString("lattice_a"),
+                "element", new JsonString("bay.lattice_a"),
                 "member", new JsonString("guides"),
                 "row", new JsonInteger(2),
                 "field", new JsonString("width")));
@@ -121,16 +214,16 @@ class EventOutputTest {
                         new JsonString("first line\nsecond\tline\n"),
                         "stops",
                         new JsonArray(List.of(stop))))));
-    var finding = new Finding.Named(Code.SOLVE, Cause.SOLVER_FAILED, Place.NONE, "lattice_a");
+    var finding = new Finding.Named(Code.SOLVE, Cause.SOLVER_FAILED, Place.NONE, "bay.lattice_a");
 
     assertEquals(
         new Output(
             """
-            AE8026 solver_failed: The solve for lattice_a cannot finish: solver_failed.
-            failed: lattice_a, job j1, result in .ae/jobs/j1/result.json
+            AE8026 solver_failed: The solve for bay.lattice_a cannot finish: solver_failed.
+            failed: bay.lattice_a, job j1, result in .ae-world/jobs/j1/result.json
               first line
               second\\tline
-              too narrow at -1 0 2 to 3 4 5, in lattice_a.guides row 2 field width
+              too narrow at -1 0 2 to 3 4 5, in bay.lattice_a.guides row 2 field width
             """,
             ""),
         emit(

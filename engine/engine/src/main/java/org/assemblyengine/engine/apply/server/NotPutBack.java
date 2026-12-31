@@ -19,6 +19,12 @@ public final class NotPutBack {
   /// The finding of a receipt with this status, named by the receipt and placed at its directory,
   /// or nothing for a status that is not a failed transaction that skipped a cell.
   public static Optional<Finding> finding(String receiptId, StoredReceipt.Status status) {
+    return finding(ReceiptStore.RECEIPTS, receiptId, status);
+  }
+
+  /// Places the failure at the receipt that retains the skipped cells.
+  public static Optional<Finding> finding(
+      String directory, String receiptId, StoredReceipt.Status status) {
     if (status instanceof StoredReceipt.Status.Failed(var result)
         && result.progress() instanceof Progress.Failed failed
         && !failed.skipped().isEmpty()) {
@@ -30,7 +36,7 @@ public final class NotPutBack {
           new Finding.Named(
               Code.APPLY_NOT_PUT_BACK,
               Cause.CHANGED,
-              new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receiptId),
+              new Place.WholeFile(directory + "/" + receiptId),
               receiptId,
               FindingCells.of(cells)));
     }

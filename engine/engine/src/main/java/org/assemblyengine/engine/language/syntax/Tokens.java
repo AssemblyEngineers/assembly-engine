@@ -64,6 +64,10 @@ public final class Tokens {
     switch (kind) {
       case NAME -> {
         while (Parser.isNameChar(source.at(pos))) pos++;
+        if (source.at(pos) == '.' && Parser.isNameStart(source.at(pos + 1))) {
+          pos++;
+          while (Parser.isNameChar(source.at(pos))) pos++;
+        }
       }
       case INTEGER -> {
         while (isDigit(source.at(pos))) pos++;

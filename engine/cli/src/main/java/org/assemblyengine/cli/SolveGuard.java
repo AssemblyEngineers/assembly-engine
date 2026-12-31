@@ -129,7 +129,7 @@ final class SolveGuard {
   }
 
   /// Reject a second edit field that would disappear when removing the guard.
-  private static List<JsonValue> changes(JsonObject edit) {
+  static List<JsonValue> changes(JsonObject edit) {
     if (edit.members().size() != 1 || !(edit.members().get(CHANGES) instanceof JsonArray array)) {
       throw new IllegalArgumentException("invalid solve edit");
     }
@@ -137,7 +137,7 @@ final class SolveGuard {
   }
 
   /// Requires an explicitly named operation.
-  private static String kind(JsonValue change) {
+  static String kind(JsonValue change) {
     if (!(object(change).members().get("kind") instanceof JsonString kind)) {
       throw new IllegalArgumentException("invalid solve change");
     }

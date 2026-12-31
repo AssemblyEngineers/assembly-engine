@@ -1,0 +1,263 @@
+package org.assemblyengine.engine.language;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import org.assemblyengine.engine.conversion.authority.ConversionPermit;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.layout.WorldFormat;
+import org.assemblyengine.engine.layout.WorldView;
+
+/// Validate both headers and the format before exposing any world paths.
+public final class OpenedWorld extends WorldView {
+  public static final String WORLD = "world.ae";
+  public static final String CONVERSION_MESSAGE =
+      "This folder is a site from ae 0.5. This version works with worlds. "
+          + "Run ae world convert --assembly <name> --preview to see what would change; "
+          + "<name> is a name you choose for the design.";
+  private static final String ASSEMBLY = "assembly.ae";
+  private static final String STORE = ".ae-world";
+  private static final String FORMAT = STORE + "/format.json";
+  private static final String MARKER = ".ae-conversion";
+
+  /// Keep the validated identities together so paths and selectors share a single scope.
+  private OpenedWorld(
+      Path root, Headers.World world, Headers.Assembly assembly, WorldFormat format) {
+    super(
+        root,
+        world.name(),
+        world.uses(),
+        assembly.name(),
+        assembly.dimension(),
+        assembly.bounds(),
+        format);
+  }
+
+  /// Require the final opener's own view or its direct publication before reading any files.
+  public static void requireValidated(WorldView view) {
+    if (!issuedBy(view, OpenedWorld.class)) {
+      throw new IllegalArgumentException("Expected a validated world.");
+    }
+  }
+
+  /// Finds the enclosing root without treating a lock or a store as a header.
+  public static OpenedWorld discover(Path directory) throws IOException {
+    Path candidate = checkedDirectory(directory);
+    Path found = null;
+    for (Path current = candidate; current != null; current = current.getParent()) {
+      if (exists(current.resolve(MARKER))
+          || exists(current.resolve(WORLD))
+          || exists(current.resolve("site.ae"))) {
+        found = current;
+      }
+    }
+    if (found == null) throw new Invalid(WORLD, "No enclosing world header.");
+    return open(found);
+  }
+
+  /// Opens exactly the given root. Does not acquire locks, recover work or create files.
+  public static OpenedWorld open(Path directory) throws IOException {
+    Path root = checkedDirectory(directory);
+    checkFence(root);
+    return readLayout(root);
+  }
+
+  /// Only a locked conversion can check its own private staged projection before publication.
+  public static OpenedWorld openStaged(ConversionPermit permit) throws IOException {
+    return readLayout(checkedDirectory(permit.checkedStage()));
+  }
+
+  /// Verify all identities and competing evidence even during a private comparison.
+  private static OpenedWorld readLayout(Path root) throws IOException {
+    if (exists(root.resolve("site.ae"))) {
+      checkOriginal(root);
+      if (exists(root.resolve(WORLD))) {
+        throw new Invalid("site.ae", "Competing site and world headers.");
+      }
+      throw new Invalid("site.ae", CONVERSION_MESSAGE);
+    }
+    for (String path : List.of("receipts", "index")) {
+      if (exists(root.resolve(path))) throw new Invalid(path, "Competing history or ownership.");
+    }
+    Headers.World world = worldHeader(root);
+    String path = assemblyHeader(root);
+    Headers.Assembly assembly = assembly(root, path);
+    if (!Files.isDirectory(root.resolve(STORE), LinkOption.NOFOLLOW_LINKS)) {
+      throw new Invalid(FORMAT, "Missing world store or unsafe directory.");
+    }
+    for (String directory :
+        List.of(
+            "plans",
+            "plans/.publish",
+            "components",
+            "libraries",
+            "history",
+            "history/entries",
+            "ownership",
+            "jobs",
+            "bindings",
+            "reviews",
+            "fidelity",
+            "fetches",
+            "manifests",
+            "registry")) {
+      checkManagedParent(root, root.resolve(STORE).resolve(directory));
+    }
+    WorldFormat format = format(root, world.name(), assembly.name());
+    if (format.legacyHistory().isEmpty()) {
+      for (String legacy : List.of("history/legacy", "ownership/scope.json", "undo.pack")) {
+        if (exists(root.resolve(STORE).resolve(legacy))) {
+          throw new Invalid(STORE + "/" + legacy, "Missing legacy declaration.");
+        }
+      }
+    }
+    return new OpenedWorld(root, world, assembly, format);
+  }
+
+  /// A completed conversion takes precedence over an original header, even when a checkpoint
+  /// removed the converted headers. The archive cannot recover edits made after conversion.
+  public static void checkOriginal(Path root) throws Invalid {
+    if (!Files.isRegularFile(root.resolve("site.ae"), LinkOption.NOFOLLOW_LINKS)
+        || !Files.isDirectory(root.resolve(STORE), LinkOption.NOFOLLOW_LINKS)
+        || !Files.isRegularFile(root.resolve(FORMAT), LinkOption.NOFOLLOW_LINKS)
+        || !Files.isRegularFile(
+            root.resolve(STORE).resolve("conversion.json"), LinkOption.NOFOLLOW_LINKS)) {
+      return;
+    }
+    checkFence(root);
+    String reason =
+        exists(root.resolve(WORLD))
+            ? "This world is already converted. Move site.ae out of the world folder."
+            : "An old checkpoint has replaced the converted design. "
+                + "Restore the complete converted world from backup.";
+    throw new Invalid("site.ae", reason);
+  }
+
+  /// Reject paths that would change meaning if a link were resolved before normalization.
+  public static Path checkedDirectory(Path directory) throws IOException {
+    Path absolute = directory.toAbsolutePath();
+    if (!absolute.equals(absolute.normalize())
+        || !Files.isDirectory(absolute, LinkOption.NOFOLLOW_LINKS)) {
+      throw new Invalid(".", "Expected an unambiguous world directory.");
+    }
+    return absolute;
+  }
+
+  /// The sibling can survive a crash before marker publication or after marker removal.
+  public static void checkFence(Path root) throws Invalid {
+    String receipts = "receipts/" + MARKER;
+    if (exists(root.resolve(receipts))) {
+      throw new Invalid(receipts, "Interrupted operation. Run ae world recover.");
+    }
+    if (exists(root.resolve(MARKER))) {
+      throw new Invalid(MARKER, "Interrupted operation. Run ae world recover.");
+    }
+    if (root.getFileName() != null) {
+      Path sibling = staging(root);
+      Path completed = sibling.resolveSibling(sibling.getFileName() + ".complete");
+      if (exists(completed)) {
+        throw new Invalid(
+            completed.getFileName().toString(), "Interrupted operation. Run ae world recover.");
+      }
+      if (exists(sibling)) {
+        throw new Invalid(
+            sibling.getFileName().toString(), "Interrupted operation. Run ae world recover.");
+      }
+    }
+  }
+
+  /// The transaction stages outside the world on the same filesystem.
+  public static Path staging(Path root) {
+    return root.resolveSibling("." + root.getFileName() + MARKER);
+  }
+
+  /// Associate language refusals with the root header.
+  private static Headers.World worldHeader(Path root) throws IOException {
+    try {
+      return Headers.world(WORLD, read(root, WORLD));
+    } catch (IllegalArgumentException invalid) {
+      throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
+    }
+  }
+
+  /// Only immediate children can hold assembly headers.
+  private static String assemblyHeader(Path root) throws IOException {
+    String found = null;
+    try (var entries = Files.list(root)) {
+      for (Path entry : entries.sorted().toList()) {
+        String name = entry.getFileName().toString();
+        if (name.startsWith(".")) continue;
+        if (Files.isSymbolicLink(entry)) throw new Invalid(name, "Symbolic link in world root.");
+        if (!Files.isDirectory(entry)) continue;
+        if (exists(entry.resolve(ASSEMBLY))) {
+          String path = name + "/" + ASSEMBLY;
+          if (found != null) throw new Invalid(path, "Expected exactly one assembly.");
+          found = path;
+        }
+        checkNestedWorlds(root, entry);
+      }
+    }
+    if (found == null) throw new Invalid(ASSEMBLY, "Missing assembly header.");
+    return found;
+  }
+
+  /// Reject another world while allowing designs with the same filename.
+  private static void checkNestedWorlds(Path root, Path directory) throws IOException {
+    try (var paths = Files.walk(directory)) {
+      for (Path file :
+          paths
+              .filter(path -> Files.isSymbolicLink(path) || path.endsWith(WORLD))
+              .sorted()
+              .toList()) {
+        String path =
+            root.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
+        if (Files.isSymbolicLink(file)) throw new Invalid(path, "Symbolic link in world.");
+        if (Headers.declaresWorld(path, read(root, path))) {
+          throw new Invalid(path, "Nested world.");
+        }
+      }
+    } catch (UncheckedIOException failure) {
+      throw failure.getCause();
+    }
+  }
+
+  /// Match the actual directory spelling before using the name as a path segment.
+  private static Headers.Assembly assembly(Path root, String path) throws IOException {
+    try {
+      var header = Headers.assembly(path, read(root, path));
+      ElementScope.of(header.name());
+      if (!path.equals(header.name() + "/" + ASSEMBLY)) {
+        throw new Invalid(path, "The assembly name must match the directory.");
+      }
+      return header;
+    } catch (IllegalArgumentException invalid) {
+      throw new Invalid(path, Objects.requireNonNull(invalid.getMessage()));
+    }
+  }
+
+  /// Compare the stored identities with both headers.
+  private static WorldFormat format(Path root, String world, String assembly) throws IOException {
+    try {
+      return WorldFormat.read(read(root, FORMAT), world, assembly);
+    } catch (IllegalArgumentException invalid) {
+      throw new Invalid(FORMAT, Objects.requireNonNull(invalid.getMessage()));
+    }
+  }
+
+  private static boolean exists(Path path) {
+    return Files.exists(path, LinkOption.NOFOLLOW_LINKS);
+  }
+
+  /// Header files must be ordinary files at their declared paths.
+  private static byte[] read(Path root, String path) throws IOException {
+    Path file = root.resolve(path);
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      throw new Invalid(path, "Expected a regular file.");
+    }
+    return Files.readAllBytes(file);
+  }
+}

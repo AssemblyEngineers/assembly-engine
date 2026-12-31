@@ -61,7 +61,7 @@ public final class Entry implements Authoring {
     int count = input.readInt();
     if (count == 0) return;
 
-    try (var paths = Files.list(Path.of(".ae/jobs"))) {
+    try (var paths = Files.list(Path.of(".ae-world/jobs"))) {
       Path directory = paths.filter(Files::isDirectory).toList().getFirst();
       for (int left = count; left > 0; left--) {
         Files.writeString(directory.resolve(input.readUTF()), "{}\n", StandardCharsets.UTF_8);

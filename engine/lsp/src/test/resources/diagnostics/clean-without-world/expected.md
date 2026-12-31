@@ -1,6 +1,6 @@
 # clean-without-world
 
-A correct site with no stored file selected: no diagnostic, every source check passed, and the world checks are reported as unavailable rather than passed.
+A correct world with no stored file selected: no diagnostic, every source check passed, and the world checks are reported as unavailable rather than passed.
 
 ## Context
 

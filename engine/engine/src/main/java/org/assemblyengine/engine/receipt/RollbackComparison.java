@@ -17,6 +17,7 @@ import org.assemblyengine.engine.editor.RestorationComparison.Compared;
 import org.assemblyengine.engine.editor.RestorationComparison.Query;
 import org.assemblyengine.engine.editor.RestorationComparison.Reason;
 import org.assemblyengine.engine.editor.RestorationComparison.Unavailable;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
@@ -49,6 +50,12 @@ public final class RollbackComparison {
   public RollbackComparison(Path site) {
     receipts = new ReceiptStore(site);
     snapshots = new SnapshotStore(site);
+  }
+
+  /// Compares only the selected world's receipt and snapshot evidence.
+  public RollbackComparison(WorldView layout) {
+    receipts = new ReceiptStore(layout);
+    snapshots = new SnapshotStore(layout);
   }
 
   /// Compares sent writes with one saved sample. The latest sent reversal's finish tick is a lower
