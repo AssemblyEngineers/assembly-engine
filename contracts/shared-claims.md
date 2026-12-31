@@ -48,11 +48,27 @@ it changes speed only. An empty result must prove absence, including after a
 move into the area. A design edit after the second read affects subsequent
 plans and cannot change what this apply writes.
 
-Bind only relevant foreign evidence
-to the plan, in canonical order. A change outside this set leaves the plan
-bytes and ID identical with otherwise identical inputs. Recheck coverage,
-claims, yields and the affected history under the world lock before apply.
-Refuse stale evidence before any transaction, including for index-only work.
+Bind only relevant foreign evidence to the plan, in canonical order.
+A change outside this set leaves the plan bytes and ID identical with
+otherwise identical inputs. Keep coverage evidence in a separate file
+beside the plan, naming its ID and checked as strictly as the plan.
+Exclude this file from the plan's bytes and ID. Planning again with the
+same relevant evidence renews the coverage file for that ID.
+
+Record the closed footprint and every admitted candidate, including
+empty projections. Fingerprint the checked headers, source and data
+inventories including absences, kits, bindings, component inputs,
+snapshot and registry. Recheck coverage, claims, yields and the affected
+history under the world lock before apply. Read every header again,
+select candidates against the recorded footprint and compare their
+exact fingerprints. Refuse any new, missing or changed candidate or
+missing or invalid coverage evidence before any transaction, including
+index-only work. Apply never runs extension code.
+
+After a failed coverage check the caller may plan again once outside
+the apply lock. Retry the apply only for the same plan ID. If the ID
+changes, stop and show the new plan for review. If the second coverage
+check fails, stop and name the assembly that keeps changing.
 
 Use the existing composition rules across assembly boundaries. From weakest to
 strongest the standings are yielding earth, air, firm earth, envelope and

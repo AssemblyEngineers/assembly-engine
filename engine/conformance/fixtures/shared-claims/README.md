@@ -137,9 +137,16 @@ also leaves no blocker.
 
 Move B to Q. Save amber's plan bytes and ID. Change only B's content,
 refresh blue and plan amber again against the same snapshot. Compare all
-plan files byte for byte, with zero amber solves. Move B to P with
+plan files byte for byte, with zero amber solves. Expect the separate
+coverage file for that ID to retain blue and its changed fingerprints
+even though blue contributes no row. Apply with the old coverage file
+and require refusal before a transaction. Replan outside the apply lock
+and retry once with the same ID. Change blue again before the retry and
+require refusal naming blue. Repeat with a missing coverage file, a
+damaged file and a file naming another plan. Move B to P with
 structure A and require a conflict. An earlier amber plan must now refuse
-apply. With a stale or missing solution for the overlap, require AE4403
+apply. Require the new plan to be shown for review if replanning changes
+the ID. With a stale or missing solution for the overlap, require AE4403
 naming blue and what to solve and start no blue solve. In the A then B ranking run,
 remove the record of hidden A after both applies. Refuse removal and rollback of B
 without writing, with AE4407.

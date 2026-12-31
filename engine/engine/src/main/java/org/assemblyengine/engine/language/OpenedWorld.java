@@ -553,6 +553,6 @@ public final class OpenedWorld extends WorldView {
     if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
       throw new Invalid(path, "Expected a regular file.");
     }
-    return Files.readAllBytes(file);
+    return SiteDirectory.readBytes(root, path);
   }
 }

@@ -13,27 +13,83 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.index.IndexRecord;
+import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.space.CellTree;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
 
-/// The foreign design evidence needed at an affected footprint. The caller supplies the union of
-/// new and previous positions, including hidden claims, units and supports, under the world lock.
-/// Applied evidence is read independently by position.
-final class ClaimCoverage {
+/// Close an affected footprint over finished designs and applied evidence under the world lock.
+public final class ClaimCoverage {
   private final Map<Position, List<DesignClaims.Checked>> setters = new TreeMap<>();
   private final Map<Position, List<Position>> dependents = new TreeMap<>();
+  private final Map<Position, State> applied = new TreeMap<>();
+  private final Map<Position, List<IndexRecord>> earlier = new TreeMap<>();
+  private final SortedMap<String, ClaimDesign.Inputs> candidates =
+      new TreeMap<>(CodePointOrder.INSTANCE);
 
   private ClaimCoverage() {}
 
+  /// Keep empty lookups and empty candidates for rechecking independently of the plan rows.
+  public static final class Projection {
+    private final List<Position> footprint;
+    private final SortedMap<String, ClaimDesign.Inputs> candidates;
+    private final SortedMap<Position, List<Contribution>> rows;
+    private final SortedMap<Position, State> applied;
+    private final SortedMap<Position, List<IndexRecord>> earlier;
+
+    /// Preserve evidence only at positions reached by the completed comparison.
+    private Projection(
+        Set<Position> seen, ClaimCoverage coverage, SortedMap<Position, List<Contribution>> rows) {
+      footprint = List.copyOf(seen);
+      candidates = Collections.unmodifiableSortedMap(coverage.candidates);
+      this.rows = Collections.unmodifiableSortedMap(rows);
+      applied = selected(seen, coverage.applied);
+      earlier = selected(seen, coverage.earlier);
+    }
+
+    /// The footprint also records positions absent from the selected map.
+    private static <T> SortedMap<Position, T> selected(Set<Position> seen, Map<Position, T> all) {
+      var selected = new TreeMap<Position, T>();
+      for (var at : seen) {
+        if (all.containsKey(at)) selected.put(at, all.get(at));
+      }
+      return Collections.unmodifiableSortedMap(selected);
+    }
+
+    /// The complete set of positions, including positions that supplied no claim.
+    public List<Position> footprint() {
+      return footprint;
+    }
+
+    /// Fingerprints of the acting assembly and each admitted foreign design.
+    public SortedMap<String, ClaimDesign.Inputs> candidates() {
+      return candidates;
+    }
+
+    SortedMap<Position, List<Contribution>> rows() {
+      return rows;
+    }
+
+    SortedMap<Position, State> applied() {
+      return applied;
+    }
+
+    SortedMap<Position, List<IndexRecord>> earlier() {
+      return earlier;
+    }
+  }
+
   /// A candidate alone is allowed to trigger a design capture and lowering.
   @FunctionalInterface
-  interface Reader {
+  public interface Reader {
     /// Supply the checked inputs for this assembly, including the saved solution verdict.
     ClaimDesign read(OpenedWorld view) throws IOException;
   }
@@ -61,12 +117,71 @@ final class ClaimCoverage {
     if (!selected.features().contains(WorldFormat.SHARED_CLAIMS)) {
       throw new Refusal("AE4407 Expected shared_claims in .ae-world/format.json.");
     }
-    return new ClaimCoverage().project(header(selected), views, touched, reader);
+    return new ClaimCoverage().close(header(selected), views, touched, reader).rows();
+  }
+
+  /// The checked earlier index supplies live positions even when a design has disappeared. Complete
+  /// companion states, once available, also carry hidden claims and dependencies.
+  public static Projection project(
+      List<OpenedWorld> views,
+      OpenedWorld acting,
+      ClaimDesign design,
+      IndexView index,
+      Reader reader)
+      throws IOException {
+    return project(views, acting, design, index, Map.of(), reader);
+  }
+
+  /// Seed from every local setter, including hidden and unchanged placements, and previous claims.
+  static Projection project(
+      List<OpenedWorld> views,
+      OpenedWorld acting,
+      ClaimDesign design,
+      IndexView index,
+      Map<Position, State> states,
+      Reader reader)
+      throws IOException {
+    if (!acting.features().contains(WorldFormat.SHARED_CLAIMS) || !views.contains(acting)) {
+      throw new Refusal("AE4407 Expected the checked shared assembly.");
+    }
+    var coverage = new ClaimCoverage();
+    var local = CellPlanner.claims(acting, design);
+    coverage.candidates.put(acting.assembly(), design.inputs());
+    coverage.index(local);
+    var touched = new TreeSet<>(local.keySet());
+    coverage.previous(acting, index, states, touched);
+    return coverage.close(header(acting), views, touched, reader);
+  }
+
+  /// Applied claims are indexed by position alone. A present header cannot exclude them.
+  private void previous(
+      OpenedWorld acting, IndexView index, Map<Position, State> states, Set<Position> touched) {
+    var prefix = acting.assembly() + ".";
+    var names =
+        index.manifest().elements().keySet().stream().filter(n -> n.startsWith(prefix)).toList();
+    var ids = index.elementIds(names);
+    for (var records : index.in(acting.dimension()).chunks().values()) {
+      for (var record : records) {
+        if (!record.isLive()) continue;
+        var at = Coordinates.fromSync(record.position());
+        earlier.computeIfAbsent(at, _ -> new ArrayList<>()).add(record);
+        if (record.heldBy(ids)) touched.add(at);
+      }
+    }
+    earlier.replaceAll((_, records) -> List.copyOf(records));
+    states.forEach((at, state) -> {
+      state.checkRecorded(at);
+      applied.put(at, state);
+      for (var claim : state.claims()) {
+        if (claim.setter().name().startsWith(prefix)) touched.add(at);
+        indexSupports(at, claim);
+      }
+    });
   }
 
   /// Each new position may admit an assembly skipped in an earlier pass. Retain the complete
   /// candidate until the footprint closes so an earlier assembly can also supply contenders.
-  private SortedMap<Position, List<Contribution>> project(
+  private Projection close(
       Headers.Assembly local, List<OpenedWorld> views, Set<Position> touched, Reader reader)
       throws IOException {
     var rows = new TreeMap<Position, List<Contribution>>();
@@ -80,16 +195,21 @@ final class ClaimCoverage {
         var view = candidates.next();
         if (!ClaimCandidates.includes(local, header(view), cells)) continue;
         candidates.remove();
-        index(CellPlanner.claims(view, reader.read(view)));
+        var design = reader.read(view);
+        this.candidates.put(view.assembly(), design.inputs());
+        index(CellPlanner.claims(view, design));
       }
       var next = new TreeSet<Position>();
       for (var at : pending) {
         next.addAll(dependents.getOrDefault(at, List.of()));
+        var state = applied.get(at);
+        if (state != null) {
+          for (var claim : state.claims()) extend(next, claim);
+        }
         for (var setter : setters.getOrDefault(at, List.of())) {
           var claim = setter.relevant();
           rows.computeIfAbsent(at, _ -> new ArrayList<>()).add(claim);
-          next.addAll(claim.unit());
-          next.addAll(claim.supports());
+          extend(next, claim);
         }
       }
       next.removeAll(seen);
@@ -100,7 +220,12 @@ final class ClaimCoverage {
         claims.stream()
             .sorted(Comparator.comparing(claim -> claim.setter().name(), CodePointOrder.INSTANCE))
             .toList());
-    return Collections.unmodifiableSortedMap(rows);
+    return new Projection(seen, this, rows);
+  }
+
+  private static void extend(Set<Position> next, Contribution claim) {
+    next.addAll(claim.unit());
+    next.addAll(claim.supports());
   }
 
   /// A support lookup first discovers the dependent position, then visits all of its setters.
@@ -108,11 +233,15 @@ final class ClaimCoverage {
     claims.forEach((at, contributions) -> {
       setters.computeIfAbsent(at, _ -> new ArrayList<>()).addAll(contributions);
       for (var checked : contributions) {
-        for (var support : checked.claim().supports()) {
-          dependents.computeIfAbsent(support, _ -> new ArrayList<>()).add(at);
-        }
+        indexSupports(at, checked.claim());
       }
     });
+  }
+
+  private void indexSupports(Position at, Contribution claim) {
+    for (var support : claim.supports()) {
+      dependents.computeIfAbsent(support, _ -> new ArrayList<>()).add(at);
+    }
   }
 
   private static Headers.Assembly header(OpenedWorld view) {

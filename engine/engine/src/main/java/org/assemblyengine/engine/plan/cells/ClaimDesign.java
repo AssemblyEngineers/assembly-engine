@@ -1,10 +1,13 @@
 package org.assemblyengine.engine.plan.cells;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
@@ -15,7 +18,33 @@ public record ClaimDesign(
     CellPlanner.Stored stored,
     FamilyDeclarations families,
     Conditions conditions,
-    Map<String, Map<String, SolveState>> solved) {
+    Map<String, Map<String, SolveState>> solved,
+    Inputs inputs) {
+
+  /// Keep the complete inventory, including missing inputs and reserved directory entries,
+  /// independently of the positions that survive projection.
+  public record Inputs(List<EditorResult.Input> files, List<SolvedFiles.Entry> reserved) {
+    /// Keep the captured inventory fixed once a design enters the comparison.
+    public Inputs {
+      files = List.copyOf(files);
+      reserved = List.copyOf(reserved);
+    }
+  }
+
+  /// A placement only needs the lowered design. A shared capture supplies its inventory too.
+  public ClaimDesign(
+      CellPlanner.SiteInput input,
+      CellPlanner.Stored stored,
+      FamilyDeclarations families,
+      Conditions conditions,
+      Map<String, Map<String, SolveState>> solved) {
+    this(input, stored, families, conditions, solved, new Inputs(List.of(), List.of()));
+  }
+
+  /// Use the fingerprints of the same bytes that binding and lowering consumed.
+  public ClaimDesign captured(Inputs evidence) {
+    return new ClaimDesign(input, stored, families, conditions, solved, evidence);
+  }
 
   /// A candidate must either supply complete evidence or stop the entire comparison.
   public static final class Refusal extends IOException {

@@ -35,6 +35,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -119,6 +120,44 @@ public final class IndexFiles {
   /// The same journal is used when exercising interruption at a durability boundary.
   static Lock lock(WorldView layout, FileDurability durability) throws EngineIoException {
     OpenedWorld.requireWritable(layout);
+    return worldLock(layout, durability, Access.WRITE);
+  }
+
+  /// The two paths share exclusivity but only a writer can acquire a journal handle.
+  private enum Access {
+    WRITE,
+    PLAN
+  }
+
+  /// A shared plan needs the same exclusive lock as apply. Its handle cannot authorize recovery or
+  /// index changes, even when the caller holds an opened assembly.
+  public static final class PlanningLock implements AutoCloseable {
+    private final Lock held;
+
+    private PlanningLock(Lock held) {
+      this.held = held;
+    }
+
+    @Override
+    public void close() throws EngineIoException {
+      held.close();
+    }
+  }
+
+  /// Only the checked shared declaration can inspect claims under the world lock. The planner
+  /// reopens the full world and checks pending work while holding it.
+  public static PlanningLock planningLock(OpenedWorld layout) throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new IllegalArgumentException("Expected shared_claims.");
+    }
+    String directory = IndexReader.directory(layout);
+    WorldView.checkPublication(layout.root(), layout.root().resolve(directory));
+    return new PlanningLock(worldLock(layout, FileDurability.SYSTEM, Access.PLAN));
+  }
+
+  /// Share the same lock path and overlap handling between planning and ownership changes.
+  private static Lock worldLock(WorldView layout, FileDurability durability, Access access)
+      throws EngineIoException {
     String directory = IndexReader.directory(layout);
     if (Files.isSymbolicLink(layout.root().resolve(directory))) {
       throw new EngineIoException(
@@ -126,7 +165,7 @@ public final class IndexFiles {
     }
     String path = directory + "/lock";
     try {
-      return lock(layout.root(), path, new IndexFiles(durability, layout));
+      return lock(layout.root(), path, new IndexFiles(durability, layout), access);
     } catch (OverlappingFileLockException e) {
       throw new EngineIoException(
           path,
@@ -137,6 +176,12 @@ public final class IndexFiles {
 
   /// The lock file is created in place and keeps its inode between operations.
   private static Lock lock(Path site, String path, IndexFiles files) throws EngineIoException {
+    return lock(site, path, files, Access.WRITE);
+  }
+
+  /// Writers recheck their authority after waiting. A planning handle instead reopens all headers.
+  private static Lock lock(Path site, String path, IndexFiles files, Access access)
+      throws EngineIoException {
     Path file = site.resolve(path);
     try {
       Files.createDirectories(file.getParent());
@@ -145,7 +190,8 @@ public final class IndexFiles {
               file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
       try {
         var held = channel.lock();
-        if (files.layout != null) OpenedWorld.requireWritable(files.layout);
+        if (access == Access.WRITE && files.layout != null)
+          OpenedWorld.requireWritable(files.layout);
         return new Lock(channel, held, files, path);
       } catch (IOException | OverlappingFileLockException e) {
         channel.close();

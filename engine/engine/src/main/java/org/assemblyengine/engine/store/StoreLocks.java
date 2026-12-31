@@ -21,6 +21,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
@@ -130,6 +131,14 @@ public final class StoreLocks {
   /// Protects the world's snapshots through plan publication.
   public static Hold plan(WorldView layout) throws EngineIoException {
     OpenedWorld.requireWritable(layout);
+    return plan(layout.root(), StorePaths.world(layout));
+  }
+
+  /// Pin the snapshot during a shared comparison without granting publication authority.
+  public static Hold sharedPlan(OpenedWorld layout) throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new IllegalArgumentException("Expected shared_claims.");
+    }
     return plan(layout.root(), StorePaths.world(layout));
   }
 

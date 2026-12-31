@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.syntax.Utf8;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.layout.WorldView;
 /// The scratch-file helpers and [#relative(Path, Path)] are not about sites. They live here because
 /// the stores that write beside a site share them.
 public final class SiteDirectory {
+  static final ScopedValue<Consumer<String>> READ = ScopedValue.newInstance();
   private static final String ROOT = ".";
   // Below the 255 bytes that common file systems allow one name.
   private static final int NAME_LIMIT = 200;
@@ -864,12 +866,19 @@ public final class SiteDirectory {
   /// The bytes of a file an inspection listed, or empty when it has vanished since.
   private static Optional<byte[]> readListed(Path site, String file) throws EngineIoException {
     try {
-      return Optional.of(Files.readAllBytes(site.resolve(file)));
+      return Optional.of(readBytes(site, file));
     } catch (NoSuchFileException gone) {
       return Optional.empty();
     } catch (IOException e) {
       throw new EngineIoException(file, "reading the file", e);
     }
+  }
+
+  /// Count physical reads at the file boundary, including headers that a capture later reuses.
+  static byte[] readBytes(Path site, String file) throws IOException {
+    var bytes = Files.readAllBytes(site.resolve(file));
+    if (READ.isBound()) READ.get().accept(file);
+    return bytes;
   }
 
   /// A site-relative path in the component store namespace, never a member's data file.
@@ -936,7 +945,7 @@ public final class SiteDirectory {
   /// The bytes of a file of the site, given as `list` gives it.
   public static byte[] read(Path site, String file) throws EngineIoException {
     try {
-      return Files.readAllBytes(site.resolve(file));
+      return readBytes(site, file);
     } catch (IOException e) {
       throw new EngineIoException(file, "reading the file", e);
     }

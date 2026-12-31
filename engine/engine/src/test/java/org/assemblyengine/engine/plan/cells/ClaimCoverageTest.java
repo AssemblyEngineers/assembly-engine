@@ -10,15 +10,26 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexManifest;
+import org.assemblyengine.engine.index.IndexRecord;
+import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.PlanData;
+import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.lower.Lowering;
@@ -36,6 +47,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.world.Coordinates;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -146,6 +158,87 @@ class ClaimCoverageTest {
     assertEquals(PlanData.STONE, claim.setter().content());
     assertEquals(List.of(Q), claim.unit());
     assertEquals(new Place.Position("far_0/dabs.ae", 1, 7), claim.place().orElseThrow());
+  }
+
+  /// A release must reach the old co-owned position even with no current setter there.
+  @Test
+  void previousOwnershipSeedsCoverageIndependentlyOfDesignBounds() throws IOException {
+    header("amber", 256, 0);
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "stone");
+    var views = OpenedWorld.readAll(root);
+    var acting = views.getFirst();
+    var local = Planner.readClaimDesign(acting, snapshot, registry);
+    var manifest =
+        new IndexManifest(
+            new TreeMap<>(Map.of("amber.a", 1, "gone.b", 2)),
+            new TreeMap<>(),
+            3,
+            1,
+            new TreeMap<>(),
+            "r-000000000001");
+    var live = IndexRecord.live(Coordinates.toSync(P), 1, 2, 1, List.of(1));
+    var retired = IndexRecord.live(Coordinates.toSync(Q), 1, 1, 1).withUntil(2);
+    var chunks =
+        new TreeMap<>(Map.of(new Chunk(acting.dimension(), 0, 0).path(), List.of(live, retired)));
+    var index = new IndexView(true, manifest, chunks, List.of());
+    var projection =
+        ClaimCoverage.project(
+            views, acting, local, index, view -> Planner.readClaimDesign(view, snapshot, registry));
+    assertEquals(List.of(P), projection.footprint());
+    assertEquals(Map.of(P, List.of(live)), projection.earlier());
+    assertEquals("blue.b", projection.rows().get(P).getFirst().setter().name());
+  }
+
+  /// A hidden earlier setter reaches an applied dependent even after its assembly disappears.
+  @Test
+  void closesOverHiddenAndAppliedClaimsWithoutForeignHeaders() throws IOException {
+    var views = OpenedWorld.readAll(root);
+    var acting = views.getFirst();
+    var local = Planner.readClaimDesign(acting, snapshot, registry);
+    var index = new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of());
+    var hidden = applied("amber.a", P, List.of());
+    var visible = applied("gone.b", P, List.of());
+    var dependent = applied("gone.c", R, List.of(P));
+    var states =
+        Map.of(
+            P,
+            state(List.of(hidden, visible)),
+            R,
+            state(List.of(dependent)),
+            Q,
+            state(List.of(applied("gone.d", Q, List.of()))));
+    var projection =
+        ClaimCoverage.project(
+            views,
+            acting,
+            local,
+            index,
+            states,
+            view -> fail("Unexpected design read for " + view.assembly()));
+    assertEquals(List.of(P, R), projection.footprint());
+    assertEquals(Map.of(P, states.get(P), R, states.get(R)), projection.applied());
+    assertTrue(projection.rows().isEmpty());
+  }
+
+  /// Retain the receipt and the support independently of the current assembly inventory.
+  private static Contribution applied(String name, Position at, List<Position> supports) {
+    var owner = new PlanCell.Owner(name, new PlanCell.Role("test:body", "body", false));
+    var setter =
+        new Composition.Setter(
+            name, PlanData.STONE, Optional.of(owner), Lowered.Standing.STRUCTURE);
+    return new Contribution(
+        setter, List.of(at), supports, Optional.of("r-000000000001"), Optional.empty());
+  }
+
+  private static State state(List<Contribution> claims) {
+    var winner = claims.getLast().setter();
+    return new State(
+        PlanData.AIR,
+        claims,
+        new Result(winner.content(), winner.owner(), List.of()),
+        Optional.empty(),
+        Optional.empty());
   }
 
   /// A support can cross the lower edge even when the dependent is wholly inside.

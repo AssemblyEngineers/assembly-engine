@@ -1,0 +1,261 @@
+package org.assemblyengine.engine.plan;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.PhysicalReads;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.store.SnapshotCache;
+import org.assemblyengine.engine.store.StoreReader;
+import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Snapshot;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/// Compare plans through the locked entry, including the bytes excluded from plan identity.
+class SharedPlanningTest {
+  private static final Position P = new Position(1, 1, 1);
+  private static final Position R = new Position(1, 2, 1);
+  @TempDir Path root;
+  private DigestPrefix snapshot;
+  private DigestPrefix registry;
+  private OpenedWorld acting;
+  private Planner planner;
+
+  /// Use a single captured chunk for every comparison.
+  @BeforeEach
+  void setup() throws IOException {
+    write("world.ae", "world hall { format = 2 language = 1 }");
+    write(
+        ".ae-world/format.json",
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    header("amber", 0, 0);
+    dab("amber", 1, 1, "stone");
+    acting = OpenedWorld.readAssembly(root, "amber");
+    planner = new Planner(acting, "test", new ComponentRegistry.Session(), new SnapshotCache());
+    var air =
+        new Snapshot(
+            "minecraft:overworld",
+            0,
+            0,
+            16,
+            new Snapshot.Area(0, 0, 1, 1),
+            List.of(PlanData.air(0, 0, 16)));
+    snapshot = store(StoredKind.SNAPSHOT, air.toBytes());
+    registry = store(StoredKind.REGISTRY, PlanData.supported().toBytes());
+  }
+
+  private void write(String path, String content) throws IOException {
+    var file = root.resolve(path);
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, content);
+  }
+
+  /// Install the exact bytes under the digest used by planning.
+  private DigestPrefix store(StoredKind kind, byte[] bytes) throws IOException {
+    var directory = Files.createDirectories(root.resolve(kind.directory(acting)));
+    var digest = StoreReader.digest(bytes);
+    Files.write(directory.resolve(digest + ".json"), bytes);
+    return new DigestPrefix(digest);
+  }
+
+  /// Give each assembly one chunk of bounds with a configurable lower edge.
+  private void header(String name, int x, int y) throws IOException {
+    write(
+        name + "/assembly.ae",
+        "assembly "
+            + name
+            + " { dimension = \"minecraft:overworld\" bounds = { min = ["
+            + x
+            + ","
+            + y
+            + ",0] max = ["
+            + (x + 15)
+            + ",15,15] } }");
+  }
+
+  /// One ordinary setter suffices to exercise both the header filter and the support rules.
+  private void dab(String name, int x, int y, String block) throws IOException {
+    String at = "[" + x + "," + y + ",1]";
+    write(
+        name + "/dabs.ae",
+        "cells "
+            + name
+            + ".b { box = { min = "
+            + at
+            + " max = "
+            + at
+            + " } block = \"minecraft:"
+            + block
+            + "\" }");
+  }
+
+  private Planner.SharedPlan plan() throws IOException {
+    return planner.planShared(snapshot, registry);
+  }
+
+  /// Compare every file, including the manifest's metadata outside the hashed identity.
+  private static void sameBytes(Planner.SharedPlan first, Planner.SharedPlan second) {
+    var before = first.local().files();
+    var after = second.local().files();
+    assertEquals(before.planId(), after.planId());
+    assertEquals(before.files().keySet(), after.files().keySet());
+    before
+        .files()
+        .forEach((path, bytes) -> assertArrayEquals(bytes, after.files().get(path), path));
+  }
+
+  /// A move into the footprint must still be detected after repeated negative checks.
+  @Test
+  void distantAssembliesCostExactlyOneHeaderReadEach() throws IOException {
+    var before = plan();
+    var headers = new ArrayList<String>();
+    for (int i = 0; i < 24; i++) {
+      int x = 256 + i * 16;
+      String name = "far_" + i;
+      header(name, x, 0);
+      dab(name, x, 1, "stone");
+      write(name + "/data/input.txt", "data");
+      headers.add(name + "/assembly.ae");
+    }
+    for (String block : List.of("stone", "grass")) {
+      dab("far_0", 256, 1, block);
+      var reads = new ArrayList<String>();
+      var after = PhysicalReads.observe(reads, this::plan);
+      assertEquals(
+          headers.stream().sorted().toList(),
+          reads.stream().filter(path -> path.startsWith("far_")).sorted().toList());
+      assertEquals(1, reads.stream().filter("amber/assembly.ae"::equals).count());
+      assertEquals(1, reads.stream().filter("world.ae"::equals).count());
+      assertEquals(List.of("amber"), List.copyOf(after.coverage().candidates().keySet()));
+      assertEquals(List.of(P), after.coverage().footprint());
+      sameBytes(before, after);
+    }
+    header("far_0", 0, 0);
+    dab("far_0", 1, 1, "stone");
+    assertTrue(plan().coverage().candidates().containsKey("far_0"));
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+
+  /// An edit with the same size and timestamp still changes coverage evidence.
+  @Test
+  void retainsAnEmptyCandidateAndRenewedInputsOutsidePlanIdentity() throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 2, 1, "stone");
+    write("blue/data/input.bin", "first");
+    write("blue/data/example.aekit", "unused");
+    var first = plan();
+    var evidence = first.coverage().candidates().get("blue");
+    assertEquals(List.of(P), first.coverage().footprint());
+    var inputs = evidence.files();
+    for (String path :
+        List.of(
+            "world.ae",
+            "blue/assembly.ae",
+            "blue/dabs.ae",
+            "blue/data/input.bin",
+            "blue/data/example.aekit")) {
+      var digest = StoreReader.digest(Files.readAllBytes(root.resolve(path)));
+      assertTrue(
+          inputs.stream()
+              .anyMatch(
+                  input -> input.path().equals(path) && input.digest().equals(Optional.of(digest))),
+          path);
+    }
+    assertTrue(inputs.contains(new EditorResult.Input("lock", "world.lock", Optional.empty())));
+    assertTrue(
+        inputs.contains(
+            new EditorResult.Input("data", ".ae-world/bindings/blue.json", Optional.empty())));
+    assertTrue(
+        inputs.stream()
+            .anyMatch(input ->
+                input.kind().equals("snapshot")
+                    && input.digest().equals(Optional.of(snapshot.digits()))));
+    assertTrue(
+        inputs.stream()
+            .anyMatch(input ->
+                input.kind().equals("registry")
+                    && input.digest().equals(Optional.of(registry.digits()))));
+    var path = root.resolve("blue/dabs.ae");
+    var time = Files.getLastModifiedTime(path);
+    dab("blue", 2, 1, "grass");
+    Files.setLastModifiedTime(path, time);
+    var next = plan();
+    sameBytes(first, next);
+    assertNotEquals(evidence, next.coverage().candidates().get("blue"));
+    write(".ae-world/bindings/blue.json", "{}");
+    assertNotEquals(next.coverage().candidates(), plan().coverage().candidates());
+  }
+
+  /// A second candidate touches the newly reached position alone.
+  @Test
+  void closesOverADependentOutsideTheActingDesign() throws IOException {
+    header("blue", 0, 2);
+    dab("blue", 1, 2, "grass");
+    header("cyan", 0, 3);
+    dab("cyan", 1, 3, "stone");
+    var coverage = plan().coverage();
+    assertEquals(List.of(P, R), coverage.footprint());
+    assertEquals(List.of("amber", "blue", "cyan"), List.copyOf(coverage.candidates().keySet()));
+  }
+
+  /// The fixture lowerer waits for a saved member. The planner must never supply a solve.
+  @Test
+  void refusesMissingAndStaleSolutionsOnlyForAdmittedCandidates() throws IOException {
+    var fixture =
+        Path.of(
+            System.getProperty("assembly.fixtureRoot"), "plan", "planned-solved-over-file", "site");
+    Files.copy(fixture.resolve("ae.lock"), root.resolve("world.lock"));
+    var components = Files.createDirectory(root.resolve(".ae-world/components"));
+    try (var files = Files.list(fixture.resolve(".ae/components"))) {
+      for (var file : files.toList()) Files.copy(file, components.resolve(file.getFileName()));
+    }
+    write("world.ae", "world hall { format = 2 language = 1 uses = [\"fixture.looks\"] }");
+    header("blue", 256, 0);
+    write(
+        "blue/pane.ae",
+        Files.readString(fixture.resolve("pane.ae")).replace("pane front", "pane blue.front"));
+    write("blue/data/pane.txt", "sample");
+    assertEquals(List.of("amber"), List.copyOf(plan().coverage().candidates().keySet()));
+    header("blue", 0, 0);
+    var missing = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(missing.getMessage().contains("AE4403 blue"), missing.getMessage());
+    Files.createDirectory(root.resolve("blue/data/solved"));
+    Files.copy(
+        fixture.resolve("data/solved/front.solved"), root.resolve("blue/data/solved/front.solved"));
+    var stale = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(stale.getMessage().contains("AE4403 blue"), stale.getMessage());
+  }
+
+  /// The comparison can run only in a settled world and has no publication authority.
+  @Test
+  void holdsTheWorldLockAndRefusesPendingWorkAndPublication() throws IOException {
+    try (var _ = IndexFiles.planningLock(acting)) {
+      assertThrows(EngineIoException.class, this::plan);
+    }
+    assertThrows(EngineIoException.class, () -> IndexFiles.lock(acting));
+    assertThrows(EngineIoException.class, () -> planner.plan(snapshot, registry));
+    write(".ae-world/ownership/pending.json", "{}");
+    var pending = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(pending.getMessage().contains("settle"));
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+}
