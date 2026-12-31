@@ -247,7 +247,7 @@ final class Library {
                 throws IOException {
               if (attributes.isRegularFile()) {
                 try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                  files.put(relative(start, file), Fingerprint.of(in));
+                  files.put(relative(start, file), DataFingerprints.of(in, attributes.size()));
                 }
               } else if (!attributes.isDirectory()) {
                 other[0] = true;

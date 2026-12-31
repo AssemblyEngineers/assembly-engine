@@ -24,6 +24,7 @@ import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
@@ -361,15 +362,12 @@ final class SolverStore {
         throws IOException {
       if (++count > MAX_FILES) throw invalid();
       String path = name.path();
+      String fingerprint;
       try (var channel = opened.regularChannel()) {
         int size = fileSize(channel.size());
-        readBytes(channel, path, size, block, digest);
+        fingerprint = readBytes(channel, path, size, block, digest);
         bytes += size;
       }
-      String fingerprint =
-          mode == Mode.CAPTURE
-              ? Engine.guardedFingerprint(Objects.requireNonNull(files.get(path))).text()
-              : finishFingerprint(digest);
       digests.put(path, new JsonArray(List.of(new JsonString(path), new JsonString(fingerprint))));
     }
 
@@ -382,9 +380,10 @@ final class SolverStore {
     }
 
     /// Hashes exactly the validated size and rejects growth without reading the rest of the file.
-    private void readBytes(
+    private String readBytes(
         SeekableByteChannel channel, String name, int size, ByteBuffer block, MessageDigest digest)
         throws IOException {
+      String fingerprint;
       if (mode == Mode.CAPTURE) {
         byte[] captured = new byte[size];
         // Bound the temporary native buffer used by a channel reading into heap memory.
@@ -394,16 +393,27 @@ final class SolverStore {
           fill(channel, target);
         }
         files.put(name, captured);
+        fingerprint = Engine.guardedFingerprint(captured).text();
       } else {
-        for (int remaining = size; remaining > 0; remaining -= block.position()) {
-          block.clear().limit(Math.min(remaining, block.capacity()));
-          fill(channel, block);
-          digest.update(block.flip());
-        }
+        fingerprint =
+            Engine.guardedStoreFingerprint(
+                    channel,
+                    size,
+                    block,
+                    () -> {
+                      for (int remaining = size; remaining > 0; remaining -= block.position()) {
+                        block.clear().limit(Math.min(remaining, block.capacity()));
+                        fill(channel, block);
+                        digest.update(block.flip());
+                      }
+                      return new Fingerprint(finishFingerprint(digest));
+                    })
+                .text();
       }
 
       block.clear().limit(EOF_PROBE_BYTES);
       if (channel.read(block) != -1) throw invalid();
+      return fingerprint;
     }
   }
 }

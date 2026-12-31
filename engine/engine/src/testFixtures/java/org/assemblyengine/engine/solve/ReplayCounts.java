@@ -12,4 +12,13 @@ public final class ReplayCounts {
       Consumer<JsonArray> questions, ScopedValue.CallableOp<T, X> operation) throws X {
     return ScopedValue.where(ValueQueries.REPLAYED, questions).call(operation);
   }
+
+  /// Count the actual sorts used to produce membership answers for all readers.
+  public static <T, X extends Throwable> T observe(
+      Consumer<JsonArray> questions, Runnable ordered, ScopedValue.CallableOp<T, X> operation)
+      throws X {
+    return ScopedValue.where(ValueQueries.REPLAYED, questions)
+        .where(ValueQueries.ORDERED, ordered)
+        .call(operation);
+  }
 }

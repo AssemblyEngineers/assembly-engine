@@ -38,7 +38,10 @@ public final class Entry implements Authoring {
               var member = new Name("result");
               byte revision = (byte) problem.element().integer(new Name("revision"));
               if (revision == 7 && problem.element().has(member)) level++;
-              if (revision == 8) problem.valueSources(new Name("unit"));
+              if (revision == 8) {
+                problem.valueSources(new Name("unit"));
+                problem.storeFile(StoreName.parse("shared"));
+              }
               // A faulty producer omits its required publication.
               if (revision != 10) problem.publish(member, key, new ValueAnswer.IntegerValue(level));
               if (revision == 11 || revision == 12) {

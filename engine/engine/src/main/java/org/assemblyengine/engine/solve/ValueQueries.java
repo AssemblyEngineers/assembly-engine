@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.solve;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,12 +29,53 @@ import org.jspecify.annotations.Nullable;
 public final class ValueQueries {
   private static final ScopedValue<Map<Question, Answer>> REVIEW = ScopedValue.newInstance();
   static final ScopedValue<Consumer<JsonArray>> REPLAYED = ScopedValue.newInstance();
+  static final ScopedValue<Runnable> ORDERED = ScopedValue.newInstance();
+  private static final ScopedValue<Membership> MEMBERSHIP = ScopedValue.newInstance();
   private static final int REVIEW_LIMIT = 4096;
 
   /// Retain one checked answer per question and reader within the current review.
   public static <T, X extends Throwable> T sharingReplay(ScopedValue.CallableOp<T, X> operation)
       throws X {
-    return ScopedValue.where(REVIEW, new LinkedHashMap<Question, Answer>()).call(operation);
+    return ScopedValue.where(REVIEW, new LinkedHashMap<Question, Answer>())
+        .where(MEMBERSHIP, new Membership())
+        .call(operation);
+  }
+
+  /// Group by the same component and kind as ordinary peer selection.
+  private record Group(String component, String kind) {}
+
+  /// Keep one index of the current binding. Preserve the sorted names of unchanged groups when
+  /// another staged compile produces a new list of elements.
+  private static final class Membership {
+    private List<EditorResult.Element> elements = List.of();
+    private Map<Group, List<String>> groups = Map.of();
+    private final Map<Group, List<String>> ordered = new LinkedHashMap<>();
+
+    /// Visit each element once per binding, regardless of how many readers ask about it.
+    private void index(List<EditorResult.Element> next) {
+      if (elements.equals(next)) return;
+      var indexed = new LinkedHashMap<Group, List<String>>();
+      for (var element : next) {
+        var key = new Group(element.component(), element.kind());
+        indexed.computeIfAbsent(key, _ -> new ArrayList<>()).add(element.name());
+      }
+      ordered.keySet().removeIf(key -> !Objects.equals(groups.get(key), indexed.get(key)));
+      elements = next;
+      groups = indexed;
+    }
+
+    /// Sort only a group that a reader actually asks about, before excluding that reader.
+    private List<String> names(List<EditorResult.Element> next, Group key) {
+      index(next);
+      return ordered.computeIfAbsent(
+          key,
+          group -> {
+            if (ORDERED.isBound()) ORDERED.get().run();
+            return groups.getOrDefault(group, List.of()).stream()
+                .sorted(CodePointOrder.INSTANCE)
+                .toList();
+          });
+    }
   }
 
   /// Reader identity and declarations distinguish equal arguments in different problems.
@@ -123,6 +165,7 @@ public final class ValueQueries {
   /// Recheck the exact origin before granting access to the source.
   private List<Source> select(JsonArray question) {
     if (REVIEW.isBound()) {
+      if (tag(question).equals("members")) return membersInReview(question);
       var proof = selectionProof(question);
       if (proof.isPresent()) {
         var answer = replay(question, proof.orElseThrow(), () -> selection(question));
@@ -140,25 +183,34 @@ public final class ValueQueries {
     return selectNow(question);
   }
 
+  /// Exclusion belongs to the reader. All readers can use the same ordered candidate names.
+  private List<Source> membersInReview(JsonArray question) {
+    var kind = ValueCodec.text(question.elements().get(2));
+    var declaration = PeerSelections.declaration(binding, solver, kind);
+    var names = MEMBERSHIP.get().names(binding.elements(), new Group(solver, kind));
+    var answer =
+        (JsonArray)
+            replay(
+                question,
+                List.of(declaration, names),
+                () ->
+                    new JsonArray(
+                        names.stream()
+                            .filter(name -> !name.equals(target))
+                            .<JsonValue>map(name -> new JsonString(scope.qualify(name)))
+                            .toList()));
+    observations.put(question, answer);
+    return answer.elements().stream()
+        .map(name -> new Source(question, scope.local(ValueCodec.text(name))))
+        .toList();
+  }
+
   /// The reader key fixes the written references. Only their actual target must still exist. Nearby
   /// selections also depend on places, inherited settings and verified calculations.
   private Optional<?> selectionProof(JsonArray question) {
     var row = question.elements();
     if (tag(question).equals("reference")) {
       return Optional.ofNullable(element(target).members().get(ValueCodec.text(row.get(1))));
-    }
-    if (tag(question).equals("members")) {
-      var kind = ValueCodec.text(row.get(2));
-      return Optional.of(
-          List.of(
-              PeerSelections.declaration(binding, solver, kind),
-              binding.elements().stream()
-                  .filter(e ->
-                      e.component().equals(solver)
-                          && e.kind().equals(kind)
-                          && !e.name().equals(target))
-                  .map(EditorResult.Element::name)
-                  .toList()));
     }
     return BoundCalculations.registrations(binding.calculations())
         .map(registrations -> PeerSelections.Design.of(binding, registrations));

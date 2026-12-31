@@ -15,9 +15,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.plan.element.HashCounts;
@@ -142,7 +144,11 @@ class PublishedBatchConformanceTest {
 
   @Test
   void hashesEachInputAndAnswersEachMatchingQuestionOncePerAcceptance() throws Exception {
-    var offers = readerBatch();
+    var library = installLibrary();
+    var store = Files.createDirectories(site.resolve("bay/data/stores/test.spark"));
+    var committed = new byte[] {33, 44, 55};
+    Files.write(store.resolve("shared"), committed);
+    var offers = readerBatch(8);
     var producer = Files.readAllBytes(site.resolve("bay/data/solved/a.result"));
     var publication = Engine.solvedValues(producer).orElseThrow().publications().getFirst();
     var projection = CanonicalJson.write(publication.projection());
@@ -152,24 +158,71 @@ class PublishedBatchConformanceTest {
         SolveEvidence.artifact(
             jobs, SolveGuard.id(offers.offers().getFirst()), List.of("solution"));
     var observations = Engine.solvedValues(staged).orElseThrow().observations();
-    assertEquals(2, observations.size());
+    assertEquals(3, observations.size());
     for (int attempt = 0; attempt < 2; attempt++) {
       var questions = new ArrayList<JsonArray>();
       var hashes = new ArrayList<byte[]>();
+      var streamed = new ArrayList<Fingerprint>();
+      var sorts = new AtomicInteger();
       var approved =
           HashCounts.observe(
               hashes::add,
+              streamed::add,
               () ->
                   ReplayCounts.observe(
                       questions::add,
+                      sorts::incrementAndGet,
                       () -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers)));
       assertEquals(SolveGuard.claimed(offers.offers().getFirst()), approved);
       assertEquals(observations.keySet(), java.util.Set.copyOf(questions));
-      assertEquals(observations.size(), questions.size());
-      for (var input : List.of(producer, projection, design, staged)) {
+      assertEquals(4, questions.size());
+      assertEquals(
+          2,
+          questions.stream()
+              .filter(q -> q.elements().getFirst().equals(new JsonString("members")))
+              .count());
+      assertEquals(1, sorts.get());
+      assertTrue(streamed.isEmpty());
+      for (var input :
+          List.of(
+              producer,
+              projection,
+              design,
+              staged,
+              committed,
+              library,
+              Files.readAllBytes(site.resolve("world.lock")))) {
         assertEquals(1, hashes.stream().filter(bytes -> Arrays.equals(bytes, input)).count());
       }
     }
+  }
+
+  /// Install a locked library with a separate file whose bytes are independent of its descriptor.
+  private byte[] installLibrary() throws IOException {
+    byte[] descriptor = "{\"uses\":[]}".getBytes(StandardCharsets.UTF_8);
+    byte[] data = {61, 62, 63};
+    var manifest =
+        new JsonArray(
+            List.of(
+                new JsonArray(
+                    List.of(
+                        new JsonString("library.json"),
+                        new JsonString(Fingerprint.of(descriptor).text()))),
+                new JsonArray(
+                    List.of(
+                        new JsonString("notes.txt"),
+                        new JsonString(Fingerprint.of(data).text())))));
+    var key = Fingerprint.of(manifest);
+    var directory =
+        Files.createDirectories(site.resolve(".ae-world/libraries").resolve(key.digits()));
+    Files.write(directory.resolve("library.json"), descriptor);
+    Files.write(directory.resolve("notes.txt"), data);
+    var lock = site.resolve("world.lock");
+    Files.writeString(
+        lock,
+        Files.readString(lock)
+            .replace("\"libraries\":{}", "\"libraries\":{\"test.data\":\"" + key.text() + "\"}"));
+    return data;
   }
 
   @Test
@@ -201,6 +254,11 @@ class PublishedBatchConformanceTest {
 
   /// The reader is checked at its own prefix, again after the next job and in the final graph.
   private SolveReviewRequest readerBatch() throws Exception {
+    return readerBatch(1);
+  }
+
+  /// Two readers share the same candidate group and have different exclusions.
+  private SolveReviewRequest readerBatch(int revision) throws Exception {
     var design = site.resolve("bay/units.ae");
     Files.writeString(design, "unit a { revision = 1 }\n");
     accept("a");
@@ -208,9 +266,10 @@ class PublishedBatchConformanceTest {
         design,
         """
         unit a { revision = 1 }
-        unit b { revision = 1 sources = [a] }
-        unit c { revision = 1 }
-        """);
+        unit b { revision = %d sources = [a] }
+        unit c { revision = %d }
+        """
+            .formatted(revision, revision));
     return review("b", "c");
   }
 
