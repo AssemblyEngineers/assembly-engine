@@ -54,9 +54,11 @@ The parent may settle a cross-assembly conflict in `world.ae`.
 yields amber { to = [blue] }
 ```
 
-At a conflict, set aside all contenders yielding directly to a rival in
-the same conflict, then compose again. A yield through an intermediate
-assembly has no effect. Warn each losing element with its cells and
+At a conflict, require a direct yield in one direction for every pair of
+distinct assemblies among the contenders before setting any aside. Report
+AE4401 for all missing pairs. With complete pairs, set aside the contenders
+that yield to a rival in this conflict and compose again. A yield through
+an intermediate assembly has no effect. Warn each losing element with its cells and
 the winner. Preserve ordinary ranking and local conflicts. Reject unknown,
 repeated or self references and cycles before planning. A missing direct
 yield leaves an unresolved conflict blocking.
@@ -119,7 +121,13 @@ including releases, and records all its current contributions. Confirm
 unchanged cells without writing. Warn before confirmation that earlier
 applies cannot be undone past the refresh at shared cells. Refuse rollback
 across that boundary even after later releases. Keep the boundary in history
-if the refresh itself is undone. Never reconstruct the old
+if the refresh itself is undone. Check the immutable receipt rows, including
+rolled-back applies, for a committed transition from non-null `before.legacy`
+to `after.refresh` equal to that apply's ID. This transition alone establishes
+the boundary. An inverse restores the exact earlier state, including null
+`refresh`, without erasing the transition. Refuse undo of a pre-refresh
+apply touching that position with AE4408 naming the refresh, even after
+its inverse. Ignore failed and uncommitted refreshes. Never reconstruct the old
 hidden set from current files or live blocks. If an original or visible
 record cannot be proved, refuse instead of refreshing. Preserve earlier
 receipts byte for byte.
@@ -136,12 +144,13 @@ the enclosing dimension.
 
 | Record | Members |
 | --- | --- |
-| Contribution | `element, role, standing, content, unit, supports, source` |
+| Contribution | `element, role, standing, content, unit, supports, source, place` |
 | Result | `content, owner, co_owners` |
 | State | `original, claims, result, legacy, refresh` |
 | Plan row | `at, stage, design, intended, yields, before, after` |
 | History row | `at, before, after` |
-| File | `format, features, world, assembly, dimension, rows` |
+| Plan file | `format, features, world, assembly, dimension, rows` |
+| Receipt file | `format, features, world, assembly, dimension, roles, rows` |
 
 Each contribution has a full element name, role resource ID or null for
 an ownerless clear, and standing `yielding_earth`, `air`, `firm_earth`,
@@ -152,6 +161,15 @@ Source is the receipt that introduced this contribution, null for a
 design or a new contribution awaiting the current apply. Sort claims by
 element, one per element per cell. Retain the existing role declarations
 and merge and overlay inputs in the checked registry and role table.
+
+Place is `[path,line,column]` for the element name in its design, using
+the checked world-relative design path and one-based source coordinates,
+or null when no source position exists. Capture it even for hidden claims.
+For a same-file tie use the unique last position by line then column
+only if every contender has a place in that file. Missing places, different
+files or a tied last position leave the conflict unresolved. Recompose
+applied claims using their recorded places, even after edits or deletion.
+Never substitute current design order for the order at apply.
 
 A result has complete content, an owner or null and a sorted array of
 full co-owner names. A state has the original content, all contributions
@@ -190,8 +208,14 @@ all referenced roles. A foreign result must
 follow from surviving applied evidence. Reject an unproved foreign name.
 
 Bind releases to the affected before states in place of the global
-`released_through` counter. Omit that field for this feature. Recheck
-the exact rows for the selected stage at apply, using preceding committed
+`released_through` counter. Omit that field for this feature. For each
+released name, the plan's before rows must cover its entire applied
+footprint, including hidden and ownerless claims, live ownership and
+shares. Under the lock compare that full set of positions with the
+current set by name, including additions outside the plan rows. Exclude
+only changes already committed by preceding stages of this plan. Reject
+any difference with AE4406 before sending a request or changing the index.
+Recheck the exact rows for the selected stage at apply, using preceding committed
 stages for earlier changes. Check the same cells for new claims, including
 previously empty lookups. A changed projection blocks even an offline
 apply. Unrelated receipts do not invalidate the plan.
@@ -205,7 +229,15 @@ changed rows of the selected stage, sorted by position, with sources and
 refresh markers resolved to this receipt where introduced. An inverse
 exchanges the target's before and after states, retaining original source
 IDs. Include all changes even when no request exists. A failed receipt
-retains its proposed rows but contributes nothing.
+retains its proposed rows but contributes nothing. The receipt file's
+`roles` is the exact map of role IDs referenced in its before and after
+states, using the plan manifest's role declarations, including class,
+scope and any running water permission. Copy declarations into the
+fingerprinted file before sending. For an inverse use the target's
+declarations. Validate them against the index and use them to complete
+recovery without the plan. Missing or inconsistent declarations are
+AE4407. Only a format 2 receipt with `shared_claims` and its checked
+claim file may record a failed index-only change.
 
 Add `features` and `claims` to the ownership manifest. Here `claims`
 maps each companion path to its fingerprint. Use the chunk path from
@@ -237,6 +269,30 @@ missing or ambiguous evidence and leave the root unsettled. Never derive
 missing claims from a design, issue another apply or silently drop a
 hidden contribution. Apply the same rules to rollback.
 
+## Drift acceptance
+
+Before changing any record, classify each selected cell under the lock
+using its complete applied contributions, including hidden and empty
+claims. Include the visible owners of incomplete earlier records.
+Refuse acceptance at a cell claimed by several assemblies with AE4410.
+Leave all its records intact. Name the cell and assemblies and give both
+options. Put the block back, or change the designs and apply until only
+one assembly claims it, then accept. Unbuilt designs alone do not make
+an applied cell shared.
+
+Accept eligible unshared cells in the same step. Retire their ownership
+and all contributions together, including hidden claims from the same
+assembly. Keep the receipt pointer and the existing acceptance sequence.
+Extend the acceptance record with `features` and `claims`, the sorted
+history rows for accepted cells only. Keep the existing dimension.
+A retired state becomes
+null, except that a refresh marker survives with empty claims, the
+observed content as original and result, null owner and no shares.
+Publish the acceptance and companion changes together using the pending
+index protocol. Include accepted rows in evidence checks so retired
+contributions cannot reappear through replay or rollback. If every cell
+is refused, create no acceptance or pending change.
+
 ## Findings
 
 Use these codes for this feature. Report full names and dimension and
@@ -255,3 +311,4 @@ local conflict, support, protection and live-state findings.
 | AE4407 | Error | Unprovable claim evidence. Name the offending path and reason. |
 | AE4408 | Error | Rollback blocked by a later claim change or refresh boundary. Identify the receipt and cause. |
 | AE4409 | Error | Missing or lost support across assemblies. Name the dependent, support and required apply or removal. |
+| AE4410 | Error | Shared drift. Name the cell and assemblies and give both remedies above. |

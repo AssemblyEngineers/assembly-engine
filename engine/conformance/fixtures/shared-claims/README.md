@@ -90,8 +90,19 @@ expect the ranking table, with AE4402 for A at P naming B. Reverse the
 yield and expect A to win. Remove the yield after planning and refuse the
 stale apply with AE4406 before a transaction. Reject self yields, missing
 targets and the two opposite directions together with AE4400. Add a third
-assembly `cyan` with a structure at P instead of B. With amber yielding to
-blue and blue yielding to cyan, expect AE4401 for amber and cyan.
+assembly `cyan` with a structure at P alongside A and B. With amber yielding
+to blue and blue yielding to cyan, expect AE4401 for amber and cyan in
+all six planning orders. No contender is set aside. Add cyan to amber's
+targets and expect cyan to win with warnings for A and B.
+
+For a local tie put structure A and a second structure `amber.d` in
+`amber/dabs.ae`, with A at line 1 column 5 and d at line 8 column 5.
+Both set P, A to dirt and d to granite. Apply amber, then blue with
+amber yielding to blue. Check that both hidden places survive. Reverse
+the two definitions without applying amber. Remove B and apply blue.
+The intended winner is A. The restored winner is d with granite. Repeat
+after deleting the amber file. Expect d again. With the two definitions
+in different files, expect the ordinary local conflict.
 
 With the original yield, give A and B the same gold_block. Apply A then B.
 The second receipt confirms B with zero writes, keeps A hidden and preserves
@@ -133,6 +144,14 @@ of blue with AE4403 and start no blue solve. In the A then B ranking run,
 remove the record of hidden A after both applies. Refuse removal and rollback of B
 without writing, with AE4407.
 
+Apply A at P and save the amber plan releasing A. In a second plan
+extend A to Q and apply. Restore the saved plan's design inputs and
+snapshot, leaving the extended ownership intact. Require AE4406 at Q
+before any transaction or index change. Repeat with the added claim
+hidden by an applied structure at Q, so even the visible snapshot can
+stay identical. Repeat with a separate receipt touching only R and
+expect the original release to remain valid.
+
 Measure moving A from P to Q with no blue elements, then with 24 finished
 blue dabs at [256 + 16i, 1, 1] for i from 0 through 23. Repeat with each
 dab in a separate assembly named `far_0` through `far_23`. Warm all runs,
@@ -172,6 +191,26 @@ AE4408 naming the refresh. Remove A and check stone. Repeat with a second
 hidden amber contribution at P. The refresh must retain it too. Omit the
 original evidence and require AE4407 before refresh.
 
+Reset to the refresh with B finished. Undo the refresh before applying B.
+Check the exact earlier state with null refresh and the rolled-back
+receipt's intact transition. Attempt to undo the first receipt. Expect
+AE4408 identifying `r-000000000002` and no further receipt or transaction.
+Repeat after reopening the world. A failed refresh alone establishes no
+boundary.
+
+## Drift acceptance
+
+Apply A and B at P and `amber.d` alone at Q. Change both blocks in the
+snapshot to granite. Accept drift for both cells in one step. Expect
+AE4410 naming P, amber and blue, with advice to put the block back or
+leave one claiming assembly and accept again. Compare P's ownership,
+original and hidden records byte for byte. Expect Q alone in the
+acceptance, with its before state and null after. Check no receipt was
+created and the pointer stays fixed. Reopen and verify that Q's retired
+claim stays retired. Repeat with a hidden second amber claim at Q and
+check that both retire. Select P alone and expect no mutation. Restore P
+and release B, then change P again and accept it with only A remaining.
+
 ## Publication and recovery
 
 Use both ranking orders and the inverse of the second apply. Interrupt
@@ -186,11 +225,22 @@ key and test both server outcomes. Delete the plan after transaction success
 and repeat. Corrupt the receipt's claim file or a staged companion and
 expect AE4407, no new transaction and an unsettled root.
 
+Use B then A and interrupt the second apply before the pending marker.
+Validate the failed index-only receipt against the receipt schema with
+`features` and `claims` present. Reject it with either field missing,
+without format 2, or with only `published_values` in features. Reject
+a failed index-only receipt in the plain world. For a first apply with
+no existing role table, remove the plan after transaction success and
+recover the exact role declarations from the checked receipt file.
+Repeat with a missing role or an inconsistent declaration and require
+AE4407 before installing any index change.
+
 ## Exact records
 
 In the A then B run, compare the first amber apply with
 [first.jsonl](first.jsonl). Each line supplies one complete file without
-its line ending. In order these are plan `claims.json`, receipt
+its line ending. Use `amber/dabs.ae` and `blue/dabs.ae`, each with the
+element name at line 1 column 5. In order these are plan `claims.json`, receipt
 `claims.json` and `ownership/minecraft/overworld/r.0.0/c.0.0.claims.json`.
 Check the SHA-256 of each line against the corresponding manifest or
 receipt entry. The design winner is B while the applied winner is A.

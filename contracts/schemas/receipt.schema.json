@@ -9,6 +9,16 @@
     "format": {
       "const": 2
     },
+    "features": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "uniqueItems": true,
+      "contains": {"const": "shared_claims"}
+    },
+    "claims": {
+      "description": "Fingerprint of the complete claims.json beside this receipt.",
+      "$ref": "#/$defs/Fingerprint"
+    },
     "world": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$"
@@ -146,6 +156,10 @@
   },
   "allOf": [
     {
+      "if": {"anyOf": [{"required": ["features"]}, {"required": ["claims"]}]},
+      "then": {"required": ["format", "features", "claims"]}
+    },
+    {
       "if": {
         "required": ["format"]
       },
@@ -176,11 +190,10 @@
           "stage": false,
           "supports": false,
           "rollback_order": false,
-          "running_water": false,
-          "state": {
-            "enum": ["prepared", "done", "rolled_back"]
-          }
-        }
+          "running_water": false
+        },
+        "if": {"not": {"required": ["features"]}},
+        "then": {"properties": {"state": {"enum": ["prepared", "done", "rolled_back"]}}}
       }
     },
     {
