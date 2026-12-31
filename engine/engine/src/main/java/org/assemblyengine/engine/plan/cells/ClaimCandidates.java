@@ -17,11 +17,13 @@ final class ClaimCandidates {
   static List<Headers.Assembly> select(
       Headers.Assembly acting, List<Headers.Assembly> headers, List<Position> touched) {
     var cells = new CellTree(touched);
-    return headers.stream()
-        .filter(header -> !header.name().equals(acting.name()))
-        .filter(header -> header.dimension().equals(acting.dimension()))
-        .filter(header -> cells.any(widen(header.bounds())))
-        .toList();
+    return headers.stream().filter(header -> includes(acting, header, cells)).toList();
+  }
+
+  static boolean includes(Headers.Assembly acting, Headers.Assembly header, CellTree cells) {
+    return !header.name().equals(acting.name())
+        && header.dimension().equals(acting.dimension())
+        && cells.any(widen(header.bounds()));
   }
 
   /// Clamp the widened interval at the limits of a coordinate instead of wrapping around.

@@ -48,6 +48,8 @@ public final class OpenedWorld extends WorldView {
 
   private final List<Yields.Pair> yields;
   private final Set<String> assemblies;
+  private final byte[] worldHeader;
+  private final byte[] assemblyHeader;
 
 
   /// Keep the validated identities together so paths and selectors share a single scope.
@@ -56,7 +58,9 @@ public final class OpenedWorld extends WorldView {
       Headers.World world,
       Headers.Assembly assembly,
       Map<String, WorldFormat> formats,
-      Set<String> assemblies) {
+      Set<String> assemblies,
+      byte[] worldHeader,
+      byte[] assemblyHeader) {
     super(
         root,
         world.name(),
@@ -67,6 +71,14 @@ public final class OpenedWorld extends WorldView {
         formats);
     yields = world.yields();
     this.assemblies = assemblies;
+    this.worldHeader = worldHeader;
+    this.assemblyHeader = assemblyHeader;
+  }
+
+  /// Bind the same headers that admitted this assembly to a spatial check. A second disk read could
+  /// otherwise use different bounds from the candidate filter.
+  Map<String, byte[]> headers() {
+    return Map.of(WORLD, worldHeader.clone(), assembly() + "/" + ASSEMBLY, assemblyHeader.clone());
   }
 
   /// Direct rules from the checked root header, ordered by loser then winner.
@@ -234,15 +246,15 @@ public final class OpenedWorld extends WorldView {
     requireValidated(selected);
     Path root = checkedDirectory(selected.root());
     checkFence(root);
-    var world = checkedWorld(root);
+    var world = worldHeader(checkedWorldBytes(root));
     if (!world.name().equals(selected.world())) throw new Invalid(WORLD, "World changed.");
     String path = selected.assembly() + "/" + ASSEMBLY;
     if (!Files.isDirectory(selected.assemblyRoot(), LinkOption.NOFOLLOW_LINKS)) {
       throw new Invalid(path, "Missing assembly or unsafe directory.");
     }
-    var assembly = assembly(root, path);
+    var assembly = assembly(path, read(root, path));
     checkManagedParent(root, root.resolve(STORE).resolve("components"));
-    format(root, world.name(), assembly.name());
+    formats(root, world.name(), List.of(assembly));
   }
 
   /// Only a locked conversion can check its own private staged projection before publication.
@@ -261,25 +273,33 @@ public final class OpenedWorld extends WorldView {
   }
 
   /// Check the root header and competing evidence before accepting the world identity.
-  private static Headers.World checkedWorld(Path root) throws IOException {
+  private static byte[] checkedWorldBytes(Path root) throws IOException {
     var original = originalSite(root);
     if (original.isPresent()) throw original.orElseThrow();
     checkCompeting(root);
-    return worldHeader(root);
+    return read(root, WORLD);
   }
 
   /// Verify all identities and competing evidence even during a private comparison.
   private static List<OpenedWorld> readLayouts(Path root) throws IOException {
-    Headers.World world = checkedWorld(root);
+    byte[] worldBytes = checkedWorldBytes(root);
+    Headers.World world = worldHeader(worldBytes);
     var paths = assemblyHeaders(root, Scan.OPEN);
     var assemblies = new ArrayList<Headers.Assembly>();
-    for (String path : paths) assemblies.add(assembly(root, path));
+    var headers = new java.util.LinkedHashMap<String, byte[]>();
+    for (String path : paths) {
+      byte[] bytes = read(root, path);
+      var header = assembly(path, bytes);
+      assemblies.add(header);
+      headers.put(header.name(), bytes);
+    }
 
     if (Files.notExists(root.resolve(FORMAT), LinkOption.NOFOLLOW_LINKS) && emptyStore(root)) {
       throw new Invalid(
           FORMAT,
           "Missing world format. To start a new world, run ae world create in a fresh directory.");
     }
+
 
     if (!Files.isDirectory(root.resolve(STORE), LinkOption.NOFOLLOW_LINKS)) {
       throw new Invalid(FORMAT, "Missing world store or unsafe directory.");
@@ -328,7 +348,15 @@ public final class OpenedWorld extends WorldView {
       }
     }
     return assemblies.stream()
-        .map(assembly -> new OpenedWorld(root, world, assembly, formats, names))
+        .map(assembly ->
+            new OpenedWorld(
+                root,
+                world,
+                assembly,
+                formats,
+                names,
+                worldBytes,
+                Objects.requireNonNull(headers.get(assembly.name()))))
         .toList();
   }
 
@@ -426,13 +454,13 @@ public final class OpenedWorld extends WorldView {
   }
 
   /// Associate language refusals with the root header.
-  private static Headers.World worldHeader(Path root) throws IOException {
-    byte[] bytes = read(root, WORLD);
+  private static Headers.World worldHeader(byte[] bytes) throws IOException {
     try {
       return Headers.capturedWorld(WORLD, bytes);
     } catch (Headers.Refusal invalid) {
       throw new Invalid(
           WORLD, invalid.finding, Objects.requireNonNull(invalid.getMessage()), bytes);
+
 
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
@@ -493,12 +521,12 @@ public final class OpenedWorld extends WorldView {
   }
 
   /// Match the actual directory spelling before using the name as a path segment.
-  private static Headers.Assembly assembly(Path root, String path) throws IOException {
-    byte[] bytes = read(root, path);
+  private static Headers.Assembly assembly(String path, byte[] bytes) throws IOException {
     try {
       return Headers.assemblyInDirectory(path, bytes);
     } catch (Headers.Refusal invalid) {
       throw new Invalid(path, invalid.finding, Objects.requireNonNull(invalid.getMessage()), bytes);
+
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(path, Objects.requireNonNull(invalid.getMessage()));
     }

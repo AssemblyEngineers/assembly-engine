@@ -43,6 +43,7 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.language.Kinds;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
@@ -52,6 +53,7 @@ import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.ownership.OriginalHistory;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
@@ -179,6 +181,86 @@ public final class Planner {
   public Planner proposing(Map<String, byte[]> solved) {
     proposed = Map.copyOf(solved);
     return this;
+  }
+
+  /// Reuse the acting plan's selected world inputs for every candidate. The design and solved files
+  /// are captured afresh for each assembly, without a solve or an ownership projection.
+  public static ClaimDesign readClaimDesign(
+      OpenedWorld view, DigestPrefix snapshot, DigestPrefix registry)
+      throws EngineIoException, ClaimDesign.Refusal {
+    var inputs = StoredInputs.load(new SnapshotStore(view), snapshot, registry);
+    if (inputs instanceof Outcome.Refused<StoredInputs.Loaded> refused) {
+      throw unproved(view, refused);
+    }
+    var stored = ((Outcome.Done<StoredInputs.Loaded>) inputs).value();
+    var components = ComponentRegistry.load(view);
+    if (components instanceof Outcome.Refused<Loaded> refused) throw unproved(view, refused);
+    var loaded = ((Outcome.Done<Loaded>) components).value();
+    var merges = ComponentRegistry.checkMerges(loaded.families(), stored.registry());
+    if (!merges.isEmpty()) throw unproved(view, new Outcome.Refused<>(merges));
+    var compiling =
+        new Compiling(
+            snapshot, stored, loaded, OptionalInt.empty(), Map.of(), CompileMode.EDITOR, List.of());
+    return new Planner(
+            view, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache())
+        .readClaimDesign(view, compiling);
+  }
+
+  private static ClaimDesign.Refusal unproved(OpenedWorld view, Outcome.Refused<?> refused) {
+    var finding = refused.findings().getFirst();
+    return new ClaimDesign.Refusal(
+        "AE4407 " + view.assembly() + " " + finding.place() + " " + finding.message());
+  }
+
+  /// Bind the selected candidate's own sources and lower only against the selected snapshot.
+  ClaimDesign readClaimDesign(OpenedWorld view, Compiling compiling)
+      throws EngineIoException, ClaimDesign.Refusal {
+    var stored = compiling.stored();
+    if (!view.dimension().equals(stored.snapshot().dimension())) {
+      throw new ClaimDesign.Refusal("AE4407 " + view.assembly() + " snapshot dimension differs.");
+    }
+    var components = compiling.components();
+    var libraries = List.copyOf(components.kinds().libraries().keySet());
+    var designs = SiteDirectory.captureDesigns(view, libraries);
+    var files = SolutionBindings.capture(view, SiteDirectory.captureData(view, libraries));
+    var source = inspectSources(compiling, designs, files);
+    var inspection = source.inspection();
+    if (inspection.outcome() instanceof Outcome.Refused<Site> refused) {
+      for (var finding : refused.findings()) {
+        if (finding.code() == Code.DATA_FILE
+            && finding instanceof Finding.Named named
+            && SolvedFiles.reserved(named.name())) {
+          throw new ClaimDesign.Refusal(
+              "AE4403 "
+                  + view.assembly()
+                  + " needs a current solution. "
+                  + "Solve the elements using "
+                  + named.name()
+                  + ".");
+        }
+      }
+      throw unproved(view, refused);
+    }
+    var compiled = ((Outcome.Done<Site>) inspection.outcome()).value();
+    var binding = solvedBinding(inspection, source.metadata(), compiled, components, view);
+    var data = namedData(compiled, source.data());
+    var proof = SolutionBindings.check(view, compiled, binding, source.data());
+    var checked =
+        prepare(
+            compiling,
+            planSource(compiled, data, compiling.stored(), proof),
+            data,
+            binding,
+            new StoreReads(view),
+            proof,
+            source.kits());
+    return lower(
+            compiling,
+            compiled,
+            checked,
+            declarationsOf(components.families()),
+            new GroupSettings(components.settings(), compiled.settings()))
+        .requireFresh(view);
   }
 
   /// The designs and data files of an editor compile, with the text of each open kit and any
@@ -1221,33 +1303,12 @@ public final class Planner {
         compiling.mode() == CompileMode.EDITOR
             ? namedData(compiled, capturedData)
             : readData(compiled, capturedData);
-    List<Site.ModelFile> dataFiles = new ArrayList<>();
-    data.forEach((path, bytes) ->
-        dataFiles.add(new Site.ModelFile(visiblePath(path), DataFingerprints.of(bytes).text())));
-    dataFiles.sort(java.util.Comparator.comparing(Site.ModelFile::path, CodePointOrder.INSTANCE));
-
     // An element reads the group of its own component, and the site's block for it.
     var settings = new GroupSettings(components.settings(), compiled.settings());
-    var solveWorld = CapturedPhysics.planningWorld(stored, components);
     var reads = layout == null ? new StoreReads(site) : new StoreReads(layout);
     var proof = SolutionBindings.check(layout, compiled, binding, capturedData, proposed.keySet());
-    var source =
-        new PlanFiles.Source(
-            layout,
-            compiled,
-            dataFiles,
-            "sha256:" + stored.snapshotDigest(),
-            stored.registryFile().bytes(),
-            proof.model());
-    var ownership = ownership(reads, stored.snapshot(), solveWorld, source, binding);
-    if (ownership != null && checkingOwnership()) onOwnershipCheck(reads::refresh);
-    var checked =
-        (compiling.mode() == CompileMode.EDITOR
-                ? SolvedPreflight.forEditor(
-                    compiled, data, binding, solveWorld, ownership, proof.stale(), layout)
-                : SolvedPreflight.forPlan(
-                    compiled, data, binding, solveWorld, ownership, proof.stale(), layout))
-            .withKits(views(kits, stored.registry()));
+    var source = planSource(compiled, data, stored, proof);
+    var checked = prepare(compiling, source, data, binding, reads, proof, kits);
     var declared =
         new CellPlanner.Declared(
             components.conditions(),
@@ -1257,6 +1318,48 @@ public final class Planner {
     var solved = placement.solved();
     Outcome<CompiledPlan> outcome = planOutcome(compiling, source, placement);
     return new CellsBuilt(outcome, placement.lowered(), placement.design(), solved);
+  }
+
+  /// The same model identifies the saved solve's writes and the plan that can publish them.
+  private PlanFiles.Source planSource(
+      Site compiled,
+      Map<String, byte[]> data,
+      StoredInputs.Loaded stored,
+      SolutionBindings.Checked proof) {
+    List<Site.ModelFile> dataFiles = new ArrayList<>();
+    data.forEach((path, bytes) ->
+        dataFiles.add(new Site.ModelFile(visiblePath(path), DataFingerprints.of(bytes).text())));
+    dataFiles.sort(java.util.Comparator.comparing(Site.ModelFile::path, CodePointOrder.INSTANCE));
+    return new PlanFiles.Source(
+        layout,
+        compiled,
+        dataFiles,
+        "sha256:" + stored.snapshotDigest(),
+        stored.registryFile().bytes(),
+        proof.model());
+  }
+
+  /// Recheck saved solutions against the same inputs as lowering, including observations requiring
+  /// ownership evidence. This pass never invokes a solver.
+  private SolvedPreflight.Prepared prepare(
+      Compiling compiling,
+      PlanFiles.Source source,
+      Map<String, byte[]> data,
+      SolvedBinding binding,
+      StoreReads reads,
+      SolutionBindings.Checked proof,
+      Map<String, Kit> kits) {
+    var stored = compiling.stored();
+    var solveWorld = CapturedPhysics.planningWorld(stored, compiling.components());
+    var compiled = source.site();
+    var ownership = ownership(reads, stored.snapshot(), solveWorld, source, binding);
+    if (ownership != null && checkingOwnership()) onOwnershipCheck(reads::refresh);
+    return (compiling.mode() == CompileMode.EDITOR
+            ? SolvedPreflight.forEditor(
+                compiled, data, binding, solveWorld, ownership, proof.stale(), layout)
+            : SolvedPreflight.forPlan(
+                compiled, data, binding, solveWorld, ownership, proof.stale(), layout))
+        .withKits(views(kits, stored.registry()));
   }
 
   /// The ownership that this compile has at hand for asking saved solves' cells again. A snapshot
@@ -1381,25 +1484,11 @@ public final class Planner {
     }
 
     FamilyDeclarations families = declarationsOf(components.families());
-    var inputs =
-        loweringInputs(
-            compiled,
-            stored.snapshot(),
-            stored.registry(),
-            checked.data(),
-            families,
-            declared.rules().settings());
-    List<Lowered> lowered = Lowering.lower(components.registrations(), inputs, checked.failures());
-    // Only the first pass distinguishes a refusal of the whole producer from one stale slot.
-    var solved = checked.factsAfterLowering(lowered);
-    var failures = checked.failuresAfterLowering(lowered);
-    if (!failures.equals(checked.failures())) {
-      lowered = Lowering.lower(components.registrations(), inputs, failures);
-    }
-    var world = new CellPlanner.Stored(stored.snapshot(), stored.registry());
+    var design = lower(compiling, compiled, checked, families, declared.rules().settings());
+    var lowered = design.input().lowered();
+    var solved = design.solved();
     CellPlanner.Placement first =
-        CellPlanner.place(
-            new CellPlanner.SiteInput(compiled, lowered), world, families, declared.conditions());
+        CellPlanner.place(design.input(), design.stored(), families, declared.conditions());
 
     return switch (owned(compiled, components, stored.snapshot(), first, reads)) {
       case Outcome.Refused<Cells> refused ->
@@ -1423,6 +1512,34 @@ public final class Planner {
             ordered, planned.findings(), Optional.of(lowered), finalPass.design(), solved);
       }
     };
+  }
+
+  /// Preserve all setters before placement decides which ones would actually write.
+  private static ClaimDesign lower(
+      Compiling compiling,
+      Site compiled,
+      SolvedPreflight.Prepared checked,
+      FamilyDeclarations families,
+      GroupSettings settings) {
+    var stored = compiling.stored();
+    var components = compiling.components();
+    var inputs =
+        loweringInputs(
+            compiled, stored.snapshot(), stored.registry(), checked.data(), families, settings);
+    List<Lowered> lowered = Lowering.lower(components.registrations(), inputs, checked.failures());
+    // Only the first pass distinguishes a refusal of the whole producer from one stale slot.
+    var solved = checked.factsAfterLowering(lowered);
+    var failures = checked.failuresAfterLowering(lowered);
+    if (!failures.equals(checked.failures())) {
+      lowered = Lowering.lower(components.registrations(), inputs, failures);
+    }
+    var world = new CellPlanner.Stored(stored.snapshot(), stored.registry());
+    return new ClaimDesign(
+        new CellPlanner.SiteInput(compiled, lowered),
+        world,
+        families,
+        components.conditions(),
+        solved);
   }
 
   /// The planned cells with more findings, all in the order of a plan's findings.

@@ -25,6 +25,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.editor.DesignRecipe;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.plan.compose.Composition;
@@ -181,6 +182,21 @@ public final class CellPlanner {
   private final CellPrediction prediction;
   private final CellFindings cellFindings;
   private final SpanFindings spanFindings;
+
+  /// Predict each setter's content from its own design, retaining even the setters that lost local
+  /// composition. A placement round would discard these along with unchanged cells.
+  static Map<Position, List<ClaimEvidence.Contribution>> claims(
+      OpenedWorld view, ClaimDesign design, Set<Position> touched) throws ClaimDesign.Refusal {
+    var planner =
+        new CellPlanner(design.input(), design.stored(), design.families(), design.conditions());
+    var causes = new TreeMap<String, List<Cause>>(CodePointOrder.INSTANCE);
+    var places = new TreeMap<String, Place.Position>(CodePointOrder.INSTANCE);
+    var composed = Lowered.composed(design.input().lowered());
+    planner.findSettingElements(planner.elements, composed, causes, places);
+    return new DesignClaims(
+            view, planner.composition, planner.prediction, planner.conditions, touched)
+        .collect(planner.elements, composed, causes);
+  }
 
   /// A planner of one site's elements against what the snapshot and the registry dump give.
   private CellPlanner(

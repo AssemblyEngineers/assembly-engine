@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -22,15 +23,20 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -92,8 +98,52 @@ class PlannerSourceRefusalTest {
     assertFalse(Files.exists(site.resolve(".ae/protections.json")));
   }
 
+  /// A missing member reaches the lowerer. A stale binding must stop it before that call.
+  @Test
+  void aForeignDesignRequiresFreshSolutionsWithoutRunningASolver() throws IOException {
+    var calls = new java.util.concurrent.atomic.AtomicInteger();
+    var compiling =
+        compiling(
+            new Lowers.Forms(_ -> {
+              calls.incrementAndGet();
+              throw new LoweringRefusal("missing_solution");
+            }));
+    Files.writeString(
+        site.resolve("world.ae"),
+        "world hall { format = 2 language = 1 uses = [\"fixture.routes\"] }");
+    Files.createDirectories(site.resolve(".ae-world"));
+    Files.writeString(
+        site.resolve(".ae-world/format.json"),
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    Files.createDirectories(site.resolve("blue/data/solved"));
+    Files.writeString(
+        site.resolve("blue/assembly.ae"),
+        "assembly blue { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    var view = OpenedWorld.readAssembly(site, "blue");
+    var planner = new Planner(view, "test", new ComponentRegistry.Session(), new SnapshotCache());
+    var design = site.resolve("blue/route.ae");
+    Files.writeString(design, "route blue.route {}");
+    var missing =
+        assertThrows(ClaimDesign.Refusal.class, () -> planner.readClaimDesign(view, compiling));
+    assertEquals(
+        "AE4403 blue needs a current solution. Solve blue.route.first.", missing.getMessage());
+    assertEquals(1, calls.get());
+    Files.write(site.resolve("blue/data/solved/route.second"), currentSolve());
+    var stale =
+        assertThrows(ClaimDesign.Refusal.class, () -> planner.readClaimDesign(view, compiling));
+    assertEquals(
+        "AE4403 blue needs a current solution. Solve blue.route.second.", stale.getMessage());
+    assertEquals(1, calls.get());
+  }
+
   /// Uses a stored snapshot and registry while isolating the lowerer from fixture components.
   private Planner.Compiling compiling() throws IOException {
+    return compiling(new Lowers.Forms(_ -> fail("lowering must not run after a source refusal")));
+  }
+
+  /// Supply the same declarations to a foreign design and the ordinary editor check.
+  private Planner.Compiling compiling(Lowers.Forms lowerer) throws IOException {
     var snapshot = new DigestPrefix("bda5");
     var registry = new DigestPrefix("9e13");
     copyStoredFiles("snapshots");
@@ -110,7 +160,7 @@ class PlannerSourceRefusalTest {
                 Member.solvedDataFile(new Name(FIRST)), Member.solvedDataFile(new Name(SECOND))),
             List.of(),
             List.of(),
-            new Lowers.Forms(_ -> fail("lowering must not run after a source refusal")),
+            lowerer,
             new TreeMap<>());
     var components =
         new Loaded(

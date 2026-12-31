@@ -488,6 +488,23 @@ public final class SiteDirectory {
     return path.startsWith("data/") ? layout.assembly() + "/" + path : path;
   }
 
+  /// Only a selected candidate needs a design walk. A vanished listed file makes coverage
+  /// uncertain, even if it would have been the only claimant.
+  public static Capture captureDesigns(OpenedWorld layout, List<String> libraries)
+      throws EngineIoException {
+    var files = new LinkedHashMap<>(layout.headers());
+    for (String path : list(layout, libraries)) {
+      if (files.containsKey(path)) continue;
+      files.put(
+          path,
+          readListed(layout.root(), path)
+              .orElseThrow(() ->
+                  new EngineIoException(
+                      path, "reading the design", new NoSuchFileException(path))));
+    }
+    return new Capture(files, Map.of(), Set.of());
+  }
+
   /// Read only the two headers when a selector needs no component load or design walk. Apply the
   /// same buffer and disk rules as the full capture, without admitting new or linked headers.
   public static Capture captureHeaders(WorldView layout, Map<String, byte[]> buffers)
