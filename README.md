@@ -6,7 +6,7 @@
 </h1>
 
 [![CI status](https://img.shields.io/github/actions/workflow/status/AssemblyEngineers/assembly-engine/verify.yml?branch=main&label=CI)](https://github.com/AssemblyEngineers/assembly-engine/actions/workflows/verify.yml?query=branch%3Amain)
-[![Latest release](https://img.shields.io/github/v/release/AssemblyEngineers/assembly-engine?label=release&color=c93a28)](https://github.com/AssemblyEngineers/assembly-engine/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/AssemblyEngineers/assembly-engine?filter=!*api*&label=release&color=c93a28)](https://github.com/AssemblyEngineers/assembly-engine/releases)
 [![Apache License 2.0](https://img.shields.io/github/license/AssemblyEngineers/assembly-engine?label=license&color=blue)](LICENSE)
 
 Assembly Engine builds in Minecraft from code. You describe what should stand in the world in text
@@ -31,12 +31,8 @@ With [Homebrew](https://brew.sh), on macOS or Linux:
 brew install AssemblyEngineers/tap/ae
 ```
 
-Or with the install script, which needs no administrator rights and no Java:
-
-```sh
-curl -fsSL \
-  https://github.com/AssemblyEngineers/assembly-engine/releases/latest/download/install.sh | sh
-```
+Without Homebrew, use the install script. It needs no administrator rights and no Java: copy
+the command from [Install the CLI](https://assemblyengine.org/docs/latest/guides/first-plan/#install-the-cli).
 
 `ae` runs on macOS and on Linux with glibc, on arm64 and x64. There is no Windows version yet.
 
@@ -55,13 +51,14 @@ cells platform {
 }
 ```
 
-Three commands take it into the world and out again:
+Once your project is connected to a server, three commands take it into the world and out again:
 
 - `ae plan` works out the 80 blocks to place and writes them to a plan you can inspect. The world
   stays as it is.
 - `ae apply` makes the changes in the plan and writes a receipt. If the blocks there no longer
   match the ones you planned against, it stops and changes nothing.
-- `ae rollback` uses the receipt to put back what was there before.
+- `ae rollback` uses the receipt to put back what was there before. It never overwrites a
+  block that somebody has changed since.
 
 [Your first plan](https://assemblyengine.org/docs/latest/guides/first-plan/) walks through all of
 it on a test world.

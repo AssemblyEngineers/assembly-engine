@@ -1,7 +1,7 @@
 # Upgrade notes
 
-What to do before and after an update of `ae` when your extensions use newer calls, and what
-an older `ae` can no longer read.
+What to do before and after an update of `ae`, what changes for extensions that use newer calls,
+and what an older `ae` can no longer read.
 
 ## Inherited settings
 
@@ -84,4 +84,5 @@ against this draft. The original constructor and `peers()` accessor remain avail
 
 Authoring API 0.2.19 adds [sequence previews and explicit heights](../contracts/sequence-preview.md).
 Declare a sequence with a `SequencePreviewTool` and return a `SequencePreviewSession`.
-The worker uses the opening capture for each draft. Studio support precedes this Engine release.
+The worker uses the opening capture for each draft. Studio supported them before the
+Engine release that added this API.
