@@ -29,6 +29,14 @@ final class ClaimEvidence {
       List<Position> supports,
       Optional<String> source,
       Optional<Place.Position> place) {
+    /// Reapplying an unchanged contribution cannot replace its source receipt.
+    boolean sameContribution(Contribution other) {
+      return setter.equals(other.setter)
+          && unit.equals(other.unit)
+          && supports.equals(other.supports)
+          && place.equals(other.place);
+    }
+
     /// Keep even hidden contributions in the original file order for later composition.
     Contribution {
       fullName(setter.name());

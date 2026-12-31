@@ -449,7 +449,7 @@ public final class IndexReader {
     long imported =
         layout == null
             ? 0
-            : layout.legacyHistory().map(WorldView.LegacyHistory::acceptances).orElse(0L);
+            : layout.historyPrefix().map(WorldView.LegacyHistory::acceptances).orElse(0L);
     if (paths.size() < imported) {
       throw breaks(Cause.WRONG_FILES, indexPath, "missing imported acceptance");
     }
@@ -519,7 +519,7 @@ public final class IndexReader {
     boolean imported =
         layout != null
             && layout
-                .legacyHistory()
+                .historyPrefix()
                 .flatMap(WorldView.LegacyHistory::manifest)
                 .equals(Optional.of(print));
     var tree = Tree.of(value, Cause.INVALID_MEMBERS, manifestPath, manifestPath);
@@ -529,14 +529,55 @@ public final class IndexReader {
 
     tablesKeepTheirIds(manifest);
 
-    vouchedFor(manifest, print, receipts, acceptances);
+    vouchedFor(manifest, previousFingerprint(manifest, print, receipts), receipts, acceptances);
     return manifest;
+  }
+
+  /// Activation adds the feature table and companions without rewriting the earlier receipt.
+  /// Rebuild its exact manifest, including the original local names for a converted prefix.
+  private String previousFingerprint(
+      IndexManifest manifest, String print, List<StoredReceipt> receipts) {
+    var world = layout;
+    if (world == null || manifest.claims().isEmpty()) return print;
+    var latest = receipts.stream().filter(r -> r.id().equals(manifest.receipt())).findFirst();
+    if (latest.isEmpty()
+        || latest
+            .orElseThrow()
+            .claimEntry()
+            .flatMap(StoredReceipt.ClaimEntry::fingerprint)
+            .isPresent()) {
+      return print;
+    }
+    long imported = world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L);
+    if (latest.orElseThrow().number() > imported)
+      return Fingerprint.of(manifest.bytes(world)).text();
+    var scope = world.origin().orElseThrow().scope();
+    var local = new TreeMap<String, Integer>();
+    for (var entry : manifest.elements().entrySet()) {
+      if (!entry.getKey().startsWith(scope.assembly() + ".")) {
+        throw breaks(Cause.INCONSISTENT, manifestPath, "foreign name in converted ownership");
+      }
+      local.put(scope.local(entry.getKey()), entry.getValue());
+    }
+    var original =
+        new IndexManifest(
+            local,
+            manifest.roles(),
+            manifest.nextElement(),
+            manifest.nextRole(),
+            manifest.files(),
+            manifest.receipt());
+    String previous = Fingerprint.of(original.bytes()).text();
+    if (!world.historyPrefix().orElseThrow().manifest().equals(Optional.of(previous))) {
+      throw breaks(Cause.INCONSISTENT, manifestPath, "seed differs from converted manifest");
+    }
+    return previous;
   }
 
   /// The manifest of an index that has none, which no receipt may have left an index at.
   private IndexManifest emptyManifest(List<StoredReceipt> receipts) {
     if (layout != null
-        && (layout.legacyHistory().flatMap(WorldView.LegacyHistory::manifest).isPresent()
+        && (layout.historyPrefix().flatMap(WorldView.LegacyHistory::manifest).isPresent()
             || !Files.notExists(
                 site.resolve(indexPath + "/scope.json"), LinkOption.NOFOLLOW_LINKS))) {
       throw breaks(Cause.INCONSISTENT, indexPath, "a declared index manifest is missing");

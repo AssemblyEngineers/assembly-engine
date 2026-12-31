@@ -44,6 +44,8 @@ import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Failure;
+import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -226,7 +228,14 @@ class SharedPlanningTest {
               next,
               new TreeMap<>(Map.of(farChunk.path(), List.of(old.withUntil(retired.number())))));
       IndexFiles.commit(lock, root, store, List.of(committed.getFirst(), retired), updated);
-      seedEarlierCompanion(chunk, retired.id());
+      var entries = root.resolve(".ae-world/history/entries");
+      var first = entries.resolve(done.id()).resolve("receipt.json");
+      var second = entries.resolve(retired.id()).resolve("receipt.json");
+      var firstBytes = Files.readAllBytes(first);
+      var secondBytes = Files.readAllBytes(second);
+      seedEarlierCompanion(chunk);
+      assertArrayEquals(firstBytes, Files.readAllBytes(first));
+      assertArrayEquals(secondBytes, Files.readAllBytes(second));
     }
     write(
         ".ae-world/format.json",
@@ -234,7 +243,7 @@ class SharedPlanningTest {
   }
 
   /// Model the feature boundary with an incomplete state and an unchanged earlier apply.
-  private void seedEarlierCompanion(Chunk chunk, String latest) throws IOException {
+  private void seedEarlierCompanion(Chunk chunk) throws IOException {
     var directory = root.resolve(".ae-world/ownership");
     var companion = directory.resolve(chunk.claimsPath());
     Files.writeString(
@@ -249,10 +258,6 @@ class SharedPlanningTest {
     fields.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
     fields.put("claims", new JsonObject(Map.of(chunk.claimsPath(), fingerprint(companion))));
     Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
-    var receipt = root.resolve(".ae-world/history/entries").resolve(latest).resolve("receipt.json");
-    var metadata = fields(receipt);
-    metadata.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
-    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
   }
 
   private static Map<String, JsonValue> fields(Path file) throws IOException {
@@ -295,11 +300,55 @@ class SharedPlanningTest {
     var fields = fields(manifest);
     fields.put("claims", new JsonObject(Map.of(chunk.claimsPath(), fingerprint(file))));
     Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
-    var receipt = root.resolve(".ae-world/history/entries/r-000000000002/receipt.json");
-    var metadata = fields(receipt);
-    metadata.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
-    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
     assertTrue(assertThrows(ClaimDesign.Refusal.class, this::plan).getMessage().contains("AE4407"));
+  }
+
+  /// A skipped restoration makes the original uncertain only in the affected dimension.
+  @Test
+  void checksSkippedRestorationByDimension() throws IOException {
+    Files.delete(root.resolve("amber/dabs.ae"));
+    installEarlierUnit();
+    String id = "r-000000000003";
+    String plan = "p-0123456789abcdef";
+    var entries = root.resolve(".ae-world/history/entries");
+    var directory = Files.createDirectory(entries.resolve(id));
+    for (String dimension : List.of("test:other", acting.dimension())) {
+      var at = Coordinates.toSync(R);
+      var request =
+          new TransactionRequest(
+              plan + ":" + id,
+              dimension,
+              10,
+              Map.of(),
+              List.of(List.of(new Cell(at, PlanData.STONE, PlanData.AIR))));
+      Files.write(directory.resolve("request.json"), request.toBytes());
+      String print = Fingerprint.of(request.toBytes()).text();
+      var failure = new Failure(FailureCode.STOPPED, "stopped", List.of(), 0);
+      var answer =
+          new TransactionState(
+              request.key(),
+              new TransactionState.Request.Recorded(print),
+              1,
+              1,
+              new Progress.Failed(failure, 4, List.of(at)));
+      var metadata = fields(entries.resolve("r-000000000001/receipt.json"));
+      metadata.remove("index");
+      metadata.remove("supports");
+      metadata.remove("rollback_order");
+      metadata.put("plan_id", new JsonString(plan));
+      metadata.put("receipt_id", new JsonString(id));
+      metadata.put("state", new JsonString("failed"));
+      metadata.put("request", new JsonString(print));
+      metadata.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
+      Files.write(directory.resolve("receipt.json"), CanonicalJson.write(new JsonObject(metadata)));
+      if (!dimension.equals(acting.dimension()))
+        assertTrue(plan().coverage().footprint().contains(R));
+      else
+        assertTrue(
+            assertThrows(ClaimDesign.Refusal.class, this::plan)
+                .getMessage()
+                .contains("uncertain original"));
+    }
   }
 
   /// A retired unit's old support must never admit a stale design near that unit alone.

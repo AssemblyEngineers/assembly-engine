@@ -197,12 +197,53 @@ final class ClaimJson {
           || !owners.keySet().containsAll(result.coOwners())) {
         throw new IllegalArgumentException("Expected a contribution for each owner.");
       }
+      var winner =
+          claims.stream()
+              .filter(c -> c.setter().name().equals(owner.element()))
+              .findFirst()
+              .orElseThrow();
+      if (!winner.setter().content().equals(result.content())
+          && !mergedOverlay(claims, result, winner)) {
+        throw new IllegalArgumentException(
+            "Visible content differs from the winning contribution.");
+      }
     } else if (!result.coOwners().isEmpty()
         || claims.stream()
             .noneMatch(c ->
                 c.setter().owner().isEmpty() && c.setter().content().equals(result.content()))) {
       throw new IllegalArgumentException("Expected an ownerless clear.");
     }
+  }
+
+  /// Only a merged overlay can change the winning setter's content. Its changed boolean properties
+  /// must be supported by the recorded co-owners, never by an unrelated contender.
+  private static boolean mergedOverlay(
+      List<Contribution> claims, Result result, Contribution winner) {
+    var content = winner.setter().content();
+    if (!winner.setter().of("overlay")
+        || winner.setter().scoped()
+        || !content.block().equals(result.content().block())
+        || !content.properties().keySet().equals(result.content().properties().keySet()))
+      return false;
+    var overlays =
+        claims.stream()
+            .map(Contribution::setter)
+            .filter(s -> result.coOwners().contains(s.name()) && s.of("overlay"))
+            .toList();
+    if (overlays.isEmpty()
+        || overlays.stream()
+            .anyMatch(s -> s.scoped() || !s.content().block().equals(content.block())))
+      return false;
+    for (var entry : content.properties().entrySet()) {
+      String key = entry.getKey();
+      String value = result.content().properties().get(key);
+      if (entry.getValue().equals(value)) continue;
+      if (!"false".equals(entry.getValue())
+          || !"true".equals(value)
+          || overlays.stream().noneMatch(s -> "true".equals(s.content().properties().get(key))))
+        return false;
+    }
+    return true;
   }
 
   /// An ownerless clear retains its element name and a null role.

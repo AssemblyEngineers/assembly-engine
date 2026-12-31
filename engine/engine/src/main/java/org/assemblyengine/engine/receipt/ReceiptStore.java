@@ -95,7 +95,7 @@ public final class ReceiptStore {
   }
 
   static boolean imported(WorldView layout, String id) {
-    long last = layout.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L);
+    long last = layout.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L);
     return Long.parseLong(id.substring(2)) <= last;
   }
 
@@ -107,6 +107,14 @@ public final class ReceiptStore {
   /// Resolve a plan named by this history in its own namespace, including the imported archive.
   public Reading<PlanReading.Accepted> readPlan(String id) throws EngineIoException {
     return layout == null ? PlanReader.read(site, id) : PlanReader.read(layout, id);
+  }
+
+  /// A historical confirmation is scoped by its receipt, independently of the open header.
+  public Reading<PlanReading.Accepted> readPlan(StoredReceipt receipt, String dimension)
+      throws EngineIoException {
+    if (layout == null || receipt.claimEntry().isEmpty()) return readPlan(receipt.planId());
+    return PlanReader.readHistorical(
+        layout, receipt.planId(), receipt.claimEntry().orElseThrow().assembly(), dimension);
   }
 
   /// A plan refusal names the evidence this history actually tried to read.
@@ -269,12 +277,12 @@ public final class ReceiptStore {
     List<String> names =
         Files.notExists(receipts, LinkOption.NOFOLLOW_LINKS) ? List.of() : entries(receipts);
     if (world != null
-        && names.size() < world.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L)) {
+        && names.size() < world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L)) {
       throw new Abort(
           ReceiptReading.refusal(Cause.WRONG_FILES, entriesPath + " is missing imported receipts"));
     }
     if (world != null
-        && world.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L) > 0) {
+        && world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L) > 0) {
       checkImportedEntries(world);
     }
     return names;
@@ -288,7 +296,7 @@ public final class ReceiptStore {
                 new Abort(
                     ReceiptReading.refusal(
                         Cause.INCONSISTENT, "Missing checked conversion inventory")));
-    long count = world.legacyHistory().orElseThrow().receipts();
+    long count = world.historyPrefix().orElseThrow().receipts();
     for (int number = 1; number <= count; number++) {
       String directory = entriesPath + "/" + idOf(number);
       Path entry = site.resolve(directory);

@@ -58,12 +58,12 @@ public final class Composition {
       String name, Content content, Optional<PlanCell.Owner> owner, Standing standing) {
     /// Whether the element sets the cell to a part whose role's class is the one given, such as
     /// `surface`.
-    boolean of(String spatialClass) {
+    public boolean of(String spatialClass) {
       return owner.filter(o -> o.role().spatialClass().equals(spatialClass)).isPresent();
     }
 
     /// Whether the element sets the cell to a part under a scoped role.
-    boolean scoped() {
+    public boolean scoped() {
       return owner.filter(o -> o.role().scoped()).isPresent();
     }
   }

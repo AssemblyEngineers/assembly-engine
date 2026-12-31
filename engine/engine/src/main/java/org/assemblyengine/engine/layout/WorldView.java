@@ -252,6 +252,11 @@ public abstract class WorldView {
     return Optional.ofNullable(origin);
   }
 
+  /// The immutable history belongs to the world even when a sibling opens it.
+  public final Optional<LegacyHistory> historyPrefix() {
+    return origin().flatMap(value -> value.declaration().legacyHistory());
+  }
+
   /// Logical to visible assembly-relative paths for a relocated design.
   public final Map<String, String> designPaths() {
     return format.designPaths();

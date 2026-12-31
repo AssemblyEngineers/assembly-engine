@@ -119,11 +119,7 @@ final class ClaimComposition {
       String name = claim.setter().name();
       if (!selected.contains(name)) continue;
       var old = previous.get(name);
-      if (old != null
-          && old.setter().equals(claim.setter())
-          && old.unit().equals(claim.unit())
-          && old.supports().equals(claim.supports())
-          && old.place().equals(claim.place())) {
+      if (old != null && old.sameContribution(claim)) {
         built.add(old);
       } else {
         built.add(claim);

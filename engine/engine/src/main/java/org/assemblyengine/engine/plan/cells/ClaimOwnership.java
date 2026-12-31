@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -25,6 +26,7 @@ import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.world.Coordinates;
 import org.jspecify.annotations.Nullable;
 
@@ -35,6 +37,8 @@ final class ClaimOwnership {
   private final String directory;
   private final Map<Integer, String> elements = new TreeMap<>();
   private final Map<Integer, Role> roles = new TreeMap<>();
+  private final Map<String, Map<Position, Long>> spans = new TreeMap<>();
+  private final Map<String, Map<Position, Long>> reversed = new TreeMap<>();
 
   /// Resolve numeric IDs once, preserving the original full names for the comparison.
   ClaimOwnership(IndexView index, Map<String, Role> declarations, String directory) {
@@ -85,6 +89,7 @@ final class ClaimOwnership {
         var source = Objects.requireNonNull(numbered.get(record.since()));
         var path = directory + Chunk.of(dimension, record.position()).path();
         var state = earlierState(path, record, visible, source, originals.get(at));
+        spans.computeIfAbsent(dimension, _ -> new TreeMap<>()).put(at, record.since());
         if (cells.putIfAbsent(at, state) != null) {
           throw refusal(path, "ambiguous earlier ownership at " + at);
         }
@@ -123,16 +128,7 @@ final class ClaimOwnership {
         new TreeSet<>(
             live.stream().map(record -> Coordinates.fromSync(record.position())).toList());
     for (var receipt : earlier) {
-      if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
-          && receipt.status() instanceof StoredReceipt.Status.Done) {
-        for (var cell : rollback.left()) {
-          var at = new Position(cell.x(), cell.y(), cell.z());
-          if (positions.contains(at))
-            throw refusal(
-                directory + Chunk.of(dimension, Coordinates.toSync(at)).path(),
-                "uncertain original at " + at);
-        }
-      }
+      checkRestoration(store, receipt, dimension, positions);
       if (!(receipt.kind() instanceof StoredReceipt.Kind.Apply)
           || !(receipt.status() instanceof StoredReceipt.Status.Done)
           || receipt.indexOnly()) continue;
@@ -147,6 +143,56 @@ final class ClaimOwnership {
       if (request.dimension().equals(dimension)) writes.forEach(wanted::putIfAbsent);
     }
     return wanted;
+  }
+
+  /// Skipped restoration and partial inverses leave an uncertain original only in their dimension.
+  private void checkRestoration(
+      ReceiptStore store, StoredReceipt receipt, String dimension, Set<Position> positions)
+      throws IOException {
+    var skipped = new TreeSet<Position>();
+    if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
+        && receipt.status() instanceof StoredReceipt.Status.Done) {
+      for (var cell : rollback.left()) skipped.add(new Position(cell.x(), cell.y(), cell.z()));
+    }
+    if (receipt.status() instanceof StoredReceipt.Status.Failed failed
+        && failed.result().progress() instanceof Progress.Failed result) {
+      if (result.skipped().size() > failed.result().written()) {
+        throw refusal(store.directory() + "/" + receipt.id(), "invalid skipped restoration count");
+      }
+      result.skipped().forEach(at -> skipped.add(Coordinates.fromSync(at)));
+    }
+    if (skipped.isEmpty()) return;
+    var remaining = new TreeSet<>(skipped);
+    var request = store.walk(receipt, cell -> remaining.remove(Coordinates.fromSync(cell.at())));
+    if (receipt.status() instanceof StoredReceipt.Status.Failed && !remaining.isEmpty()) {
+      throw refusal(
+          store.directory() + "/" + receipt.id(), "skipped restoration outside the request");
+    }
+    if (!dimension.equals(request.dimension())) return;
+    for (var at : skipped) {
+      if (positions.contains(at))
+        throw refusal(store.directory() + "/" + receipt.id(), "uncertain original at " + at);
+    }
+  }
+
+  /// A hidden change does not advance the visible span. A rollback restores the exact old span,
+  /// including a predecessor whose original apply has since been superseded.
+  void advance(String dimension, StoredReceipt receipt, ClaimEvidence.HistoryRow row) {
+    var current = spans.computeIfAbsent(dimension, _ -> new TreeMap<>());
+    var at = row.at();
+    if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
+      var old = reversed.getOrDefault(rollback.rollsBack(), Map.of()).get(at);
+      if (old == null) current.remove(at);
+      else current.put(at, old);
+      return;
+    }
+    if (receipt.status() instanceof StoredReceipt.Status.RolledBack && current.containsKey(at)) {
+      reversed.computeIfAbsent(receipt.id(), _ -> new TreeMap<>()).put(at, current.get(at));
+    }
+    var before = row.before().map(State::result);
+    var after = row.after().map(State::result);
+    if (after.flatMap(Result::owner).isEmpty()) current.remove(at);
+    else if (!after.equals(before)) current.put(at, receipt.number());
   }
 
   /// Co-owners are ordered by numeric ID in a chunk and by full name in a companion.
@@ -172,6 +218,8 @@ final class ClaimOwnership {
         var at = Coordinates.fromSync(record.position());
         var state = cells.get(at);
         if (state == null
+            || !Objects.equals(
+                spans.getOrDefault(chunk.dimension(), Map.of()).get(at), record.since())
             || !result(record, state.result().content()).equals(state.result())
             || visible.putIfAbsent(at, state.result()) != null) {
           throw refusal(directory + entry.getKey(), "live ownership disagrees at " + at);

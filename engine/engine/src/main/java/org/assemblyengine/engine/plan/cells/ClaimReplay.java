@@ -78,6 +78,7 @@ final class ClaimReplay {
       if (!inverse) checkApply(path, receipt.id(), assembly, row);
       checkWrite(path, row, writes.remove(row.at()));
       if (receipt.indexAfter().isPresent()) {
+        ownership.advance(dimension, receipt, row);
         if (row.after().isPresent()) cells.put(row.at(), row.after().orElseThrow());
         else cells.remove(row.at());
       }
@@ -124,6 +125,9 @@ final class ClaimReplay {
       }
     }
     for (var claim : after) {
+      if (!before.contains(claim) && before.stream().anyMatch(old -> old.sameContribution(claim))) {
+        throw refusal(path, "changed source of an unchanged contribution at " + row.at());
+      }
       if (!before.contains(claim)
           && (!claim.setter().name().startsWith(prefix)
               || !claim.source().equals(Optional.of(id)))) {

@@ -192,11 +192,41 @@ class ClaimHistoryTest {
   /// A rollback of an index-only change restores the exact earlier source without a request.
   @Test
   void checksTheInverseOfAHiddenChange() throws IOException {
+    inverse(hidden);
+  }
+
+  /// An equal handover advances the span even though the block remains unchanged.
+  @Test
+  void handoverAndInverseRestoreTheCorrectSpan() throws IOException {
+    var owner = new Owner("amber.a", BODY);
+    var setter =
+        new Setter(owner.element(), PlanData.STONE, Optional.of(owner), Standing.STRUCTURE);
+    var claim =
+        new Contribution(setter, List.of(P), List.of(), Optional.of(SECOND), Optional.empty());
+    var result = new Result(PlanData.STONE, Optional.of(owner), List.of());
+    var handover =
+        new State(
+            PlanData.STONE,
+            List.of(claim, visible.claims().getFirst()),
+            result,
+            Optional.empty(),
+            Optional.empty());
+    receipt(
+        SECOND, "amber", "done", new HistoryRow(P, Optional.of(visible), Optional.of(handover)));
+    var prior = IndexRecord.live(Coordinates.toSync(P), 1, 1, 1);
+    var current = IndexRecord.live(Coordinates.toSync(P), 1, 2, 2);
+    install(SECOND, handover, List.of(prior.withUntil(2), current));
+    assertEquals(Map.of(P, handover), read());
+    inverse(handover);
+  }
+
+  /// A successful inverse restores the earlier numerical record and the exact contribution set.
+  private void inverse(State after) throws IOException {
     var second = entries.resolve(SECOND).resolve("receipt.json");
     var target = fields(Files.readAllBytes(second));
     target.put("state", new JsonString("rolled_back"));
     Files.write(second, CanonicalJson.write(new JsonObject(target)));
-    receipt(THIRD, "amber", "done", new HistoryRow(P, Optional.of(hidden), Optional.of(visible)));
+    receipt(THIRD, "amber", "done", new HistoryRow(P, Optional.of(after), Optional.of(visible)));
     var third = entries.resolve(THIRD).resolve("receipt.json");
     var inverse = fields(Files.readAllBytes(third));
     inverse.put("kind", new JsonString("rollback"));
@@ -309,6 +339,43 @@ class ClaimHistoryTest {
     install(SECOND, hidden, List.of());
     assertThrows(ClaimDesign.Refusal.class, this::read);
     install(SECOND, hidden, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 2, 1)));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
+    install(SECOND, hidden, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 2)));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
+  }
+
+  /// Reapplying an identical setter cannot give it a new source.
+  @Test
+  void rejectsAnUnchangedClaimWithANewSource() throws IOException {
+    var air = hidden.claims().getFirst();
+    var renewed =
+        new Contribution(air.setter(), air.unit(), air.supports(), Optional.of(THIRD), air.place());
+    var changed =
+        new State(
+            hidden.original(),
+            List.of(renewed, hidden.claims().getLast()),
+            hidden.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(THIRD, "amber", "done", new HistoryRow(P, Optional.of(hidden), Optional.of(changed)));
+    install(THIRD, changed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    assertTrue(
+        assertThrows(ClaimDesign.Refusal.class, this::read)
+            .getMessage()
+            .contains("changed source"));
+  }
+
+  /// A sole contribution must produce the content recorded by the index-only receipt.
+  @Test
+  void rejectsAFabricatedVisibleResult() throws IOException {
+    var directory = entries.resolve(FIRST);
+    var file = directory.resolve("claims.json");
+    var changed = Files.readString(file).replaceFirst("minecraft:stone", "minecraft:dirt");
+    Files.writeString(file, changed);
+    var receipt = directory.resolve("receipt.json");
+    var metadata = fields(Files.readAllBytes(receipt));
+    metadata.put("claims", new JsonString(Fingerprint.of(Files.readAllBytes(file)).text()));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
     assertThrows(ClaimDesign.Refusal.class, this::read);
   }
 

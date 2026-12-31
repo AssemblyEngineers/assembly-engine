@@ -29,8 +29,12 @@ import org.assemblyengine.engine.conversion.evidence.Baseline;
 import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.conversion.evidence.SiteInventory;
 import org.assemblyengine.engine.conversion.evidence.UndoArchive;
+import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -259,6 +263,10 @@ class ConversionTest {
     Files.delete(header);
     var sibling = org.assemblyengine.engine.language.OpenedWorld.readAssembly(world, "amber");
     assertEquals("bay", sibling.origin().orElseThrow().scope().assembly());
+    var history = new ReceiptStore(sibling);
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) history.read()).value();
+    assertEquals("bay", receipts.getFirst().claimEntry().orElseThrow().assembly());
+    assertTrue(IndexReader.whole(sibling, receipts) instanceof Reading.Accepted<?>);
     assertTrue(sibling.designPaths().isEmpty());
     assertEquals(new JsonString("world"), WorldInspection.inspect(world).members().get("kind"));
     var enabled = Files.readString(format);
@@ -269,6 +277,7 @@ class ConversionTest {
     var first = entries.resolve("r-000000000001");
     for (Path removed : List.of(first, entries)) {
       var saved = Files.move(removed, parent.resolve("saved"));
+      assertTrue(history.read() instanceof Reading.Refused<?>);
       assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
       Files.move(saved, removed);
       assertEquals(new JsonString("world"), WorldInspection.inspect(world).members().get("kind"));

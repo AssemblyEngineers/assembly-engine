@@ -178,8 +178,10 @@ public record IndexAcceptance(
 
   /// The historical prefix includes the original local spellings, before the table was qualified.
   public byte[] prefixBytes(WorldView layout, long number) {
-    long last = layout.legacyHistory().map(WorldView.LegacyHistory::acceptances).orElse(0L);
-    return number <= last ? bytes(null, layout.scope()::local) : bytes(layout);
+    long last = layout.historyPrefix().map(WorldView.LegacyHistory::acceptances).orElse(0L);
+    return number <= last
+        ? bytes(null, layout.origin().orElseThrow().scope()::local)
+        : bytes(layout);
   }
 
   /// The owner projection applies only to element fields, including co-owners in their ID order.

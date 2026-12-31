@@ -45,7 +45,7 @@ public final class PlanPaths {
 
   /// Imported plans are recognized by their declared IDs, never by a failed read of a new plan.
   public static boolean imported(WorldView layout, String planId) {
-    return layout.legacyHistory().map(history -> history.plans().containsKey(planId)).orElse(false);
+    return layout.historyPrefix().map(history -> history.plans().containsKey(planId)).orElse(false);
   }
 
   /// The one namespace permitted to supply the named plan.

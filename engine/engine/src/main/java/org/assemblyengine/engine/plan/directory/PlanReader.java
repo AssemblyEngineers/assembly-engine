@@ -140,6 +140,12 @@ public final class PlanReader {
   /// A historical plan is read only from its declared namespace and checked against its old hash.
   public static Reading<PlanReading.Accepted> read(WorldView layout, String planId)
       throws EngineIoException {
+    return readHistorical(layout, planId, layout.assembly(), layout.dimension());
+  }
+
+  /// Read a confirmation against the receipt's original scope without opening a current design.
+  public static Reading<PlanReading.Accepted> readHistorical(
+      WorldView layout, String planId, String assembly, String dimension) throws EngineIoException {
     if (!PLAN_ID.matcher(planId).matches()) {
       return new Reading.Refused<>(refusalValue(PlanReading.Stage.UNKNOWN, "Invalid plan ID"));
     }
@@ -152,7 +158,8 @@ public final class PlanReader {
       return new Reading.Refused<>(
           refusalValue(PlanReading.Stage.IDENTITY, "Plan ID occurs in both namespaces"));
     }
-    return read(layout.root(), planId, relative, new PlanScope(layout, imported));
+    return read(
+        layout.root(), planId, relative, new PlanScope(layout, imported, assembly, dimension));
   }
 
   /// Read one selected directory without falling back to a second namespace on failure.
@@ -169,7 +176,7 @@ public final class PlanReader {
     try {
       var world = scope.world();
       if (scope.imported() && world != null) {
-        var declared = world.legacyHistory().orElseThrow().plans().get(planId);
+        var declared = world.historyPrefix().orElseThrow().plans().get(planId);
         byte[] manifest = raw.get(PlanPaths.MANIFEST);
         if (declared == null
             || manifest == null
