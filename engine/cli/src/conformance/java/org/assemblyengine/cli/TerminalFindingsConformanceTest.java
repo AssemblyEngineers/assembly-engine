@@ -55,6 +55,59 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
+  void catalogCommandsSelectTheAssemblyBeforeCheckingTheInputs() {
+    for (String code : List.of("AE8017", "AE8029", "AE5260", "AE8003", "AE8027")) {
+      String example = Catalog.find(code).orElseThrow().example().strip();
+      assertTrue(example.contains("--assembly bay"), example);
+      var command = List.of(example.substring("ae ".length()).split(" "));
+      var result = invoke(command, "");
+      assertTrue(
+          result.status() == ExitCode.REFUSED.status()
+              || result.status() == ExitCode.FINISHED.status(),
+          example + " " + result.printed());
+      assertEquals("", result.err(), example);
+    }
+  }
+
+  @Test
+  void aMisplacedSolverStoreIsRelativeToTheSelectedAssembly() throws IOException {
+    installPulse();
+    Path legacy = root.resolve("bay/.ae/stores/fixture.pulses");
+    Files.createDirectories(legacy);
+    var command =
+        List.of(
+            "solve",
+            "tick",
+            "--assembly",
+            "bay",
+            "--component",
+            "fixture.pulses",
+            "--solver",
+            "pace");
+    var finding = finding(run(command, "--json"));
+    assertEquals("AE8027", finding.get("code").asString());
+    assertEquals(
+        "Move .ae/stores/fixture.pulses/ to data/stores/fixture.pulses/ by hand.",
+        finding.get("message").asString());
+    assertTrue(finding.at("/explanation/steps/0/text").asString().contains("assembly"));
+    assertTrue(Files.isDirectory(legacy));
+    assertFalse(Files.exists(root.resolve("bay/data/stores/fixture.pulses")));
+  }
+
+  @Test
+  void receiptRecoveryNamesTheWorldHistoryAndKeepsLaterReceipts() {
+    var result = invoke(List.of("explain", "AE6008"), "");
+    assertEquals(ExitCode.FINISHED.status(), result.status(), result.printed());
+    String remedy =
+        result.out().lines().filter(line -> line.startsWith("remedy: ")).findFirst().orElseThrow();
+    assertTrue(remedy.contains("world"), remedy);
+    assertTrue(remedy.contains(".ae-world/history/entries"), remedy);
+    assertTrue(remedy.contains("Never delete or edit a receipt."), remedy);
+    assertTrue(remedy.contains("every receipt after it"), remedy);
+    assertFalse(remedy.contains("site"), remedy);
+  }
+
+  @Test
   void identicalSelectorsRetainTheInputAndTheChecksThatActuallyRan() throws IOException {
     String missing = "0".repeat(64);
     var command =
