@@ -13,6 +13,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+import java.util.Set;
+
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.ElementScope;
@@ -43,9 +46,17 @@ public final class OpenedWorld extends WorldView {
     if (COMPETING.contains(assembly)) throw new IllegalArgumentException("Reserved assembly name.");
   }
 
+  private final List<Yields.Pair> yields;
+  private final Set<String> assemblies;
+
+
   /// Keep the validated identities together so paths and selectors share a single scope.
   private OpenedWorld(
-      Path root, Headers.World world, Headers.Assembly assembly, Map<String, WorldFormat> formats) {
+      Path root,
+      Headers.World world,
+      Headers.Assembly assembly,
+      Map<String, WorldFormat> formats,
+      Set<String> assemblies) {
     super(
         root,
         world.name(),
@@ -54,6 +65,21 @@ public final class OpenedWorld extends WorldView {
         assembly.dimension(),
         assembly.bounds(),
         formats);
+    yields = world.yields();
+    this.assemblies = assemblies;
+  }
+
+  /// Direct rules from the checked root header, ordered by loser then winner.
+  public List<Yields.Pair> yields() {
+    return yields;
+  }
+
+  /// Recheck editable header bytes against the same assembly identities during a scoped capture.
+  Headers.World capturedWorld(byte[] bytes) {
+    if (!features().contains(WorldFormat.SHARED_CLAIMS)) return Headers.world(WORLD, bytes);
+    var world = Headers.capturedWorld(WORLD, bytes);
+    Yields.checkNames(world.yields(), assemblies);
+    return world;
   }
 
   /// Require the final opener's own view or its direct publication before reading any files.
@@ -277,6 +303,19 @@ public final class OpenedWorld extends WorldView {
       checkManagedParent(root, root.resolve(STORE).resolve(directory));
     }
     var formats = formats(root, world.name(), assemblies);
+    var names = Set.copyOf(assemblies.stream().map(Headers.Assembly::name).toList());
+    if (!world.yields().isEmpty()) {
+      if (!formats.values().iterator().next().features().contains(WorldFormat.SHARED_CLAIMS)) {
+        throw new Invalid(
+            WORLD,
+            "AE4400 yields " + world.yields().getFirst().loser() + " requires shared_claims.");
+      }
+      try {
+        Yields.checkNames(world.yields(), names);
+      } catch (IllegalArgumentException invalid) {
+        throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
+      }
+    }
     if (paths.size() > 1
         && !formats.values().iterator().next().features().contains(WorldFormat.SHARED_CLAIMS)) {
       throw new Invalid(paths.get(1), "Expected exactly one assembly.");
@@ -289,7 +328,7 @@ public final class OpenedWorld extends WorldView {
       }
     }
     return assemblies.stream()
-        .map(assembly -> new OpenedWorld(root, world, assembly, formats))
+        .map(assembly -> new OpenedWorld(root, world, assembly, formats, names))
         .toList();
   }
 
@@ -390,10 +429,11 @@ public final class OpenedWorld extends WorldView {
   private static Headers.World worldHeader(Path root) throws IOException {
     byte[] bytes = read(root, WORLD);
     try {
-      return Headers.world(WORLD, bytes);
+      return Headers.capturedWorld(WORLD, bytes);
     } catch (Headers.Refusal invalid) {
       throw new Invalid(
           WORLD, invalid.finding, Objects.requireNonNull(invalid.getMessage()), bytes);
+
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
     }

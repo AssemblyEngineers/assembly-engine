@@ -177,7 +177,11 @@ public final class SiteCheck {
 
   /// Only the opened world's identity can supply the component declarations.
   static void checkWorld(WorldView layout, byte[] bytes) {
-    if (!Headers.world("world.ae", bytes).name().equals(layout.world())) {
+    var world =
+        layout instanceof OpenedWorld opened
+            ? opened.capturedWorld(bytes)
+            : Headers.world("world.ae", bytes);
+    if (!world.name().equals(layout.world())) {
       throw new IllegalArgumentException("The world header changed during capture.");
     }
   }

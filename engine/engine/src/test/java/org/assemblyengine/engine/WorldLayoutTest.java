@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.Yields;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.CapturedPhysics;
@@ -188,6 +189,54 @@ class WorldLayoutTest {
             ASSEMBLY + ASSEMBLY)) {
       write(HEADER, header);
       refused(HEADER);
+    }
+  }
+
+  @Test
+  void readsDirectYieldsOnlyInAnOptedInWorld() throws IOException {
+    write("world.ae", WORLD + "\nyields amber { to = [cyan, bay] }\nyields bay { to = [cyan] }");
+    refused("world.ae");
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write("cyan/assembly.ae", ASSEMBLY.replace("bay", "cyan"));
+    var view = OpenedWorld.readAssembly(root, "bay");
+    assertEquals(
+        List.of(
+            new Yields.Pair("amber", "bay"),
+            new Yields.Pair("amber", "cyan"),
+            new Yields.Pair("bay", "cyan")),
+        view.yields());
+    assertEquals(
+        Set.of("world.ae", HEADER),
+        Engine.captureAssembly(root, "bay", EditorInputs.NONE, Map.of())
+            .parsed()
+            .sources()
+            .keySet());
+    refused(IDENTITY);
+    assertTrue(Files.notExists(root.resolve("world.lock")));
+  }
+
+  @Test
+  void rejectsInvalidYieldsBeforeSelectingAnAssembly() throws IOException {
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write("cyan/assembly.ae", ASSEMBLY.replace("bay", "cyan"));
+    for (String declaration :
+        List.of(
+            "yields missing { to = [bay] }",
+            "yields amber { to = [missing] }",
+            "yields amber { to = [amber] }",
+            "yields amber { to = [bay, bay] }",
+            "yields amber { to = [bay] }\nyields amber { to = [cyan] }",
+            "yields amber { to = [bay] }\nyields bay { to = [amber] }",
+            "yields amber { to = [bay] }\nyields bay { to = [cyan] }\nyields cyan { to = [amber] }",
+            "yields amber { to = [] }",
+            "yields amber { to = [\"bay\"] }",
+            "yields amber { to = [bay] extra = 1 }")) {
+      write("world.ae", WORLD + "\n" + declaration);
+      var error = assertThrows(WorldView.Invalid.class, () -> OpenedWorld.readAll(root));
+      assertEquals("world.ae", error.path());
+      assertTrue(error.getMessage().startsWith("AE4400 yields "), error.getMessage());
     }
   }
 

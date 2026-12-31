@@ -36,7 +36,7 @@ public final class Headers {
   }
 
   /// The world identity and its ordered component declarations.
-  public record World(String name, List<String> uses) {}
+  public record World(String name, List<String> uses, List<Yields.Pair> yields) {}
 
   /// The identity and spatial limits of the assembly.
   public record Assembly(String name, String dimension, Box bounds) {}
@@ -56,15 +56,31 @@ public final class Headers {
 
   /// Checks the format, language and component declarations without resolving dependencies.
   public static World world(String path, byte[] bytes) {
+    var world = capturedWorld(path, bytes);
+    if (!world.yields().isEmpty()) {
+      throw new IllegalArgumentException(
+          "AE4400 yields " + world.yields().getFirst().loser() + " requires shared_claims.");
+    }
+    return world;
+  }
+
+  /// A local capture lacks the other assemblies' headers. The opener checks those identities before
+  /// exposing the rules.
+  static World capturedWorld(String path, byte[] bytes) {
     Parsed parsed = parse(path, bytes);
-    String name = name(parsed, "world");
+    var blocks = parsed.blocks();
+    if (blocks.isEmpty() || !blocks.getFirst().type().text().equals("world")) {
+      throw new IllegalArgumentException("Expected exactly one world block first.");
+    }
+    String name = blocks.getFirst().name().text();
     var members = Binder.header(parsed, worldFields());
     if (!members.get("format").value().equals(new Site.MemberValue.IntegerValue(2))) {
       throw new Refusal(
           new Finding.Plain(Code.HEADER, Cause.UNSUPPORTED_FORMAT, members.get("format").at()),
           "Expected format 2.");
     }
-    return new World(name, checkUses(parsed, members));
+    return new World(name, checkUses(parsed, members), Yields.parse(blocks.subList(1, blocks.size())));
+
   }
 
   /// A header can be inspected independently of which components are installed.
