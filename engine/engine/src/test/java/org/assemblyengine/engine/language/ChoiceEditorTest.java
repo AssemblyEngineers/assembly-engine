@@ -1,5 +1,7 @@
 package org.assemblyengine.engine.language;
 
+import static org.assemblyengine.engine.DeclaredCompletions.field;
+import static org.assemblyengine.engine.DeclaredCompletions.word;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,7 +15,6 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.explain.EditorQueries;
@@ -63,16 +64,12 @@ class ChoiceEditorTest {
     return new EditorQueries(result(design));
   }
 
-  private static EditorQuery.Completion word(String label) {
-    return new EditorQuery.Completion(label, EditorQuery.CompletionKind.CHOICE, "CHOICE");
-  }
-
   @Test
-  void aChoiceValueOffersEachWordOnceInCodePointOrderWhateverTheDeclarationOrder() {
+  void aChoiceValueOffersEachWordOnceInDeclarationOrder() {
     String design = "route r { mode = ";
 
     assertEquals(
-        List.of(word("surface"), word("tunnel"), word("viaduct")),
+        List.of(word("viaduct"), word("tunnel"), word("surface")),
         queries(design).completion("a.ae", design.length()));
   }
 
@@ -81,7 +78,7 @@ class ChoiceEditorTest {
     String design = "route r { mode = t";
 
     assertEquals(
-        List.of(word("surface"), word("tunnel"), word("viaduct")),
+        List.of(word("viaduct"), word("tunnel"), word("surface")),
         queries(design).completion("a.ae", design.length()));
   }
 
@@ -90,7 +87,7 @@ class ChoiceEditorTest {
     String design = "route r { grade = ";
 
     assertEquals(
-        List.of(word("flat"), word("steep")), queries(design).completion("a.ae", design.length()));
+        List.of(word("steep"), word("flat")), queries(design).completion("a.ae", design.length()));
   }
 
   @Test
@@ -99,9 +96,9 @@ class ChoiceEditorTest {
 
     assertEquals(
         List.of(
-            new EditorQuery.Completion("class", EditorQuery.CompletionKind.MEMBER, "RESOURCE_ID"),
-            new EditorQuery.Completion("grade", EditorQuery.CompletionKind.MEMBER, "CHOICE"),
-            new EditorQuery.Completion("solved", EditorQuery.CompletionKind.MEMBER, "DATA_FILE")),
+            field("class", "RESOURCE_ID", true),
+            field("grade", "CHOICE", false),
+            field("solved", "DATA_FILE", false)),
         queries(design).completion("a.ae", design.length()));
   }
 

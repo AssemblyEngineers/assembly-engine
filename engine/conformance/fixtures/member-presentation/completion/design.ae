@@ -1,0 +1,6 @@
+pulse tick {
+  zone = 3
+  rate = 5
+  mode = repeat
+  steps = [{ wait = 2 accent = soft }]
+}

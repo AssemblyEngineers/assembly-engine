@@ -46,6 +46,9 @@ the same finding, since reversing those checks would otherwise be unobservable.
 The editor case records the visible hover signature and authored Markdown prose, and only the
 design names and words from completion, not the response envelopes or insertion edits.
 
+The completion case uses its own component and design. Each input marks the cursor with
+`|` and lists the expected labels in order. The expected facts are keyed by label.
+
 Use UTF-8 without a byte order mark for the recorded inputs and outcomes. Each JSON file
 contains one value with unique keys. Its numbers are signed 64-bit integers written
 without a fraction, exponent or negative zero. Compare member results with the wire schema.
@@ -68,6 +71,7 @@ round-trip a horizontal edit through the printer.
 |---|---|
 | `attachments` | `R-PRESENT-2` |
 | `checkpoint` | `R-SERVE-156` |
+| `completion` | `contracts/completions.md` |
 | `condition-inspector` | `R-SERVE-158`, `R-SERVE-159`, `R-SERVE-160`, `R-SERVE-161` |
 | `condition-neutrality` | `R-PRESENT-11`, `R-PRESENT-12` |
 | `condition-registration` | `R-PRESENT-8`, `R-PRESENT-9`, `R-PRESENT-10` |

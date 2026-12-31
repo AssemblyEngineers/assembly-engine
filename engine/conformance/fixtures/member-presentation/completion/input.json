@@ -1,0 +1,13 @@
+{
+  "pulse tick { | }":["zone","rate","mode","steps"],
+  "pulse tick { rate = 2 | }":["zone","mode","steps"],
+  "pulse tick { m| }":["mode"],
+  "pulse tick { mode = | }":["repeat","once"],
+  "pulse tick { mode = o| }":["repeat","once"],
+  "pulse tick { steps = [{ | }] }":["wait","accent"],
+  "pulse tick { steps = [{ wait = 3 | }] }":["accent"],
+  "pulse tick { steps = [{ accent = | }] }":["soft","loud"],
+  "beat tick { | }":["tempo","cadence","parts"],
+  "beat tick { cadence = | }":["steady","burst"],
+  "beat tick { parts = [{ | }] }":["pitch","echo"]
+}

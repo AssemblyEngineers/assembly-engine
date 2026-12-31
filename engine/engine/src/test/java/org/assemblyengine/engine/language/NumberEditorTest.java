@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language;
 
+import static org.assemblyengine.engine.DeclaredCompletions.field;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,7 +14,6 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.explain.EditorQueries;
@@ -61,7 +61,7 @@ class NumberEditorTest {
     String design = "route r { grade = 1/2 lanes = 4\n  ";
 
     assertEquals(
-        List.of(new EditorQuery.Completion("share", EditorQuery.CompletionKind.MEMBER, "NUMBER")),
+        List.of(field("share", "NUMBER", false)),
         new EditorQueries(result(design)).completion("a.ae", design.length()));
   }
 

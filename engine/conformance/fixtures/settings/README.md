@@ -75,7 +75,7 @@ A query of `editor.txt` is one of these:
 
 | Query | Answer |
 |---|---|
-| `completion members` | The settings of the first block's group that the block does not hold, as `name/TYPE` in code point order |
+| `completion members` | The settings of the first block's group that the block does not hold, as `name/TYPE` in declaration order |
 | `hover <name>` | `type=<TYPE> presence=<required\|optional>` |
 | `completion type <prefix>` | The block types that begin with the prefix, as `label/7/detail` sorted by label |
 | `completion group <prefix>` | The groups of the used components that begin with the prefix, as `label/7/detail` sorted by label |

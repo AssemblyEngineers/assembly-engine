@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language;
 
+import static org.assemblyengine.engine.DeclaredCompletions.field;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -213,9 +214,7 @@ class ElementsEditorTest {
     String design = "junction hub {\n  ";
 
     assertEquals(
-        List.of(
-            new EditorQuery.Completion("arms", EditorQuery.CompletionKind.MEMBER, "ELEMENTS"),
-            new EditorQuery.Completion("spur", EditorQuery.CompletionKind.MEMBER, "ELEMENT")),
+        List.of(field("arms", "ELEMENTS", true), field("spur", "ELEMENT", false)),
         queries(design).completion("a.ae", design.length()));
   }
 }

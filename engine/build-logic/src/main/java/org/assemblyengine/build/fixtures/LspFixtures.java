@@ -1498,23 +1498,36 @@ final class LspFixtures {
       equal(expected, result, "canonical formatting");
     }
 
-    /// Requires the intentionally small completion wire shape and deterministic item order.
+    /// Declared fields and choices have sort keys. Other items are ordered by label.
     private void completion(JsonNode result) {
       equal(false, result.path("isIncomplete").asBoolean(true), "completion completeness");
       if (!result.path("items").isArray()) {
         fail("completion items are not an array");
       }
       String previous = "";
+      boolean declared = result.path("items").path(0).has("sortText");
       for (JsonNode item : result.path("items")) {
-        String label = item.path("label").asString();
-        if (item.size() != 3
+        String key = item.path(declared ? "sortText" : "label").asString();
+        if (!item.path("label").isString()
             || !item.path("kind").isIntegralNumber()
             || !item.path("detail").isString()
-            || ORDER.compare(previous, label) >= 0) {
+            || ORDER.compare(previous, key) >= 0
+            || (declared ? !declaredCompletion(item) : item.size() != 3)) {
           fail("invalid completion shape or order");
         }
-        previous = label;
+        previous = key;
       }
+    }
+
+    private static boolean declaredCompletion(JsonNode item) {
+      int kind = item.path("kind").asInt();
+      var data = item.path("data");
+      return item.path("sortText").isString()
+          && data.isObject()
+          && (kind == 10 && data.path("required").isBoolean() || kind == 20)
+          && (item.has("documentation")
+              ? item.size() == 6 && item.path("documentation").isString()
+              : item.size() == 5);
     }
 
     /// Validates ordered location arrays, including the location held by each document symbol.

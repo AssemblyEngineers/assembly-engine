@@ -6,11 +6,11 @@
   },
   "completion":{
     "members":{
-      "unset":["grade","height","material","mode","width"],
+      "unset":["height","grade","mode","material","width"],
       "written":["material","width"]
     },
     "mode":["change","hold","match"],
     "rows.edge":["closed","open"],
-    "rows":["edge","rise","slope"]
+    "rows":["rise","slope","edge"]
   }
 }

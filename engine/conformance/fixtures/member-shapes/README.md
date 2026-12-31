@@ -53,8 +53,8 @@ A query of `editor.txt` is one of these:
 
 | Query | Answer |
 |---|---|
-| `completion members` | The members of the first block's kind that the block does not hold, as `name/TYPE` in code point order |
-| `completion choice <member>` | The member's values, each once and in code point order, as `value/20/CHOICE` |
+| `completion members` | The members of the first block's kind that the block does not hold, as `name/TYPE` in declaration order |
+| `completion choice <member>` | The member's values, each once and in declaration order, as `value/20/CHOICE` |
 | `completion elements` | The names of the elements of the design, as `name/18/kind` in code point order |
 | `references <name>` | The `line:column` of each string that names the element in a member of type `ELEMENT` or `ELEMENTS` |
 | `hover <member>` | `type=<TYPE> presence=<required\|optional>`, then `values=` for a choice and `fields=` for a records member, in declaration order |
@@ -163,6 +163,6 @@ answers leave that element out.
 | `register-element-reads` | `R-SHAPE-31` | A read through an element list is accepted and one through another member is refused |
 | `register-order` | `R-SHAPE-35` | A kind gets the finding of the first rule it breaks |
 | `editor-members` | `R-SHAPE-36` | Unused members are offered with the name of their type, and a member the block holds is not |
-| `editor-choice` | `R-SHAPE-37` | The values of a choice are offered in code point order |
+| `editor-choice` | `R-SHAPE-37` | The values of a choice are offered in declaration order |
 | `editor-elements` | `R-SHAPE-38` | The strings of an element list are completed and referenced |
 | `editor-hover` | `R-SHAPE-39` | A hover gives a member's type, presence, values and fields |

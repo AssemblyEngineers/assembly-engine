@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language.explain;
 
+import static org.assemblyengine.engine.DeclaredCompletions.field;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -29,13 +30,17 @@ class EditorQueriesTest {
   private static final String SITE = "site test { uses = [\"example.roads\"] }";
   private static final EditorResult.Metadata METADATA =
       new EditorResult.Metadata(
-          List.of(
-              kind(
-                  "example.roads",
-                  "road",
-                  Map.of("target", "ELEMENT", "block", "RESOURCE_ID", "file", "DATA_FILE"))),
+          List.of(kind("example.roads", "road", roadMembers())),
           Map.of(),
           List.of("minecraft:glass", "minecraft:stone"));
+
+  private static Map<String, String> roadMembers() {
+    var members = new LinkedHashMap<String, String>();
+    members.put("block", "RESOURCE_ID");
+    members.put("file", "DATA_FILE");
+    members.put("target", "ELEMENT");
+    return members;
+  }
 
   private static EditorQueries queries(Map<String, String> files) {
     return queries(files, METADATA);
@@ -116,8 +121,7 @@ class EditorQueriesTest {
             Optional.empty(),
             NOTHING_RAN);
     assertEquals(
-        List.of(
-            new EditorQuery.Completion("points", EditorQuery.CompletionKind.MEMBER, "POSITIONS")),
+        List.of(field("points", "POSITIONS", true)),
         new EditorQueries(incompleteResult).completion("a.ae", incomplete.length()));
   }
 
@@ -199,6 +203,7 @@ class EditorQueriesTest {
   @Test
   void hoverUsesTheScopedKindAndKeepsItsExplicitExample() {
     String design = "road path { depth = 9 cut = 10 }";
+    String partial = "road path { c";
     var siteDocs =
         new EditorResult.KindDocs(
             "Raise a track.", Map.of("cut", "Cut below the track."), Optional.of(design));
@@ -210,6 +215,7 @@ class EditorQueriesTest {
             Map.of(
                 "site.ae", SITE,
                 "site-road.ae", design,
+                "partial.ae", partial,
                 "library/road.ae", design,
                 "ambiguous/road.ae", design),
             new EditorResult.Metadata(
@@ -228,6 +234,17 @@ class EditorQueriesTest {
     String roadHelp = road.doc().presentation().orElseThrow();
     assertTrue(roadHelp.contains("Track depth"), roadHelp);
     assertTrue(roadHelp.contains("Cut below the track."), roadHelp);
+
+    var completions = editor.completion("partial.ae", partial.length());
+    assertEquals(
+        Optional.of("Cut below the track."),
+        completions.stream()
+            .filter(item -> item.label().equals("cut"))
+            .findFirst()
+            .orElseThrow()
+            .info()
+            .orElseThrow()
+            .description());
 
     var channel = editor.hover("library/road.ae", 1).orElseThrow().doc();
     assertTrue(channel.summary().contains("Dig a channel."));
@@ -291,7 +308,7 @@ class EditorQueriesTest {
         overview.contains("9 members in all. Use completion to see what you can add."), overview);
     assertEquals(Optional.empty(), doc.example());
     assertEquals(
-        names.stream().sorted().toList(),
+        names,
         editor.completion("a.ae", design.length()).stream()
             .map(EditorQuery.Completion::label)
             .toList());
@@ -398,8 +415,7 @@ class EditorQueriesTest {
         queries.completion("a.ae", source.length()));
     String member = "road first { block = \"minecraft:glass\" }\nroad second { bl";
     assertEquals(
-        List.of(
-            new EditorQuery.Completion("block", EditorQuery.CompletionKind.MEMBER, "RESOURCE_ID")),
+        List.of(field("block", "RESOURCE_ID", true)),
         queries(Map.of("site.ae", SITE, "a.ae", member)).completion("a.ae", member.length()));
     String closed = "road first {}";
     assertTrue(
@@ -486,8 +502,10 @@ class EditorQueriesTest {
   @Test
   void memberCompletionExcludesMembersAlreadyUsedInTheSameBlock() {
     String used = "road first { block = \"minecraft:stone\"\n bl";
-    var kind =
-        kind("example.roads", "road", Map.of("block", "RESOURCE_ID", "blocker", "RESOURCE_ID"));
+    var members = new LinkedHashMap<String, String>();
+    members.put("block", "RESOURCE_ID");
+    members.put("blocker", "RESOURCE_ID");
+    var kind = kind("example.roads", "road", members);
     var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of());
     var usedQueries =
         new EditorQueries(
@@ -503,9 +521,7 @@ class EditorQueriesTest {
                 NOTHING_RAN));
 
     assertEquals(
-        List.of(
-            new EditorQuery.Completion(
-                "blocker", EditorQuery.CompletionKind.MEMBER, "RESOURCE_ID")),
+        List.of(field("blocker", "RESOURCE_ID", true)),
         usedQueries.completion("a.ae", used.length()));
 
     String unused = "road first { bl";
@@ -522,10 +538,7 @@ class EditorQueriesTest {
                 Optional.empty(),
                 NOTHING_RAN));
     assertEquals(
-        List.of(
-            new EditorQuery.Completion("block", EditorQuery.CompletionKind.MEMBER, "RESOURCE_ID"),
-            new EditorQuery.Completion(
-                "blocker", EditorQuery.CompletionKind.MEMBER, "RESOURCE_ID")),
+        List.of(field("block", "RESOURCE_ID", true), field("blocker", "RESOURCE_ID", true)),
         unusedQueries.completion("a.ae", unused.length()));
   }
 

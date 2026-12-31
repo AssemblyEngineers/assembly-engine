@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -150,7 +151,7 @@ public final class EditorQueries {
     var cursor = new Cursor(document, offset, tokenAt(document, offset));
     if (cursor.suppressesCompletion()) return List.of();
 
-    var items = new TreeMap<String, EditorQuery.Completion>(CodePointOrder.INSTANCE);
+    var items = new LinkedHashMap<String, EditorQuery.Completion>();
     if (!header(path) && inSettingsName(document, offset)) {
       String prefix = prefix(document, offset, Tokens.Kind.NAME);
       groups(path)
@@ -170,7 +171,12 @@ public final class EditorQueries {
         completeBody(path, enclosing.get(), cursor, items);
       }
     }
-    return List.copyOf(items.values());
+    if (items.values().stream().anyMatch(item -> item.info().isPresent())) {
+      return List.copyOf(items.values());
+    }
+    return items.values().stream()
+        .sorted(Comparator.comparing(EditorQuery.Completion::label, CodePointOrder.INSTANCE))
+        .toList();
   }
 
   /// A cursor may sit just past a token or an incomplete block while its value is being typed.
@@ -248,11 +254,80 @@ public final class EditorQueries {
     }
     if (!cursor.acceptsName()) return;
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
+    var kind = registered(path, block);
+    var presentation = presentation(path, block);
+    var optional = optional(path, block);
     fields.forEach((name, type) -> {
-      if (!assigned.contains(name)) {
+      if (assigned.contains(name) || !name.startsWith(prefix)) return;
+      if (presentation.isPresent()) {
+        var facts = presentation.orElseThrow().member(name);
+        var description =
+            facts
+                .text("description")
+                .or(() -> kind.flatMap(found -> MemberHelp.legacyDescription(found, name)));
+        items.put(
+            name,
+            new WritableField(name, type, !optional.contains(name), facts, description)
+                .completion());
+      } else {
         add(items, prefix, name, EditorQuery.CompletionKind.MEMBER, type);
       }
     });
+  }
+
+  /// A setting and an element member both get their facts from the declaration in scope.
+  Optional<EditorResult.Presentation> presentation(String path, Block block) {
+    return registered(path, block)
+        .map(EditorResult.Kind::presentation)
+        .or(() -> group(path, block).map(EditorResult.Group::presentation));
+  }
+
+  private EditorResult.MemberPresentation memberFacts(String path, Block block, Member member) {
+    return presentation(path, block)
+        .map(found -> found.member(member.name().spelling()))
+        .orElse(EditorResult.MemberPresentation.EMPTY);
+  }
+
+  /// A member or a record field with its resolved description and exact presentation facts.
+  private record WritableField(
+      String name,
+      String type,
+      boolean required,
+      EditorResult.MemberPresentation facts,
+      Optional<String> description) {
+    /// Keep numeric facts in their declared representation, including exact rational strings.
+    EditorQuery.Completion completion() {
+      var values = facts.facts().members();
+      var info =
+          new EditorQuery.FieldInfo(
+              required,
+              description,
+              facts.text("unit"),
+              Optional.ofNullable(values.get("minimum")),
+              Optional.ofNullable(values.get("maximum")),
+              Optional.ofNullable(values.get("default")));
+      return new EditorQuery.Completion(
+          name, EditorQuery.CompletionKind.MEMBER, type, Optional.of(info));
+    }
+  }
+
+  /// A choice offers every declared word, whatever part of one has been typed.
+  private static void offerChoices(
+      Map<String, EditorQuery.Completion> items,
+      List<String> words,
+      EditorResult.MemberPresentation facts) {
+    var help = MemberHelp.choiceFacts(facts);
+    var preferred = facts.text("default");
+    for (String word : words) {
+      var info =
+          new EditorQuery.ChoiceInfo(
+              MemberHelp.text(help.get(word), "description"),
+              preferred.filter(word::equals).isPresent());
+      items.putIfAbsent(
+          word,
+          new EditorQuery.Completion(
+              word, EditorQuery.CompletionKind.CHOICE, "CHOICE", Optional.of(info)));
+    }
   }
 
   /// The declared member type selects the candidate vocabulary and its prefix rules.
@@ -289,10 +364,10 @@ public final class EditorQueries {
                   EditorQuery.CompletionKind.ELEMENT,
                   declaration.block().kind().spelling()));
     } else if ("CHOICE".equals(type)) {
-      choices(path, block)
-          .getOrDefault(member.name().spelling(), List.of())
-          // A choice offers every one of its words, whatever of one is typed.
-          .forEach(word -> add(items, "", word, EditorQuery.CompletionKind.CHOICE, "CHOICE"));
+      offerChoices(
+          items,
+          choices(path, block).getOrDefault(member.name().spelling(), List.of()),
+          memberFacts(path, block, member));
     } else if ("NAME".equals(type)) {
       registered(path, block)
           .map(kind -> kind.names().get(member.name().spelling()))
@@ -303,6 +378,7 @@ public final class EditorQueries {
           member,
           offset,
           recordFields(path, block).getOrDefault(member.name().spelling(), List.of()),
+          memberFacts(path, block, member),
           localNames(path, block),
           items);
     } else if ("PROPERTIES".equals(type)) {
@@ -463,6 +539,7 @@ public final class EditorQueries {
       Member member,
       int offset,
       List<EditorResult.Field> declared,
+      EditorResult.MemberPresentation facts,
       List<LocalNameQueries.Written> element,
       Map<String, EditorQuery.Completion> items) {
     List<Token> before = member.value().stream().filter(token -> token.start() < offset).toList();
@@ -475,9 +552,7 @@ public final class EditorQueries {
       declared.stream()
           .filter(candidate -> candidate.name().equals(field))
           .forEach(candidate -> {
-            candidate
-                .choices()
-                .forEach(word -> add(items, "", word, EditorQuery.CompletionKind.CHOICE, "CHOICE"));
+            offerChoices(items, candidate.choices(), facts.field(field));
             candidate
                 .names()
                 .ifPresent(
@@ -489,14 +564,19 @@ public final class EditorQueries {
     String prefix = prefix(document, offset, Tokens.Kind.NAME);
     Set<String> held = assignedFields(before, start);
     declared.stream()
-        .filter(candidate -> !held.contains(candidate.name()))
-        .forEach(candidate ->
-            add(
-                items,
-                prefix,
-                candidate.name(),
-                EditorQuery.CompletionKind.MEMBER,
-                candidate.type()));
+        .filter(
+            candidate -> !held.contains(candidate.name()) && candidate.name().startsWith(prefix))
+        .forEach(candidate -> {
+          var field = facts.field(candidate.name());
+          var offered =
+              new WritableField(
+                  candidate.name(),
+                  candidate.type(),
+                  !candidate.optional(),
+                  field,
+                  field.text("description"));
+          items.put(candidate.name(), offered.completion());
+        });
   }
 
   /// Returns the brace just inside the list, or -1 between rows or inside a nested value.

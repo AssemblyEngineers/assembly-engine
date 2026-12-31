@@ -40,7 +40,7 @@ A query of `editor.txt` is one of these, with places counted in code points from
 | Query | Answer |
 |---|---|
 | `value <member>` | The value of the first block's member as `ae/workspace/members` gives a word or a string, in JSON |
-| `completion <line:column>` | In a word that names an element, the elements whose names start with the characters before the place, as `name/18/kind`; in a choice, its words as `word/20/CHOICE`; each in code point order |
+| `completion <line:column>` | In a word that names an element, the elements whose names start with the characters before the place, as `name/18/kind` in code point order. In a choice, its words as `word/20/CHOICE` in declaration order |
 | `empty <line:column>` | Completion at the place once the word that starts there is taken away, so that nothing is typed after the member's `= `: every element, or every word of the choice, as `completion` writes them |
 | `definition <line:column>` | At a word that names an element, the range of that element's block, as `start-end` |
 | `references <name>` | The `line:column` of each word that names the element, in order |

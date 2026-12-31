@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -43,7 +44,143 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
     checkKindHelp(element);
     checkChoiceHelp(assignment("mode", element).start());
     checkBoundedMemberHelp(assignment("height", element).start());
+    checkDefaults();
     return new JsonObject(Map.of("hover", new JsonObject(hover), "completion", completion));
+  }
+
+  void checkCompletions(JsonObject input, JsonObject expected) {
+    input
+        .members()
+        .forEach((marked, labels) -> {
+          int offset = marked.indexOf('|');
+          String partial = marked.replace("|", "");
+          var files = new LinkedHashMap<>(result.sources());
+          files.put(
+              source.path(), new EditorResult.Source(partial.getBytes(StandardCharsets.UTF_8)));
+          var captured =
+              new EditorResult(
+                  result.findings(),
+                  files,
+                  result.registryInputs(),
+                  result.inputs(),
+                  result.metadata(),
+                  Optional.empty(),
+                  result.status());
+          var completions = workspace.engine().editorCompletion(captured, source.path(), offset);
+          var names = assertInstanceOf(JsonArray.class, labels).elements();
+          assertEquals(
+              names.stream().map(MemberPresentationFixture::string).toList(),
+              completions.stream().map(EditorQuery.Completion::label).toList(),
+              marked);
+
+          var query =
+              new EditorRequests.Query(
+                  source.path(),
+                  Optional.of(new Design(source.path(), partial).position(offset)),
+                  EditorQuery.Declaration.OMIT);
+          var reply =
+              success(
+                  EditorRequests.answer(
+                      "textDocument/completion",
+                      query,
+                      workspace,
+                      captured,
+                      Initialize.Markup.PLAINTEXT));
+          assertEquals(JsonBoolean.FALSE, reply.members().get("isIncomplete"));
+          var items = array(reply, "items");
+          assertEquals(names.size(), items.size(), marked);
+          String previous = "";
+          for (int index = 0; index < items.size(); index++) {
+            var item = object(items.get(index));
+            String label = string(names.get(index));
+            assertEquals(label, text(item, "label"), marked);
+            var facts = object(expected.members().get(label));
+            var completion = completions.get(index);
+            assertEquals(text(facts, "detail"), completion.detail());
+            var data = object(facts, "data");
+            checkFacts(completion, data);
+            assertEquals(facts.members().get("detail"), item.members().get("detail"));
+            assertEquals(facts.members().get("kind"), item.members().get("kind"));
+            assertEquals(facts.members().get("data"), item.members().get("data"), label);
+            String sort = text(item, "sortText");
+            assertTrue(previous.compareTo(sort) < 0, marked);
+            previous = sort;
+            assertFalse(item.members().containsKey("insertText"));
+            if (data.members().isEmpty()) {
+              assertFalse(item.members().containsKey("documentation"));
+              continue;
+            }
+            String documentation = text(item, "documentation");
+            if (data.members().containsKey("description")) {
+              assertTrue(documentation.contains(text(data, "description")), label);
+            }
+          }
+        });
+  }
+
+  private void checkFacts(EditorQuery.Completion item, JsonObject data) {
+    var info = item.info().orElseThrow();
+    var facts = data.members();
+    var description =
+        Optional.ofNullable(facts.get("description")).map(MemberPresentationFixture::string);
+    assertEquals(description, info.description(), item.label());
+    if (info instanceof EditorQuery.ChoiceInfo choice) {
+      assertEquals(EditorQuery.CompletionKind.CHOICE, item.kind());
+      assertEquals(JsonBoolean.TRUE.equals(facts.get("default")), choice.isDefault());
+      return;
+    }
+    assertEquals(EditorQuery.CompletionKind.MEMBER, item.kind());
+    var field = assertInstanceOf(EditorQuery.FieldInfo.class, info);
+    assertEquals(JsonBoolean.TRUE.equals(facts.get("required")), field.required());
+    assertEquals(
+        Optional.ofNullable(facts.get("unit")).map(MemberPresentationFixture::string),
+        field.unit());
+    assertEquals(Optional.ofNullable(facts.get("minimum")), field.minimum());
+    assertEquals(Optional.ofNullable(facts.get("maximum")), field.maximum());
+    assertEquals(Optional.ofNullable(facts.get("default")), field.defaultValue());
+
+    int offset = source.source().indexOf(item.label());
+    if (offset < 0) return;
+    String hover = hoverText(hoverAt(offset, Initialize.Markup.PLAINTEXT), "plaintext");
+    assertTrue(hover.contains(item.label() + ": " + item.detail()), hover);
+    description.ifPresent(text -> assertTrue(hover.contains(text), hover));
+    field.unit().ifPresent(unit -> assertTrue(hover.contains(unit), hover));
+    field
+        .minimum()
+        .ifPresent(value ->
+            assertTrue(
+                hover.contains(Long.toString(assertInstanceOf(JsonInteger.class, value).value())),
+                hover));
+    field
+        .maximum()
+        .ifPresent(value ->
+            assertTrue(
+                hover.contains(Long.toString(assertInstanceOf(JsonInteger.class, value).value())),
+                hover));
+  }
+
+  private void checkDefaults() {
+    int unset = source.element("unset");
+    var fields = completionFacts(endOfBody(unset) - 1);
+    assertEquals(new JsonInteger(3), fields.get("height").members().get("default"));
+    assertEquals(new JsonString("3/2"), fields.get("grade").members().get("default"));
+    assertEquals(new JsonString("1/2"), fields.get("grade").members().get("minimum"));
+    assertEquals(new JsonString("5/2"), fields.get("grade").members().get("maximum"));
+    var record = completionFacts(endOfRow(assignment("rows", unset).end(), 0) - 1);
+    assertEquals(new JsonString("5/2"), record.get("slope").members().get("default"));
+    assertEquals("Rise at the *row* origin 🧱.", text(record.get("rise"), "description"));
+    var choices = completionFacts(assignment("rows.edge", source.element("written")).end());
+    assertEquals(JsonBoolean.TRUE, choices.get("open").members().get("default"));
+    assertEquals(Map.of(), choices.get("closed").members());
+  }
+
+  private Map<String, JsonObject> completionFacts(int offset) {
+    var facts = new LinkedHashMap<String, JsonObject>();
+    for (var value : array(request("textDocument/completion", offset), "items")) {
+      var item = object(value);
+      facts.put(text(item, "label"), object(item, "data"));
+    }
+    return facts;
   }
 
   private void checkKindHelp(int offset) {

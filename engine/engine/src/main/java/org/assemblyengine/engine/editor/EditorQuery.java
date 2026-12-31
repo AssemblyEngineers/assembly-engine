@@ -2,6 +2,7 @@ package org.assemblyengine.engine.editor;
 
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.JsonValue;
 
 /// Immutable data returned by read-only editor queries. Offsets count Unicode code points.
 public final class EditorQuery {
@@ -10,8 +11,34 @@ public final class EditorQuery {
   /// A half-open range in one captured source.
   public record Range(String path, int start, int end) {}
 
-  /// A completion's label, semantic category and detail.
-  public record Completion(String label, CompletionKind kind, String detail) {}
+  /// A completion's insertion word, semantic category, type and any declaration facts.
+  public record Completion(
+      String label, CompletionKind kind, String detail, Optional<CompletionInfo> info) {
+    /// A completion outside a declared field or choice, such as an element name.
+    public Completion(String label, CompletionKind kind, String detail) {
+      this(label, kind, detail, Optional.empty());
+    }
+  }
+
+  /// Facts that accompany a declared member, record field or choice word.
+  public sealed interface CompletionInfo {
+    /// The author's description, if supplied.
+    Optional<String> description();
+  }
+
+  /// Bounds and defaults retain the declaration's exact integer or string spelling.
+  public record FieldInfo(
+      boolean required,
+      Optional<String> description,
+      Optional<String> unit,
+      Optional<JsonValue> minimum,
+      Optional<JsonValue> maximum,
+      Optional<JsonValue> defaultValue)
+      implements CompletionInfo {}
+
+  /// Whether this particular word is the declared default for its field.
+  public record ChoiceInfo(Optional<String> description, boolean isDefault)
+      implements CompletionInfo {}
 
   /// The language concept a completion names.
   public enum CompletionKind {

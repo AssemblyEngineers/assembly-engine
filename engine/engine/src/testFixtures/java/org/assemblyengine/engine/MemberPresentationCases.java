@@ -23,6 +23,7 @@ public final class MemberPresentationCases {
           Map.entry("condition-neutrality", Owner.LOWERING),
           Map.entry("lowering", Owner.LOWERING),
           Map.entry("checkpoint", Owner.LSP),
+          Map.entry("completion", Owner.LSP),
           Map.entry("condition-inspector", Owner.LSP),
           Map.entry("editor", Owner.LSP),
           Map.entry("footprint", Owner.LSP),

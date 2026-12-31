@@ -5,8 +5,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -49,14 +51,16 @@ final class EditorProjection {
     return path -> Optional.ofNullable(sources.get(path));
   }
 
-  /// Projects sorted, unique completions into the fixed completion-list shape.
+  /// Keep declarations in order. Other categories retain code point order by label.
   JsonObject completion(List<EditorQuery.Completion> completions) {
-    List<JsonValue> items =
-        completions.stream()
-            .distinct()
-            .sorted(Comparator.comparing(EditorQuery.Completion::label, CodePointOrder.INSTANCE))
-            .map(EditorProjection::completionItem)
-            .toList();
+    var unique = completions.stream().distinct();
+    if (completions.stream().noneMatch(item -> item.info().isPresent())) {
+      unique =
+          unique.sorted(
+              Comparator.comparing(EditorQuery.Completion::label, CodePointOrder.INSTANCE));
+    }
+    var items = new ArrayList<JsonValue>();
+    unique.forEachOrdered(item -> items.add(completionItem(item, items.size())));
     return new JsonObject(Map.of("isIncomplete", JsonBoolean.FALSE, "items", new JsonArray(items)));
   }
 
@@ -114,7 +118,7 @@ final class EditorProjection {
   }
 
   /// Projects a completion's fixed category and detail.
-  private static JsonValue completionItem(EditorQuery.Completion item) {
+  private static JsonValue completionItem(EditorQuery.Completion item, int index) {
     int kind =
         switch (item.kind()) {
           case BLOCK -> 7;
@@ -124,14 +128,63 @@ final class EditorProjection {
           case CHOICE -> 20;
           case LOCAL_NAME -> 6;
         };
-    return new JsonObject(
-        Map.of(
-            "label",
-            new JsonString(item.label()),
-            "kind",
-            new JsonInteger(kind),
-            "detail",
-            new JsonString(item.detail())));
+    var values = new LinkedHashMap<String, JsonValue>();
+    values.put("label", new JsonString(item.label()));
+    values.put("kind", new JsonInteger(kind));
+    values.put("detail", new JsonString(item.detail()));
+    item.info()
+        .ifPresent(info -> {
+          values.put("sortText", new JsonString(String.format(Locale.ROOT, "%010d", index)));
+          var data = new LinkedHashMap<String, JsonValue>();
+          var documentation = new StringJoiner("\n");
+          if (info instanceof EditorQuery.FieldInfo field) {
+            data.put("required", field.required() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+            documentation.add(field.required() ? "Required" : "Optional");
+            field
+                .unit()
+                .ifPresent(unit -> {
+                  data.put("unit", new JsonString(unit));
+                  documentation.add("Unit: " + unit);
+                });
+            field
+                .minimum()
+                .ifPresent(value -> {
+                  data.put("minimum", value);
+                  documentation.add("Suggested minimum: " + spelling(value));
+                });
+            field
+                .maximum()
+                .ifPresent(value -> {
+                  data.put("maximum", value);
+                  documentation.add("Suggested maximum: " + spelling(value));
+                });
+            field
+                .defaultValue()
+                .ifPresent(value -> {
+                  data.put("default", value);
+                  documentation.add("Default: " + spelling(value));
+                });
+          } else if (info instanceof EditorQuery.ChoiceInfo choice && choice.isDefault()) {
+            data.put("default", JsonBoolean.TRUE);
+            documentation.add("Default");
+          }
+          info.description()
+              .ifPresent(description -> {
+                data.put("description", new JsonString(description));
+                documentation.add(description);
+              });
+          values.put("data", new JsonObject(data));
+          if (documentation.length() > 0) {
+            values.put("documentation", new JsonString(documentation.toString()));
+          }
+        });
+    return new JsonObject(values);
+  }
+
+  private static String spelling(JsonValue value) {
+    if (value instanceof JsonInteger number) return Long.toString(number.value());
+    if (value instanceof JsonString text) return text.value();
+    throw new IllegalArgumentException("Expected an integer or string");
   }
 
   /// Orders locations by URI and by the source offsets that preserve position order.

@@ -174,13 +174,11 @@ class SettingsEditorConformanceTest {
     return names.isEmpty() ? "-" : names;
   }
 
-  /// Completion items as `editor.txt` writes them: the settings as `name/TYPE`, in code point
-  /// order, and the block types and groups as `label/7/detail`.
+  /// Completion items as `editor.txt` writes them: the settings as `name/TYPE` in declaration
+  /// order, and the block types and groups as `label/7/detail` in code point order.
   private static String list(List<EditorQuery.Completion> items, boolean withKind) {
-    var sorted = new ArrayList<>(items);
-    sorted.sort((a, b) -> CodePointOrder.INSTANCE.compare(a.label(), b.label()));
     String text =
-        sorted.stream()
+        items.stream()
             .map(item ->
                 item.label() + (withKind ? "/" + number(item.kind()) : "") + "/" + item.detail())
             .collect(Collectors.joining(" "));

@@ -1,0 +1,19 @@
+{
+  "zone":{"kind":10,"detail":"INTEGER","data":{"required":true,"description":"Number of the zone to signal."}},
+  "rate":{"kind":10,"detail":"INTEGER","data":{"required":false,"description":"Time between pulses.","unit":"ticks","minimum":1,"maximum":60}},
+  "mode":{"kind":10,"detail":"CHOICE","data":{"required":false,"description":"How the signal repeats.","default":"once"}},
+  "steps":{"kind":10,"detail":"RECORDS","data":{"required":true}},
+  "wait":{"kind":10,"detail":"INTEGER","data":{"required":true,"description":"Delay before the next signal.","unit":"ticks","minimum":1,"maximum":20}},
+  "accent":{"kind":10,"detail":"CHOICE","data":{"required":false,"description":"Strength of the signal."}},
+  "repeat":{"kind":20,"detail":"CHOICE","data":{"description":"Signal at every interval."}},
+  "once":{"kind":20,"detail":"CHOICE","data":{"description":"Signal only at the start.","default":true}},
+  "soft":{"kind":20,"detail":"CHOICE","data":{"description":"Use the lower strength."}},
+  "loud":{"kind":20,"detail":"CHOICE","data":{"description":"Use the higher strength."}},
+  "tempo":{"kind":10,"detail":"INTEGER","data":{"required":true}},
+  "cadence":{"kind":10,"detail":"CHOICE","data":{"required":false}},
+  "parts":{"kind":10,"detail":"RECORDS","data":{"required":true}},
+  "steady":{"kind":20,"detail":"CHOICE","data":{}},
+  "burst":{"kind":20,"detail":"CHOICE","data":{}},
+  "pitch":{"kind":10,"detail":"INTEGER","data":{"required":true}},
+  "echo":{"kind":10,"detail":"INTEGER","data":{"required":false}}
+}

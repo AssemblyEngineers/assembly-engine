@@ -880,6 +880,12 @@ public record EditorResult(
           Map.of());
     }
 
+    /// The presentation of one field within this member's records.
+    public MemberPresentation field(String name) {
+      JsonObject field = fields.get(name);
+      return field == null ? EMPTY : new MemberPresentation(field, Map.of());
+    }
+
     /// Plain display text for a named fact, if present.
     public Optional<String> text(String key) {
       return facts.members().get(key) instanceof JsonString text

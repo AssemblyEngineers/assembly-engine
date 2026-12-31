@@ -1,0 +1,43 @@
+{
+  "fixture.pulses": {
+    "pulse": {
+      "members": [
+        {"name":"zone","type":"INTEGER"},
+        {"name":"rate","type":"INTEGER","optional":true},
+        {"name":"mode","type":"CHOICE","optional":true,"words":["repeat","once"]},
+        {"name":"steps","type":"RECORDS","fields":[
+          {"name":"wait","type":"INTEGER"},
+          {"name":"accent","type":"CHOICE","optional":true,"words":["soft","loud"]}
+        ]}
+      ],
+      "presentation": {
+        "groups": [],
+        "members": [
+          {"name":"zone","facts":{"description":"Number of the zone to signal."}},
+          {"name":"rate","facts":{"description":"Time between pulses.","unit":"ticks","minimum":1,"maximum":60}},
+          {"name":"mode","facts":{"description":"How the signal repeats.","default":"once","choices":[
+            {"word":"once","description":"Signal only at the start."},
+            {"word":"repeat","description":"Signal at every interval."}
+          ]}},
+          {"name":"steps","facts":{"singular":"Step"},"fields":[
+            {"name":"wait","facts":{"description":"Delay before the next signal.","unit":"ticks","minimum":1,"maximum":20}},
+            {"name":"accent","facts":{"description":"Strength of the signal.","choices":[
+              {"word":"loud","description":"Use the higher strength."},
+              {"word":"soft","description":"Use the lower strength."}
+            ]}}
+          ]}
+        ]
+      }
+    },
+    "beat": {
+      "members": [
+        {"name":"tempo","type":"INTEGER"},
+        {"name":"cadence","type":"CHOICE","optional":true,"words":["steady","burst"]},
+        {"name":"parts","type":"RECORDS","fields":[
+          {"name":"pitch","type":"INTEGER"},
+          {"name":"echo","type":"INTEGER","optional":true}
+        ]}
+      ]
+    }
+  }
+}

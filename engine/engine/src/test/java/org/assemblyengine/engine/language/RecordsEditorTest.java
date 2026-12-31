@@ -1,5 +1,7 @@
 package org.assemblyengine.engine.language;
 
+import static org.assemblyengine.engine.DeclaredCompletions.field;
+import static org.assemblyengine.engine.DeclaredCompletions.word;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -69,11 +71,7 @@ class RecordsEditorTest {
   }
 
   private static EditorQuery.Completion member(String label, String type) {
-    return new EditorQuery.Completion(label, EditorQuery.CompletionKind.MEMBER, type);
-  }
-
-  private static EditorQuery.Completion word(String label) {
-    return new EditorQuery.Completion(label, EditorQuery.CompletionKind.CHOICE, "CHOICE");
+    return field(label, type, !label.equals("lots"));
   }
 
   /// The completions at the end of the text, where the cursor stands.
@@ -136,7 +134,7 @@ class RecordsEditorTest {
         List.of(member("area", "BOX"), member("use", "CHOICE")),
         completionAtBar("plot p { lots = [ { floors = 1 | } ] name = \"a:b\" }"));
     assertEquals(
-        List.of(word("home"), word("shop")),
+        List.of(word("shop"), word("home")),
         completionAtBar("plot p { lots = [ { use = | } ] name = \"a:b\" }"));
     assertEquals(
         List.of(member("area", "BOX"), member("floors", "INTEGER")),
@@ -159,8 +157,8 @@ class RecordsEditorTest {
 
   @Test
   void aChoiceFieldOffersItsOwnWordsAndNotThoseOfABlockMemberOfTheSameName() {
-    assertEquals(List.of(word("home"), word("shop")), completion("plot p { lots = [ { use = "));
-    assertEquals(List.of(word("home"), word("shop")), completion("plot p { lots = [ { use = s"));
+    assertEquals(List.of(word("shop"), word("home")), completion("plot p { lots = [ { use = "));
+    assertEquals(List.of(word("shop"), word("home")), completion("plot p { lots = [ { use = s"));
     assertEquals(List.of(word("park"), word("road")), completion("plot p { use = "));
   }
 

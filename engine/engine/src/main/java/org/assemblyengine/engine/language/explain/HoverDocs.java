@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorQuery.HoverDoc;
@@ -224,7 +223,10 @@ final class HoverDocs {
     boolean optional = queries.optional(path, block).contains(name);
     EditorResult.MemberPresentation facts = presentation(path, block, name);
     Optional<EditorResult.Kind> registered = queries.registered(path, block);
-    boolean presented = registered.filter(MemberHelp::supplied).isPresent();
+    boolean presented =
+        registered.filter(MemberHelp::supplied).isPresent()
+            || (queries.group(path, block).isPresent()
+                && !facts.equals(EditorResult.MemberPresentation.EMPTY));
     String meaning =
         registered
             .map(kind -> extensionMemberMeaning(kind, name, facts))
@@ -311,15 +313,13 @@ final class HoverDocs {
 
   /// Resolves presentation against the kind chosen for the file, including library files.
   private EditorResult.MemberPresentation presentation(String path, Block block, String name) {
-    String kind = block.kind().spelling();
+    if (block.kind().spelling().equals("cells")
+        && queries.component(path, "cells").filter("kernel"::equals).isPresent()) {
+      return EditorResult.Presentation.CELLS.member(name);
+    }
     return queries
-        .component(path, kind)
-        .map(component ->
-            component.equals("kernel") && kind.equals("cells")
-                ? EditorResult.Presentation.CELLS.member(name)
-                : registered(component, kind)
-                    .map(found -> found.presentation().member(name))
-                    .orElse(EditorResult.MemberPresentation.EMPTY))
+        .presentation(path, block)
+        .map(found -> found.member(name))
         .orElse(EditorResult.MemberPresentation.EMPTY);
   }
 
@@ -374,14 +374,10 @@ final class HoverDocs {
     if (!recordFieldName(member.value(), token)) {
       return Optional.empty();
     }
-    JsonObject presented = facts.fields().get(token.spelling());
-    var fieldFacts =
-        presented == null
-            ? EditorResult.MemberPresentation.EMPTY
-            : new EditorResult.MemberPresentation(presented, Map.of());
+    var fieldFacts = facts.field(token.spelling());
     return queries.recordFields(path, block).getOrDefault(name, List.of()).stream()
         .filter(field -> field.name().equals(token.spelling()))
-        .filter(field -> presented != null || field.names().isPresent())
+        .filter(field -> facts.fields().containsKey(field.name()) || field.names().isPresent())
         .map(field -> fieldDoc(field, fieldFacts))
         .findFirst();
   }

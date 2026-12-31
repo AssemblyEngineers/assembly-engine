@@ -63,6 +63,7 @@ class MemberPresentationConformanceTest {
   /// Cases whose expected observations include the language server's actual replies.
   private enum Case {
     CHECKPOINT("checkpoint"),
+    COMPLETION("completion"),
     CONDITION_INSPECTOR("condition-inspector"),
     EDITOR("editor"),
     FOOTPRINT("footprint"),
@@ -103,6 +104,7 @@ class MemberPresentationConformanceTest {
     JsonValue expected = read(directory.resolve("expected.json"));
     switch (fixture) {
       case CHECKPOINT -> checkpoint(site, directory, input, object(expected), jars);
+      case COMPLETION -> completion(site, directory, input, object(expected));
       case CONDITION_INSPECTOR -> terrain(fixture, site, input, expected, jars);
       case FOOTPRINT -> {
         terrain(fixture, site, input, expected, jars);
@@ -224,7 +226,7 @@ class MemberPresentationConformanceTest {
         switch (fixture) {
           case CONDITION_INSPECTOR -> MemberPresentationObservations.conditions(replies);
           case FOOTPRINT -> MemberPresentationObservations.footprints(replies, input);
-          case CHECKPOINT, EDITOR, KERNEL, UNBOUND, WIRE ->
+          case CHECKPOINT, COMPLETION, EDITOR, KERNEL, UNBOUND, WIRE ->
               throw new IllegalArgumentException(fixture.name());
         };
     assertEquals(expected, actual);
@@ -319,6 +321,22 @@ class MemberPresentationConformanceTest {
     assertEquals(JsonBoolean.TRUE, restored.members().get("stale"));
     assertEquals(without(initial, "stale"), without(restored, "stale"));
     return restored;
+  }
+
+  private static void completion(Path site, Path directory, JsonObject input, JsonObject expected)
+      throws Exception {
+    var jars = MemberPresentationFixture.compile(directory, scratch.resolve("pulse-components"));
+    Files.copy(directory.resolve("site.ae"), site.resolve("site.ae"));
+    MemberPresentationFixture.lock(site, jars, List.of("fixture.pulses"), NO_LIBRARIES);
+    var design = Design.copy(directory.resolve("design.ae"), site);
+    try (var timer = Executors.newSingleThreadScheduledExecutor();
+        var workers = Executors.newSingleThreadExecutor();
+        var workspace = workspace(site, EditorInputs.NONE, new Workspace.Threads(timer, workers))) {
+      Workspace.View view = start(workspace);
+      assertClean(view);
+      new MemberPresentationEditor(workspace, result(view), design)
+          .checkCompletions(input, expected);
+    }
   }
 
   private static void editor(

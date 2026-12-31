@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan;
 
+import static org.assemblyengine.engine.DeclaredCompletions.field;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -254,7 +255,7 @@ class EditorKindsProjectionTest {
             .map(EditorQuery.Completion::label)
             .toList());
     assertEquals(
-        List.of("home", "shop"),
+        List.of("shop", "home"),
         queries(words).completion("a.ae", words.length()).stream()
             .map(EditorQuery.Completion::label)
             .toList());
@@ -399,18 +400,18 @@ class EditorKindsProjectionTest {
   }
 
   @Test
-  void completionOffersTheOptionalMembersAndTheWordsOfAChoiceInCodePointOrder() {
+  void completionOffersUnusedMembersAndChoiceWordsInDeclarationOrder() {
     String members = "route r { class = \"a:b\"\n  ";
     String words = "route r { mode = \"";
 
     assertEquals(
         List.of(
-            new EditorQuery.Completion("grade", EditorQuery.CompletionKind.MEMBER, "CHOICE"),
-            new EditorQuery.Completion("mode", EditorQuery.CompletionKind.MEMBER, "CHOICE"),
-            new EditorQuery.Completion("solved", EditorQuery.CompletionKind.MEMBER, "DATA_FILE")),
+            field("solved", "DATA_FILE", false),
+            field("mode", "CHOICE", true),
+            field("grade", "CHOICE", false)),
         queries(members).completion("a.ae", members.length()));
     assertEquals(
-        List.of("surface", "tunnel", "viaduct"),
+        List.of("viaduct", "tunnel", "surface"),
         queries(words).completion("a.ae", words.length()).stream()
             .map(EditorQuery.Completion::label)
             .toList());

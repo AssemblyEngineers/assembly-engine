@@ -5,7 +5,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,7 +54,7 @@ final class LspEditorFixtures {
   /// The independently declared members of one fixture kind.
   private record Kind(String component, Map<String, String> members) {
     Kind {
-      members = Map.copyOf(members);
+      members = Collections.unmodifiableMap(new LinkedHashMap<>(members));
     }
   }
 
@@ -285,7 +287,7 @@ final class LspEditorFixtures {
   /// Recovers the unfinished header or member preceding the cursor without publishing a finding.
   private JsonNode completion(String text, int cursor) throws IOException {
     CompletionContext context = completionContext(text.substring(0, cursor));
-    var values = new TreeMap<String, JsonNode>(ORDER);
+    var values = new LinkedHashMap<String, JsonNode>();
     if (context.kind().isEmpty()) {
       completeKinds(context.text(), values);
     } else {
@@ -294,7 +296,12 @@ final class LspEditorFixtures {
         completeBlock(kind, context.text(), values);
       }
     }
-    return completionList(values);
+    if (values.values().stream().anyMatch(item -> item.has("sortText"))) {
+      return completionList(values);
+    }
+    var sorted = new TreeMap<String, JsonNode>(ORDER);
+    sorted.putAll(values);
+    return completionList(sorted);
   }
 
   private void completeKinds(String prefix, Map<String, JsonNode> values) {
@@ -404,7 +411,18 @@ final class LspEditorFixtures {
       String name = member.getKey();
       if (name.startsWith(prefix.group())
           && !Pattern.compile("\\b" + name + "\\s*=").matcher(before).find()) {
-        values.put(name, item(name, 10, member.getValue()));
+        var offered =
+            JSON.createObjectNode()
+                .put("label", name)
+                .put("kind", 10)
+                .put("detail", member.getValue());
+        // The fixture registrations list only required members and have no presentation.
+        if (!kind.component().equals("kernel")) {
+          offered.put("sortText", String.format(Locale.ROOT, "%010d", values.size()));
+          offered.put("documentation", "Required");
+          offered.putObject("data").put("required", true);
+        }
+        values.put(name, offered);
       }
     }
   }
@@ -695,14 +713,14 @@ final class LspEditorFixtures {
 
   /// Parses a fixture kind's member declarations once into its lookup table.
   private void register(String name, String component, String members) {
-    var types = new TreeMap<String, String>(ORDER);
+    var types = new LinkedHashMap<String, String>();
     for (String member : members.split(" ")) {
       String[] pair = member.split(":");
       if (pair.length == 2) {
         types.put(pair[0], pair[1].toUpperCase(Locale.ROOT));
       }
     }
-    kinds.put(name, new Kind(component, Map.copyOf(types)));
+    kinds.put(name, new Kind(component, types));
   }
 
   /// Converts a grammar token or block to a document location.

@@ -112,10 +112,15 @@ final class MemberHelp {
     return text.length() == 0 ? Optional.empty() : Optional.of(text.toString());
   }
 
+  /// Presentation rows can be in a different order from the declared words.
+  static Map<String, JsonObject> choiceFacts(MemberPresentation facts) {
+    var rows = facts.facts().members().get("choices");
+    return indexed(rows instanceof JsonArray array ? array.elements() : List.of(), "word");
+  }
+
   /// The declared words are the syntax. A label, even when supplied, never replaces a word.
   private static String choices(MemberPresentation facts, List<String> words) {
-    var rows = facts.facts().members().get("choices");
-    var help = indexed(rows instanceof JsonArray array ? array.elements() : List.of(), "word");
+    var help = choiceFacts(facts);
     var text = new StringJoiner("\n");
     for (String word : words.subList(0, Math.min(words.size(), CHOICE_LIMIT))) {
       JsonObject row = help.get(word);
@@ -253,7 +258,7 @@ final class MemberHelp {
     return byKey;
   }
 
-  private static Optional<String> text(@Nullable JsonObject row, String key) {
+  static Optional<String> text(@Nullable JsonObject row, String key) {
     return row != null && row.members().get(key) instanceof JsonString value
         ? Optional.of(value.value())
         : Optional.empty();

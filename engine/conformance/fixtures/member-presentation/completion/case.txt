@@ -1,0 +1,1 @@
+Observe declaration order, required flags, authored facts and choice defaults at partial member and record cursors. Compare the Engine answers with the language server items and the hover on the complete design.

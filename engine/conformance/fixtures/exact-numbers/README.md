@@ -60,7 +60,7 @@ A query of `editor.txt` is one of these:
 
 | Query | Answer |
 |---|---|
-| `completion members` | The members of the first block's kind that the block does not hold, as `name/TYPE` in code point order |
+| `completion members` | The members of the first block's kind that the block does not hold, as `name/TYPE` in declaration order |
 | `hover <member>` | `type=<TYPE> presence=<required\|optional>` |
 | `range <line:column>` | The range of a diagnostic placed there, `line:column-line:column`: from the place to the end of the token that holds it |
 
