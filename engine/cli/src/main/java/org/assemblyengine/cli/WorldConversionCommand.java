@@ -149,8 +149,8 @@ final class WorldConversionCommand {
   }
 
   /// Preserve the complete preview even when its findings prevent publication.
-  private static ExitCode report(EventSink events, Event.WorldConversion result) {
+  static ExitCode report(EventSink events, Event.WorldConversion result) {
     events.emit(result);
-    return result.refused() ? ExitCode.REFUSED : ExitCode.FINISHED;
+    return result.refused(events.rendering()) ? ExitCode.REFUSED : ExitCode.FINISHED;
   }
 }

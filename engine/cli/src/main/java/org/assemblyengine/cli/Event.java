@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.command.BoxQuery;
@@ -47,9 +48,16 @@ sealed interface Event {
       this(preview.result(), preview.createdFiles(), preview.stagingBytes());
     }
 
-    /// The exit status and the offer to confirm must agree on which findings block an operation.
-    boolean refused() {
+    /// Space is a local observation outside the canonical preview.
+    boolean insufficientSpace() {
+      return result.members().get("free_bytes") instanceof JsonInteger free
+          && free.value() < stagingBytes;
+    }
+
+    /// Text includes local checks in its decision. JSON reports the Engine's status alone.
+    boolean refused(Rendering rendering) {
       if (new JsonString("refused").equals(result.members().get("status"))) return true;
+      if (rendering == Rendering.TEXT && insufficientSpace()) return true;
       return result.members().get("preview") instanceof JsonObject preview
           && preview.members().get("refusals") instanceof JsonArray refusals
           && !refusals.elements().isEmpty();

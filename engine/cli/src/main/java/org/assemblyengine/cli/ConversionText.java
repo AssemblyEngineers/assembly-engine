@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -41,8 +42,14 @@ final class ConversionText {
     findings(out, "Warning", fields.get("warnings"));
     findings(out, "Refusal", fields.get("refusals"));
     findings(out, "Refusal", result.get("client_refusals"));
-    boolean space = enoughSpace(out, result.get("free_bytes"), event.stagingBytes());
-    if (event.refused() || !space || !elements(result.get("client_refusals")).isEmpty()) {
+    out.print(
+        "Staging space "
+            + event.stagingBytes()
+            + " bytes needed, "
+            + text(result.get("free_bytes"))
+            + " available\n");
+    if (event.insufficientSpace()) out.print("Refusal at . Insufficient staging space.\n");
+    if (event.refused(Rendering.TEXT) || !elements(result.get("client_refusals")).isEmpty()) {
       out.print(
           undo ? "Undo is blocked.\n" : "Conversion is blocked until the refusals are resolved.\n");
       return;
@@ -84,7 +91,8 @@ final class ConversionText {
     var stays = new LinkedHashSet<String>();
     for (var value : elements(fields.get("unchanged"))) {
       String path = ((JsonString) value).value();
-      stays.add(directory(inputs.get(path) instanceof JsonString ? parent(path) : path));
+      // Undo can retain original locks outside the converted input inventory.
+      stays.add(inputs.get(path) == JsonNull.NULL ? directory(path) : Lines.printable(path));
     }
     for (var path : stays) out.print("  Stay in place " + path + "\n");
   }
@@ -131,17 +139,6 @@ final class ConversionText {
               + text(fields.get("disowned"))
               + "\n");
     }
-  }
-
-  /// An unavailable free-space reading leaves the locked check to confirmation.
-  private static boolean enoughSpace(
-      PrintStream out, @Nullable JsonValue available, long required) {
-    out.print("Staging space " + required + " bytes needed, " + text(available) + " available\n");
-    if (available instanceof JsonInteger free && free.value() < required) {
-      out.print("Refusal at . Insufficient staging space.\n");
-      return false;
-    }
-    return true;
   }
 
   /// Keep each path and reason on a single line, in the order the Engine reports them.

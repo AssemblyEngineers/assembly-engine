@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -153,7 +155,8 @@ class WorldConversionCommandTest {
     }
     Files.createDirectories(root.resolve(".ae/scene/empty"));
     Files.createDirectories(root.resolve("data/solved"));
-    Files.createDirectories(root.resolve(".ae/index"));
+    Files.createFile(Files.createDirectories(root.resolve(".ae/index")).resolve("lock"));
+    Files.createFile(root.resolve(".ae/solver-store-accept.lock"));
     var preview = invoke(0, "convert", "--assembly", "bay", "--preview");
     assertTrue(preview.contains("Root " + root.toRealPath() + "\n"), preview);
     assertTrue(preview.contains("Move ./ -> bay/ (1 file)"), preview);
@@ -173,6 +176,35 @@ class WorldConversionCommandTest {
     assertTrue(undo.contains("Move .ae-world/history/entries/ -> receipts/"), undo);
     assertTrue(undo.contains("Move .ae-world/history/legacy/plans/ -> .ae/plans/ (4 files)"), undo);
     assertTrue(undo.contains("created 1,"), undo);
+    for (var text : List.of(preview, undo)) {
+      assertTrue(text.contains("Stay in place .ae/index/lock\n"), text);
+      assertTrue(text.contains("Stay in place .ae/solver-store-accept.lock\n"), text);
+    }
+  }
+
+  /// A host observation can block a text confirmation without changing the JSON status.
+  @Test
+  void reportsInsufficientSpaceOnlyAsATextRefusal() throws IOException {
+    Files.writeString(
+        root.resolve("site.ae"),
+        "site hall { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [1,1,1] } }");
+    var fields =
+        new TreeMap<>(run(0, "convert", "--assembly", "bay", "--preview", "--json").members());
+    fields.put("free_bytes", new JsonInteger(10));
+    var result = new JsonObject(fields);
+    var event = new Event.WorldConversion(result, 5, 11);
+    var bytes = new ByteArrayOutputStream();
+    var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+    var sink = new EventSink(Rendering.TEXT, InputStream.nullInputStream(), output, output);
+    assertEquals(ExitCode.REFUSED, WorldConversionCommand.report(sink, event));
+    String text = bytes.toString(StandardCharsets.UTF_8);
+    assertTrue(text.contains("Refusal at . Insufficient staging space.\n"), text);
+    assertFalse(text.contains("--confirm"));
+    bytes.reset();
+    assertEquals(ExitCode.FINISHED, WorldConversionCommand.report(sink.asJson(), event));
+    assertEquals(
+        new String(CanonicalJson.write(result), StandardCharsets.UTF_8) + "\n",
+        bytes.toString(StandardCharsets.UTF_8));
   }
 
   @Test

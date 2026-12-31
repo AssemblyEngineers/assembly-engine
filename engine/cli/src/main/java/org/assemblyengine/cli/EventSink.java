@@ -84,6 +84,10 @@ final class EventSink {
         : new EventSink(Rendering.JSON, in, out, err, protocol);
   }
 
+  Rendering rendering() {
+    return rendering;
+  }
+
   InputStream input() {
     return in;
   }
