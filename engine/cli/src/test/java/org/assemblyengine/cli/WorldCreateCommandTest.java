@@ -159,10 +159,39 @@ class WorldCreateCommandTest {
     }
     Files.createSymbolicLink(root.resolve("alias"), child);
     run(root.resolve("alias"), 1, CREATE);
+    Files.createDirectory(child.resolve("inner"));
+    Files.writeString(child.resolve("world.ae"), "keep");
+    run(root.resolve("alias/inner"), 1, CREATE);
+    assertFalse(Files.exists(child.resolve("inner/.ae-world")));
+    Files.delete(child.resolve("world.ae"));
     Files.createSymbolicLink(child.resolve("bay"), root.resolve("missing"));
     run(child, 1, CREATE);
     assertFalse(Files.exists(child.resolve(".ae-world")));
     assertFalse(Files.exists(root.resolve("missing")));
+  }
+
+  @Test
+  void refusesANestedWorldBeforeCreatingAnything() throws IOException {
+    Path nested = Files.createDirectories(root.resolve("work/inner"));
+    PlanHashTest.emptyWorld(nested);
+    assertTrue(run(root, 1, CREATE).contains("Nested world."));
+    assertFalse(Files.exists(root.resolve(".ae-world")));
+    assertFalse(Files.exists(root.resolve("world.ae")));
+  }
+
+  @Test
+  void identifiesExtraLineBreaksWithoutChangingTheDeclaration() throws IOException {
+    PlanHashTest.emptyWorld(root);
+    Path format = root.resolve(".ae-world/format.json");
+    String original = Files.readString(format);
+    for (String ending : List.of("\n", "\r\n")) {
+      Files.writeString(format, original + ending);
+      var response = run(root, 0, List.of("world", "inspect", "--json"));
+      assertTrue(response.contains("\"kind\":\"invalid\""));
+      assertTrue(response.contains(".ae-world/format.json"));
+      assertTrue(response.contains("no trailing line break"));
+      assertEquals(original + ending, Files.readString(format));
+    }
   }
 
   @Test

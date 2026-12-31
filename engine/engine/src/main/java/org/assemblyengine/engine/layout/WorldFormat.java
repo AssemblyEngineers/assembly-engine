@@ -36,6 +36,10 @@ public record WorldFormat(Optional<LegacyHistory> legacyHistory, Map<String, Str
   public static WorldFormat read(byte[] bytes, String world, String assembly) {
     if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)
         || !(accepted.value() instanceof JsonObject object)) {
+      if (bytes.length > 0
+          && (bytes[bytes.length - 1] == '\n' || bytes[bytes.length - 1] == '\r')) {
+        throw new IllegalArgumentException("Canonical JSON must have no trailing line break.");
+      }
       throw new IllegalArgumentException("Expected a canonical JSON object.");
     }
     var fields = object.members();

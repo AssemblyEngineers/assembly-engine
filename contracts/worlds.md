@@ -77,7 +77,8 @@ old protection list identity and must be unique on its server.
 Use the canonical JSON and fingerprint conventions of the current schemas.
 Except where specified, reject unknown fields, duplicate keys, noncanonical JSON,
 bad paths, unknown versions and inconsistent references. Require `format.json` to
-have exactly these fields for a new world.
+have exactly these fields for a new world. Refuse a trailing line break
+in `format.json` and identify it in the diagnostic.
 
 ```json
 {"features":[],"format":2,"world":"hall"}

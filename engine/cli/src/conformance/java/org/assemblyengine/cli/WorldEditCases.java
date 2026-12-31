@@ -86,7 +86,7 @@ final class WorldEditCases {
                 "  batch        Runs solve, untimed plan and check from JSON lines.\n",
                 """
                   batch        Runs solve, untimed plan and check from JSON lines.
-                  world        Create or inspect a world, convert a site or settle unfinished work.
+                  world        Create or inspect a world, convert a site or settle pending work.
                 """)
             .replace(" at ae.lock", " at world.lock")
             .replace("ae.lock is not accepted", "The lock file is not accepted")

@@ -64,18 +64,9 @@ public final class OpenedWorld extends WorldView {
   /// Check the same root boundaries as discovery before reserving a new world store.
   public static Path requireNew(Path directory, String assembly) throws IOException {
     Path root = checkedDirectory(directory);
-    for (Path current = root; current != null; current = current.getParent()) {
-      if (Files.isSymbolicLink(current)) {
-        throw new Invalid(".", "Symbolic link in the path to the world.");
-      }
-      for (String name : List.of(WORLD, "site.ae", MARKER)) {
-        Path candidate = current.resolve(name);
-        if (present(candidate)) {
-          throw new Invalid(
-              root.relativize(candidate).toString(), "Existing world, site or conversion.");
-        }
-      }
-    }
+    checkAncestors(root);
+    Path physical = root.toRealPath();
+    if (!physical.equals(root)) checkAncestors(physical);
     checkFence(root);
     for (String name : List.of(STORE, assembly, "world.lock", ASSEMBLY, "ae.lock")) {
       if (present(root.resolve(name))) throw new Invalid(name, "Path already exists.");
@@ -87,6 +78,19 @@ public final class OpenedWorld extends WorldView {
     String existing = findAssembly(root);
     if (existing != null) throw new Invalid(existing, "Existing assembly header.");
     return root;
+  }
+
+  /// An alias such as the system temporary directory can have two sets of enclosing roots.
+  private static void checkAncestors(Path root) throws IOException {
+    for (Path current = root; current != null; current = current.getParent()) {
+      for (String name : List.of(WORLD, "site.ae", MARKER)) {
+        Path candidate = current.resolve(name);
+        if (present(candidate)) {
+          throw new Invalid(
+              root.relativize(candidate).toString(), "Existing world, site or conversion.");
+        }
+      }
+    }
   }
 
   /// A failed lookup must never count as proof that a path is available.
