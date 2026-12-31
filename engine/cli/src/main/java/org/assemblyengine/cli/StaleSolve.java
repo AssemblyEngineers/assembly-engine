@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
@@ -35,6 +36,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.JobLedger;
@@ -85,7 +87,9 @@ final class StaleSolve {
   /// A previously verified input can become stale between its own solve and a later reader. Check
   /// every prefix, since an input can first become current in this very review.
   static final class Waiting {
-    private final StaleOrder graph;
+    private StaleOrder graph;
+    private final Map<String, String> waits = new LinkedHashMap<>();
+    private final boolean values;
     private final TreeSet<String> marked = new TreeSet<>(CodePointOrder.INSTANCE);
     private final Map<CurrentCheck.Input, Transition> spoiled = new LinkedHashMap<>();
     private final List<Transition> retained = new ArrayList<>();
@@ -98,8 +102,20 @@ final class StaleSolve {
 
     /// Keep even empty marks so a design edit can introduce a publisher.
     Waiting(EditorResult initial, List<StaleSchedule.Step> steps) {
+      this(
+          initial,
+          steps,
+          StaleOrder.of(initial.bound().orElseThrow().elements(), initial.metadata().orElseThrow()),
+          List.of());
+    }
+
+    /// The feature is selected by the world before any solver is started. Keep the current graph
+    /// and any discovered waits for this run alone.
+    private Waiting(
+        EditorResult initial, List<StaleSchedule.Step> steps, StaleOrder graph, List<String> features) {
       var metadata = initial.metadata().orElseThrow();
-      graph = StaleOrder.of(initial.bound().orElseThrow().elements(), metadata);
+      this.graph = graph;
+      values = features.contains(WorldFormat.PUBLISHED_VALUES);
       for (var step : steps) {
         var element = SolveChanges.element(initial, step.element());
         var kind = SolveInputsProof.kind(metadata, element);
@@ -113,11 +129,53 @@ final class StaleSolve {
 
     /// Solved files alone cannot change which names a reference resolves to.
     boolean needsLowering(Map<String, String> designs) {
-      return hasPublishers || (!designs.isEmpty() && !marked.isEmpty());
+      return values || hasPublishers || (!designs.isEmpty() && !marked.isEmpty());
     }
 
     private boolean checks(String target) {
       return hasPublishers && marked.contains(target);
+    }
+
+    /// Check a saved reader against the staged prefix before selecting its solver.
+    private boolean resolved(String target, List<Done> done) {
+      if (!values || done.isEmpty()) return false;
+      var bound = current.bound().orElseThrow();
+      var pending =
+          StaleSchedule.toSolve(
+              current.blocking().findings(), bound.elements(), current.metadata().orElseThrow());
+      var solved = SolveChanges.element(current, target).solved();
+      return !pending.contains(target)
+          && solved.containsValue(EditorResult.SolveState.CURRENT)
+          && !solved.containsValue(EditorResult.SolveState.STALE)
+          && !solved.containsValue(EditorResult.SolveState.INVALID);
+    }
+
+    /// Keep discovered waits until the reader stages its own replacement.
+    private Optional<Finding> waitFor(
+        String target, String producer, List<StaleSchedule.Step> pending) {
+      var ordering = ordering();
+      var loops = ordering.loops();
+      if (!loops.isEmpty()) {
+        return Optional.of(StaleSchedule.solve(Cause.CYCLE, String.join(", ", loops.getFirst())));
+      }
+      if (pending.stream().noneMatch(step -> step.element().equals(producer))) {
+        return Optional.of(
+            Finding.Named.refused(Place.NONE, target, "Solve " + producer + " first."));
+      }
+      var steps = new LinkedHashMap<String, StaleSchedule.Step>();
+      pending.forEach(step -> steps.put(step.element(), step));
+      pending.clear();
+      ordering
+          .order(steps.keySet())
+          .forEach(name -> pending.add(Objects.requireNonNull(steps.get(name))));
+      return Optional.empty();
+    }
+
+    /// Merge each unresolved wait with the current accepted and staged edges.
+    private StaleOrder ordering() {
+      var edges = new LinkedHashMap<String, Set<String>>();
+      waits.forEach((name, source) -> edges.put(name, Set.of(source)));
+      return graph.withDependencies(edges);
     }
 
     /// Retains the fact that the prerequisite was verified even after a later edit spoils it.
@@ -235,7 +293,10 @@ final class StaleSolve {
 
     var schedule =
         StaleSchedule.order(
-            compiled, result.bound().orElseThrow().elements(), result.metadata().orElseThrow());
+            compiled,
+            result.bound().orElseThrow().elements(),
+            result.metadata().orElseThrow(),
+            ValueOrder.of(paths, result));
     if (!schedule.refused().isEmpty()) return refuse(events, schedule.refused());
 
     if (schedule.elements().isEmpty()) {
@@ -328,9 +389,17 @@ final class StaleSolve {
       var run = new Run(site, events, captured, checkpoint, ledger, new Engine.ProposalCompiles());
       var previous = LastStale.read(paths, captured.result().bound().orElseThrow());
       var done = new ArrayList<Done>();
-      var waiting = new Waiting(captured.result(), steps);
-
-      for (var step : steps) {
+      var layout = paths.layout();
+      var waiting =
+          new Waiting(
+              captured.result(),
+              steps,
+              ValueOrder.of(paths, captured.result()),
+              layout == null ? List.of() : layout.features());
+      var queue = new ArrayList<>(steps);
+      while (!queue.isEmpty()) {
+        var step = queue.removeFirst();
+        if (waiting.resolved(step.element(), done)) continue;
         noteInterruption();
         if (interrupted.get())
           return refuse(events, List.of(StaleSchedule.solve(Cause.CANCELLED, step.element())));
@@ -368,14 +437,17 @@ final class StaleSolve {
             return refuse(events, List.of(finding));
           }
         }
-        var ended = job(owned.beforeJob(site, inputs), run, step, done, request);
+        var ended = job(owned.beforeJob(site, inputs), run, step, done, request, waiting);
         if (ended.isPresent()) return ended.orElseThrow();
-        if (waiting.needsLowering(done.getLast().designs())) {
-          var proposal =
-              new CurrentCheck.Proposal(step.element(), done.getLast().solved().keySet());
-          var invalid = waiting.advance(compileProposals(run, done), done.size() - 1, proposal);
-          if (invalid.isPresent()) return refuse(events, List.of(invalid.orElseThrow()));
+        var source = waiting.waits.get(step.element());
+        if (source != null) {
+          queue.add(step);
+          var blocked = waiting.waitFor(step.element(), source, queue);
+          if (blocked.isPresent()) return refuse(events, List.of(blocked.orElseThrow()));
+          continue;
         }
+        var invalid = advance(run, done, waiting, step.element());
+        if (invalid.isPresent()) return refuse(events, List.of(invalid.orElseThrow()));
       }
 
       if (owned.shared()) owned.pipe().releaseCapture(interrupted);
@@ -386,6 +458,21 @@ final class StaleSolve {
       if (exit == ExitCode.FINISHED) owned.completed();
       return exit;
     }
+  }
+
+  /// Recheck the complete proposed prefix before a staged solution may supply another job.
+  private Optional<Finding> advance(Run run, List<Done> done, Waiting waiting, String element)
+      throws IOException, ExecutionException {
+    if (!waiting.needsLowering(done.getLast().designs())) return Optional.empty();
+    var proposal = new CurrentCheck.Proposal(element, done.getLast().solved().keySet());
+    var invalid = waiting.advance(compileProposals(run, done), done.size() - 1, proposal);
+    if (invalid.isPresent() || !waiting.values) return invalid;
+    waiting.graph = ValueOrder.of(paths, waiting.current);
+    var loops = waiting.ordering().loops();
+    if (!loops.isEmpty()) {
+      return Optional.of(StaleSchedule.solve(Cause.CYCLE, String.join(", ", loops.getFirst())));
+    }
+    return Optional.empty();
   }
 
   /// The design texts that the offers of the done jobs leave, the latest job's where several edited
@@ -457,7 +544,12 @@ final class StaleSolve {
   /// Runs the job of one step. Gives the exit when the run ends with it, and nothing when its job
   /// is done and the next may start.
   private Optional<ExitCode> job(
-      WorkerPipe pipe, Run run, StaleSchedule.Step step, List<Done> done, JsonObject request)
+      WorkerPipe pipe,
+      Run run,
+      StaleSchedule.Step step,
+      List<Done> done,
+      JsonObject request,
+      Waiting waiting)
       throws IOException, InterruptedException {
     pipe.stale(run.site(), run.checkpoint(), request.members());
     var first = pipe.takeUninterrupted(interrupted);
@@ -474,12 +566,17 @@ final class StaleSolve {
           refuse(run.events(), List.of(StaleSchedule.solve(Cause.CANCELLED, step.element()))));
 
     pipe.send(Map.of("job", new JsonString(job)));
-    return await(run, pipe, step, job, done);
+    return await(run, pipe, step, job, done, waiting);
   }
 
   /// Follows the worker through one job: progress as it comes, then its result.
   private Optional<ExitCode> await(
-      Run run, WorkerPipe pipe, StaleSchedule.Step step, String job, List<Done> done)
+      Run run,
+      WorkerPipe pipe,
+      StaleSchedule.Step step,
+      String job,
+      List<Done> done,
+      Waiting waiting)
       throws IOException {
     try {
       while (true) {
@@ -492,6 +589,12 @@ final class StaleSolve {
         } else if (message.members().get("done") instanceof JsonInteger progress) {
           run.events().emit(new Event.SolveProgress(progress.value(), total(message)));
         } else if (message.members().get("result") instanceof JsonObject result) {
+          if (waiting.values && message.members().get("waitingFor") instanceof JsonString source) {
+            run.ledger().remove(job);
+            waiting.waits.put(step.element(), source.value());
+            return Optional.empty();
+          }
+          waiting.waits.remove(step.element());
           return ended(run, step, job, result, message, done);
         }
       }

@@ -152,6 +152,16 @@ final class SolveChanges {
         throw new IllegalArgumentException(name + " has the wrong staged file for " + member);
       }
       var bytes = SolveEvidence.artifact(jobs, id, List.of(source));
+      var retained = entry.evidence().acceptance().members().get("publishedValues");
+      var values = Engine.solvedValues(bytes);
+      if (retained != null || values.isPresent()) {
+        if (!(retained instanceof JsonArray records)
+            || records.elements().size() != members.size()
+            || values.isEmpty()
+            || !values.orElseThrow().encode().equals(records.elements().get(index))) {
+          throw new IllegalArgumentException(name + " has changed published value evidence");
+        }
+      }
       if (!Fingerprint.of(bytes).text().equals(WorkerResult.text(fact, "solutionFingerprint"))
           || solved.putIfAbsent(destination, bytes) != null) {
         throw new IllegalArgumentException(

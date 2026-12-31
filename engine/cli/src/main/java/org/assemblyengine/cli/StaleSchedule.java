@@ -145,6 +145,15 @@ final class StaleSchedule {
   static Order order(
       List<Finding> blocking, List<EditorResult.Element> elements, EditorResult.Metadata metadata) {
     var graph = StaleOrder.of(elements, metadata);
+    return order(blocking, elements, metadata, graph);
+  }
+
+  /// The published value graph includes saved observations in addition to digest dependencies.
+  static Order order(
+      List<Finding> blocking,
+      List<EditorResult.Element> elements,
+      EditorResult.Metadata metadata,
+      StaleOrder graph) {
     var loops = graph.loops();
     if (!loops.isEmpty()) {
       var refused = new ArrayList<>(blocking);

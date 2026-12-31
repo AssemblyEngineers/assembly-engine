@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.authoring.SiteSettings;
@@ -34,8 +35,10 @@ import org.assemblyengine.authoring.api.OwnBlocksUnavailable;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.ProposedView;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
+import org.assemblyengine.authoring.api.ValueAnswer;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -70,6 +73,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.ValueKey;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -95,6 +99,8 @@ final class WorkerProblem implements Problem {
   private final CapturedWorld retained;
   private @Nullable Path site;
   private @Nullable WorldLayout layout;
+  private @Nullable WorkerValues values;
+  private final AtomicReference<String> forbiddenFile;
   private @Nullable Writes writes;
   private @Nullable FirstBlockQueries firstQueries;
   private @Nullable OriginalBlocks originals;
@@ -154,10 +160,12 @@ final class WorkerProblem implements Problem {
       EditorResult.SolvedBinding binding,
       Printing printing,
       AtomicBoolean digestRead,
+      AtomicReference<String> forbiddenFile,
       SurfaceReads surfaceReads) {
     this.surfaceReads = surfaceReads;
     this.printing = printing;
     this.digestRead = digestRead;
+    this.forbiddenFile = forbiddenFile;
     this.element = element;
     this.named = Map.copyOf(named);
     this.settings = settings;
@@ -212,6 +220,7 @@ final class WorkerProblem implements Problem {
     var names = directNames(kind.orElseThrow(), target);
     if (names.isEmpty()) return Optional.empty();
     var named = new TreeMap<String, Element>(CodePointOrder.INSTANCE);
+    var forbiddenFile = new AtomicReference<String>();
     for (String name : names.orElseThrow()) {
       var found =
           binding.facts().elements().stream()
@@ -224,7 +233,12 @@ final class WorkerProblem implements Problem {
             WorkerBinding.values(
                 binding, found.orElseThrow(), kits, lowering::turned, surfaceReads);
         if (value.isEmpty()) return Optional.empty();
-        named.put(name, value.orElseThrow().element(settings));
+        var captured = value.orElseThrow();
+        named.put(
+            name,
+            valuesOnly(kind.orElseThrow(), target, name)
+                ? captured.valuesOnly(settings, () -> forbiddenFile.set(name))
+                : captured.element(settings));
       }
     }
     var printing =
@@ -253,7 +267,23 @@ final class WorkerProblem implements Problem {
             WorkerBinding.localBinding(binding, target),
             printing,
             digestRead,
+            forbiddenFile,
             surfaceReads));
+  }
+
+  /// A separate ordinary reference to the same element still grants its existing file access.
+  private static boolean valuesOnly(
+      EditorResult.Kind kind, EditorResult.Element target, String name) {
+    if (kind.values().valuesOnly().isEmpty()) return false;
+    for (var member : kind.members().entrySet()) {
+      if (!member.getValue().equals("ELEMENT") && !member.getValue().equals("ELEMENTS")) continue;
+      if (kind.values().valuesOnly().contains(new Name(member.getKey()))) continue;
+      var value = kind.named(target, member.getKey());
+      if (value.isPresent() && WorkerBinding.digestNames(value.orElseThrow()).contains(name)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Keeps the components of the capture, whose closures say what a solver's new element can be.
@@ -517,6 +547,62 @@ final class WorkerProblem implements Problem {
     // The receipts and the index of the same site answer which element built a block.
     this.site = site;
     if (printing.sources().containsKey("world.ae")) layout = WorldLayout.open(site);
+    values =
+        new WorkerValues(
+            printing.capture(), printing.kind(), printing.target(), binding, component, layout);
+  }
+
+  /// A feature request outside a world must fail even when the callback catches the refusal.
+  private WorkerValues values() {
+    var current = values;
+    if (current == null) {
+      throw new IllegalArgumentException("The published_values feature requires a world");
+    }
+    return current;
+  }
+
+  @Override
+  public synchronized ValueSource reference(Name member, int index) {
+    return values().reference(member, index);
+  }
+
+  @Override
+  public synchronized List<ValueSource> valueSources(Name kind) {
+    return values().members(kind);
+  }
+
+  @Override
+  public synchronized List<ValueSource> valueSourcesNear(Name kind, List<Box> boxes) {
+    return values().near(kind, boxes);
+  }
+
+  @Override
+  public synchronized ValueAnswer value(ValueSource source, ValueKey key, ValueMode mode) {
+    return values().value(source, key, mode);
+  }
+
+  @Override
+  public synchronized void publish(Name member, ValueKey key, ValueAnswer value) {
+    values().publish(member, key, value);
+  }
+
+  /// A caught refusal or missing publication cannot leave a partial offer.
+  synchronized void checkValues(Solution solution) {
+    var denied = forbiddenFile.get();
+    if (denied != null) values().refuseFile(denied);
+    if (values != null) values.check(solution);
+  }
+
+  /// The result's actual solved members determine which publication slots are mandatory.
+  synchronized byte[] envelope(Name member, byte[] context, byte[] payload) {
+    return values == null
+        ? Engine.solvedEnvelope(context, payload)
+        : values.envelope(member, context, payload);
+  }
+
+  /// An unresolved prerequisite cannot be retried until the producer makes progress.
+  synchronized Optional<String> waitingFor() {
+    return values == null ? Optional.empty() : values.waitingFor();
   }
 
   /// Validates the prospective store and returns a precondition only for jobs that used the store.

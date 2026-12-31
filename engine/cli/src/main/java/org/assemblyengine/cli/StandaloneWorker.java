@@ -205,6 +205,11 @@ final class StandaloneWorker {
     }
     var reply = reply(reported, earlier);
     StopPlaces.add(reply, end, selected.binding(), StopPlaces.Destination.STANDALONE);
+    if (stale)
+      selected
+          .problem()
+          .waitingFor()
+          .ifPresent(source -> reply.put("waitingFor", new JsonString(source)));
     answer(output, reply);
     return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
   }

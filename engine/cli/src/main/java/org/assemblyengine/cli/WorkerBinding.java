@@ -84,17 +84,24 @@ final class WorkerBinding {
 
   /// Recreate the solver's local view while replaying the world capture at acceptance.
   static EditorResult.SolvedBinding localBinding(EditorResult.SolvedBinding binding, String owner) {
-    if (!owner.contains(".")) return binding;
+    int separator = owner.indexOf('.');
+    if (separator < 0) return binding;
+    return localBinding(binding, ElementScope.of(owner.substring(0, separator)));
+  }
+
+  /// Convert the captured world to its sole assembly's local element namespace.
+  static EditorResult.SolvedBinding localBinding(
+      EditorResult.SolvedBinding binding, ElementScope scope) {
     return new EditorResult.SolvedBinding(
         binding.metadata(),
         binding.uses(),
         binding.constraints(),
         binding.elements().stream().map(WorkerBinding::localElement).toList(),
         binding.settings(),
-        name -> binding.ownDigests().apply(qualified(owner, name)),
+        name -> binding.ownDigests().apply(scope.qualify(name)),
         binding.requires(),
         binding.names(),
-        name -> binding.namedDigests().apply(qualified(owner, name)),
+        name -> binding.namedDigests().apply(scope.qualify(name)),
         binding.calculations());
   }
 

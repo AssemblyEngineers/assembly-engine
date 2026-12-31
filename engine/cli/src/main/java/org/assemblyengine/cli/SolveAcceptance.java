@@ -13,11 +13,13 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.serve.JobLedger;
@@ -54,6 +56,10 @@ final class SolveAcceptance {
       List<SolveReview.Entry> entries)
       throws IOException {
     var changes = new SolveChanges(jobs, inputs, request.open());
+    var layout = jobs.layout();
+    if (layout != null && !WorldLayout.open(jobs.root()).features().equals(layout.features())) {
+      throw new IllegalArgumentException("The required world features changed during review");
+    }
     var current = changes.compile();
     // A binding-table guard also covers ordinary served offers. Only a continuing condition or
     // a batch requires whole-site admission. Every job still replays its exact captured problem.
@@ -66,6 +72,7 @@ final class SolveAcceptance {
       if (whole) SolveAdmission.check(current);
     }
     var finalBinding = binding(current, entries.getFirst());
+    checkPublishedValues(jobs, current, entries);
     for (var entry : entries) {
       if (entry.evidence().acceptance().members().get("links") instanceof JsonObject links) {
         DesignLinks.checkFinal(links, finalBinding);
@@ -116,6 +123,9 @@ final class SolveAcceptance {
       }
       changes.stage(entry, before, original);
       var after = changes.compile();
+      if (evidence.acceptance().members().containsKey("publishedValues")) {
+        ValueOrder.checkEdit(before, after, evidence.acceptance());
+      }
       var edited = binding(after, entry);
       if (!evidence.after().members().isEmpty()) {
         var loop = StaleOrder.loopReason(original, edited);
@@ -135,6 +145,29 @@ final class SolveAcceptance {
           "solve " + target + " again. " + invalid.getMessage(), invalid);
     } catch (NoSuchElementException | IllegalStateException invalid) {
       throw new IllegalArgumentException("solve " + target + " again. Incomplete capture", invalid);
+    }
+  }
+
+  /// A later job can invalidate a source used in an earlier proposal. Check the final binding.
+  private static void checkPublishedValues(
+      JobPaths jobs, EditorResult result, List<SolveReview.Entry> entries) throws IOException {
+    var layout = jobs.layout();
+    if (layout == null || !layout.features().contains(WorldFormat.PUBLISHED_VALUES)) return;
+    var loops = ValueOrder.of(jobs, result).loops();
+    if (!loops.isEmpty()) {
+      throw new IllegalArgumentException("AE8029 cycle " + String.join(", ", loops.getFirst()));
+    }
+    for (var entry : entries) {
+      var facts = entry.evidence().acceptance();
+      if (!facts.members().containsKey("publishedValues")) continue;
+      String target = WorkerResult.text(facts, "element");
+      var element = SolveChanges.element(result, target);
+      for (var file : WorkerResult.members(facts)) {
+        String member = WorkerResult.text(file, "member");
+        if (element.solved().get(member) != EditorResult.SolveState.CURRENT) {
+          throw new IllegalArgumentException(target + " has changed published value inputs");
+        }
+      }
     }
   }
 

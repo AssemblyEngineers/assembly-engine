@@ -197,6 +197,7 @@ final class WorkerResult {
       Solution solution,
       Map<String, EditorResult.Source> open)
       throws IOException {
+    problem.checkValues(solution);
     var companions = solution.storeFiles();
     var store = problem.storeFor(companions);
 
@@ -237,6 +238,13 @@ final class WorkerResult {
     List<Companion> staged = stage(jobs, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
+    var values =
+        proposed.stream()
+            .map(file -> Engine.solvedValues(file.envelope().bytes()))
+            .flatMap(Optional::stream)
+            .<JsonValue>map(record -> record.encode())
+            .toList();
+    if (!values.isEmpty()) accepted.put("publishedValues", new JsonArray(values));
     if (guardedOwnership) accepted.put("ownership", ownership);
     links.ifPresent(evidence -> accepted.put("links", evidence));
     view.ifPresent(evidence -> accepted.put("proposed", evidence));
@@ -308,7 +316,7 @@ final class WorkerResult {
     return new DesignRewrite.SolvedFile(
         member.text(),
         destination(element, member.text()),
-        new EditorResult.Source(Engine.solvedEnvelope(context, payload)));
+        new EditorResult.Source(problem.envelope(member, context, payload)));
   }
 
   static String destination(String element, String member) {

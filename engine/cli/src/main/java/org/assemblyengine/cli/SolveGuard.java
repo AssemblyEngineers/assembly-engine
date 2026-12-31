@@ -24,6 +24,7 @@ final class SolveGuard {
   /// A continuing input or a design condition requires the whole review to be checked.
   static boolean required(JsonObject acceptance) {
     return acceptance.members().containsKey("links")
+        || acceptance.members().containsKey("publishedValues")
         || acceptance.members().containsKey("proposed")
         || acceptance.members().containsKey("currentInputs")
         || acceptance.members().containsKey("protectionsForNewElement")

@@ -52,13 +52,36 @@ record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[
         binding.sources(),
         binding.metadata(),
         new ToolBinding.Facts(
-            facts.elements(),
+            facts.elements().stream().map(this::withProposals).toList(),
             facts.settings(),
             facts.inputs(),
             facts.load(),
             Optional.of(replaced)),
         binding.capturedSourcesValid(),
         binding.blocking());
+  }
+
+  /// Staged slots have passed the prefix check. Omitted members keep their own verdict.
+  private EditorResult.Element withProposals(EditorResult.Element element) {
+    var staged = proposed.get(element.name());
+    if (staged == null) return element;
+    var solved = new LinkedHashMap<>(element.solved());
+    staged.forEach((member, bytes) -> {
+      if (Engine.solvedValues(bytes).isPresent())
+        solved.put(member, EditorResult.SolveState.CURRENT);
+    });
+    return new EditorResult.Element(
+        element.name(),
+        element.kind(),
+        element.component(),
+        element.start(),
+        element.end(),
+        element.nameStart(),
+        element.nameEnd(),
+        element.box(),
+        element.cells(),
+        element.members(),
+        solved);
   }
 
   /// The digest of an element together with the bytes of the files its members hold.
