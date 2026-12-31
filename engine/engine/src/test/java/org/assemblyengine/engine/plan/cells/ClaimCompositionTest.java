@@ -110,6 +110,27 @@ class ClaimCompositionTest {
         new ClaimComposition("minecraft:overworld", List.of(AB), SharedCells.merges(built));
     assertEquals(
         built, replay.compare(P, 0, "amber", Set.of("amber.a"), List.of(A), initial).row());
+
+    // Amber repeats its applied contribution. Blue's overlays still win even after Blue removes
+    // its design. Check both the original design and the one with only Amber remaining.
+    var unchanged =
+        new State(
+            AIR,
+            design.stream().map(ClaimCompositionTest::applied).toList(),
+            winner,
+            Optional.empty(),
+            Optional.empty());
+    var repeated = new Initial(winner.content(), Optional.of(unchanged));
+    for (var finished : List.of(design, List.of(A))) {
+      var row = declared.compare(P, 0, "amber", Set.of("amber.a"), finished, repeated).row();
+      assertEquals(row.before(), row.after());
+      var reader =
+          new ClaimComposition("minecraft:overworld", List.of(AB), SharedCells.merges(row));
+      var checked = reader.compare(P, 0, "amber", Set.of("amber.a"), finished, repeated);
+      assertFalse(checked.blocked());
+      assertEquals(winner, checked.row().after().orElseThrow().result());
+      assertEquals(row, checked.row());
+    }
   }
 
   @Test

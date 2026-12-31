@@ -166,8 +166,9 @@ public final class SharedCells {
     var merges = new LinkedHashMap<String, List<String>>();
     row.intended()
         .ifPresent(result -> merges.putAll(ClaimJson.requiredMerge(row.design(), result)));
+    // A repeated local claim still recomposes the built winner, even when its source survives.
     row.after()
-        .filter(state -> !row.before().equals(row.after()) && !state.claims().isEmpty())
+        .filter(state -> !state.claims().isEmpty())
         .ifPresent(state ->
             ClaimJson.requiredMerge(state.claims(), state.result())
                 .forEach(
