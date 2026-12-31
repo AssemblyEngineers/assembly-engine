@@ -89,6 +89,53 @@ history and its index together. A missing legacy record or required scope fails 
 A missing undo archive disables undo. Header names must agree with the
 stored identity. A world with no legacy record cannot admit legacy files.
 
+## Creating a world
+
+Run this command in an empty directory to create the world shown above.
+The directory itself becomes the world.
+
+```sh
+ae world create hall --assembly bay --dimension minecraft:overworld --bounds=0,-1,0:15,15,15
+```
+
+Supply the world name and all three options once. Give the inclusive bounds
+as two triples of decimal integers separated by a colon, minimum first.
+Each triple gives x, y, z in that order. Check both names, the dimension
+and the box by the same rules as the two headers. Reject invalid arguments
+before writing. Refuse a nonempty directory, even if it contains only a
+partial world or an old site. Refuse an enclosing world or site, an
+interrupted conversion and unsafe paths. Report the offending path and reason.
+
+Write only `world.ae`, `bay/assembly.ae` and `.ae-world/format.json`.
+Use the same header spelling as conversion, with UTF-8 and one final
+newline. Write canonical JSON. Create `.ae-world/` exclusively first,
+create each other path exclusively and publish `world.ae` last so discovery
+cannot open a half-written world. On failure remove only paths this attempt
+created. Report any cleanup failure. A second creator must leave the first
+creator's files intact.
+
+On success print `Created world hall with assembly bay.` and exit 0.
+With `--json` write one canonical JSON object followed by a newline.
+
+```json
+{"assembly":"bay","world":"hall"}
+```
+
+Use the usual usage diagnostic and exit 2 for invalid arguments. For a
+refusal exit 1 and for a file error exit 4. Write the path and reason to
+standard error, or one `failed` event to standard output with `--json`.
+
+The world opens immediately with `ae world inspect --json`. Put designs
+in `bay/` and plan with `ae plan --assembly bay` and the usual snapshot
+and registry. Studio can use the same writer by running `ae world create`
+in its new folder with the values from its form and `--json`. The folder
+name is independent of the world name.
+
+If only the two valid headers are present and the store is missing,
+explain how to start in a fresh directory with `ae world create`.
+Never infer a missing format from existing files or offer to recreate
+the store of a world with plans, history or ownership.
+
 ## Public paths and version control
 
 Paths below are relative to the world root. A command that reports a
