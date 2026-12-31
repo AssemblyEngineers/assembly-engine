@@ -169,9 +169,11 @@ as planning. An unrelated stale member cannot supply a value or invalidate
 a current member on its own. A refusal that covers the element covers all
 its members.
 Missing evidence that prevents proof of currency blocks the read. Do not
-make unrelated pending elements prerequisites. A pending external proposal
-cannot satisfy the question. An earlier checked proposal in this same guarded
-run can, subject to the final replay below.
+make unrelated pending elements prerequisites. An unchecked proposal in this
+run blocks the read, including through other readers. An earlier checked
+proposal in this run can supply the answer, subject to final replay.
+Another session's unaccepted offer leaves the committed answer in force.
+If it commits before acceptance, replay the resulting binding under the lock.
 
 For each selection keep the question and exact ordered result.
 For each value read keep the reader and slot, origin question, source,

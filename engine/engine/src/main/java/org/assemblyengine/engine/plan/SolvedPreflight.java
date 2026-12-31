@@ -70,10 +70,11 @@ final class SolvedPreflight {
   private final Map<Slot, SolveState> states = new LinkedHashMap<>();
   private final Set<Slot> visiting = new LinkedHashSet<>();
   private final Map<Replay, Boolean> replays = new LinkedHashMap<>();
-  private final Map<Slot, Set<String>> dependencies = new LinkedHashMap<>();
+  private final Map<Slot, Set<Slot>> dependencies = new LinkedHashMap<>();
+  private final Set<String> producers = new LinkedHashSet<>();
 
   /// The same path can be named by several members, each with its own binding.
-  private record Slot(String element, String member) {}
+  record Slot(String element, String member) {}
 
   private final Map<String, CheckedFile> checkedFiles = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, byte[]> payloads = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -226,7 +227,8 @@ final class SolvedPreflight {
         Collections.unmodifiableMap(failures),
         new ElementData(files, payloads),
         Collections.unmodifiableMap(facts),
-        Map.copyOf(dependencies));
+        Map.copyOf(dependencies),
+        Set.copyOf(producers));
   }
 
   /// The first failing member in code point order supplies the element's lowering refusal.
@@ -331,10 +333,14 @@ final class SolvedPreflight {
         || !evidence.component().equals(element.component())
         || !evidence.kind().equals(element.kind())
         || !evidence.declarations().equals(kind.values())) return false;
+    if (!evidence.publications().isEmpty()) producers.add(element.name());
     if (evidence.observations().isEmpty()) return true;
-    var sources = new LinkedHashSet<String>();
+    var sources = new LinkedHashSet<Slot>();
     for (var pair : evidence.sources()) {
-      sources.add(scope.local(((JsonString) pair.elements().getFirst()).value()));
+      sources.add(
+          new Slot(
+              scope.local(((JsonString) pair.elements().getFirst()).value()),
+              ((JsonString) pair.elements().getLast()).value()));
     }
     dependencies.put(new Slot(element.name(), member), Set.copyOf(sources));
     var key = new Replay(element.name(), evidence.solver(), evidence.observations());
@@ -438,10 +444,11 @@ final class SolvedPreflight {
       Map<String, Cause> failures,
       ElementData data,
       Map<String, Map<String, SolveState>> facts,
-      Map<Slot, Set<String>> dependencies) {
+      Map<Slot, Set<Slot>> dependencies,
+      Set<String> producers) {
     /// The same preflight with the kits that the lowerers, rules and report contributors read.
     Prepared withKits(Map<String, Kit> kits) {
-      return new Prepared(failures, data.withKits(kits), facts, dependencies);
+      return new Prepared(failures, data.withKits(kits), facts, dependencies, producers);
     }
 
     /// A lowerer can refuse a source after its envelope passed. Propagate that refusal through
@@ -459,9 +466,10 @@ final class SolvedPreflight {
       do {
         changed = false;
         for (var entry : dependencies.entrySet()) {
-          if (Collections.disjoint(entry.getValue(), refused)) continue;
-          blocked.add(entry.getKey());
-          if (refused.add(entry.getKey().element())) changed = true;
+          if (entry.getValue().stream()
+              .anyMatch(source -> refused.contains(source.element()) || blocked.contains(source))) {
+            if (blocked.add(entry.getKey())) changed = true;
+          }
         }
       } while (changed);
       return blocked;
@@ -484,10 +492,10 @@ final class SolvedPreflight {
       var blocked = blocked(lowered);
       for (Lowered result : lowered) {
         if (result instanceof Lowered.Unresolved refused
-            && refused.causes().contains(Cause.STALE)) {
+            && (refused.causes().contains(Cause.STALE)
+                || producers.contains(refused.element().name()))) {
           String name = refused.element().name();
-          if (failures.containsKey(name)
-              || blocked.stream().anyMatch(slot -> slot.element().equals(name))) continue;
+          if (failures.containsKey(name)) continue;
           var members = new LinkedHashMap<>(Objects.requireNonNull(facts.get(name)));
           members.replaceAll((_, state) -> state == SolveState.CURRENT ? SolveState.STALE : state);
           stale.put(name, Collections.unmodifiableMap(members));

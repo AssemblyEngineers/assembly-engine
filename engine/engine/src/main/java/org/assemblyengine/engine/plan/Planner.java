@@ -1233,7 +1233,7 @@ public final class Planner {
             new Rules(components.rules(), checked.data(), settings),
             new Reports(components.reports(), checked.data(), settings));
     Placement placement = place(compiling, compiled, declared, checked, reads);
-    var solved = checked.factsAfterLowering(placement.lowered().orElseGet(List::of));
+    var solved = placement.solved();
     Outcome<CompiledPlan> outcome = planOutcome(compiling, source, placement);
     return new CellsBuilt(outcome, placement.lowered(), placement.design(), solved);
   }
@@ -1318,7 +1318,8 @@ public final class Planner {
       Outcome<Placed> outcome,
       List<Finding> found,
       Optional<List<Lowered>> lowered,
-      Supplier<DesignCells> design) {}
+      Supplier<DesignCells> design,
+      Map<String, Map<String, SolveState>> solved) {}
 
   /// Plans the cells of the compiled site, lowering its extension elements first and reading the
   /// ownership index once the cells are known. Rules and report contributors see the placement
@@ -1358,7 +1359,8 @@ public final class Planner {
           new Outcome.Done<>(new Placed(planned, List.of(), Releases.NONE, ruleMargin)),
           planned.findings(),
           Optional.empty(),
-          () -> DesignCells.NONE);
+          () -> DesignCells.NONE,
+          checked.facts());
     }
 
     FamilyDeclarations families = declarationsOf(components.families());
@@ -1371,6 +1373,8 @@ public final class Planner {
             families,
             declared.rules().settings());
     List<Lowered> lowered = Lowering.lower(components.registrations(), inputs, checked.failures());
+    // Only the first pass distinguishes a refusal of the whole producer from one stale slot.
+    var solved = checked.factsAfterLowering(lowered);
     var failures = checked.failuresAfterLowering(lowered);
     if (!failures.equals(checked.failures())) {
       lowered = Lowering.lower(components.registrations(), inputs, failures);
@@ -1386,7 +1390,8 @@ public final class Planner {
               refused.refusedAs(),
               first.preliminary().findings(),
               Optional.of(lowered),
-              first.design());
+              first.design(),
+              solved);
       case Outcome.Done<Cells> done -> {
         Cells ownership = done.value();
         CellPlanner.Placement held =
@@ -1397,7 +1402,8 @@ public final class Planner {
 
         Outcome<Placed> ordered =
             ordered(stored, families, finalPass, planned, ownership, ruleMargin);
-        yield new Placement(ordered, planned.findings(), Optional.of(lowered), finalPass.design());
+        yield new Placement(
+            ordered, planned.findings(), Optional.of(lowered), finalPass.design(), solved);
       }
     };
   }

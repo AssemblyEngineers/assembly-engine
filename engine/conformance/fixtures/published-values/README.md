@@ -91,7 +91,8 @@ row. Replaying a question never executes its solver.
 | Optional absence replay | Accept an optional absent read of `marks` on a selected `plain` peer. Declare and publish it there | Absent becomes known. The reader is stale |
 | First solve | Remove the producer solution and binding together | Declared but unsolved. The reader sees stale with no payload and cannot stage |
 | Old solution | Keep the file but change a checked producer input | Stale, no access to the previous set. Optional mode also blocks |
-| Pending | Leave a replacement awaiting external acceptance | Stale even if the saved file still matches. No preview bytes |
+| Pending | Leave a replacement unchecked in this run | Stale for the source and its dependent readers. No preview bytes |
+| Two sessions | Leave a replacement for `a` awaiting acceptance in another session. Read `a` and offer `b` | Return the committed value. Accept `b` while the replacement waits. Repeat with the replacement committed first and a changed value. Refuse `b` on replay |
 | Failed | A producer attempt fails after emitting a value | No staged answer. Dependent attempts cannot use its output or fall back to old bytes |
 | Transitive | `a` reads a current `east.e`. Make only `e` stale | The read blocks even if `a` has identical bytes |
 | Unavailable replay | Replay the blocked first solve before and after `a` is accepted | Stale again, then known. Neither replay turns the blocked attempt into an offer |
@@ -105,7 +106,7 @@ row. Replaying a question never executes its solver.
 | Changed declaration | Bump the producer version to 2 with identical positions | Old consumers refuse, no implicit upgrade |
 
 For the first solve replace each known answer by `["stale","missing"]`.
-For an invalidated producer use `["stale","out_of_date"]`, for an external
+For an invalidated producer use `["stale","out_of_date"]`, for an unchecked local
 proposal `["stale","pending"]` and for a producer failure
 `["stale","failed"]`. Keep the question and origin unchanged. These rows
 are evidence of the attempt only.

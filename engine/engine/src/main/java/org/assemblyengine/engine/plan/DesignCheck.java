@@ -381,7 +381,10 @@ public final class DesignCheck {
         String producer = ((JsonString) pair.elements().getFirst()).value();
         String member = ((JsonString) pair.elements().getLast()).value();
         if (facts.getOrDefault(localName(producer), Map.of()).get(member) != SolveState.CURRENT) {
-          return labels() + " puts " + producer + " out of date. This change is not supported yet.";
+          return valueEditLabels()
+              + " puts "
+              + producer
+              + " out of date. This change is not supported yet.";
         }
       }
     }
@@ -559,6 +562,20 @@ public final class DesignCheck {
   private static boolean after(SourceText.LineColumn start, Place.Position position) {
     return start.line() > position.line()
         || (start.line() == position.line() && start.column() > position.column());
+  }
+
+  /// Name new elements in the same namespace as the producer in a value refusal.
+  private String valueEditLabels() {
+    var world = layout;
+    if (world == null) return labels();
+    return String.join(
+        ", ",
+        request.changes().stream()
+            .map(change ->
+                change instanceof DesignChange.NewElement added
+                    ? "new " + added.kind() + " " + world.scope().qualify(added.name())
+                    : change.label(subject()))
+            .toList());
   }
 
   private String labels() {

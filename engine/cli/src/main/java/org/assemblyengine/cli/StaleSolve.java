@@ -89,6 +89,7 @@ final class StaleSolve {
   static final class Waiting {
     private StaleOrder graph;
     private final Map<String, Set<String>> waits = new LinkedHashMap<>();
+    private final Map<String, List<JsonObject>> attempts = new LinkedHashMap<>();
     private final boolean values;
     private final TreeSet<String> marked = new TreeSet<>(CodePointOrder.INSTANCE);
     private final Map<CurrentCheck.Input, Transition> spoiled = new LinkedHashMap<>();
@@ -164,7 +165,10 @@ final class StaleSolve {
       for (var producer : producers) {
         if (pending.stream().noneMatch(step -> step.element().equals(producer))) {
           return Optional.of(
-              Finding.Named.refused(Place.NONE, target, "Solve " + producer + " first."));
+              Finding.Named.refused(
+                  Place.NONE,
+                  target,
+                  "Solve " + producer + " first. " + waitReason(target, producer)));
         }
       }
       var steps = new LinkedHashMap<String, StaleSchedule.Step>();
@@ -174,6 +178,19 @@ final class StaleSolve {
           .order(steps.keySet())
           .forEach(name -> pending.add(Objects.requireNonNull(steps.get(name))));
       return Optional.empty();
+    }
+
+    /// Keep all blocked reads through retries, even when a later attempt changes its sources.
+    private void blocked(String reader, JsonObject sources) {
+      attempts.computeIfAbsent(reader, _ -> new ArrayList<>()).add(sources);
+      waits.put(reader, sources.members().keySet());
+    }
+
+    /// Report the source's exact blocked rows when the run cannot make progress.
+    private String waitReason(String target, String producer) {
+      var history = Objects.requireNonNull(attempts.get(target));
+      var answer = Objects.requireNonNull(history.getLast().members().get(producer));
+      return ((JsonString) answer).value();
     }
 
     /// Merge each unresolved wait with the current accepted and staged edges.
@@ -608,7 +625,7 @@ final class StaleSolve {
         } else if (message.members().get("result") instanceof JsonObject result) {
           if (waiting.values && message.members().get("waitingFor") instanceof JsonObject sources) {
             run.ledger().remove(job);
-            waiting.waits.put(step.element(), sources.members().keySet());
+            waiting.blocked(step.element(), sources);
             return Optional.empty();
           }
           waiting.waits.remove(step.element());

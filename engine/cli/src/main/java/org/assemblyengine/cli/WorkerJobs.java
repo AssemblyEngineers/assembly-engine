@@ -16,7 +16,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
@@ -610,7 +609,6 @@ final class WorkerJobs implements Worker.Jobs {
         openJob(channel, Objects.requireNonNull(message.members().get("id")), job, start, solve);
     started(channel, message, job);
     var pinned = admitted.target().problem().forSolver(registered.solver());
-    pinned.pendingValues(pendingProducers());
     var texts = ToolText.texts(start.retained().load().orElseThrow().current());
     pinned.openDocuments(texts);
     JobEnd end;
@@ -725,18 +723,6 @@ final class WorkerJobs implements Worker.Jobs {
     JobEnd end = StopSubjects.checked(solve.run(solver, problem, element, dataFiles), binding);
     CommandLog.jobEnded(solve, end);
     return end;
-  }
-
-  /// A retained offer is pending until its job is discarded.
-  private synchronized Set<String> pendingProducers() {
-    var names = new TreeSet<String>();
-    completed
-        .values()
-        .forEach(record -> {
-          if (record.members().get("acceptance") instanceof JsonObject facts
-              && facts.members().get("element") instanceof JsonString name) names.add(name.value());
-        });
-    return names;
   }
 
   /// Retains the end before releasing waiting requests and the front's job barrier.

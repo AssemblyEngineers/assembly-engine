@@ -140,11 +140,18 @@ public final class ValueQueries {
   public static final class Wait extends IllegalStateException {
     private static final long serialVersionUID = 1L;
     private final String producer;
+    private final transient JsonArray evidence;
 
     /// Include the actual producer in the diagnostic and the wait graph.
-    private Wait(String producer, String message) {
+    private Wait(String producer, String message, JsonArray evidence) {
       super(message);
       this.producer = producer;
+      this.evidence = evidence;
+    }
+
+    /// The exact selection and blocked question, for the run alone.
+    public JsonArray evidence() {
+      return evidence;
     }
 
     /// The element whose current solution is needed.
@@ -188,7 +195,7 @@ public final class ValueQueries {
     var record =
         current
             .apply(source.name(), member)
-            .orElseThrow(() -> new Wait(full, subject + " is stale. Solve " + full + " first."));
+            .orElseThrow(() -> waitFor(source, question, full, member, subject));
     var value = record.publication(key);
     var pair = ValueEvidence.pair(full, member);
     if (value.unavailable()) {
@@ -211,6 +218,27 @@ public final class ValueQueries {
               List.of(new JsonString("known"), pair, new JsonString(value.fingerprint().text()))));
     }
     return Optional.of(value);
+  }
+
+  /// A blocked question is retained for diagnosis only, outside accepted observations.
+  private Wait waitFor(
+      Source source, JsonArray question, String full, String member, String subject) {
+    var producer = element(source.name());
+    var state = producer.solved().get(member);
+    String reason =
+        state == EditorResult.SolveState.ABSENT
+                || (state == null && !producer.members().containsKey(member))
+            ? "missing"
+            : "out_of_date";
+    var origin = source.origin();
+    var selection =
+        new JsonArray(List.of(origin, Objects.requireNonNull(observations.get(origin))));
+    var stale = new JsonArray(List.of(new JsonString("stale"), new JsonString(reason)));
+    var read = new JsonArray(List.of(question, stale));
+    return new Wait(
+        full,
+        subject + " is stale (" + reason + "). Solve " + full + " first.",
+        new JsonArray(List.of(selection, read)));
   }
 
   /// The selected solver must itself have access to the defining component.

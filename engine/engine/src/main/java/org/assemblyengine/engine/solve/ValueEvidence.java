@@ -3,6 +3,7 @@ package org.assemblyengine.engine.solve;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -103,6 +104,7 @@ public record ValueEvidence(
   private static JsonArray publications(CanonicalStream input, ValueDeclarations declarations)
       throws NotCanonical {
     var rows = new ArrayList<JsonValue>();
+    var seen = new LinkedHashSet<ValueKey>();
     for (var token = input.next(); token != Token.END_ARRAY; token = input.next()) {
       if (token != Token.START_ARRAY || rows.size() >= declarations.publications().size()) {
         throw ValueCodec.invalid();
@@ -116,6 +118,7 @@ public record ValueEvidence(
       var key =
           ValueCodec.readKey(
               new JsonArray(List.of(row.getFirst(), row.get(1), row.get(3), row.get(2))));
+      if (!seen.add(key)) throw ValueCodec.invalid();
       var declaration =
           declarations.publications().stream()
               .filter(p -> p.key().equals(key))

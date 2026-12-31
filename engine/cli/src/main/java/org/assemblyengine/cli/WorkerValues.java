@@ -1,19 +1,22 @@
 package org.assemblyengine.cli;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.Problem.ValueMode;
 import org.assemblyengine.authoring.api.Problem.ValueSource;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.ValueAnswer;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -38,8 +41,8 @@ final class WorkerValues {
   private final @Nullable ValueQueries queries;
   private final Map<ValueKey, PublishedValue> outputs = new LinkedHashMap<>();
   private @Nullable String refusal;
-  private final Map<String, String> waits = new LinkedHashMap<>();
-  private Set<String> pending = Set.of();
+  private final Map<String, List<JsonValue>> waits = new LinkedHashMap<>();
+  private final List<String> reasons = new ArrayList<>();
 
   /// Bind to the same captured files and currentness facts as the rest of the problem.
   WorkerValues(
@@ -64,7 +67,6 @@ final class WorkerValues {
   /// The committed or staged slot must be current in the captured compile.
   private Optional<ValueEvidence> current(String name, String member) {
     String full = WorkerBinding.qualified(target.name(), name);
-    if (pending.contains(full)) return Optional.empty();
     var element =
         capture.facts().elements().stream()
             .filter(e -> e.name().equals(full))
@@ -124,7 +126,8 @@ final class WorkerValues {
         return result.map(WorkerValues::answer).orElseGet(ValueAnswer.Absent::new);
       });
     } catch (ValueQueries.Wait stale) {
-      waits.put(stale.producer(), Objects.toString(stale.getMessage(), "Stale producer"));
+      waits.computeIfAbsent(stale.producer(), _ -> new ArrayList<>()).add(stale.evidence());
+      reasons.add(Objects.toString(stale.getMessage(), "Stale producer"));
       return new ValueAnswer.Stale();
     }
   }
@@ -168,7 +171,7 @@ final class WorkerValues {
   /// All outputs and observations are fixed before staging the first file.
   void check(Solution solution) {
     if (refusal != null) throw new IllegalArgumentException(refusal);
-    if (!waits.isEmpty()) throw new IllegalArgumentException(String.join(", ", waits.values()));
+    if (!waits.isEmpty()) throw new IllegalArgumentException(String.join(", ", reasons));
     var members = new LinkedHashSet<Name>();
     members.add(solution.member());
     solution.others().forEach(other -> members.add(other.member()));
@@ -202,12 +205,12 @@ final class WorkerValues {
 
   /// A blocked attempt reports its producer without staging any outputs.
   Map<String, String> waitingFor() {
-    return refusal == null ? Map.copyOf(waits) : Map.of();
-  }
-
-  /// An external offer cannot supply a value from its previous committed file.
-  void pending(Set<String> names) {
-    pending = Set.copyOf(names);
+    if (refusal != null) return Map.of();
+    var result = new LinkedHashMap<String, String>();
+    waits.forEach((source, rows) ->
+        result.put(
+            source, new String(CanonicalJson.write(new JsonArray(rows)), StandardCharsets.UTF_8)));
+    return result;
   }
 
   /// Validate even when the callback ignores a refused read.
