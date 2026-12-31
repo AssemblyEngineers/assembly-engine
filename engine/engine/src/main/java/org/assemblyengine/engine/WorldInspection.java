@@ -26,8 +26,6 @@ import org.assemblyengine.extension.api.space.Position;
 public final class WorldInspection {
   private static final JsonArray EMPTY = new JsonArray(List.of());
   private static final JsonArray FORMATS = new JsonArray(List.of(new JsonInteger(2)));
-  private static final JsonObject ENGINE =
-      new JsonObject(Map.of("read", FORMATS, "write", FORMATS, "features", EMPTY));
   private static final String ORIGINAL = "site.ae";
 
   private WorldInspection() {}
@@ -140,6 +138,7 @@ public final class WorldInspection {
         pending.map(PendingOperation::path).orElse(OpenedWorld.WORLD),
         new JsonString(layout.world()),
         new JsonArray(List.of(assembly)),
+        new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList()),
         JsonNull.NULL,
         pending
             .<JsonValue>map(operation -> new JsonString(operation.operation()))
@@ -175,6 +174,19 @@ public final class WorldInspection {
       JsonValue reason,
       JsonValue operation,
       JsonValue settlement) {
+    return result(kind, path, world, assemblies, EMPTY, reason, operation, settlement);
+  }
+
+  /// Advertise only the features required for this world so older clients can open ordinary worlds.
+  private static JsonObject result(
+      String kind,
+      String path,
+      JsonValue world,
+      JsonArray assemblies,
+      JsonArray features,
+      JsonValue reason,
+      JsonValue operation,
+      JsonValue settlement) {
     return new JsonObject(
         Map.of(
             "kind",
@@ -186,9 +198,9 @@ public final class WorldInspection {
             "assemblies",
             assemblies,
             "engine",
-            ENGINE,
+            new JsonObject(Map.of("read", FORMATS, "write", FORMATS, "features", features)),
             "features",
-            EMPTY,
+            features,
             "reason",
             reason,
             "operation",

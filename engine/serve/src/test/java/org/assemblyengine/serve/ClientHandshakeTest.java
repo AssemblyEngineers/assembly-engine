@@ -61,6 +61,22 @@ class ClientHandshakeTest {
   }
 
   @Test
+  void requiresFeatureEchoBeforeRecoveryAndRechecksTheDeclaration() throws IOException {
+    Path format = root.resolve(".ae-world/format.json");
+    String legacy = Files.readString(format);
+    Files.writeString(format, legacy.replace("[]", "[\"published_values\"]"));
+    var handshake = new ClientHandshake(WorldLayout.open(root));
+    String refusal = "This world needs a newer Studio. Your files are unchanged.";
+    assertRefused(MATCH, refusal);
+    assertRefused(MATCH.replace("{", "{\"features\":[],"), refusal);
+    String echo = MATCH.replace("{", "{\"features\":[\"published_values\"],");
+    assertEquals(Optional.empty(), handshake.refusal(params(echo)));
+    Files.writeString(format, legacy);
+    assertThrows(IOException.class, handshake::open);
+    assertFalse(Files.exists(root.resolve(".ae-world/jobs")));
+  }
+
+  @Test
   void matchingClientRecoversAndClaimsOnlyWorldFiles() throws IOException {
     Path scene = Files.createDirectories(root.resolve(".ae-world/scene"));
     Path scratch = Files.writeString(scene.resolve("scratch-0-0-0.tmp"), "partial");

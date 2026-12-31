@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.layout;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -19,17 +20,29 @@ import org.assemblyengine.engine.layout.WorldView.LegacyPlan;
 import org.jspecify.annotations.Nullable;
 
 /// Checks the declaration only. The readers of historical evidence verify its contents.
-public record WorldFormat(Optional<LegacyHistory> legacyHistory, Map<String, String> designPaths) {
+public record WorldFormat(
+    Optional<LegacyHistory> legacyHistory, Map<String, String> designPaths, List<String> features) {
+  public static final String PUBLISHED_VALUES = "published_values";
+
+  /// Existing readers construct a view with no optional features.
+  public WorldFormat(Optional<LegacyHistory> history, Map<String, String> paths) {
+    this(history, paths, List.of());
+  }
+
   /// Keep the declared translations fixed for the lifetime of the view.
   public WorldFormat {
     designPaths = Map.copyOf(designPaths);
+    features = List.copyOf(features);
+    if (!features.isEmpty() && !features.equals(List.of(PUBLISHED_VALUES))) {
+      throw new IllegalArgumentException("Unsupported world features.");
+    }
   }
 
   /// Why a declaration of another format is refused.
   public static final String OTHER_FORMAT = "Expected format 2.";
 
   /// Why a declaration that requires any feature is refused.
-  public static final String OTHER_FEATURES = "Expected an empty list of supported features.";
+  public static final String OTHER_FEATURES = "Unsupported world features.";
 
   private static final Set<String> FIELDS = Set.of("features", "format", "world");
   private static final Set<String> LEGACY_FIELDS =
@@ -55,21 +68,25 @@ public record WorldFormat(Optional<LegacyHistory> legacyHistory, Map<String, Str
     if (!new JsonString(world).equals(fields.get("world"))) {
       throw new IllegalArgumentException("The world name differs from world.ae.");
     }
-    if (!(fields.get("features") instanceof JsonArray features) || !features.elements().isEmpty()) {
+    if (!(fields.get("features") instanceof JsonArray features)
+        || (!features.elements().isEmpty()
+            && !features.elements().equals(List.of(new JsonString(PUBLISHED_VALUES))))) {
       throw new IllegalArgumentException(OTHER_FEATURES);
     }
+    var required = features.elements().isEmpty() ? List.<String>of() : List.of(PUBLISHED_VALUES);
     if (fields.keySet().equals(FIELDS)) {
-      return new WorldFormat(Optional.empty(), Map.of());
+      return new WorldFormat(Optional.empty(), Map.of(), required);
     }
     if (fields.size() != FIELDS.size() + 1
         || !(fields.get("legacy") instanceof JsonObject legacy)) {
       throw new IllegalArgumentException("Unexpected world format fields.");
     }
-    return legacy(legacy.members(), assembly);
+    return legacy(legacy.members(), assembly, required);
   }
 
   /// Validate the complete declaration before exposing any history or path translation.
-  private static WorldFormat legacy(Map<String, JsonValue> fields, String assembly) {
+  private static WorldFormat legacy(
+      Map<String, JsonValue> fields, String assembly, List<String> features) {
     if (!fields.keySet().containsAll(LEGACY_FIELDS)
         || fields.size() != LEGACY_FIELDS.size() + (fields.containsKey("design_paths") ? 1 : 0)
         || !new JsonString(assembly).equals(fields.get("assembly"))
@@ -98,7 +115,7 @@ public record WorldFormat(Optional<LegacyHistory> legacyHistory, Map<String, Str
             optionalDigest(fields.get("manifest")),
             archive.value(),
             fingerprints);
-    return new WorldFormat(Optional.of(history), legacyPaths(fields));
+    return new WorldFormat(Optional.of(history), legacyPaths(fields), features);
   }
 
   /// Only the original design with the header filename can have moved.

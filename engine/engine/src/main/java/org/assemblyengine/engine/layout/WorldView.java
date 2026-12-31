@@ -174,6 +174,11 @@ public abstract class WorldView {
     return uses;
   }
 
+  /// Required features are fixed by the validated world declaration.
+  public final List<String> features() {
+    return format.features();
+  }
+
   /// The sole assembly's name.
   public final String assembly() {
     return scope.assembly();

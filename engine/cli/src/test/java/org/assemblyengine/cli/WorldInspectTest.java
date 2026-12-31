@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -46,6 +47,26 @@ class WorldInspectTest {
     try (var entries = Files.walk(root)) {
       assertEquals(8, entries.count());
     }
+  }
+
+  @Test
+  void reportsOnlyTheFeaturesRequiredByThisWorld() throws IOException {
+    Files.createDirectories(root.resolve("bay"));
+    Files.createDirectories(root.resolve(".ae-world"));
+    Files.writeString(root.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    Files.writeString(
+        root.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    var format = root.resolve(".ae-world/format.json");
+    Files.writeString(
+        format, "{\"features\":[\"published_values\"],\"format\":2,\"world\":\"hall\"}");
+    var fields = response().members();
+    var features = new JsonArray(List.of(new JsonString("published_values")));
+    assertEquals(features, fields.get("features"));
+    assertEquals(features, ((JsonObject) fields.get("engine")).members().get("features"));
+    Files.writeString(format, Files.readString(format).replace("published_values", "future"));
+    assertEquals(new JsonString("invalid"), response().members().get("kind"));
   }
 
   @Test

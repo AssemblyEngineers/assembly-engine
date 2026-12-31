@@ -2,8 +2,10 @@ package org.assemblyengine.serve;
 
 import java.io.IOException;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.WorldLayout;
 
 /// Checks the identifiers the client inspected before the session can recover files or run work.
@@ -21,6 +23,12 @@ final class ClientHandshake {
   /// inspection.
   Optional<String> refusal(Params params) {
     Params ae = params.at("initializationOptions").at("ae");
+    var features =
+        new JsonArray(selected.features().stream().<JsonValue>map(JsonString::new).toList());
+    if ((!selected.features().isEmpty() || ae.member("features").isPresent())
+        && !ae.member("features").equals(Optional.of(features))) {
+      return Optional.of("This world needs a newer Studio. Your files are unchanged.");
+    }
     if (!ae.member("worldFormat").equals(Optional.of(new JsonInteger(2)))
         || !ae.string("world")
         || !ae.string("assembly")) {
@@ -38,7 +46,8 @@ final class ClientHandshake {
   JobLedger open() throws IOException {
     WorldLayout current = WorldLayout.open(selected.root());
     if (!current.world().equals(selected.world())
-        || !current.assembly().equals(selected.assembly())) {
+        || !current.assembly().equals(selected.assembly())
+        || !current.features().equals(selected.features())) {
       throw new IOException("The world changed during initialization.");
     }
     var ledger = JobLedger.openWorld(current);

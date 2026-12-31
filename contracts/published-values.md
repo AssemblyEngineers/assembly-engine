@@ -14,7 +14,9 @@ question or a solved file cannot turn the feature on. Reject attempts to
 use it without the declaration. Keep the stage 2 layout and single
 assembly rule. Sibling assemblies and connections require later work.
 
-Inspect lists the required features and the Engine's supported features.
+Inspect lists the required features and the Engine's supported features
+for that world. For a world with no required features both lists stay empty
+so existing clients can open it.
 For a world using this feature, require the client to echo the exact sorted
 feature list in `initializationOptions.ae.features` with the existing world,
 format and selected assembly. Refuse omission or disagreement before recovery,
