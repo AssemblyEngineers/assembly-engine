@@ -3,6 +3,7 @@ package org.assemblyengine.engine.layout;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -23,6 +24,13 @@ import org.jspecify.annotations.Nullable;
 public record WorldFormat(
     Optional<LegacyHistory> legacyHistory, Map<String, String> designPaths, List<String> features) {
   public static final String PUBLISHED_VALUES = "published_values";
+  public static final String SHARED_CLAIMS = "shared_claims";
+  private static final Set<List<String>> SUPPORTED =
+      Set.of(
+          List.of(),
+          List.of(PUBLISHED_VALUES),
+          List.of(SHARED_CLAIMS),
+          List.of(PUBLISHED_VALUES, SHARED_CLAIMS));
 
   /// Existing readers construct a view with no optional features.
   public WorldFormat(Optional<LegacyHistory> history, Map<String, String> paths) {
@@ -33,7 +41,7 @@ public record WorldFormat(
   public WorldFormat {
     designPaths = Map.copyOf(designPaths);
     features = List.copyOf(features);
-    if (!features.isEmpty() && !features.equals(List.of(PUBLISHED_VALUES))) {
+    if (!SUPPORTED.contains(features)) {
       throw new IllegalArgumentException("Unsupported world features.");
     }
   }
@@ -53,6 +61,12 @@ public record WorldFormat(
 
   /// Accepts canonical bytes for this world and the features supported by this reader.
   public static WorldFormat read(byte[] bytes, String world, String assembly) {
+    return Objects.requireNonNull(readAssemblies(bytes, world, List.of(assembly)).get(assembly));
+  }
+
+  /// Only the converted assembly inherits the original history and relocated design paths.
+  public static Map<String, WorldFormat> readAssemblies(
+      byte[] bytes, String world, List<String> assemblies) {
     if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)
         || !(accepted.value() instanceof JsonObject object)) {
       if (bytes.length > 0
@@ -69,27 +83,32 @@ public record WorldFormat(
       throw new IllegalArgumentException("The world name differs from world.ae.");
     }
     if (!(fields.get("features") instanceof JsonArray features)
-        || (!features.elements().isEmpty()
-            && !features.elements().equals(List.of(new JsonString(PUBLISHED_VALUES))))) {
+        || !features.elements().stream().allMatch(JsonString.class::isInstance)) {
       throw new IllegalArgumentException(OTHER_FEATURES);
     }
-    var required = features.elements().isEmpty() ? List.<String>of() : List.of(PUBLISHED_VALUES);
-    if (fields.keySet().equals(FIELDS)) {
-      return new WorldFormat(Optional.empty(), Map.of(), required);
+    var required =
+        features.elements().stream().map(JsonString.class::cast).map(JsonString::value).toList();
+    if (!SUPPORTED.contains(required)) {
+      throw new IllegalArgumentException(OTHER_FEATURES);
     }
+    var ordinary = new WorldFormat(Optional.empty(), Map.of(), required);
+    var formats = new LinkedHashMap<String, WorldFormat>();
+    assemblies.forEach(name -> formats.put(name, ordinary));
+    if (fields.keySet().equals(FIELDS)) return Map.copyOf(formats);
     if (fields.size() != FIELDS.size() + 1
-        || !(fields.get("legacy") instanceof JsonObject legacy)) {
+        || !(fields.get("legacy") instanceof JsonObject legacy)
+        || !(legacy.members().get("assembly") instanceof JsonString assembly)
+        || !formats.containsKey(assembly.value())) {
       throw new IllegalArgumentException("Unexpected world format fields.");
     }
-    return legacy(legacy.members(), assembly, required);
+    formats.put(assembly.value(), legacy(legacy.members(), required));
+    return Map.copyOf(formats);
   }
 
   /// Validate the complete declaration before exposing any history or path translation.
-  private static WorldFormat legacy(
-      Map<String, JsonValue> fields, String assembly, List<String> features) {
+  private static WorldFormat legacy(Map<String, JsonValue> fields, List<String> features) {
     if (!fields.keySet().containsAll(LEGACY_FIELDS)
         || fields.size() != LEGACY_FIELDS.size() + (fields.containsKey("design_paths") ? 1 : 0)
-        || !new JsonString(assembly).equals(fields.get("assembly"))
         || !(fields.get("receipts") instanceof JsonInteger receipts)
         || receipts.value() < 0
         || !(fields.get("acceptances") instanceof JsonInteger acceptances)

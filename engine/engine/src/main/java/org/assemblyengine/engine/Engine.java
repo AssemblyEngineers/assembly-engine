@@ -1042,6 +1042,16 @@ public final class Engine {
     return planner().capture(inputs, buffers);
   }
 
+  /// Read the selected assembly's editor inputs without granting access to commands or recovery.
+  public static EditorCapture captureAssembly(
+      Path root, String assembly, EditorInputs inputs, Map<String, byte[]> buffers)
+      throws IOException {
+    var view = OpenedWorld.readAssembly(root, assembly);
+    return new Planner(
+            view, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache())
+        .capture(inputs, buffers);
+  }
+
   /// Explains every diagnostic of an editor compile from what that compile captured, in the order
   /// of [EditorResult#diagnostics()].
   public List<Explanation> editorExplanations(EditorResult result) {

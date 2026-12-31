@@ -6,7 +6,7 @@
   "required": ["features", "format", "world"],
   "additionalProperties": false,
   "properties": {
-    "features": {"const": []},
+    "features": {"enum": [[], ["published_values"], ["shared_claims"], ["published_values", "shared_claims"]]},
     "format": {"const": 2},
     "world": {"$ref": "#/$defs/Name"},
     "legacy": {

@@ -56,7 +56,7 @@ public record PendingOperation(String operation, String path) {
   /// Writers need the same finding whether they are publishing a plan or starting a transaction.
   public static Optional<Finding> preflight(WorldView layout) throws EngineIoException {
     try {
-      return read(layout, Purpose.WRITE)
+      return read(List.of(layout), Purpose.WRITE)
           .map(operation ->
               new Finding.Named(
                   Code.INDEX,
@@ -77,7 +77,12 @@ public record PendingOperation(String operation, String path) {
 
   /// A recovery journal takes precedence over the receipt it may finish.
   public static Optional<PendingOperation> read(WorldView layout) throws IOException {
-    return read(layout, Purpose.INSPECT);
+    return readAll(List.of(layout));
+  }
+
+  public static Optional<PendingOperation> readAll(List<? extends WorldView> views)
+      throws IOException {
+    return read(views, Purpose.INSPECT);
   }
 
   /// Only writers require a declared imported history to be present.
@@ -87,9 +92,26 @@ public record PendingOperation(String operation, String path) {
   }
 
   /// Inspection can identify a world from its headers alone. Writers require the imported history.
-  private static Optional<PendingOperation> read(WorldView layout, Purpose purpose)
+  private static Optional<PendingOperation> read(List<? extends WorldView> views, Purpose purpose)
       throws IOException {
-    OpenedWorld.requireValidated(layout);
+    var layout = views.getFirst();
+    for (var view : views) {
+      OpenedWorld.requireValidated(view);
+      if (!view.root().equals(layout.root())
+          || !view.world().equals(layout.world())
+          || !view.features().equals(layout.features())) {
+        throw new IllegalArgumentException("Expected assemblies of one world.");
+      }
+    }
+    var assemblies = views.stream().map(WorldView::assembly).map(JsonString::new).toList();
+    long imported =
+        views.stream()
+            .flatMap(view -> view.legacyHistory().stream())
+            .mapToLong(WorldView.LegacyHistory::receipts)
+            .max()
+            .orElse(0L);
+
+
     for (var marker :
         List.of(
             new PendingOperation("publish", PlanPaths.pending(layout)),
@@ -101,7 +123,6 @@ public record PendingOperation(String operation, String path) {
     }
     String base = ReceiptStore.directory(layout);
     Path entries = layout.root().resolve(base);
-    long imported = layout.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L);
     if (Files.notExists(entries, LinkOption.NOFOLLOW_LINKS)) {
       if (purpose == Purpose.WRITE) checkImported(base, 0, imported);
       return Optional.empty();
@@ -124,7 +145,8 @@ public record PendingOperation(String operation, String path) {
         if (!id.equals(expected)) {
           throw new InvalidReceipt(base + "/" + id, Cause.MISNAMED, "is not the id " + expected);
         }
-        Optional<PendingOperation> pending = receipt(layout, base + "/" + id + "/receipt.json", id);
+        Optional<PendingOperation> pending = receipt(layout, base + "/" + id + "/receipt.json", id, assemblies, imported);
+
         if (pending.isPresent()) return pending;
       }
     }
@@ -149,7 +171,8 @@ public record PendingOperation(String operation, String path) {
   }
 
   /// An answered transaction still needs recovery until its index change is recorded.
-  private static Optional<PendingOperation> receipt(WorldView layout, String path, String id)
+  private static Optional<PendingOperation> receipt(
+      WorldView layout, String path, String id, List<JsonString> assemblies, long last)
       throws IOException {
     Path file = layout.root().resolve(path);
     byte[] bytes;
@@ -177,9 +200,10 @@ public record PendingOperation(String operation, String path) {
     if (!(fields.get("kind") instanceof JsonString kind)
         || !List.of("apply", "rollback").contains(kind.value())
         || !(fields.get("state") instanceof JsonString state)
-        || !identity(layout, id, fields)) {
+        || !identity(layout, id, fields, assemblies, last)) {
       throw new InvalidReceipt(
           path, Cause.INVALID_MEMBERS, "has an invalid receipt identity or state");
+
     }
     boolean indexed =
         fields.get("index") instanceof JsonObject index
@@ -198,9 +222,13 @@ public record PendingOperation(String operation, String path) {
   }
 
   /// Only a converted world can contain receipts with local identities.
-  private static boolean identity(WorldView layout, String id, Map<String, JsonValue> fields) {
+  private static boolean identity(
+      WorldView layout,
+      String id,
+      Map<String, JsonValue> fields,
+      List<JsonString> assemblies,
+      long last) {
     long number = Long.parseLong(id.substring(2));
-    long last = layout.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L);
     if (number <= last) {
       return !fields.containsKey("format")
           && !fields.containsKey("world")
@@ -208,6 +236,6 @@ public record PendingOperation(String operation, String path) {
     }
     return new JsonInteger(2).equals(fields.get("format"))
         && new JsonString(layout.world()).equals(fields.get("world"))
-        && new JsonString(layout.assembly()).equals(fields.get("assembly"));
+        && assemblies.contains(fields.get("assembly"));
   }
 }

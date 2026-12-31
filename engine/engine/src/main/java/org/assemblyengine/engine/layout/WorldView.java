@@ -179,7 +179,7 @@ public abstract class WorldView {
     return format.features();
   }
 
-  /// The sole assembly's name.
+  /// The selected assembly's name.
   public final String assembly() {
     return scope.assembly();
   }
