@@ -113,11 +113,13 @@ public final class SourceReader {
     return List.copyOf(findings);
   }
 
-  /// Adds a finding for each integer out of range in the members of a record.
+  /// Adds a finding for each integer out of range in a record and its nested blocks.
   private static void integers(SourceText source, List<Entry> entries, List<Finding> findings) {
     for (Entry entry : entries) {
       if (entry instanceof Member member) {
         integers(source, member.value(), findings);
+      } else if (entry instanceof Block block) {
+        integers(source, block.body().entries(), findings);
       }
     }
   }

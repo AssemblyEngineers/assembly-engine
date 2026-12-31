@@ -87,7 +87,7 @@ public final class Syntax {
     }
   }
 
-  /// Braces around members and comments.
+  /// Braces around members, nested blocks and comments.
   public record RecordValue(int offset, List<Entry> entries) implements Value {
     /// Copies the entries.
     public RecordValue {
@@ -95,8 +95,8 @@ public final class Syntax {
     }
   }
 
-  /// What a record holds: a member or a comment.
-  public sealed interface Entry permits Member, Comment {}
+  /// What a record holds: a member, a nested block or a comment.
+  public sealed interface Entry permits Member, Block, Comment {}
 
   /// What a file holds: a block or a comment.
   public sealed interface FileItem permits Block, Comment {}
@@ -108,7 +108,7 @@ public final class Syntax {
   public record Member(Name name, Value value) implements Entry {}
 
   /// `type name { ... }`.
-  public record Block(Name type, Name name, RecordValue body, int end) implements FileItem {}
+  public record Block(Name type, Name name, RecordValue body, int end) implements FileItem, Entry {}
 
   /// A whole file.
   public record FileTree(List<FileItem> items) {

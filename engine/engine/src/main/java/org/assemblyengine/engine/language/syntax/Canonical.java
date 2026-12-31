@@ -164,6 +164,11 @@ public final class Canonical {
       out.append(INDENT.repeat(depth + 1));
       switch (entry) {
         case Comment comment -> out.append(comment.text()).append('\n');
+        case Block block -> {
+          String header = block.type().text() + " " + block.name().text() + " ";
+          var place = new Place(depth + 1, codePoints(header), false);
+          out.append(header).append(recordValue(block.body(), place)).append('\n');
+        }
         case Member member -> {
           String name = member.name().text();
           out.append(name).append(" = ");
