@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.assemblyengine.engine.core.Cause;
@@ -96,6 +97,51 @@ class AeTest {
 
     assertEquals(ExitCode.ENGINE_FAULT, fault.exitCode());
     assertEquals("engine fault IllegalStateException: ", Lines.fault(fault));
+  }
+
+  @Test
+  void anOriginalSiteNeedsConversionBeforeAnAssemblyCanBeSelected() throws java.io.IOException {
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall { language = 1 dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    Path nested = Files.createDirectory(site.resolve("designs"));
+    String guidance =
+        "This folder is a site from ae 0.5. This version works with worlds. "
+            + "Run ae world convert --assembly <name> --preview to see what would change; "
+            + "<name> is a name you choose for the design.";
+    Result text = new Result(1, "", "site.ae " + guidance + "\n");
+    Result json =
+        new Result(
+            1,
+            "{\"event\":\"failed\",\"fault\":{\"kind\":\"io\",\"message\":\""
+                + guidance
+                + "\",\"path\":\"site.ae\"}}\n",
+            "");
+    assertEquals(text, run(nested, "plan", "--registry", "ab", "--snapshot", "cd"));
+    assertEquals(json, run(nested, "--json", "plan", "--registry", "ab", "--snapshot", "cd"));
+    assertEquals(text, run(nested, "solve", "--stale"));
+    assertEquals(json, run(nested, "--json", "solve", "--stale"));
+    assertEquals(2, run(site, "solve", "--stale", "--snapshot").status());
+    assertEquals(2, run(site, "plan", "--unknown").status());
+    assertEquals(2, run(site, "world", "convert", "--preview").status());
+    assertEquals(0, run(site, "plan", "--help").status());
+    assertTrue(Files.notExists(site.resolve(".ae-world")));
+  }
+
+  @Test
+  void aWorldStillRequiresAnAssemblyForPlanAndStaleSolve() throws java.io.IOException {
+    PlanHashTest.emptyWorld(site);
+    Result missing =
+        new Result(
+            2,
+            "",
+            "AE1003 missing_option: The command line is not accepted: missing_option: "
+                + "add --assembly <name>.\n");
+    assertEquals(missing, run(site, "plan", "--registry", "ab", "--snapshot", "cd"));
+    assertEquals(missing, run(site, "--json", "plan", "--registry", "ab", "--snapshot", "cd"));
+    assertEquals(missing, run(site, "solve", "--stale"));
+    assertEquals(missing, run(site, "--json", "solve", "--stale"));
   }
 
   @Test

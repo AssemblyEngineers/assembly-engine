@@ -924,6 +924,11 @@ This folder is a site from ae 0.5. This version works with worlds. Run ae world 
 New versions of ae may inspect, preview and convert the old root.
 Never convert on open.
 
+For `ae plan` and `ae solve --stale`, an omitted `--assembly` on an
+unconverted site gives the same refusal as opening that site, including
+the failed event with `--json`. In a world, the command still asks for
+`--assembly`. Other argument errors keep their usual precedence.
+
 ### Studio handshake
 
 Before starting `ae serve`, Studio runs `ae world inspect --json` at the
