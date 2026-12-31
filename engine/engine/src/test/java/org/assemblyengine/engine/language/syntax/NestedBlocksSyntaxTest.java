@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
+/// Checks syntax and canonical line breaks without loading a component.
 class NestedBlocksSyntaxTest {
   private static Parser.Result parse(String text) {
     var decoded = Utf8.decode("design.ae", text.getBytes(StandardCharsets.UTF_8));
