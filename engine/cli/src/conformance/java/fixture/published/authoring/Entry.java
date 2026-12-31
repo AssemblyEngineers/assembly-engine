@@ -4,6 +4,8 @@ import java.nio.ByteBuffer;
 import java.util.List;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolverDeclaration;
@@ -31,8 +33,25 @@ public final class Entry implements Authoring {
                 }
               }
               var member = new Name("result");
-              problem.publish(member, key, new ValueAnswer.IntegerValue(level));
               byte revision = (byte) problem.element().integer(new Name("revision"));
+              if (revision == 7 && problem.element().has(member)) level++;
+              if (revision == 8) problem.valueSources(new Name("unit"));
+              problem.publish(member, key, new ValueAnswer.IntegerValue(level));
+              if (revision == 9) {
+                var addition =
+                    new DesignEdit.NewElement(
+                        "test.spark",
+                        new Name("unit"),
+                        new Name("c"),
+                        List.of(new Edit(new Name("revision"), "1")));
+                return new Solution(
+                    member,
+                    ByteBuffer.wrap(new byte[] {revision}),
+                    "unit",
+                    List.of(),
+                    List.of(),
+                    List.of(addition));
+              }
               return new Solution(
                   member, ByteBuffer.wrap(new byte[] {revision}), "unit", List.of());
             }));

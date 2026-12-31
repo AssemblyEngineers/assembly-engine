@@ -80,6 +80,82 @@ class PublishedBatchConformanceTest {
   }
 
   @Test
+  void anotherSessionsOfferLeavesTheCommittedValueInForce() throws Exception {
+    Files.writeString(
+        site.resolve("bay/units.ae"),
+        "unit a { revision = 7 }\nunit b { revision = 1 sources = [a] }\n");
+    accept("a", "b");
+    var replacement = single("a");
+    var reader = single("b");
+    var original = StaleAcceptance.WorldReview.read(site, List.of(reader));
+    original.commit();
+    assertTrue(
+        Engine.solvedValues(Files.readAllBytes(site.resolve("bay/data/solved/b.result")))
+            .isPresent());
+    var waitingReader = single("b");
+    var prior =
+        Engine.solvedValues(Files.readAllBytes(site.resolve("bay/data/solved/a.result")))
+            .orElseThrow()
+            .publications()
+            .getFirst()
+            .fingerprint();
+    StaleAcceptance.WorldReview.read(site, List.of(replacement)).commit();
+    var changed =
+        Engine.solvedValues(Files.readAllBytes(site.resolve("bay/data/solved/a.result")))
+            .orElseThrow()
+            .publications()
+            .getFirst()
+            .fingerprint();
+    assertTrue(!prior.equals(changed));
+    var refused =
+        SolveGuardConformanceTest.check(
+            site, List.of(waitingReader.result()), JSON.createObjectNode(), false);
+    assertEquals("refused", refused.path("event").asString());
+  }
+
+  @Test
+  void namesTheEditedElementAndItsInvalidatedSource() throws Exception {
+    Files.writeString(
+        site.resolve("bay/units.ae"),
+        "unit a { revision = 8 }\nunit b { revision = 9 sources = [a] }\n");
+    StaleAcceptance.WorldReview.read(site, List.of(single("a"))).commit();
+    var reply = solve("b");
+    assertTrue(reply.toString().contains("bay.c"), reply::toString);
+    assertTrue(reply.toString().contains("bay.a"), reply::toString);
+    assertTrue(reply.toString().contains("not supported yet"), reply::toString);
+  }
+
+  /// Each invocation has its own worker and review against the committed world.
+  private StaleAcceptance.Offer single(String element) throws IOException {
+    var terminal = solve(element);
+    assertEquals("finished", terminal.path("event").asString(), terminal::toString);
+    return new StaleAcceptance.Offer(element, terminal.path("result"));
+  }
+
+  /// Select the same stored inputs as the local batch fixture.
+  private JsonNode solve(String element) throws IOException {
+    var inputs = StaleRun.inputs(site);
+    var run =
+        CaseFiles.run(
+            List.of(
+                "--json",
+                "solve",
+                element,
+                "--component",
+                "test.spark",
+                "--solver",
+                "set",
+                "--assembly",
+                "bay",
+                "--snapshot",
+                inputs.snapshot().orElseThrow().digits(),
+                "--registry",
+                inputs.registry().orElseThrow().digits()),
+            site);
+    return JSON.readTree(run.out().lines().toList().getLast());
+  }
+
+  @Test
   void detectsAMixedCycleBeforeOfferingAnyFile() throws Exception {
     Files.writeString(
         site.resolve("bay/units.ae"),

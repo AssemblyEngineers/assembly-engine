@@ -204,9 +204,18 @@ class ValueQueriesConformanceTest {
     var stale =
         new ValueQueries(
             binding(large.declarations()), SCOPE, "b", "test.spark", (_, _) -> Optional.empty());
-    assertThrows(
-        ValueQueries.Wait.class,
-        () -> stale.ask(stale.reference(SOURCES, 1), MARKS, ValueQueries.Mode.OPTIONAL));
+    var wait =
+        assertThrows(
+            ValueQueries.Wait.class,
+            () -> stale.ask(stale.reference(SOURCES, 1), MARKS, ValueQueries.Mode.OPTIONAL));
+    var rows = wait.evidence().elements();
+    var selection = ((JsonArray) rows.getFirst()).elements();
+    var read = ((JsonArray) rows.getLast()).elements();
+    assertEquals(source.origin(), selection.getFirst());
+    assertEquals(new JsonString("east.a"), selection.getLast());
+    assertEquals(source.origin(), ((JsonArray) read.getFirst()).elements().get(1));
+    assertEquals(
+        new JsonArray(List.of(new JsonString("stale"), new JsonString("missing"))), read.getLast());
   }
 
   @Test

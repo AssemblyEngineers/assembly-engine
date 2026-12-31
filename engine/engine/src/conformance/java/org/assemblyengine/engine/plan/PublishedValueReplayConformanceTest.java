@@ -16,6 +16,9 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.plan.SolvedPreflight.Slot;
+import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.solve.PublishedValue;
 import org.assemblyengine.engine.solve.ValueEvidence;
@@ -41,6 +44,38 @@ class PublishedValueReplayConformanceTest {
   private static final ValueDeclarations READER =
       new ValueDeclarations(List.of(), List.of(LEVEL), List.of(new Name("source")));
   private static final EditorResult.SolvedBinding BINDING = binding();
+
+  @Test
+  void distinguishesAnElementRefusalFromASingleBlockedMember() {
+    var first = new Slot("b", "first");
+    var second = new Slot("b", "second");
+    var source = new Slot("a", "result");
+    var facts =
+        Map.of(
+            "a", Map.of("result", SolveState.CURRENT),
+            "b", Map.of("first", SolveState.CURRENT, "second", SolveState.CURRENT),
+            "c", Map.of("result", SolveState.CURRENT),
+            "d", Map.of("result", SolveState.CURRENT));
+    var dependencies =
+        Map.of(
+            second,
+            Set.of(source),
+            new Slot("c", "result"),
+            Set.of(first),
+            new Slot("d", "result"),
+            Set.of(second));
+    var checked =
+        new SolvedPreflight.Prepared(
+            Map.of(), ElementData.raw(Map.of()), facts, dependencies, Set.of("a", "b"));
+    var refused = Lowered.Unresolved.refused(extension("a", "source"), "refused");
+    var verdict = checked.factsAfterLowering(List.of(refused));
+    assertEquals(SolveState.STALE, verdict.get("a").get("result"));
+    assertEquals(SolveState.CURRENT, verdict.get("b").get("first"));
+    assertEquals(SolveState.STALE, verdict.get("b").get("second"));
+    assertEquals(SolveState.CURRENT, verdict.get("c").get("result"));
+    assertEquals(SolveState.STALE, verdict.get("d").get("result"));
+    assertEquals(Set.of("b", "d"), checked.failuresAfterLowering(List.of(refused)).keySet());
+  }
 
   @Test
   void rechecksTheExactSlotAndPreservesAnEqualReader(@TempDir Path root) throws IOException {
