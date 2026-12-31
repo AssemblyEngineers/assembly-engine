@@ -41,6 +41,11 @@ final class SolveAcceptance {
   /// Verify all operations against the selected root without writing the overlay.
   static Fingerprint check(JobPaths jobs, EditorInputs inputs, SolveReviewRequest request)
       throws IOException {
+    var layout = jobs.layout();
+    if (layout != null && layout.features().contains(WorldFormat.PUBLISHED_VALUES)) {
+      return Engine.sharingPhysicalReplay(
+          () -> Engine.recheckingOwnership(() -> approve(jobs, inputs, request)));
+    }
     return Engine.sharingPhysicalReplay(() -> approve(jobs, inputs, request));
   }
 

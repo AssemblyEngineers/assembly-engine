@@ -80,8 +80,7 @@ final class SolvedPreflight {
   private final Map<String, byte[]> payloads = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, Cause> failures = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, Map<String, SolveState>> facts = new LinkedHashMap<>();
-  private CapturedWorld.@Nullable BuiltCells built;
-  private OriginalBlocks.@Nullable History originals;
+  private @Nullable Ownership ownership;
 
   /// The ownership that a compile has at hand.
   @FunctionalInterface
@@ -379,42 +378,74 @@ final class SolvedPreflight {
     if (envelope.wholeOwnership().filter(saved -> !saved.matchesDimension(world)).isPresent())
       return false;
     if (store == null) return true;
-    return envelope
-            .builders()
-            .map(saved -> saved.storeMatches(element, cells -> built().writers(cells)))
-            .orElse(true)
-        && envelope
-            .firstBlocks()
-            .map(saved ->
-                saved.storeMatches(
-                    cells -> built().firstBlocks(cells), told -> built().stillFirst(told)))
-            .orElse(true)
-        && envelope.originalBlocks().map(saved -> saved.matches(originals())).orElse(true)
-        && envelope
-            .wholeOwnership()
-            .map(saved -> built().matchesWhole(element, saved))
-            .orElse(true);
+    if (envelope.builders().isEmpty()
+        && envelope.firstBlocks().isEmpty()
+        && envelope.originalBlocks().isEmpty()
+        && envelope.wholeOwnership().isEmpty()) return true;
+    var current = ownership;
+    if (current == null) {
+      current = new Ownership(store, dependedOn());
+      ownership = current;
+    }
+    return current.confirmed(element, envelope);
   }
 
-  /// A full history scan serves the entire compile, including several saved solves.
-  private OriginalBlocks.History originals() {
-    var history = originals;
-    if (history == null) {
-      history = built().originalHistory();
-      originals = history;
-    }
-    return history;
-  }
+  /// Retain only the store questions and their scope, leaving the compile's data behind.
+  private static final class Ownership {
+    private final Store store;
+    private final Predicate<Position> cells;
+    private CapturedWorld.BuiltCells built;
+    private OriginalBlocks.@Nullable History originals;
 
-  /// Made at the first solve that depends on the store, over every cell that any solved file of the
-  /// site depends on, so that each request is read once.
-  private CapturedWorld.BuiltCells built() {
-    var made = built;
-    if (made == null) {
-      made = Objects.requireNonNull(store).over(dependedOn());
-      built = made;
+    /// Open the store once per prefix, and again before checking that prefix's answers.
+    private Ownership(Store store, Predicate<Position> cells) {
+      this.store = store;
+      this.cells = cells;
+      built = store.over(cells);
+      Planner.onOwnershipCheck(this::refresh);
     }
-    return made;
+
+    private void refresh() {
+      built = store.over(cells);
+      originals = null;
+    }
+
+    /// Keep the original verdict, including a stale answer, for each prefix.
+    private boolean confirmed(String element, Envelope envelope) {
+      boolean matches = matchesStore(element, envelope);
+      if (Planner.checkingOwnership()) {
+        Planner.onOwnershipCheck(() -> {
+          if (matchesStore(element, envelope) != matches) {
+            throw new IllegalArgumentException("changed ownership answers for " + element);
+          }
+        });
+      }
+      return matches;
+    }
+
+    /// A full history scan serves the entire compile, including several saved solves.
+    private OriginalBlocks.History originals() {
+      var history = originals;
+      if (history == null) {
+        history = built.originalHistory();
+        originals = history;
+      }
+      return history;
+    }
+
+    /// Recheck precisely the recorded questions against the current store.
+    private boolean matchesStore(String element, Envelope envelope) {
+      return envelope
+              .builders()
+              .map(saved -> saved.storeMatches(element, built::writers))
+              .orElse(true)
+          && envelope
+              .firstBlocks()
+              .map(saved -> saved.storeMatches(built::firstBlocks, built::stillFirst))
+              .orElse(true)
+          && envelope.originalBlocks().map(saved -> saved.matches(originals())).orElse(true)
+          && envelope.wholeOwnership().map(saved -> built.matchesWhole(element, saved)).orElse(true);
+    }
   }
 
   /// The cells whose answers depend on the store, over every solved file of the site.

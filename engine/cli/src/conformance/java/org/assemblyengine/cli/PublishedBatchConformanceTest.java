@@ -64,6 +64,83 @@ class PublishedBatchConformanceTest {
   }
 
   @Test
+  void refusesDirectoryAtAnAbsentDestinationAfterReplay() throws Exception {
+    var offers = readerBatch();
+    var jobs = JobPaths.world(WorldLayout.open(site));
+    var failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                ScopedValue.where(
+                        SolveAcceptance.BEFORE_FINAL_CHECK,
+                        () -> {
+                          try {
+                            Files.createDirectory(site.resolve("bay/data/solved/b.result"));
+                          } catch (IOException error) {
+                            throw new UncheckedIOException(error);
+                          }
+                        })
+                    .call(() -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers)));
+    assertTrue(failure.getMessage().contains("changed solved destination"), failure::getMessage);
+  }
+
+  @Test
+  void verifiesEachSuccessiveWriteToTheSameStoreFile() throws Exception {
+    Files.writeString(
+        site.resolve("bay/units.ae"),
+        """
+        unit a { revision = 11 }
+        unit b { revision = 12 sources = [a] }
+        """);
+    var offers = review("a", "b");
+    var jobs = JobPaths.world(WorldLayout.open(site));
+    var hashes = new ArrayList<byte[]>();
+    HashCounts.observe(
+        hashes::add, () -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers));
+    for (byte revision : new byte[] {11, 12}) {
+      assertEquals(
+          1, hashes.stream().filter(bytes -> Arrays.equals(bytes, new byte[] {revision})).count());
+    }
+    var first = jobs.directory(SolveGuard.id(offers.offers().getFirst()));
+    Files.write(first.resolve(CompanionDirectory.NAME).resolve("shared"), new byte[] {12});
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers));
+  }
+
+  @Test
+  void refusesChangedFirstBlockAnswersAfterReplay() throws Exception {
+    var built = BuilderSite.installWorld(site.resolveSibling(site.getFileName() + "-built"));
+    built.design("lamps first { box = { min = [3, 64, 0] max = [3, 64, 0] } }");
+    built.build(built.snapshot(List.of()));
+    var snapshot = StaleRun.inputs(site).snapshot().orElseThrow().digits();
+    Files.delete(site.resolve(".ae-world/snapshots/" + snapshot + ".json"));
+    new BuilderSite(site)
+        .snapshot(
+            List.of(
+                new BuilderSite.Placed(
+                    3, 64, 0, "minecraft:oak_log", java.util.Map.of("axis", "y"))));
+    Files.writeString(site.resolve("bay/units.ae"), "unit first { revision = 13 }\n");
+    var offers = review("first");
+    var jobs = JobPaths.world(WorldLayout.open(site));
+    var failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                ScopedValue.where(
+                        SolveAcceptance.BEFORE_FINAL_CHECK,
+                        () -> {
+                          try {
+                            SolveGuardConformanceTest.restoreOwnership(built.root(), site);
+                          } catch (IOException error) {
+                            throw new UncheckedIOException(error);
+                          }
+                        })
+                    .call(() -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers)));
+    assertTrue(failure.getMessage().contains("changed"), failure::getMessage);
+  }
+
+  @Test
   void hashesEachInputAndAnswersEachMatchingQuestionOncePerAcceptance() throws Exception {
     var offers = readerBatch();
     var producer = Files.readAllBytes(site.resolve("bay/data/solved/a.result"));
@@ -134,10 +211,15 @@ class PublishedBatchConformanceTest {
         unit b { revision = 1 sources = [a] }
         unit c { revision = 1 }
         """);
+    return review("b", "c");
+  }
+
+  /// Read the actual guarded request for the ordered batch.
+  private SolveReviewRequest review(String... expected) throws Exception {
     var request = JSON.createObjectNode();
     request.putObject("open");
     var results = request.putArray("offers");
-    batch("b", "c").forEach(offer -> results.add(offer.result()));
+    batch(expected).forEach(offer -> results.add(offer.result()));
     return SolveReviewRequest.read(
         new Engine(WorldLayout.open(site)),
         new ByteArrayInputStream(request.toString().getBytes(StandardCharsets.UTF_8)));

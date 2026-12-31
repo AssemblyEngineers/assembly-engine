@@ -320,6 +320,12 @@ public final class Engine {
     return DataFingerprints.of(bytes);
   }
 
+  /// Recheck the observed ownership answers before returning a guarded decision.
+  public static <T, X extends Throwable> T recheckingOwnership(
+      ScopedValue.CallableOp<T, X> operation) throws X {
+    return Planner.recheckingOwnership(operation);
+  }
+
   /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting
   /// takes what a member of a kind takes. With no group to name, no site setting to inherit and
   /// none of the member types that a footprint, a `closedWhen` or a `singular` goes with, the kind
@@ -494,8 +500,12 @@ public final class Engine {
       JsonObject evidence,
       Map<String, EditorResult.Source> sources) {
     var world = capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
-    BuilderQueries.verify(
-        layout, world, binding, target, evidence, () -> capturedDimension(sources));
+    Runnable verify =
+        () ->
+            BuilderQueries.verify(
+                layout, world, binding, target, evidence, () -> capturedDimension(sources));
+    verify.run();
+    Planner.onOwnershipCheck(verify);
   }
 
   /// Reconstructs one generation and its captured world and physics operation.

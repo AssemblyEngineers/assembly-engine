@@ -152,7 +152,11 @@ public final class ValueQueries {
       return Optional.of(
           List.of(
               PeerSelections.declaration(binding, solver, kind),
-              PeerQueries.select(binding, solver, kind, target).stream()
+              binding.elements().stream()
+                  .filter(e ->
+                      e.component().equals(solver)
+                          && e.kind().equals(kind)
+                          && !e.name().equals(target))
                   .map(EditorResult.Element::name)
                   .toList()));
     }

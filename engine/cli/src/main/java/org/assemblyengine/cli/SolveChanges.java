@@ -112,6 +112,10 @@ final class SolveChanges {
       var members = WorkerResult.members(facts);
       for (int index = 0; index < members.size(); index++) {
         var member = WorkerResult.text(members.get(index), "member");
+        checkDestination(
+            target,
+            member,
+            Objects.requireNonNull(members.get(index).members().get("previousFingerprint")));
         var source = index == 0 ? "solution" : "solution." + member;
         var bytes = SolveEvidence.artifact(jobs, entry.job().id(), List.of(source));
         if (!Arrays.equals(bytes, solved.get(WorkerResult.destination(target, member)))) {
@@ -135,13 +139,35 @@ final class SolveChanges {
                 SolverStore.fingerprint(WorkerBinding.dataRoot(site, target), store.component()))) {
       throw new IllegalArgumentException("changed store for " + target);
     }
-    var staged = Objects.requireNonNull(stores.get(store.component()));
     for (var companion : store.companions()) {
       var name = StoreName.parse(companion.name());
-      if (!Arrays.equals(staged.get(name.path()), companionBytes(entry, name))) {
+      if (!Engine.guardedFingerprint(companionBytes(entry, name))
+          .text()
+          .equals(companion.fingerprint())) {
         throw new IllegalArgumentException("changed staged store file " + name.path());
       }
     }
+  }
+
+  /// The editor inventory omits non-files. Check the actual leaf without following links, including
+  /// a directory or dangling link in place of an absent write target.
+  private void checkDestination(String target, String member, JsonValue expected)
+      throws IOException {
+    var destination = Path.of(WorkerResult.destination(target, member));
+    boolean present = !JsonNull.NULL.equals(expected);
+    try (var root = StoreDirectory.open(WorkerBinding.dataRoot(site, target))) {
+      if (root.entry(Path.of("data")).isPresent()) {
+        try (var data = root.child(Path.of("data"))) {
+          if (data.entry(Path.of("solved")).isPresent()) {
+            try (var solved = data.child(Path.of("solved"))) {
+              var leaf = solved.entry(destination.getFileName());
+              if (leaf.isEmpty() ? !present : present && leaf.orElseThrow().isRegularFile()) return;
+            }
+          } else if (!present) return;
+        }
+      } else if (!present) return;
+    }
+    throw new IllegalArgumentException("changed solved destination " + destination);
   }
 
   /// Reconstructs the edit from the retained facts and actual file versions. Caller-supplied paths,

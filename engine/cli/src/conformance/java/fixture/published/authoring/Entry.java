@@ -9,9 +9,12 @@ import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.StoreFile;
+import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.authoring.api.ValueAnswer;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.ValueKey;
+import org.assemblyengine.extension.api.space.Position;
 
 /// Read every written source, even when the first answer is stale.
 public final class Entry implements Authoring {
@@ -38,6 +41,19 @@ public final class Entry implements Authoring {
               if (revision == 8) problem.valueSources(new Name("unit"));
               // A faulty producer omits its required publication.
               if (revision != 10) problem.publish(member, key, new ValueAnswer.IntegerValue(level));
+              if (revision == 11 || revision == 12) {
+                var file =
+                    new StoreFile(
+                        StoreName.parse("shared"), ByteBuffer.wrap(new byte[] {revision}));
+                return new Solution(
+                    member,
+                    ByteBuffer.wrap(new byte[] {revision}),
+                    "unit",
+                    List.of(),
+                    List.of(file),
+                    List.of());
+              }
+              if (revision == 13) problem.firstBlocks(List.of(new Position(3, 64, 0)));
               if (revision == 9) {
                 var addition =
                     new DesignEdit.NewElement(

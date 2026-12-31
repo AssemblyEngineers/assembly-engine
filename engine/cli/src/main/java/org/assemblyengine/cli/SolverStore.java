@@ -22,12 +22,13 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -291,13 +292,14 @@ final class SolverStore {
     }
 
     private String fingerprint() {
-      return Fingerprint.of(new JsonArray(List.copyOf(digests.values()))).text();
+      return Engine.guardedFingerprint(
+              CanonicalJson.write(new JsonArray(List.copyOf(digests.values()))))
+          .text();
     }
 
     /// Puts each staged file in place of the file of its path, or beside the files, with the owner
     /// directory it names.
     private void stage(Map<String, byte[]> staged) {
-      var digest = sha256();
       for (var file : new TreeMap<>(staged).entrySet()) {
         String path = file.getKey();
         byte[] data = file.getValue();
@@ -314,11 +316,11 @@ final class SolverStore {
           bytes += data.length - (previous == null ? 0 : previous.length);
           if (count > MAX_FILES || bytes > MAX_TOTAL_BYTES) throw invalid();
         }
-        digest.update(data);
         digests.put(
             path,
             new JsonArray(
-                List.of(new JsonString(path), new JsonString(finishFingerprint(digest)))));
+                List.of(
+                    new JsonString(path), new JsonString(Engine.guardedFingerprint(data).text()))));
       }
     }
 
@@ -364,9 +366,11 @@ final class SolverStore {
         readBytes(channel, path, size, block, digest);
         bytes += size;
       }
-      digests.put(
-          path,
-          new JsonArray(List.of(new JsonString(path), new JsonString(finishFingerprint(digest)))));
+      String fingerprint =
+          mode == Mode.CAPTURE
+              ? Engine.guardedFingerprint(Objects.requireNonNull(files.get(path))).text()
+              : finishFingerprint(digest);
+      digests.put(path, new JsonArray(List.of(new JsonString(path), new JsonString(fingerprint))));
     }
 
     /// Bounds storage from the opened regular file before allocating its contents.
@@ -389,7 +393,6 @@ final class SolverStore {
           target.limit(Math.min(size, target.position() + READ_BLOCK_BYTES));
           fill(channel, target);
         }
-        digest.update(captured);
         files.put(name, captured);
       } else {
         for (int remaining = size; remaining > 0; remaining -= block.position()) {

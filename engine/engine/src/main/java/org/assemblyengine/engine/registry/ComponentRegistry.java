@@ -293,6 +293,30 @@ public final class ComponentRegistry {
       if (!retained.sameBytes(bytes) || !fingerprint.equals(DataFingerprints.of(bytes)))
         return false;
     }
+    return !files.features().contains(WorldFormat.PUBLISHED_VALUES)
+        || matchesLibraries(files, accepted.value(), capture);
+  }
+
+  /// A descriptor alone cannot prove that the library files still match the locked inventory.
+  private static boolean matchesLibraries(
+      RegistryFiles files, Lock lock, EditorResult.RegisteredLoad capture)
+      throws EngineIoException {
+    var retained = capture.libraries().orElseThrow();
+    var libraries = Set.copyOf(lock.libraries().values());
+    if (retained.size() != libraries.size()) return false;
+    for (var fingerprint : libraries) {
+      var prior = retained.get(files.library(fingerprint));
+      if (prior == null
+          || !(Library.check(files, fingerprint, lock.components().keySet())
+              instanceof Reading.Accepted<Library.Kept> checked)) return false;
+      var current = checked.value();
+      if (!prior.descriptor().sameBytes(current.descriptor())
+          || prior.manifest().size() != current.manifest().size()
+          || current.manifest().entrySet().stream()
+              .anyMatch(
+                  entry -> !entry.getValue().text().equals(prior.manifest().get(entry.getKey()))))
+        return false;
+    }
     return true;
   }
 
@@ -486,7 +510,7 @@ public final class ComponentRegistry {
       var jars = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
       checked.jarBytes().forEach((path, bytes) -> jars.put(path, DataFingerprints.of(bytes)));
       return new Identity(
-          checked.lockBytes().map(Fingerprint::of), Map.copyOf(jars), checked.absentJars());
+          checked.lockBytes().map(DataFingerprints::of), Map.copyOf(jars), checked.absentJars());
     }
   }
 

@@ -2,6 +2,7 @@ package org.assemblyengine.engine.registry;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,11 +42,13 @@ import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.TestSites;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.ElementBlock;
 import org.assemblyengine.engine.plan.element.ReadLog;
 import org.assemblyengine.engine.registry.choicefeature.Entry;
+import org.assemblyengine.engine.store.RegistryFiles;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Facet;
@@ -116,6 +119,43 @@ class ComponentRegistryTest {
     String path = ".ae/libraries/" + fingerprint.digits();
     assertEquals(Map.of(path, List.of()), loaded.libraries());
     assertEquals(Optional.of(List.of(path)), LockedLibraries.paths(site));
+  }
+
+  @Test
+  void finalWorldCheckRejectsChangedLibraryDataWithAnUnchangedDescriptor() throws Exception {
+    var files =
+        new RegistryFiles(site, "world.lock", ".ae-world", List.of(WorldFormat.PUBLISHED_VALUES));
+    byte[] data = {1};
+    var manifest = new java.util.TreeMap<String, Fingerprint>();
+    manifest.put("library.json", Fingerprint.of(LIBRARY_FILE));
+    manifest.put("data", Fingerprint.of(data));
+    var fingerprint = Library.fingerprint(manifest);
+    var path = files.library(fingerprint);
+    var directory = Files.createDirectories(site.resolve(path));
+    Files.write(directory.resolve("library.json"), LIBRARY_FILE);
+    Files.write(directory.resolve("data"), data);
+    var lock =
+        Files.writeString(
+            site.resolve("world.lock"),
+            "{\"components\":{},\"libraries\":{\"example.beams\":\"" + fingerprint + "\"}}");
+    var library =
+        new EditorResult.LibraryCapture(
+            Map.of(
+                "library.json",
+                manifest.get("library.json").text(),
+                "data",
+                manifest.get("data").text()),
+            new EditorResult.Source(LIBRARY_FILE));
+    var capture =
+        new EditorResult.RegisteredLoad(
+            Map.of(),
+            List.of(),
+            Optional.of(Files.readAllBytes(lock)),
+            Optional.of(Map.of()),
+            Optional.of(Map.of(path, library)));
+    assertTrue(ComponentRegistry.matchesSite(files, capture));
+    Files.write(directory.resolve("data"), new byte[] {2});
+    assertFalse(ComponentRegistry.matchesSite(files, capture));
   }
 
   @Test

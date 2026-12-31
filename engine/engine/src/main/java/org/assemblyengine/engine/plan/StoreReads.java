@@ -36,6 +36,13 @@ final class StoreReads implements ElementWrites.Reads {
     this.layout = layout;
   }
 
+  /// The final ownership checks require fresh receipts and index records.
+  void refresh() {
+    checked = null;
+    judged = null;
+    whole = null;
+  }
+
   /// The receipts of the store, or the findings that refuse them.
   Outcome<List<StoredReceipt>> checked() throws EngineIoException {
     var read = checked;

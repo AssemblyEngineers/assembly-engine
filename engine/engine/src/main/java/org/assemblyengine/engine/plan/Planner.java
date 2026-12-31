@@ -106,6 +106,26 @@ import org.jspecify.annotations.Nullable;
 /// a [CompiledPlan], which holds every finding and no bytes. An editor compile stops there;
 /// publication goes on to serialize and hash the plan.
 public final class Planner {
+  private static final ScopedValue<List<Runnable>> OWNERSHIP_CHECKS = ScopedValue.newInstance();
+
+  /// Only acceptance of an opted-in world needs to retain and repeat the observed answers.
+  public static <T, X extends Throwable> T recheckingOwnership(
+      ScopedValue.CallableOp<T, X> operation) throws X {
+    var checks = new ArrayList<Runnable>();
+    var result = ScopedValue.where(OWNERSHIP_CHECKS, checks).call(operation);
+    checks.forEach(Runnable::run);
+    return result;
+  }
+
+  /// Keep a check only during a guarded acceptance.
+  public static void onOwnershipCheck(Runnable check) {
+    if (OWNERSHIP_CHECKS.isBound()) OWNERSHIP_CHECKS.get().add(check);
+  }
+
+  static boolean checkingOwnership() {
+    return OWNERSHIP_CHECKS.isBound();
+  }
+
   /// The mask of a block that names nothing the game owns.
   private static final Mask NO_MASK = new Mask(List.of(), List.of(), List.of());
 
@@ -1220,6 +1240,7 @@ public final class Planner {
             stored.registryFile().bytes(),
             proof.model());
     var ownership = ownership(reads, stored.snapshot(), solveWorld, source, binding);
+    if (ownership != null && checkingOwnership()) onOwnershipCheck(reads::refresh);
     var checked =
         (compiling.mode() == CompileMode.EDITOR
                 ? SolvedPreflight.forEditor(
@@ -1248,6 +1269,7 @@ public final class Planner {
       SolvedBinding binding) {
     String dimension = snapshot.dimension();
     if (!dimension.equals(source.site().dimension())) return null;
+    var names = BuilderQueries.extensionElements(binding);
     if (layout != null) {
       return cells ->
           new StoreCells(
@@ -1256,7 +1278,7 @@ public final class Planner {
                   reads,
                   dimension,
                   CapturedPhysics.contents(world),
-                  BuilderQueries.extensionElements(binding),
+                  names,
                   cells),
               () ->
                   OriginalHistory.open(
@@ -1266,12 +1288,7 @@ public final class Planner {
     return cells ->
         new StoreCells(
             new ElementWrites(
-                site,
-                reads,
-                dimension,
-                CapturedPhysics.contents(world),
-                BuilderQueries.extensionElements(binding),
-                cells),
+                site, reads, dimension, CapturedPhysics.contents(world), names, cells),
             () ->
                 OriginalHistory.open(
                     site, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)),
