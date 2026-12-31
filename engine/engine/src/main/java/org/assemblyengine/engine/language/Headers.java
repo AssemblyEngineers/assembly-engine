@@ -44,9 +44,9 @@ public final class Headers {
   /// Shared by the header reader and editor member completions.
   static List<Field> worldFields() {
     return List.of(
-        new Field("format", Kind.INTEGER),
+        new Field("format", Kind.WORLD_FORMAT),
         new Field("language", Kind.LANGUAGE_VERSION),
-        Field.optional(Language.USES, Kind.ROLES));
+        Field.optional(Language.USES, Kind.COMPONENT_IDS));
   }
 
   static List<Field> assemblyFields() {
@@ -108,7 +108,7 @@ public final class Headers {
                 new Field("language", Kind.LANGUAGE_VERSION),
                 new Field(Language.DIMENSION, Kind.RESOURCE_ID),
                 new Field(Language.BOUNDS, Kind.BOX),
-                Field.optional(Language.USES, Kind.ROLES)));
+                Field.optional(Language.USES, Kind.COMPONENT_IDS)));
     return new Original(
         name,
         checkUses(parsed, members),

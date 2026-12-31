@@ -606,8 +606,8 @@ public final class Binder {
         checkUses(source, member);
         yield Optional.empty();
       }
-      case ROLES -> taken(MemberChecks.listOfStrings(source, member));
-      case INTEGER -> taken(MemberChecks.integer(source, member));
+      case ROLES, COMPONENT_IDS -> taken(MemberChecks.listOfStrings(source, member));
+      case INTEGER, WORLD_FORMAT -> taken(MemberChecks.integer(source, member));
       case NUMBER -> taken(MemberChecks.number(source, member));
       case BOX -> checkBox(source, member);
       case PROPERTIES -> checkProperties(source, member);

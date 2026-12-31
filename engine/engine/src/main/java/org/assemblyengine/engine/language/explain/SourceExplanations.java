@@ -612,18 +612,18 @@ final class SourceExplanations {
     }
 
     if (ValueExplanations.inProperties(at) && kind == Cause.DUPLICATE) {
-      duplicateProperty(explainer, draft, at, block, name);
+      duplicateNestedMember(
+          explainer,
+          draft,
+          at,
+          block,
+          "The `properties` of " + Explainer.label(block) + " give",
+          name);
       return;
     }
 
-    // A missing corner is placed at the box member's name. A written corner has its own position.
     Map<String, String> fields = explainer.queries().members(at.path(), block);
-    boolean inBox =
-        at.member().isPresent()
-            && (at.offset() >= at.member().orElseThrow().name().end()
-                || kind == Cause.MISSING
-                    && "BOX".equals(fields.get(at.member().orElseThrow().name().spelling())))
-            && at.member().orElseThrow().value().stream().anyMatch(t -> t.spelling().equals("{"));
+    boolean inBox = inBox(at, kind, fields);
     Map<String, String> declared = inBox ? Binder.editorBoxMembers() : fields;
     String owner =
         inBox
@@ -638,19 +638,32 @@ final class SourceExplanations {
 
     Map<String, EditorResult.LocalNames> names =
         explainer.kind(at.path(), block).map(EditorResult.Kind::names).orElse(Map.of());
-    Cause cause = draft.finding().cause();
-    if (cause == Cause.UNKNOWN) {
+    if (kind == Cause.UNKNOWN) {
       unknownMember(draft, at, owner, name, declared, names);
-    } else if (cause == Cause.MISSING && inBox) {
+    } else if (kind == Cause.MISSING && inBox) {
       draft
           .summary(owner + " is missing `" + name + "`, a position written `[x, y, z]`.")
-          .fact("expected_type", declared.get(name))
-          .step("Add `" + name + " = [x, y, z]` inside the box, using the coordinates of that corner.");
-    } else if (cause == Cause.MISSING) {
+          .fact("expected_type", "POINT")
+          .step(
+              "Add `"
+                  + name
+                  + " = [x, y, z]` inside the box, using the coordinates of that corner.");
+    } else if (kind == Cause.MISSING) {
       missingMember(explainer, draft, at, block, owner, name, declared);
-    } else if (cause == Cause.DUPLICATE) {
+    } else if (kind == Cause.DUPLICATE && inBox) {
+      duplicateNestedMember(explainer, draft, at, block, owner + " gives", name);
+    } else if (kind == Cause.DUPLICATE) {
       duplicateMember(explainer, draft, at, block, owner, name);
     }
+  }
+
+  /// A missing corner is placed at the box member's name. A written corner has its own position.
+  private static boolean inBox(Located at, Cause cause, Map<String, String> fields) {
+    if (at.member().isEmpty()) return false;
+    Member member = at.member().orElseThrow();
+    if (cause == Cause.MISSING) return "BOX".equals(fields.get(member.name().spelling()));
+    return at.offset() >= member.name().end()
+        && member.value().stream().anyMatch(t -> t.spelling().equals("{"));
   }
 
   /// A field of a record in a list that is unknown, missing or repeated. The record is the one the
@@ -842,10 +855,9 @@ final class SourceExplanations {
         .ifPresent(draft::root);
   }
 
-  /// A property written more than once in the `properties` member of a `cells` block. The
-  /// occurrences are the names at the depth of the member's own braces that an equals sign follows.
-  private static void duplicateProperty(
-      Explainer explainer, Draft draft, Located at, Block block, String name) {
+  /// A repeated property or box corner. Count only names immediately inside the member's braces.
+  private static void duplicateNestedMember(
+      Explainer explainer, Draft draft, Located at, Block block, String subject, String name) {
     List<Token> tokens =
         at.member().orElseThrow().value().stream()
             .filter(token -> token.kind() != Tokens.Kind.COMMENT)
@@ -878,9 +890,8 @@ final class SourceExplanations {
         .fact("block", Explainer.label(block).replace("`", ""))
         .fact("occurrences", String.valueOf(names.size()))
         .summary(
-            "The `properties` of "
-                + Explainer.label(block)
-                + " give `"
+            subject
+                + " `"
                 + name
                 + "` "
                 + names.size()

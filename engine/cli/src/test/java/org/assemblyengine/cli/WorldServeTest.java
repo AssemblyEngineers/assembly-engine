@@ -28,6 +28,19 @@ class WorldServeTest {
   @TempDir Path root;
 
   @Test
+  void serveKeepsProtocolOutputEmptyForAnInvalidHeaderEvenWithJson() throws IOException {
+    createWorld();
+    Files.writeString(root.resolve("world.ae"), "world hall { format = 2 language = 9 }");
+    var output = new ByteArrayOutputStream();
+    var error = new ByteArrayOutputStream();
+    int status =
+        Ae.run(List.of("--json", "serve"), root, new PrintStream(output), new PrintStream(error));
+    assertEquals(1, status);
+    assertEquals(0, output.size());
+    assertTrue(error.toString(StandardCharsets.UTF_8).contains("error[AE2004]"));
+  }
+
+  @Test
   void reportsAHeaderFindingBeforeOpeningTheEditor() throws IOException {
     createWorld();
     Files.writeString(root.resolve("world.ae"), "world hall {\n  format = 2\n  language = 9\n}");

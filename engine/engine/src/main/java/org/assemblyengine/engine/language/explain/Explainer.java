@@ -574,6 +574,8 @@ public final class Explainer {
       case "ADOPTION" -> "the word `in_place`";
       case "PROPERTIES" -> "a record of block properties, such as `{ facing = north }`";
       case "LOOK" -> "the word `top` or `iso`";
+      case "WORLD_FORMAT" -> "the world format, `2`";
+      case "COMPONENT_IDS" -> "a list of component ids in quotes, such as `[\"example.shapes\"]`";
       case "USES" -> "a list of component ids in quotes, such as `[\"example.roads\"]`";
       case "ROLES" -> "a list of role names in quotes, such as `[\"core:base\"]`";
       default -> "a value of type " + type;
@@ -592,6 +594,8 @@ public final class Explainer {
       case "DATA_FILE" -> "\"<file under data/>\"";
       case "POSITIONS" -> "[[0, 0, 0]]";
       case "LANGUAGE_VERSION" -> "1";
+      case "WORLD_FORMAT" -> "2";
+      case "COMPONENT_IDS" -> "[\"example.shapes\"]";
       case "ADOPTION" -> "in_place";
       case "PROPERTIES" -> "{ facing = north }";
       case "LOOK" -> "top";

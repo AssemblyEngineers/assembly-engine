@@ -44,6 +44,8 @@ public enum BuiltIn {
   /// What a member's value must be.
   enum Kind {
     LANGUAGE_VERSION,
+    WORLD_FORMAT,
+    COMPONENT_IDS,
     STRING,
     RESOURCE_ID,
     ELEMENT,

@@ -231,10 +231,18 @@ final class ValueExplanations {
   /// The member types that take a string, where a word is the wrong spelling and quotes are the
   /// fix.
   private static final List<String> STRING_TYPES =
-      List.of("STRING", "RESOURCE_ID", "DATA_FILE", "SOLVED", "SOLVED_DATA_FILE", "USES", "ROLES");
+      List.of(
+          "STRING",
+          "RESOURCE_ID",
+          "DATA_FILE",
+          "SOLVED",
+          "SOLVED_DATA_FILE",
+          "USES",
+          "ROLES",
+          "COMPONENT_IDS");
 
   /// The member types whose value is a list of strings, where a word is fixed only as an item.
-  private static final List<String> LIST_TYPES = List.of("USES", "ROLES");
+  private static final List<String> LIST_TYPES = List.of("USES", "ROLES", "COMPONENT_IDS");
 
   /// Offers the catalog's fix that adds the quotes around a word that stands where a string
   /// belongs. A word in a member that takes no text has none, since quotes would not fix it, and

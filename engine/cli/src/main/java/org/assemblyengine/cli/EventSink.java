@@ -105,16 +105,27 @@ final class EventSink {
 
   /// Keep the original failure event. Only the human diagnostic uses the header finding's prose.
   void worldFailure(WorldView.Invalid invalid) {
-    if (rendering != Rendering.JSON && invalid.finding().isPresent()) {
+    if (rendering == Rendering.JSON) {
+      worldFailure(invalid.path(), invalid.getMessage());
+      return;
+    }
+    protocolWorldFailure(invalid);
+  }
+
+  /// Protocol stdout is reserved for framed messages even when the caller supplied --json.
+  void protocolWorldFailure(WorldView.Invalid invalid) {
+    if (invalid.finding().isPresent()) {
       var header = new TerminalFindings();
       invalid
           .source()
           .ifPresent(
               bytes -> header.capture(FindingContext.sources(Map.of(invalid.path(), bytes))));
-      err.print(header.text(invalid.finding().orElseThrow(), rendering));
+      var form = rendering == Rendering.SHORT ? Rendering.SHORT : Rendering.TEXT;
+      err.print(header.text(invalid.finding().orElseThrow(), form));
       return;
     }
-    worldFailure(invalid.path(), invalid.getMessage());
+    String detail = Objects.requireNonNullElse(invalid.getMessage(), "Could not open the world.");
+    err.print(Lines.printable(invalid.path()) + " " + Lines.printable(detail) + "\n");
   }
 
   /// Opening failures have no compiled findings. Retain the path and explanation in the machine

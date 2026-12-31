@@ -64,7 +64,8 @@ class WorldPlanCommandTest {
     var wrongBlock = headerError("plan", "AE2002", "world.ae:1:1", "assembly hall {}");
     assertTrue(wrongBlock.contains("`world`"), wrongBlock);
     Files.writeString(root.resolve("world.ae"), "world hall { format = 2 }");
-    var missingLanguage = headerError("solve", "AE2003", "world.ae:1:1", "world hall { format = 2 }");
+    var missingLanguage =
+        headerError("solve", "AE2003", "world.ae:1:1", "world hall { format = 2 }");
     assertTrue(missingLanguage.contains("is missing `language`"), missingLanguage);
     assertTrue(missingLanguage.contains("language = 1"), missingLanguage);
   }
@@ -85,6 +86,32 @@ class WorldPlanCommandTest {
     assertTrue(text.contains("^"), text);
     assertTrue(text.contains("help:"), text);
     return text;
+  }
+
+  @Test
+  void headerAdviceShowsValidValuesAndBothDuplicateCorners() throws IOException {
+    create();
+    String path = "bay/assembly.ae";
+    Files.writeString(
+        root.resolve(path),
+        """
+        assembly bay { dimension = "minecraft:overworld"
+          bounds = { min = [0,0,0]
+            max = [1,1,1]
+            max = [2,2,2] } }
+        """);
+    var duplicate = headerError("plan", "AE2003", path + ":4:5", "max = [2,2,2]");
+    assertTrue(duplicate.contains("2 times"), duplicate);
+    assertTrue(duplicate.contains(path + ":3:5"), duplicate);
+    assertTrue(duplicate.contains("max = [1,1,1]"), duplicate);
+    Files.writeString(root.resolve("world.ae"), "world hall { language = 1 }");
+    var format = headerError("plan", "AE2003", "world.ae:1:1", "world hall { language = 1 }");
+    assertTrue(format.contains("format = 2"), format);
+    Files.writeString(
+        root.resolve("world.ae"), "world hall { format = 2 language = 1 uses = [one] }");
+    var uses = headerError("solve", "AE2004", "world.ae:1:46", "uses = [one]");
+    assertTrue(uses.contains("component ids"), uses);
+    assertTrue(uses.contains("uses = [\"example.shapes\"]"), uses);
   }
 
   @Test

@@ -269,6 +269,8 @@ final class MemberHelp {
     return switch (type) {
       case "BOX" -> "Write { min = [x, y, z] max = [x, y, z] }.";
       case "INTEGER" -> "Write an integer.";
+      case "WORLD_FORMAT" -> "Write 2.";
+      case "COMPONENT_IDS" -> "Write a list of component ids in quotes, in brackets.";
       case "NUMBER" -> "Write an integer, decimal or fraction.";
       case "RESOURCE_ID" -> "Write the resource id in quotes.";
       case "ELEMENT" -> "Write an element name without quotes.";
