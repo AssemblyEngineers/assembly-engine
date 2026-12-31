@@ -105,12 +105,20 @@ class WorldCreateCommandTest {
   @Test
   void rejectsInvalidOrMissingInputsBeforeWriting() throws IOException {
     for (String value :
-        List.of("../hall", "shared", "overworld", "0,16,0", "1,2", "2147483648,0,0")) {
+        List.of(
+            "../hall",
+            "shared",
+            "index",
+            "receipts",
+            "overworld",
+            "0,16,0",
+            "1,2",
+            "2147483648,0,0")) {
       var args = new ArrayList<>(CREATE);
       int index =
           switch (value) {
             case "../hall" -> 2;
-            case "shared" -> 4;
+            case "shared", "index", "receipts" -> 4;
             case "overworld" -> 6;
             default -> 8;
           };
@@ -177,6 +185,20 @@ class WorldCreateCommandTest {
     assertTrue(run(root, 1, CREATE).contains("Nested world."));
     assertFalse(Files.exists(root.resolve(".ae-world")));
     assertFalse(Files.exists(root.resolve("world.ae")));
+  }
+
+  @Test
+  void distinguishesNestedSitesFromDesignsWithTheSameFilename() throws IOException {
+    Path nested = Files.createDirectories(root.resolve("work/inner")).resolve("site.ae");
+    Files.writeString(
+        nested,
+        "site hall { language = 1 dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    assertTrue(run(root, 1, CREATE).contains("work/inner/site.ae Nested site."));
+    assertFalse(Files.exists(root.resolve(".ae-world")));
+    Files.writeString(nested, "cells other {}");
+    run(root, 0, CREATE);
+    assertEquals("cells other {}", Files.readString(nested));
   }
 
   @Test

@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 
@@ -90,29 +91,10 @@ public final class SiteInventory {
         if (path.endsWith("site.ae")
             && !relative.equals("site.ae")
             && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-          if (declaresSite(path)) refusals.add(relative);
+          if (Headers.declaresSite("site.ae", Files.readAllBytes(path))) refusals.add(relative);
         }
       }
     }
-  }
-
-  /// A library design can use this filename without declaring an original root.
-  private static boolean declaresSite(Path path) throws IOException {
-    var parsed =
-        org.assemblyengine.engine.language.SourceReader.read("site.ae", Files.readAllBytes(path));
-    if (!(parsed
-        instanceof
-        org.assemblyengine.engine.core.Outcome.Done<org.assemblyengine.engine.language.Parsed>
-            done)) return false;
-    return done.value().blocks().stream()
-        .anyMatch(block ->
-            block.type().text().equals("site")
-                && block.body().entries().stream()
-                    .anyMatch(entry ->
-                        entry
-                                instanceof
-                                org.assemblyengine.engine.language.syntax.Syntax.Member member
-                            && member.name().text().equals("language")));
   }
 
   /// Include every live input when deciding whether undo still has its original target.

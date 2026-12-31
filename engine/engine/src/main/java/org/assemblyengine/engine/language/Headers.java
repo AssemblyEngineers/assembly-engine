@@ -7,6 +7,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
 import org.assemblyengine.engine.language.syntax.Parser;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Utf8;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.extension.api.space.Box;
@@ -114,6 +115,17 @@ public final class Headers {
                     block.type().text().equals("world")
                         && Shapes.only(block.body(), "format").isPresent()
                         && Shapes.only(block.body(), "language").isPresent());
+  }
+
+  /// A library design can use this filename without declaring an original root.
+  public static boolean declaresSite(String path, byte[] bytes) {
+    if (!(SourceReader.read(path, bytes) instanceof Outcome.Done<Parsed> done)) return false;
+    return done.value().blocks().stream()
+        .anyMatch(block ->
+            block.type().text().equals("site")
+                && block.body().entries().stream()
+                    .anyMatch(entry ->
+                        entry instanceof Member member && member.name().text().equals("language")));
   }
 
   /// Parse the actual bytes so an invalid character cannot be replaced silently.

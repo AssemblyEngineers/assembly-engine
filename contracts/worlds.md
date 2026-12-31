@@ -101,9 +101,10 @@ ae world create hall --assembly bay --dimension minecraft:overworld --min 0,-1,0
 Supply the world name and all four options once. Give the inclusive corners
 in x, y, z order with the same spelling as `ae query`. Check both names,
 the dimension and the box by the same rules as the two headers. Reject
-invalid arguments before writing.
+invalid arguments before writing. The assembly name cannot be `index`
+or `receipts` because those paths belong to old sites.
 
-Refuse an existing world or site, even a partial one, an enclosing world
+Refuse an existing world or site, even a partial one, a nested or enclosing world
 or site, an interrupted conversion, unsafe paths or any existing path the
 command would create, including the assembly directory. Report the offending
 path and reason. Preserve unrelated files such as a README or `servers.json`.
