@@ -799,11 +799,16 @@ public final class EditorQueries {
           .map(metadata -> metadata.libraryIds().get(library.library()))
           .flatMap(library::file);
     }
+    return Optional.of(dataDirectory(design) + written);
+  }
+
+  /// The owner of a design file determines where a relative data member begins.
+  String dataDirectory(String design) {
     String owner =
         library(design)
             .map(directory -> directory + "/")
             .orElse(assembly.isEmpty() ? "" : assembly + "/");
-    return Optional.of(owner + "data/" + written);
+    return owner + "data/";
   }
 
   /// Whether the compile captured a data file at a path.

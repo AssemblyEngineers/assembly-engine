@@ -13,10 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Formatter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,8 +94,8 @@ class TerminalFindingsConformanceTest {
         explanations.getFirst().details().getFirst().contains("source checks found problems"));
   }
 
-  @Test
-  void planAndEditorOfferTheSameCorrectionForALibraryFile() throws IOException {
+  /// Give the assembly and a locked library independent files with the same local spelling.
+  private void installDataFiles() throws IOException {
     WorkerListFixtures.world(root, "min = [0,0,0] max = [15,15,15]", "\"fixture.pulses\"");
     Path kinds =
         Files.writeString(
@@ -103,6 +105,13 @@ class TerminalFindingsConformanceTest {
     Path data = Files.createDirectories(root.resolve(".ae-world/libraries/halls/data"));
     Files.writeString(data.resolve("beams.txt"), "beam\n");
     KindsComponents.write(root, kinds, libraries);
+    Path local = Files.createDirectories(root.resolve("bay/data"));
+    Files.writeString(local.resolve("beams.txt"), "local beam\n");
+  }
+
+  @Test
+  void planAndEditorOfferTheSameCorrectionForALibraryFile() throws IOException {
+    installDataFiles();
     String source = "pulse tick { file = \"fixture.halls:beans.txt\" }\n";
     Files.writeString(root.resolve(FILE), source);
     var command = COMMANDS.get(2);
@@ -118,6 +127,54 @@ class TerminalFindingsConformanceTest {
     for (var mode : List.of("", "--short")) {
       var output = run(command, mode).out();
       assertTrue(output.contains("Did you mean `beams.txt`"), output);
+    }
+    assertEquals(source, Files.readString(root.resolve(FILE)));
+  }
+
+  @Test
+  void anAssemblyFileCorrectionResolvesFromTheMembersOwnDataDirectory() throws IOException {
+    installDataFiles();
+    String source = "pulse tick { file = \"beans.txt\" }\n";
+    Files.writeString(root.resolve(FILE), source);
+    var command = COMMANDS.get(2);
+    var item = finding(run(command, "--json"));
+    assertEquals("AE2340", item.get("code").asString());
+    assertEquals(
+        "The data file beans.txt cannot be used: missing.", item.get("message").asString());
+    var explanation = item.get("explanation");
+    assertEquals(editor("AE2340"), explanation);
+    assertEquals("data_files", explanation.at("/facts/1/name").asString());
+    assertEquals("beams.txt", explanation.at("/facts/1/value").asString());
+    assertTrue(explanation.at("/fixes/0/preferred").asBoolean());
+    assertEquals("\"beams.txt\"", explanation.at("/fixes/0/edits/0/text").asString());
+    for (var mode : List.of("", "--short")) {
+      var output = run(command, mode).out();
+      assertTrue(output.contains("Did you mean `beams.txt`"), output);
+    }
+    assertEquals(source, Files.readString(root.resolve(FILE)));
+    Files.writeString(root.resolve(FILE), editedLine(item) + "\n");
+    assertTrue(compileEditor(WorldSolverFixture.jobs(root).engine()).diagnostics().isEmpty());
+    var plan = invoke(command, "--json");
+    assertEquals(0, plan.status(), plan::printed);
+    assertEquals(
+        "finished", JSON.readTree(plan.out().lines().toList().getLast()).get("event").asString());
+  }
+
+  @Test
+  void aWorldRelativeSpellingCannotOfferAnInvalidAssemblyEdit() throws IOException {
+    installDataFiles();
+    String source = "pulse tick { file = \"bay/data/beans.txt\" }\n";
+    Files.writeString(root.resolve(FILE), source);
+    var command = COMMANDS.get(2);
+    var item = finding(run(command, "--json"));
+    assertEquals("AE2340", item.get("code").asString());
+    var explanation = item.get("explanation");
+    assertEquals(editor("AE2340"), explanation);
+    assertEquals("beams.txt", explanation.at("/facts/1/value").asString());
+    assertTrue(explanation.get("fixes").isEmpty());
+    for (var mode : List.of("", "--short")) {
+      var output = run(command, mode).out();
+      assertFalse(output.contains("bay/data/beams.txt"), output);
     }
     assertEquals(source, Files.readString(root.resolve(FILE)));
   }
@@ -241,15 +298,20 @@ class TerminalFindingsConformanceTest {
     return line.substring(0, start) + edit.path("text").asString() + line.substring(end);
   }
 
-  /// Compile independently for the editor. The CLI must supply the same explanation and line,
-  /// including each edit, without rereading or recompiling during its own rendering.
-  private JsonNode editor(String code) throws IOException {
-    var engine = WorldSolverFixture.jobs(root).engine();
+  /// Check the same selected inputs through the editor's independent compile.
+  private static EditorResult compileEditor(Engine engine) throws IOException {
     var inputs =
         new EditorInputs(
             Optional.of(new DigestPrefix(StopSubjectSite.SNAPSHOT)),
             Optional.of(new DigestPrefix(StopSubjectSite.REGISTRY)));
-    var result = engine.compileForEditor(inputs, Map.of());
+    return engine.compileForEditor(inputs, Map.of());
+  }
+
+  /// The CLI must supply the same explanation and line, including each edit, without rereading or
+  /// recompiling during its own rendering.
+  private JsonNode editor(String code) throws IOException {
+    var engine = WorldSolverFixture.jobs(root).engine();
+    var result = compileEditor(engine);
     var context = new FindingContext(result);
     var explanation =
         engine.editorExplanations(result).stream()

@@ -1114,7 +1114,7 @@ final class SourceExplanations {
       return;
     }
 
-    List<String> present = captured(explainer, draft, "data/");
+    List<String> present = captured(explainer, draft, explainer.queries().dataDirectory(at.path()));
     draft
         .category(Category.ENVIRONMENT)
         .summary("`" + path + "` names `data/" + path + "`, which does not exist.")
@@ -1171,16 +1171,16 @@ final class SourceExplanations {
 
   /// The paths of the files the compile captured below a prefix, without it.
   private static List<String> captured(Explainer explainer, Draft draft, String prefix) {
-    var paths = draft.diagnostic().dataPaths();
-    if (!paths.isEmpty()) {
-      return paths.stream()
-          .map(path -> path.startsWith(prefix) ? path.substring(prefix.length()) : path)
-          .toList();
+    var paths = draft.diagnostic().dataPaths().stream();
+    if (draft.diagnostic().dataPaths().isEmpty()) {
+      paths =
+          explainer.result().inputs().orElse(List.of()).stream()
+              .filter(input -> input.kind().equals("data") && input.digest().isPresent())
+              .map(EditorResult.Input::path);
     }
-    return explainer.result().inputs().orElse(List.of()).stream()
-        .filter(input -> input.kind().equals("data") && input.digest().isPresent())
-        .map(EditorResult.Input::path)
-        .map(path -> path.startsWith(prefix) ? path.substring(prefix.length()) : path)
+    return paths
+        .filter(path -> path.startsWith(prefix))
+        .map(path -> path.substring(prefix.length()))
         .toList();
   }
 
@@ -1270,11 +1270,7 @@ final class SourceExplanations {
 
   /// The paths below `data/` of the data files the compile captured in a library's directory.
   private static List<String> shipped(Explainer explainer, Draft draft, String directory) {
-    String prefix = directory + "/data/";
-    return captured(explainer, draft, "").stream()
-        .filter(path -> path.startsWith(prefix))
-        .map(path -> path.substring(prefix.length()))
-        .toList();
+    return captured(explainer, draft, directory + "/data/");
   }
 
   /// The directory of the library a string names, when the lock names it.
