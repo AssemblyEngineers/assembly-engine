@@ -57,8 +57,8 @@ public final class Surface {
   ///
   /// @param full the block that fills one cell
   /// @param partials the variants with distinct heights strictly between zero and one
-  /// @throws IllegalArgumentException for a repeated height or one outside the open interval
-  ///   from zero to one
+  /// @throws IllegalArgumentException for a repeated height or one outside the open interval from
+  ///   zero to one
   public Surface(BlockState full, List<Variant> partials) {
     this.full = full;
     var sorted = new ArrayList<>(partials);
@@ -89,8 +89,8 @@ public final class Surface {
   ///
   /// @param request the positive height to approximate
   /// @return the nearest height and its stack
-  /// @throws IllegalArgumentException for a nonpositive request, more than `MAX_CELLS` cells
-  ///   or an actual height outside the range of a Rational
+  /// @throws IllegalArgumentException for a nonpositive request, more than `MAX_CELLS` cells or an
+  ///   actual height outside the range of a Rational
   public Answer nearest(Rational request) {
     return nearest(request, MAX_CELLS);
   }
