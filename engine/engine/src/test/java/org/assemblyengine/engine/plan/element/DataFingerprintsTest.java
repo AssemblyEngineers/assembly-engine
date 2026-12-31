@@ -126,7 +126,6 @@ class DataFingerprintsTest {
       return Fingerprint.of(bytes);
     });
   }
-
   private static EditorResult.Source named(EditorResult result) {
     return result.bound().orElseThrow().authoring().orElseThrow().named().get("tablet");
   }
