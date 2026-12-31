@@ -211,7 +211,13 @@ final class ClaimComposition {
     var outcome = Composition.resolve(setters, places, merges);
     if (outcome instanceof Outcome.Won won) return Optional.of(result(won));
     var conflict = (Outcome.Conflict) outcome;
-    boolean local = localConflicts(at, setters, places, issues);
+    var contenders = Set.copyOf(conflict.contenders());
+    boolean local =
+        localConflicts(
+            at,
+            setters.stream().filter(setter -> contenders.contains(setter.name())).toList(),
+            places,
+            issues);
     var losers = yielding(at, conflict, issues);
     if (local || losers.isEmpty()) return Optional.empty();
     var surviving = setters.stream().filter(setter -> !losers.contains(setter.name())).toList();
@@ -265,8 +271,8 @@ final class ClaimComposition {
     return losers;
   }
 
-  /// Check each assembly before setting aside any contenders. A foreign winner cannot hide a
-  /// conflict that would have blocked the losing assembly had it been built first.
+  /// Check each assembly's highest-standing contenders before applying yields. Lower standings have
+  /// already lost the cell and cannot introduce a conflict.
   private boolean localConflicts(
       Position at,
       List<Composition.Setter> setters,

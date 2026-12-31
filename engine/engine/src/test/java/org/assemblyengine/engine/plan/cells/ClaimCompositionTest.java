@@ -186,6 +186,42 @@ class ClaimCompositionTest {
   }
 
   @Test
+  void lowerEnvelopesCannotBlockAResolvedStructureConflict() {
+    var d = dab("amber.d", block("granite"), 8);
+    var first =
+        new Contribution(
+            new Composition.Setter(
+                "amber.a", A.setter().content(), A.setter().owner(), Standing.ENVELOPE),
+            A.unit(),
+            A.supports(),
+            A.source(),
+            A.place());
+    var second =
+        new Contribution(
+            new Composition.Setter(
+                "amber.d", d.setter().content(), d.setter().owner(), Standing.ENVELOPE),
+            d.unit(),
+            d.supports(),
+            d.source(),
+            Optional.of(new Place.Position("amber/other.ae", 8, 5)));
+    var comparison =
+        compose(BC)
+            .compare(
+                P,
+                0,
+                "cyan",
+                Set.of("cyan.c"),
+                List.of(first, second, B, C),
+                built(List.of(first, second, B), B));
+    assertFalse(comparison.blocked());
+    assertEquals(
+        List.of("AE4402"), comparison.issues().stream().map(ClaimComposition.Issue::code).toList());
+    assertEquals("blue.b", comparison.issues().getFirst().element());
+    assertEquals(C.setter().owner(), comparison.row().intended().orElseThrow().owner());
+    assertEquals(C.setter().owner(), comparison.row().after().orElseThrow().result().owner());
+  }
+
+  @Test
   void namesTheStandingOfEachLocalContender() {
     for (var standing : List.of(Standing.FIRM_EARTH, Standing.ENVELOPE)) {
       var d = dab("amber.d", block("granite"), 1);
