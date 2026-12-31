@@ -1,0 +1,3 @@
+Three members of a block end in commas.
+base: shapes
+inputs: none

@@ -1,0 +1,3 @@
+A stray comma comes before an unrelated missing value in the next block.
+base: shapes
+inputs: none

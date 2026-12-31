@@ -1,0 +1,45 @@
+# syntax-comma-and-brace
+
+An extra comma comes before a row with a missing closing brace.
+
+## Context
+
+- Stored files selected: none
+- Snapshot: unselected
+- Registry: unselected
+- Checks: components passed, source problems, references blocked, registry unavailable (needs registry), world unavailable (needs snapshot, registry)
+
+## Source
+
+`score.ae`
+
+```
+score round {
+  level = 2,
+  rows = [{ points = 1, { points = 2 }]
+}
+```
+
+## Diagnostics
+
+### AE1001 unexpected_character at `score.ae` 2:12 (error, source)
+
+Before: The file cannot be read as the .ae language: unexpected_character.
+
+After:
+
+> `,` does not separate members. Members of a block are separated by line breaks.
+> Remove `,`.
+
+Facts:
+
+- character = `,`
+- expected = a member such as `block = "minecraft:stone"`, or `}` to close the block
+
+Next steps:
+
+1. Remove `,`.
+
+Details:
+
+- Every .ae file must be UTF-8 and match the .ae grammar, and every integer must fit in 64 bits (a decimal or a fraction has the finding AE1004 instead). The finding is placed at the first character at which the file stops being the start of any valid file, so the mistake is at or just before that place. A file gets one grammar finding, and the compile reports every file's findings before it stops. Lists and records nest at most 64 deep, the value of a member being at depth 1, and nested_too_deep is placed at the opening bracket or brace of the first one that is deeper.

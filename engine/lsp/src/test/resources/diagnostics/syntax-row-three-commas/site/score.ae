@@ -1,0 +1,7 @@
+score round {
+  rows = [{
+    level = 2,
+    width = 3,
+    count = 4,
+  }]
+}

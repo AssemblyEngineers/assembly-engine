@@ -1,0 +1,4 @@
+score round {
+  level = 2,
+  width = 3,
+}

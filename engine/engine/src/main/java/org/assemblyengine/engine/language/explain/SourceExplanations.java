@@ -198,13 +198,11 @@ final class SourceExplanations {
                   true));
       return;
     }
-    if (written.equals(",") && context == Context.MEMBER && !parsesWithoutComma(explainer, at)) {
-      draft
-          .summary("The comma is inside an open record.")
-          .step("Check whether the record needs a closing `}` before the comma.");
-      return;
-    }
     if ((written.equals(";") || written.equals(",")) && context == Context.MEMBER) {
+      if (written.equals(",") && !parsesWithoutComma(explainer, at)) {
+        explainUnresolvedComma(draft, at, before);
+        return;
+      }
       draft
           .summary(
               shown
@@ -257,6 +255,43 @@ final class SourceExplanations {
     return Utf8.decode(at.path(), edited.getBytes(StandardCharsets.UTF_8))
             instanceof Utf8.Decoded.Valid valid
         && Parser.parse(valid.source()) instanceof Parser.Result.Matched;
+  }
+
+  /// A later error can prevent a safe edit even when the comma itself is clearly extra.
+  private static void explainUnresolvedComma(Draft draft, Located at, List<Token> before) {
+    Deque<Token> open = unclosed(before);
+    open.pop();
+    if (!open.isEmpty() && open.getFirst().spelling().equals("[")) {
+      List<Token> next =
+          at.document().orElseThrow().tokens().stream()
+              .filter(token -> token.start() > at.offset() && token.kind() != Tokens.Kind.COMMENT)
+              .limit(2)
+              .toList();
+      if (!next.isEmpty() && next.getFirst().spelling().equals("{")) {
+        draft
+            .summary("The comma is inside an open record.")
+            .step("Check whether the record needs a closing `}` before the comma.");
+        return;
+      }
+      if (!continuesRecord(next)) {
+        draft
+            .summary("The comma may be extra, or the row may need a closing `}` before it.")
+            .step("Check whether another row follows this one.");
+        return;
+      }
+    }
+    draft
+        .summary("`,` does not separate members. Members of a block are separated by line breaks.")
+        .step("Remove `,`.");
+  }
+
+  /// A closing brace ends the record, and a name followed by `=` starts another member of it.
+  private static boolean continuesRecord(List<Token> next) {
+    return !next.isEmpty()
+        && (next.getFirst().spelling().equals("}")
+            || (next.size() == 2
+                && next.getFirst().kind() == Tokens.Kind.NAME
+                && next.getLast().spelling().equals("=")));
   }
 
   /// What the grammar expects after the tokens read so far.

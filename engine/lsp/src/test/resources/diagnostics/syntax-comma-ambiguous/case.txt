@@ -1,0 +1,3 @@
+The file ends just after a comma in a row.
+base: shapes
+inputs: none

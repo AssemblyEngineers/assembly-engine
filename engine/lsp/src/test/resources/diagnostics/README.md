@@ -23,9 +23,9 @@ A diagnostic meets the standard when someone who reads only it can act:
 5. It offers no misleading fix and adds no consequence the reader cannot act on.
 
 For a comma where the grammar expects a member or a closing brace, offer to remove it
-only if the file parses without it. A row missing its closing brace can put a required
-list separator at that same position. In that case, ask the reader to check the braces
-and leave the comma in place.
+only if the file parses without it. Explain an extra comma even when another mistake
+prevents that edit. In a list, an open row followed by a comma and a new row points to
+a missing closing brace. If the next token leaves the choice unclear, name both possibilities.
 
 ## Review
 
