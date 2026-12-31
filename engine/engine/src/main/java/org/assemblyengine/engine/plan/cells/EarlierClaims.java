@@ -12,9 +12,11 @@ import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.ownership.OwnershipHistory;
+import org.assemblyengine.engine.plan.core.DirectSupport;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 
 /// Earlier receipts record external supports for a whole request, without assigning them to a
@@ -58,26 +60,42 @@ final class EarlierClaims {
     return result;
   }
 
-  /// Keep complete atomic units, including unowned members. A support may be reached in either
-  /// direction, so every live position of the receipt must be reachable from its supports.
+  /// Keep complete surviving units, including unowned members. Confirmations have no write unit.
   private void add(ReceiptStore store, StoredReceipt receipt, Set<Position> live, String dimension)
       throws IOException {
     var supports = new TreeSet<Position>();
     store.supports(receipt, at -> supports.add(Coordinates.fromSync(at)));
-    if (!supports.isEmpty()) {
-      supports.addAll(live);
-      link(supports);
+    if (receipt.indexOnly()) {
+      for (var at : live) link(Set.of(at), supports);
+      return;
     }
-    if (receipt.indexOnly()) return;
     var request = store.request(receipt);
     if (!dimension.equals(request.dimension())) {
       throw new ClaimDesign.Refusal("AE4407 Wrong dimension in " + receipt.id() + ".");
     }
+    var confirmed = new TreeSet<>(live);
     for (var unit : request.units()) {
       var positions = new TreeSet<Position>();
       for (var cell : unit) positions.add(Coordinates.fromSync(cell.at()));
-      if (!java.util.Collections.disjoint(positions, live)) link(positions);
+      if (confirmed.removeAll(positions)) link(positions, supports);
     }
+    for (var at : confirmed) link(Set.of(at), supports);
+  }
+
+  /// A receipt-wide support list can include retired dependents. Only a support within the direct
+  /// reach of a surviving unit can still be a dependency of that unit.
+  private void link(Set<Position> unit, Set<Position> supports) {
+    var group = new TreeSet<>(unit);
+    for (var member : unit) {
+      for (var direction : Registry.Direction.values()) {
+        var at = member;
+        for (int distance = 0; distance < DirectSupport.REACH; distance++) {
+          at = CellPrediction.step(at, direction);
+          if (supports.contains(at)) group.add(at);
+        }
+      }
+    }
+    link(group);
   }
 
   /// Share each group across its positions without copying it for every member.
@@ -89,7 +107,7 @@ final class EarlierClaims {
   void extend(Position at, Set<Position> next) {
     for (var group : links.getOrDefault(at, List.of())) {
       next.addAll(group);
-      // A large request may share one support list across many live positions.
+      // Each group needs to be visited only once, even when several members are reached.
       group.clear();
     }
   }

@@ -51,6 +51,7 @@ class SharedPlanningTest {
   private static final Position P = new Position(1, 1, 1);
   private static final Position R = new Position(1, 2, 1);
   private static final Position UPPER = new Position(1, 3, 1);
+  private static final Position ABOVE = new Position(1, 4, 1);
   @TempDir Path root;
   private DigestPrefix snapshot;
   private DigestPrefix registry;
@@ -129,16 +130,22 @@ class SharedPlanningTest {
     return planner.planShared(snapshot, registry);
   }
 
-  /// Record a two-cell unit whose external support lies below its original bounds.
-  private void installEarlierUnit() throws IOException {
-    write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
-    header("amber", 0, 2);
-    var world = WorldLayout.open(root);
-    var store = new ReceiptStore(world);
+  /// The same receipt records supports next to each unit, including the unowned upper cell.
+  private static StoredReceipt applyUnits(ReceiptStore store, String dimension, Position distant)
+      throws IOException {
     String id = "p-0123456789abcdef";
+    var distantSupport = new Position(256, 1, 1);
     var inputs =
         new ReceiptStore.ApplyInputs(
-            id, "sandbox", List.of(), List.of(), List.of(Coordinates.toSync(P)), Optional.empty());
+            id,
+            "sandbox",
+            List.of(),
+            List.of(),
+            List.of(
+                Coordinates.toSync(P),
+                Coordinates.toSync(distantSupport),
+                Coordinates.toSync(ABOVE)),
+            Optional.empty());
     var unit =
         List.of(
             new Cell(Coordinates.toSync(R), PlanData.AIR, PlanData.STONE),
@@ -148,29 +155,70 @@ class SharedPlanningTest {
             inputs,
             receipt ->
                 new TransactionRequest(
-                    id + ":" + receipt, world.dimension(), 10, Map.of(), List.of(unit)));
+                    id + ":" + receipt,
+                    dimension,
+                    10,
+                    Map.of(),
+                    List.of(
+                        unit,
+                        List.of(
+                            new Cell(Coordinates.toSync(distant), PlanData.AIR, PlanData.STONE)))));
     var result =
         new TransactionState(
             prepared.sentRequest().key(),
             new TransactionState.Request.Recorded(prepared.requestFingerprint()),
-            2,
-            2,
+            3,
+            3,
             new Progress.Done(2));
-    var done = store.complete(prepared, new StoredReceipt.Status.Done(result));
+    return store.complete(prepared, new StoredReceipt.Status.Done(result));
+  }
+
+  /// Two units share one earlier receipt. Only the near unit survives the later release.
+  private void installEarlierUnit() throws IOException {
+    write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    header("amber", 0, 2);
+    write(
+        "amber/assembly.ae",
+        Files.readString(root.resolve("amber/assembly.ae")).replace("15,15,15", "271,15,15"));
+    var world = WorldLayout.open(root);
+    var store = new ReceiptStore(world);
+    var distant = new Position(256, 2, 1);
+    var done = applyUnits(store, world.dimension(), distant);
     // Only the lower cell has an ownership record. The upper cell must come from the unit.
     var manifest =
         new IndexManifest(
-            new TreeMap<>(Map.of("amber.b", 1, "amber.c", 2)),
+            new TreeMap<>(Map.of("amber.b", 1, "amber.c", 2, "amber.d", 3)),
             new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
-            3,
+            4,
             2,
             new TreeMap<>(),
             done.id());
     var live = IndexRecord.live(Coordinates.toSync(R), 1, 1, done.number(), List.of(2));
     var chunk = Chunk.of(world.dimension(), live.position());
-    var change = IndexChange.of(manifest, new TreeMap<>(Map.of(chunk.path(), List.of(live))));
+    var old = IndexRecord.live(Coordinates.toSync(distant), 1, 3, done.number());
+    var farChunk = Chunk.of(world.dimension(), old.position());
+    var change =
+        IndexChange.of(
+            manifest,
+            new TreeMap<>(Map.of(chunk.path(), List.of(live), farChunk.path(), List.of(old))));
     try (var lock = IndexFiles.lock(world)) {
-      IndexFiles.commit(lock, root, store, List.of(done), change);
+      var committed = IndexFiles.commit(lock, root, store, List.of(done), change);
+      var release =
+          store.prepareIndexOnly(
+              new ReceiptStore.IndexOnlyInputs(
+                  "p-1111111111111111",
+                  "sandbox",
+                  world.dimension(),
+                  List.of(),
+                  List.of(new StoredReceipt.ConfirmChunk(farChunk.cx(), farChunk.cz()))),
+              new ReceiptStore.Review(Optional.empty()));
+      var retired = store.complete(release, new StoredReceipt.Status.Done(Optional.empty()));
+      var next = change.manifest().with(change.manifest().files(), retired.id());
+      var updated =
+          IndexChange.of(
+              next,
+              new TreeMap<>(Map.of(farChunk.path(), List.of(old.withUntil(retired.number())))));
+      IndexFiles.commit(lock, root, store, List.of(committed.getFirst(), retired), updated);
     }
     write(
         ".ae-world/format.json",
@@ -184,13 +232,32 @@ class SharedPlanningTest {
     installEarlierUnit();
     header("amber", 256, 0);
     var first = plan();
-    assertEquals(List.of(P, R, UPPER), first.coverage().footprint());
+    assertEquals(List.of(P, R, UPPER, ABOVE), first.coverage().footprint());
     assertEquals(List.of("amber"), List.copyOf(first.coverage().candidates().keySet()));
     header("blue", 0, 0);
     write(
         "blue/assembly.ae",
         Files.readString(root.resolve("blue/assembly.ae")).replace("15,15,15", "15,0,15"));
     assertEquals(List.of("amber", "blue"), List.copyOf(plan().coverage().candidates().keySet()));
+  }
+
+  /// A retired unit's old support must never admit a stale design near that unit alone.
+  @Test
+  void ignoresAStaleNeighborOfARetiredUnitInTheSameReceipt() throws IOException {
+    Files.delete(root.resolve("amber/dabs.ae"));
+    installEarlierUnit();
+    header("amber", 0, 2);
+    installStaleNeighbor();
+    var reads = new ArrayList<String>();
+    var result = PhysicalReads.observe(reads, this::plan);
+    assertEquals(List.of(P, R, UPPER, ABOVE), result.coverage().footprint());
+    assertEquals(List.of("amber"), List.copyOf(result.coverage().candidates().keySet()));
+    assertEquals(
+        List.of("blue/assembly.ae"),
+        reads.stream().filter(path -> path.startsWith("blue/")).toList());
+    header("blue", 0, 0);
+    var refusal = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(refusal.getMessage().contains("AE4403 blue"), refusal.getMessage());
   }
 
   /// Compare every file, including the manifest's metadata outside the hashed identity.
@@ -319,9 +386,8 @@ class SharedPlanningTest {
     assertEquals(List.of("amber", "blue", "cyan"), List.copyOf(coverage.candidates().keySet()));
   }
 
-  /// The fixture lowerer waits for a saved member. The planner must never supply a solve.
-  @Test
-  void refusesMissingAndStaleSolutionsOnlyForAdmittedCandidates() throws IOException {
+  /// Install a fixture whose saved result lacks a current binding.
+  private void installStaleNeighbor() throws IOException {
     var fixture =
         Path.of(
             System.getProperty("assembly.fixtureRoot"), "plan", "planned-solved-over-file", "site");
@@ -336,15 +402,22 @@ class SharedPlanningTest {
         "blue/pane.ae",
         Files.readString(fixture.resolve("pane.ae")).replace("pane front", "pane blue.front"));
     write("blue/data/pane.txt", "sample");
-    assertEquals(List.of("amber"), List.copyOf(plan().coverage().candidates().keySet()));
-    header("blue", 0, 0);
-    var missing = assertThrows(ClaimDesign.Refusal.class, this::plan);
-    assertTrue(missing.getMessage().contains("AE4403 blue"), missing.getMessage());
     Files.createDirectory(root.resolve("blue/data/solved"));
     Files.copy(
         fixture.resolve("data/solved/front.solved"), root.resolve("blue/data/solved/front.solved"));
+  }
+
+  /// The fixture lowerer waits for a saved member. The planner must never supply a solve.
+  @Test
+  void refusesMissingAndStaleSolutionsOnlyForAdmittedCandidates() throws IOException {
+    installStaleNeighbor();
+    assertEquals(List.of("amber"), List.copyOf(plan().coverage().candidates().keySet()));
+    header("blue", 0, 0);
     var stale = assertThrows(ClaimDesign.Refusal.class, this::plan);
     assertTrue(stale.getMessage().contains("AE4403 blue"), stale.getMessage());
+    Files.delete(root.resolve("blue/data/solved/front.solved"));
+    var missing = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(missing.getMessage().contains("AE4403 blue"), missing.getMessage());
   }
 
   /// The comparison can run only in a settled world and has no publication authority.
