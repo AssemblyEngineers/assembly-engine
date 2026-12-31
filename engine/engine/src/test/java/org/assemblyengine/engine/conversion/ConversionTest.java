@@ -314,6 +314,35 @@ class ConversionTest {
     assertEquals(Journal.MARKER, interrupted.path());
   }
 
+  /// A pre-formatting inventory seals the original multiline bounds, including whitespace.
+  @Test
+  void restoresAnEarlierProjectionWithMultilineBounds() throws IOException {
+    doorway();
+    Conversion.convert(root, "bay", fingerprint(Conversion.preview(root, "bay")));
+    Path header = root.resolve("bay/assembly.ae");
+    String canonical = Fingerprint.of(Files.readAllBytes(header)).text();
+    Files.writeString(
+        header,
+        """
+        assembly bay {
+          dimension = "minecraft:overworld"
+          bounds = {
+            min = [0, -1, 0]
+            max = [15, 15, 15]
+          }
+        }
+        """);
+    Path baseline = root.resolve(Baseline.PATH);
+    Files.writeString(
+        baseline,
+        Files.readString(baseline)
+            .replace(canonical, Fingerprint.of(Files.readAllBytes(header)).text()));
+    var undo = Conversion.undoPreview(root);
+    assertEquals(
+        new JsonString("restored"),
+        Conversion.undo(root, fingerprint(undo)).members().get("status"));
+  }
+
   /// The original receipt, owner table and plan must survive, including their existing digests.
   @Test
   void projectsTheDoorwayFixtureWithoutWriting() throws IOException {

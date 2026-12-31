@@ -11,12 +11,15 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.extension.api.space.Position;
@@ -34,15 +37,37 @@ public final class Projection {
   /// Reserve the new assembly header before assigning a visible path to its old namesake.
   public Projection(Headers.Original original, String assembly, List<ArchiveEntry> entries)
       throws IOException {
+    this(original, assembly, entries, Map.of());
+  }
+
+  /// Reconstruct the recorded projection when checking a converted world's inventory.
+  Projection(
+      Headers.Original original,
+      String assembly,
+      List<ArchiveEntry> entries,
+      Map<String, String> recorded)
+      throws IOException {
     this.assembly = assembly;
     designPaths = designPaths(entries);
-    generated.put("world.ae", world(original));
-    generated.put(assembly + "/assembly.ae", assembly(original, assembly));
+    header("world.ae", world(original), recorded);
+    header(assembly + "/assembly.ae", assembly(original, assembly), recorded);
     directories.add(assembly);
     directories.add(".ae-world");
     for (ArchiveEntry entry : entries) map(entry);
     for (String path : moves.values()) parents(path);
     for (String path : generated.keySet()) parents(path);
+  }
+
+  /// Older inventories seal the exact bytes of the unformatted projection. Only that exact
+  /// fingerprint can select those bytes when reconstructing the target from the archive.
+  private void header(String path, byte[] source, Map<String, String> recorded) throws IOException {
+    if (Fingerprint.of(source).text().equals(recorded.get(path))) {
+      generated.put(path, source);
+    } else if (Formatter.format(path, source) instanceof Outcome.Done(var canonical)) {
+      generated.put(path, canonical.bytes());
+    } else {
+      throw new IOException("Cannot format generated header: " + path);
+    }
   }
 
   /// Check every spelling, including a directory occupied by an old design's children.

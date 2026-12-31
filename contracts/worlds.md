@@ -59,10 +59,7 @@ world hall {
 ```ae
 assembly bay {
   dimension = "minecraft:overworld"
-  bounds = {
-    min = [0, -1, 0]
-    max = [15, 15, 15]
-  }
+  bounds = { min = [0, -1, 0] max = [15, 15, 15] }
 }
 ```
 
@@ -618,7 +615,10 @@ requires complete registrations and terminal results. Refuse partial
 records and unregistered jobs.
 
 Convert the old header by moving dimension and bounds into the assembly
-header, retaining uses and language in the world header. Move the original
+header, retaining uses and language in the world header. Write both headers
+in the canonical form of `ae fmt` so formatting them preserves their bytes
+and the evidence for undo. Accept the exact original header projections
+of earlier conversions when checking their recorded inventory. Move the original
 design files, including settings and views, under `bay/` without changing
 their bytes. Keep relative names except for the mapped `assembly.ae`.
 Move data, private and solved files, the lock,
@@ -823,7 +823,7 @@ upgrading, tell the user that planning, applying and rollback require
 conversion. Opening an unconverted site and inspecting it both give this
 message:
 
-> This folder is a site from ae 0.5. This version works with worlds. Run `ae world convert --assembly <name> --preview` to see what would change; `<name>` is a name you choose for the design.
+> This folder is a site from ae 0.5. This version works with worlds. Run ae world convert --assembly <name> --preview to see what would change; <name> is a name you choose for the design.
 
 New versions of ae may inspect, preview and convert the old root.
 Never convert on open.

@@ -62,7 +62,13 @@ class WorldConversionCommandTest {
   void previewsConfirmsAndRefusesAChangedWorld() throws IOException {
     Files.writeString(
         root.resolve("site.ae"),
-        "site hall { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [1,1,1] } }");
+        """
+        site hall {
+          language = 1
+          dimension = "minecraft:overworld"
+          bounds = { min = [0, -64, 0] max = [63, 319, 63] }
+        }
+        """);
     var preview = run(0, "convert", "--assembly", "bay", "--preview", "--json");
     assertSamePreview(preview, run(0, "--json", "convert", "--assembly", "bay", "--preview"));
     assertFalse(Files.exists(root.resolve(".ae")));
@@ -78,7 +84,17 @@ class WorldConversionCommandTest {
     run(0, "convert", "--assembly", "bay", "--confirm", digest, "--json");
     assertEquals("entries " + inputs + " of " + inputs + "\n", stderr());
     assertTrue(Files.isRegularFile(root.resolve("world.ae")));
+    assertEquals(
+        """
+        assembly bay {
+          dimension = "minecraft:overworld"
+          bounds = { min = [0, -64, 0] max = [63, 319, 63] }
+        }
+        """,
+        Files.readString(root.resolve("bay/assembly.ae")));
+    invoke(0, "fmt", "--check");
     var undo = run(0, "undo-conversion", "--preview", "--json");
+    invoke(0, "fmt");
     assertSamePreview(undo, run(0, "--json", "undo-conversion", "--preview"));
     String reverse = ((JsonString) undo.members().get("fingerprint")).value();
     int converted = inputCount(undo);
@@ -151,7 +167,9 @@ class WorldConversionCommandTest {
   private String invoke(int status, String... words) {
     errors.reset();
     var arguments = new java.util.ArrayList<>(List.of(words));
-    arguments.add(arguments.getFirst().equals("--json") ? 1 : 0, "world");
+    if (!arguments.getFirst().equals("fmt")) {
+      arguments.add(arguments.getFirst().equals("--json") ? 1 : 0, "world");
+    }
     var bytes = new ByteArrayOutputStream();
     var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
     var error = new PrintStream(errors, true, StandardCharsets.UTF_8);

@@ -31,7 +31,7 @@
   },
   "expected": {
     "world.ae": "world hall {\n  format = 2\n  language = 1\n}\n",
-    "bay/assembly.ae": "assembly bay {\n  dimension = \"minecraft:overworld\"\n  bounds = {\n    min = [0, -1, 0]\n    max = [15, 15, 15]\n  }\n}\n",
+    "bay/assembly.ae": "assembly bay {\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, -1, 0] max = [15, 15, 15] }\n}\n",
     ".ae-world/format.json": {
       "features": [],
       "format": 2,

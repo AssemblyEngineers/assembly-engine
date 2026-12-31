@@ -150,7 +150,7 @@ public final class ConversionInventory {
   /// rewritten inventory to hide an original gap or replace an original receipt.
   private boolean matchesArchive(WorldView layout, UndoArchive.Checked archive) throws IOException {
     var original = Headers.original("site.ae", archive.header());
-    var target = new Projection(original, layout.assembly(), archive.entries());
+    var target = new Projection(original, layout.assembly(), archive.entries(), files);
     if (!original.name().equals(layout.world())
         || !target.designPaths().equals(layout.designPaths())) {
       return false;
