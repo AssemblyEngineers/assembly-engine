@@ -57,9 +57,10 @@ final class TunedCanonical {
   }
 
   /// Whether a record value may be written on one line when its line fits: it holds no list that
-  /// holds a record and no comment, at any depth.
+  /// holds a record, no nested block and no comment, at any depth.
   static boolean joinable(Ebnf.Symbol record) {
     return Language.all(record, "Comment").isEmpty()
+        && Language.all(record, "block").isEmpty()
         && Language.all(record, "recordItems").isEmpty();
   }
 
@@ -117,6 +118,12 @@ final class TunedCanonical {
       ShapeSyntax.indent(depth + 1, out);
       if (item.name().equals("Comment")) {
         out.append(ShapeSyntax.comment(text, item)).append('\n');
+      } else if (item.name().equals("block")) {
+        List<Ebnf.Symbol> names = item.all("Name");
+        String head = spelling(names.get(0)) + " " + spelling(names.get(1)) + " ";
+        out.append(head);
+        recordValue(item.first("record"), new Place(2 * (depth + 1), codePoints(head), false));
+        out.append('\n');
       } else {
         member(item, depth + 1);
       }
@@ -165,7 +172,7 @@ final class TunedCanonical {
 
     if (!Language.all(record, "recordItems").isEmpty()) {
       facts.add("record-list-of-records");
-    } else if (!joinable) {
+    } else if (!Language.all(record, "Comment").isEmpty()) {
       facts.add("record-comment");
     }
     expanded++;

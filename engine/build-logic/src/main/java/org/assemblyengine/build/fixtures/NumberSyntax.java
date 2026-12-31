@@ -36,7 +36,7 @@ final class NumberSyntax {
   }
 
   /// The most digits any one part of a decimal or a fraction may have, whatever its value.
-  static final int MAX_DIGITS = 256;
+  static final int MAX_DIGITS = Language.MAX_NUMBER_DIGITS;
 
   /// A part of a decimal or a fraction and how many digits it has.
   record Part(String name, int digits) {}
@@ -166,30 +166,7 @@ final class NumberSyntax {
   /// fraction in lowest terms unless its denominator is zero, and an integer as it is. A number
   /// with a part past the limit of digits is as it was written.
   static String canonicalNumber(String kind, String spelling) {
-    if (tooLong(spelling)) {
-      return spelling;
-    }
-    if (kind.equals("Decimal")) {
-      int point = spelling.indexOf('.');
-      String digits = spelling.substring(point + 1);
-      int end = digits.length();
-      while (end > 1 && digits.charAt(end - 1) == '0') {
-        end--;
-      }
-      return spelling.substring(0, point + 1) + digits.substring(0, end);
-    }
-    if (kind.equals("Fraction")) {
-      if (zeroDenominator(spelling)) {
-        return spelling;
-      }
-      int slash = spelling.indexOf('/');
-      Value reduced =
-          reduced(
-              new BigInteger(spelling.substring(0, slash)),
-              new BigInteger(spelling.substring(slash + 1)));
-      return reduced.numerator() + "/" + reduced.denominator();
-    }
-    return spelling;
+    return Language.canonicalNumber(kind, spelling);
   }
 
   /// The canonical form of a file that matches the grammar.
