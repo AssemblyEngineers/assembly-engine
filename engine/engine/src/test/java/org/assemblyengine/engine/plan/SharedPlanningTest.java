@@ -39,11 +39,13 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.PhysicalHistoryReads;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.LockHolder;
 import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.StoreReader;
@@ -147,6 +149,142 @@ class SharedPlanningTest {
 
   private Planner.SharedPlan plan() throws IOException {
     return planner.planShared(snapshot, registry);
+  }
+
+  /// Publish through the same locked comparison as the read-only fixture.
+  private String publish() throws IOException {
+    return planner.publishShared(snapshot, registry, FileDurability.SYSTEM);
+  }
+
+  private Path coverage(String id) {
+    return root.resolve(PlanPaths.coverage(acting, id));
+  }
+
+  /// Check the complete directory and sibling through the same locked entry used for rechecks.
+  @Test
+  void publishesOnlyTheCheckedComparisonAndRenewsItsProof() throws IOException {
+    write(".ae-world/protections.json", "{}");
+    header("blue", 0, 0);
+    dab("blue", 2, 1, "stone");
+    var first = plan();
+    var id = publish();
+    var directory = root.resolve(PlanPaths.directory(acting, id));
+    var proof = Files.readAllBytes(coverage(id));
+    assertEquals(first.files().planId(), id);
+    assertArrayEquals(CoverageProof.build(sharedManifest(first), first.coverage()), proof);
+    assertEquals(first.claims().rows(), Planner.readShared(acting, id).rows());
+    assertTrue(PlanReader.read(acting, id) instanceof Reading.Refused<?>);
+    header("far", 256, 0);
+    dab("far", 256, 1, "grass");
+    assertEquals(id, publish());
+    assertArrayEquals(proof, Files.readAllBytes(coverage(id)));
+    dab("blue", 2, 1, "grass");
+    var changed = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertTrue(changed.getMessage().contains("blue"));
+    var otherBuild = Fingerprint.of(new byte[] {1}).text();
+    planner = new Planner(acting, otherBuild, new ComponentRegistry.Session(), new SnapshotCache());
+    assertEquals(id, publish());
+    assertFalse(Arrays.equals(proof, Files.readAllBytes(coverage(id))));
+    assertEquals(first.claims().rows(), Planner.readShared(acting, id).rows());
+    for (var file : first.files().files().entrySet()) {
+      assertArrayEquals(file.getValue(), Files.readAllBytes(directory.resolve(file.getKey())));
+    }
+    assertEquals("{}", Files.readString(root.resolve(".ae-world/protections.json")));
+    header("blue", 256, 0);
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    header("far", 0, 0);
+    dab("far", 2, 1, "stone");
+    assertEquals(id, publish());
+    header("blue", 0, 0);
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+  }
+
+  /// Only a fresh comparison can replace lost or malformed evidence.
+  @Test
+  void refusesMissingDamagedAndLinkedEvidenceUntilFreshPublication() throws IOException {
+    var id = publish();
+    var path = coverage(id);
+    var proof = Files.readAllBytes(path);
+    Files.delete(path);
+    var missing = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertTrue(missing.getMessage().contains(PlanPaths.coverage(acting, id)));
+    assertEquals(id, publish());
+    Files.writeString(path, "{}");
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertEquals(id, publish());
+    assertArrayEquals(proof, Files.readAllBytes(path));
+    var external = Files.move(path, root.resolve("external"));
+    Files.createSymbolicLink(path, external);
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertThrows(IOException.class, this::publish);
+    assertArrayEquals(proof, Files.readAllBytes(external));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, "../escape"));
+  }
+
+  /// A matching short ID cannot authorize a proof for a different snapshot or changed files.
+  @Test
+  void refusesToRenewForAlteredPlanBytes() throws IOException {
+    var id = publish();
+    var directory = root.resolve(PlanPaths.directory(acting, id));
+    var manifest = directory.resolve(PlanPaths.MANIFEST);
+    var before = Files.readAllBytes(manifest);
+    var proof = Files.readAllBytes(coverage(id));
+    var other = Fingerprint.of(new byte[] {1}).text();
+    Files.writeString(
+        manifest, Files.readString(manifest).replace("sha256:" + snapshot.digits(), other));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertThrows(ClaimDesign.Refusal.class, this::publish);
+    Files.write(manifest, before);
+    var claims = directory.resolve(PlanPaths.CLAIMS);
+    var original = Files.readAllBytes(claims);
+    Files.writeString(claims, "{}");
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertThrows(ClaimDesign.Refusal.class, this::publish);
+    Files.write(claims, original);
+    Files.createSymbolicLink(directory.resolve("extra"), root.resolve("missing"));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertThrows(ClaimDesign.Refusal.class, this::publish);
+    assertArrayEquals(proof, Files.readAllBytes(coverage(id)));
+  }
+
+  /// A failed force before the directory rename leaves no readable plan. Retrying must rebuild both
+  /// artifacts, and a failed renewal must preserve the old proof.
+  @Test
+  void survivesInterruptedPublicationAndRenewal() throws IOException {
+    var id = plan().files().planId();
+    var directory = root.resolve(PlanPaths.directory(acting, id));
+    var path = coverage(id);
+    FileDurability interrupted =
+        (file, channel) -> {
+          if (file.equals(path.getParent()) && Files.exists(path)) {
+            throw new IOException("Interrupted after proof rename");
+          }
+          FileDurability.SYSTEM.force(file, channel);
+        };
+    assertThrows(IOException.class, () -> planner.publishShared(snapshot, registry, interrupted));
+    assertTrue(Files.exists(path));
+    assertFalse(Files.exists(directory));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    header("blue", 0, 0);
+    dab("blue", 2, 1, "stone");
+    assertEquals(id, publish());
+    var proof = Files.readAllBytes(path);
+    assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
+    dab("blue", 2, 1, "grass");
+    FileDurability stopped =
+        (file, channel) -> {
+          if (file.endsWith(".publish-coverage")) {
+            assertThrows(EngineIoException.class, this::plan);
+            throw new IOException("Interrupted before proof rename");
+          }
+          FileDurability.SYSTEM.force(file, channel);
+        };
+    assertThrows(IOException.class, () -> planner.publishShared(snapshot, registry, stopped));
+    assertArrayEquals(proof, Files.readAllBytes(path));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertEquals(id, publish());
+    assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
+    assertFalse(Files.exists(root.resolve(".ae-world/protections.json")));
   }
 
   /// Check the actual hashed directory without installing a plan or its coverage proof.

@@ -104,11 +104,29 @@ public final class OpenedWorld extends WorldView {
   /// A retained layout cannot authorize writes after the declaration changes. Check before creating
   /// a lock and again after waiting for another writer to release it.
   public static void requireWritable(WorldView view) throws EngineIoException {
+    requireDeclaration(view, Publication.ORDINARY);
+  }
+
+  /// Only the private shared plan publisher takes this lock. Other writers stay read-only.
+  public static void requireSharedPublication(OpenedWorld view) throws EngineIoException {
+    requireDeclaration(view, Publication.SHARED_PLAN);
+  }
+
+  /// The declaration must match the operation that needs the lock.
+  private enum Publication {
+    ORDINARY,
+    SHARED_PLAN
+  }
+
+  /// Revalidate the same declaration on both sides of a lock wait.
+  private static void requireDeclaration(WorldView view, Publication access)
+      throws EngineIoException {
     requireValidated(view);
     try {
       checkManagedParent(view.root(), view.store());
       var current = WorldFormat.read(read(view.root(), FORMAT), view.world(), view.assembly());
       if (current.features().contains(WorldFormat.SHARED_CLAIMS)
+              != (access == Publication.SHARED_PLAN)
           || !current.features().equals(view.features())
           || !current.legacyHistory().equals(view.legacyHistory())
           || !current.designPaths().equals(view.designPaths())) {

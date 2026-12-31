@@ -44,6 +44,11 @@ public final class PlanPaths {
     return plans(layout) + "/" + planId;
   }
 
+  /// Coverage belongs only to a new plan, outside its hashed directory.
+  public static String coverage(WorldView layout, String planId) {
+    return directory(layout, planId) + ".coverage.json";
+  }
+
   /// Imported plans are recognized by their declared IDs, never by a failed read of a new plan.
   public static boolean imported(WorldView layout, String planId) {
     return layout.historyPrefix().map(history -> history.plans().containsKey(planId)).orElse(false);

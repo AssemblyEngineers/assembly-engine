@@ -58,6 +58,7 @@ import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.cells.ClaimCoverage;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.ClaimPlan;
+import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
@@ -68,6 +69,7 @@ import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.ElementData;
@@ -83,6 +85,7 @@ import org.assemblyengine.engine.registry.LockedJars;
 import org.assemblyengine.engine.registry.LockedLibraries;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoreLocks;
@@ -334,12 +337,75 @@ public final class Planner {
   /// Use the existing world and snapshot locks in writer order. The retained layout selects the
   /// assembly only. Every header used for the comparison must come from this locked read.
   SharedPlan planShared(DigestPrefix snapshot, DigestPrefix registry) throws IOException {
-    if (!(layout instanceof OpenedWorld opened)
-        || !opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
+    return lockedShared(snapshot, registry, comparison -> comparison);
+  }
+
+  /// Keep the world and snapshot locks through publication of this exact comparison.
+  String publishShared(DigestPrefix snapshot, DigestPrefix registry, FileDurability durability)
+      throws IOException {
+    return lockedShared(
+        snapshot,
+        registry,
+        comparison ->
+            new PlanPublisher(comparison.claims().acting(), durability).publishShared(comparison));
+  }
+
+  /// Finish a comparison before dropping either planning lock.
+  @FunctionalInterface
+  private interface ComparisonWork<T> {
+    /// Use the exact comparison supplied by this run.
+    T finish(SharedPlan comparison) throws IOException;
+  }
+
+  /// Keep publication outside the history cache so reuse always sees the stored files.
+  private <T> T lockedShared(DigestPrefix snapshot, DigestPrefix registry, ComparisonWork<T> work)
+      throws IOException {
+    if (!(layout instanceof OpenedWorld opened)) {
+      throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
+    }
+    return withSharedLocks(
+        opened,
+        (views, acting) -> {
+          var planner =
+              new Planner(
+                  acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
+          var comparison =
+              HistoryReads.sharing(
+                  acting, () -> planner.compileShared(views, acting, snapshot, registry));
+          return work.finish(comparison);
+        });
+  }
+
+  /// Recheck the directory before trusting its sibling. Only the checked rows select candidates.
+  static PlanReader.Shared readShared(OpenedWorld opened, String id) throws IOException {
+    return withSharedLocks(
+        opened,
+        (views, acting) -> {
+          try (var _ = StoreLocks.readPublication(acting)) {
+            var files = PlanReader.sharedFiles(acting, id);
+            var checked = PlanReader.checkedShared(acting, id, files);
+            var positions = new TreeSet<Position>();
+            for (var row : checked.rows()) positions.add(row.at());
+            CoverageProof.verify(acting, PlanFiles.manifest(files), positions, views);
+            return checked;
+          }
+        });
+  }
+
+  /// Use the same world and snapshot lock order for compilation and disk checks.
+  @FunctionalInterface
+  private interface SharedWork<T> {
+    /// Select from the views reopened while holding the world lock.
+    T run(List<OpenedWorld> views, OpenedWorld acting) throws IOException;
+  }
+
+  /// Reopen all headers under the world lock before pinning this assembly's inputs.
+  private static <T> T withSharedLocks(OpenedWorld opened, SharedWork<T> work) throws IOException {
+    if (!opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
       throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
     }
     try (var _ = IndexFiles.planningLock(opened)) {
-      var views = OpenedWorld.readAll(site);
+      var views = OpenedWorld.readAll(opened.root());
       var acting =
           views.stream()
               .filter(view -> view.assembly().equals(opened.assembly()))
@@ -353,10 +419,7 @@ public final class Planner {
             "AE4407 The world changed. Reopen " + acting.assembly() + ".");
       }
       try (var _ = StoreLocks.sharedPlan(acting)) {
-        var planner =
-            new Planner(acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
-        return HistoryReads.sharing(
-            acting, () -> planner.compileShared(views, acting, snapshot, registry));
+        return work.run(views, acting);
       }
     }
   }

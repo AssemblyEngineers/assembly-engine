@@ -168,10 +168,7 @@ public final class CoverageProof {
       fields.put("registry", RecipeJson.string(registry.text()));
       fields.put("footprint", RecipeJson.array(footprint, RecipeJson::position));
       return new Identity(
-          PlanPaths.directory(acting, id) + ".coverage.json",
-          snapshot,
-          registry,
-          new JsonObject(fields));
+          PlanPaths.coverage(acting, id), snapshot, registry, new JsonObject(fields));
     } catch (Abort invalid) {
       throw new Refusal("AE4407 " + invalid.refusal().reason());
     }

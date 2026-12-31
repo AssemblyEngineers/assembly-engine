@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -37,6 +38,7 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.HistoryReads;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.compose.PlanCell;
@@ -174,6 +176,39 @@ public final class PlanReader {
   /// checked directory so coverage can use the actual footprint, including empty lookups.
   public record Shared(PlanReading.Accepted plan, List<PlanRow> rows) {}
 
+  /// Read the exact covered files under the publication lock. A shared plan cannot be imported and
+  /// a linked entry must never supply or conceal a covered file.
+  public static Map<String, byte[]> sharedFiles(OpenedWorld world, String id)
+      throws ClaimDesign.Refusal {
+    if (!PLAN_ID.matcher(id).matches() || PlanPaths.imported(world, id)) {
+      throw new ClaimDesign.Refusal("AE4407 Expected a new shared plan ID.");
+    }
+    String relative = PlanPaths.directory(world, id);
+    Path directory = world.root().resolve(relative);
+    try {
+      WorldView.checkManagedParent(world.root(), directory);
+      if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+        throw new ClaimDesign.Refusal("AE4407 " + relative + " Expected a plan directory.");
+      }
+      return rawFiles(directory, relative, PlanScope.sharedWorld(world));
+    } catch (ClaimDesign.Refusal refusal) {
+      throw refusal;
+    } catch (IOException failure) {
+      throw new ClaimDesign.Refusal("AE4407 " + relative + " " + failure.getMessage());
+    }
+  }
+
+  /// Require a fully checked stage-zero comparison before using its manifest or footprint.
+  public static Shared checkedShared(OpenedWorld world, String id, Map<String, byte[]> bytes)
+      throws ClaimDesign.Refusal {
+    return switch (readShared(world, id, bytes)) {
+      case Reading.Accepted<Shared> accepted -> accepted.value();
+      case Reading.Refused<Shared> refused ->
+          throw new ClaimDesign.Refusal(
+              "AE4407 " + PlanPaths.directory(world, id) + " " + refused.refusal().reason());
+    };
+  }
+
   /// The ordinary disk reader still refuses this feature's files.
   public static Reading<Shared> readShared(
       OpenedWorld world, String id, Map<String, byte[]> bytes) {
@@ -183,7 +218,7 @@ public final class PlanReader {
       }
       var raw = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
       raw.putAll(bytes);
-      var scope = new PlanScope(world, false, world.assembly(), world.dimension(), true);
+      var scope = PlanScope.sharedWorld(world);
       var files = readFiles(raw, scope);
       return new Reading.Accepted<>(check(id, files, scope));
     } catch (Abort e) {
@@ -203,7 +238,7 @@ public final class PlanReader {
       return new Reading.Refused<>(
           refusalValue(PlanReading.Stage.UNKNOWN, relative + " is not a directory"));
     }
-    SortedMap<String, byte[]> raw = rawFiles(directory, relative);
+    SortedMap<String, byte[]> raw = rawFiles(directory, relative, scope);
 
     try {
       var world = scope.world();
@@ -281,12 +316,22 @@ public final class PlanReader {
   }
 
   /// The bytes of the files of the plan by path, in code point order, outside `renders/` and `ir/`.
-  private static SortedMap<String, byte[]> rawFiles(Path directory, String relative)
-      throws EngineIoException {
+  private static SortedMap<String, byte[]> rawFiles(
+      Path directory, String relative, PlanScope scope) throws EngineIoException {
     var raw = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     try {
       for (Path file : DirectoryTree.paths(directory)) {
         String path = SiteDirectory.relative(directory, file);
+        if (scope.shared()) {
+          var attributes =
+              Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+          if (!attributes.isDirectory() && !attributes.isRegularFile()) {
+            throw new EngineIoException(
+                relative + "/" + path,
+                "checking the file",
+                new IOException("Expected a regular file"));
+          }
+        }
         if (!Files.isRegularFile(file) || OUTSIDE_THE_PLAN.stream().anyMatch(path::startsWith)) {
           continue;
         }

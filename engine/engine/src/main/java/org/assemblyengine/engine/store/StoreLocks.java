@@ -170,6 +170,19 @@ public final class StoreLocks {
     }
   }
 
+  /// Serialize a shared plan and its sibling proof, without authorizing other world writes.
+  public static Publication sharedPublication(OpenedWorld layout) throws EngineIoException {
+    OpenedWorld.requireSharedPublication(layout);
+    var held = publication(layout.root(), publicationPath(layout), PublicationAccess.WRITE);
+    try {
+      OpenedWorld.requireSharedPublication(layout);
+      return held;
+    } catch (EngineIoException failure) {
+      held.close();
+      throw failure;
+    }
+  }
+
   /// Takes a shared publication lock on an existing lock file. The file is opened for reading so a
   /// dry run can use it without write permission.
   public static Publication readPublication(Path site) throws EngineIoException {

@@ -69,6 +69,11 @@ final class PlanFiles {
 
   private PlanFiles() {}
 
+  /// Both a built plan and a checked directory have a manifest.
+  static byte[] manifest(Map<String, byte[]> files) {
+    return java.util.Objects.requireNonNull(files.get(MANIFEST), "Expected a checked manifest");
+  }
+
   /// The manifest without its `info`, which is the part of it that the plan id and the files vouch
   /// for, or nothing when the bytes are not the canonical JSON of an object.
   static Optional<JsonObject> withoutInfo(byte[] manifest) {

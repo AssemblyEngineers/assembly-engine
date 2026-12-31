@@ -81,6 +81,41 @@ public final class PlanPublication {
     return staged;
   }
 
+  /// A verified directory only needs new evidence.
+  enum SharedPublication {
+    INSTALL,
+    RENEW
+  }
+
+  /// Force the sibling first. A crash can leave an orphan proof but cannot expose a new plan
+  /// without its proof. A fresh comparison replaces any orphan before installing the directory.
+  void publishShared(PlanFiles.Built plan, Path coverage, byte[] proof, SharedPublication operation)
+      throws IOException {
+    Path nextCoverage = plans.resolve(".publish-coverage");
+    WorldView.checkManagedParent(site, coverage);
+    WorldView.checkManagedParent(site, nextCoverage);
+    WorldView.checkManagedParent(site, staged);
+    if (!Files.notExists(coverage, LinkOption.NOFOLLOW_LINKS)
+        && !Files.isRegularFile(coverage, LinkOption.NOFOLLOW_LINKS)) {
+      throw new IOException("Expected a regular coverage file at " + coverage);
+    }
+    Files.createDirectories(plans);
+    if (Files.isRegularFile(nextCoverage, LinkOption.NOFOLLOW_LINKS)) Files.delete(nextCoverage);
+    clearStagedPlan();
+    if (operation == SharedPublication.INSTALL) {
+      stagePlan(plan);
+      durability.force(metadata);
+    }
+    durability.write(nextCoverage, proof, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+    replace(nextCoverage, coverage);
+    durability.force(plans);
+    if (operation == SharedPublication.INSTALL) {
+      Path target = plans.resolve(plan.planId());
+      Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE);
+      durability.force(plans);
+    }
+  }
+
   /// Forces the staged tree through `plans/`. The marker must wait until `.ae/` is durable too.
   void stagePlan(PlanFiles.Built plan) throws IOException {
     Files.createDirectory(staged);
@@ -202,6 +237,11 @@ public final class PlanPublication {
     Files.deleteIfExists(next);
     Files.deleteIfExists(previous);
     Files.deleteIfExists(previousAbsent);
+    clearStagedPlan();
+  }
+
+  /// Remove an abandoned private tree only after its transaction has been resolved.
+  private void clearStagedPlan() throws IOException {
     if (present(staged)) {
       for (Path path :
           DirectoryTree.paths(staged).stream().sorted(Comparator.reverseOrder()).toList()) {

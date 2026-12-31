@@ -18,6 +18,11 @@ record PlanScope(
     boolean shared) {
   static final PlanScope SITE = new PlanScope(null, false, "", "", false);
 
+  /// A shared plan lives only in the current world namespace.
+  static PlanScope sharedWorld(WorldView world) {
+    return new PlanScope(world, false, world.assembly(), world.dimension(), true);
+  }
+
   /// An imported manifest retains its old identity and original file hashes.
   List<String> fields(List<String> original) {
     if (world == null || imported) return original;
