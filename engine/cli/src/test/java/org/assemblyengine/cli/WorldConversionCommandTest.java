@@ -136,6 +136,18 @@ class WorldConversionCommandTest {
     assertFalse(Files.exists(root.resolve("world.ae")));
   }
 
+  @Test
+  void undoConfirmationKeepsTheWorldOpenRefusal() throws IOException {
+    Files.writeString(root.resolve("world.ae"), "");
+    String reason = "Expected exactly one world block.";
+    assertEquals("refused. " + reason + "\n", invoke(1, "undo-conversion", "--confirm", "stale"));
+    assertEquals(
+        new JsonObject(
+            Map.of("status", new JsonString("refused"), "reason", new JsonString(reason))),
+        run(1, "undo-conversion", "--confirm", "stale", "--json"));
+    assertEquals("", stderr());
+  }
+
   /// Confirmations are operation-specific, and a later edit blocks a file-only undo.
   @Test
   void previewsConfirmsAndRefusesAChangedWorld() throws IOException {

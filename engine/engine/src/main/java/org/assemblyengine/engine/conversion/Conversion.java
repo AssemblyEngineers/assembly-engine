@@ -34,6 +34,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.Headers;
+import org.assemblyengine.engine.language.Language;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldView;
@@ -94,6 +95,9 @@ public final class Conversion {
         return result("converted", "The converted world is ready.");
       }
     } catch (WorldView.Invalid blocked) {
+      if (originalHeaderFinding(blocked)) {
+        return result("refused", blocked.path() + "  " + headerReason(blocked));
+      }
       return refused(blocked);
     } catch (IOException failure) {
       throw new EngineIoException(".", "Converting the original files", failure);
@@ -241,15 +245,16 @@ public final class Conversion {
   }
 
   private static JsonObject refused(WorldView.Invalid blocked) {
-    String reason = reason(blocked);
-    return result(
-        "refused", blocked.finding().isPresent() ? blocked.path() + "  " + reason : reason);
+    return result("refused", Objects.requireNonNull(blocked.getMessage()));
+  }
+
+  private static boolean originalHeaderFinding(WorldView.Invalid blocked) {
+    return blocked.path().equals(Language.SITE_FILE) && blocked.finding().isPresent();
   }
 
   /// The preview supplies the path separately. Explain the finding using the bytes that failed.
-  private static String reason(WorldView.Invalid blocked) {
-    var finding = blocked.finding().orElse(null);
-    if (finding == null) return Objects.requireNonNull(blocked.getMessage());
+  private static String headerReason(WorldView.Invalid blocked) {
+    var finding = blocked.finding().orElseThrow();
     var files = blocked.source().map(bytes -> Map.of(blocked.path(), bytes)).orElse(Map.of());
     var explanation = new FindingContext(FindingContext.sources(files)).explain(finding);
     String location = "";
@@ -298,7 +303,11 @@ public final class Conversion {
   private static JsonObject blockedPreview(
       Path root, @Nullable String assembly, WorldView.Invalid blocked) {
     var findings = new Findings();
-    findings.refuse(blocked.path(), reason(blocked));
+    String reason =
+        assembly != null && originalHeaderFinding(blocked)
+            ? headerReason(blocked)
+            : Objects.requireNonNull(blocked.getMessage());
+    findings.refuse(blocked.path(), reason);
     var fields = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     fields.put("format", new JsonInteger(2));
     fields.put("operation", new JsonString(assembly == null ? "undo" : "convert"));
