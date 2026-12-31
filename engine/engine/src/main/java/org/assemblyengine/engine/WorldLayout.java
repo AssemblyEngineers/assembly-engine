@@ -2,6 +2,7 @@ package org.assemblyengine.engine;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.assemblyengine.engine.conversion.evidence.AcceptJournal;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
@@ -15,6 +16,16 @@ public final class WorldLayout extends WorldView {
   /// Finds the enclosing root without treating a lock or a store as a header.
   public static WorldLayout discover(Path directory) throws IOException {
     return new WorldLayout(OpenedWorld.discover(directory));
+  }
+
+  /// Before reporting an omitted assembly, check whether the enclosing site needs conversion. An
+  /// unreadable or unrelated directory leaves the original usage error in place.
+  public static Optional<Invalid> conversionRequired(Path directory) {
+    try {
+      return OpenedWorld.conversionRequired(directory);
+    } catch (IOException unavailable) {
+      return Optional.empty();
+    }
   }
 
   /// Select the server allow-list path for info, including before a world is created.

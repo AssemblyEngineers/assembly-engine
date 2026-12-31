@@ -15,11 +15,26 @@ final class UsageError extends ParameterException {
 
   // What to add to a line that leaves something out, and empty for every other cause.
   private final String remedy;
+  private final boolean missingSelection;
 
   UsageError(CommandSpec command, UsageCause cause, String remedy) {
-    super(command.commandLine(), cause.text());
-    this.cause = cause;
-    this.remedy = remedy;
+    this(command, new ArgumentOrder.Rejection(cause, remedy, false));
+  }
+
+  /// Preserve the omitted assembly separately from the prose so the caller can check the site.
+  UsageError(CommandSpec command, ArgumentOrder.Rejection rejection) {
+    super(command.commandLine(), rejection.cause().text());
+    this.cause = rejection.cause();
+    this.remedy = rejection.remedy();
+    // Creation and conversion name a new assembly instead of selecting an existing one.
+    this.missingSelection =
+        rejection.missingAssembly()
+            && (command.userObject() instanceof PlanCommand
+                || command.userObject() instanceof SolveCommand);
+  }
+
+  boolean missingSelection() {
+    return missingSelection;
   }
 
   /// The finding the line is refused with.

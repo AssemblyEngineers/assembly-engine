@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.UsageCause;
 import org.jspecify.annotations.Nullable;
@@ -140,7 +141,7 @@ final class Ae {
       Duration componentReadTimeout,
       @Nullable StandaloneWorkers workers) {
     return switch (invocation) {
-      case Invocation.Usage usage -> refuse(output, usage.finding());
+      case Invocation.Usage usage -> refuse(site, output, usage);
       case Invocation.Help help -> {
         output.out().print(help.text(output.help()));
         yield ExitCode.FINISHED.status();
@@ -165,6 +166,24 @@ final class Ae {
         yield run.command().run(site, events).status();
       }
     };
+  }
+
+  /// A site from before assemblies existed needs conversion before an assembly can be selected.
+  private static int refuse(Path site, Output output, Invocation.Usage usage) {
+    if (usage.missingSelection().isPresent()) {
+      var original = WorldLayout.conversionRequired(site);
+      if (original.isPresent()) {
+        var events =
+            new EventSink(
+                usage.missingSelection().orElseThrow(),
+                InputStream.nullInputStream(),
+                output.out(),
+                output.err());
+        events.worldFailure(original.orElseThrow());
+        return ExitCode.REFUSED.status();
+      }
+    }
+    return refuse(output, usage.finding());
   }
 
   /// Writes the one line of a usage error and gives its exit status.

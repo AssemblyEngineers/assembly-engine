@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -58,6 +59,14 @@ public final class OpenedWorld extends WorldView {
     Path found = enclosing(checkedDirectory(directory));
     if (found == null) throw new Invalid(WORLD, "No enclosing world header.");
     return open(found);
+  }
+
+  /// Use the same root and conversion boundaries as discovery without opening a world.
+  public static Optional<Invalid> conversionRequired(Path directory) throws IOException {
+    Path found = enclosing(checkedDirectory(directory));
+    if (found == null) return Optional.empty();
+    checkFence(found);
+    return originalSite(found);
   }
 
   /// Only the absence of an enclosing header permits checking a prospective world. A failed open
@@ -143,15 +152,20 @@ public final class OpenedWorld extends WorldView {
     return readLayout(checkedDirectory(permit.checkedStage()));
   }
 
+  /// A competing or already converted root cannot be offered for conversion.
+  private static Optional<Invalid> originalSite(Path root) throws Invalid {
+    if (!exists(root.resolve("site.ae"))) return Optional.empty();
+    checkOriginal(root);
+    if (exists(root.resolve(WORLD))) {
+      throw new Invalid("site.ae", "Competing site and world headers.");
+    }
+    return Optional.of(new Invalid("site.ae", CONVERSION_MESSAGE));
+  }
+
   /// Verify all identities and competing evidence even during a private comparison.
   private static OpenedWorld readLayout(Path root) throws IOException {
-    if (exists(root.resolve("site.ae"))) {
-      checkOriginal(root);
-      if (exists(root.resolve(WORLD))) {
-        throw new Invalid("site.ae", "Competing site and world headers.");
-      }
-      throw new Invalid("site.ae", CONVERSION_MESSAGE);
-    }
+    var original = originalSite(root);
+    if (original.isPresent()) throw original.orElseThrow();
     checkCompeting(root);
     Headers.World world = worldHeader(root);
     String path = findAssembly(root, Scan.OPEN);

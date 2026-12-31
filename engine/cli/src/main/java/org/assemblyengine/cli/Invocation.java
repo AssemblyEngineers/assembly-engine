@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.UsageCause;
@@ -19,7 +20,7 @@ sealed interface Invocation {
   record Run(Rendering rendering, SiteCommand command) implements Invocation {}
 
   /// A command line no command accepts, with the finding that says why.
-  record Usage(Finding finding) implements Invocation {}
+  record Usage(Finding finding, Optional<Rendering> missingSelection) implements Invocation {}
 
   /// A command line that asks for the help of a command.
   record Help(CommandLine command) implements Invocation {
@@ -78,7 +79,8 @@ sealed interface Invocation {
           .<Invocation>map(Invocation::usage)
           .orElseGet(() -> new Run(ae.rendering(), command));
     } catch (UsageError e) {
-      return new Usage(e.finding());
+      return new Usage(
+          e.finding(), e.missingSelection() ? Optional.of(ae.rendering()) : Optional.empty());
     } catch (ParameterException e) {
       // ArgumentOrder accepts only a line whose order picocli reads, so what picocli refuses after
       // it is a value a converter of Form refused.
@@ -91,6 +93,6 @@ sealed interface Invocation {
   }
 
   private static Invocation usage(UsageCause cause) {
-    return new Usage(cause.finding());
+    return new Usage(cause.finding(), Optional.empty());
   }
 }

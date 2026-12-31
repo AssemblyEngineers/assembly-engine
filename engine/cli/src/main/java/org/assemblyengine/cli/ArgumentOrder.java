@@ -284,7 +284,9 @@ final class ArgumentOrder {
     boolean scoped = given.contains(ASSEMBLY);
     if (subject == SolveSubject.LOCAL && !scoped) return Rejection.of(UsageCause.INVALID_VALUE);
     if (given.contains(STALE)) {
-      return scoped ? Optional.empty() : Rejection.missing("add " + withValue(options, ASSEMBLY));
+      return scoped
+          ? Optional.empty()
+          : Rejection.missingAssembly("add " + withValue(options, ASSEMBLY));
     }
     List<String> wanted =
         Stream.of(COMPONENT, SOLVER)
@@ -319,13 +321,21 @@ final class ArgumentOrder {
 
   /// Why a line is refused: the cause of its finding, and for a line that leaves something out,
   /// what to add.
-  private record Rejection(UsageCause cause, String remedy) {
+  record Rejection(UsageCause cause, String remedy, boolean missingAssembly) {
+    private Rejection(UsageCause cause, String remedy) {
+      this(cause, remedy, false);
+    }
+
     private static Optional<Rejection> of(UsageCause cause) {
       return Optional.of(new Rejection(cause, ""));
     }
 
     private static Optional<Rejection> missing(String remedy) {
       return Optional.of(new Rejection(UsageCause.MISSING_OPTION, remedy));
+    }
+
+    private static Optional<Rejection> missingAssembly(String remedy) {
+      return Optional.of(new Rejection(UsageCause.MISSING_OPTION, remedy, true));
     }
   }
 
@@ -360,7 +370,7 @@ final class ArgumentOrder {
 
     Optional<Rejection> refusal = reading.cause(ordered, command);
     refusal.ifPresent(rejection -> {
-      throw new UsageError(command, rejection.cause(), rejection.remedy());
+      throw new UsageError(command, rejection);
     });
     return false;
   }
@@ -690,6 +700,11 @@ final class ArgumentOrder {
   /// `missing_option` when required options were not given, naming all of them.
   private static Optional<Rejection> missing(Map<String, OptionSpec> options, Set<String> given) {
     List<String> wanted = requiredLeftOut(options, given);
+    if (options.containsKey(ASSEMBLY)
+        && options.get(ASSEMBLY).required()
+        && !given.contains(ASSEMBLY)) {
+      return Rejection.missingAssembly("add " + listed(wanted));
+    }
     return wanted.isEmpty() ? Optional.empty() : Rejection.missing("add " + listed(wanted));
   }
 
