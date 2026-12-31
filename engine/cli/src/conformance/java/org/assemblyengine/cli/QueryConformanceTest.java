@@ -86,8 +86,7 @@ class QueryConformanceTest {
   }
 
   /// Each run gets its own root and fake mod to isolate requests and file changes.
-  private void run(
-      Map<String, String> sections, List<String> arguments, Directory directory)
+  private void run(Map<String, String> sections, List<String> arguments, Directory directory)
       throws IOException {
     boolean info = arguments.contains("info");
     Path parent = Files.createTempDirectory("query-case");

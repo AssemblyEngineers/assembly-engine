@@ -60,8 +60,8 @@ public final class OpenedWorld extends WorldView {
     return open(found);
   }
 
-  /// Only the absence of an enclosing header permits checking a prospective world.
-  /// A failed open must still refuse the request.
+  /// Only the absence of an enclosing header permits checking a prospective world. A failed open
+  /// must still refuse the request.
   public static Path infoRoot(Path directory) throws IOException {
     Path root = checkedDirectory(directory);
     Path found = enclosing(root);

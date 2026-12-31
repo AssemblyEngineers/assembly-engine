@@ -33,6 +33,7 @@ final class WorldCommand {
   /// Select the validated target before emitting a command's started event.
   @FunctionalInterface
   private interface Selection<T> {
+    /// Resolve the command target or report the directory that prevented selection.
     T select(Path directory) throws IOException;
   }
 
