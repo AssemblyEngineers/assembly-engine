@@ -3,7 +3,10 @@ package org.assemblyengine.engine.language.explain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
@@ -15,7 +18,14 @@ final class EditorSyntax {
   record Member(Token name, int valueStart, List<Token> value) {}
 
   /// A recovered header and body, with its complete or open-ended range.
-  record Block(Token kind, Token name, int open, int end, boolean complete, List<Member> members) {}
+  record Block(
+      Token kind,
+      Token name,
+      int open,
+      int end,
+      boolean complete,
+      List<Member> members,
+      List<Block> children) {}
 
   /// The source and its recovered tokens and blocks.
   record Document(SourceText source, List<Token> tokens, List<Block> blocks) {}
@@ -45,9 +55,17 @@ final class EditorSyntax {
 
   /// Scans the decoded source prefix and recovers complete headers and available members.
   static Document read(String path, byte[] bytes) {
+    return read(path, bytes, List.of());
+  }
+
+  /// Recover declared nested headers even before their closing braces have been typed.
+  static Document read(String path, byte[] bytes, List<EditorResult.Kind> kinds) {
     SourceText source = Utf8.decode(path, bytes).source();
     List<Token> all = Tokens.scan(source);
     List<Token> tokens = all.stream().filter(token -> token.kind() != Tokens.Kind.COMMENT).toList();
+    // In a complete file the braces determine the scope even for a word the kind does not accept.
+    // Only an unfinished file needs to recover a subsequent header.
+    boolean matched = Parser.parse(source) instanceof Parser.Result.Matched;
 
     var blocks = new ArrayList<Block>();
     int at = 0;
@@ -63,17 +81,16 @@ final class EditorSyntax {
 
       // A block still open at the next header ends there. The search for its closer stops there
       // too, or headers without an end would each search the rest of the file.
-      int header = nextHeader(tokens, at + 3);
+      var words = new java.util.LinkedHashSet<String>();
+      for (var declaration : kinds) {
+        if (declaration.name().equals(kind.spelling())) {
+          declaration.nestedBlocks().forEach(word -> words.add(word.word().text()));
+        }
+      }
+      int header = matched ? tokens.size() : nextHeader(tokens, at + 3, words);
       int close = closing(tokens, at + 2, header);
       if (close == -1 && header < tokens.size()) {
-        blocks.add(
-            new Block(
-                kind,
-                name,
-                tokens.get(at + 2).start(),
-                tokens.get(header).start(),
-                false,
-                members(tokens, at + 3, header)));
+        blocks.add(block(tokens, at, header, tokens.get(header).start(), -1, 0));
         at = header;
         continue;
       }
@@ -83,28 +100,53 @@ final class EditorSyntax {
           close < -1
               ? tokens.get(recovery).end()
               : close < 0 ? source.length() : tokens.get(close).end();
-      blocks.add(
-          new Block(
-              kind,
-              name,
-              tokens.get(at + 2).start(),
-              end,
-              close >= 0,
-              members(tokens, at + 3, limit)));
+      blocks.add(block(tokens, at, limit, end, close, 0));
       at = close < -1 ? recovery + 1 : close < 0 ? tokens.size() : close + 1;
     }
 
     return new Document(source, all, List.copyOf(blocks));
   }
 
-  /// A header cannot occur within a well-formed record or list value.
-  private static int nextHeader(List<Token> tokens, int start) {
+  /// A declared child word continues the current block, including in an unfinished body.
+  private static int nextHeader(List<Token> tokens, int start, Set<String> words) {
     for (int i = start; i + 2 < tokens.size(); i++) {
-      if (tokens.get(i).kind() == Tokens.Kind.NAME
-          && tokens.get(i + 1).kind() == Tokens.Kind.NAME
-          && tokens.get(i + 2).spelling().equals("{")) return i;
+      if (header(tokens, i) && !words.contains(tokens.get(i).spelling())) return i;
     }
     return tokens.size();
+  }
+
+  private static boolean header(List<Token> tokens, int at) {
+    return tokens.get(at).kind() == Tokens.Kind.NAME
+        && tokens.get(at + 1).kind() == Tokens.Kind.NAME
+        && tokens.get(at + 2).spelling().equals("{");
+  }
+
+  /// Keep separate member lists at every level. A child ending at the recovery boundary is
+  /// incomplete even when its parent later gets another header.
+  private static Block block(List<Token> tokens, int at, int limit, int end, int close, int depth) {
+    var children = new ArrayList<Block>();
+    for (int index = at + 3; index + 2 < limit && depth < Parser.NESTING_LIMIT; index++) {
+      String spelling = tokens.get(index).spelling();
+      if (spelling.equals("[") || spelling.equals("{")) {
+        int valueEnd = closing(tokens, index, limit);
+        index = valueEnd < 0 ? limit : valueEnd;
+        continue;
+      }
+      if (!header(tokens, index)) continue;
+      int childClose = closing(tokens, index + 2, limit);
+      int childEnd = childClose < 0 ? end : tokens.get(childClose).end();
+      int childLimit = childClose < 0 ? limit : childClose;
+      children.add(block(tokens, index, childLimit, childEnd, childClose, depth + 1));
+      index = childLimit;
+    }
+    return new Block(
+        tokens.get(at),
+        tokens.get(at + 1),
+        tokens.get(at + 2).start(),
+        end,
+        close >= 0,
+        members(tokens, at + 3, limit),
+        List.copyOf(children));
   }
 
   /// Finds a matching delimiter before the limit, or encodes a mismatch as its negated index minus
@@ -128,6 +170,11 @@ final class EditorSyntax {
   static List<Member> members(List<Token> tokens, int at, int limit) {
     var members = new ArrayList<Member>();
     while (at < limit) {
+      if (at + 2 < limit && header(tokens, at)) {
+        int close = closing(tokens, at + 2, limit);
+        at = close < 0 ? limit : close + 1;
+        continue;
+      }
       Token name = tokens.get(at);
       if (name.kind() != Tokens.Kind.NAME
           || at + 1 >= limit
