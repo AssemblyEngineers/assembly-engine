@@ -110,17 +110,15 @@ class TerminalProseTest {
   }
 
   @Test
-  void usageFallsBackButSolverAdviceTakesPriorityAcrossCodes() {
+  void usageFallsBackButSolverAdviceTakesPriority() {
     var terminal = new TerminalFindings();
     var usage = new Finding.Plain(Code.COMMAND_LINE, Cause.MISSING_COMMAND, Place.NONE);
-    var solve = new Finding.Named(Code.SOLVE, Cause.CYCLE, Place.NONE, "sample");
+    var solve = new Finding.Named(Code.SOLVE, Cause.STOPPED, Place.NONE, "sample");
     var stale = new Finding.Named(Code.STALE_SOLVE, Cause.CYCLE, Place.NONE, "sample");
     assertTrue(terminal.text(usage, Rendering.TEXT).contains(HELP + "See ae explain AE1003"));
     assertFalse(terminal.text(solve, Rendering.SHORT).contains(HELP));
-    assertTrue(terminal.text(solve, Rendering.TEXT).contains(HELP + "Break the loop"));
-    String repeated = terminal.text(stale, Rendering.TEXT);
-    assertTrue(repeated.startsWith("error[AE8029]: "));
-    assertFalse(repeated.contains(HELP));
+    assertTrue(terminal.text(solve, Rendering.TEXT).contains(HELP + "Read the report"));
+    assertTrue(terminal.text(stale, Rendering.TEXT).contains(HELP + "Break the loop"));
   }
 
   @Test

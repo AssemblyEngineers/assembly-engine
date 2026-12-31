@@ -106,6 +106,22 @@ class TerminalTextTest {
   }
 
   @Test
+  void deduplicatesDisplayedHelpAcrossCodesIncludingTheExample() {
+    var renderer = new TerminalText();
+    var syntax = new Finding.Plain(Code.SYNTAX, Cause.UNEXPECTED_CHARACTER, Place.NONE);
+    var member = new Finding.Named(Code.MEMBER, Cause.MISSING, Place.NONE, "rate");
+    var first = new Explanation.Step("Write", Optional.of("rate = 3"));
+    var other = new Explanation.Step("Write", Optional.of("rate = 4"));
+    String initial = withHelp(renderer, syntax, List.of(first), List.of());
+    assertTrue(initial.contains("  = help: Write rate = 3"));
+    String repeated = withHelp(renderer, member, List.of(first), List.of());
+    assertTrue(repeated.startsWith("error[AE2003]: "));
+    assertFalse(repeated.contains("  = help: "));
+    assertTrue(
+        withHelp(renderer, member, List.of(other), List.of()).contains("  = help: Write rate = 4"));
+  }
+
+  @Test
   void theLimitIncludesTheExampleAndTheCompleteFixTitle() {
     String sixty = "word ".repeat(59) + "word";
     String pointer = "  = help: See ae explain AE1001 for the next step.\n";
@@ -119,8 +135,16 @@ class TerminalTextTest {
 
   /// Exercise dynamic text after assembling the step and its example or choosing a fix.
   private static String withHelp(List<Explanation.Step> steps, List<Explanation.Fix> fixes) {
-    var context = new FindingContext(FindingContext.sources(Map.of()));
     var finding = new Finding.Plain(Code.SYNTAX, Cause.UNEXPECTED_CHARACTER, Place.NONE);
+    return withHelp(new TerminalText(), finding, steps, fixes);
+  }
+
+  private static String withHelp(
+      TerminalText renderer,
+      Finding finding,
+      List<Explanation.Step> steps,
+      List<Explanation.Fix> fixes) {
+    var context = new FindingContext(FindingContext.sources(Map.of()));
     var explanation =
         new Explanation(
             finding,
@@ -133,10 +157,9 @@ class TerminalTextTest {
             fixes,
             Optional.empty(),
             List.of());
-    return new TerminalText()
-        .render(
-            new TerminalFindings.Explained(context, explanation, "error", Optional.empty()),
-            Rendering.TEXT);
+    return renderer.render(
+        new TerminalFindings.Explained(context, explanation, "error", Optional.empty()),
+        Rendering.TEXT);
   }
 
   @Test
