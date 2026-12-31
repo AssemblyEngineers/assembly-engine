@@ -138,6 +138,11 @@ class PlanHashTest {
   /// Preserve the original kernel inputs, giving the single assembly its explicit world headers.
   static void oneBoxWorld(Path to) throws IOException {
     emptyWorld(to);
+    copyInputs(to);
+  }
+
+  /// Supply the design, snapshot and registry to an already created world.
+  static void copyInputs(Path to) throws IOException {
     Files.copy(ONE_BOX.resolve("floor.ae"), to.resolve("bay/floor.ae"));
     for (String kind : List.of("snapshots", "registry")) {
       Path target = Files.createDirectories(to.resolve(".ae-world").resolve(kind));

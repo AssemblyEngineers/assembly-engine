@@ -11,8 +11,9 @@ import picocli.CommandLine.Command;
 /// Commands for inspecting and managing a world.
 @Command(
     name = "world",
-    description = "Inspect the selected world or settle unfinished work.",
+    description = "Create or inspect a world, convert a site or settle unfinished work.",
     subcommands = {
+      WorldCreateCommand.class,
       WorldInspectCommand.class,
       WorldSettleCommand.class,
       WorldConversionCommand.Convert.class,

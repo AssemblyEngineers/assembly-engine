@@ -1,7 +1,6 @@
 package org.assemblyengine.engine.conversion.evidence;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,11 +17,9 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.language.Formatter;
+import org.assemblyengine.engine.language.HeaderWriter;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.layout.ElementScope;
-import org.assemblyengine.extension.api.space.Position;
 
 /// Compute destinations solely from the original inventory, including a displaced design.
 public final class Projection {
@@ -49,8 +46,11 @@ public final class Projection {
       throws IOException {
     this.assembly = assembly;
     designPaths = designPaths(entries);
-    header("world.ae", world(original), recorded);
-    header(assembly + "/assembly.ae", assembly(original, assembly), recorded);
+    header("world.ae", HeaderWriter.world(original.name(), original.uses()), recorded);
+    header(
+        assembly + "/assembly.ae",
+        HeaderWriter.assembly(assembly, original.dimension(), original.bounds()),
+        recorded);
     directories.add(assembly);
     directories.add(".ae-world");
     for (ArchiveEntry entry : entries) map(entry);
@@ -63,10 +63,8 @@ public final class Projection {
   private void header(String path, byte[] source, Map<String, String> recorded) throws IOException {
     if (Fingerprint.of(source).text().equals(recorded.get(path))) {
       generated.put(path, source);
-    } else if (Formatter.format(path, source) instanceof Outcome.Done(var canonical)) {
-      generated.put(path, canonical.bytes());
     } else {
-      throw new IOException("Cannot format generated header: " + path);
+      generated.put(path, HeaderWriter.canonical(path, source));
     }
   }
 
@@ -147,41 +145,6 @@ public final class Projection {
       directories.add(path.substring(0, slash));
       slash = path.lastIndexOf('/', slash - 1);
     }
-  }
-
-  /// The legacy language has already checked the component IDs and their order.
-  private static byte[] world(Headers.Original original) {
-    String uses =
-        original.uses().isEmpty()
-            ? ""
-            : "  uses = "
-                + new String(
-                    CanonicalJson.write(
-                        new JsonArray(
-                            original.uses().stream().<JsonValue>map(JsonString::new).toList())),
-                    StandardCharsets.UTF_8)
-                + "\n";
-    return ("world " + original.name() + " {\n  format = 2\n  language = 1\n" + uses + "}\n")
-        .getBytes(StandardCharsets.UTF_8);
-  }
-
-  /// Keep the original dimension and inclusive coordinates in the sole assembly.
-  private static byte[] assembly(Headers.Original original, String name) {
-    var box = original.bounds();
-    return ("assembly "
-            + name
-            + " {\n  dimension = \""
-            + original.dimension()
-            + "\"\n  bounds = {\n    min = "
-            + position(box.min())
-            + "\n    max = "
-            + position(box.max())
-            + "\n  }\n}\n")
-        .getBytes(StandardCharsets.UTF_8);
-  }
-
-  private static String position(Position at) {
-    return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
   }
 
   /// The original reader and the archive projection must produce identical legacy declarations.

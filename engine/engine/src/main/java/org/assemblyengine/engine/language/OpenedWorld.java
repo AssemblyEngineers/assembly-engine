@@ -5,12 +5,14 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Objects;
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.jspecify.annotations.Nullable;
 
 /// Validate both headers and the format before exposing any world paths.
 public final class OpenedWorld extends WorldView {
@@ -59,6 +61,41 @@ public final class OpenedWorld extends WorldView {
     return open(found);
   }
 
+  /// Check the same root boundaries as discovery before reserving a new world store.
+  public static Path requireNew(Path directory, String assembly) throws IOException {
+    Path root = checkedDirectory(directory);
+    for (Path current = root; current != null; current = current.getParent()) {
+      if (Files.isSymbolicLink(current)) {
+        throw new Invalid(".", "Symbolic link in the path to the world.");
+      }
+      for (String name : List.of(WORLD, "site.ae", MARKER)) {
+        Path candidate = current.resolve(name);
+        if (present(candidate)) {
+          throw new Invalid(
+              root.relativize(candidate).toString(), "Existing world, site or conversion.");
+        }
+      }
+    }
+    checkFence(root);
+    for (String name : List.of(STORE, assembly, "world.lock", ASSEMBLY, "ae.lock")) {
+      if (present(root.resolve(name))) throw new Invalid(name, "Path already exists.");
+    }
+    if (oldStore(root)) {
+      throw new Invalid(".ae", "Existing plans or ownership.");
+    }
+    checkCompeting(root);
+    String existing = findAssembly(root);
+    if (existing != null) throw new Invalid(existing, "Existing assembly header.");
+    return root;
+  }
+
+  /// A failed lookup must never count as proof that a path is available.
+  private static boolean present(Path path) throws IOException {
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return false;
+    Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    return true;
+  }
+
   /// Opens exactly the given root. Does not acquire locks, recover work or create files.
   public static OpenedWorld open(Path directory) throws IOException {
     Path root = checkedDirectory(directory);
@@ -80,12 +117,16 @@ public final class OpenedWorld extends WorldView {
       }
       throw new Invalid("site.ae", CONVERSION_MESSAGE);
     }
-    for (String path : List.of("receipts", "index")) {
-      if (exists(root.resolve(path))) throw new Invalid(path, "Competing history or ownership.");
-    }
+    checkCompeting(root);
     Headers.World world = worldHeader(root);
-    String path = assemblyHeader(root);
+    String path = findAssembly(root);
+    if (path == null) throw new Invalid(ASSEMBLY, "Missing assembly header.");
     Headers.Assembly assembly = assembly(root, path);
+    if (Files.notExists(root.resolve(FORMAT), LinkOption.NOFOLLOW_LINKS) && emptyStore(root)) {
+      throw new Invalid(
+          FORMAT,
+          "Missing world format. To start a new world, run ae world create in a fresh directory.");
+    }
     if (!Files.isDirectory(root.resolve(STORE), LinkOption.NOFOLLOW_LINKS)) {
       throw new Invalid(FORMAT, "Missing world store or unsafe directory.");
     }
@@ -116,6 +157,32 @@ public final class OpenedWorld extends WorldView {
       }
     }
     return new OpenedWorld(root, world, assembly, format);
+  }
+
+  private static void checkCompeting(Path root) throws IOException {
+    for (String path : List.of("receipts", "index")) {
+      if (present(root.resolve(path))) throw new Invalid(path, "Competing history or ownership.");
+    }
+  }
+
+  /// Only old plans and ownership matter in an otherwise unrelated hidden directory.
+  private static boolean oldStore(Path root) throws IOException {
+    Path old = root.resolve(".ae");
+    return Files.isDirectory(old, LinkOption.NOFOLLOW_LINKS)
+        && (present(old.resolve("plans")) || present(old.resolve("index")));
+  }
+
+  /// A missing declaration alongside any stored evidence calls for recovery, not creation.
+  private static boolean emptyStore(Path root) throws IOException {
+    Path store = root.resolve(STORE);
+    if (oldStore(root) || exists(root.resolve("world.lock"))) return false;
+    if (Files.notExists(store, LinkOption.NOFOLLOW_LINKS)) return true;
+    if (!Files.isDirectory(store, LinkOption.NOFOLLOW_LINKS)) return false;
+    try (var entries = Files.list(store)) {
+      return entries.findAny().isEmpty();
+    } catch (UncheckedIOException failure) {
+      throw failure.getCause();
+    }
   }
 
   /// A completed conversion takes precedence over an original header, even when a checkpoint
@@ -187,7 +254,7 @@ public final class OpenedWorld extends WorldView {
   }
 
   /// Only immediate children can hold assembly headers.
-  private static String assemblyHeader(Path root) throws IOException {
+  private static @Nullable String findAssembly(Path root) throws IOException {
     String found = null;
     try (var entries = Files.list(root)) {
       for (Path entry : entries.sorted().toList()) {
@@ -195,7 +262,7 @@ public final class OpenedWorld extends WorldView {
         if (name.startsWith(".")) continue;
         if (Files.isSymbolicLink(entry)) throw new Invalid(name, "Symbolic link in world root.");
         if (!Files.isDirectory(entry)) continue;
-        if (exists(entry.resolve(ASSEMBLY))) {
+        if (present(entry.resolve(ASSEMBLY))) {
           String path = name + "/" + ASSEMBLY;
           if (found != null) throw new Invalid(path, "Expected exactly one assembly.");
           found = path;
@@ -203,7 +270,6 @@ public final class OpenedWorld extends WorldView {
         checkNestedWorlds(root, entry);
       }
     }
-    if (found == null) throw new Invalid(ASSEMBLY, "Missing assembly header.");
     return found;
   }
 

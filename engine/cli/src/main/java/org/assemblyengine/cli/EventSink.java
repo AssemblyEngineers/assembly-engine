@@ -73,6 +73,10 @@ final class EventSink {
     this.protocol = protocol;
   }
 
+  boolean isJson() {
+    return rendering == Rendering.JSON;
+  }
+
   /// A command-local JSON flag applies to failures as well as results.
   EventSink asJson() {
     return rendering == Rendering.JSON

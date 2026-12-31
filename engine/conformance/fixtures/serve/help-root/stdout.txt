@@ -40,4 +40,4 @@ Commands:
   serve        Serves editor features, tools and jobs on standard input and
                  output.
   batch        Runs solve, untimed plan and check from JSON lines.
-  world        Inspect the selected world or settle unfinished work.
+  world        Create or inspect a world, convert a site or settle unfinished work.
