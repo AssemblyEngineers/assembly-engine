@@ -110,7 +110,7 @@ All stages are private until the complete set passes review and acceptance.
 | Start and action | Expected |
 | --- | --- |
 | Rename `a` to `z`. Start with `b` and `z` unsolved and no known edges | `b` sorts first and waits for `z` with no output. Solve `z` once, recheck and retry `b`. Review order `z,b` |
-| `a` stale, `b` has a prior answer. Stage the original set | Recheck `b`, skip it and review only `a` |
+| `a` stale, `b` has a prior answer. In one batch solve `a` to the original set with different payload bytes | Recheck `b` against the staged answer. Start `a` once and `b` zero times. Review only `a`. Preserve `b` byte for byte |
 | Same start, stage a changed set | Solve `b` after `a`. Skip `d` |
 | `a` fails or is outside the batch | Stop with the prerequisite named. No partial review or retry on unchanged input |
 | `b` reads `a`, then a later edit changes `b`'s own input or selected names | Refuse the set before review. Repeat the change after review and refuse acceptance |
@@ -120,6 +120,25 @@ All stages are private until the complete set passes review and acceptance.
 | Same loop with an accepted read in one direction, or one digest edge and one value read | Same refusal. A third element that only waits for the group is excluded from its names |
 | A proposed edit adds a digest edge that closes a value loop | Refuse before staging. Repeat with the edit introduced after review and refuse acceptance |
 | Both select one another but read no value | No new ordering edge or cycle |
+
+## Acceptance counts
+
+After ASS-812, return two solved members from one reader attempt. Both
+carry the common `near` and `marks` rows. Include a second independent
+job in the same review. Count only the acceptance phase, starting after
+review. Count hashes of the unchanged, committed `east.a` file and
+replays of the two questions in the reader's single context. Count the
+final check separately. Keep the other job free of these questions.
+
+| Action | Hashes of `a` | Near replays | Value replays | Final checks | Result |
+| --- | --- | --- | --- | --- | --- |
+| Accept the unchanged set | 1 | 1 | 1 | 1 | Commit both jobs and retain both members' rows |
+| Repeat from the same starting binding with a fresh acceptance | 1 | 1 | 1 | 1 | No reuse across acceptances |
+| Replace `a` after replay and before the final check, keeping the same projection | 1 before replacement | 1 | 1 | 1 | Refuse the whole set. Publish neither job |
+
+Repeat the last case with a changed write target or binding table. Refuse
+before committing. A change to the reader context requires independent
+replay even for identical question text.
 
 ## Two solved members
 

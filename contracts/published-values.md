@@ -243,7 +243,10 @@ ties by full name. Keep the existing admission, solver selection and
 review rules. A blocked attempt stages no outputs, edits or store changes.
 Retry only after a prerequisite has made progress and the question is
 rechecked in the updated stage. Recheck pending consumers after each
-producer. Skip one whose saved answers now match. A successful element
+producer. If a producer solves again in the batch and a saved reader's
+answers and other inputs still match, keep the reader's accepted solution.
+Start no reader job, even if the producer's complete file changed.
+A successful element
 stages at most once per run. Never retry an unchanged wait. An unavailable
 producer outside the run, an unresolvable wait, a failed job or a cycle
 stops the batch without a partial review. Do not run unrelated elements
@@ -258,6 +261,22 @@ Check existing captured inputs and publication integrity independently of
 projection equality. An equal fact cannot excuse a conflicting write or
 an altered offer. Publish the whole set or none. Report any other affected
 elements for a later run.
+
+Use the shared acceptance capture from ASS-812. Within one acceptance,
+hash each unchanged input once and replay each unchanged question once
+against the final proposed binding. Share the results across all jobs
+and members. Match questions by their complete arguments, authority,
+reader context and relevant binding. Keep separate evidence for each
+member. A different context or changed input requires its own check.
+Discard the capture when acceptance ends. Never reuse the review capture
+as proof at acceptance.
+
+Keep the final check immediately before the commit decision. Verify that
+the captured inputs, binding, guards and write targets still match under
+the operation lock. An input that changed or cannot be proved unchanged
+requires refusal. Reuse the verified capture for unchanged inputs. The
+final check must still detect a change after replay, even if the changed
+input would give the same projection.
 
 ## Storage and compatibility
 
