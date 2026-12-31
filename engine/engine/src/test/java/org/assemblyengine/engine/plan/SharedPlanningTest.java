@@ -12,20 +12,36 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexManifest;
+import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.store.LockHolder;
 import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.sync.protocol.TransactionState;
+import org.assemblyengine.world.Coordinates;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,6 +50,7 @@ import org.junit.jupiter.api.io.TempDir;
 class SharedPlanningTest {
   private static final Position P = new Position(1, 1, 1);
   private static final Position R = new Position(1, 2, 1);
+  private static final Position UPPER = new Position(1, 3, 1);
   @TempDir Path root;
   private DigestPrefix snapshot;
   private DigestPrefix registry;
@@ -112,6 +129,70 @@ class SharedPlanningTest {
     return planner.planShared(snapshot, registry);
   }
 
+  /// Record a two-cell unit whose external support lies below its original bounds.
+  private void installEarlierUnit() throws IOException {
+    write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    header("amber", 0, 2);
+    var world = WorldLayout.open(root);
+    var store = new ReceiptStore(world);
+    String id = "p-0123456789abcdef";
+    var inputs =
+        new ReceiptStore.ApplyInputs(
+            id, "sandbox", List.of(), List.of(), List.of(Coordinates.toSync(P)), Optional.empty());
+    var unit =
+        List.of(
+            new Cell(Coordinates.toSync(R), PlanData.AIR, PlanData.STONE),
+            new Cell(Coordinates.toSync(UPPER), PlanData.AIR, PlanData.STONE));
+    var prepared =
+        store.prepare(
+            inputs,
+            receipt ->
+                new TransactionRequest(
+                    id + ":" + receipt, world.dimension(), 10, Map.of(), List.of(unit)));
+    var result =
+        new TransactionState(
+            prepared.sentRequest().key(),
+            new TransactionState.Request.Recorded(prepared.requestFingerprint()),
+            2,
+            2,
+            new Progress.Done(2));
+    var done = store.complete(prepared, new StoredReceipt.Status.Done(result));
+    // Only the lower cell has an ownership record. The upper cell must come from the unit.
+    var manifest =
+        new IndexManifest(
+            new TreeMap<>(Map.of("amber.b", 1, "amber.c", 2)),
+            new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
+            3,
+            2,
+            new TreeMap<>(),
+            done.id());
+    var live = IndexRecord.live(Coordinates.toSync(R), 1, 1, done.number(), List.of(2));
+    var chunk = Chunk.of(world.dimension(), live.position());
+    var change = IndexChange.of(manifest, new TreeMap<>(Map.of(chunk.path(), List.of(live))));
+    try (var lock = IndexFiles.lock(world)) {
+      IndexFiles.commit(lock, root, store, List.of(done), change);
+    }
+    write(
+        ".ae-world/format.json",
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+  }
+
+  /// The removed setter and its support remain relevant after a move of the assembly's bounds.
+  @Test
+  void reachesEarlierUnitsAndSupportsWithoutReconstructingTheRemovedDesign() throws IOException {
+    Files.delete(root.resolve("amber/dabs.ae"));
+    installEarlierUnit();
+    header("amber", 256, 0);
+    var first = plan();
+    assertEquals(List.of(P, R, UPPER), first.coverage().footprint());
+    assertEquals(List.of("amber"), List.copyOf(first.coverage().candidates().keySet()));
+    header("blue", 0, 0);
+    write(
+        "blue/assembly.ae",
+        Files.readString(root.resolve("blue/assembly.ae")).replace("15,15,15", "15,0,15"));
+    assertEquals(List.of("amber", "blue"), List.copyOf(plan().coverage().candidates().keySet()));
+  }
+
   /// Compare every file, including the manifest's metadata outside the hashed identity.
   private static void sameBytes(Planner.SharedPlan first, Planner.SharedPlan second) {
     var before = first.local().files();
@@ -136,20 +217,41 @@ class SharedPlanningTest {
       write(name + "/data/input.txt", "data");
       headers.add(name + "/assembly.ae");
     }
+    var nested = List.of("far_0/data/world.ae", "far_0/sub/world.ae");
     for (String block : List.of("stone", "grass")) {
       dab("far_0", 256, 1, block);
+      write(nested.getFirst(), "data for " + block);
+      write(
+          nested.getLast(),
+          "cells far_0.other { box = { min = [257,1,1] max = [257,1,1] } "
+              + "block = \"minecraft:"
+              + block
+              + "\" }");
       var reads = new ArrayList<String>();
       var after = PhysicalReads.observe(reads, this::plan);
+      var distant = reads.stream().filter(path -> path.startsWith("far_")).sorted().toList();
       assertEquals(
           headers.stream().sorted().toList(),
-          reads.stream().filter(path -> path.startsWith("far_")).sorted().toList());
+          distant.stream().filter(path -> path.endsWith("/assembly.ae")).toList());
+      assertEquals(
+          nested, distant.stream().filter(path -> !path.endsWith("/assembly.ae")).toList());
       assertEquals(1, reads.stream().filter("amber/assembly.ae"::equals).count());
       assertEquals(1, reads.stream().filter("world.ae"::equals).count());
       assertEquals(List.of("amber"), List.copyOf(after.coverage().candidates().keySet()));
       assertEquals(List.of(P), after.coverage().footprint());
       sameBytes(before, after);
     }
+    for (String path : nested) {
+      var ordinary = Files.readString(root.resolve(path));
+      write(path, "world other { format = 2 language = 1 }");
+      assertEquals(path, assertThrows(WorldView.Invalid.class, this::plan).path());
+      write(path, ordinary);
+    }
     header("far_0", 0, 0);
+    write(
+        nested.getLast(),
+        "cells far_0.other { box = { min = [2,1,1] max = [2,1,1] } "
+            + "block = \"minecraft:stone\" }");
     dab("far_0", 1, 1, "stone");
     assertTrue(plan().coverage().candidates().containsKey("far_0"));
     assertFalse(Files.exists(root.resolve(".ae-world/plans")));
@@ -247,10 +349,14 @@ class SharedPlanningTest {
 
   /// The comparison can run only in a settled world and has no publication authority.
   @Test
-  void holdsTheWorldLockAndRefusesPendingWorkAndPublication() throws IOException {
+  void holdsTheWorldLockAndRefusesPendingWorkAndPublication()
+      throws IOException, InterruptedException {
+    var lock = root.resolve(".ae-world/ownership/lock");
     try (var _ = IndexFiles.planningLock(acting)) {
       assertThrows(EngineIoException.class, this::plan);
+      assertTrue(LockHolder.exclusivelyHeld(lock));
     }
+    assertFalse(LockHolder.held(lock));
     assertThrows(EngineIoException.class, () -> IndexFiles.lock(acting));
     assertThrows(EngineIoException.class, () -> planner.plan(snapshot, registry));
     write(".ae-world/ownership/pending.json", "{}");

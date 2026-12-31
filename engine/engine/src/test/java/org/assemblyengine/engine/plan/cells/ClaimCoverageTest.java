@@ -160,9 +160,9 @@ class ClaimCoverageTest {
     assertEquals(new Place.Position("far_0/dabs.ae", 1, 7), claim.place().orElseThrow());
   }
 
-  /// A release must reach the old co-owned position even with no current setter there.
+  /// A live share alone cannot establish the earlier unit or its supports.
   @Test
-  void previousOwnershipSeedsCoverageIndependentlyOfDesignBounds() throws IOException {
+  void refusesEarlierOwnershipWithoutTheReceipt() throws IOException {
     header("amber", 256, 0);
     header("blue", 0, 0);
     dab("blue", 1, 1, "stone");
@@ -182,12 +182,18 @@ class ClaimCoverageTest {
     var chunks =
         new TreeMap<>(Map.of(new Chunk(acting.dimension(), 0, 0).path(), List.of(live, retired)));
     var index = new IndexView(true, manifest, chunks, List.of());
-    var projection =
-        ClaimCoverage.project(
-            views, acting, local, index, view -> Planner.readClaimDesign(view, snapshot, registry));
-    assertEquals(List.of(P), projection.footprint());
-    assertEquals(Map.of(P, List.of(live)), projection.earlier());
-    assertEquals("blue.b", projection.rows().get(P).getFirst().setter().name());
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () ->
+                ClaimCoverage.project(
+                    views,
+                    acting,
+                    local,
+                    index,
+                    List.of(),
+                    view -> Planner.readClaimDesign(view, snapshot, registry)));
+    assertTrue(refusal.getMessage().contains("Missing receipt"));
   }
 
   /// A hidden earlier setter reaches an applied dependent even after its assembly disappears.
@@ -214,6 +220,7 @@ class ClaimCoverageTest {
             acting,
             local,
             index,
+            List.of(),
             states,
             view -> fail("Unexpected design read for " + view.assembly()));
     assertEquals(List.of(P, R), projection.footprint());

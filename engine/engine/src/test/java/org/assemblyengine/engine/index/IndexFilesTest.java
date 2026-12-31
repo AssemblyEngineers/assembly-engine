@@ -25,6 +25,7 @@ import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.ForcedFileSystem;
+import org.assemblyengine.engine.store.LockHolder;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
@@ -43,6 +44,18 @@ class IndexFilesTest {
 
   private StoredReceipt applied;
   private PlanReading.Accepted plan;
+
+  /// Closing a second channel can drop the first process lock even if the JVM rejects the overlap.
+  @Test
+  void rejectsAliasesWithoutDroppingTheFirstLock() throws IOException, InterruptedException {
+    var file = site.resolve(".ae/index/lock");
+    var alias = Files.createSymbolicLink(site.resolve("alias"), site);
+    try (var _ = IndexFiles.lock(site)) {
+      assertThrows(OverlappingFileLockException.class, () -> IndexFiles.lock(alias));
+      assertTrue(LockHolder.exclusivelyHeld(file));
+    }
+    assertFalse(LockHolder.held(file));
+  }
 
   // A done apply receipt of two cells, and the plan that owns them.
   private void doneApply() throws IOException {

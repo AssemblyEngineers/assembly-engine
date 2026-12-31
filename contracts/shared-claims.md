@@ -29,6 +29,11 @@ Use both the new footprint and the acting assembly's previous contributions,
 including hidden ones. Include affected units and supports. Read the files
 under the world lock at plan and again before the transaction at apply.
 Read each assembly's name, dimension and inclusive bounds once per check.
+Keep the nested-world check even for distant assemblies. Read files named
+`world.ae` inside them only to distinguish a nested world from ordinary
+files. Count these reads separately from assembly headers. Other distant
+designs and data require no content reads. Never hash or compile a distant
+design for coverage, including an ordinary design named `world.ae`.
 Check the bounds of every design claim and its unit. For the candidate
 test widen each bound by the longest direct support offset in the Engine
 rules, currently one cell on each side. A support can lie outside the

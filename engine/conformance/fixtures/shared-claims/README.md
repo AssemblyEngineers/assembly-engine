@@ -174,7 +174,12 @@ lowerings and solves. Count every visit, including repeated visits. Exclude
 setup and maintenance of the index before the move. Use the same fixed
 snapshot and applied A for each paired plan. Require exactly 24 additional
 header reads at each check, with zero distant design hashes, result reads,
-cell visits, compiles or solves. Change a distant design and repeat. Delete
+cell visits, compiles or solves. Change a distant design and repeat. Add
+ordinary files at `far_0/sub/world.ae` and `far_0/data/world.ae`. Count one
+additional read of each for nested-world validation, with no other distant
+design or data reads. Edit both as ordinary files and compare every plan
+byte and the ID again. Replace either file with a world header and require
+refusal. Restore the ordinary files. Delete
 the spatial cache and compare plan bytes, findings and apply decisions again.
 As a positive control move one distant dab to Q and extend its bounds to
 include Q. Require its candidate to be visited and the earlier plan to

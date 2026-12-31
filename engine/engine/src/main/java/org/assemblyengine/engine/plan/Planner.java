@@ -380,9 +380,10 @@ public final class Planner {
       var receipts = reads.checked();
       if (receipts instanceof Outcome.Refused<List<StoredReceipt>> refused)
         throw unproved(acting, refused);
+      var history = ((Outcome.Done<List<StoredReceipt>>) receipts).value();
       var index =
           reads
-              .index(((Outcome.Done<List<StoredReceipt>>) receipts).value(), acting.dimension())
+              .index(history, acting.dimension())
               .orElseThrow(
                   () -> new ClaimDesign.Refusal("AE4407 Cannot establish applied claims."));
       var projection =
@@ -391,6 +392,7 @@ public final class Planner {
               acting,
               design,
               index,
+              history,
               view ->
                   new Planner(
                           view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache())

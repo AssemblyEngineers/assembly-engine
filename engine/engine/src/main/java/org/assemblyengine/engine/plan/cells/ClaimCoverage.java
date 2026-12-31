@@ -22,6 +22,7 @@ import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.space.CellTree;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
@@ -32,10 +33,13 @@ public final class ClaimCoverage {
   private final Map<Position, List<Position>> dependents = new TreeMap<>();
   private final Map<Position, State> applied = new TreeMap<>();
   private final Map<Position, List<IndexRecord>> earlier = new TreeMap<>();
+  private final EarlierClaims dependencies;
   private final SortedMap<String, ClaimDesign.Inputs> candidates =
       new TreeMap<>(CodePointOrder.INSTANCE);
 
-  private ClaimCoverage() {}
+  private ClaimCoverage(EarlierClaims dependencies) {
+    this.dependencies = dependencies;
+  }
 
   /// Keep empty lookups and empty candidates for rechecking independently of the plan rows.
   public static final class Projection {
@@ -117,7 +121,9 @@ public final class ClaimCoverage {
     if (!selected.features().contains(WorldFormat.SHARED_CLAIMS)) {
       throw new Refusal("AE4407 Expected shared_claims in .ae-world/format.json.");
     }
-    return new ClaimCoverage().close(header(selected), views, touched, reader).rows();
+    return new ClaimCoverage(new EarlierClaims())
+        .close(header(selected), views, touched, reader)
+        .rows();
   }
 
   /// The checked earlier index supplies live positions even when a design has disappeared. Complete
@@ -127,9 +133,10 @@ public final class ClaimCoverage {
       OpenedWorld acting,
       ClaimDesign design,
       IndexView index,
+      List<StoredReceipt> receipts,
       Reader reader)
       throws IOException {
-    return project(views, acting, design, index, Map.of(), reader);
+    return project(views, acting, design, index, receipts, Map.of(), reader);
   }
 
   /// Seed from every local setter, including hidden and unchanged placements, and previous claims.
@@ -138,45 +145,59 @@ public final class ClaimCoverage {
       OpenedWorld acting,
       ClaimDesign design,
       IndexView index,
+      List<StoredReceipt> receipts,
       Map<Position, State> states,
       Reader reader)
       throws IOException {
     if (!acting.features().contains(WorldFormat.SHARED_CLAIMS) || !views.contains(acting)) {
       throw new Refusal("AE4407 Expected the checked shared assembly.");
     }
-    var coverage = new ClaimCoverage();
+    var scoped = index.in(acting.dimension());
+    var live =
+        scoped.chunks().values().stream()
+            .flatMap(List::stream)
+            .filter(IndexRecord::isLive)
+            .toList();
+    var coverage = new ClaimCoverage(EarlierClaims.checked(acting, scoped, receipts, live));
     var local = CellPlanner.claims(acting, design);
     coverage.candidates.put(acting.assembly(), design.inputs());
     coverage.index(local);
     var touched = new TreeSet<>(local.keySet());
-    coverage.previous(acting, index, states, touched);
+    coverage.previous(acting, scoped, live, states, touched);
     return coverage.close(header(acting), views, touched, reader);
   }
 
   /// Applied claims are indexed by position alone. A present header cannot exclude them.
   private void previous(
-      OpenedWorld acting, IndexView index, Map<Position, State> states, Set<Position> touched) {
+      OpenedWorld acting,
+      IndexView index,
+      List<IndexRecord> live,
+      Map<Position, State> states,
+      Set<Position> touched)
+      throws Refusal {
     var prefix = acting.assembly() + ".";
     var names =
         index.manifest().elements().keySet().stream().filter(n -> n.startsWith(prefix)).toList();
     var ids = index.elementIds(names);
-    for (var records : index.in(acting.dimension()).chunks().values()) {
-      for (var record : records) {
-        if (!record.isLive()) continue;
-        var at = Coordinates.fromSync(record.position());
-        earlier.computeIfAbsent(at, _ -> new ArrayList<>()).add(record);
-        if (record.heldBy(ids)) touched.add(at);
-      }
+    for (var record : live) {
+      var at = Coordinates.fromSync(record.position());
+      earlier.computeIfAbsent(at, _ -> new ArrayList<>()).add(record);
+      if (record.heldBy(ids)) touched.add(at);
     }
     earlier.replaceAll((_, records) -> List.copyOf(records));
-    states.forEach((at, state) -> {
+    for (var entry : states.entrySet()) {
+      var at = entry.getKey();
+      var state = entry.getValue();
       state.checkRecorded(at);
+      if (state.legacy().isPresent() && !earlier.containsKey(at)) {
+        throw new Refusal("AE4407 Missing earlier ownership evidence at " + at + ".");
+      }
       applied.put(at, state);
       for (var claim : state.claims()) {
         if (claim.setter().name().startsWith(prefix)) touched.add(at);
         indexSupports(at, claim);
       }
-    });
+    }
   }
 
   /// Each new position may admit an assembly skipped in an earlier pass. Retain the complete
@@ -201,6 +222,7 @@ public final class ClaimCoverage {
       }
       var next = new TreeSet<Position>();
       for (var at : pending) {
+        dependencies.extend(at, next);
         next.addAll(dependents.getOrDefault(at, List.of()));
         var state = applied.get(at);
         if (state != null) {

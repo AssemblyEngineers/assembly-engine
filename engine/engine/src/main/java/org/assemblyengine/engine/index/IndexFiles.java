@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -12,6 +13,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +54,7 @@ import org.jspecify.annotations.Nullable;
 public final class IndexFiles {
   private static final String DIRECTORY = ".ae/index";
   private static final String LOCK = DIRECTORY + "/lock";
+  private static final Set<Path> RESERVED = new LinkedHashSet<>();
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
   private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
 
@@ -79,23 +82,29 @@ public final class IndexFiles {
     private final FileLock lock;
     private final IndexFiles files;
     private final String path;
+    private final Path reservation;
 
     /// The channel and its one exclusive lock share a lifetime.
-    private Lock(FileChannel channel, FileLock lock, IndexFiles files, String path) {
+    private Lock(
+        FileChannel channel, FileLock lock, IndexFiles files, String path, Path reservation) {
       this.channel = channel;
       this.lock = lock;
       this.path = path;
       this.files = files;
+      this.reservation = reservation;
     }
 
     /// Releases the lock. The lock file stays, since removing it would let two writers lock two
     /// files of one name.
     @Override
-    public void close() throws EngineIoException {
+    public synchronized void close() throws EngineIoException {
+      if (!channel.isOpen()) return;
       try (channel) {
         lock.release();
       } catch (IOException e) {
         throw new EngineIoException(path, "releasing the index lock", e);
+      } finally {
+        release(reservation);
       }
     }
   }
@@ -185,20 +194,59 @@ public final class IndexFiles {
     Path file = site.resolve(path);
     try {
       Files.createDirectories(file.getParent());
-      FileChannel channel =
-          FileChannel.open(
-              file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+      var reservation = reserve(file);
+      @Nullable Lock acquired = null;
       try {
-        var held = channel.lock();
-        if (access == Access.WRITE && files.layout != null)
-          OpenedWorld.requireWritable(files.layout);
-        return new Lock(channel, held, files, path);
-      } catch (IOException | OverlappingFileLockException e) {
-        channel.close();
-        throw e;
+        acquired = acquire(file, path, files, access, reservation);
+        return acquired;
+      } finally {
+        if (acquired == null) release(reservation);
       }
     } catch (IOException e) {
       throw new EngineIoException(path, "taking the index lock", e);
+    }
+  }
+
+  /// Closing any channel on a locked file can release the process's lock. Reject overlapping
+  /// attempts before opening another channel, including waits and aliases of the same file.
+  private static Path reserve(Path file) throws IOException {
+    Path key = Objects.requireNonNull(file.getParent()).toRealPath().resolve(file.getFileName());
+    synchronized (RESERVED) {
+      if (RESERVED.contains(key)) throw new OverlappingFileLockException();
+      try {
+        Files.createFile(key);
+      } catch (FileAlreadyExistsException present) {
+        for (var held : RESERVED) {
+          if (Files.exists(held) && Files.isSameFile(held, key))
+            throw new OverlappingFileLockException();
+        }
+      }
+      RESERVED.add(key);
+      return key;
+    }
+  }
+
+  /// The reservation outlives the channel, including failure during acquisition.
+  private static void release(Path reservation) {
+    synchronized (RESERVED) {
+      RESERVED.remove(reservation);
+    }
+  }
+
+  /// Keep the channel open only when both exclusivity and the writer's declaration hold.
+  private static Lock acquire(
+      Path file, String path, IndexFiles files, Access access, Path reservation)
+      throws IOException {
+    FileChannel channel =
+        FileChannel.open(file, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+    @Nullable Lock acquired = null;
+    try {
+      var held = channel.lock();
+      if (access == Access.WRITE && files.layout != null) OpenedWorld.requireWritable(files.layout);
+      acquired = new Lock(channel, held, files, path, reservation);
+      return acquired;
+    } finally {
+      if (acquired == null) channel.close();
     }
   }
 
