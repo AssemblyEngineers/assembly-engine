@@ -35,6 +35,14 @@ error[AE1001]: Members are written with `=`, so `rate:` should be `rate =`.
 
 Align the gutter to the widest displayed line number. Count source columns from 1 in Unicode code points. Align marks to the displayed text after escaping controls and accounting for character width. Use a fixed width table in the code for both clipping and alignment, independent of the terminal and locale. Escape untrusted text, including terminal controls in paths, source and reports. For long lines use a deterministic window of at most 120 display columns including ASCII ellipses, keeping the mark visible. Keep the original coordinates. Color is optional and repeats the marks and labels. Plain output works in a log.
 
+## Help for a cause
+
+Keep the handler's own step or the first fix title ahead of catalog guidance. The catalog can give a `steps` object with one plain instruction per listed cause, keyed by its machine spelling. Require a step for every cause of AE3003, AE3004, AE4090, AE5001, AE5007 and AE5271. Use the step for the reported cause in the shared explanation. For a single cause with no step, the catalog remedy can serve as the instruction if it fits. For a code with several causes and no matching instruction, point to the code with a short line such as `See ae explain AE3003 for the next step.` Keep the complete remedy in `ae explain`.
+
+Count words in the displayed help after escaping, including any example or fix title. A word is a nonempty run of characters between whitespace characters. Allow at most 60 words. If a longer instruction would print, use the short pointer instead of cutting off the instruction. Check the catalog steps and the rendered help in the build, including a failing case for 61 words.
+
+Print each distinct help text only at its first occurrence in a command run. Compare the complete displayed instruction and example. Keep all headings, places, facts and reports, and keep different instructions even for the same code. A new source capture within the run keeps the previous help history. A new run starts fresh. This rule applies only to full text. JSON keeps the steps of every finding and the existing fields of both finding events and `ae explain`.
+
 The primary finding is a point today. Do not guess a word boundary, invent a related place or infer a repair. ASS-832 supplies primary ranges and additional places. ASS-836 supplies tested repairs and confidence levels.
 
 ## Short text
