@@ -109,7 +109,7 @@ final class WorldCreateCommand implements SiteCommand {
       output.worldFailure(".", "Could not read the world directory.");
       return ExitCode.IO;
     }
-    if (output.isJson()) {
+    if (output.rendering() == Rendering.JSON) {
       output
           .output()
           .writeBytes(
