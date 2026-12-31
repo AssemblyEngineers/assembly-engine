@@ -4,3 +4,6 @@ road old {
 
 sign wall {
 }
+
+sign bay.gate {
+}

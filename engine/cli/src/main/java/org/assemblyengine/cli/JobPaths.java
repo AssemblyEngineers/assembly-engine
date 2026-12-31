@@ -2,13 +2,11 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.Set;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
-import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.JobLedger;
 import org.assemblyengine.serve.SurveyParams;
@@ -94,19 +92,8 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
   Set<String> blockNames(ToolBinding binding) {
     var layout = this.layout;
     if (layout == null) return Engine.blockNames(binding.sources());
-    var sources = new LinkedHashMap<String, EditorResult.Source>();
-    String prefix = layout.assembly() + "/";
-    var libraries = binding.metadata().orElseThrow().libraries().keySet();
-    binding
-        .sources()
-        .forEach((path, source) -> {
-          if (path.equals("world.ae")
-              || path.startsWith(prefix)
-              || libraries.stream().anyMatch(library -> path.startsWith(library + "/"))) {
-            sources.put(path, source);
-          }
-        });
-    return Engine.blockNames(sources);
+    return Engine.blockNames(
+        layout, binding.metadata().orElseThrow().libraries().keySet(), binding.sources());
   }
 
   /// For an extension's local path check, include only open paths beneath this assembly.

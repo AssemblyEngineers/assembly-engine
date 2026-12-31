@@ -65,6 +65,15 @@ class WorldDesignTest {
             "world outside {}\nassembly other.item {}\n"
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     assertEquals(Set.of("item", "other"), DesignPrinter.names(sources, WorldLayout.open(root)));
+    String library = ".ae-world/libraries/locked";
+    sources.put(
+        library + "/signs.ae",
+        new org.assemblyengine.engine.editor.EditorResult.Source(
+            "world bay.gate {}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    assertEquals(
+        Set.of("item", "other", "gate"),
+        org.assemblyengine.engine.Engine.blockNames(
+            WorldLayout.open(root), Set.of(library), sources));
   }
 
   @Test

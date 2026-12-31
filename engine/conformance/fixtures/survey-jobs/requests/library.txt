@@ -1,3 +1,4 @@
 summary taken
 taken wall
+taken gate
 file notes/read.txt read.txt

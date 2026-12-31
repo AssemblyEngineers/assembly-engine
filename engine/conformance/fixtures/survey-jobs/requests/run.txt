@@ -92,7 +92,7 @@ start {"path":"library-check.ae"}
 started 6
 result
 outcome done
-summary taken wall true
+summary taken wall true gate true
 file 0-read.txt
 change dataFile data/notes/read.txt
 use duplicate.txt

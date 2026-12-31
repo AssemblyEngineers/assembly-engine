@@ -500,6 +500,12 @@ public final class Engine {
     return DesignPrinter.names(sources);
   }
 
+  /// Local names in the selected assembly, including declarations in its locked libraries.
+  public static Set<String> blockNames(
+      WorldLayout layout, Set<String> libraries, Map<String, EditorResult.Source> sources) {
+    return DesignPrinter.names(sources, layout, List.copyOf(libraries));
+  }
+
   /// Why new blocks cannot go to a design file, or nothing: it has to be a captured design file
   /// other than `site.ae` and those of libraries, or one that the site could have and has nothing.
   ///
