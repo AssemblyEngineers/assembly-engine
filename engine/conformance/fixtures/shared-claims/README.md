@@ -195,7 +195,7 @@ row. The next two lines give the complete captured inventories for amber
 and blue. The last line gives the exact bytes of
 `.ae-world/plans/p-9c9ddb0e22b5d93f.coverage.json`. Omit line endings.
 The input fingerprints use the literal UTF-8 strings `snapshot`,
-`registry`, `claims`, `world hall`, `assembly amber` and `assembly blue`.
+`registry`, `claims`, `test`, `world hall`, `assembly amber` and `assembly blue`.
 Blue has no row. The empty reserved arrays and the absent lock and tables
 are part of the evidence.
 
@@ -205,9 +205,11 @@ noncanonical spelling, an unknown member, a changed fingerprint or a
 different plan. With a recomputed payload fingerprint, omit blue, add a
 candidate, duplicate P, remove P or change an identity field. Require
 refusal against the independent plan and current headers. Add an empty
-reserved directory or a bindings table to blue. Require refusal with the
-old proof and a different proof after a fresh comparison. Move blue out
-of reach and require refusal even though it supplied no row.
+reserved directory to blue's synthetic inventory. Require refusal with
+the old proof. A real undeclared solved entry can also block planning.
+Add a bindings table to blue and require a different proof after a fresh
+comparison. Move blue out of reach and require refusal even though it
+supplied no row.
 
 ## Bounds at a dependency
 

@@ -1,11 +1,13 @@
 package org.assemblyengine.engine.plan.cells;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -13,9 +15,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult.Input;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexRecord;
@@ -35,6 +45,7 @@ import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.Role;
@@ -126,6 +137,120 @@ class ClaimCoverageTest {
             + " } block = \"minecraft:"
             + block
             + "\" }");
+  }
+
+  /// Use the independent codec vectors as the captured inventories of a real closed comparison.
+  private static ClaimDesign.Inputs inventory(String line) {
+    var value = (ReadResult.Accepted) CanonicalJson.read(line.getBytes(StandardCharsets.UTF_8));
+    var tree = Tree.of(value.value(), Cause.INVALID_RECORD, "coverage.jsonl");
+    var files =
+        tree.member("files").array().stream()
+            .map(row -> {
+              var triple = row.array();
+              return new Input(
+                  triple.get(0).string(),
+                  triple.get(1).string(),
+                  RecipeJson.readOptional(triple.get(2))
+                      .map(digest -> new Fingerprint(digest).digits()));
+            })
+            .toList();
+    return new ClaimDesign.Inputs(files, List.of());
+  }
+
+  private static JsonObject object(byte[] bytes) {
+    return (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(bytes)).value();
+  }
+
+  /// Supply a matching checksum to isolate the independent evidence checks.
+  private static byte[] replace(JsonObject payload, String member, JsonValue replacement) {
+    var fields = new TreeMap<>(payload.members());
+    fields.put(member, replacement);
+    var changed = new JsonObject(fields);
+    return CanonicalJson.write(
+        new JsonObject(
+            Map.of(
+                "payload",
+                changed,
+                "fingerprint",
+                new JsonString(Fingerprint.of(changed).text()))));
+  }
+
+  /// A checksum recomputed over a forged payload cannot override the checked plan or the headers.
+  @Test
+  void requiresExactCoverageEvidenceEvenWithARecomputedFingerprint() throws IOException {
+    var lines =
+        Files.readAllLines(
+            Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "coverage.jsonl"));
+    var manifest = lines.getFirst().getBytes(StandardCharsets.UTF_8);
+    var expected = lines.getLast().getBytes(StandardCharsets.UTF_8);
+    var inputs = Map.of("amber", inventory(lines.get(1)), "blue", inventory(lines.get(2)));
+    dab("amber", 1, 1, "stone");
+    header("blue", 0, 0);
+    dab("blue", 2, 1, "stone");
+    var views = OpenedWorld.readAll(root);
+    var acting = views.getFirst();
+    ClaimCoverage.Reader reader =
+        view ->
+            Planner.readClaimDesign(view, snapshot, registry).captured(inputs.get(view.assembly()));
+    var index = new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of());
+    var projection =
+        ClaimCoverage.project(views, acting, reader.read(acting), index, List.of(), reader);
+    assertArrayEquals(expected, CoverageProof.build(manifest, projection));
+    var proof = root.resolve(".ae-world/plans/p-9c9ddb0e22b5d93f.coverage.json");
+    Files.createDirectories(proof.getParent());
+    CoverageProof.InventoryReader capture = view -> inputs.get(view.assembly());
+    var missing =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> CoverageProof.verify(acting, manifest, Set.of(P), views, capture));
+    assertTrue(missing.getMessage().contains("p-9c9ddb0e22b5d93f.coverage.json"));
+    Files.write(proof, expected);
+    CoverageProof.verify(acting, manifest, Set.of(P), views, capture);
+    var otherManifest = new TreeMap<>(object(manifest).members());
+    var info = new TreeMap<>(((JsonObject) otherManifest.get("info")).members());
+    info.put("snapshot", new JsonString("sha256:" + snapshot.digits()));
+    otherManifest.put("info", new JsonObject(info));
+    var differentSnapshot = CanonicalJson.write(new JsonObject(otherManifest));
+    assertThrows(
+        ClaimDesign.Refusal.class, () -> CoverageProof.build(differentSnapshot, projection));
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> CoverageProof.verify(acting, differentSnapshot, Set.of(P), views, capture));
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> CoverageProof.verify(acting, manifest, Set.of(P, Q), views, capture));
+    var payload = (JsonObject) object(expected).members().get("payload");
+    var candidates = (JsonObject) payload.members().get("candidates");
+    var amber = candidates.members().get("amber");
+    var changed = new JsonObject(Map.of("amber", amber, "blue", amber));
+    for (var bad :
+        List.of(
+            new byte[0],
+            (lines.getLast() + "\n").getBytes(StandardCharsets.UTF_8),
+            CanonicalJson.write(new JsonObject(Map.of("payload", payload, "fingerprint", amber))),
+            replace(payload, "plan_id", new JsonString("p-0123456789abcdef")),
+            replace(payload, "assembly", new JsonString("blue")),
+            replace(payload, "extra", amber),
+            replace(payload, "footprint", new JsonArray(List.of())),
+            replace(payload, "footprint", RecipeJson.array(List.of(P, P), RecipeJson::position)),
+            replace(payload, "candidates", new JsonObject(Map.of("amber", amber))),
+            replace(
+                payload,
+                "candidates",
+                new JsonObject(Map.of("amber", amber, "blue", amber, "cyan", amber))),
+            replace(payload, "candidates", changed))) {
+      Files.write(proof, bad);
+      var refusal =
+          assertThrows(
+              ClaimDesign.Refusal.class,
+              () -> CoverageProof.verify(acting, manifest, Set.of(P), views, capture));
+      assertTrue(refusal.getMessage().startsWith("AE4407 "), refusal.getMessage());
+    }
+    Files.delete(proof);
+    Files.createSymbolicLink(proof, Files.write(root.resolve("other"), expected));
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> CoverageProof.verify(acting, manifest, Set.of(P), views, capture));
   }
 
   /// The reader must reject a cached absence after the header moves.

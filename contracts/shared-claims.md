@@ -248,8 +248,9 @@ members.
 Fingerprint the canonical object with exactly `files` and `reserved` for
 each candidate. Files is the complete checked input inventory. Use triples
 `[kind,path,fingerprint]` in code point order by kind then path. Use the
-captured paths and kinds `disk`, `data`, `lock`, `jar`, `snapshot` and
-`registry`. Include the world and assembly headers, designs, kits, data
+captured paths and kinds `design`, `data`, `lock`, `jar`, `snapshot` and
+`registry`. Use the locked design bytes without editor buffers.
+Include the world and assembly headers, designs, kits, data
 and the assembly's bindings table. Use null for each observed absence,
 including a missing table or lock. Require the selected snapshot and
 registry once each, with the same fingerprints as in the payload.

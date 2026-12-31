@@ -43,6 +43,7 @@ public final class ClaimCoverage {
 
   /// Keep empty lookups and empty candidates for rechecking independently of the plan rows.
   public static final class Projection {
+    private final OpenedWorld acting;
     private final List<Position> footprint;
     private final SortedMap<String, ClaimDesign.Inputs> candidates;
     private final SortedMap<Position, List<Contribution>> rows;
@@ -51,7 +52,11 @@ public final class ClaimCoverage {
 
     /// Preserve evidence only at positions reached by the completed comparison.
     private Projection(
-        Set<Position> seen, ClaimCoverage coverage, SortedMap<Position, List<Contribution>> rows) {
+        OpenedWorld acting,
+        Set<Position> seen,
+        ClaimCoverage coverage,
+        SortedMap<Position, List<Contribution>> rows) {
+      this.acting = acting;
       footprint = List.copyOf(seen);
       candidates = Collections.unmodifiableSortedMap(coverage.candidates);
       this.rows = Collections.unmodifiableSortedMap(rows);
@@ -66,6 +71,11 @@ public final class ClaimCoverage {
         if (all.containsKey(at)) selected.put(at, all.get(at));
       }
       return Collections.unmodifiableSortedMap(selected);
+    }
+
+    /// The same locked identity that determined the candidate dimension and assembly.
+    OpenedWorld acting() {
+      return acting;
     }
 
     /// The complete set of positions, including positions that supplied no claim.
@@ -121,9 +131,7 @@ public final class ClaimCoverage {
     if (!selected.features().contains(WorldFormat.SHARED_CLAIMS)) {
       throw new Refusal("AE4407 Expected shared_claims in .ae-world/format.json.");
     }
-    return new ClaimCoverage(new EarlierClaims())
-        .close(header(selected), views, touched, reader)
-        .rows();
+    return new ClaimCoverage(new EarlierClaims()).close(selected, views, touched, reader).rows();
   }
 
   /// Verify the complete claim history under the planner's world lock before selecting positions.
@@ -171,7 +179,7 @@ public final class ClaimCoverage {
     coverage.index(local);
     var touched = new TreeSet<>(local.keySet());
     coverage.previous(acting, scoped, live, states, touched);
-    return coverage.close(header(acting), views, touched, reader);
+    return coverage.close(acting, views, touched, reader);
   }
 
   /// Applied claims are indexed by position alone. A present header cannot exclude them.
@@ -210,8 +218,9 @@ public final class ClaimCoverage {
   /// Each new position may admit an assembly skipped in an earlier pass. Retain the complete
   /// candidate until the footprint closes so an earlier assembly can also supply contenders.
   private Projection close(
-      Headers.Assembly local, List<OpenedWorld> views, Set<Position> touched, Reader reader)
+      OpenedWorld acting, List<OpenedWorld> views, Set<Position> touched, Reader reader)
       throws IOException {
+    var local = header(acting);
     var rows = new TreeMap<Position, List<Contribution>>();
     var pending = new TreeSet<>(touched);
     var seen = new TreeSet<>(touched);
@@ -249,7 +258,7 @@ public final class ClaimCoverage {
         claims.stream()
             .sorted(Comparator.comparing(claim -> claim.setter().name(), CodePointOrder.INSTANCE))
             .toList());
-    return new Projection(seen, this, rows);
+    return new Projection(acting, seen, this, rows);
   }
 
   private static void extend(Set<Position> next, Contribution claim) {
@@ -273,7 +282,7 @@ public final class ClaimCoverage {
     }
   }
 
-  private static Headers.Assembly header(OpenedWorld view) {
+  static Headers.Assembly header(OpenedWorld view) {
     return new Headers.Assembly(view.assembly(), view.dimension(), view.bounds());
   }
 }

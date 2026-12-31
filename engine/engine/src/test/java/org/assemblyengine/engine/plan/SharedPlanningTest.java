@@ -11,9 +11,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -33,8 +35,11 @@ import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
+import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -432,6 +437,106 @@ class SharedPlanningTest {
     dab("far_0", 1, 1, "stone");
     assertTrue(plan().coverage().candidates().containsKey("far_0"));
     assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+
+  /// Supply the shared manifest members at the test boundary before shared publication exists.
+  private static byte[] sharedManifest(Planner.SharedPlan comparison) {
+    var files = comparison.local().files();
+    var manifest =
+        new TreeMap<>(
+            PlanFiles.withoutInfo(files.files().get("manifest.json")).orElseThrow().members());
+    manifest.remove("plan_id");
+    var prints = new TreeMap<>(((JsonObject) manifest.get("files")).members());
+    prints.put("claims.json", new JsonString(Fingerprint.of(new byte[0]).text()));
+    manifest.put("files", new JsonObject(prints));
+    manifest.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
+    manifest.put("plan_id", new JsonString(PlanReader.idOf(manifest)));
+    manifest.put(
+        "info",
+        new JsonObject(
+            Map.of(
+                "engine",
+                    new JsonObject(
+                        Map.of("build", new JsonString(Fingerprint.of(new byte[0]).text()))),
+                "snapshot", new JsonString(files.snapshot().text()))));
+    return CanonicalJson.write(new JsonObject(manifest));
+  }
+
+  /// Use the captured observations as the inventory reader for the standalone check.
+  private void verify(byte[] manifest, Planner.SharedPlan current) throws IOException {
+    var views = OpenedWorld.readAll(root);
+    CoverageProof.verify(
+        views.getFirst(),
+        manifest,
+        Set.of(P),
+        views,
+        view -> current.coverage().candidates().get(view.assembly()));
+  }
+
+  /// Only a fresh comparison can renew evidence for an unchanged plan ID.
+  @Test
+  void checksEveryCandidateAndIgnoresDistantEdits() throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 2, 1, "stone");
+    var first = plan();
+    var manifest = sharedManifest(first);
+    var local = first.local().files().files().get("manifest.json");
+    assertThrows(ClaimDesign.Refusal.class, () -> CoverageProof.build(local, first.coverage()));
+    var proof = CoverageProof.build(manifest, first.coverage());
+    var fields = (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(manifest)).value();
+    var id = ((JsonString) fields.members().get("plan_id")).value();
+    var path = root.resolve(".ae-world/plans/" + id + ".coverage.json");
+    Files.createDirectories(path.getParent());
+    Files.write(path, proof);
+    verify(manifest, first);
+    header("far", 256, 0);
+    dab("far", 256, 1, "grass");
+    var distant = plan();
+    sameBytes(first, distant);
+    assertArrayEquals(proof, CoverageProof.build(sharedManifest(distant), distant.coverage()));
+    verify(manifest, distant);
+    var design = root.resolve("blue/dabs.ae");
+    var time = Files.getLastModifiedTime(design);
+    dab("blue", 2, 1, "grass");
+    Files.setLastModifiedTime(design, time);
+    var next = plan();
+    sameBytes(first, next);
+    assertArrayEquals(manifest, sharedManifest(next));
+    var changed = assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, next));
+    assertTrue(changed.getMessage().contains("blue"));
+    var renewed = CoverageProof.build(manifest, next.coverage());
+    assertFalse(Arrays.equals(proof, renewed));
+    Files.write(path, renewed);
+    verify(manifest, next);
+    var views = OpenedWorld.readAll(root);
+    var blue = next.coverage().candidates().get("blue");
+    var reserved =
+        new ClaimDesign.Inputs(
+            blue.files(), List.of(new SolvedFiles.Entry("data/solved/unused", false, "")));
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () ->
+            CoverageProof.verify(
+                views.getFirst(),
+                manifest,
+                Set.of(P),
+                views,
+                view ->
+                    view.assembly().equals("blue")
+                        ? reserved
+                        : next.coverage().candidates().get("amber")));
+    write(".ae-world/bindings/blue.json", "{}");
+    var bound = plan();
+    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, bound));
+    assertFalse(Arrays.equals(renewed, CoverageProof.build(manifest, bound.coverage())));
+    header("blue", 256, 0);
+    var removed = plan();
+    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, removed));
+    header("far", 0, 0);
+    dab("far", 2, 1, "stone");
+    var added = plan();
+    Files.write(path, CoverageProof.build(manifest, removed.coverage()));
+    assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest, added));
   }
 
   /// An edit with the same size and timestamp still changes coverage evidence.
