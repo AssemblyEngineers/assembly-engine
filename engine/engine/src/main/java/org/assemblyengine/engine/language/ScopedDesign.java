@@ -18,6 +18,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.jspecify.annotations.Nullable;
 
 /// Bind typed references locally without changing the parsed file used for model hashes and spans.
@@ -42,41 +43,60 @@ final class ScopedDesign {
   Block block(Block written, @Nullable BuiltIn kind, Kinds kinds, List<String> used) {
     boolean element =
         kind == null || kind == BuiltIn.CELLS || kind == BuiltIn.OWNS || kind == BuiltIn.DOWNGRADE;
-    List<Field> fields = kind == null ? declared(written, kinds, used) : kind.fields();
-    return block(written, fields, element ? Position.ELEMENT : Position.LOCAL);
+    if (kind == null) {
+      String type = written.type().text();
+      List<String> registering = kinds.registering(type, used);
+      if (registering.size() != 1) return extension(written, List.of(), List.of());
+      String component = registering.getFirst();
+      var fields = Binder.fields(kinds.members(component, type).orElseThrow());
+      return extension(written, fields, kinds.nestedBlocks(component, type));
+    }
+    return block(written, kind.fields(), element ? Position.ELEMENT : Position.LOCAL, List.of());
   }
 
   /// Apply the same typed positions to an editor proposal whose declaration was already resolved.
-  Block extension(Block written, List<Field> fields) {
-    return block(written, fields, Position.ELEMENT);
+  Block extension(Block written, List<Field> fields, List<NestedBlock> nested) {
+    return block(written, fields, Position.ELEMENT, nested);
   }
 
   /// Localize only the typed positions while preserving the original block's source spans.
-  private Block block(Block written, List<Field> fields, Position position) {
+  private Block block(
+      Block written, List<Field> fields, Position position, List<NestedBlock> nested) {
     Name name = written.name();
     if (name.text().contains(".")) {
       String local = local(name.text(), name.offset(), position);
       name = new Name(name.offset(), local);
     }
-    return new Block(written.type(), name, record(written.body(), fields), written.end());
-  }
-
-  /// Only a unique registration supplies a type. The binder reports missing and ambiguous kinds.
-  private static List<Field> declared(Block block, Kinds kinds, List<String> used) {
-    String type = block.type().text();
-    List<String> registering = kinds.registering(type, used);
-    if (registering.size() != 1) return List.of();
-    return Binder.fields(kinds.members(registering.getFirst(), type).orElseThrow());
+    return new Block(
+        written.type(), name, record(written.body(), fields, fields, nested), written.end());
   }
 
   /// Walk by the declaration, retaining comments and positions for extension member digests.
-  private RecordValue record(RecordValue body, List<Field> fields) {
+  private RecordValue record(
+      RecordValue body, List<Field> fields, List<Field> outer, List<NestedBlock> nested) {
     var entries = new ArrayList<Entry>();
     for (Entry entry : body.entries()) {
       if (entry instanceof Member member) {
         var field = fields.stream().filter(f -> f.name().equals(member.name().text())).findFirst();
         if (field.isPresent()) {
           entries.add(new Member(member.name(), value(member.value(), field.orElseThrow())));
+          continue;
+        }
+      }
+      if (entry instanceof Block child) {
+        var row =
+            nested.stream()
+                .filter(word -> word.word().text().equals(child.type().text()))
+                .flatMap(word ->
+                    outer.stream().filter(field -> field.name().equals(word.member().text())))
+                .findFirst();
+        if (row.isPresent()) {
+          entries.add(
+              new Block(
+                  child.type(),
+                  child.name(),
+                  record(child.body(), row.orElseThrow().fields(), outer, nested),
+                  child.end()));
           continue;
         }
       }
@@ -96,7 +116,7 @@ final class ScopedDesign {
           entries.add(
               word(word, field.kind() == Kind.ELEMENTS ? Position.ELEMENT : Position.LOCAL));
         else if (entry instanceof RecordValue record && field.kind() == Kind.RECORDS)
-          entries.add(record(record, field.fields()));
+          entries.add(record(record, field.fields(), List.of(), List.of()));
         else entries.add(entry);
       }
       return new ListValue(list.offset(), entries);

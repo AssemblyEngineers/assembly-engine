@@ -13,6 +13,7 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -255,6 +256,7 @@ public record Site(
   ///   element's digest covers. A default element has the text it would have written out
   /// @param defaults the element or file of each member the block leaves out whose kind declares
   ///   one, by name in code point order
+  /// @param rowSources original sources of expanded records in solver order, by member
   public record Extension(
       String name,
       Place.Position place,
@@ -262,7 +264,8 @@ public record Site(
       String kind,
       Map<String, MemberValue> members,
       Map<String, String> texts,
-      Map<String, Default> defaults) {
+      Map<String, Default> defaults,
+      Map<String, List<RowSource>> rowSources) {
     /// Copies the members, the texts and the defaults in code point order of their names.
     public Extension {
       var sorted = new TreeMap<String, MemberValue>(CodePointOrder.INSTANCE);
@@ -276,6 +279,21 @@ public record Site(
       var standing = new TreeMap<String, Default>(CodePointOrder.INSTANCE);
       standing.putAll(defaults);
       defaults = Collections.unmodifiableMap(standing);
+      var origins = new TreeMap<String, List<RowSource>>(CodePointOrder.INSTANCE);
+      rowSources.forEach((member, rows) -> origins.put(member, List.copyOf(rows)));
+      rowSources = Collections.unmodifiableMap(origins);
+    }
+
+    /// An element that uses only ordinary members.
+    public Extension(
+        String name,
+        Place.Position place,
+        String component,
+        String kind,
+        Map<String, MemberValue> members,
+        Map<String, String> texts,
+        Map<String, Default> defaults) {
+      this(name, place, component, kind, members, texts, defaults, Map.of());
     }
 
     /// An element that uses no default.

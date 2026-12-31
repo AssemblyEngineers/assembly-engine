@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.extension.api.space.Box;
 
@@ -85,7 +86,12 @@ record BoundFile(Parsed parsed, List<Classified> blocks) {
         implements Classified {}
 
     /// A block registered by a component, with its exact kind name.
-    record Extension(Block block, String kind, String component, Members members)
+    record Extension(
+        Block block,
+        String kind,
+        String component,
+        Members members,
+        Map<String, List<RowSource>> rowSources)
         implements Classified {}
   }
 }

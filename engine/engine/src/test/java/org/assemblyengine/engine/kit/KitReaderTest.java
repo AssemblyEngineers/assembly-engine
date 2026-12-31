@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -21,6 +22,22 @@ class KitReaderTest {
   // chain to its end takes at this size.
   private static final int SECONDS = 60;
   private static final String HEADER = "kit k {\n  version = 1\n  roles = {}\n  legend = {}\n}\n";
+
+  @Test
+  void rejectsNestedBlocksInKitEntriesAndTheirRecords() {
+    var kit =
+        new StringBuilder(
+            "kit k { version = 1 roles = {} legend = { pulse echo {} } pulse low {} }");
+    var refused = assertInstanceOf(Outcome.Refused.class, read(kit));
+    var findings = refused.findings();
+    assertEquals(2, findings.size(), findings.toString());
+    for (int index = 0; index < findings.size(); index++) {
+      var finding = assertInstanceOf(Finding.Named.class, findings.get(index));
+      int column = kit.indexOf("pulse", index == 0 ? 0 : kit.indexOf("pulse") + 1) + 1;
+      assertEquals(Cause.UNKNOWN, finding.cause());
+      assertEquals(new Place.Position("kit.aekit", 1, column), finding.place());
+    }
+  }
 
   @Test
   @Timeout(

@@ -21,10 +21,12 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
 import org.assemblyengine.engine.schema.ReferencePlaceShape;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
 
@@ -510,6 +512,7 @@ public record EditorResult(
   /// @param names the scope and use of each member of type `NAME`
   /// @param kits the names of the data file members that name a kit
   /// @param peerPlace the conservative bound for nearby peer questions, if given
+  /// @param nestedBlocks the alternate spellings of records members
   public record Kind(
       String component,
       String name,
@@ -526,7 +529,8 @@ public record EditorResult(
       Map<String, LocalNames> names,
       Set<String> kits,
       Optional<PeerPlace> peerPlace,
-      Optional<ReferenceDeclaration> referencePlace) {
+      Optional<ReferenceDeclaration> referencePlace,
+      List<NestedBlock> nestedBlocks) {
     /// Copies the parts, keeping the members in declaration order.
     public Kind {
       members = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(members));
@@ -541,6 +545,7 @@ public record EditorResult(
       peerAreas = Map.copyOf(copyLists(peerAreas));
       names = Map.copyOf(names);
       kits = Set.copyOf(kits);
+      nestedBlocks = List.copyOf(nestedBlocks);
       if (peerPlace.isPresent() && referencePlace.isPresent()) {
         throw new IllegalArgumentException("a kind has only one place");
       }
@@ -548,6 +553,44 @@ public record EditorResult(
           && !PeerPlaceShape.fits(peerPlace.orElseThrow(), members, optional)) {
         throw new IllegalArgumentException("peer place does not match the kind");
       }
+    }
+
+    /// A kind without alternate record spellings.
+    public Kind(
+        String component,
+        String name,
+        Map<String, String> members,
+        List<Feature> features,
+        List<KindRead> reads,
+        Optional<KindDocs> docs,
+        Set<String> optional,
+        Map<String, List<String>> choices,
+        Map<String, List<Field>> fields,
+        Optional<Set<String>> solved,
+        Map<String, List<String>> peerAreas,
+        Presentation presentation,
+        Map<String, LocalNames> names,
+        Set<String> kits,
+        Optional<PeerPlace> peerPlace,
+        Optional<ReferenceDeclaration> referencePlace) {
+      this(
+          component,
+          name,
+          members,
+          features,
+          reads,
+          docs,
+          optional,
+          choices,
+          fields,
+          solved,
+          peerAreas,
+          presentation,
+          names,
+          kits,
+          peerPlace,
+          referencePlace,
+          List.of());
     }
 
     /// A kind without a reference place.
@@ -583,7 +626,8 @@ public record EditorResult(
           names,
           kits,
           peerPlace,
-          Optional.empty());
+          Optional.empty(),
+          List.of());
     }
 
     /// A kind with no declared peer place.
@@ -618,7 +662,8 @@ public record EditorResult(
           names,
           kits,
           Optional.empty(),
-          Optional.empty());
+          Optional.empty(),
+          List.of());
     }
 
     /// A kind with no member that names a kit.
@@ -652,7 +697,8 @@ public record EditorResult(
           names,
           Set.of(),
           Optional.empty(),
-          Optional.empty());
+          Optional.empty(),
+          List.of());
     }
 
     /// A kind with no member of type `NAME` and none that names a kit.
@@ -685,7 +731,8 @@ public record EditorResult(
           Map.of(),
           Set.of(),
           Optional.empty(),
-          Optional.empty());
+          Optional.empty(),
+          List.of());
     }
 
     /// A kind with no member presentation.
@@ -717,7 +764,8 @@ public record EditorResult(
           Map.of(),
           Set.of(),
           Optional.empty(),
-          Optional.empty());
+          Optional.empty(),
+          List.of());
     }
 
     /// The element's name or the library's file string that an element or data file member stands
@@ -776,7 +824,8 @@ public record EditorResult(
           Map.of(),
           Set.of(),
           Optional.empty(),
-          Optional.empty());
+          Optional.empty(),
+          List.of());
     }
 
     /// A kind whose solved-data declarations were not captured.
@@ -806,7 +855,8 @@ public record EditorResult(
           Map.of(),
           Set.of(),
           Optional.empty(),
-          Optional.empty());
+          Optional.empty(),
+          List.of());
     }
   }
 
@@ -1398,7 +1448,18 @@ public record EditorResult(
   }
 
   /// A bound value and its half-open source range in code points.
-  public record Value(JsonValue value, Place.Position start, Place.Position end) {}
+  public record Value(
+      JsonValue value, Place.Position start, Place.Position end, List<RowSource> rowSources) {
+    /// Keeps row origins separate from the value.
+    public Value {
+      rowSources = List.copyOf(rowSources);
+    }
+
+    /// A value without expanded rows.
+    public Value(JsonValue value, Place.Position start, Place.Position end) {
+      this(value, start, end, List.of());
+    }
+  }
 
   /// A settings block and the values it explicitly holds.
   public record Setting(

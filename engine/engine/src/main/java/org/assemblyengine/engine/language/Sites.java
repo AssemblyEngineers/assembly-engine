@@ -174,7 +174,8 @@ final class Sites {
         extension.kind(),
         values,
         texts,
-        defaults);
+        defaults,
+        extension.rowSources());
   }
 
   /// The member texts that the digest of an extension element covers. A data file is left out,

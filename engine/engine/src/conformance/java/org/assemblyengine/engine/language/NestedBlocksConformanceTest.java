@@ -8,11 +8,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.NestedBlock;
@@ -109,6 +112,23 @@ class NestedBlocksConformanceTest {
     assertEquals(new Place.Position("design.ae", 4, 11), echo.fields().get("key"));
     assertEquals(new Place.Position("design.ae", 4, 5), echo.fields().get("parent"));
     assertEquals(new Place.Position("design.ae", 4, 26), echo.fields().get("beats"));
+    var parsed =
+        files(fixture("canonical.ae")).entrySet().stream()
+            .map(file ->
+                ((Outcome.Done<Parsed>) SourceReader.read(file.getKey(), file.getValue())).value())
+            .toList();
+    var bound = Binder.bind(parsed, KINDS, _ -> false, List.of());
+    var design =
+        ((Outcome.Done<BoundSite>) bound)
+            .value().files().stream()
+                .filter(file -> file.parsed().source().path().equals("design.ae"))
+                .findFirst()
+                .orElseThrow();
+    var source = design.parsed().source();
+    var values =
+        BindingProjection.members(
+            source, design.blocks().getFirst(), BindingProjection.ends(source));
+    assertEquals(echo, values.get("steps").rowSources().get(1));
   }
 
   @Test
@@ -121,6 +141,43 @@ class NestedBlocksConformanceTest {
             element(source.getBytes(StandardCharsets.UTF_8)).members().get("steps");
     assertEquals(new Site.MemberValue.NameValue("dawn_high_sub"), rows.records().get(1).get("key"));
     assertEquals(new Site.MemberValue.NameValue("dawn_low_sub"), rows.records().get(3).get("key"));
+  }
+
+  @Test
+  void localizesQualifiedElementHeadersAndFieldsBeforeExpandingPaths() {
+    String source = "sequence song.dawn { pulse high { beats = 4 target = song.dusk } }";
+    var read = SourceReader.readDesign("song/design.ae", source.getBytes(StandardCharsets.UTF_8));
+    var parsed = ((Outcome.Done<Parsed>) read).value();
+    var findings = new ArrayList<Finding>();
+    var fields = new ArrayList<>(Binder.fields(Map.of("steps", STEPS)).getFirst().fields());
+    fields.add(new BuiltIn.Field("target", BuiltIn.Kind.ELEMENT));
+    var list =
+        new BuiltIn.Field(
+            "steps", BuiltIn.Kind.RECORDS, false, List.of(), fields, java.util.Optional.empty());
+    var scoped = new ScopedDesign(ElementScope.of("song"), parsed.source(), findings);
+    var local = scoped.extension(parsed.blocks().getFirst(), List.of(list), List.of(BLOCK));
+    var expanded =
+        NestedRows.expand(parsed.source(), local, List.of(BLOCK), List.of(list), findings);
+    assertEquals(List.of(), findings);
+    var steps = Shapes.members(expanded.block().body()).getFirst();
+    var row = Shapes.records(steps.value()).orElseThrow().getFirst();
+    var members = Shapes.members(row);
+    assertEquals(
+        "dawn_high",
+        org.assemblyengine.engine.language.syntax.Canonical.valueText(members.getFirst()));
+    assertEquals(
+        "dusk", org.assemblyengine.engine.language.syntax.Canonical.valueText(members.getLast()));
+  }
+
+  @Test
+  void refusesBlocksInsideKernelAndBoxRecords() {
+    String source =
+        "protection quiet { pulse high {} box = { min = [0, 0, 0] "
+            + "pulse low {} max = [1, 1, 1] } }";
+    var findings = TestSites.check(files(source.getBytes(StandardCharsets.UTF_8)), KINDS);
+    assertEquals(2, findings.size(), findings.toString());
+    assertEquals(
+        List.of(Cause.UNKNOWN, Cause.UNKNOWN), findings.stream().map(Finding::cause).toList());
   }
 
   @Test

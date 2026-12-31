@@ -333,8 +333,13 @@ public final class Binder {
           continue;
         }
         String component = registering.getFirst();
-        Members members = extensionMembers(source, block, declared(component, type));
-        blocks.add(new BoundFile.Classified.Extension(block, type, component, members));
+        var fields = declared(component, type);
+        var expanded =
+            NestedRows.expand(source, block, kinds.nestedBlocks(component, type), fields, findings);
+        Members members = extensionMembers(source, expanded.block(), fields);
+        blocks.add(
+            new BoundFile.Classified.Extension(
+                expanded.block(), type, component, members, expanded.sources()));
       } else {
         Members members = checkMembers(source, block.body(), kind.fields(), block.type().offset());
         blocks.add(new BoundFile.Classified.Kernel(block, kind, members));
@@ -529,6 +534,7 @@ public final class Binder {
       List<Field> fields,
       int missingAt,
       Map<String, Accepted> held) {
+    rejectBlocks(source, record);
     var byName = new LinkedHashMap<String, List<Member>>();
     for (Member member : Shapes.members(record)) {
       byName.computeIfAbsent(member.name().text(), _ -> new ArrayList<>()).add(member);
@@ -557,6 +563,16 @@ public final class Binder {
     }
 
     return new Members(held);
+  }
+
+  /// Only a declared spelling can consume a nested block. A box, ordinary row or kernel block must
+  /// diagnose it even though the member collector only visits assignments.
+  private void rejectBlocks(SourceText source, RecordValue record) {
+    for (var entry : record.entries()) {
+      if (entry instanceof Block child) {
+        member(source, Cause.UNKNOWN, child.type().offset(), child.type().text());
+      }
+    }
   }
 
   /// A member with its value and the places of its name and its value.
@@ -713,6 +729,7 @@ public final class Binder {
       return Optional.empty();
     }
 
+    rejectBlocks(source, record);
     List<Member> properties = Shapes.members(record);
     var counts = new LinkedHashMap<String, Long>();
     properties.forEach(property -> counts.merge(property.name().text(), 1L, Long::sum));

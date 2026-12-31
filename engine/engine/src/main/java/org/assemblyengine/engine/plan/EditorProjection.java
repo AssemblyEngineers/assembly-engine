@@ -33,6 +33,7 @@ import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.Box;
@@ -416,7 +417,8 @@ final class EditorProjection {
                             Map.of(),
                             EditorResult.Presentation.EMPTY,
                             Optional.empty(),
-                            Optional.empty())))));
+                            Optional.empty(),
+                            kinds.nestedBlocks(component, name))))));
     var groups = new ArrayList<EditorResult.Group>();
     kinds
         .groups()
@@ -546,7 +548,8 @@ final class EditorProjection {
                 .referencePlace()
                 .map(place ->
                     new EditorResult.ReferenceDeclaration(
-                        place.implementation(), place.inputs(), requires))));
+                        place.implementation(), place.inputs(), requires)),
+            registration.nestedBlocks()));
   }
 
   /// What a registration adds to a kind's declared members.
@@ -556,7 +559,8 @@ final class EditorProjection {
       Map<String, List<String>> peerAreas,
       EditorResult.Presentation presentation,
       Optional<PeerPlace> peerPlace,
-      Optional<EditorResult.ReferenceDeclaration> referencePlace) {}
+      Optional<EditorResult.ReferenceDeclaration> referencePlace,
+      List<NestedBlock> nestedBlocks) {}
 
   /// One kind's members with the annotations a registration, if any, gives.
   private static EditorResult.Kind kind(
@@ -587,7 +591,8 @@ final class EditorProjection {
         shape.names(),
         kits,
         annotations.peerPlace(),
-        annotations.referencePlace());
+        annotations.referencePlace(),
+        annotations.nestedBlocks());
   }
 
   /// Retains only the declarations explicitly marked for other solvers.
