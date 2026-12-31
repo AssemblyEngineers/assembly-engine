@@ -168,14 +168,17 @@ The worker uses the opening capture for each draft. Studio support precedes this
 
 ## Building an extension
 
-Use `org.assemblyengine:extension-api:0.5.28` to register kinds and lower elements,
+Use `org.assemblyengine:extension-api:0.5.30` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.19` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.28 accepts components declaring 0.5.28 and earlier 0.5
+that carries extension API 0.5.30 accepts components declaring 0.5.30 and earlier 0.5
 patches. The version of `ae` shares the first two numbers of that level and counts its own
 patches.
+
+Declare extension API `0.5.30` to call `Kit.hasSurface(name)`. It returns true
+for a role with declared partial heights and false for a plain or missing role.
 
 To let water run through a cell an element sets to air, declare extension API `0.5.27`
 and pass `true` as the fourth argument of `RoleDeclaration`. The role's air then counts

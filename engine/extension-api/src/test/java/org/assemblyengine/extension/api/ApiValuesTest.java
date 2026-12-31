@@ -167,6 +167,8 @@ class ApiValuesTest {
         new URLClassLoader(new URL[] {output.toUri().toURL()}, Kit.class.getClassLoader())) {
       Kit kit = (Kit) loader.loadClass("Legacy").getConstructor().newInstance();
       assertEquals(List.of(), kit.surfaces());
+      assertFalse(kit.hasSurface(AREA));
+      assertThrows(NullPointerException.class, () -> kit.hasSurface(null));
       assertThrows(IllegalStateException.class, () -> kit.surface(AREA));
       assertEquals(
           List.of(block, block), kit.wholeSurface(AREA).nearest(new Rational(3, 2)).stack());

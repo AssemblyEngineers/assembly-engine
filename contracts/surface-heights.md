@@ -59,6 +59,7 @@ height or silently discard an unusable variant.
 ## Extension API and rounding
 
 The surface methods on extension `kit.Kit` require API 0.5.29.
+`hasSurface(Name)` requires API 0.5.30.
 Existing implementations inherit an empty `surfaces()` and a `surface(Name)`
 that fails as for a missing role. Keep `roles()`,
 `hasRole` and `role` unchanged. Ownership roles registered through `Registry.role`
@@ -66,11 +67,15 @@ are separate. An extension package can ship a kit and expose its height member
 without registering a new ownership class.
 
 - `surfaces()` returns the explicit surface names in file order.
+- `hasSurface(Name)` returns true for a role with declared partial heights and
+  false for a role without partial heights or a missing role. It requires no
+  registry. The default checks membership in `surfaces()`, so older implementations
+  with the empty default list answer false for every name.
 - `surface(Name)` returns the resolved variants in ascending height order.
 - `wholeSurface(Name)` adapts a role without a list. The caller declares that its
   block is full. It offers only 1.
 
-Use immutable results. Missing names fail as for `Kit.role`. A surface exposes
+Use immutable results. Requests for a missing surface fail as for `Kit.role`. A surface exposes
 its sorted variants (height, written block, source) and `nearest(Rational)`.
 The latter gives the requested and actual heights, the signed difference
 actual minus requested, the full block and its count, the optional partial top
@@ -101,6 +106,8 @@ Show any nonzero difference with its sign. Do not round a second time.
 Use one resolver for `SiteKits`, `OpenKits`, `CapturedKits` and `KitView`. Both
 solver and lowerer see the same frozen answers. When a solver asks for a surface
 or whole surface, record the effective kit reference and digest before lookup.
+Record the same kit evidence for either answer to `hasSurface`. A membership
+question alone needs no registry evidence.
 For a found surface, record registry evidence for all candidates, including
 unchosen ones. With no registry, record its absence and refuse the resolved answer.
 These observations survive a refusal the solver catches. A change to

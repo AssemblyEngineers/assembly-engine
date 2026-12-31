@@ -114,6 +114,13 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
     return find(kit.roles(), Kit.Role::name, role).isPresent();
   }
 
+  /// Either answer can change when the kit changes, even without a registry.
+  @Override
+  public boolean hasSurface(Name role) {
+    surfaceRead.run();
+    return find(kit.surfaces(), Kit.Surface::name, role).isPresent();
+  }
+
   @Override
   public boolean hasBrace(Name brace) {
     return find(kit.braces(), Kit.Brace::name, brace).isPresent();

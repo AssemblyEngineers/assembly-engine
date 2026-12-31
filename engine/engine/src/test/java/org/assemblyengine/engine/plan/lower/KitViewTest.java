@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -55,11 +56,15 @@ class KitViewTest {
     var view = new KitView(kit, null, evidence::turned, () -> reads.add("kit"));
     assertEquals(List.of(new Name("top")), view.surfaces());
     assertEquals(List.of(), reads);
+    assertTrue(view.hasSurface(new Name("top")));
+    assertFalse(view.hasSurface(new Name("plain")));
+    assertFalse(view.hasSurface(new Name("missing")));
+    assertEquals(List.of("kit", "kit", "kit"), reads);
     assertEquals(Optional.empty(), evidence.observation());
     assertThrows(IllegalStateException.class, () -> view.surface(new Name("top")));
     assertEquals(Optional.of(JsonNull.NULL), evidence.observation());
     assertThrows(IllegalStateException.class, () -> view.wholeSurface(new Name("plain")));
-    assertEquals(List.of("kit", "kit"), reads);
+    assertEquals(List.of("kit", "kit", "kit", "kit", "kit"), reads);
   }
 
   @Test
@@ -390,6 +395,7 @@ class KitViewTest {
     var column = new Name("column");
 
     assertThrows(NullPointerException.class, () -> view.hasRole(null));
+    assertThrows(NullPointerException.class, () -> view.hasSurface(null));
     assertThrows(NullPointerException.class, () -> view.role(null));
     assertThrows(NullPointerException.class, () -> view.brace(new Name("slant"), null));
     assertThrows(NullPointerException.class, () -> view.part(new Name("peg"), null));

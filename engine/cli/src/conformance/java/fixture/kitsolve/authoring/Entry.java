@@ -36,6 +36,14 @@ public final class Entry implements Authoring {
   public void register(AuthoringRegistry registry) {
     registry.solver(
         new SolverDeclaration(
+            new Name("has_surface"),
+            List.of(new Name("probe")),
+            (problem, _) -> {
+              var kit = problem.element().kit(new Name("kit"));
+              return solution(kit.hasSurface(new Name("stone")) ? "partial" : "whole");
+            }));
+    registry.solver(
+        new SolverDeclaration(
             new Name("fallback"),
             List.of(new Name("probe")),
             (problem, _) -> {

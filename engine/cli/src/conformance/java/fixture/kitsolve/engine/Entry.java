@@ -27,6 +27,12 @@ public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
     registry.role(new RoleDeclaration(new Name("shell"), SpatialClass.BODY, Scope.UNSCOPED));
+    registry.elementKind(
+        ElementKind.noCells(
+            new Name("surface_check"),
+            List.of(Member.kitFile(new Name("kit"))),
+            List.of(),
+            new SurfaceCheck()));
     var members =
         List.of(
             Member.kitFile(new Name("kit")),
@@ -61,6 +67,20 @@ public final class Entry implements Component {
             new Probe(),
             new MemberPresentation.Kind(
                 List.of(new MemberPresentation.Declaration(kit, fallback, List.of())), List.of())));
+  }
+
+  /// Requires partial heights for stone and leaves the cap as a full block.
+  private static final class SurfaceCheck implements Lowerer {
+    @Override
+    public List<Form> lower(Element element) throws LoweringRefusal {
+      var kit = element.kit(new Name("kit"));
+      if (!kit.hasSurface(new Name("stone"))
+          || kit.hasSurface(new Name("cap"))
+          || kit.hasSurface(new Name("missing"))) {
+        throw new LoweringRefusal("unexpected surfaces");
+      }
+      return List.of();
+    }
   }
 
   /// Stands stone at the element's `from`.

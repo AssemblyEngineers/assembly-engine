@@ -57,6 +57,7 @@ class SolverKitConformanceTest {
       List.of(
           "engine/Entry",
           "engine/Entry$Probe",
+          "engine/Entry$SurfaceCheck",
           "engine/Entry$Wall",
           "shared/Walls",
           "shared/Walls$Painter");
@@ -243,6 +244,46 @@ class SolverKitConformanceTest {
   }
 
   @Test
+  void anEngineLowererChecksDeclaredSurfaces() throws Exception {
+    lay("kit-solve-record");
+    Path kit = site.resolve("data/kits/wall.aekit");
+    Files.writeString(kit, withSurface(Files.readString(kit)));
+    Files.writeString(
+        site.resolve("walls.ae"),
+        """
+        surface_check check {
+          kit = "kits/wall.aekit"
+        }
+        """);
+    assertInstanceOf(
+        Outcome.Done.class,
+        new Engine(site)
+            .plan(new DigestPrefix(digits("snapshots")), new DigestPrefix(digits("registry"))));
+  }
+
+  @Test
+  void aSurfaceQuestionGoesStaleWhenTheAnswerChangesEitherWay() throws Exception {
+    lay("kit-solve-record");
+    Path kit = site.resolve("data/kits/wall.aekit");
+    String original = Files.readString(kit);
+    accept("own", "has_surface");
+    assertEquals(List.of(), stale(digits("registry")));
+    Files.writeString(kit, withSurface(original));
+    assertEquals(List.of("own"), stale(digits("registry")));
+    Files.delete(site.resolve("data/solved/own.answer"));
+    accept("own", "has_surface");
+    assertEquals(List.of(), stale(digits("registry")));
+    Files.writeString(kit, original);
+    assertEquals(List.of("own"), stale(digits("registry")));
+  }
+
+  private static String withSurface(String kit) {
+    return kit.replace(
+        "version = 1",
+        "version = 2\n  surfaces = { stone = [ { block = \"fixture:vane\" height = 1/2 } ] }");
+  }
+
+  @Test
   void aSurfaceRecordsOnlyItsAskedForVariants() throws Exception {
     lay("kit-solve-record");
     Path kit = site.resolve("data/kits/wall.aekit");
@@ -290,12 +331,7 @@ class SolverKitConformanceTest {
     accept("own", "fallback");
     assertEquals(List.of(), stale(digits("registry")));
     Path kit = site.resolve("data/kits/wall.aekit");
-    Files.writeString(
-        kit,
-        Files.readString(kit)
-            .replace(
-                "version = 1",
-                "version = 2\n  surfaces = { stone = [ { block = \"fixture:vane\" height = 1/2 } ] }"));
+    Files.writeString(kit, withSurface(Files.readString(kit)));
     assertEquals(List.of("own"), stale(digits("registry")));
   }
 
@@ -521,7 +557,7 @@ class SolverKitConformanceTest {
     byte[] authoring = FixtureZip.write(entries(AUTHORING));
     var descriptor =
         """
-        {"id":"fixture.kitsolve","api":"0.5.29","entry":"fixture.kitsolve.engine.Entry",
+        {"id":"fixture.kitsolve","api":"0.5.30","entry":"fixture.kitsolve.engine.Entry",
          "requires":[],"exports":[],"authoring":{"api":"0.2.17",
          "entry":"fixture.kitsolve.authoring.Entry","exports":[]}}
         """;

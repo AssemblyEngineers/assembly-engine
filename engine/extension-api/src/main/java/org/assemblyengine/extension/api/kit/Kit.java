@@ -84,6 +84,15 @@ public interface Kit {
   /// @throws NullPointerException when the name is null
   boolean hasRole(Name role);
 
+  /// Whether a role has declared partial heights. Requires extension API 0.5.30.
+  ///
+  /// @param role the name
+  /// @return true when the role has partial heights, false when it has none or is missing
+  /// @throws NullPointerException when the name is null
+  default boolean hasSurface(Name role) {
+    return surfaces().contains(Objects.requireNonNull(role, "a surface needs a role"));
+  }
+
   /// Whether the kit has a brace of the name.
   ///
   /// @param brace the name
