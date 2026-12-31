@@ -3,6 +3,7 @@ package org.assemblyengine.engine.solve;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +20,15 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult.Element;
+import org.assemblyengine.engine.editor.EditorResult.Group;
 import org.assemblyengine.engine.editor.EditorResult.Kind;
+import org.assemblyengine.engine.editor.EditorResult.Setting;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
+import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.solve.PeerAreaIntersections.Query;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.ReferencePlace;
 import org.jspecify.annotations.Nullable;
 
 /// Nearby, membership and by-name questions share the ordinary peer scope. Only returned views
@@ -333,6 +338,79 @@ public final class PeerSelections {
   /// The verdict and count for one replay. Counts never enter the solved file.
   public record Replay(boolean matches, long comparisons) {}
 
+  /// Two members can hold the same saved questions. A different target changes exclusions.
+  private record Questions(String target, Map<String, JsonValue> fields) {}
+
+  private static final ScopedValue<Map<Questions, Answer>> REVIEW = ScopedValue.newInstance();
+  private static final int REVIEW_LIMIT = 1024;
+
+  /// Each validated set of questions keeps at most one answer during a guarded review.
+  public static <T, X extends Throwable> T sharingReplay(ScopedValue.CallableOp<T, X> operation)
+      throws X {
+    return ScopedValue.where(REVIEW, new LinkedHashMap<Questions, Answer>()).call(operation);
+  }
+
+  /// Include even excluded elements, since a changed reference can move a peer into reach.
+  /// Locations in the source, solved states and data file members cannot affect a selection.
+  private record Subject(
+      String name, String component, String kind, Map<String, JsonValue> values) {
+    /// Preserve omissions and written values, including references and the members they lead to.
+    private static Subject of(SolvedBinding binding, Element element) {
+      var declaration =
+          binding.metadata().kinds().stream()
+              .filter(
+                  k -> k.component().equals(element.component()) && k.name().equals(element.kind()))
+              .findFirst();
+      var values = new LinkedHashMap<String, JsonValue>();
+      element
+          .members()
+          .forEach((name, member) -> {
+            if (declaration.isEmpty()
+                || !"DATA_FILE".equals(declaration.orElseThrow().members().get(name))) {
+              values.put(name, member.value());
+            }
+          });
+      return new Subject(element.name(), element.component(), element.kind(), values);
+    }
+  }
+
+  /// The whole projection that can influence a query, including registered geometry and settings.
+  private record Design(
+      List<String> uses,
+      List<Kind> kinds,
+      List<Group> groups,
+      List<Setting> settings,
+      Map<String, List<String>> requires,
+      Map<ReferencePlace.Target, BoundCalculations.Registration> calculations,
+      List<Subject> elements) {
+    /// Compare actual declarations and values, leaving callbacks out of the key.
+    private static Design of(
+        SolvedBinding binding,
+        Map<ReferencePlace.Target, BoundCalculations.Registration> calculations) {
+      return new Design(
+          binding.uses(),
+          binding.metadata().kinds(),
+          binding.metadata().groups(),
+          binding.settings(),
+          binding.requires(),
+          calculations,
+          binding.elements().stream().map(element -> Subject.of(binding, element)).toList());
+    }
+  }
+
+  /// Only returned views carried digests. Recheck those even when the projected design agrees.
+  private record Answer(Design design, Map<String, String> digests, Replay result) {
+    private boolean agrees(SolvedBinding binding, Design next) {
+      return design.equals(next)
+          && digests.entrySet().stream()
+              .allMatch(entry -> entry.getValue().equals(digest(binding, entry.getKey())));
+    }
+
+    private static String digest(SolvedBinding binding, String name) {
+      return HexFormat.of().formatHex(binding.ownDigests().apply(name));
+    }
+  }
+
   /// Validated questions and their exact answers, with the names that supplied views.
   public static final class Saved {
     private final String component;
@@ -523,12 +601,32 @@ public final class PeerSelections {
     /// Repeat every distinct question on the current design, including previously excluded peers.
     public Replay replay(SolvedBinding binding, String target) {
       if (!binding.uses().contains(component)) return new Replay(false, 0);
+      if (!REVIEW.isBound()) return repeat(binding, target, null);
+      var registrations = BoundCalculations.registrations(binding.calculations());
+      if (registrations.isEmpty()) return repeat(binding, target, null);
+      var answers = REVIEW.get();
+      var previous = answers.get(new Questions(target, fields));
+      if (previous == null && answers.size() == REVIEW_LIMIT) return repeat(binding, target, null);
+      var design = Design.of(binding, registrations.orElseThrow());
+      if (previous != null && previous.agrees(binding, design)) return previous.result();
+      return repeat(binding, target, design);
+    }
+
+    /// Rebuild the answers and their parent graph on a new binding.
+    private Replay repeat(SolvedBinding binding, String target, @Nullable Design design) {
       var current = new PeerSelections(binding, component, target);
       boolean answered = answer(near, q -> current.near(q.kind(), q.boxes()));
       answered &= answer(membership, current::names);
       answered &= answer(lookups, q -> current.lookup(q.kind(), q.name()));
       answered &= answer(graph, q -> replayQuestion(current, q));
-      return new Replay(answered && fields.equals(current.observations()), current.comparisons());
+      var result =
+          new Replay(answered && fields.equals(current.observations()), current.comparisons());
+      if (design != null && result.matches()) {
+        var digests = new LinkedHashMap<String, String>();
+        for (var name : current.viewNames()) digests.put(name, Answer.digest(binding, name));
+        REVIEW.get().put(new Questions(target, fields), new Answer(design, digests, result));
+      }
+      return result;
     }
 
     /// Rebuild the saved query in the current binding. The full comparison includes every parent

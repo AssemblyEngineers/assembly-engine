@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.reference;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +18,25 @@ import org.assemblyengine.extension.api.space.Box;
 /// table, even when it inherits the calculations of an earlier binding.
 public final class BoundCalculations {
   private BoundCalculations() {}
+
+  /// An isolated registration can be reconstructed in a fresh loader from the same jars.
+  public record Registration(
+      String implementation, List<ReferencePlace.Path> inputs, Map<String, Fingerprint> jars) {}
+
+  /// A callback supplied directly by a caller has no verified identity across bindings.
+  public static Optional<Map<Target, Registration>> registrations(
+      Map<Target, ReferencePlace> calculations) {
+    var result = new LinkedHashMap<Target, Registration>();
+    for (var entry : calculations.entrySet()) {
+      var place = entry.getValue();
+      if (!(place.calculation() instanceof BoundCalculation bound)) return Optional.empty();
+      result.put(
+          entry.getKey(),
+          new Registration(
+              place.implementation(), place.inputs(), Map.copyOf(bound.isolated.fingerprints())));
+    }
+    return Optional.of(Map.copyOf(result));
+  }
 
   /// The registry recreates the component in a fresh loader on each invocation.
   public interface Isolated extends ReferencePlace.Calculation {

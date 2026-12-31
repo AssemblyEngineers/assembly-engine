@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CanonicalStream;
@@ -50,6 +51,7 @@ import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.engine.solve.SurfaceReads;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.jspecify.annotations.Nullable;
 
 /// Framing and structural checks for a solved-data file.
@@ -74,6 +76,82 @@ public final class SolvedData {
   private static final Set<String> DEFAULT_TYPES = Set.of("INTEGER", "NUMBER", "CHOICE");
 
   private static final byte[] MAGIC = "AEJOBDAT".getBytes(StandardCharsets.US_ASCII);
+
+  private static final ScopedValue<Review> REVIEW = ScopedValue.newInstance();
+
+  /// A review sees the same saved file in many staged compiles. Retain only checked contexts, with
+  /// exact bytes as keys, and bound the amount of input kept by a large review.
+  public static <T, X extends Throwable> T sharingReplay(ScopedValue.CallableOp<T, X> operation)
+      throws X {
+    return ScopedValue.where(REVIEW, new Review())
+        .call(() -> PeerSelections.sharingReplay(operation));
+  }
+
+  /// The review owns the byte keys, so a later read cannot change what a key means.
+  private static final class Review {
+    private static final int BYTE_LIMIT = 64 * 1024 * 1024;
+    private final Map<byte[], Checked> files = new TreeMap<>(Arrays::compareUnsigned);
+    private int remaining = BYTE_LIMIT;
+
+    /// A file outside the remaining budget follows the ordinary uncached path.
+    private void retain(byte[] bytes, Checked checked) {
+      if (bytes.length > remaining) return;
+      var copy = bytes.clone();
+      files.put(copy, checked.onCopy(copy));
+      remaining -= bytes.length;
+    }
+  }
+
+  /// Only cell and biome answers depend solely on a snapshot. Recheck registry and physical
+  /// observations and the member's binding in each compile.
+  private static final class Checked {
+    private final Header header;
+    private final int end;
+    private final @Nullable WorldRuns runs;
+    private @Nullable SnapshotTiles snapshot;
+    private WorldObservations.Comparison cells;
+
+    /// Retain only the cell verdict from the first read, before checking the other inputs.
+    private Checked(
+        Header header,
+        int end,
+        @Nullable WorldRuns runs,
+        @Nullable SnapshotTiles snapshot,
+        WorldObservations.Comparison cells) {
+      this.header = header;
+      this.end = end;
+      this.runs = runs;
+      this.snapshot = snapshot;
+      this.cells = cells;
+    }
+
+    /// The runs must refer to the same immutable bytes as the key.
+    private Checked onCopy(byte[] copy) {
+      return new Checked(header, end, runs == null ? null : runs.onCopy(copy), snapshot, cells);
+    }
+
+    /// Each envelope still exposes the current bytes, even when an earlier read checked the header.
+    private Envelope replay(
+        byte[] bytes, @Nullable CapturedWorld world, @Nullable SnapshotTiles next)
+        throws NotCanonical {
+      if (world != null && runs != null && (next == null || !next.equals(snapshot))) {
+        cells = runs.compare(world);
+        snapshot = next;
+      }
+      return envelope(bytes, world);
+    }
+
+    /// Even when the cells agree, the registry or physical rules can still have changed.
+    private Envelope envelope(byte[] bytes, @Nullable CapturedWorld world) {
+      var comparison = world == null ? WorldObservations.Comparison.MATCH : cells;
+      if (world != null
+          && comparison == WorldObservations.Comparison.MATCH
+          && !matchesCapturedInputs(header, world)) {
+        comparison = WorldObservations.Comparison.STALE;
+      }
+      return new Envelope(header.context(), comparison, bytes, end);
+    }
+  }
 
   private SolvedData() {}
 
@@ -295,16 +373,31 @@ public final class SolvedData {
 
   /// Reads a structurally valid envelope, without comparing it to a current binding.
   public static Optional<Envelope> read(byte[] bytes) {
-    return checked(bytes, null);
+    return checked(bytes, null, null, null);
   }
 
   /// Validates and compares the observed world reads against one captured planning snapshot.
   public static Optional<Envelope> read(byte[] bytes, CapturedWorld world) {
-    return checked(bytes, world);
+    return checked(bytes, world, null, null);
+  }
+
+  /// The original peer check precedes staging and has no world to compare.
+  public static Optional<Envelope> readOriginal(byte[] bytes) {
+    return checked(bytes, null, null, REVIEW.isBound() ? REVIEW.get() : null);
+  }
+
+  /// A planning world supplies its immutable snapshot only when built from one.
+  public static Optional<Envelope> readPlanning(
+      byte[] bytes, CapturedWorld world, @Nullable SnapshotTiles snapshot) {
+    return checked(bytes, world, snapshot, REVIEW.isBound() ? REVIEW.get() : null);
   }
 
   /// Confines the canonical reader to the declared context, leaving the payload uninterpreted.
-  private static Optional<Envelope> checked(byte[] bytes, @Nullable CapturedWorld world) {
+  private static Optional<Envelope> checked(
+      byte[] bytes,
+      @Nullable CapturedWorld world,
+      @Nullable SnapshotTiles snapshot,
+      @Nullable Review review) {
     if (bytes.length < HEADER_SIZE
         || !Arrays.equals(MAGIC, 0, MAGIC_SIZE, bytes, 0, MAGIC_SIZE)
         || bytes[VERSION_OFFSET] != FORMAT_VERSION) {
@@ -317,41 +410,55 @@ public final class SolvedData {
       return Optional.empty();
     int end = HEADER_SIZE + (int) length;
     try {
+      if (review != null) {
+        var saved = review.files.get(bytes);
+        if (saved != null) return Optional.of(saved.replay(bytes, world, snapshot));
+      }
       var input = CanonicalJson.stream(bytes, HEADER_SIZE, (int) length);
-      Header header = header(input);
-      var comparison = WorldObservations.Comparison.MATCH;
-      Token tail = header.tail();
-      if (header.hasWorld()) {
-        if (tail != Token.KEY || !input.string().equals("world")) throw invalid();
-        comparison = compareWorld(bytes, input, header.context(), world);
-        tail = input.next();
+      var saved = decode(bytes, input, end, world, snapshot);
+      if (review != null && (saved.runs != null || !saved.header.hasWorld())) {
+        review.retain(bytes, saved);
       }
-      if (tail != Token.END_OBJECT) throw invalid();
-      require(input, Token.END);
-      if (comparison == WorldObservations.Comparison.MATCH
-          && world != null
-          && !matchesCapturedInputs(header, world)) {
-        comparison = WorldObservations.Comparison.STALE;
-      }
-      return Optional.of(new Envelope(header.context(), comparison, bytes, end));
+      return Optional.of(saved.envelope(bytes, world));
     } catch (NotCanonical | InvalidContext invalid) {
       return Optional.empty();
     }
   }
 
-  /// Compares the world reads in whichever of their two forms the context holds them: the record of
-  /// entries and runs, or the list with one row for each question.
-  private static WorldObservations.Comparison compareWorld(
-      byte[] bytes, CanonicalStream input, Context context, @Nullable CapturedWorld world)
+  /// Only a fully validated record can serve the next staged compile. The original row format
+  /// streams every question, including those after a mismatch, and retains no record.
+  private static Checked decode(
+      byte[] bytes,
+      CanonicalStream input,
+      int end,
+      @Nullable CapturedWorld world,
+      @Nullable SnapshotTiles snapshot)
       throws NotCanonical {
-    // Only a solve that asked for the areas records its world without a read in it.
-    Token form = input.next();
-    if (form == Token.START_OBJECT) {
-      var record = WorldRuns.read(bytes, input);
-      if (context.areas().isEmpty() && record.isEmpty()) throw invalid();
-      return record.compare(world);
+    Header header = header(input);
+    var comparison = WorldObservations.Comparison.MATCH;
+    WorldRuns runs = null;
+    Token tail = header.tail();
+    if (header.hasWorld()) {
+      if (tail != Token.KEY || !input.string().equals("world")) throw invalid();
+      Token form = input.next();
+      if (form == Token.START_OBJECT) {
+        runs = WorldRuns.read(bytes, input);
+        if (header.context().areas().isEmpty() && runs.isEmpty()) throw invalid();
+        comparison = runs.compare(world);
+      } else {
+        comparison = compareWorld(input, header.context(), world, form);
+      }
+      tail = input.next();
     }
+    if (tail != Token.END_OBJECT) throw invalid();
+    require(input, Token.END);
+    return new Checked(header, end, runs, snapshot, comparison);
+  }
 
+  /// The original row format streams each question, including the rows after a mismatch.
+  private static WorldObservations.Comparison compareWorld(
+      CanonicalStream input, Context context, @Nullable CapturedWorld world, Token form)
+      throws NotCanonical {
     if (form != Token.START_ARRAY) throw invalid();
     Token first = input.next();
     if (context.areas().isEmpty() && first == Token.END_ARRAY) throw invalid();

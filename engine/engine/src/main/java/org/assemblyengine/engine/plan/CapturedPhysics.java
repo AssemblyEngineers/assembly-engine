@@ -104,7 +104,8 @@ public final class CapturedPhysics {
         _ -> Optional.empty(),
         Optional.ofNullable(check),
         registry,
-        Optional.empty());
+        Optional.empty(),
+        null);
   }
 
   /// The cells of a world made here as the records of a store are compared with them, payloads and
@@ -113,10 +114,15 @@ public final class CapturedPhysics {
     return ((World) world).cells()::at;
   }
 
+  /// Only an immutable planning snapshot identifies the cell and biome answers across compiles.
+  static @Nullable SnapshotTiles planningSnapshot(CapturedWorld world) {
+    return world instanceof World captured ? captured.planningSnapshot() : null;
+  }
+
   /// Adapts a stored snapshot view without composing planned changes.
   public static CapturedWorld world(SnapshotView view) {
     return new World(
-        view::read, view::biomeAt, Optional.empty(), RegistryReads.NONE, Optional.of(view));
+        view::read, view::biomeAt, Optional.empty(), RegistryReads.NONE, Optional.of(view), null);
   }
 
   /// Source inspection can replay registry and snapshot reads independently.
@@ -199,7 +205,8 @@ public final class CapturedPhysics {
           at -> view().biomeAt(at),
           Optional.ofNullable(check),
           registry,
-          Optional.empty());
+          Optional.empty(),
+          snapshot);
     }
 
     /// Builds the shared index at the first captured cell or biome lookup.
@@ -272,7 +279,8 @@ public final class CapturedPhysics {
       Function<Position, Optional<String>> biomes,
       Optional<PhysicalCheck> physicalCheck,
       RegistryReads registry,
-      Optional<SnapshotView> snapshot)
+      Optional<SnapshotView> snapshot,
+      @Nullable SnapshotTiles planningSnapshot)
       implements CapturedWorld {
     @Override
     public OriginalBlocks.History originalHistory(Path site, String dimension) {
@@ -380,7 +388,8 @@ public final class CapturedPhysics {
       ComponentRegistry.CapturedGeneration generation, Registry registry, SnapshotView view) {
     var reads = RegistryReads.of(registry, generation.loaded());
     var check = physicalCheck(() -> view, registry, physics(generation.loaded()));
-    var world = new World(view::read, view::biomeAt, Optional.of(check), reads, Optional.of(view));
+    var world =
+        new World(view::read, view::biomeAt, Optional.of(check), reads, Optional.of(view), null);
     return new CapturedSolverInputs(
         generation.parts(),
         world,

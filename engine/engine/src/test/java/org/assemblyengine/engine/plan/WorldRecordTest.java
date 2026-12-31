@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.SolveInputs;
@@ -120,6 +121,34 @@ class WorldRecordTest {
       var read = SolvedData.read(frame, new Told(after)).orElseThrow();
       assertFalse(read.worldMatches(), "set " + set + " " + changed);
     }
+  }
+
+  @Test
+  void aReviewChecksEachSavedColumnOnceAndRechecksItOnAChangedSnapshot() {
+    var frame = context(stone("[[0,0,0,2,0]]"));
+    var first = new Query(0, 0, 0, Read.STATE);
+    var second = new Query(0, 1, 0, Read.STATE);
+    var state = block("minecraft:stone");
+    var original = new Told(Map.of(first, state, second, state));
+    var changed = new Told(Map.of(first, state, second, block("minecraft:air")));
+    var snapshot = PlanData.snapshot(0, 0, 1, 1, List.of(PlanData.unsafe(0, 0)));
+    var other = PlanData.airChunk();
+    Engine.sharingPhysicalReplay(() -> {
+      assertTrue(SolvedData.readOriginal(frame).isPresent());
+      assertTrue(SolvedData.readPlanning(frame, original, snapshot).orElseThrow().worldMatches());
+      assertTrue(
+          SolvedData.readPlanning(frame.clone(), original, snapshot).orElseThrow().worldMatches());
+      assertEquals(List.of(first, second), original.asked);
+      assertFalse(SolvedData.readPlanning(frame, changed, other).orElseThrow().worldMatches());
+      assertFalse(SolvedData.readPlanning(frame, changed, other).orElseThrow().worldMatches());
+      assertEquals(List.of(first, second), changed.asked);
+      assertTrue(SolvedData.readOriginal(frame).orElseThrow().worldMatches());
+      assertTrue(SolvedData.readPlanning(frame, changed, null).isPresent());
+      assertEquals(4, changed.asked.size());
+      return null;
+    });
+    assertTrue(SolvedData.readPlanning(frame, original, snapshot).orElseThrow().worldMatches());
+    assertEquals(4, original.asked.size());
   }
 
   @Test

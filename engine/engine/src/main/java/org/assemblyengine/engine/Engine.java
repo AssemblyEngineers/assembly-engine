@@ -237,10 +237,10 @@ public final class Engine {
     return DecodedSnapshots.sharing(operation);
   }
 
-  /// Shares the physical answers of identical stored worlds only within one guarded review.
+  /// Shares physical answers and saved observations only within one guarded review.
   public static <T, X extends Throwable> T sharingPhysicalReplay(
       ScopedValue.CallableOp<T, X> operation) throws X {
-    return CapturedPhysics.sharingReplay(operation);
+    return CapturedPhysics.sharingReplay(() -> SolvedData.sharingReplay(operation));
   }
 
   /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting
@@ -499,7 +499,7 @@ public final class Engine {
   /// A guarded job must still see its original peer answers before applying its own edits.
   public static boolean originalPeersMatch(
       byte[] bytes, EditorResult.SolvedBinding binding, String target) {
-    return SolvedData.read(bytes)
+    return SolvedData.readOriginal(bytes)
         .filter(envelope -> envelope.originalPeers(binding, target).matches())
         .isPresent();
   }

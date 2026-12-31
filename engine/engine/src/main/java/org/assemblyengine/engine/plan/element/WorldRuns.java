@@ -84,6 +84,11 @@ final class WorldRuns {
     return entries.isEmpty();
   }
 
+  /// Rebase the checked offsets onto the review's private copy of the same bytes.
+  WorldRuns onCopy(byte[] copy) {
+    return new WorldRuns(copy, runsStart, runsEnd, entries);
+  }
+
   /// Asks the world what the record names, up to the first answer that differs.
   WorldObservations.Comparison compare(@Nullable CapturedWorld world) throws NotCanonical {
     if (world == null) return WorldObservations.Comparison.MATCH;

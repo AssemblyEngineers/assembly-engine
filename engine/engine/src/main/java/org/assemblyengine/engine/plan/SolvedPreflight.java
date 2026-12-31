@@ -256,7 +256,8 @@ final class SolvedPreflight {
 
   private CheckedFile checkFile(String path) {
     var bytes = Objects.requireNonNull(files.get(path), path);
-    return new CheckedFile(SolvedData.read(bytes, world));
+    return new CheckedFile(
+        SolvedData.readPlanning(bytes, world, CapturedPhysics.planningSnapshot(world)));
   }
 
   /// Couples the payload views to the element refusals that guard their use in lowering.
