@@ -1,0 +1,7 @@
+sequence dawn {
+  steps = [
+    { key = dawn_high beats = 4 },
+    { key = dawn_high_echo parent = dawn_high beats = 2 },
+    { key = dawn_low beats = 3 }
+  ]
+}
