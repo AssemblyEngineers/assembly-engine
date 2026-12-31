@@ -11,6 +11,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.FormatMode;
@@ -25,7 +26,6 @@ import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.world.WorldConversion.Preview;
 
 /// One event of a command's stream: started, progress, then exactly one of finished, refused or
 /// failed; a sandbox apply's warnings come between the start and the rest. An event carries no
@@ -44,7 +44,7 @@ sealed interface Event {
       this(result, 0, 0);
     }
 
-    WorldConversion(Preview preview) {
+    WorldConversion(ConversionPreview preview) {
       this(preview.result(), preview.createdFiles(), preview.stagingBytes());
     }
 

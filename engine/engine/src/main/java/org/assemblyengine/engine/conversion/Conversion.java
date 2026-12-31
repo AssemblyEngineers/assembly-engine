@@ -22,6 +22,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.conversion.evidence.ArchiveEntry;
 import org.assemblyengine.engine.conversion.evidence.Baseline;
@@ -36,7 +37,6 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.sync.Servers;
-import org.assemblyengine.engine.world.WorldConversion.Preview;
 import org.jspecify.annotations.Nullable;
 
 /// Read-only preparation of an explicit conversion of a single original site.
@@ -103,10 +103,10 @@ public final class Conversion {
   }
 
   /// Count restored files from the archive, including files retired by conversion.
-  public static Preview undoReview(Path root) throws EngineIoException {
+  public static ConversionPreview undoReview(Path root) throws EngineIoException {
     var blocked = conflict(root);
     if (blocked.isPresent())
-      return new Preview(blockedPreview(root, null, blocked.orElseThrow()), 0, 0);
+      return new ConversionPreview(blockedPreview(root, null, blocked.orElseThrow()), 0, 0);
     try {
       var proposal = Undo.prepare(root);
       var result = envelope(proposal.layout().root(), proposal.preview());
@@ -119,7 +119,7 @@ public final class Conversion {
       for (var path : created.elements()) {
         if (files.contains(((JsonString) path).value())) count++;
       }
-      return new Preview(result, count, stagingBytes(proposal.after()));
+      return new ConversionPreview(result, count, stagingBytes(proposal.after()));
     } catch (IOException failure) {
       throw new EngineIoException(".", "Preparing undo", failure);
     }
@@ -259,16 +259,16 @@ public final class Conversion {
   }
 
   /// The target contains the generated files and the archive in addition to moved inputs.
-  public static Preview review(Path root, String assembly) throws EngineIoException {
+  public static ConversionPreview review(Path root, String assembly) throws EngineIoException {
     try {
       var proposal = prepare(root, assembly);
       var result = envelope(proposal.root(), proposal.preview());
       var target = proposal.target();
       int created = target.generated().size() + 1;
       var after = Baseline.entries(target, proposal.inputs().entries(), proposal.archive());
-      return new Preview(result, created, stagingBytes(after));
+      return new ConversionPreview(result, created, stagingBytes(after));
     } catch (WorldView.Invalid blocked) {
-      return new Preview(blockedPreview(root, assembly, blocked), 0, 0);
+      return new ConversionPreview(blockedPreview(root, assembly, blocked), 0, 0);
     } catch (IOException failure) {
       throw new EngineIoException(".", "Preparing conversion", failure);
     }

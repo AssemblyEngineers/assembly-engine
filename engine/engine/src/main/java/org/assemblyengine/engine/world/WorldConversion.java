@@ -2,6 +2,7 @@ package org.assemblyengine.engine.world;
 
 import java.nio.file.Path;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.conversion.Conversion;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -10,17 +11,13 @@ import org.assemblyengine.engine.core.EngineIoException;
 public final class WorldConversion {
   private WorldConversion() {}
 
-  /// The canonical result and display totals from the same inventory. The list of created paths
-  /// alone cannot distinguish a restored empty directory from a file.
-  public record Preview(JsonObject result, int createdFiles, long stagingBytes) {}
-
   /// Inspect the conversion with file and staging totals outside the fingerprint.
-  public static Preview review(Path root, String assembly) throws EngineIoException {
+  public static ConversionPreview review(Path root, String assembly) throws EngineIoException {
     return Conversion.review(root, assembly);
   }
 
   /// Inspect the restoration with totals from the checked archive.
-  public static Preview undoReview(Path root) throws EngineIoException {
+  public static ConversionPreview undoReview(Path root) throws EngineIoException {
     return Conversion.undoReview(root);
   }
 
