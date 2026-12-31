@@ -26,6 +26,7 @@ import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.FinishedRuleDeclaration;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PartKind;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
@@ -152,6 +153,7 @@ final class Recorder implements Registry {
   private final SortedSet<String> repeatedRoles = new TreeSet<>(CodePointOrder.INSTANCE);
   private final List<Seam> seams = new ArrayList<>();
   private final List<Support> supports = new ArrayList<>();
+  private final List<NestedBlock> nestedBlocks = new ArrayList<>();
   private final SortedMap<String, SortedMap<String, Declared>> rules =
       new TreeMap<>(CodePointOrder.INSTANCE);
 
@@ -776,6 +778,18 @@ final class Recorder implements Registry {
   /// @param sturdy whether a neighbor with a sturdy face toward the cell meets it
   record Support(String kind, String role, Side side, List<String> blocks, boolean sturdy) {}
 
+  /// Resolve words after registration, when the kind and every parent are available.
+  @Override
+  public void nestedBlock(NestedBlock block) {
+    open();
+    nestedBlocks.add(Objects.requireNonNull(block, "a nested block is null"));
+  }
+
+  /// The block words declared for a kind, in declaration order.
+  List<NestedBlock> nestedBlocks(String kind) {
+    return nestedBlocks.stream().filter(block -> block.kind().text().equals(kind)).toList();
+  }
+
   /// The seam conditions this component declared, in the order it declared them.
   List<Seam> seams() {
     return Collections.unmodifiableList(seams);
@@ -801,6 +815,15 @@ final class Recorder implements Registry {
   void close() {
     closed = true;
     checkTakeOut();
+    for (var block : nestedBlocks) {
+      String kind = block.kind().text();
+      if (!accepted.containsKey(kind)) {
+        refused.add(new Refusal(Cause.UNKNOWN_KIND, kind));
+      } else if (!NestedBlockChecks.valid(
+          block, accepted.get(kind).members(), nestedBlocks(kind))) {
+        refused.add(new Refusal(Cause.INVALID_NESTED_BLOCK, kind));
+      }
+    }
     List<Member> settings = group == null ? List.of() : group.members();
 
     var kinds = accepted.entrySet().iterator();

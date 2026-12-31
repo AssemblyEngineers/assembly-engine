@@ -46,6 +46,17 @@ public interface Registry {
   /// @throws IllegalStateException when the component's `register` has returned
   void partKind(PartKind kind);
 
+  /// Registers a block spelling for a records member. The kind and permitted parents may be
+  /// registered later in the same call. A registry with no support for nested blocks keeps the
+  /// ordinary records declaration alone.
+  ///
+  /// @param block the spelling and its inferred fields
+  /// @throws NullPointerException when the block is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  default void nestedBlock(NestedBlock block) {
+    java.util.Objects.requireNonNull(block, "a nested block is null");
+  }
+
   /// Registers a role of the component and gives it, named by the last segment of the component's
   /// id, a colon and the declared name.
   ///

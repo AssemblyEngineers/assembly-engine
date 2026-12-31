@@ -1089,7 +1089,8 @@ public final class ComponentRegistry {
                       componentRoles,
                       kind.presentation(),
                       kind.place(),
-                      kind.referencePlace().map(place -> isolate(id, name, place)))));
+                      kind.referencePlace().map(place -> isolate(id, name, place)),
+                      recorder.nestedBlocks(name))));
     }
 
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.

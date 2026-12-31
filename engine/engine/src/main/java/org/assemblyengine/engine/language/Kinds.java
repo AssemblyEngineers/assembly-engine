@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.extension.api.NestedBlock;
 
 /// What the binding stage knows of a site's components: the id of each component its lock locks,
 /// and the element kinds each one registers with the members and value types each kind declares.
@@ -31,12 +32,14 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 ///   point order; a component that declared none has no entry
 /// @param libraryIds the path of each locked library's directory relative to the site, by the
 ///   library's id, in code point order, which a data member that names a library's file looks up
+/// @param nestedBlocks the alternate record spellings by component id
 public record Kinds(
     Map<String, Map<String, Map<String, Declared>>> components,
     Map<String, Set<String>> roles,
     Map<String, List<String>> libraries,
     Map<String, Group> groups,
-    Map<String, String> libraryIds) {
+    Map<String, String> libraryIds,
+    Map<String, List<NestedBlock>> nestedBlocks) {
   /// A site that locks no component.
   public static final Kinds NONE = new Kinds(Map.of(), Map.of(), Map.of(), Map.of());
 
@@ -55,6 +58,23 @@ public record Kinds(
       Map<String, List<String>> libraries,
       Map<String, Group> groups) {
     this(components, roles, libraries, groups, Map.of());
+  }
+
+  /// A site with no alternate record spellings.
+  public Kinds(
+      Map<String, Map<String, Map<String, Declared>>> components,
+      Map<String, Set<String>> roles,
+      Map<String, List<String>> libraries,
+      Map<String, Group> groups,
+      Map<String, String> libraryIds) {
+    this(components, roles, libraries, groups, libraryIds, Map.of());
+  }
+
+  /// The record spellings of one kind, in declaration order.
+  public List<NestedBlock> nestedBlocks(String component, String kind) {
+    return nestedBlocks.getOrDefault(component, List.of()).stream()
+        .filter(block -> block.kind().text().equals(kind))
+        .toList();
   }
 
   /// A group of settings a component declared.
@@ -189,6 +209,9 @@ public record Kinds(
   /// Copies the components, roles, libraries and groups, ordering maps and sets by code point
   /// except for declared members.
   public Kinds {
+    var blocks = new TreeMap<String, List<NestedBlock>>(CodePointOrder.INSTANCE);
+    nestedBlocks.forEach((id, words) -> blocks.put(id, List.copyOf(words)));
+    nestedBlocks = Collections.unmodifiableMap(blocks);
     var byId = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     byId.putAll(libraryIds);
     libraryIds = Collections.unmodifiableSortedMap(byId);
