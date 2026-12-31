@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.Progress;
@@ -30,8 +31,10 @@ import org.assemblyengine.engine.conversion.evidence.Projection;
 import org.assemblyengine.engine.conversion.evidence.SiteInventory;
 import org.assemblyengine.engine.conversion.evidence.UndoArchive;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.Headers;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
@@ -238,7 +241,24 @@ public final class Conversion {
   }
 
   private static JsonObject refused(WorldView.Invalid blocked) {
-    return result("refused", Objects.requireNonNull(blocked.getMessage()));
+    String reason = reason(blocked);
+    return result(
+        "refused", blocked.finding().isPresent() ? blocked.path() + "  " + reason : reason);
+  }
+
+  /// The preview supplies the path separately. Explain the finding using the bytes that failed.
+  private static String reason(WorldView.Invalid blocked) {
+    var finding = blocked.finding().orElse(null);
+    if (finding == null) return Objects.requireNonNull(blocked.getMessage());
+    var files = blocked.source().map(bytes -> Map.of(blocked.path(), bytes)).orElse(Map.of());
+    var explanation = new FindingContext(FindingContext.sources(files)).explain(finding);
+    String location = "";
+    if (finding.place() instanceof Place.Position at) {
+      location = " (line " + at.line() + ", column " + at.column() + ")";
+    }
+    String reason = finding.code().text() + location + " " + explanation.summary();
+    if (explanation.steps().isEmpty()) return reason;
+    return reason + "  help: " + explanation.steps().getFirst().text();
   }
 
   /// Only the competing header gets a refusal here. Other invalid layouts retain their normal
@@ -278,7 +298,7 @@ public final class Conversion {
   private static JsonObject blockedPreview(
       Path root, @Nullable String assembly, WorldView.Invalid blocked) {
     var findings = new Findings();
-    findings.refuse(blocked.path(), Objects.requireNonNull(blocked.getMessage()));
+    findings.refuse(blocked.path(), reason(blocked));
     var fields = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     fields.put("format", new JsonInteger(2));
     fields.put("operation", new JsonString(assembly == null ? "undo" : "convert"));
@@ -398,7 +418,7 @@ public final class Conversion {
           Completion.path(root).getFileName().toString(),
           "Interrupted operation. Run ae world recover.");
     }
-    var original = Headers.original("site.ae", Files.readAllBytes(root.resolve("site.ae")));
+    var original = OpenedWorld.originalHeader(Files.readAllBytes(root.resolve("site.ae")));
     var target = new Projection(original, assembly, inputs.entries());
     target.retain(inputs.retained());
     var archive = UndoArchive.describe(root, inputs.entries());

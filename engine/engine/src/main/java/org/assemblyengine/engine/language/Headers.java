@@ -184,8 +184,11 @@ public final class Headers {
   private static String name(Parsed parsed, String kind) {
     String message = "Expected exactly one " + kind + " block.";
     var blocks = parsed.blocks();
+    boolean site = kind.equals(BuiltIn.SITE_TYPE);
     if (blocks.isEmpty()) {
       var end = Positions.at(parsed.source(), parsed.source().length());
+      if (site)
+        throw new Refusal(new Finding.Plain(Code.SITE_FILE, Cause.NO_SITE_BLOCK, end), message);
       throw new Refusal(new Finding.Plain(Code.HEADER, Cause.MISSING_BLOCK, end), message);
     }
     for (int index = 0; index < blocks.size(); index++) {
@@ -197,6 +200,10 @@ public final class Headers {
             message);
       }
       if (index > 0) {
+        if (site) {
+          throw new Refusal(
+              new Finding.Plain(Code.SITE_FILE, Cause.SEVERAL_SITE_BLOCKS, place), message);
+        }
         throw new Refusal(new Finding.Plain(Code.HEADER, Cause.REPEATED_BLOCK, place), message);
       }
     }

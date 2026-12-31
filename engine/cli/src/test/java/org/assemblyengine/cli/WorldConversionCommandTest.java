@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -57,6 +58,82 @@ class WorldConversionCommandTest {
     run(0, "--json", "undo-conversion", "--confirm", reverse);
     int converted = inputCount(undo);
     assertTrue(stderr().endsWith("entries " + converted + " of " + converted + "\n"));
+  }
+
+  @Test
+  void refusesAnUnclosedSiteHeaderAtTheEndOfTheFile() throws IOException {
+    String source =
+        """
+        site hillside {
+          language = 1
+          dimension = "minecraft:overworld"
+          bounds = { min = [0,0,0] max = [1,1,1] }
+        """;
+    Files.writeString(root.resolve("site.ae"), source);
+    var text = invoke(1, "convert", "--assembly", "teahouse", "--preview");
+    assertTrue(
+        text.contains(
+            "Refusal at site.ae  AE1001 (line 5, column 1) Expected `}` to close `hillside`."),
+        text);
+    assertTrue(text.contains("help: Add the missing `}`"), text);
+    assertFalse(text.contains("--confirm"), text);
+    var result = run(1, "convert", "--assembly", "teahouse", "--preview", "--json");
+    assertSamePreview(result, run(1, "--json", "convert", "--assembly", "teahouse", "--preview"));
+    var preview = (JsonObject) result.members().get("preview");
+    var refusals = (JsonArray) preview.members().get("refusals");
+    assertEquals(1, refusals.elements().size());
+    var refusal = (JsonObject) refusals.elements().getFirst();
+    var reason = ((JsonString) refusal.members().get("reason")).value();
+    assertEquals(
+        Map.of("path", new JsonString("site.ae"), "reason", new JsonString(reason)),
+        refusal.members());
+    assertTrue(text.contains("Refusal at site.ae  " + reason + "\n"), text);
+    assertEquals(new JsonArray(List.of()), preview.members().get("moves"));
+    assertEquals(new JsonArray(List.of()), preview.members().get("create"));
+    assertEquals(new JsonArray(List.of()), preview.members().get("remove"));
+    assertEquals(1, inputCount(result));
+    String digest = ((JsonString) result.members().get("fingerprint")).value();
+    assertEquals(
+        "refused. site.ae  " + reason + "\n",
+        invoke(1, "convert", "--assembly", "teahouse", "--confirm", digest));
+    assertEquals(
+        new JsonObject(
+            Map.of(
+                "status",
+                new JsonString("refused"),
+                "reason",
+                new JsonString("site.ae  " + reason))),
+        run(1, "convert", "--assembly", "teahouse", "--confirm", digest, "--json"));
+    assertEquals("", stderr());
+    try (var files = Files.list(root)) {
+      assertEquals(List.of(root.resolve("site.ae")), files.toList());
+    }
+    assertEquals(source, Files.readString(root.resolve("site.ae")));
+  }
+
+  @Test
+  void refusesOtherHeaderFindingsBeforeCreatingLocks() throws IOException {
+    var header = root.resolve("site.ae");
+    Files.write(header, new byte[] {(byte) 0xff});
+    assertHeaderRefusal("AE1001 (line 1, column 1)");
+    Files.writeString(header, "world hall {}");
+    assertHeaderRefusal("AE2002 (line 1, column 1)");
+    Files.writeString(header, "site hall {}");
+    assertHeaderRefusal("AE2003 (line 1, column 1)");
+    Files.writeString(header, "");
+    assertHeaderRefusal("AE2001 (line 1, column 1)");
+    Files.writeString(header, "site hall {}\nsite other {}");
+    assertHeaderRefusal("AE2001 (line 2, column 1)");
+  }
+
+  private void assertHeaderRefusal(String finding) {
+    var text = invoke(1, "convert", "--assembly", "bay", "--preview");
+    assertTrue(text.contains("Refusal at site.ae  " + finding), text);
+    assertFalse(text.contains("--confirm"), text);
+    assertTrue(invoke(1, "convert", "--assembly", "bay", "--confirm", "stale").contains(finding));
+    assertEquals("", stderr());
+    assertFalse(Files.exists(root.resolve(".ae")));
+    assertFalse(Files.exists(root.resolve("world.ae")));
   }
 
   /// Confirmations are operation-specific, and a later edit blocks a file-only undo.

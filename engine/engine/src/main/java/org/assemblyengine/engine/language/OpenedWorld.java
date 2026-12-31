@@ -277,6 +277,16 @@ public final class OpenedWorld extends WorldView {
     return root.resolveSibling("." + root.getFileName() + MARKER);
   }
 
+  /// Conversion needs the original identity before it can propose any destination.
+  public static Headers.Original originalHeader(byte[] bytes) throws Invalid {
+    String path = Language.SITE_FILE;
+    try {
+      return Headers.original(path, bytes);
+    } catch (Headers.Refusal invalid) {
+      throw new Invalid(path, invalid.finding, Objects.requireNonNull(invalid.getMessage()), bytes);
+    }
+  }
+
   /// Associate language refusals with the root header.
   private static Headers.World worldHeader(Path root) throws IOException {
     byte[] bytes = read(root, WORLD);
