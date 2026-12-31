@@ -111,10 +111,15 @@ final class ProtectionShareFile {
         String name = entry.getKey();
         var body = shares.get(name);
         if (body == null) return damaged(Cause.MISSING, name, "missing");
-        if (!Fingerprint.of(body.value()).text().equals(entry.getValue().string())) {
-          return damaged(Cause.FINGERPRINT_MISMATCH, name, "altered");
+        try {
+          if (!Fingerprint.of(body.value()).text().equals(entry.getValue().string())) {
+            return damaged(Cause.FINGERPRINT_MISMATCH, name, "altered");
+          }
+          checked.put(name, readShare(name, body));
+        } catch (Abort e) {
+          var failure = e.refusal();
+          return refused(failure.cause(), failure.reason() + ". Plan assembly " + name + " again.");
         }
-        checked.put(name, readShare(name, body));
       }
       for (String name : shares.keySet()) {
         if (!published.containsKey(name)) return damaged(Cause.INVALID_RECORD, name, "unlisted");

@@ -40,7 +40,8 @@ plan again when identifiable. An assembly absent from both objects has
 no published share. Name it in planning only when it is a candidate.
 Under the world lock replace only the acting assembly's share. Keep
 shares of removed or renamed assemblies. To drop one, preview the
-assembly and the boxes that would lose protection. Require confirmation
+assembly and the boxes that would lose server protection and planning
+protection separately. Count all boxes for planning. Require confirmation
 by that name against the same record and check that the assembly is
 still absent.
 

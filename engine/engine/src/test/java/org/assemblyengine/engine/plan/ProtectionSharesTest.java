@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -141,6 +142,11 @@ class ProtectionSharesTest {
     assertInstanceOf(Reading.Refused.class, ProtectionShareFile.read("other", bytes));
     assertInstanceOf(Reading.Refused.class, ProtectionShareFile.read("hall", new byte[0]));
     var root = (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(bytes)).value();
+    var invalid = field(root, "published", new JsonObject(Map.of("amber", JsonInteger.of(1))));
+    var reading = ProtectionShareFile.read("hall", CanonicalJson.write(invalid));
+    var refused = assertInstanceOf(Reading.Refused.class, reading);
+    assertTrue(refused.refusal().reason().contains("/published/amber must be a string"));
+    assertTrue(refused.refusal().reason().contains("Plan assembly amber again."));
     var missing = field(root, "shares", new JsonObject(Map.of()));
     assertDamaged(missing);
     var shares = (JsonObject) root.members().get("shares");
@@ -167,9 +173,10 @@ class ProtectionSharesTest {
     assertInstanceOf(Reading.Refused.class, initial.previewRemoval("blue", present));
     assertInstanceOf(Reading.Refused.class, initial.previewRemoval("cyan", present));
     var preview = accepted(initial.previewRemoval("amber", present));
-    assertEquals(6, preview.uncovered().size());
+    assertEquals(6, preview.lostPlanning().size());
+    assertEquals(preview.lostPlanning(), preview.lostServer());
     assertTrue(
-        preview.uncovered().stream()
+        preview.lostPlanning().stream()
             .noneMatch(box -> box.contains(LAND, Coordinates.toSync(SMALL.min()))));
     assertInstanceOf(Reading.Refused.class, initial.remove(preview, "blue", present));
     assertInstanceOf(
@@ -181,10 +188,25 @@ class ProtectionSharesTest {
     assertEquals(1, after.serverList().boxes().size());
   }
 
+  @Test
+  void conditionalOverlapRetainsPlanningCoverageOnly() {
+    var initial =
+        EMPTY
+            .replace("amber", site(LAND, Map.of("inside", SMALL), Map.of()))
+            .replace("blue", site(LAND, Map.of("inside", SMALL), Map.of("inside", Set.of("door"))));
+    var preview = accepted(initial.previewRemoval("amber", Set.of("blue")));
+    assertEquals(initial.serverList().boxes(), preview.lostServer());
+    assertTrue(preview.lostPlanning().isEmpty());
+    var after = accepted(initial.remove(preview, "amber", Set.of("blue")));
+    assertTrue(after.serverList().boxes().isEmpty());
+    assertEquals(
+        1, after.conflicts("cyan", "door", LAND, Coordinates.toSync(SMALL.min()), Map.of()).size());
+  }
+
   private static void assertDamaged(JsonObject root) {
     var reading = ProtectionShareFile.read("hall", CanonicalJson.write(root));
     var refused = assertInstanceOf(Reading.Refused.class, reading);
-    assertTrue(refused.refusal().reason().contains("amber"));
+    assertTrue(refused.refusal().reason().contains("Plan assembly amber again."));
   }
 
   private static JsonObject field(JsonObject root, String name, JsonValue value) {

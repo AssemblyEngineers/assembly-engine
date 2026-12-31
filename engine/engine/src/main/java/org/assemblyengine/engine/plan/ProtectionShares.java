@@ -106,13 +106,15 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
 
   /// The preview binds the entire publication, even when other changes leave the uncovered cells
   /// unchanged.
-  record Removal(String assembly, Fingerprint record, List<Box> uncovered) {
+  record Removal(
+      String assembly, Fingerprint record, List<Box> lostServer, List<Box> lostPlanning) {
     Removal {
-      uncovered = List.copyOf(uncovered);
+      lostServer = List.copyOf(lostServer);
+      lostPlanning = List.copyOf(lostPlanning);
     }
   }
 
-  /// Report the cells that lose all protection if this absent assembly is removed.
+  /// A conditional box can still protect a foreign write after server coverage is lost.
   Reading<Removal> previewRemoval(String assembly, Set<String> present) {
     if (present.contains(assembly)) {
       return new Reading.Refused<>(
@@ -123,17 +125,29 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
       return new Reading.Refused<>(
           new Refusal(Cause.MISSING, "No published share for " + assembly + "."));
     }
-    var remaining = new ProtectionBoxes();
+    var remainingServer = new ProtectionBoxes();
+    var remainingPlanning = new ProtectionBoxes();
     for (var share : shares.values()) {
       if (share.equals(removed)) continue;
-      for (var guard : share.protections()) remaining.add(share.dimension(), guard.box());
+      for (var guard : share.protections()) {
+        remainingPlanning.add(share.dimension(), guard.box());
+        if (guard.unconditional()) remainingServer.add(share.dimension(), guard.box());
+      }
     }
-    var lost = new ProtectionBoxes();
+    var lostServer = new ProtectionBoxes();
+    var lostPlanning = new ProtectionBoxes();
     for (var guard : removed.protections()) {
-      lost.addUncovered(removed.dimension(), guard.box(), remaining);
+      lostPlanning.addUncovered(removed.dimension(), guard.box(), remainingPlanning);
+      if (guard.unconditional()) {
+        lostServer.addUncovered(removed.dimension(), guard.box(), remainingServer);
+      }
     }
     return new Reading.Accepted<>(
-        new Removal(assembly, Fingerprint.of(ProtectionShareFile.write(this)), lost.ordered()));
+        new Removal(
+            assembly,
+            Fingerprint.of(ProtectionShareFile.write(this)),
+            lostServer.ordered(),
+            lostPlanning.ordered()));
   }
 
   /// Require the exact name and a fresh preview against the current assembly inventory.
