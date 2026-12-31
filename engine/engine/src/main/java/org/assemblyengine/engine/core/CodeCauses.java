@@ -646,6 +646,7 @@ final class CodeCauses {
         Cause.EMPTY_SEAM,
         Cause.EMPTY_SUPPORT,
         Cause.EMPTY_TAKE_OUT,
+        Cause.INVALID_NESTED_BLOCK,
         Cause.KERNEL_NAME,
         Cause.MALFORMED_BLOCK,
         Cause.NOT_ELEMENT_MEMBER,
