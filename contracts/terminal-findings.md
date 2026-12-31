@@ -43,6 +43,8 @@ Count words in the displayed help after escaping, including any example or fix t
 
 Print each distinct help text only at its first occurrence in a command run. Compare the complete displayed instruction and example. Keep all headings, places, facts and reports, and keep different instructions even for the same code. A new source capture within the run keeps the previous help history. A new run starts fresh. This rule applies only to full text. JSON keeps the steps of every finding and the existing fields of both finding events and `ae explain`.
 
+Check the command examples against the world commands. Select the assembly in the plan examples for AE8017, AE5260 and AE8003, the pending solve for AE8029 and the local element solve for AE8027. Both store paths in AE8027 are relative to that assembly. The old path is still `.ae/stores/`. For AE6008 identify the world's receipt store at `.ae-world/history/entries` and keep the advice to preserve the receipts.
+
 The primary finding is a point today. Do not guess a word boundary, invent a related place or infer a repair. ASS-832 supplies primary ranges and additional places. ASS-836 supplies tested repairs and confidence levels.
 
 ## Short text
