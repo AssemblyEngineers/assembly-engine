@@ -109,6 +109,7 @@ import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
+import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.receipt.RollbackComparison;
@@ -237,11 +238,13 @@ public final class Engine {
     return DecodedSnapshots.sharing(operation);
   }
 
-  /// Shares physical answers, saved observations and checked component inputs within one review.
+  /// Shares physical answers, saved observations, data fingerprints and checked component inputs
+  /// within one review.
   public static <T, X extends Throwable> T sharingPhysicalReplay(
       ScopedValue.CallableOp<T, X> operation) throws X {
-    return CapturedRegistration.sharingReplay(
-        () -> CapturedPhysics.sharingReplay(() -> SolvedData.sharingReplay(operation)));
+    return DataFingerprints.sharing(() ->
+        CapturedRegistration.sharingReplay(
+            () -> CapturedPhysics.sharingReplay(() -> SolvedData.sharingReplay(operation))));
   }
 
   /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting

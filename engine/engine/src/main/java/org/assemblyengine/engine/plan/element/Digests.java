@@ -141,7 +141,7 @@ public final class Digests {
       throw new EngineFault("data-file-is-read", path + " was not read before lowering");
     }
 
-    return Fingerprint.of(bytes);
+    return DataFingerprints.of(bytes);
   }
 
   /// The SHA-256 digest of the canonical bytes of an object.

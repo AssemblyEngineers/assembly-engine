@@ -22,6 +22,7 @@ import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
@@ -646,7 +647,10 @@ final class EditorProjection {
     designs.disk().forEach((path, bytes) -> inputs.add(input("disk", path, bytes)));
     designs.absent().forEach(path -> inputs.add(absent("disk", path)));
     inputs.addAll(registryInputs);
-    data.forEach((path, bytes) -> inputs.add(input("data", path, bytes)));
+    data.forEach((path, bytes) ->
+        inputs.add(
+            new EditorResult.Input(
+                "data", path, Optional.of(DataFingerprints.of(bytes).digits()))));
     absentData.forEach(path -> inputs.add(absent("data", path)));
     inputs.addAll(stored);
     inputs.sort(

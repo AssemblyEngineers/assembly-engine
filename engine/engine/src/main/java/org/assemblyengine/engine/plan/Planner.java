@@ -16,7 +16,6 @@ import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.Cause;
@@ -54,6 +53,7 @@ import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.plan.directory.Staging;
+import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.GroupSettings;
@@ -911,8 +911,8 @@ public final class Planner {
             ? namedData(compiled, capturedData)
             : readData(compiled, capturedData);
     List<Site.ModelFile> dataFiles = new ArrayList<>();
-    data.forEach(
-        (path, bytes) -> dataFiles.add(new Site.ModelFile(path, Fingerprint.of(bytes).text())));
+    data.forEach((path, bytes) ->
+        dataFiles.add(new Site.ModelFile(path, DataFingerprints.of(bytes).text())));
 
     // An element reads the group of its own component, and the site's block for it.
     var settings = new GroupSettings(components.settings(), compiled.settings());
