@@ -22,15 +22,16 @@ import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 
 /// The grammar step of the syntax stage: matches a file against the symbol `file` of the language
-/// grammar, written out one method to a production. The grammar needs one code point of lookahead,
-/// so a descent that fails at the first code point no continuation accepts fails exactly where a
+/// grammar, written out one method to a production. A record entry reads its first name and the
+/// following space before choosing a member or a block. A descent that fails at the first code
+/// point no continuation accepts fails exactly where a
 /// syntax finding belongs: at the first code point at which the file stops being the start of a
 /// sentence of the grammar.
 ///
 /// A list holds scalars and lists of scalars, or records, and a comment may stand among the items
 /// of an outer list.
 ///
-/// Lists and records also nest at most [#NESTING_LIMIT] deep, which the grammar does not say. The
+/// Lists and records, including nested block bodies, nest at most [#NESTING_LIMIT] deep. The
 /// parser and everything that walks its tree recurse once for each level, so it stops at the first
 /// list or record that is too deep and never descends into it.
 ///
@@ -182,7 +183,12 @@ public final class Parser {
       return Optional.empty();
     }
 
-    Optional<Name> name = candidate();
+    return block(type.orElseThrow(), true);
+  }
+
+  /// The first word and separating space are already consumed. Only top-level names can qualify.
+  private Optional<Block> block(Name type, boolean topLevel) {
+    Optional<Name> name = topLevel ? candidate() : name();
     if (name.isEmpty()) {
       return Optional.empty();
     }
@@ -195,10 +201,10 @@ public final class Parser {
       return Optional.empty();
     }
 
-    return recordValue(name.get().text()).map(body -> new Block(type.get(), name.get(), body, pos));
+    return recordValue(name.get().text()).map(body -> new Block(type, name.get(), body, pos));
   }
 
-  /// Matches `record ::= '{' Gap? ( member ( Gap member )* Gap? )? '}'`.
+  /// A record holds members and nested blocks separated by gaps.
   private Optional<RecordValue> recordValue(String owner) {
     int start = pos;
     if (peek() != '{') {
@@ -212,11 +218,11 @@ public final class Parser {
     var entries = new ArrayList<Entry>();
     skipGap(entries);
     while (!failed() && peek() != '}') {
-      Optional<Member> member = member();
-      if (member.isEmpty()) {
+      Optional<Entry> entry = entry();
+      if (entry.isEmpty()) {
         return Optional.empty();
       }
-      entries.add(member.get());
+      entries.add(entry.get());
       int gap = skipGap(entries);
       if (!failed() && peek() != '}') {
         if (peek() == END) {
@@ -238,14 +244,17 @@ public final class Parser {
     return Optional.of(new RecordValue(start, entries));
   }
 
-  /// Matches `member ::= Name S? '=' S? value`.
-  private Optional<Member> member() {
+  /// A second word starts a nested block. An equals sign starts a member's value.
+  private Optional<Entry> entry() {
     Optional<Name> name = name();
     if (name.isEmpty()) {
       return Optional.empty();
     }
 
-    skipSpace();
+    int space = skipSpace();
+    if (!failed() && space > 0 && isNameStart(peek())) {
+      return block(name.get(), false).map(block -> block);
+    }
     if (failed() || !assignment(name.get())) {
       return Optional.empty();
     }

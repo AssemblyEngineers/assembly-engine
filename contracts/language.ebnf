@@ -8,7 +8,7 @@ file       ::= Gap? ( block ( Gap block )* Gap? )? Comment?
 
 block      ::= Name S Name S? record
 
-record     ::= '{' Gap? ( member ( Gap member )* Gap? )? '}'
+record     ::= '{' Gap? ( (member | block) ( Gap (member | block) )* Gap? )? '}'
 
 member     ::= Name S? '=' S? value
 
@@ -16,9 +16,8 @@ member     ::= Name S? '=' S? value
    no decimal or fraction, so a position stays three integers.
 
    A word is one token, so a value stays one token and the next member still starts with a Name and
-   '='. A reader that looks two tokens ahead tells a word that ends a value from a Name that starts
-   the next member. The grammar does not decide which spelling a member takes: binding does, from
-   the member's declared type. */
+   '='. At the start of a record entry, a Name followed by '=' starts a member. Two names start a
+   block. Binding decides which nested blocks are permitted by the enclosing declaration. */
 
 value      ::= Integer | Decimal | Fraction | String | Word | list | record
 
@@ -45,9 +44,9 @@ scalar       ::= Integer | String | Word
    digits after the point, the numerator and the denominator) is also limited to 256 digits, which
    the syntax stage checks separately from the grammar.
 
-   Lists and records nest at most 64 deep. A list or a record that is the value of a block's member
-   is at depth 1, and one directly inside it is one deeper. The grammar does not say it, and the
-   syntax stage checks it apart. */
+   Lists and records nest at most 64 deep. A list or a record directly inside a top-level block is
+   at depth 1, and one directly inside it is one deeper. A nested block's body counts as one record.
+   The grammar does not say it, and the syntax stage checks it apart. */
 
 Word       ::= Name
 
