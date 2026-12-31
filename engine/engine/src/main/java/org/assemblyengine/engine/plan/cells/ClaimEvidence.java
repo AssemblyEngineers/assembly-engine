@@ -109,7 +109,7 @@ final class ClaimEvidence {
 
   /// A direct rule between two assemblies, ordered by loser then winner.
   record Yield(String loser, String winner) {
-    private static final Comparator<Yield> ORDER =
+    static final Comparator<Yield> ORDER =
         Comparator.comparing(Yield::loser, CodePointOrder.INSTANCE)
             .thenComparing(Yield::winner, CodePointOrder.INSTANCE);
 

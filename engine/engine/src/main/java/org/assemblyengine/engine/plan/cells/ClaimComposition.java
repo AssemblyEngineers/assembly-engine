@@ -1,0 +1,293 @@
+package org.assemblyengine.engine.plan.cells;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BiPredicate;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.Yields;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Yield;
+import org.assemblyengine.engine.plan.compose.Composition;
+import org.assemblyengine.engine.plan.compose.Composition.Outcome;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+
+/// Compose one position in a single dimension, using only finished design claims and checked
+/// applied evidence. The caller selects the affected names, including releases.
+final class ClaimComposition {
+  private static final Comparator<Contribution> BY_NAME =
+      Comparator.comparing(claim -> claim.setter().name(), CodePointOrder.INSTANCE);
+  private final String dimension;
+  private final Map<String, Set<String>> rules;
+  private final Map<String, List<String>> merges;
+
+  /// The world opener has already checked the direct rules and their assembly identities.
+  ClaimComposition(String dimension, List<Yields.Pair> rules, Map<String, List<String>> merges) {
+    this.dimension = dimension;
+    this.rules = new LinkedHashMap<>();
+    for (var rule : rules) {
+      this.rules.computeIfAbsent(rule.loser(), _ -> new LinkedHashSet<>()).add(rule.winner());
+    }
+    this.merges = Map.copyOf(merges);
+  }
+
+  /// A finding belongs to one position. A conflict names the entire ordered contender set.
+  record Issue(String code, String element, String message) {
+    boolean blocking() {
+      return !code.equals("AE4402");
+    }
+  }
+
+  /// A snapshot cell can be unclaimed even when the design contains several contenders.
+  record Initial(Content snapshot, Optional<State> state) {}
+
+  /// A changed owner or hidden contribution can require a history row without a block write.
+  record Comparison(PlanRow row, List<Issue> issues, Content snapshot) {
+    boolean blocked() {
+      return issues.stream().anyMatch(Issue::blocking);
+    }
+
+    /// Compare the visible content with the checked snapshot, including restoration on release.
+    boolean writes() {
+      if (blocked()) return false;
+      var restored = row.before().map(State::original).orElse(snapshot);
+      return !row.after().map(state -> state.result().content()).orElse(restored).equals(snapshot);
+    }
+  }
+
+  /// Keep the applied claims outside the requested scope. A missing design contribution for a
+  /// selected name releases it. Only a newly claimed position takes its original from the snapshot.
+  Comparison compare(
+      Position at,
+      int stage,
+      String assembly,
+      Set<String> selected,
+      List<Contribution> finished,
+      Initial initial) {
+    var before = initial.state();
+    if (selected.stream().anyMatch(name -> !assembly(name).equals(assembly))) {
+      throw new IllegalArgumentException("Expected only local names in the affected scope.");
+    }
+    if (before.flatMap(State::legacy).isPresent()) {
+      throw new IllegalArgumentException("Expected complete applied evidence.");
+    }
+    var design = finished.stream().sorted(BY_NAME).toList();
+    var built = replacements(selected, design, before.map(State::claims).orElse(List.of()));
+
+    var issues = new LinkedHashSet<Issue>();
+    var intended = compose(at, design, issues);
+    var visible = compose(at, built, issues);
+    var after = before;
+    if (issues.stream().noneMatch(Issue::blocking)) {
+      var original = before.map(State::original).orElse(initial.snapshot());
+      var result = visible.orElseGet(() -> new Result(original, Optional.empty(), List.of()));
+      var refresh = before.flatMap(State::refresh);
+      after =
+          built.isEmpty() && refresh.isEmpty()
+              ? Optional.empty()
+              : Optional.of(new State(original, built, result, Optional.empty(), refresh));
+    }
+    var row = new PlanRow(at, stage, design, intended, relevant(design, built), before, after);
+    var ordered =
+        issues.stream()
+            .sorted(Comparator.comparing(Issue::element, CodePointOrder.INSTANCE))
+            .toList();
+    return new Comparison(row, ordered, initial.snapshot());
+  }
+
+  /// Preserve the source receipt of an unchanged contribution, even when it is hidden.
+  private static List<Contribution> replacements(
+      Set<String> selected, List<Contribution> design, List<Contribution> before) {
+    var previous = new LinkedHashMap<String, Contribution>();
+    before.forEach(claim -> previous.put(claim.setter().name(), claim));
+    var built = new ArrayList<Contribution>();
+    for (var claim : previous.values()) {
+      if (!selected.contains(claim.setter().name())) built.add(claim);
+    }
+    for (var claim : design) {
+      String name = claim.setter().name();
+      if (!selected.contains(name)) continue;
+      var old = previous.get(name);
+      if (old != null
+          && old.setter().equals(claim.setter())
+          && old.unit().equals(claim.unit())
+          && old.supports().equals(claim.supports())
+          && old.place().equals(claim.place())) {
+        built.add(old);
+      } else {
+        built.add(claim);
+      }
+    }
+    return built.stream().sorted(BY_NAME).toList();
+  }
+
+  /// Check surviving dependents, including foreign ones left untouched by this plan. The physical
+  /// rule tests the built view at the relevant step. Design winners only identify a possible
+  /// remedy.
+  List<Issue> missingSupports(
+      PlanRow dependent,
+      BiPredicate<Contribution, Position> supported,
+      Map<Position, Result> intended) {
+    if (dependent.after().isEmpty()) return List.of();
+    var state = dependent.after().orElseThrow();
+    var result = state.result();
+    var owners = new LinkedHashSet<>(result.coOwners());
+    result.owner().ifPresent(owner -> owners.add(owner.element()));
+    var issues = new ArrayList<Issue>();
+    for (var claim : state.claims()) {
+      String name = claim.setter().name();
+      if (!owners.contains(name)) continue;
+      for (Position support : claim.supports()) {
+        if (supported.test(claim, support)) continue;
+        var remedy =
+            Optional.ofNullable(intended.get(support))
+                .flatMap(Result::owner)
+                .map(owner ->
+                    "Apply "
+                        + assembly(owner.element())
+                        + " to build "
+                        + owner.element()
+                        + " first.")
+                .orElse("Restore the support or remove " + name + " first.");
+        issues.add(
+            new Issue(
+                "AE4409",
+                name,
+                name
+                    + " at "
+                    + location(dependent.at())
+                    + " requires support at "
+                    + location(support)
+                    + ". "
+                    + remedy));
+      }
+    }
+    return List.copyOf(issues);
+  }
+
+  /// Bind direct rules for the assemblies represented in either composition, including ties
+  /// resolved by ordinary standing or content rules.
+  private List<Yield> relevant(List<Contribution> design, List<Contribution> built) {
+    var names = new LinkedHashSet<String>();
+    for (var claim : design) names.add(assembly(claim.setter().name()));
+    for (var claim : built) names.add(assembly(claim.setter().name()));
+    var pairs = new ArrayList<Yield>();
+    for (String loser : names) {
+      var targets = rules.getOrDefault(loser, Set.of());
+      for (String winner : names) {
+        if (targets.contains(winner)) pairs.add(new Yield(loser, winner));
+      }
+    }
+    pairs.sort(Yield.ORDER);
+    return List.copyOf(pairs);
+  }
+
+  /// A yield only settles a conflict. Check every direct pair before dropping any contender.
+  private Optional<Result> compose(Position at, List<Contribution> claims, Set<Issue> issues) {
+    if (claims.isEmpty()) return Optional.empty();
+    var places = new LinkedHashMap<String, Place.Position>();
+    var setters = claims.stream().map(Contribution::setter).toList();
+    for (var claim : claims)
+      claim.place().ifPresent(place -> places.put(claim.setter().name(), place));
+    var outcome = Composition.resolve(setters, places, merges);
+    if (outcome instanceof Outcome.Won won) return Optional.of(result(won));
+    var conflict = (Outcome.Conflict) outcome;
+    var losers = yielding(at, conflict, issues);
+    if (losers.isEmpty()) return Optional.empty();
+    var surviving = setters.stream().filter(setter -> !losers.contains(setter.name())).toList();
+    var resolved = Composition.resolve(surviving, places, merges);
+    if (resolved instanceof Outcome.Conflict local) {
+      localConflict(at, local, issues);
+      return Optional.empty();
+    }
+    var won = (Outcome.Won) resolved;
+    for (String loser : losers) {
+      issues.add(
+          new Issue(
+              "AE4402",
+              loser,
+              loser + " yields " + location(at) + " to " + won.source().name() + "."));
+    }
+    return Optional.of(result(won));
+  }
+
+  /// Keep all missing directions in one finding and leave every contender in place.
+  private Set<String> yielding(Position at, Outcome.Conflict conflict, Set<Issue> issues) {
+    var assemblies = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (String name : conflict.contenders()) assemblies.add(assembly(name));
+    if (assemblies.size() == 1) {
+      localConflict(at, conflict, issues);
+      return Set.of();
+    }
+    var names = List.copyOf(assemblies);
+    var missing = new ArrayList<String>();
+    var losing = new LinkedHashSet<String>();
+    for (int i = 0; i < names.size(); i++) {
+      String left = names.get(i);
+      for (String right : names.subList(i + 1, names.size())) {
+        if (rules.getOrDefault(left, Set.of()).contains(right)) losing.add(left);
+        else if (rules.getOrDefault(right, Set.of()).contains(left)) losing.add(right);
+        else missing.add(line(left, right) + " or " + line(right, left));
+      }
+    }
+    if (!missing.isEmpty()) {
+      issues.add(
+          new Issue(
+              "AE4401",
+              conflict.contenders().getFirst(),
+              "Conflict at "
+                  + location(at)
+                  + " between "
+                  + String.join(", ", conflict.contenders())
+                  + ". Add "
+                  + String.join(". Add ", missing)
+                  + "."));
+      return Set.of();
+    }
+    var losers = new LinkedHashSet<String>();
+    for (String name : conflict.contenders()) {
+      if (losing.contains(assembly(name))) losers.add(name);
+    }
+    return losers;
+  }
+
+  /// A yield cannot settle a conflict among elements of one assembly.
+  private void localConflict(Position at, Outcome.Conflict conflict, Set<Issue> issues) {
+    issues.add(
+        new Issue(
+            "AE3004",
+            conflict.contenders().getFirst(),
+            "Conflict at "
+                + location(at)
+                + " between "
+                + String.join(", ", conflict.contenders())
+                + "."));
+  }
+
+  private static String line(String loser, String winner) {
+    return "yields " + loser + " { to = [" + winner + "] }";
+  }
+
+  private static Result result(Outcome.Won won) {
+    return new Result(won.source().content(), won.source().owner(), won.coOwners());
+  }
+
+  private static String assembly(String name) {
+    return name.substring(0, name.indexOf('.'));
+  }
+
+  private String location(Position at) {
+    return dimension + " [" + at.x() + ", " + at.y() + ", " + at.z() + "]";
+  }
+}

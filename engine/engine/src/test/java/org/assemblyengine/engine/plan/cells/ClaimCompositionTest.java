@@ -1,0 +1,326 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.Yields;
+import org.assemblyengine.engine.plan.cells.ClaimComposition.Initial;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.compose.Composition;
+import org.assemblyengine.engine.plan.compose.Lowered.Standing;
+import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+import org.junit.jupiter.api.Test;
+
+/// Synthetic dab and pin claims at P and R from the shared-claims fixtures.
+class ClaimCompositionTest {
+  private static final Position P = new Position(1, 1, 1);
+  private static final Position R = new Position(1, 2, 1);
+  private static final Content STONE = block("stone");
+  private static final Content GOLD = block("gold_block");
+  private static final Content AIR = block("air");
+  private static final Contribution A = dab("amber.a", block("dirt"), 1);
+  private static final Contribution B = dab("blue.b", GOLD, 1);
+  private static final Contribution C = dab("cyan.c", block("granite"), 1);
+  private static final Yields.Pair AB = new Yields.Pair("amber", "blue");
+  private static final Yields.Pair BC = new Yields.Pair("blue", "cyan");
+  private static final Yields.Pair AC = new Yields.Pair("amber", "cyan");
+
+  private static Content block(String name) {
+    return new Content.Plain("minecraft:" + name, Map.of());
+  }
+
+  private static Contribution dab(String name, Content content, int line) {
+    var owner = new PlanCell.Owner(name, new PlanCell.Role("test:body", "body", false));
+    var setter = new Composition.Setter(name, content, Optional.of(owner), Standing.STRUCTURE);
+    String path = name.substring(0, name.indexOf('.')) + "/dabs.ae";
+    return new Contribution(
+        setter,
+        List.of(P),
+        List.of(),
+        Optional.empty(),
+        Optional.of(new Place.Position(path, line, 5)));
+  }
+
+  private static Contribution applied(Contribution claim) {
+    return new Contribution(
+        claim.setter(),
+        claim.unit(),
+        claim.supports(),
+        Optional.of("r-000000000001"),
+        claim.place());
+  }
+
+  private static Initial built(List<Contribution> claims, Contribution visible) {
+    var setter = visible.setter();
+    return new Initial(
+        setter.content(),
+        Optional.of(
+            new State(
+                STONE,
+                claims.stream().map(ClaimCompositionTest::applied).toList(),
+                new Result(setter.content(), setter.owner(), List.of()),
+                Optional.empty(),
+                Optional.empty())));
+  }
+
+  private static ClaimComposition compose(Yields.Pair... pairs) {
+    return new ClaimComposition("minecraft:overworld", List.of(pairs), Map.of());
+  }
+
+  @Test
+  void blocksEveryOrderUntilAllDirectPairsArePresent() {
+    for (var order :
+        List.of(
+            List.of(A, B, C),
+            List.of(A, C, B),
+            List.of(B, A, C),
+            List.of(B, C, A),
+            List.of(C, A, B),
+            List.of(C, B, A))) {
+      String acting = order.getFirst().setter().name();
+      String assembly = acting.substring(0, acting.indexOf('.'));
+      var conflict =
+          compose(AB, BC)
+              .compare(P, 0, assembly, Set.of(acting), order, new Initial(STONE, Optional.empty()));
+      assertTrue(conflict.blocked());
+      assertTrue(conflict.row().after().isEmpty());
+      assertTrue(conflict.row().intended().isEmpty());
+      var issue = conflict.issues().getFirst();
+      assertEquals("AE4401", issue.code());
+      assertTrue(issue.message().contains("amber.a, blue.b, cyan.c"));
+      assertTrue(
+          issue.message().contains("yields amber { to = [cyan] } or yields cyan { to = [amber] }"));
+      var settled =
+          compose(BC, AC, AB)
+              .compare(P, 0, assembly, Set.of(acting), order, new Initial(STONE, Optional.empty()));
+      assertFalse(settled.blocked());
+      assertEquals(C.setter().owner(), settled.row().intended().orElseThrow().owner());
+      assertEquals(
+          order.getFirst().setter().owner(), settled.row().after().orElseThrow().result().owner());
+      assertEquals(
+          List.of("amber.a", "blue.b"),
+          settled.issues().stream().map(ClaimComposition.Issue::element).toList());
+      assertTrue(
+          settled.issues().stream()
+              .allMatch(i -> i.code().equals("AE4402") && i.message().contains("cyan.c")));
+    }
+  }
+
+  @Test
+  void reportsAllMissingPairsAndBlocksAppliedConflictsAfterTheForeignDesignDisappears() {
+    var missing =
+        compose()
+            .compare(
+                P,
+                0,
+                "amber",
+                Set.of("amber.a"),
+                List.of(C, B, A),
+                new Initial(STONE, Optional.empty()));
+    String text = missing.issues().getFirst().message();
+    for (String line :
+        List.of(
+            "yields amber { to = [blue] }",
+            "yields blue { to = [amber] }",
+            "yields amber { to = [cyan] }",
+            "yields cyan { to = [amber] }",
+            "yields blue { to = [cyan] }",
+            "yields cyan { to = [blue] }")) {
+      assertTrue(text.contains(line));
+    }
+    var previous = built(List.of(B), B);
+    var blocked = compose().compare(P, 0, "amber", Set.of("amber.a"), List.of(A), previous);
+    assertTrue(blocked.blocked());
+    assertEquals(previous.state(), blocked.row().after());
+    assertEquals(A.setter().owner(), blocked.row().intended().orElseThrow().owner());
+    assertFalse(blocked.writes());
+  }
+
+  @Test
+  void usesRecordedPlacesWhenTheDesignOrderChangesOrDisappears() {
+    var d = dab("amber.d", block("granite"), 8);
+    var previous = built(List.of(A, d, B), B);
+    var reversed = List.of(dab("amber.a", block("dirt"), 8), dab("amber.d", block("granite"), 1));
+    var restored = compose(AB).compare(P, 0, "blue", Set.of("blue.b"), reversed, previous);
+    assertEquals(A.setter().owner(), restored.row().intended().orElseThrow().owner());
+    assertEquals(d.setter().owner(), restored.row().after().orElseThrow().result().owner());
+    var deleted = compose().compare(P, 0, "blue", Set.of("blue.b"), List.of(), previous);
+    assertEquals(restored.row().after(), deleted.row().after());
+    assertTrue(deleted.row().intended().isEmpty());
+    for (var place :
+        List.of(
+            Optional.<Place.Position>empty(),
+            A.place(),
+            Optional.of(new Place.Position("amber/other.ae", 8, 5)))) {
+      var tied = new Contribution(d.setter(), d.unit(), d.supports(), d.source(), place);
+      var conflict =
+          compose(AB)
+              .compare(
+                  P,
+                  0,
+                  "amber",
+                  Set.of("amber.a", "amber.d"),
+                  List.of(A, tied),
+                  new Initial(STONE, Optional.empty()));
+      assertEquals("AE3004", conflict.issues().getFirst().code());
+      assertTrue(conflict.blocked());
+    }
+  }
+
+  @Test
+  void confirmsEqualHandoverAndRestoresTheOriginalAfterTheLastRelease() {
+    var equal = dab("amber.a", GOLD, 1);
+    var first = built(List.of(equal), equal);
+    var handover = compose(AB).compare(P, 0, "blue", Set.of("blue.b"), List.of(B, equal), first);
+    assertFalse(handover.writes());
+    assertEquals(B.setter().owner(), handover.row().after().orElseThrow().result().owner());
+    assertEquals(STONE, handover.row().after().orElseThrow().original());
+    assertEquals(applied(equal), handover.row().after().orElseThrow().claims().getFirst());
+    var second = built(List.of(equal, B), B);
+    var release = compose(AB).compare(P, 0, "blue", Set.of("blue.b"), List.of(equal), second);
+    assertEquals(first.state(), release.row().after());
+    assertFalse(release.writes());
+    var last = compose().compare(P, 0, "amber", Set.of("amber.a"), List.of(), first);
+    assertTrue(last.writes());
+    assertTrue(last.row().after().isEmpty());
+    var reverse =
+        compose(AB)
+            .compare(P, 0, "amber", Set.of("amber.a"), List.of(equal, B), built(List.of(B), B));
+    assertFalse(reverse.writes());
+    assertEquals(B.setter().owner(), reverse.row().after().orElseThrow().result().owner());
+  }
+
+  @Test
+  void retainsHiddenClearsAndIgnoresYieldsOutsideAConflict() {
+    var clear =
+        new Contribution(
+            new Composition.Setter("amber.a", AIR, Optional.empty(), Standing.AIR),
+            List.of(P),
+            List.of(),
+            Optional.empty(),
+            A.place());
+    var reverse = new Yields.Pair("blue", "amber");
+    var before = built(List.of(B), B);
+    var hidden =
+        compose(reverse).compare(P, 0, "amber", Set.of("amber.a"), List.of(B, clear), before);
+    assertTrue(hidden.issues().isEmpty());
+    assertFalse(hidden.writes());
+    assertEquals(2, hidden.row().after().orElseThrow().claims().size());
+    var exposed =
+        compose(reverse)
+            .compare(P, 0, "blue", Set.of("blue.b"), List.of(clear), built(List.of(clear, B), B));
+    assertEquals(AIR, exposed.row().after().orElseThrow().result().content());
+    assertTrue(exposed.row().after().orElseThrow().result().owner().isEmpty());
+    assertTrue(exposed.writes());
+  }
+
+  @Test
+  void keepsOrdinaryNameTiesAndOnlyRelevantRules() {
+    var soil =
+        new Contribution(
+            new Composition.Setter(
+                "amber.a", A.setter().content(), A.setter().owner(), Standing.YIELDING_EARTH),
+            A.unit(),
+            A.supports(),
+            A.source(),
+            A.place());
+    var other =
+        new Contribution(
+            new Composition.Setter(
+                "blue.b", B.setter().content(), B.setter().owner(), Standing.YIELDING_EARTH),
+            B.unit(),
+            B.supports(),
+            B.source(),
+            B.place());
+    var row =
+        compose(AB, BC, AC)
+            .compare(
+                P, 0, "blue", Set.of("blue.b"), List.of(other, soil), built(List.of(soil), soil));
+    assertTrue(row.issues().isEmpty());
+    assertEquals(soil.setter().owner(), row.row().intended().orElseThrow().owner());
+    assertEquals(soil.setter().owner(), row.row().after().orElseThrow().result().owner());
+    assertEquals(List.of(new ClaimEvidence.Yield("amber", "blue")), row.row().yields());
+    assertFalse(row.writes());
+    var unchanged =
+        compose(AB)
+            .compare(
+                P,
+                0,
+                "amber",
+                Set.of("amber.a"),
+                List.of(soil, other),
+                built(List.of(soil, other), soil));
+    assertEquals(unchanged.row().before(), unchanged.row().after());
+  }
+
+  @Test
+  void mergesForeignOverlaysAndKeepsSharesInNameOrder() {
+    String block = "test:strip";
+    var left = overlay(A, new Content.Plain(block, Map.of("left", "true", "right", "false")));
+    var right = overlay(B, new Content.Plain(block, Map.of("left", "false", "right", "true")));
+    var claims =
+        new ClaimComposition(
+            "minecraft:overworld", List.of(AB), Map.of(block, List.of("left", "right")));
+    var merged =
+        claims.compare(
+            P, 0, "blue", Set.of("blue.b"), List.of(right, left), built(List.of(left), left));
+    assertTrue(merged.issues().isEmpty());
+    var result = merged.row().after().orElseThrow().result();
+    assertEquals(merged.row().intended().orElseThrow(), result);
+    assertEquals(left.setter().owner(), result.owner());
+    assertEquals(List.of("blue.b"), result.coOwners());
+    assertEquals(Map.of("left", "true", "right", "true"), result.content().properties());
+  }
+
+  private static Contribution overlay(Contribution claim, Content content) {
+    String name = claim.setter().name();
+    var owner = new PlanCell.Owner(name, new PlanCell.Role("test:strip", "overlay", false));
+    var setter = new Composition.Setter(name, content, Optional.of(owner), Standing.STRUCTURE);
+    return new Contribution(setter, claim.unit(), claim.supports(), claim.source(), claim.place());
+  }
+
+  @Test
+  void checksBuiltSupportsForNewAndSurvivingDependents() {
+    var pin = dab("blue.c", block("torch"), 1);
+    var dependent =
+        new Contribution(pin.setter(), List.of(R), List.of(P), Optional.empty(), pin.place());
+    var claims = compose();
+    var support =
+        claims.compare(P, 0, "blue", Set.of(), List.of(A), new Initial(AIR, Optional.empty()));
+    var row =
+        claims
+            .compare(
+                R,
+                0,
+                "blue",
+                Set.of("blue.c"),
+                List.of(dependent),
+                new Initial(AIR, Optional.empty()))
+            .row();
+    var missing =
+        claims.missingSupports(
+            row,
+            (claim, at) -> support.row().after().isPresent(),
+            Map.of(P, support.row().intended().orElseThrow()));
+    assertEquals("AE4409", missing.getFirst().code());
+    assertTrue(missing.getFirst().message().contains("Apply amber"));
+    assertTrue(missing.getFirst().message().contains("[1, 1, 1]"));
+    assertTrue(claims.missingSupports(row, (claim, at) -> at.equals(P), Map.of()).isEmpty());
+    var surviving =
+        claims
+            .compare(R, 0, "amber", Set.of(), List.of(), built(List.of(dependent), dependent))
+            .row();
+    var lost = claims.missingSupports(surviving, (claim, at) -> false, Map.of());
+    assertTrue(lost.getFirst().message().contains("remove blue.c"));
+  }
+}
