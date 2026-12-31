@@ -24,9 +24,13 @@ final class LocalNameQueries {
   private LocalNameQueries() {}
 
   /// One value of a member or a field of type `NAME`, as a block writes it.
-  record Written(Token word, EditorResult.LocalNames names) {
+  record Written(Token word, EditorResult.LocalNames names, String text) {
+    Written(Token word, EditorResult.LocalNames names) {
+      this(word, names, word.spelling());
+    }
+
     boolean is(String scope, String text) {
-      return names.scope().equals(scope) && word.spelling().equals(text);
+      return names.scope().equals(scope) && this.text.equals(text);
     }
   }
 
@@ -35,7 +39,7 @@ final class LocalNameQueries {
     /// The values that hold the same name in the same scope, in order of place.
     List<Written> same() {
       return element.stream()
-          .filter(other -> other.is(value.names().scope(), value.word().spelling()))
+          .filter(other -> other.is(value.names().scope(), value.text()))
           .toList();
     }
 
@@ -59,6 +63,22 @@ final class LocalNameQueries {
         written.add(new Written(member.value().getFirst(), names));
       }
       records(member.value(), kind.fields().getOrDefault(name, List.of()), written);
+    }
+    for (var row : NestedQueries.rows(kind, block)) {
+      for (var field : row.fields(kind)) {
+        if (field.names().isEmpty()) continue;
+        var names = field.names().orElseThrow();
+        if (field.name().equals(row.word().nameField().text())) {
+          written.add(new Written(row.block().name(), names, row.path()));
+        } else if (!row.inferred(field.name())) {
+          row.block().members().stream()
+              .filter(member -> member.name().spelling().equals(field.name()))
+              .filter(member -> member.value().size() == 1)
+              .map(member -> member.value().getFirst())
+              .filter(token -> token.kind() == Tokens.Kind.NAME)
+              .forEach(token -> written.add(new Written(token, names)));
+        }
+      }
     }
     return written;
   }
@@ -114,7 +134,7 @@ final class LocalNameQueries {
         .filter(value ->
             value.names().scope().equals(scope)
                 && value.names().use() == EditorResult.NameUse.DEFINES)
-        .map(value -> value.word().spelling())
+        .map(Written::text)
         .distinct()
         .toList();
   }
@@ -166,10 +186,15 @@ final class LocalNameQueries {
 
   /// Why the selected name cannot be renamed at all, in one sentence.
   private static Optional<String> refusal(Selected selected) {
+    if (selected.definitions().stream()
+        .anyMatch(value -> !value.word().spelling().equals(value.text()))) {
+      return Optional.of(
+          "This name comes from a block path and cannot be renamed as a single word.");
+    }
     if (selected.value().names().use() == EditorResult.NameUse.OPEN) {
       return Optional.of("The design files do not define this name, so it cannot be renamed here.");
     }
-    String word = selected.value().word().spelling();
+    String word = selected.value().text();
     String scope = selected.value().names().scope();
     return switch (selected.definitions().size()) {
       case 0 ->
@@ -202,7 +227,7 @@ final class LocalNameQueries {
   /// What a value of type `NAME` is: its scope, and where the name is defined when the element
   /// looks it up.
   static HoverDoc hover(Selected selected, Document document) {
-    String word = selected.value().word().spelling();
+    String word = selected.value().text();
     String scope = selected.value().names().scope();
     List<Written> definitions = selected.definitions();
     String summary =

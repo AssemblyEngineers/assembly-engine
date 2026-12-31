@@ -50,6 +50,11 @@ final class HoverDocs {
     for (Block block : document.blocks()) {
       if (block.kind().equals(token)) return kind(path, token);
       if (block.name().equals(token)) return element(path, block, token);
+      if (!block.children().isEmpty()) {
+        var nested =
+            queries.registered(path, block).flatMap(kind -> nested(path, kind, block, token));
+        if (nested.isPresent()) return nested;
+      }
       for (Member member : block.members()) {
         if (member.name().equals(token)) return member(path, block, token);
         if (member.value().contains(token)) return value(path, block, member, token);
@@ -61,6 +66,36 @@ final class HoverDocs {
           .flatMap(c -> kindDoc(path, token.spelling(), c, token));
     }
     return Optional.empty();
+  }
+
+  /// A block word stands for its list and a block name for the complete path in its name field.
+  private static Optional<EditorQuery.Hover> nested(
+      String path, EditorResult.Kind kind, Block root, Token token) {
+    var row = NestedQueries.at(kind, root, token.start());
+    if (row.isEmpty()) return Optional.empty();
+    var current = row.orElseThrow();
+    var block = current.block();
+    var word = current.word();
+    var range = range(path, token.start(), token.end());
+    if (block.kind().equals(token) || block.name().equals(token)) {
+      String summary =
+          block.kind().equals(token)
+              ? "Adds a record to `" + word.member().text() + "`."
+              : "Sets `" + word.nameField().text() + "` to `" + current.path() + "`.";
+      return Optional.of(
+          new EditorQuery.Hover(
+              new HoverDoc(
+                  token.spelling(), summary, List.of(), Optional.empty(), List.of(), List.of()),
+              range));
+    }
+    if (block.members().stream().noneMatch(member -> member.name().equals(token))) {
+      return Optional.empty();
+    }
+    var facts = kind.presentation().member(word.member().text());
+    return current.fields(kind).stream()
+        .filter(field -> field.name().equals(token.spelling()))
+        .map(field -> new EditorQuery.Hover(fieldDoc(field, facts.field(field.name())), range))
+        .findFirst();
   }
 
   /// A finding's explanation, when the offset is on the token a finding is placed at.

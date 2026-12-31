@@ -20,6 +20,8 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.LocalNames;
 import org.assemblyengine.engine.editor.EditorResult.NameUse;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.junit.jupiter.api.Test;
 
 /// The scope and use of local names across the workspace checkpoint.
@@ -27,6 +29,44 @@ class LocalNamesCheckpointTest {
   private static final LocalNames REFERS = new LocalNames("guide", NameUse.REFERS);
   private static final LocalNames DEFINES = new LocalNames("guide", NameUse.DEFINES);
   private static final LocalNames OPEN = new LocalNames("role", NameUse.OPEN);
+
+  @Test
+  void preservesBlockWordsAndTheirParentFields() {
+    var pulse = new Name("pulse");
+    var word =
+        new NestedBlock(
+            new Name("sequence"),
+            new Name("steps"),
+            pulse,
+            new Name("key"),
+            true,
+            Map.of(pulse, new Name("parent")));
+    var fields =
+        List.of(
+            new EditorResult.Field("key", "NAME", false, List.of(), Optional.of(DEFINES)),
+            new EditorResult.Field("parent", "NAME", true, List.of(), Optional.of(REFERS)));
+    var kind =
+        new EditorResult.Kind(
+            "example.pulses",
+            "sequence",
+            Map.of("steps", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of("steps", fields),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of(),
+            Optional.empty(),
+            Optional.empty(),
+            List.of(word));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of());
+    assertEquals(metadata, RestartMetadata.read(RestartMetadata.write(metadata)));
+  }
 
   @Test
   void membersAndFieldsKeepTheirScopeAndUse() {

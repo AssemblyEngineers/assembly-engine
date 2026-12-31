@@ -43,9 +43,10 @@ public final class EditorQueries {
   public EditorQueries(EditorResult result) {
     this.result = result;
     var read = new TreeMap<String, Document>(CodePointOrder.INSTANCE);
+    var kinds = result.metadata().map(EditorResult.Metadata::kinds).orElse(List.of());
     result
         .sources()
-        .forEach((path, source) -> read.put(path, EditorSyntax.read(path, source.bytes())));
+        .forEach((path, source) -> read.put(path, EditorSyntax.read(path, source.bytes(), kinds)));
     documents = Collections.unmodifiableMap(read);
     String worldHeader = worldHeader();
     assembly = scope(read).map(ElementScope::assembly).orElse("");
@@ -242,6 +243,14 @@ public final class EditorQueries {
   /// A recovered value takes precedence over field names even when its type is unknown.
   private void completeBody(
       String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
+    var kind = registered(path, block);
+    if (kind.isPresent()) {
+      var row = NestedQueries.at(kind.orElseThrow(), block, cursor.offset());
+      if (row.isPresent() && cursor.offset() > row.orElseThrow().block().kind().end()) {
+        completeRow(path, block, kind.orElseThrow(), row.orElseThrow(), cursor, items);
+        return;
+      }
+    }
     Map<String, String> fields = members(path, block);
     var assigned = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (int i = 0; i < block.members().size(); i++) {
@@ -255,9 +264,27 @@ public final class EditorQueries {
     }
     if (!cursor.acceptsName()) return;
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
-    var kind = registered(path, block);
     var presentation = presentation(path, block);
     var optional = optional(path, block);
+    kind.ifPresent(found -> {
+      for (var child : block.children()) {
+        found.nestedBlocks().stream()
+            .filter(word -> word.word().text().equals(child.kind().spelling()))
+            .forEach(word -> assigned.add(word.member().text()));
+      }
+      for (var word : found.nestedBlocks()) {
+        if (word.root()
+            && block.members().stream()
+                .noneMatch(member -> member.name().spelling().equals(word.member().text()))) {
+          add(
+              items,
+              prefix,
+              word.word().text(),
+              EditorQuery.CompletionKind.BLOCK,
+              word.member().text());
+        }
+      }
+    });
     fields.forEach((name, type) -> {
       if (assigned.contains(name) || !name.startsWith(prefix)) return;
       if (presentation.isPresent()) {
@@ -274,6 +301,72 @@ public final class EditorQueries {
         add(items, prefix, name, EditorQuery.CompletionKind.MEMBER, type);
       }
     });
+  }
+
+  /// A nested body uses its records member's own fields and presentation. The parent and name
+  /// supplied by this header cannot be written again.
+  private void completeRow(
+      String path,
+      Block root,
+      EditorResult.Kind kind,
+      NestedQueries.Row row,
+      Cursor cursor,
+      Map<String, EditorQuery.Completion> items) {
+    var block = row.block();
+    if (cursor.offset() <= block.open()) return;
+    var fields = row.fields(kind);
+    var facts = kind.presentation().member(row.word().member().text());
+    for (int index = 0; index < block.members().size(); index++) {
+      var member = block.members().get(index);
+      String name = member.name().spelling();
+      var field = fields.stream().filter(candidate -> candidate.name().equals(name)).findFirst();
+      if (!cursor.inValue(block, index, field.map(EditorResult.Field::type).orElse(""))) continue;
+      field.ifPresent(found -> {
+        if (found.type().equals("ELEMENT")
+            || found.type().equals("ELEMENTS")
+            || found.type().equals("RESOURCE_ID")) {
+          completeValue(path, root, member, found.type(), cursor, items);
+        } else {
+          offerChoices(items, found.choices(), facts.field(name));
+          found
+              .names()
+              .ifPresent(names ->
+                  offerNames(
+                      names,
+                      localNames(path, root),
+                      valuePrefix(cursor.document(), cursor.offset()),
+                      items));
+        }
+      });
+      return;
+    }
+    if (!cursor.acceptsName()) return;
+    String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
+    for (var field : fields) {
+      String name = field.name();
+      if (row.inferred(name)
+          || !name.startsWith(prefix)
+          || block.members().stream().anyMatch(member -> member.name().spelling().equals(name))) {
+        continue;
+      }
+      var info = facts.field(name);
+      items.put(
+          name,
+          new WritableField(name, field.type(), !field.optional(), info, info.text("description"))
+              .completion());
+    }
+    for (var word : kind.nestedBlocks()) {
+      if (word.parents().containsKey(row.word().word())
+          && root.members().stream()
+              .noneMatch(member -> member.name().spelling().equals(word.member().text()))) {
+        add(
+            items,
+            prefix,
+            word.word().text(),
+            EditorQuery.CompletionKind.BLOCK,
+            word.member().text());
+      }
+    }
   }
 
   /// A setting and an element member both get their facts from the declaration in scope.

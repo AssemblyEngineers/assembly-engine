@@ -25,6 +25,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.editor.EditorResult;
 
@@ -321,18 +322,31 @@ public final class CheckpointCodec {
   /// The values explicitly held by a block.
   private static JsonObject values(Map<String, EditorResult.Value> values) {
     var result = new LinkedHashMap<String, JsonValue>();
-    values.forEach((name, value) ->
-        result.put(
-            name,
-            new JsonObject(
-                Map.of(
-                    "value",
-                    value.value(),
-                    "start",
-                    position(value.start()),
-                    "end",
-                    position(value.end())))));
+    values.forEach((name, value) -> {
+      var item =
+          new LinkedHashMap<String, JsonValue>(
+              Map.of(
+                  "value",
+                  value.value(),
+                  "start",
+                  position(value.start()),
+                  "end",
+                  position(value.end())));
+      if (!value.rowSources().isEmpty()) {
+        item.put(
+            "rows", new JsonArray(value.rowSources().stream().map(CheckpointCodec::row).toList()));
+      }
+      result.put(name, new JsonObject(item));
+    });
     return new JsonObject(result);
+  }
+
+  /// Keep the positions alongside the accepted value, outside its solver representation.
+  private static JsonValue row(RowSource source) {
+    var fields = new LinkedHashMap<String, JsonValue>();
+    source.fields().forEach((name, at) -> fields.put(name, position(at)));
+    return new JsonArray(
+        List.of(position(source.block()), position(source.end()), new JsonObject(fields)));
   }
 
   /// A bound settings block and its values.
@@ -757,9 +771,28 @@ public final class CheckpointCodec {
               new EditorResult.Value(
                   member(item, "value"),
                   readPosition(member(item, "start")),
-                  readPosition(member(item, "end"))));
+                  readPosition(member(item, "end")),
+                  readRows(item)));
         });
     return Map.copyOf(result);
+  }
+
+  /// Older checkpoints omit the row sources. A present list must match the value's row order.
+  private static List<RowSource> readRows(JsonObject item) {
+    if (!item.members().containsKey("rows")) return List.of();
+    var rows = elements(member(item, "rows"));
+    if (rows.size() != elements(member(item, "value")).size()) {
+      throw new IllegalArgumentException("row sources do not match the records");
+    }
+    var result = new ArrayList<RowSource>();
+    for (var row : rows) {
+      var parts = elements(row);
+      if (parts.size() != 3) throw new IllegalArgumentException("invalid row source");
+      var fields = new LinkedHashMap<String, Place.Position>();
+      object(parts.getLast()).members().forEach((name, at) -> fields.put(name, readPosition(at)));
+      result.add(new RowSource(readPosition(parts.getFirst()), readPosition(parts.get(1)), fields));
+    }
+    return List.copyOf(result);
   }
 
   /// The settings block [#setting] wrote.

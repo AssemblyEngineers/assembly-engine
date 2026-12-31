@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
 
@@ -181,10 +182,29 @@ final class RestartMetadata {
     if (!kind.kits().isEmpty()) {
       result.put("kits", strings(kind.kits().stream().sorted(CodePointOrder.INSTANCE).toList()));
     }
+    if (!kind.nestedBlocks().isEmpty()) {
+      result.put(
+          "nestedBlocks",
+          new JsonArray(kind.nestedBlocks().stream().map(RestartMetadata::nestedBlock).toList()));
+    }
     if (!kind.presentation().equals(EditorResult.Presentation.EMPTY)) {
       result.put("presentation", presentation(kind.presentation()));
     }
     return new JsonObject(result);
+  }
+
+  /// A word and its parent fields belong to one kind. An older binding has no such words.
+  private static JsonValue nestedBlock(NestedBlock word) {
+    var parents = new LinkedHashMap<String, JsonValue>();
+    word.parents()
+        .forEach((parent, field) -> parents.put(parent.text(), new JsonString(field.text())));
+    return new JsonArray(
+        List.of(
+            new JsonString(word.member().text()),
+            new JsonString(word.word().text()),
+            new JsonString(word.nameField().text()),
+            word.root() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            new JsonObject(parents)));
   }
 
   /// Keeps the registered role and type together. In particular an integer list can be a point or a
@@ -469,7 +489,39 @@ final class RestartMetadata {
         readKits(kind, shape),
         readPeerPlace(kind, shape),
         Optional.ofNullable(kind.members().get("referencePlace"))
-            .map(RestartMetadata::readReferencePlace));
+            .map(RestartMetadata::readReferencePlace),
+        readNestedBlocks(kind, shape));
+  }
+
+  /// A recovered spelling must still identify one records member of the captured kind.
+  private static List<NestedBlock> readNestedBlocks(JsonObject kind, Shape shape) {
+    if (!kind.members().containsKey("nestedBlocks")) return List.of();
+    var words = new ArrayList<NestedBlock>();
+    var seen = new LinkedHashSet<Name>();
+    for (var item : array(member(kind, "nestedBlocks"))) {
+      var row = array(item);
+      if (row.size() != 5) throw refused();
+      var member = new Name(string(row.getFirst()));
+      var word = new Name(string(row.get(1)));
+      var key = new Name(string(row.get(2)));
+      var parents = new LinkedHashMap<Name, Name>();
+      object(row.getLast())
+          .members()
+          .forEach((name, field) -> parents.put(new Name(name), new Name(string(field))));
+      var fields = shape.fields().getOrDefault(member.text(), List.of());
+      if (!seen.add(word)
+          || fields.stream().noneMatch(field -> field.name().equals(key.text()))
+          || parents.values().stream()
+              .anyMatch(
+                  name -> fields.stream().noneMatch(field -> field.name().equals(name.text()))))
+        throw refused();
+      words.add(
+          new NestedBlock(
+              new Name(text(kind, "name")), member, word, key, flag(row.get(3)), parents));
+    }
+    if (words.stream().anyMatch(word -> !seen.containsAll(word.parents().keySet())))
+      throw refused();
+    return List.copyOf(words);
   }
 
   /// Check the complete tree against the restored kinds and settings in Metadata.
