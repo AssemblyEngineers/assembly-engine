@@ -465,7 +465,7 @@ public final class SolvedData {
       var saved =
           bytes[VERSION_OFFSET] == VALUES_VERSION
               ? checkedValues(world, snapshot, end, input)
-              : decode(bytes, input, end, null, world, snapshot);
+              : decode(bytes, input, end, world, snapshot, null);
       if (review != null && (saved.runs != null || !saved.header.hasWorld())) {
         review.retain(bytes, saved);
       }
@@ -496,7 +496,7 @@ public final class SolvedData {
     }
     require(input, Token.END_OBJECT);
     require(input, Token.END);
-    return decode(context, CanonicalJson.stream(context), end, evidence, world, snapshot);
+    return decode(context, CanonicalJson.stream(context), end, world, snapshot, evidence);
   }
 
   /// Only a fully validated record can serve the next staged compile. The original row format
@@ -505,9 +505,9 @@ public final class SolvedData {
       byte[] bytes,
       CanonicalStream input,
       int end,
-      @Nullable ValueEvidence values,
       @Nullable CapturedWorld world,
-      @Nullable SnapshotTiles snapshot)
+      @Nullable SnapshotTiles snapshot,
+      @Nullable ValueEvidence values)
       throws NotCanonical {
     Header header = header(input);
     var comparison = WorldObservations.Comparison.MATCH;
