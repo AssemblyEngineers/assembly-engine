@@ -904,8 +904,11 @@ public final class ComponentRegistry {
   /// A publisher may implement another component's value only through its declared dependencies.
   static boolean valueReach(Registration registration, Set<String> reach) {
     var values = registration.values();
-    return values.publications().stream().allMatch(p -> reach.contains(p.key().component()))
-        && values.reads().stream().allMatch(key -> reach.contains(key.component()));
+    var allowed = new TreeSet<String>(CodePointOrder.INSTANCE);
+    allowed.addAll(reach);
+    allowed.add(registration.component());
+    return values.publications().stream().allMatch(p -> allowed.contains(p.key().component()))
+        && values.reads().stream().allMatch(key -> allowed.contains(key.component()));
   }
 
   /// Gives each component a class loader over its jar, and lets it see the packages that the

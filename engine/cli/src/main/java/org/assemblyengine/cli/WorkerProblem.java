@@ -100,6 +100,7 @@ final class WorkerProblem implements Problem {
   private @Nullable Path site;
   private @Nullable WorldLayout layout;
   private @Nullable WorkerValues values;
+  private Set<String> pendingValues = Set.of();
   private final AtomicReference<String> forbiddenFile;
   private @Nullable Writes writes;
   private @Nullable FirstBlockQueries firstQueries;
@@ -550,6 +551,7 @@ final class WorkerProblem implements Problem {
     values =
         new WorkerValues(
             printing.capture(), printing.kind(), printing.target(), binding, component, layout);
+    values.pending(pendingValues);
   }
 
   /// A feature request outside a world must fail even when the callback catches the refusal.
@@ -601,8 +603,13 @@ final class WorkerProblem implements Problem {
   }
 
   /// An unresolved prerequisite cannot be retried until the producer makes progress.
-  synchronized Optional<String> waitingFor() {
-    return values == null ? Optional.empty() : values.waitingFor();
+  synchronized Map<String, String> waitingFor() {
+    return values == null ? Map.of() : values.waitingFor();
+  }
+
+  /// Capture offers held by the serving session before entering the solver.
+  synchronized void pendingValues(Set<String> names) {
+    pendingValues = Set.copyOf(names);
   }
 
   /// Validates the prospective store and returns a precondition only for jobs that used the store.

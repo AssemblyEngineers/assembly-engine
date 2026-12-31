@@ -1362,17 +1362,13 @@ public final class Planner {
     }
 
     FamilyDeclarations families = declarationsOf(components.families());
-    List<Lowered> lowered =
-        Lowering.lower(
-            components.registrations(),
-            loweringInputs(
-                compiled,
-                stored.snapshot(),
-                stored.registry(),
-                checked.data(),
-                families,
-                declared.rules().settings()),
-            checked.failures());
+    var inputs = loweringInputs(compiled, stored.snapshot(), stored.registry(), checked.data(),
+        families, declared.rules().settings());
+    List<Lowered> lowered = Lowering.lower(components.registrations(), inputs, checked.failures());
+    var failures = checked.failuresAfterLowering(lowered);
+    if (!failures.equals(checked.failures())) {
+      lowered = Lowering.lower(components.registrations(), inputs, failures);
+    }
     var world = new CellPlanner.Stored(stored.snapshot(), stored.registry());
     CellPlanner.Placement first =
         CellPlanner.place(

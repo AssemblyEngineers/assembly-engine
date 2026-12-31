@@ -490,8 +490,8 @@ public final class SolvedData {
     field(input, "values", Token.START_OBJECT);
     ValueEvidence evidence;
     try {
-      evidence = ValueEvidence.read(input.value());
-    } catch (IllegalArgumentException | ArithmeticException malformed) {
+      evidence = ValueEvidence.read(input);
+    } catch (IllegalArgumentException | ArithmeticException | ClassCastException malformed) {
       throw new InvalidContext(malformed);
     }
     require(input, Token.END_OBJECT);

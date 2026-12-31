@@ -6,6 +6,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.serve.ToolBinding;
@@ -15,7 +18,37 @@ import org.assemblyengine.serve.ToolBinding;
 ///
 /// @param proposed the bytes of each proposed solved file, by element and then member
 /// @param texts the canonical member texts of each element, as the compile held them
-record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[]> texts) {
+record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[]> texts,
+    Map<String, Map<String, EditorResult.SolveState>> slots) {
+  /// An unverified overlay cannot confer currency.
+  StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[]> texts) {
+    this(proposed, texts, Map.of());
+  }
+
+  /// The prefix compile checks the complete staged design, including untouched readers.
+  static JsonObject verified(EditorResult result) {
+    var rows = new LinkedHashMap<String, JsonValue>();
+    for (var element : result.bound().orElseThrow().elements()) {
+      var members = new LinkedHashMap<String, JsonValue>();
+      element.solved().forEach((name, state) -> members.put(name, new JsonString(state.name())));
+      rows.put(element.name(), new JsonObject(members));
+    }
+    return new JsonObject(rows);
+  }
+
+  /// A worker must use the host's checked verdict, never infer currency from framing.
+  static Map<String, Map<String, EditorResult.SolveState>> readSlots(JsonObject request) {
+    var result = new LinkedHashMap<String, Map<String, EditorResult.SolveState>>();
+    if (request.members().get("verifiedSlots") instanceof JsonObject elements) {
+      elements.members().forEach((name, row) -> {
+        var members = new LinkedHashMap<String, EditorResult.SolveState>();
+        ((JsonObject) row).members().forEach((member, state) ->
+            members.put(member, EditorResult.SolveState.valueOf(((JsonString) state).value())));
+        result.put(name, members);
+      });
+    }
+    return result;
+  }
   /// An overlay of no proposal, which leaves a capture as it is.
   static final StaleOverlay NONE = new StaleOverlay(Map.of(), Map.of());
 
@@ -63,13 +96,8 @@ record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[
 
   /// Staged slots have passed the prefix check. Omitted members keep their own verdict.
   private EditorResult.Element withProposals(EditorResult.Element element) {
-    var staged = proposed.get(element.name());
-    if (staged == null) return element;
-    var solved = new LinkedHashMap<>(element.solved());
-    staged.forEach((member, bytes) -> {
-      if (Engine.solvedValues(bytes).isPresent())
-        solved.put(member, EditorResult.SolveState.CURRENT);
-    });
+    var solved = slots.get(element.name());
+    if (solved == null) return element;
     return new EditorResult.Element(
         element.name(),
         element.kind(),

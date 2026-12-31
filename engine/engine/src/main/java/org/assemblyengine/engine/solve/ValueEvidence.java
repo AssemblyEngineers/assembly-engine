@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CanonicalStream;
+import org.assemblyengine.canonical.json.CanonicalStream.NotCanonical;
+import org.assemblyengine.canonical.json.CanonicalStream.Token;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -78,6 +81,78 @@ public record ValueEvidence(
     return new JsonArray(List.of(new JsonString(first), new JsonString(second)));
   }
 
+  /// Read the declaration before allocating cells from a stored publication.
+  public static ValueEvidence read(CanonicalStream input) throws NotCanonical {
+    var fields = new LinkedHashMap<String, JsonValue>();
+    for (var token = input.next(); token != Token.END_OBJECT; token = input.next()) {
+      if (token != Token.KEY) throw ValueCodec.invalid();
+      var name = input.string();
+      var start = input.next();
+      if (name.equals("publications")) {
+        if (start != Token.START_ARRAY) throw ValueCodec.invalid();
+        var declarations = ValueCodec.readDeclarations(ValueCodec.field(fields, "declarations"));
+        fields.put(name, publications(input, declarations));
+      } else {
+        fields.put(name, input.value());
+      }
+    }
+    return read(new JsonObject(fields));
+  }
+
+  /// The defining identity selects the actual limit. A forged projection cannot enlarge it.
+  private static JsonArray publications(CanonicalStream input, ValueDeclarations declarations)
+      throws NotCanonical {
+    var rows = new ArrayList<JsonValue>();
+    for (var token = input.next(); token != Token.END_ARRAY; token = input.next()) {
+      if (token != Token.START_ARRAY || rows.size() >= declarations.publications().size()) {
+        throw ValueCodec.invalid();
+      }
+      var row = new ArrayList<JsonValue>();
+      for (int i = 0; i < 5; i++) {
+        var field = input.next();
+        if (field != Token.STRING && field != Token.INTEGER) throw ValueCodec.invalid();
+        row.add(input.value());
+      }
+      var key = ValueCodec.readKey(new JsonArray(List.of(row.getFirst(), row.get(1), row.get(3), row.get(2))));
+      var declaration = declarations.publications().stream().filter(p -> p.key().equals(key))
+          .findFirst().orElseThrow(ValueCodec::invalid);
+      if (ValueCodec.number(row.getLast()) != declaration.limit()) throw ValueCodec.invalid();
+      row.add(readValue(input, declaration.limit()));
+      if (input.next() != Token.END_ARRAY) throw ValueCodec.invalid();
+      rows.add(new JsonArray(row));
+    }
+    return new JsonArray(rows);
+  }
+
+  /// Stop at the first triple that exceeds the budget, before allocating a larger set.
+  private static JsonValue readValue(CanonicalStream input, int limit) throws NotCanonical {
+    var token = input.next();
+    if (token == Token.INTEGER) return input.value();
+    if (token != Token.START_ARRAY) throw ValueCodec.invalid();
+    int start = input.offset() - 1;
+    var cells = new ArrayList<JsonValue>();
+    for (token = input.next(); token != Token.END_ARRAY; token = input.next()) {
+      if (token == Token.STRING && cells.isEmpty()) {
+        var marker = input.value();
+        if (input.next() != Token.INTEGER) throw ValueCodec.invalid();
+        var size = input.value();
+        if (input.next() != Token.INTEGER) throw ValueCodec.invalid();
+        var maximum = input.value();
+        if (input.next() != Token.END_ARRAY) throw ValueCodec.invalid();
+        return new JsonArray(List.of(marker, size, maximum));
+      }
+      if (token != Token.START_ARRAY || input.offset() - start >= limit) throw ValueCodec.invalid();
+      var triple = new ArrayList<JsonValue>();
+      for (int i = 0; i < 3; i++) {
+        if (input.next() != Token.INTEGER) throw ValueCodec.invalid();
+        triple.add(input.value());
+      }
+      if (input.next() != Token.END_ARRAY || input.offset() - start >= limit) throw ValueCodec.invalid();
+      cells.add(new JsonArray(triple));
+    }
+    return new JsonArray(cells);
+  }
+
   /// Structural validation precedes payload access. Re-encoding also checks sorting and extra keys.
   public static ValueEvidence read(JsonValue value) {
     try {
@@ -124,6 +199,28 @@ public record ValueEvidence(
         | java.util.NoSuchElementException malformed) {
       throw ValueCodec.invalid();
     }
+  }
+
+  /// The proposal rule covers every peer selection, including empty results.
+  public boolean asked(String owner, String peerKind) {
+    if (!solver.equals(owner)) return false;
+    return observations.keySet().stream().anyMatch(question -> {
+      var row = question.elements();
+      var tag = ValueCodec.text(row.getFirst());
+      return (tag.equals("near") || tag.equals("members"))
+          && peerKind.equals(ValueCodec.text(row.get(2)));
+    });
+  }
+
+  /// The accepted record includes the actual slot of each known or oversized answer.
+  public List<JsonArray> sources() {
+    var result = new ArrayList<JsonArray>();
+    observations.forEach((question, answer) -> {
+      if (!question.elements().getFirst().equals(new JsonString("value"))) return;
+      var parts = ValueCodec.array(answer);
+      if (parts.size() > 1) result.add((JsonArray) parts.get(1));
+    });
+    return List.copyOf(result);
   }
 
   /// A requested declaration can only be supplied by its owning member.

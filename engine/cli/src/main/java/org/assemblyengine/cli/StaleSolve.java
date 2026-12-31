@@ -88,7 +88,7 @@ final class StaleSolve {
   /// every prefix, since an input can first become current in this very review.
   static final class Waiting {
     private StaleOrder graph;
-    private final Map<String, String> waits = new LinkedHashMap<>();
+    private final Map<String, Set<String>> waits = new LinkedHashMap<>();
     private final boolean values;
     private final TreeSet<String> marked = new TreeSet<>(CodePointOrder.INSTANCE);
     private final Map<CurrentCheck.Input, Transition> spoiled = new LinkedHashMap<>();
@@ -155,15 +155,17 @@ final class StaleSolve {
 
     /// Keep discovered waits until the reader stages its own replacement.
     private Optional<Finding> waitFor(
-        String target, String producer, List<StaleSchedule.Step> pending) {
+        String target, Set<String> producers, List<StaleSchedule.Step> pending) {
       var ordering = ordering();
       var loops = ordering.loops();
       if (!loops.isEmpty()) {
         return Optional.of(StaleSchedule.solve(Cause.CYCLE, String.join(", ", loops.getFirst())));
       }
-      if (pending.stream().noneMatch(step -> step.element().equals(producer))) {
-        return Optional.of(
-            Finding.Named.refused(Place.NONE, target, "Solve " + producer + " first."));
+      for (var producer : producers) {
+        if (pending.stream().noneMatch(step -> step.element().equals(producer))) {
+          return Optional.of(
+              Finding.Named.refused(Place.NONE, target, "Solve " + producer + " first."));
+        }
       }
       var steps = new LinkedHashMap<String, StaleSchedule.Step>();
       pending.forEach(step -> steps.put(step.element(), step));
@@ -176,9 +178,7 @@ final class StaleSolve {
 
     /// Merge each unresolved wait with the current accepted and staged edges.
     private StaleOrder ordering() {
-      var edges = new LinkedHashMap<String, Set<String>>();
-      waits.forEach((name, source) -> edges.put(name, Set.of(source)));
-      return graph.withDependencies(edges);
+      return graph.withDependencies(waits);
     }
 
     /// Retains the fact that the prerequisite was verified even after a later edit spoils it.
@@ -418,7 +418,7 @@ final class StaleSolve {
         var refusal = waiting.check(step.element());
         if (refusal.isPresent()) return refuse(events, List.of(refusal.orElseThrow()));
         if (waiting.deferred.containsKey(step.element())) continue;
-        var request = new JsonObject(request(run, step, done));
+        var request = new JsonObject(request(run, step, done, waiting));
         var changed = checkInputs(run, step, request, waiting);
         if (changed.isPresent()) return refuse(events, List.of(changed.orElseThrow()));
         var ended = job(owned.beforeJob(site, inputs), run, step, done, request, waiting);
@@ -606,9 +606,9 @@ final class StaleSolve {
         } else if (message.members().get("done") instanceof JsonInteger progress) {
           run.events().emit(new Event.SolveProgress(progress.value(), total(message)));
         } else if (message.members().get("result") instanceof JsonObject result) {
-          if (waiting.values && message.members().get("waitingFor") instanceof JsonString source) {
+          if (waiting.values && message.members().get("waitingFor") instanceof JsonObject sources) {
             run.ledger().remove(job);
-            waiting.waits.put(step.element(), source.value());
+            waiting.waits.put(step.element(), sources.members().keySet());
             return Optional.empty();
           }
           waiting.waits.remove(step.element());
@@ -795,7 +795,8 @@ final class StaleSolve {
 
   /// The request for one job: the checkpoint, the solver, the member texts, and what the jobs
   /// before it proposed and staged.
-  private static Map<String, JsonValue> request(Run run, StaleSchedule.Step step, List<Done> done) {
+  private static Map<String, JsonValue> request(
+      Run run, StaleSchedule.Step step, List<Done> done, Waiting waiting) {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put(COMPONENT, new JsonString(step.solver().component()));
     members.put(ELEMENT, new JsonString(step.element()));
@@ -804,6 +805,7 @@ final class StaleSolve {
     members.put("stale", JsonBoolean.TRUE);
     members.put("texts", texts(run));
     members.put("solved", proposals(done));
+    if (waiting.values && !done.isEmpty()) members.put("verifiedSlots", StaleOverlay.verified(waiting.current));
     members.put("store", staged(step, done));
     var designs = designs(done);
     if (!designs.isEmpty()) {

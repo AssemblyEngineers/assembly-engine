@@ -70,6 +70,7 @@ final class SolvedPreflight {
   private final Map<Slot, SolveState> states = new LinkedHashMap<>();
   private final Set<Slot> visiting = new LinkedHashSet<>();
   private final Map<Replay, Boolean> replays = new LinkedHashMap<>();
+  private final Map<Slot, Set<String>> dependencies = new LinkedHashMap<>();
 
   /// The same path can be named by several members, each with its own binding.
   private record Slot(String element, String member) {}
@@ -224,7 +225,8 @@ final class SolvedPreflight {
     return new Prepared(
         Collections.unmodifiableMap(failures),
         new ElementData(files, payloads),
-        Collections.unmodifiableMap(facts));
+        Collections.unmodifiableMap(facts),
+        Map.copyOf(dependencies));
   }
 
   /// The first failing member in code point order supplies the element's lowering refusal.
@@ -330,6 +332,11 @@ final class SolvedPreflight {
         || !evidence.kind().equals(element.kind())
         || !evidence.declarations().equals(kind.values())) return false;
     if (evidence.observations().isEmpty()) return true;
+    var sources = new LinkedHashSet<String>();
+    for (var pair : evidence.sources()) {
+      sources.add(scope.local(((JsonString) pair.elements().getFirst()).value()));
+    }
+    dependencies.put(new Slot(element.name(), member), Set.copyOf(sources));
     var key = new Replay(element.name(), evidence.solver(), evidence.observations());
     var cached = replays.get(key);
     if (cached != null) return cached;
@@ -428,10 +435,42 @@ final class SolvedPreflight {
 
   /// Couples the payload views to the element refusals that guard their use in lowering.
   record Prepared(
-      Map<String, Cause> failures, ElementData data, Map<String, Map<String, SolveState>> facts) {
+      Map<String, Cause> failures, ElementData data, Map<String, Map<String, SolveState>> facts,
+      Map<Slot, Set<String>> dependencies) {
     /// The same preflight with the kits that the lowerers, rules and report contributors read.
     Prepared withKits(Map<String, Kit> kits) {
-      return new Prepared(failures, data.withKits(kits), facts);
+      return new Prepared(failures, data.withKits(kits), facts, dependencies);
+    }
+
+    /// A lowerer can refuse a source after its envelope passed. Propagate that refusal
+    /// through actual reads, while keeping unrelated preflight sibling failures separate.
+    Set<Slot> blocked(List<Lowered> lowered) {
+      var refused = new LinkedHashSet<String>();
+      var blocked = new LinkedHashSet<Slot>();
+      for (var result : lowered) {
+        if (result instanceof Lowered.Unresolved unresolved
+            && !failures.containsKey(unresolved.element().name())) {
+          refused.add(unresolved.element().name());
+        }
+      }
+      boolean changed;
+      do {
+        changed = false;
+        for (var entry : dependencies.entrySet()) {
+          if (Collections.disjoint(entry.getValue(), refused)) continue;
+          blocked.add(entry.getKey());
+          if (refused.add(entry.getKey().element())) changed = true;
+        }
+      } while (changed);
+      return blocked;
+    }
+
+    /// Re-run lowering only when a reader would otherwise expose a stale solution.
+    Map<String, Cause> failuresAfterLowering(List<Lowered> lowered) {
+      if (dependencies.isEmpty()) return failures;
+      var result = new LinkedHashMap<>(failures);
+      blocked(lowered).forEach(slot -> result.putIfAbsent(slot.element(), Cause.STALE));
+      return result;
     }
 
     /// Reflects an element-wide stale refusal from the lowerer. Preflight refusals retain the
@@ -440,14 +479,24 @@ final class SolvedPreflight {
       if (facts.isEmpty() || lowered.isEmpty()) return facts;
 
       var stale = new LinkedHashMap<String, Map<String, SolveState>>();
+      var blocked = blocked(lowered);
       for (Lowered result : lowered) {
         if (result instanceof Lowered.Unresolved refused
             && refused.causes().contains(Cause.STALE)) {
           String name = refused.element().name();
-          if (failures.containsKey(name)) continue;
+          if (failures.containsKey(name)
+              || blocked.stream().anyMatch(slot -> slot.element().equals(name))) continue;
           var members = new LinkedHashMap<>(Objects.requireNonNull(facts.get(name)));
           members.replaceAll((_, state) -> state == SolveState.CURRENT ? SolveState.STALE : state);
           stale.put(name, Collections.unmodifiableMap(members));
+        }
+      }
+      for (var slot : blocked) {
+        var members = new LinkedHashMap<>(stale.getOrDefault(slot.element(),
+            Objects.requireNonNull(facts.get(slot.element()))));
+        if (members.get(slot.member()) == SolveState.CURRENT) {
+          members.put(slot.member(), SolveState.STALE);
+          stale.put(slot.element(), Collections.unmodifiableMap(members));
         }
       }
       if (stale.isEmpty()) return facts;

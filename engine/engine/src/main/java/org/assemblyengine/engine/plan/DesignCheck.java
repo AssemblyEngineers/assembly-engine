@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
@@ -341,7 +342,8 @@ public final class DesignCheck {
       if (!(change instanceof DesignChange.NewElement added) || names.contains(added.name()))
         continue;
       for (var envelope : envelopes) {
-        if (envelope
+        if (envelope.values().filter(saved -> saved.asked(added.component(), added.kind())).isPresent()
+            || envelope
                 .selections()
                 .filter(saved -> saved.asked(added.component(), added.kind()))
                 .isPresent()
@@ -367,6 +369,18 @@ public final class DesignCheck {
     var bound = edited.boundSite().orElseThrow();
     var facts = SolvedPreflight.editorFacts(bound, data, binding, world, Set.of(), layout);
     var states = facts.getOrDefault(localName(solve.element().name()), Map.of());
+    for (var file : solve.files()) {
+      var record = SolvedData.read(Objects.requireNonNull(data.get(file.path())))
+          .flatMap(SolvedData.Envelope::values);
+      if (record.isEmpty()) continue;
+      for (var pair : record.orElseThrow().sources()) {
+        String producer = ((JsonString) pair.elements().getFirst()).value();
+        String member = ((JsonString) pair.elements().getLast()).value();
+        if (facts.getOrDefault(localName(producer), Map.of()).get(member) != SolveState.CURRENT) {
+          return labels() + " puts " + producer + " out of date. This change is not supported yet.";
+        }
+      }
+    }
     boolean current =
         solve.files().stream().allMatch(file -> states.get(file.member()) == SolveState.CURRENT);
     return current

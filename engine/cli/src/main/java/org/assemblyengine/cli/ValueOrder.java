@@ -77,7 +77,9 @@ final class ValueOrder {
       var files = capture.files().getOrDefault(element.name(), Map.of());
       var targets = new TreeSet<String>(CodePointOrder.INSTANCE);
       for (var member : element.solved().keySet()) {
-        var file = capture.data().get(files.get(member));
+        var path = files.get(member);
+        if (path == null) continue;
+        var file = capture.data().get(path);
         if (file == null) continue;
         var evidence = Engine.solvedValues(file.bytes());
         if (evidence.isEmpty()) continue;

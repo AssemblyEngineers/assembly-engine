@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.Problem.ValueMode;
 import org.assemblyengine.authoring.api.Problem.ValueSource;
@@ -37,7 +38,8 @@ final class WorkerValues {
   private final @Nullable ValueQueries queries;
   private final Map<ValueKey, PublishedValue> outputs = new LinkedHashMap<>();
   private @Nullable String refusal;
-  private @Nullable String wait;
+  private final Map<String, String> waits = new LinkedHashMap<>();
+  private Set<String> pending = Set.of();
 
   /// Bind to the same captured files and currentness facts as the rest of the problem.
   WorkerValues(
@@ -62,6 +64,7 @@ final class WorkerValues {
   /// The committed or staged slot must be current in the captured compile.
   private Optional<ValueEvidence> current(String name, String member) {
     String full = WorkerBinding.qualified(target.name(), name);
+    if (pending.contains(full)) return Optional.empty();
     var element =
         capture.facts().elements().stream()
             .filter(e -> e.name().equals(full))
@@ -92,12 +95,12 @@ final class WorkerValues {
 
   /// Resolve a direct reference in the captured member.
   ValueSource reference(Name member, int index) {
-    return checked(() -> handle(enabled().reference(member, index)));
+    return checked(() -> handle(reader().reference(member, index)));
   }
 
   /// Reuse the peer membership rule without exposing a view.
   List<ValueSource> members(Name peerKind) {
-    return checked(() -> enabled().members(peerKind).stream().map(this::handle).toList());
+    return checked(() -> reader().members(peerKind).stream().map(this::handle).toList());
   }
 
   /// Keep the unexpanded boxes in the selection evidence.
@@ -106,7 +109,7 @@ final class WorkerValues {
       var query =
           new PeerAreaIntersections.Query(
               List.copyOf(boxes).stream().map(WorkerProblem::boundBox).toList());
-      return enabled().near(peerKind, query).stream().map(this::handle).toList();
+      return reader().near(peerKind, query).stream().map(this::handle).toList();
     });
   }
 
@@ -121,8 +124,7 @@ final class WorkerValues {
         return result.map(WorkerValues::answer).orElseGet(ValueAnswer.Absent::new);
       });
     } catch (ValueQueries.Wait stale) {
-      wait = stale.producer();
-      refusal = stale.getMessage();
+      waits.put(stale.producer(), Objects.toString(stale.getMessage(), "Stale producer"));
       return new ValueAnswer.Stale();
     }
   }
@@ -140,7 +142,7 @@ final class WorkerValues {
   /// Reject output for an undeclared member or a second publication even if the solver catches it.
   void publish(Name member, ValueKey key, ValueAnswer value) {
     checked(() -> {
-      enabled();
+      if (!enabled().canUse(key)) throw new IllegalArgumentException("Undeclared component " + key.component());
       var declaration =
           kind.values().publications().stream()
               .filter(p -> p.member().equals(member) && p.key().equals(key))
@@ -165,6 +167,7 @@ final class WorkerValues {
   /// All outputs and observations are fixed before staging the first file.
   void check(Solution solution) {
     if (refusal != null) throw new IllegalArgumentException(refusal);
+    if (!waits.isEmpty()) throw new IllegalArgumentException(String.join(", ", waits.values()));
     var members = new LinkedHashSet<Name>();
     members.add(solution.member());
     solution.others().forEach(other -> members.add(other.member()));
@@ -197,8 +200,13 @@ final class WorkerValues {
   }
 
   /// A blocked attempt reports its producer without staging any outputs.
-  Optional<String> waitingFor() {
-    return Optional.ofNullable(wait);
+  Map<String, String> waitingFor() {
+    return refusal == null ? Map.copyOf(waits) : Map.of();
+  }
+
+  /// An external offer cannot supply a value from its previous committed file.
+  void pending(Set<String> names) {
+    pending = Set.copyOf(names);
   }
 
   /// Validate even when the callback ignores a refused read.
@@ -209,6 +217,12 @@ final class WorkerValues {
       refusal = Objects.toString(refused.getMessage(), "Invalid published value question");
       throw refused;
     }
+  }
+
+  /// A selector also records evidence, even when it returns no names.
+  private ValueQueries reader() {
+    if (kind.values().reads().isEmpty()) throw new IllegalArgumentException("Undeclared published value read");
+    return enabled();
   }
 
   /// Only the world's explicit declaration permits these operations.

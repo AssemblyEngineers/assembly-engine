@@ -192,7 +192,6 @@ final class StandaloneWorker {
     try {
       reported = result(jobs, job, selected, element, end, earlier);
     } catch (IllegalArgumentException invalid) {
-      CommandLog.jobFailed(invalid);
       String summary = invalid.getClass().getName() + ": " + invalid.getMessage();
       var failed = new JobEnd.Failed(summary);
       reported = result(jobs, job, selected, element, failed, earlier);
@@ -205,13 +204,15 @@ final class StandaloneWorker {
     }
     var reply = reply(reported, earlier);
     StopPlaces.add(reply, end, selected.binding(), StopPlaces.Destination.STANDALONE);
-    if (stale)
-      selected
-          .problem()
-          .waitingFor()
-          .ifPresent(source -> reply.put("waitingFor", new JsonString(source)));
+    var waits = selected.problem().waitingFor();
+    if (stale && !waits.isEmpty()) {
+      var reasons = new LinkedHashMap<String, JsonValue>();
+      waits.forEach((name, reason) -> reasons.put(name, new JsonString(reason)));
+      reply.put("waitingFor", new JsonObject(reasons));
+    }
     answer(output, reply);
-    return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
+    return (stale && !waits.isEmpty())
+        || (done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse"))));
   }
 
   /// Send the staged design alongside the result, outside the saved job.
@@ -406,7 +407,7 @@ final class StandaloneWorker {
           .forEach((element, text) ->
               texts.put(element, ((JsonString) text).value().getBytes(StandardCharsets.UTF_8)));
     }
-    return new StaleOverlay(proposed, texts);
+    return new StaleOverlay(proposed, texts, StaleOverlay.readSlots(request));
   }
 
   /// The store files that earlier jobs of a run staged, which this job's store stands on.

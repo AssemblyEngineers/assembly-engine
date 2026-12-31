@@ -115,9 +115,9 @@ public final class PublishedValue {
     } else if (declaration.key().type() == ValueKey.Type.INTEGER) {
       checked = integer(declaration, ((JsonInteger) value).value());
     } else {
-      checked =
-          positions(
-              declaration, ValueCodec.array(value).stream().map(PublishedValue::position).toList());
+      var rows = ValueCodec.array(value);
+      if (rows.size() > declaration.limit() / 8) throw ValueCodec.invalid();
+      checked = positions(declaration, rows.stream().map(PublishedValue::position).toList());
     }
     if (!checked.projection().equals(projection)) throw ValueCodec.invalid();
     return checked;
