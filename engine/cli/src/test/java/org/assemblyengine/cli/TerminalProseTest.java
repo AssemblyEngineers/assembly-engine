@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +29,9 @@ import org.junit.jupiter.api.Test;
 /// Check the generated words of every supported finding with controlled names and no source.
 /// Machine values and structural JSON keys can legitimately contain the same spellings.
 class TerminalProseTest {
+  private static final Pattern WORD = Pattern.compile("\\S+", Pattern.UNICODE_CHARACTER_CLASS);
+  private static final String HELP = "  = help: ";
+
   private static final Pattern CAUSES =
       Pattern.compile(
           Stream.of(Code.values())
@@ -39,16 +43,19 @@ class TerminalProseTest {
 
   @Test
   void eachCatalogPairHasReadableProse() {
-    var terminal = new TerminalFindings();
     for (var code : Code.values()) {
       for (var cause : code.causes()) {
+        // A new run exposes every step, including those shared by several causes.
+        var terminal = new TerminalFindings();
         Finding finding =
             code.template().contains("{name}")
                     || code.template().contains("{type}")
                     || code.template().contains("{member}")
                 ? new Finding.Named(code, cause, Place.NONE, "sample")
                 : new Finding.Plain(code, cause, Place.NONE);
-        check(terminal.text(finding, Rendering.TEXT));
+        String full = terminal.text(finding, Rendering.TEXT);
+        check(full);
+        checkHelpLength(full);
         check(terminal.text(finding, Rendering.SHORT));
         var explanation = explanation(terminal, finding);
         check(new String(CanonicalJson.write(explanation), StandardCharsets.UTF_8));
@@ -57,6 +64,63 @@ class TerminalProseTest {
             ((JsonString) explanation.members().get("standing")).value());
       }
     }
+  }
+
+  /// The limit covers the printed instruction and any example together.
+  private static void checkHelpLength(String output) {
+    for (String line : output.lines().filter(line -> line.startsWith(HELP)).toList()) {
+      assertTrue(WORD.matcher(line.substring(HELP.length())).results().count() <= 60, line);
+    }
+  }
+
+  @Test
+  void rejectsTheSixtyFirstWord() {
+    String line = HELP + "word ".repeat(60);
+    checkHelpLength(line);
+    assertThrows(AssertionError.class, () -> checkHelpLength(line + "example"));
+  }
+
+  @Test
+  void aMissingCauseStepPointsToTheCode() {
+    var finding = new Finding.Named(Code.PLAN_APPLY, Cause.EMPTY, Place.NONE, "sample");
+    String full = new TerminalFindings().text(finding, Rendering.TEXT);
+    assertEquals(
+        List.of(HELP + "See ae explain AE5002 for the next step."),
+        full.lines().filter(line -> line.startsWith(HELP)).toList());
+  }
+
+  @Test
+  void sameInstructionPrintsOnceEvenAcrossCapturesButEveryFindingKeepsItsStep() {
+    var first = new Finding.Named(Code.PLAN_CELLS, Cause.LONE_HALF, Place.NONE, "first");
+    var second = new Finding.Named(Code.PLAN_CELLS, Cause.LONE_HALF, Place.NONE, "second");
+    var other = new Finding.Named(Code.PLAN_CELLS, Cause.PROTECTED, Place.NONE, "third");
+    var terminal = new TerminalFindings();
+    String initial = terminal.text(first, Rendering.TEXT);
+    assertTrue(initial.contains(HELP + "Use an even height"), initial);
+    assertFalse(initial.contains("registry dump lists"), initial);
+    assertTrue(terminal.text(other, Rendering.TEXT).contains(HELP + "Move the element"));
+    terminal.capture(FindingContext.sources(Map.of()));
+    String repeated = terminal.text(second, Rendering.TEXT);
+    assertTrue(repeated.startsWith("error[AE5001]: "), repeated);
+    assertTrue(repeated.contains("second"), repeated);
+    assertFalse(repeated.contains(HELP), repeated);
+    assertEquals(initial, new TerminalFindings().text(first, Rendering.TEXT));
+    var event = new Event.Refused(List.of(first, second, other));
+    var encoded = (JsonObject) terminal.addTo(event, EventJson.of(event));
+    var findings = ((JsonArray) encoded.members().get("findings")).elements();
+    assertEquals(3, findings.size());
+    var steps =
+        findings.stream()
+            .map(
+                item -> {
+                  var original = (JsonObject) item;
+                  var explanation = (JsonObject) original.members().get("explanation");
+                  return assertInstanceOf(JsonArray.class, explanation.members().get("steps"));
+                })
+            .toList();
+    assertFalse(steps.getFirst().elements().isEmpty());
+    assertEquals(steps.getFirst(), steps.get(1));
+    assertFalse(steps.getFirst().equals(steps.getLast()));
   }
 
   @Test

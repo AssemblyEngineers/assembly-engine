@@ -128,7 +128,7 @@ class TerminalTextTest {
       var terminal = new TerminalFindings();
       String expected = terminal.text(finding, Rendering.TEXT);
       Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-      assertEquals(expected, terminal.text(finding, Rendering.TEXT));
+      assertEquals(expected, new TerminalFindings().text(finding, Rendering.TEXT));
     } finally {
       Locale.setDefault(previous);
     }
