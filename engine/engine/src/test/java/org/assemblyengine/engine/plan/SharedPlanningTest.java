@@ -467,6 +467,27 @@ class SharedPlanningTest {
     CoverageProof.verify(views.getFirst(), manifest, Set.of(P), views);
   }
 
+  /// Remove one selected file at a time so each refusal identifies its own lookup.
+  private void checkMissingStoredInputs(byte[] manifest) throws IOException {
+    var snapshotName = snapshot.digits() + ".json";
+    var snapshotPath = ".ae-world/snapshots/" + snapshotName;
+    var registryPath = ".ae-world/registry/" + registry.digits() + ".json";
+    for (var path : List.of(snapshotPath, registryPath)) {
+      var file = root.resolve(path);
+      var bytes = Files.readAllBytes(file);
+      Files.delete(file);
+      var refusal = assertThrows(ClaimDesign.Refusal.class, () -> verify(manifest));
+      var message = refusal.getMessage();
+      assertTrue(message.startsWith("AE4407 amber "), message);
+      assertTrue(message.contains(path), message);
+      if (path.equals(snapshotPath)) {
+        assertTrue(message.contains(".ae-world/manifests/" + snapshotName), message);
+      }
+      Files.write(file, bytes);
+      verify(manifest);
+    }
+  }
+
   /// Only a fresh comparison can renew evidence for an unchanged plan ID.
   @Test
   void checksEveryCandidateAndIgnoresDistantEdits() throws IOException {
@@ -483,6 +504,7 @@ class SharedPlanningTest {
     Files.createDirectories(path.getParent());
     Files.write(path, proof);
     verify(manifest);
+    checkMissingStoredInputs(manifest);
     header("far", 256, 0);
     dab("far", 256, 1, "grass");
     verify(manifest);
