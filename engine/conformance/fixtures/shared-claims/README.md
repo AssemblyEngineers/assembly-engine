@@ -17,7 +17,7 @@ world hall {
 ```
 
 ```json
-{"features":["shared-claims"],"format":2,"world":"hall"}
+{"features":["shared_claims"],"format":2,"world":"hall"}
 ```
 
 Use this `amber/assembly.ae` and substitute `blue` for `amber` in
@@ -44,7 +44,7 @@ and `pin` each set a single cell with one owner. Use these defaults.
 | blue.b | dab | P | structure | minecraft:gold_block |
 | blue.c | pin | R | structure | minecraft:torch |
 
-Use a yielding earth role for yielding earth, a body role for structure and
+Use `test:soil` for yielding earth, `test:body` for structure and
 a clear for air. The pin requires P as its support. Use only the listed
 elements for each case. Unless stated otherwise they are finished. Compile
 and solve each assembly separately. Plan and apply only the named assembly
@@ -68,7 +68,8 @@ step, including the hidden set and the saved original at P.
 
 Repeat through the second apply, then remove A first. Expect one index-only
 receipt, B alone and gold_block. Removing B now restores stone. Repeat with
-A a clear. Removing B must expose air owned by A. Removing A restores stone.
+A an ownerless clear. Removing B must expose air claimed by A with null
+owner. Removing A restores stone.
 With A a gap, expect no A contribution and stone on removal of B.
 
 After both applies, change A to yielding earth with `minecraft:granite`.
@@ -79,15 +80,18 @@ design to dirt must expose dirt. Check the original stone throughout.
 ## Conflicts and handover
 
 Change A to structure. Plan each assembly first in a fresh world. Both plans
-block at P with the same ordered contenders `amber.a`, `blue.b`. Neither
+block at P with AE4401 and ordered contenders `amber.a`, `blue.b`. Expect
+both `yields amber { to = [blue] }` and `yields blue { to = [amber] }`. Neither
 can apply. Repeat with B unfinished. A alone can apply. Finish B and repeat
 the conflict check against the built A.
 
 Append `yields amber { to = [blue] }` to `world.ae`. In both build orders
-expect the ranking table, with a warning for A at P naming B. Reverse the
+expect the ranking table, with AE4402 for A at P naming B. Reverse the
 yield and expect A to win. Remove the yield after planning and refuse the
-stale apply before a transaction. Reject self yields, missing targets and
-the two opposite directions together.
+stale apply with AE4406 before a transaction. Reject self yields, missing
+targets and the two opposite directions together with AE4400. Add a third
+assembly `cyan` with a structure at P instead of B. With amber yielding to
+blue and blue yielding to cyan, expect AE4401 for amber and cyan.
 
 With the original yield, give A and B the same gold_block. Apply A then B.
 The second receipt confirms B with zero writes, keeps A hidden and preserves
@@ -100,7 +104,7 @@ before removal. In a separate run remove A and add a new same-content
 
 Use B and C with initial air at P. Plan C in blue with B instead in amber
 as `amber.b`. Before the support is built, C blocks at R, naming P and
-the required amber apply.
+the required amber apply in AE4409.
 Apply amber, then blue. The second request writes R and records P as a
 support. Refuse rollback of the first receipt with the second receipt,
 blue, P and the support cause. Removing B while C stands must also block.
@@ -110,8 +114,8 @@ steps. Repeat with both added in one plan. Place P before R and undo R
 before P.
 
 Use the B then A ranking run. Refuse rollback of B while the later
-index-only A receipt survives, naming that receipt, amber, P and the
-claim change. Undo A offline, then undo B. Expect stone and no owner.
+index-only A receipt survives. Expect AE4408 naming that receipt, amber,
+P and the claim change. Undo A offline, then undo B. Expect stone and no owner.
 Repeat with the later A receipt in blue as `blue.a`. For A then B,
 undo B first and check that A and dirt return. Edit both designs before
 undo and check that their bytes stay unchanged. A failed later apply or
@@ -125,18 +129,71 @@ refresh blue and plan amber again against the same snapshot. Compare all
 plan files byte for byte, with zero amber solves. Move B to P with
 structure A and require a conflict. An earlier amber plan must now refuse
 apply. With stale or missing coverage for the overlap, require a refresh
-of blue and start no blue solve. In the A then B ranking run, remove the
-record of hidden A after both applies. Refuse removal and rollback of B
-without writing.
+of blue with AE4403 and start no blue solve. In the A then B ranking run,
+remove the record of hidden A after both applies. Refuse removal and rollback of B
+without writing, with AE4407.
 
 Measure moving A from P to Q with no blue elements, then with 24 finished
-blue dabs at [256 + 16i, 1, 1] for i from 0 through 23. Warm both runs,
+blue dabs at [256 + 16i, 1, 1] for i from 0 through 23. Repeat with each
+dab in a separate assembly named `far_0` through `far_23`. Warm all runs,
 alternate the same move and its reverse and compare paired timings against
 repeat runs of the baseline. Expect no slowdown beyond normal variation,
 no distant solves or lowering and identical amber plans for each direction.
+
+For each direction count from plan entry through publication, then separately
+from apply entry through the last preflight check. Include coverage checks
+on cache hits. Count spatial queries, visited cell keys, candidate rows,
+assembly headers, foreign design and result reads, history rows inspected,
+lowerings and solves. Count every visit, including repeated visits. Exclude
+setup and maintenance of the index before the move. Use the same fixed
+snapshot and applied A for each paired plan. Assert equal counts in all
+three runs for each direction, with zero visits to distant headers, cells
+or evidence. A scan of all assemblies to prove no overlap fails even if
+the timings match. As a positive control move one distant dab to Q and
+require its candidate to be visited and the earlier plan to refuse apply.
 
 Open the feature world with a reader lacking shared claims and initialize
 with a format 2 client that omits feature support. Both refuse before any
 edit, job or recovery. Compare the entire tree before and after. Repeat
 with an unsupported feature on a plan or receipt. A plain single-assembly
 world with an empty feature list keeps its previous behavior.
+
+## Earlier evidence
+
+Start with an earlier amber receipt `r-000000000001` for A at P, stone
+original and dirt visible. Enable the feature and add blue. With B at Q
+both assemblies can work independently. Reset, then put B at P. Blue
+blocks with AE4404 naming amber. Plan amber with B finished. Show AE4405
+for P and the earlier receipt before confirmation. Apply amber with no
+write. Expect a complete A contribution, source and refresh both
+`r-000000000002`, original stone and an unchanged first receipt.
+Apply B, remove B and check dirt. Refuse undo of the first receipt with
+AE4408 naming the refresh. Remove A and check stone. Repeat with a second
+hidden amber contribution at P. The refresh must retain it too. Omit the
+original evidence and require AE4407 before refresh.
+
+## Publication and recovery
+
+Use both ranking orders and the inverse of the second apply. Interrupt
+after preparing the receipt, after transaction success, after publishing
+the pending marker, after installing each chunk type, after installing the
+manifest and after marking the receipt indexed. Settle twice. Compare
+claims, ownership, history and live content with the uninterrupted run.
+Require one transaction at most. For a prepared index-only change without
+a marker expect failure and the preceding state. For one with a marker
+expect the complete new state. For an uncertain request use the original
+key and test both server outcomes. Delete the plan after transaction success
+and repeat. Corrupt the receipt's claim file or a staged companion and
+expect AE4407, no new transaction and an unsettled root.
+
+## Exact records
+
+In the A then B run, compare the first amber apply with
+[first.jsonl](first.jsonl). Each line supplies one complete file without
+its line ending. In order these are plan `claims.json`, receipt
+`claims.json` and `ownership/minecraft/overworld/r.0.0/c.0.0.claims.json`.
+Check the SHA-256 of each line against the corresponding manifest or
+receipt entry. The design winner is B while the applied winner is A.
+Retain the same first receipt when B takes the visible cell. Check that
+the second receipt's before state equals the first receipt's after state
+and the hidden A still names the first receipt.

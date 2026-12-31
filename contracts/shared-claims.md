@@ -1,23 +1,20 @@
 # Separate assemblies and shared claims
 
-ASS-736 proposal for agreement after ASS-593. Read with [world files and shared
+ASS-736 after ASS-593. Read with [world files and shared
 history](worlds.md) and the [synthetic cases](../engine/conformance/fixtures/shared-claims/README.md).
-The rules below are proposed, including the ownership decision in ASS-760.
 
 ## Scope
 
-Require the proposed feature `shared-claims` in `.ae-world/format.json` before
+Require the opt-in feature `shared_claims` in `.ae-world/format.json` before
 admitting siblings or yields. Keep format 2, one world lock, one receipt sequence
 and one ownership index. Key a cell by dimension and position. Each assembly
 compiles, solves, plans, applies and rolls back separately. Keep local names,
 bindings, data paths and releases local. A receipt identifies the acting assembly
 even when the result restores a foreign owner.
 
-Check required features at open and in the client handshake before reading
-feature records, starting work or changing files. A reader or client missing
-support must refuse with the feature and upgrade advice. Require the feature
-on new plans and history evidence too. Preserve the existing rules for worlds
-without it. Agree on the wire fields and client support before activation.
+Use the [world feature handshake](worlds.md#studio-handshake) from ASS-593. Preserve the
+existing rules for worlds without `shared_claims`. Enable only after the
+readers support it. The default remains off.
 
 ## Planning
 
@@ -30,7 +27,15 @@ to another assembly's claims.
 
 Use both the new footprint and the acting assembly's previous contributions,
 including hidden ones. Include affected units and supports. Reuse checked
-spatial coverage to exclude distant work. Bind only relevant foreign evidence
+spatial coverage to exclude distant work. Lookup work must be bounded by
+the cells touched and their actual candidates, independent of the number
+of assemblies. Maintain a world-wide spatial index when inputs change.
+Invalidate old and new coverage before publishing an edit. For an external
+edit require checked coverage again before planning. If freshness cannot be
+proved, refuse rather than treating a cached absence as current.
+An empty result must prove absence, including after a move into the area.
+Never scan assembly headers, designs or history to establish absence.
+Bind only relevant foreign evidence
 to the plan, in canonical order. A change outside this set leaves the plan
 bytes and ID identical with otherwise identical inputs. Recheck coverage,
 claims, yields and the affected history under the world lock before apply.
@@ -49,8 +54,9 @@ The parent may settle a cross-assembly conflict in `world.ae`.
 yields amber { to = [blue] }
 ```
 
-At a conflict, set aside a contender only for a directly named rival at
-that cell, then compose again. Warn each losing element with its cells and
+At a conflict, set aside all contenders yielding directly to a rival in
+the same conflict, then compose again. A yield through an intermediate
+assembly has no effect. Warn each losing element with its cells and
 the winner. Preserve ordinary ranking and local conflicts. Reject unknown,
 repeated or self references and cycles before planning. A missing direct
 yield leaves an unresolved conflict blocking.
@@ -98,10 +104,154 @@ Keep existing settlement, reversal order and partial reversal rules. Require
 complete evidence for the affected units. A later failed or fully undone
 apply does not block. A rollback never recompiles or edits either design.
 
-## Decisions before implementation
+## Earlier history
 
-Agree on the two compositions, direct yields, equal handover and the rule
-against undo past later claim-only changes. Settle with ASS-726 how to admit
-old history whose hidden contributions cannot be proved. Refuse ambiguous
-restoration until then. Specify the feature handshake, checked coverage,
-plan and history records, recovery and finding codes with their readers.
+Conversion alone establishes no hidden claims. Keep the checked original,
+visible owner, content and supports of earlier records. Treat their
+contribution sets as incomplete. An assembly can still plan and apply
+alone where no other assembly claims the affected cells. Before sharing
+such a cell, require the older assembly to apply again. Allow that refresh
+even with a finished foreign design present, subject to the normal conflict
+and support checks. A different assembly cannot perform the refresh.
+
+The refresh covers every earlier live position of the acting assembly,
+including releases, and records all its current contributions. Confirm
+unchanged cells without writing. Warn before confirmation that earlier
+applies cannot be undone past the refresh at shared cells. Refuse rollback
+across that boundary even after later releases. Keep the boundary in history
+if the refresh itself is undone. Never reconstruct the old
+hidden set from current files or live blocks. If an original or visible
+record cannot be proved, refuse instead of refreshing. Preserve earlier
+receipts byte for byte.
+
+## Records
+
+Use canonical JSON and the world contract's strict checks. The following
+lists give exact member sets. Every member is required, including empty
+arrays and explicit nulls. Reuse `Position`, `Content` and `Owner` from
+`schemas/plan-cells.schema.json`, with full names. Use receipt IDs from
+`schemas/receipt.schema.json`. Sort positions by y, z, x, names by code
+point and pairs lexicographically. Reject duplicates. All positions use
+the enclosing dimension.
+
+| Record | Members |
+| --- | --- |
+| Contribution | `element, role, standing, content, unit, supports, source` |
+| Result | `content, owner, co_owners` |
+| State | `original, claims, result, legacy, refresh` |
+| Plan row | `at, stage, design, intended, yields, before, after` |
+| History row | `at, before, after` |
+| File | `format, features, world, assembly, dimension, rows` |
+
+Each contribution has a full element name, role resource ID or null for
+an ownerless clear, and standing `yielding_earth`, `air`, `firm_earth`,
+`envelope` or `structure`. Use the complete resolved content. The unit
+is the sorted array of positions that must change together, including
+the cell itself. Supports is the sorted array of required positions.
+Source is the receipt that introduced this contribution, null for a
+design or a new contribution awaiting the current apply. Sort claims by
+element, one per element per cell. Retain the existing role declarations
+and merge and overlay inputs in the checked registry and role table.
+
+A result has complete content, an owner or null and a sorted array of
+full co-owner names. A state has the original content, all contributions
+and their composed result. With no claims the result restores the original
+with null owner and no shares. Use null for a state with no ownership or
+claims. For incomplete earlier evidence use an empty claims array and
+the recorded result, with `legacy` the last earlier receipt for that cell.
+Otherwise `legacy` is null. `refresh` is the receipt that closed the gap,
+null before refresh or where no gap existed. Keep a refreshed empty state
+as a boundary marker. Preserve the marker on subsequent changes. A plan
+that refreshes a cell has a non-null before.legacy and null after.legacy
+and after.refresh. Resolve after.refresh at receipt creation. A missing
+before state takes its original from the checked pre-claim snapshot.
+
+### Plan
+
+Add `features` to the manifest and cover `claims.json` in `files` and
+the plan ID. File identity matches the manifest, with `format` 2 and
+the exact sorted world features. Include one row per touched position,
+including support reads and unchanged competitors. The stage is the
+zero-based stage index, 0 for an unstaged plan. Repeat a read in each
+stage that needs it. Sort by stage then position. A change belongs to
+one stage, together with its entire unit. An index-only plan uses stage 0.
+
+Design lists the finished contributions. Intended is their composed result,
+null for no design or a blocking conflict. Yields lists the applicable
+direct pairs of assembly names, each `[loser,winner]`, for assemblies
+represented in either composition at that position. Before and after
+are the built states.
+Carry forward unchanged sources. Leave the after state equal to before
+on a conflict and mark the plan blocking. Cross-check every row against
+the plan cells, order, stages and role declarations. Allow foreign names
+only as checked contenders, contributions, results and shares. Keep
+manifest elements, releases and data paths local. Include declarations for
+all referenced roles. A foreign result must
+follow from surviving applied evidence. Reject an unproved foreign name.
+
+Bind releases to the affected before states in place of the global
+`released_through` counter. Omit that field for this feature. Recheck
+the exact rows for the selected stage at apply, using preceding committed
+stages for earlier changes. Check the same cells for new claims, including
+previously empty lookups. A changed projection blocks even an offline
+apply. Unrelated receipts do not invalidate the plan.
+
+### History and recovery
+
+Add `features` and `claims` to each new receipt. The latter is the
+fingerprint of `claims.json` beside the receipt. Use the same file identity
+as the receipt and its request or index-only dimension. Store the exact
+changed rows of the selected stage, sorted by position, with sources and
+refresh markers resolved to this receipt where introduced. An inverse
+exchanges the target's before and after states, retaining original source
+IDs. Include all changes even when no request exists. A failed receipt
+retains its proposed rows but contributes nothing.
+
+Add `features` and `claims` to the ownership manifest. Here `claims`
+maps each companion path to its fingerprint. Use the chunk path from
+`files` with `.own` replaced by `.claims.json`. Include chunks with only
+hidden claims or refresh markers as well. Each companion has exactly
+`format, features, world, dimension, rows`. Its rows have exactly
+`at, state`, sorted by position. Require agreement with live ownership,
+the original evidence and the last surviving receipt change. Keep
+earlier incomplete records until refreshed. At feature activation, seed
+incomplete states from verified live records under the world lock, using
+the same pending publication protocol. A missing companion, bad
+fingerprint or broken chain refuses use. Never accept a missing feature
+record as a legacy gap.
+
+Durably publish the receipt evidence with the prepared receipt before
+sending any request. Under the world lock use the existing pending index
+protocol for both chunk types and the manifest. Cover every companion put
+or removal in `pending.json`. Publish chunks before the manifest, mark
+the receipt indexed before clearing the marker. For an index-only change
+the durable pending marker commits the change. Before that point discard
+uncommitted staging and settle the prepared receipt as failed.
+
+On recovery verify the receipt, its file, request and pending fingerprints.
+For an uncertain transaction reconcile the original key first. A failed
+transaction leaves the old index. A committed transaction completes the
+recorded change once, even without the plan. Resume a pending publication
+from verified staged or already installed bytes. Refuse inconsistent,
+missing or ambiguous evidence and leave the root unsettled. Never derive
+missing claims from a design, issue another apply or silently drop a
+hidden contribution. Apply the same rules to rollback.
+
+## Findings
+
+Use these codes for this feature. Report full names and dimension and
+position where applicable. Sort by position then full name. Keep existing
+local conflict, support, protection and live-state findings.
+
+| Code | Severity | Condition and required message |
+| --- | --- | --- |
+| AE4400 | Error | Invalid yield. Name the declaration and reason. |
+| AE4401 | Error | Cross-assembly conflict. List contenders and both possible yield lines for each unresolved pair. |
+| AE4402 | Warning | Yielded cells. Name the losing element and winner. |
+| AE4403 | Error | Missing or stale coverage. Name the assembly to refresh. |
+| AE4404 | Error | Incomplete earlier claims. Name the older assembly to apply again before sharing. |
+| AE4405 | Warning | Refresh limits rollback. Name affected cells and earlier receipts before confirmation. |
+| AE4406 | Error | Changed claim projection. Identify the cell and require a new plan. |
+| AE4407 | Error | Unprovable claim evidence. Name the offending path and reason. |
+| AE4408 | Error | Rollback blocked by a later claim change or refresh boundary. Identify the receipt and cause. |
+| AE4409 | Error | Missing or lost support across assemblies. Name the dependent, support and required apply or removal. |
