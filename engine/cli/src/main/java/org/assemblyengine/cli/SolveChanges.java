@@ -152,16 +152,7 @@ final class SolveChanges {
         throw new IllegalArgumentException(name + " has the wrong staged file for " + member);
       }
       var bytes = SolveEvidence.artifact(jobs, id, List.of(source));
-      var retained = entry.evidence().acceptance().members().get("publishedValues");
-      var values = Engine.solvedValues(bytes);
-      if (retained != null || values.isPresent()) {
-        if (!(retained instanceof JsonArray records)
-            || records.elements().size() != members.size()
-            || values.isEmpty()
-            || !values.orElseThrow().encode().equals(records.elements().get(index))) {
-          throw new IllegalArgumentException(name + " has changed published value evidence");
-        }
-      }
+      checkValues(entry, name, bytes, index, members.size());
       if (!Fingerprint.of(bytes).text().equals(WorkerResult.text(fact, "solutionFingerprint"))
           || solved.putIfAbsent(destination, bytes) != null) {
         throw new IllegalArgumentException(
@@ -170,6 +161,20 @@ final class SolveChanges {
       if (!Engine.originalPeersMatch(bytes, original, WorkerBinding.local(name))) {
         throw new IllegalArgumentException(name + " has changed original peer answers");
       }
+    }
+  }
+
+  /// The complete record must match the guarded review for every returned member.
+  private static void checkValues(
+      SolveReview.Entry entry, String name, byte[] bytes, int index, int count) {
+    var retained = entry.evidence().acceptance().members().get("publishedValues");
+    var values = Engine.solvedValues(bytes);
+    if (retained == null && values.isEmpty()) return;
+    if (!(retained instanceof JsonArray records)
+        || records.elements().size() != count
+        || values.isEmpty()
+        || !values.orElseThrow().encode().equals(records.elements().get(index))) {
+      throw new IllegalArgumentException(name + " has changed published value evidence");
     }
   }
 

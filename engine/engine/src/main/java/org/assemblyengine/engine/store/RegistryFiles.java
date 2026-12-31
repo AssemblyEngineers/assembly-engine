@@ -16,6 +16,7 @@ public record RegistryFiles(Path root, String lock, String store, List<String> f
   public RegistryFiles {
     features = List.copyOf(features);
   }
+
   /// Explicit original input for existing readers of historical material.
   public static RegistryFiles original(Path root) {
     return new RegistryFiles(root, "ae.lock", ".ae");

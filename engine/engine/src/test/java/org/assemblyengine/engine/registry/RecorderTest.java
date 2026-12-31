@@ -72,12 +72,22 @@ class RecorderTest {
     var publication = new ValueDeclarations.Publication(result, marks, 17);
     var values = new ValueDeclarations(List.of(publication), List.of(), List.of());
     var recorder = new Recorder("glow");
-    recorder.elementKind(kind(new Name("source"), List.of(Member.solvedDataFile(result)))
-        .withValues(values));
+    recorder.elementKind(
+        kind(new Name("source"), List.of(Member.solvedDataFile(result))).withValues(values));
     var accepted = recorder.accepted().get("source");
-    var registration = new Registration("source", "test.glow", accepted.members(),
-        accepted.features(), accepted.reads(), accepted.lowers(), new TreeMap<>(),
-        accepted.presentation(), accepted.place(), accepted.referencePlace(), accepted.values());
+    var registration =
+        new Registration(
+            "source",
+            "test.glow",
+            accepted.members(),
+            accepted.features(),
+            accepted.reads(),
+            accepted.lowers(),
+            new TreeMap<>(),
+            accepted.presentation(),
+            accepted.place(),
+            accepted.referencePlace(),
+            accepted.values());
     assertTrue(ComponentRegistry.valueReach(registration, Set.of("test.spark", "test.glow")));
     assertEquals(false, ComponentRegistry.valueReach(registration, Set.of("test.glow")));
   }

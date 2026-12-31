@@ -32,8 +32,8 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.EditorResult;
-import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.layout.WorldFormat;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
@@ -411,11 +411,16 @@ public final class ComponentRegistry {
       for (var registration : loaded.value().registrations()) {
         if (!registration.values().equals(ValueDeclarations.NONE)) {
           var path = known(checked.held(), registration.component()).path();
-          findings.add(new Finding.Named(Code.MEMBER_SHAPE, Cause.INVALID_VALUE_DECLARATION,
-              new Place.WholeFile(path), registration.name()));
+          findings.add(
+              new Finding.Named(
+                  Code.MEMBER_SHAPE,
+                  Cause.INVALID_VALUE_DECLARATION,
+                  new Place.WholeFile(path),
+                  registration.name()));
         }
       }
-      if (!findings.isEmpty()) return new Inspection(refused(findings), checked, session, generation);
+      if (!findings.isEmpty())
+        return new Inspection(refused(findings), checked, session, generation);
     }
     return new Inspection(outcome, checked, session, generation);
   }

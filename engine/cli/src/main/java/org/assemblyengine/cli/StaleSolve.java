@@ -112,7 +112,10 @@ final class StaleSolve {
     /// The feature is selected by the world before any solver is started. Keep the current graph
     /// and any discovered waits for this run alone.
     private Waiting(
-        EditorResult initial, List<StaleSchedule.Step> steps, StaleOrder graph, List<String> features) {
+        EditorResult initial,
+        List<StaleSchedule.Step> steps,
+        StaleOrder graph,
+        List<String> features) {
       var metadata = initial.metadata().orElseThrow();
       this.graph = graph;
       values = features.contains(WorldFormat.PUBLISHED_VALUES);
@@ -389,13 +392,7 @@ final class StaleSolve {
       var run = new Run(site, events, captured, checkpoint, ledger, new Engine.ProposalCompiles());
       var previous = LastStale.read(paths, captured.result().bound().orElseThrow());
       var done = new ArrayList<Done>();
-      var layout = paths.layout();
-      var waiting =
-          new Waiting(
-              captured.result(),
-              steps,
-              ValueOrder.of(paths, captured.result()),
-              layout == null ? List.of() : layout.features());
+      var waiting = waiting(captured.result(), steps);
       var queue = new ArrayList<>(steps);
       while (!queue.isEmpty()) {
         var step = queue.removeFirst();
@@ -406,7 +403,7 @@ final class StaleSolve {
 
         // A later job sees exactly what it would see once the earlier offers were accepted, which
         // for a changed design takes binding it again.
-        if (!done.isEmpty() && !done.getLast().designs().isEmpty()) {
+        if (editedLast(done)) {
           var next = compile(designs(done));
           if (next.checkpoint().isEmpty()) {
             var refusal = StaleSchedule.solve(Cause.INCOMPLETE_CAPTURE, step.element());
@@ -422,21 +419,8 @@ final class StaleSolve {
         if (refusal.isPresent()) return refuse(events, List.of(refusal.orElseThrow()));
         if (waiting.deferred.containsKey(step.element())) continue;
         var request = new JsonObject(request(run, step, done));
-        if (waiting.checks(step.element())) {
-          var overlay = StandaloneWorker.overlay(site, request);
-          var binding = overlay.apply(ToolBinding.read(run.checkpoint()));
-          try {
-            SolveInputsProof.check(waiting.current, binding, step.element());
-          } catch (IllegalArgumentException changed) {
-            CommandLog.refused("the inputs of a solve changed", changed);
-            var finding =
-                Finding.Named.refused(
-                    Place.NONE,
-                    step.element(),
-                    Objects.toString(changed.getMessage(), "changed inputs"));
-            return refuse(events, List.of(finding));
-          }
-        }
+        var changed = checkInputs(run, step, request, waiting);
+        if (changed.isPresent()) return refuse(events, List.of(changed.orElseThrow()));
         var ended = job(owned.beforeJob(site, inputs), run, step, done, request, waiting);
         if (ended.isPresent()) return ended.orElseThrow();
         var source = waiting.waits.get(step.element());
@@ -457,6 +441,39 @@ final class StaleSolve {
       var exit = finish(run, done, projection, previous, waiting);
       if (exit == ExitCode.FINISHED) owned.completed();
       return exit;
+    }
+  }
+
+  /// Build the graph for the one selected world before choosing the first step.
+  private Waiting waiting(EditorResult result, List<StaleSchedule.Step> steps) throws IOException {
+    var layout = paths.layout();
+    return new Waiting(
+        result,
+        steps,
+        ValueOrder.of(paths, result),
+        layout == null ? List.of() : layout.features());
+  }
+
+  private static boolean editedLast(List<Done> done) {
+    return !done.isEmpty() && !done.getLast().designs().isEmpty();
+  }
+
+  /// Compare the worker's actual overlay with the prefix that established its prerequisites.
+  private static Optional<Finding> checkInputs(
+      Run run, StaleSchedule.Step step, JsonObject request, Waiting waiting) throws IOException {
+    if (!waiting.checks(step.element())) return Optional.empty();
+    var overlay = StandaloneWorker.overlay(run.site(), request);
+    var binding = overlay.apply(ToolBinding.read(run.checkpoint()));
+    try {
+      SolveInputsProof.check(waiting.current, binding, step.element());
+      return Optional.empty();
+    } catch (IllegalArgumentException changed) {
+      CommandLog.refused("the inputs of a solve changed", changed);
+      return Optional.of(
+          Finding.Named.refused(
+              Place.NONE,
+              step.element(),
+              Objects.toString(changed.getMessage(), "changed inputs")));
     }
   }
 
@@ -645,7 +662,6 @@ final class StaleSolve {
       return Optional.empty();
     }
 
-    run.events().stops(message, result);
     return failed(run, step, result, done);
   }
 
@@ -668,7 +684,6 @@ final class StaleSolve {
   /// The run ends with the cancellation of a job. The ledger removes every directory of the run.
   private ExitCode cancelled(Run run, WorkerPipe pipe, StaleSchedule.Step step) throws IOException {
     if (pipe.cancel() == WorkerPipe.Cancellation.TIMED_OUT) {
-      CommandLog.failed("the worker did not end after cancellation");
       run.events()
           .emit(
               new Event.Failed(
@@ -687,7 +702,6 @@ final class StaleSolve {
     try {
       results = offers(done, waiting);
     } catch (IllegalArgumentException invalid) {
-      CommandLog.refused("the solved results cannot be offered for review", invalid);
       var last = done.getLast();
       var refusal =
           SolveAcceptance.failed(

@@ -358,8 +358,12 @@ public final class ValueQueries {
     if (full.equals(element)
         || tag(origin).equals("value")
         || !includes(observations.get(origin), full)) throw ValueCodec.invalid();
+    validateAnswer(full, mode(row), answer);
+  }
+
+  /// Only an optional question can retain absence or the exact oversized answer.
+  private static void validateAnswer(String full, Mode mode, JsonValue answer) {
     var parts = ValueCodec.array(answer);
-    var mode = mode(row);
     var state = ValueCodec.text(parts.getFirst());
     if (state.equals("absent") && parts.size() == 1 && mode == Mode.OPTIONAL) return;
     var pair = ValueCodec.array(parts.get(1));
