@@ -88,7 +88,7 @@ public final class Digests {
   public static byte[] named(byte[] memberTexts, Map<String, byte[]> files) {
     var fingerprints = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     files.forEach(
-        (name, bytes) -> fingerprints.put(name, new JsonString(Fingerprint.of(bytes).text())));
+        (name, bytes) -> fingerprints.put(name, new JsonString(DataFingerprints.of(bytes).text())));
     if (!(CanonicalJson.read(memberTexts) instanceof ReadResult.Accepted(JsonValue texts))) {
       throw new IllegalArgumentException("member texts are not canonical JSON");
     }
@@ -105,7 +105,7 @@ public final class Digests {
     byte[] copy = new byte[bytes.remaining()];
     bytes.duplicate().get(copy);
 
-    return HexFormat.of().parseHex(Fingerprint.of(copy).digits());
+    return HexFormat.of().parseHex(DataFingerprints.of(copy).digits());
   }
 
   private Site.Extension element(String name) {
@@ -146,6 +146,7 @@ public final class Digests {
 
   /// The SHA-256 digest of the canonical bytes of an object.
   private static byte[] digest(Map<String, JsonValue> object) {
-    return HexFormat.of().parseHex(Fingerprint.of(new JsonObject(object)).digits());
+    return HexFormat.of()
+        .parseHex(DataFingerprints.of(CanonicalJson.write(new JsonObject(object))).digits());
   }
 }

@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
@@ -282,7 +283,7 @@ final class Jar {
       String path,
       String inputPath,
       byte[] bytes) {
-    if (!Fingerprint.of(bytes).equals(fingerprint)) {
+    if (!DataFingerprints.of(bytes).equals(fingerprint)) {
       throw Abort.because(Cause.FINGERPRINT_MISMATCH);
     }
     return switch (Zip.read(bytes)) {

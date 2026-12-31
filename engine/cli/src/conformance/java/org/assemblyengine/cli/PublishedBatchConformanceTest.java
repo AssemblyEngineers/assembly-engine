@@ -2,17 +2,26 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.plan.element.HashCounts;
+import org.assemblyengine.engine.solve.ReplayCounts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -52,6 +61,108 @@ class PublishedBatchConformanceTest {
     Files.writeString(
         site.resolve("world.lock"),
         "{\"components\":{\"test.spark\":\"" + key.text() + "\"},\"libraries\":{}}");
+  }
+
+  @Test
+  void hashesEachInputAndAnswersEachMatchingQuestionOncePerAcceptance() throws Exception {
+    var offers = readerBatch();
+    var producer = Files.readAllBytes(site.resolve("bay/data/solved/a.result"));
+    var publication = Engine.solvedValues(producer).orElseThrow().publications().getFirst();
+    var projection = CanonicalJson.write(publication.projection());
+    var design = Files.readAllBytes(site.resolve("bay/units.ae"));
+    var jobs = JobPaths.world(WorldLayout.open(site));
+    var staged =
+        SolveEvidence.artifact(
+            jobs, SolveGuard.id(offers.offers().getFirst()), List.of("solution"));
+    var observations = Engine.solvedValues(staged).orElseThrow().observations();
+    assertEquals(2, observations.size());
+    for (int attempt = 0; attempt < 2; attempt++) {
+      var questions = new ArrayList<JsonArray>();
+      var hashes = new ArrayList<byte[]>();
+      var approved =
+          HashCounts.observe(
+              hashes::add,
+              () ->
+                  ReplayCounts.observe(
+                      questions::add,
+                      () -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers)));
+      assertEquals(SolveGuard.claimed(offers.offers().getFirst()), approved);
+      assertEquals(observations.keySet(), java.util.Set.copyOf(questions));
+      assertEquals(observations.size(), questions.size());
+      for (var input : List.of(producer, projection, design, staged)) {
+        assertEquals(1, hashes.stream().filter(bytes -> Arrays.equals(bytes, input)).count());
+      }
+    }
+  }
+
+  @Test
+  void refusesAChangedProducerAfterReplayEvenWithTheSamePublication() throws Exception {
+    var offers = readerBatch();
+    var jobs = JobPaths.world(WorldLayout.open(site));
+    var source = site.resolve("bay/data/solved/a.result");
+    var changed = Files.readAllBytes(source);
+    var original = Engine.solvedValues(changed).orElseThrow();
+    changed[changed.length - 1] = 2;
+    assertEquals(original.encode(), Engine.solvedValues(changed).orElseThrow().encode());
+    var failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                ScopedValue.where(
+                        SolveAcceptance.BEFORE_FINAL_CHECK,
+                        () -> {
+                          try {
+                            Files.write(source, changed);
+                          } catch (IOException error) {
+                            throw new UncheckedIOException(error);
+                          }
+                        })
+                    .call(() -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers)));
+    assertTrue(failure.getMessage().contains("changed inputs during acceptance"));
+    assertTrue(Files.notExists(site.resolve("bay/data/solved/b.result")));
+  }
+
+  /// The reader is checked at its own prefix, again after the next job and in the final graph.
+  private SolveReviewRequest readerBatch() throws Exception {
+    var design = site.resolve("bay/units.ae");
+    Files.writeString(design, "unit a { revision = 1 }\n");
+    accept("a");
+    Files.writeString(
+        design,
+        """
+        unit a { revision = 1 }
+        unit b { revision = 1 sources = [a] }
+        unit c { revision = 1 }
+        """);
+    var request = JSON.createObjectNode();
+    request.putObject("open");
+    var results = request.putArray("offers");
+    batch("b", "c").forEach(offer -> results.add(offer.result()));
+    return SolveReviewRequest.read(
+        new Engine(WorldLayout.open(site)),
+        new ByteArrayInputStream(request.toString().getBytes(StandardCharsets.UTF_8)));
+  }
+
+  @Test
+  void failedProducerCannotReviveTheCommittedAnswerOrLeaveAPartialReview() throws Exception {
+    var design = site.resolve("bay/units.ae");
+    Files.writeString(design, "unit a { revision = 1 }\n");
+    accept("a");
+    var source = site.resolve("bay/data/solved/a.result");
+    var saved = Files.readAllBytes(source);
+    Files.writeString(
+        design,
+        """
+        unit a { revision = 10 }
+        unit b { revision = 1 sources = [a] }
+        """);
+    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
+    assertEquals(ExitCode.REFUSED, run.exit(), run.out());
+    var terminal = JSON.readTree(run.out().lines().toList().getLast());
+    assertEquals("refused", terminal.path("event").asString(), terminal::toString);
+    assertTrue(terminal.path("review").isEmpty());
+    assertArrayEquals(saved, Files.readAllBytes(source));
+    assertTrue(Files.notExists(site.resolve("bay/data/solved/b.result")));
   }
 
   @Test
@@ -168,6 +279,11 @@ class PublishedBatchConformanceTest {
 
   /// Validate the complete guarded result before applying its staged files in the fixture.
   private void accept(String... expected) throws Exception {
+    StaleAcceptance.WorldReview.read(site, batch(expected)).commit();
+  }
+
+  /// Take the complete ordered offers before the host starts acceptance.
+  private List<StaleAcceptance.Offer> batch(String... expected) throws Exception {
     var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
     assertEquals(ExitCode.FINISHED, run.exit(), run.out() + run.err());
     JsonNode terminal = JSON.readTree(run.out().lines().toList().getLast());
@@ -178,6 +294,6 @@ class PublishedBatchConformanceTest {
       offers.add(new StaleAcceptance.Offer(file.substring(0, file.indexOf('.')), result));
     }
     assertEquals(List.of(expected), offers.stream().map(StaleAcceptance.Offer::element).toList());
-    StaleAcceptance.WorldReview.read(site, offers).commit();
+    return offers;
   }
 }

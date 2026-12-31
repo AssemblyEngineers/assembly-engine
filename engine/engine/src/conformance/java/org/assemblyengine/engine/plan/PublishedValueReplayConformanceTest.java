@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -99,11 +100,14 @@ class PublishedValueReplayConformanceTest {
     var original = Map.of("data/a", file("a", producer, 1), "data/b", saved);
     var equal = Map.of("data/a", file("a", producer, 2), "data/b", saved);
     var changed = Map.of("data/a", file("a", producer(7), 3), "data/b", saved);
-    assertEquals(SolveState.CURRENT, state(layout, original, Set.of()));
-    assertEquals(SolveState.STALE, state(layout, original, Set.of("data/a")));
-    assertEquals(SolveState.CURRENT, state(layout, equal, Set.of()));
-    assertEquals(SolveState.STALE, state(layout, changed, Set.of()));
-    assertEquals(SolveState.INVALID, state(null, original, Set.of()));
+    Engine.sharingPhysicalReplay(() -> {
+      assertEquals(SolveState.CURRENT, state(layout, original, Set.of()));
+      assertEquals(SolveState.STALE, state(layout, original, Set.of("data/a")));
+      assertEquals(SolveState.CURRENT, state(layout, equal, Set.of()));
+      assertEquals(SolveState.STALE, state(layout, changed, Set.of()));
+      assertEquals(SolveState.INVALID, state(null, original, Set.of()));
+      return null;
+    });
   }
 
   /// The world declaration alone enables the new framing.

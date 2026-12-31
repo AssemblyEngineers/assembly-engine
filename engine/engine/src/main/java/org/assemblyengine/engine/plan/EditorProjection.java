@@ -11,7 +11,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
@@ -836,7 +835,7 @@ final class EditorProjection {
   }
 
   private static EditorResult.Input input(String kind, String path, byte[] bytes) {
-    return new EditorResult.Input(kind, path, Optional.of(Fingerprint.of(bytes).digits()));
+    return new EditorResult.Input(kind, path, Optional.of(DataFingerprints.of(bytes).digits()));
   }
 
   private static EditorResult.Input absent(String kind, String path) {

@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.Engine;
 import org.jspecify.annotations.Nullable;
 
 /// One job's retained proof. The ordered set is fixed before any result can be offered. The
@@ -177,7 +178,7 @@ record SolveEvidence(
 
   /// A changed on-disk proof cannot authorize an old offer.
   Fingerprint fingerprint() {
-    return Fingerprint.of(wire());
+    return Engine.guardedFingerprint(CanonicalJson.write(wire()));
   }
 
   /// Opens only direct children of pinned directories. A symbolic link anywhere in the path cannot

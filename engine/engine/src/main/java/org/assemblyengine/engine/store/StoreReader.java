@@ -7,11 +7,11 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CanonicalStream;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
@@ -37,7 +37,7 @@ public final class StoreReader {
   /// The digest of a stored file's bytes: the 64 hexadecimal digits that follow `sha256:` in their
   /// fingerprint.
   public static String digest(byte[] bytes) {
-    return Fingerprint.of(bytes).digits();
+    return DataFingerprints.of(bytes).digits();
   }
 
   /// Reads a file of a kind, given the name it has in the kind's directory.

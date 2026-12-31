@@ -51,6 +51,7 @@ import org.assemblyengine.engine.solve.SolveInputs.AreaObservation;
 import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.engine.solve.SurfaceReads;
 import org.assemblyengine.engine.solve.ValueEvidence;
+import org.assemblyengine.engine.solve.ValueQueries;
 import org.assemblyengine.engine.solve.WholeOwnership;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -87,7 +88,8 @@ public final class SolvedData {
   /// exact bytes as keys, and bound the amount of input kept by a large review.
   public static <T, X extends Throwable> T sharingReplay(ScopedValue.CallableOp<T, X> operation)
       throws X {
-    return new Review().during(() -> PeerSelections.sharingReplay(operation));
+    return new Review()
+        .during(() -> PeerSelections.sharingReplay(() -> ValueQueries.sharingReplay(operation)));
   }
 
   /// The review owns the byte keys, so a later read cannot change what a key means.
@@ -420,7 +422,7 @@ public final class SolvedData {
 
   /// Reads a structurally valid envelope, without comparing it to a current binding.
   public static Optional<Envelope> read(byte[] bytes) {
-    return checked(bytes, null, null, null);
+    return readOriginal(bytes);
   }
 
   /// Validates and compares the observed world reads against one captured planning snapshot.

@@ -37,6 +37,7 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
+import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.registry.ComponentArchives.CaptureMode;
@@ -289,7 +290,8 @@ public final class ComponentRegistry {
       var retained = jars.get(source.inputPath());
       if (retained == null || source.bytes().isEmpty()) return false;
       byte[] bytes = source.bytes().orElseThrow();
-      if (!retained.sameBytes(bytes) || !fingerprint.equals(Fingerprint.of(bytes))) return false;
+      if (!retained.sameBytes(bytes) || !fingerprint.equals(DataFingerprints.of(bytes)))
+        return false;
     }
     return true;
   }
@@ -311,7 +313,7 @@ public final class ComponentRegistry {
       var jars = new LinkedHashMap<Fingerprint, byte[]>();
       for (var entry : capture.jars().orElseThrow().entrySet()) {
         byte[] bytes = entry.getValue().bytes();
-        var fingerprint = Fingerprint.of(bytes);
+        var fingerprint = DataFingerprints.of(bytes);
         if (files.store().equals(".ae-world") && !files.jar(fingerprint).equals(entry.getKey()))
           return Optional.empty();
         jars.put(fingerprint, bytes);
@@ -482,7 +484,7 @@ public final class ComponentRegistry {
     /// Identifies the exact input paths, bytes and absences in a capture.
     private static Identity of(Checked checked) {
       var jars = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
-      checked.jarBytes().forEach((path, bytes) -> jars.put(path, Fingerprint.of(bytes)));
+      checked.jarBytes().forEach((path, bytes) -> jars.put(path, DataFingerprints.of(bytes)));
       return new Identity(
           checked.lockBytes().map(Fingerprint::of), Map.copyOf(jars), checked.absentJars());
     }

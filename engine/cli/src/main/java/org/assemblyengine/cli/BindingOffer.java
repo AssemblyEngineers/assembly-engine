@@ -8,7 +8,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.canonical.json.CanonicalJson;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -84,7 +83,7 @@ final class BindingOffer {
         if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted(JsonObject table))) {
           throw new IllegalArgumentException("Invalid solution bindings. Solve again.");
         }
-        return new Prior(new JsonString(Fingerprint.of(bytes).text()), table);
+        return new Prior(new JsonString(Engine.guardedFingerprint(bytes).text()), table);
       }
     }
   }
@@ -151,6 +150,6 @@ final class BindingOffer {
             "previousFingerprint",
             previous,
             "fingerprint",
-            new JsonString(Fingerprint.of(contents).text())));
+            new JsonString(Engine.guardedFingerprint(contents).text())));
   }
 }

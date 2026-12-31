@@ -36,7 +36,8 @@ public final class Entry implements Authoring {
               byte revision = (byte) problem.element().integer(new Name("revision"));
               if (revision == 7 && problem.element().has(member)) level++;
               if (revision == 8) problem.valueSources(new Name("unit"));
-              problem.publish(member, key, new ValueAnswer.IntegerValue(level));
+              // A faulty producer omits its required publication.
+              if (revision != 10) problem.publish(member, key, new ValueAnswer.IntegerValue(level));
               if (revision == 9) {
                 var addition =
                     new DesignEdit.NewElement(

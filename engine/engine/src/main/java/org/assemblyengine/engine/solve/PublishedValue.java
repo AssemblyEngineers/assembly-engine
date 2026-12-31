@@ -8,6 +8,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.extension.api.ValueDeclarations.Publication;
 import org.assemblyengine.extension.api.ValueKey;
 import org.assemblyengine.extension.api.space.Position;
@@ -95,7 +96,7 @@ public final class PublishedValue {
 
   /// The digest a reader retains for a known answer.
   public Fingerprint fingerprint() {
-    return Fingerprint.of(projection());
+    return DataFingerprints.of(CanonicalJson.write(projection()));
   }
 
   /// Validate the stored order, declaration and exact bytes before returning the projection.

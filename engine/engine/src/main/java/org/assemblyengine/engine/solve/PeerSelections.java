@@ -352,10 +352,9 @@ public final class PeerSelections {
 
   /// Include even excluded elements, since a changed reference can move a peer into reach.
   /// Locations in the source, solved states and data file members cannot affect a selection.
-  private record Subject(
-      String name, String component, String kind, Map<String, JsonValue> values) {
+  record Subject(String name, String component, String kind, Map<String, JsonValue> values) {
     /// Preserve omissions and written values, including references and the members they lead to.
-    private static Subject of(SolvedBinding binding, Element element) {
+    static Subject of(SolvedBinding binding, Element element) {
       var declaration =
           binding.metadata().kinds().stream()
               .filter(
@@ -375,7 +374,7 @@ public final class PeerSelections {
   }
 
   /// The whole projection that can influence a query, including registered geometry and settings.
-  private record Design(
+  record Design(
       List<String> uses,
       List<Kind> kinds,
       List<Group> groups,
@@ -384,7 +383,7 @@ public final class PeerSelections {
       Map<ReferencePlace.Target, BoundCalculations.Registration> calculations,
       List<Subject> elements) {
     /// Compare actual declarations and values, leaving callbacks out of the key.
-    private static Design of(
+    static Design of(
         SolvedBinding binding,
         Map<ReferencePlace.Target, BoundCalculations.Registration> calculations) {
       return new Design(

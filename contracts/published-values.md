@@ -14,15 +14,8 @@ question or a solved file cannot turn the feature on. Reject attempts to
 use it without the declaration. Keep the stage 2 layout and single
 assembly rule. Sibling assemblies and connections require later work.
 
-Inspect lists the required features and the Engine's supported features
-for that world. For a world with no required features both lists stay empty
-so existing clients can open it.
-For a world using this feature, require the client to echo the exact sorted
-feature list in `initializationOptions.ae.features` with the existing world,
-format and selected assembly. Refuse omission or disagreement before recovery,
-jobs or edits. An older Studio must report that the world needs a newer Studio.
-Keep the stage 2 handshake for an empty list. Release a compatible Studio
-reader before enabling the feature.
+Follow the [Studio handshake](worlds.md#studio-handshake) before enabling
+this feature.
 
 A solver needs a fact determined by another solve, such as a set of positions.
 It can discover the other element during the solve. Its design alone cannot

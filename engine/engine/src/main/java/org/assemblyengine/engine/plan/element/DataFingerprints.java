@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.Fingerprint;
 
@@ -12,6 +13,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 /// a fingerprint, even when a proposal replaces a file at the same path.
 public final class DataFingerprints {
   private static final ScopedValue<DataFingerprints> REVIEW = ScopedValue.newInstance();
+  static final ScopedValue<Consumer<byte[]>> HASHED = ScopedValue.newInstance();
   private static final int BYTE_LIMIT = 64 * 1024 * 1024;
   private static final int FILE_LIMIT = 4096;
   private final Map<byte[], Fingerprint> captured =
@@ -28,7 +30,12 @@ public final class DataFingerprints {
   /// Give the staged compiles one bounded set of retained captures.
   public static <T, X extends Throwable> T sharing(ScopedValue.CallableOp<T, X> operation)
       throws X {
-    return new DataFingerprints(Fingerprint::of).during(operation);
+    return new DataFingerprints(
+            bytes -> {
+              if (HASHED.isBound()) HASHED.get().accept(bytes.clone());
+              return Fingerprint.of(bytes);
+            })
+        .during(operation);
   }
 
   <T, X extends Throwable> T during(ScopedValue.CallableOp<T, X> operation) throws X {

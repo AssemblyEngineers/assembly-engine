@@ -4,12 +4,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.solve.WholeOwnership;
 import org.jspecify.annotations.Nullable;
 
@@ -102,13 +104,15 @@ final class SolveGuard {
     if (ids.isEmpty() || ids.stream().distinct().count() != ids.size()) {
       throw new IllegalArgumentException("empty review or repeated job");
     }
-    return Fingerprint.of(new JsonArray(ids.stream().<JsonValue>map(JsonString::new).toList()));
+    return Engine.guardedFingerprint(
+        CanonicalJson.write(new JsonArray(ids.stream().<JsonValue>map(JsonString::new).toList())));
   }
 
   /// Includes every job and its exact edit. An artifact change changes its evidence fingerprint.
   static Fingerprint fingerprint(List<Job> jobs) {
     membership(jobs.stream().map(Job::id).toList());
-    return Fingerprint.of(new JsonArray(jobs.stream().<JsonValue>map(Job::wire).toList()));
+    return Engine.guardedFingerprint(
+        CanonicalJson.write(new JsonArray(jobs.stream().<JsonValue>map(Job::wire).toList())));
   }
 
   /// A caller's claimed fingerprint is only useful after checking it against the retained review.

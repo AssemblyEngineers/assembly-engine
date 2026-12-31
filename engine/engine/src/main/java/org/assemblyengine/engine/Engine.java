@@ -315,6 +315,11 @@ public final class Engine {
             () -> CapturedPhysics.sharingReplay(() -> SolvedData.sharingReplay(operation))));
   }
 
+  /// The same immutable input may appear in an offer, the staged model and its binding table.
+  public static Fingerprint guardedFingerprint(byte[] bytes) {
+    return DataFingerprints.of(bytes);
+  }
+
   /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting
   /// takes what a member of a kind takes. With no group to name, no site setting to inherit and
   /// none of the member types that a footprint, a `closedWhen` or a `singular` goes with, the kind

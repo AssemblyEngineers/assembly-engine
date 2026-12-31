@@ -972,8 +972,9 @@ Return one canonical JSON object. For example,
 ```
 
 All fields are required. The Engine lists supported read and write
-formats and supported feature names. The root lists its required
-features and assemblies in name order. The `kind` is `world`,
+formats and the supported features required by this world. The root lists its required
+features and assemblies in name order. Both feature lists are empty for an ordinary world.
+The `kind` is `world`,
 `convertible`, `interrupted` or `invalid`. For a site return its name
 in `world`, empty assemblies, path `site.ae` and the conversion message.
 For an interruption return the affected path, reason and operation
@@ -994,6 +995,13 @@ That root remains closed until recovery completes. Otherwise set
 
 Require `initializationOptions.ae` on `initialize` to include
 `{"worldFormat":2,"world":"hall","assembly":"bay"}` for this example.
+For a world with required features, also require the exact sorted list in
+`initializationOptions.ae.features`. For an empty list allow omission or
+`[]`. If the required list is omitted or the supplied list differs, refuse
+before recovery, jobs or edits with this message.
+
+> This world needs a newer Studio. Your files are unchanged.
+
 Check these before recovery, job ledger creation or edits. If the client
 omits the handshake or sends an unsupported format, return this message.
 

@@ -8,6 +8,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -16,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.ValueKey;
@@ -23,6 +26,31 @@ import org.jspecify.annotations.Nullable;
 
 /// Selection and value reads share their authority checks with replay.
 public final class ValueQueries {
+  private static final ScopedValue<Map<Question, Answer>> REVIEW = ScopedValue.newInstance();
+  static final ScopedValue<Consumer<JsonArray>> REPLAYED = ScopedValue.newInstance();
+  private static final int REVIEW_LIMIT = 4096;
+
+  /// Retain one checked answer per question and reader within the current review.
+  public static <T, X extends Throwable> T sharingReplay(ScopedValue.CallableOp<T, X> operation)
+      throws X {
+    return ScopedValue.where(REVIEW, new LinkedHashMap<Question, Answer>()).call(operation);
+  }
+
+  /// Reader identity and declarations distinguish equal arguments in different problems.
+  private record Question(
+      String assembly,
+      String solver,
+      PeerSelections.Subject reader,
+      EditorResult.Kind kind,
+      List<String> requires,
+      JsonArray arguments) {}
+
+  /// Keep the inputs that justified this answer with the answer itself.
+  private record Answer(Object proof, JsonValue value) {}
+
+  /// A checked record belongs to one exact file, including its opaque payload.
+  private record PublicationProof(JsonValue authority, ValueEvidence source) {}
+
   private final EditorResult.SolvedBinding binding;
   private final ElementScope scope;
   private final String target;
@@ -94,6 +122,74 @@ public final class ValueQueries {
 
   /// Recheck the exact origin before granting access to the source.
   private List<Source> select(JsonArray question) {
+    if (REVIEW.isBound()) {
+      var proof = selectionProof(question);
+      if (proof.isPresent()) {
+        var answer = replay(question, proof.orElseThrow(), () -> selection(question));
+        observations.put(question, answer);
+        if (answer instanceof JsonArray names) {
+          return names.elements().stream()
+              .map(name -> new Source(question, scope.local(ValueCodec.text(name))))
+              .toList();
+        }
+        var name = scope.local(ValueCodec.text(answer));
+        element(name);
+        return List.of(new Source(question, name));
+      }
+    }
+    return selectNow(question);
+  }
+
+  /// The reader key fixes the written references. Only their actual target must still exist. Nearby
+  /// selections also depend on places, inherited settings and verified calculations.
+  private Optional<?> selectionProof(JsonArray question) {
+    var row = question.elements();
+    if (tag(question).equals("reference")) {
+      return Optional.ofNullable(element(target).members().get(ValueCodec.text(row.get(1))));
+    }
+    if (tag(question).equals("members")) {
+      var kind = ValueCodec.text(row.get(2));
+      return Optional.of(
+          List.of(
+              PeerSelections.declaration(binding, solver, kind),
+              PeerQueries.select(binding, solver, kind, target).stream()
+                  .map(EditorResult.Element::name)
+                  .toList()));
+    }
+    return BoundCalculations.registrations(binding.calculations())
+        .map(registrations -> PeerSelections.Design.of(binding, registrations));
+  }
+
+  private JsonValue selection(JsonArray question) {
+    selectNow(question);
+    return Objects.requireNonNull(observations.get(question));
+  }
+
+  /// Reuse only when the question and its relevant binding both agree.
+  private JsonValue replay(JsonArray question, Object proof, Supplier<JsonValue> compute) {
+    if (!REVIEW.isBound()) return compute.get();
+    var reader = element(target);
+    var key =
+        new Question(
+            scope.assembly(),
+            solver,
+            PeerSelections.Subject.of(binding, reader),
+            kind(reader),
+            binding.requires().getOrDefault(solver, List.of()),
+            question);
+    var answers = REVIEW.get();
+    var saved = answers.get(key);
+    if (saved != null && saved.proof().equals(proof)) return saved.value();
+    if (REPLAYED.isBound()) REPLAYED.get().accept(question);
+    var value = compute.get();
+    if (saved != null || answers.size() < REVIEW_LIMIT) {
+      answers.put(key, new Answer(proof, value));
+    }
+    return value;
+  }
+
+  /// Resolve and record the selection from this binding on a fresh question.
+  private List<Source> selectNow(JsonArray question) {
     var row = question.elements();
     var tag = ValueCodec.text(row.getFirst());
     if (tag.equals("reference")) {
@@ -167,15 +263,16 @@ public final class ValueQueries {
     if (!declarations.reads().contains(key)
         || !canUse(key)
         || !includes(observations.get(source.origin()), full)) throw ValueCodec.invalid();
+    var producer = kind(element(source.name()));
     var publication =
-        kind(element(source.name())).values().publications().stream()
-            .filter(p -> p.key().sameName(key))
-            .findFirst();
+        producer.values().publications().stream().filter(p -> p.key().sameName(key)).findFirst();
     var subject =
         scope.qualify(target) + " reads " + full + " " + key.component() + ":" + key.name().text();
     if (publication.isEmpty()) {
       if (mode == Mode.REQUIRED) throw new IllegalArgumentException(subject + " is absent");
-      observations.put(question, new JsonArray(List.of(new JsonString("absent"))));
+      observations.put(
+          question,
+          replay(question, producer, () -> new JsonArray(List.of(new JsonString("absent")))));
       return Optional.empty();
     }
     var declared = publication.orElseThrow();
@@ -198,6 +295,8 @@ public final class ValueQueries {
             .orElseThrow(() -> waitFor(source, question, full, member, subject));
     var value = record.publication(key);
     var pair = ValueEvidence.pair(full, member);
+    var proof =
+        new PublicationProof(Objects.requireNonNull(observations.get(source.origin())), record);
     if (value.unavailable()) {
       if (mode == Mode.REQUIRED) {
         throw new IllegalArgumentException(
@@ -205,17 +304,28 @@ public final class ValueQueries {
       }
       observations.put(
           question,
-          new JsonArray(
-              List.of(
-                  new JsonString("unavailable"),
-                  pair,
-                  new JsonInteger(value.size()),
-                  new JsonInteger(declared.limit()))));
+          replay(
+              question,
+              proof,
+              () ->
+                  new JsonArray(
+                      List.of(
+                          new JsonString("unavailable"),
+                          pair,
+                          new JsonInteger(value.size()),
+                          new JsonInteger(declared.limit())))));
     } else {
       observations.put(
           question,
-          new JsonArray(
-              List.of(new JsonString("known"), pair, new JsonString(value.fingerprint().text()))));
+          replay(
+              question,
+              proof,
+              () ->
+                  new JsonArray(
+                      List.of(
+                          new JsonString("known"),
+                          pair,
+                          new JsonString(value.fingerprint().text())))));
     }
     return Optional.of(value);
   }

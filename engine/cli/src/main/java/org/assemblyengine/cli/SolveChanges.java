@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,15 +13,16 @@ import java.util.Map;
 import java.util.Objects;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.lsp.ToolProjection;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +38,7 @@ final class SolveChanges {
   private final Map<String, byte[]> designs = new LinkedHashMap<>();
   private final Map<String, byte[]> solved = new LinkedHashMap<>();
   private final Map<String, Map<String, byte[]>> stores = new LinkedHashMap<>();
+  private List<EditorResult.Input> initial = List.of();
 
   /// Open designs and kits are the initial overlay. Earlier design edits replace those bytes.
   SolveChanges(Path site, EditorInputs inputs, Map<String, ToolText.Current> open)
@@ -69,7 +72,76 @@ final class SolveChanges {
       throw new IllegalArgumentException(
           finding.map(f -> f.message()).orElse("cannot bind the guarded design"));
     }
+    var layout = jobs.layout();
+    if (initial.isEmpty()
+        && layout != null
+        && layout.features().contains(WorldFormat.PUBLISHED_VALUES)) {
+      // A files-only capture cannot see the missing data names supplied by binding.
+      initial =
+          result.inputs().orElseThrow().stream()
+              .filter(input -> !input.kind().equals("data") || input.digest().isPresent())
+              .toList();
+    }
     return result;
+  }
+
+  /// Reopen the world and compare the original disk capture with the same buffers and selectors.
+  /// The staged overlay must never hide a changed write target.
+  void verifyInputs(WorldLayout layout, List<SolveReview.Entry> entries) throws IOException {
+    var current = WorldLayout.open(site);
+    current.checkSolveAcceptance();
+    if (!layout.features().equals(current.features())
+        || !layout.world().equals(current.world())
+        || !layout.assembly().equals(current.assembly())
+        || !layout.legacyHistory().equals(current.legacyHistory())
+        || !layout.designPaths().equals(current.designPaths())) {
+      throw new IllegalArgumentException("changed world during acceptance");
+    }
+    var buffers = new LinkedHashMap<String, byte[]>();
+    open.forEach((path, text) -> buffers.put(path, text.source().bytes()));
+    var fresh = new Engine(current).captureForEditor(inputs, buffers);
+    if (!fresh.inputs().equals(initial)) {
+      throw new IllegalArgumentException("changed inputs during acceptance");
+    }
+    var checkedStores = new LinkedHashSet<String>();
+    for (var entry : entries) {
+      var facts = entry.evidence().acceptance();
+      var target = WorkerResult.text(facts, "element");
+      verifyStore(entry, target, checkedStores);
+      checkSolvedDirectory(target);
+      var members = WorkerResult.members(facts);
+      for (int index = 0; index < members.size(); index++) {
+        var member = WorkerResult.text(members.get(index), "member");
+        var source = index == 0 ? "solution" : "solution." + member;
+        var bytes = SolveEvidence.artifact(jobs, entry.job().id(), List.of(source));
+        if (!Arrays.equals(bytes, solved.get(WorkerResult.destination(target, member)))) {
+          throw new IllegalArgumentException("changed staged solution for " + target);
+        }
+      }
+    }
+  }
+
+  /// Each component's first store guard covers the committed store. Later guards include preceding
+  /// moves, whose artifacts must still agree with the checked overlay.
+  private void verifyStore(SolveReview.Entry entry, String target, java.util.Set<String> checked)
+      throws IOException {
+    var guard = WorkerResult.StoreAcceptance.read(entry.evidence().acceptance());
+    if (guard.isEmpty()) return;
+    var store = guard.orElseThrow();
+    if (checked.add(store.component())
+        && !store
+            .fingerprint()
+            .equals(
+                SolverStore.fingerprint(WorkerBinding.dataRoot(site, target), store.component()))) {
+      throw new IllegalArgumentException("changed store for " + target);
+    }
+    var staged = Objects.requireNonNull(stores.get(store.component()));
+    for (var companion : store.companions()) {
+      var name = StoreName.parse(companion.name());
+      if (!Arrays.equals(staged.get(name.path()), companionBytes(entry, name))) {
+        throw new IllegalArgumentException("changed staged store file " + name.path());
+      }
+    }
   }
 
   /// Reconstructs the edit from the retained facts and actual file versions. Caller-supplied paths,
@@ -153,7 +225,9 @@ final class SolveChanges {
       }
       var bytes = SolveEvidence.artifact(jobs, id, List.of(source));
       checkValues(entry, name, bytes, index, members.size());
-      if (!Fingerprint.of(bytes).text().equals(WorkerResult.text(fact, "solutionFingerprint"))
+      if (!Engine.guardedFingerprint(bytes)
+              .text()
+              .equals(WorkerResult.text(fact, "solutionFingerprint"))
           || solved.putIfAbsent(destination, bytes) != null) {
         throw new IllegalArgumentException(
             name + " has a changed or repeated solution for " + member);
@@ -217,12 +291,8 @@ final class SolveChanges {
     var moves = new LinkedHashMap<String, byte[]>();
     for (var companion : store.companions()) {
       var name = StoreName.parse(companion.name());
-      var path = new ArrayList<String>();
-      path.add(CompanionDirectory.NAME);
-      name.owner().ifPresent(owner -> path.add(owner.text()));
-      path.add(name.filename());
-      var bytes = SolveEvidence.artifact(jobs, entry.job().id(), path);
-      if (!Fingerprint.of(bytes).text().equals(companion.fingerprint())
+      var bytes = companionBytes(entry, name);
+      if (!Engine.guardedFingerprint(bytes).text().equals(companion.fingerprint())
           || moves.putIfAbsent(name.path(), bytes) != null) {
         throw new IllegalArgumentException(
             target.name() + " has a changed store file " + name.path());
@@ -233,6 +303,15 @@ final class SolveChanges {
         replacements.add(new StoreFile(StoreName.parse(path), ByteBuffer.wrap(bytes))));
     captured.check(new Name(WorkerBinding.local(target.name())), replacements);
     staged.putAll(moves);
+  }
+
+  /// Resolve only the artifact owned by the selected job.
+  private byte[] companionBytes(SolveReview.Entry entry, StoreName name) throws IOException {
+    var path = new ArrayList<String>();
+    path.add(CompanionDirectory.NAME);
+    name.owner().ifPresent(owner -> path.add(owner.text()));
+    path.add(name.filename());
+    return SolveEvidence.artifact(jobs, entry.job().id(), path);
   }
 
   /// Uses the effective text of the staged design. The retained post-edit text must be the exact
@@ -274,7 +353,9 @@ final class SolveChanges {
 
   /// Absence is a distinct guard from the fingerprint of an empty file.
   private static JsonValue fingerprint(EditorResult.@Nullable Source source) {
-    return source == null ? JsonNull.NULL : new JsonString(Fingerprint.of(source.bytes()).text());
+    return source == null
+        ? JsonNull.NULL
+        : new JsonString(Engine.guardedFingerprint(source.bytes()).text());
   }
 
   /// A missing target means the previous binding is no longer the one the job solved.
