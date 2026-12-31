@@ -75,13 +75,21 @@ class WorldConversionCommandTest {
     String digest = ((JsonString) preview.members().get("fingerprint")).value();
     int inputs = inputCount(preview);
     assertEquals("", stderr());
-    assertTrue(
-        invoke(0, "convert", "--assembly", "bay", "--preview")
-            .startsWith("entries " + inputs + "\n"));
+    var text = invoke(0, "convert", "--assembly", "bay", "--preview");
+    assertTrue(text.startsWith("entries " + inputs + "\n"));
+    assertTrue(text.contains("Files moved 0, created 5, removed 1\n"), text);
+    assertTrue(text.contains("No blocks or server records will change."));
+    assertTrue(text.contains("Undo restores files only and ends at the first change"));
+    assertTrue(text.contains("Warning at .ae  Plan comparison requires"));
+    assertTrue(text.endsWith("ae world convert --assembly bay --confirm " + digest + "\n"));
     assertEquals("", stderr());
-    run(1, "convert", "--assembly", "bay", "--confirm", "stale", "--json");
+    assertEquals(
+        "refused. Preview changed. Review it again.\n",
+        invoke(1, "convert", "--assembly", "bay", "--confirm", "stale"));
     assertEquals("", stderr());
-    run(0, "convert", "--assembly", "bay", "--confirm", digest, "--json");
+    assertEquals(
+        "converted. The converted world is ready.\n",
+        invoke(0, "convert", "--assembly", "bay", "--confirm", digest));
     assertEquals("entries " + inputs + " of " + inputs + "\n", stderr());
     assertTrue(Files.isRegularFile(root.resolve("world.ae")));
     assertEquals(
@@ -98,19 +106,88 @@ class WorldConversionCommandTest {
     assertSamePreview(undo, run(0, "--json", "undo-conversion", "--preview"));
     String reverse = ((JsonString) undo.members().get("fingerprint")).value();
     int converted = inputCount(undo);
-    assertTrue(invoke(0, "undo-conversion", "--preview").startsWith("entries " + converted + "\n"));
+    var restore = invoke(0, "undo-conversion", "--preview");
+    assertTrue(restore.startsWith("entries " + converted + "\n"));
+    assertTrue(restore.contains("Undo ends at the first change"));
+    assertTrue(restore.endsWith("ae world undo-conversion --confirm " + reverse + "\n"));
     assertEquals("", stderr());
     Files.writeString(root.resolve("bay/part.ae"), "cells extra {}");
-    run(1, "undo-conversion", "--confirm", reverse);
+    var blocked = invoke(1, "undo-conversion", "--preview");
+    assertTrue(blocked.contains("Refusal at bay/part.ae  Changed since conversion."), blocked);
+    assertFalse(blocked.contains("--confirm"));
+    assertEquals(
+        "refused. Preview changed. Review it again.\n",
+        invoke(1, "undo-conversion", "--confirm", reverse));
     assertEquals("", stderr());
     assertTrue(Files.isRegularFile(root.resolve("bay/part.ae")));
     Files.delete(root.resolve("bay/part.ae"));
-    run(0, "undo-conversion", "--confirm", reverse);
+    assertEquals(
+        "restored. Original files restored. Blocks and server records are unchanged.\n",
+        invoke(0, "undo-conversion", "--confirm", reverse));
     assertEquals("entries " + converted + " of " + converted + "\n", stderr());
     assertTrue(Files.isRegularFile(root.resolve("site.ae")));
     assertFalse(Files.exists(root.resolve(".ae-world")));
     var recovery = run(0, "recover", "--json");
     assertEquals(recovery, run(0, "--json", "recover"));
+    assertEquals("", stderr());
+  }
+
+  /// Directory summaries keep a plan and a receipt readable regardless of the number of files.
+  @Test
+  void groupsTheRealInventoryInBothDirections() throws IOException {
+    root = Files.createDirectory(root.resolve("Site with spaces"));
+    Path fixtures = Path.of(System.getProperty("assembly.fixtureRoot"));
+    var fixture =
+        (ReadResult.Accepted)
+            CanonicalJson.readValue(Files.readAllBytes(fixtures.resolve("worlds/doorway.json")));
+    var inputs = (JsonObject) ((JsonObject) fixture.value()).members().get("input");
+    for (var input : inputs.members().entrySet()) {
+      Path base = fixtures.resolve(input.getKey());
+      Path target = root.resolve(((JsonString) input.getValue()).value());
+      Files.createDirectories(target);
+      try (var paths = Files.walk(base)) {
+        for (Path path : paths.filter(p -> !p.equals(base)).toList()) {
+          Files.copy(path, target.resolve(base.relativize(path)));
+        }
+      }
+    }
+    Files.createDirectories(root.resolve(".ae/scene/empty"));
+    Files.createDirectories(root.resolve("data/solved"));
+    Files.createDirectories(root.resolve(".ae/index"));
+    var preview = invoke(0, "convert", "--assembly", "bay", "--preview");
+    assertTrue(preview.contains("Root " + root.toRealPath() + "\n"), preview);
+    assertTrue(preview.contains("Move ./ -> bay/ (1 file)"), preview);
+    assertTrue(
+        preview.contains("Move .ae/plans/ -> .ae-world/history/legacy/plans/ (4 files)"), preview);
+    assertTrue(preview.contains("Move receipts/ -> .ae-world/history/entries/"), preview);
+    assertTrue(preview.contains("Move data/solved/ -> bay/data/solved/"), preview);
+    assertTrue(preview.contains("Stay in place .ae/index/"), preview);
+    assertFalse(preview.contains("manifest.json"));
+    assertFalse(preview.contains("doorway.ae"));
+    String command = preview.lines().toList().getLast();
+    String prefix = "ae world convert --assembly bay --confirm ";
+    assertTrue(command.startsWith(prefix), command);
+    assertFalse(command.contains(root.toString()));
+    invoke(0, "convert", "--assembly", "bay", "--confirm", command.substring(prefix.length()));
+    var undo = invoke(0, "undo-conversion", "--preview");
+    assertTrue(undo.contains("Move .ae-world/history/entries/ -> receipts/"), undo);
+    assertTrue(undo.contains("Move .ae-world/history/legacy/plans/ -> .ae/plans/ (4 files)"), undo);
+    assertTrue(undo.contains("created 1,"), undo);
+  }
+
+  @Test
+  void reportsEachConflictingPathWithoutOfferingConfirmation() throws IOException {
+    Files.writeString(
+        root.resolve("site.ae"),
+        "site hall { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [1,1,1] } }");
+    Files.createDirectories(root.resolve("bay"));
+    Files.createDirectories(root.resolve(".ae-world"));
+    var text = invoke(1, "convert", "--assembly", "bay", "--preview");
+    assertTrue(text.contains("Refusal at bay  Conflicting path or unfinished operation.\n"), text);
+    assertTrue(
+        text.contains("Refusal at .ae-world  Conflicting path or unfinished operation.\n"), text);
+    assertTrue(text.contains("Conversion is blocked"));
+    assertFalse(text.contains("--confirm"));
     assertEquals("", stderr());
   }
 

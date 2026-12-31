@@ -108,12 +108,22 @@ class EventOutputTest {
   }
 
   @Test
-  void emitsTheConversionResultAsOneCanonicalObject() {
-    var result = new JsonObject(Map.of("status", new JsonString("settled")));
+  void emitsTheConversionResultAsOneCanonicalObjectOrAStatusLine() {
+    var result =
+        new JsonObject(
+            Map.of(
+                "status",
+                new JsonString("settled"),
+                "reason",
+                new JsonString("No interrupted conversion or undo.")));
     var events = List.<Event>of(new Event.WorldConversion(result));
-    var expected = new Output("{\"status\":\"settled\"}\n", "");
+    var expected =
+        new Output(
+            "{\"reason\":\"No interrupted conversion or undo.\",\"status\":\"settled\"}\n", "");
     assertEquals(expected, emit(Rendering.JSON, events));
-    assertEquals(expected, emit(Rendering.TEXT, events));
+    assertEquals(
+        new Output("settled. No interrupted conversion or undo.\n", ""),
+        emit(Rendering.TEXT, events));
   }
 
   @Test

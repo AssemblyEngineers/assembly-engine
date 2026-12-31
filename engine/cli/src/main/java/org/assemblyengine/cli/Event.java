@@ -4,7 +4,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.ComponentsAdded;
@@ -22,6 +24,7 @@ import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.world.WorldConversion.Preview;
 
 /// One event of a command's stream: started, progress, then exactly one of finished, refused or
 /// failed; a sandbox apply's warnings come between the start and the rest. An event carries no
@@ -35,7 +38,23 @@ import org.assemblyengine.engine.core.Finding;
 /// refusal and the failure.
 sealed interface Event {
   /// A conversion preview, confirmation or recovery returns one complete canonical object.
-  record WorldConversion(JsonObject result) implements Event {}
+  record WorldConversion(JsonObject result, int createdFiles, long stagingBytes) implements Event {
+    WorldConversion(JsonObject result) {
+      this(result, 0, 0);
+    }
+
+    WorldConversion(Preview preview) {
+      this(preview.result(), preview.createdFiles(), preview.stagingBytes());
+    }
+
+    /// The exit status and the offer to confirm must agree on which findings block an operation.
+    boolean refused() {
+      if (new JsonString("refused").equals(result.members().get("status"))) return true;
+      return result.members().get("preview") instanceof JsonObject preview
+          && preview.members().get("refusals") instanceof JsonArray refusals
+          && !refusals.elements().isEmpty();
+    }
+  }
 
   /// The world settlement checks only recorded operations.
   record SettleStarted() implements Event {}

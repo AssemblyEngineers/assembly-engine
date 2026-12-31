@@ -191,7 +191,7 @@ final class EventSink {
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
       case Event.Settled _ -> out.print("World settled.\n");
-      case Event.WorldConversion conversion -> conversion(conversion);
+      case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
       case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");
       case Event.StageApplied applied -> out.print("applied: " + applied.path() + "\n");
@@ -379,15 +379,6 @@ final class EventSink {
             + " chunks came back without blocks: "
             + String.join(", ", reasons)
             + "\n");
-  }
-
-  /// In text mode, show the input count before the canonical conversion result.
-  private void conversion(Event.WorldConversion conversion) {
-    if (conversion.result().members().get("preview") instanceof JsonObject preview
-        && preview.members().get("inputs") instanceof JsonObject inputs) {
-      out.print("entries " + inputs.members().size() + "\n");
-    }
-    json(conversion);
   }
 
   /// Keep the complete result in the human report, escaping any controls inside its strings.

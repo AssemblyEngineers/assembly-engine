@@ -36,6 +36,7 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.sync.Servers;
+import org.assemblyengine.engine.world.WorldConversion.Preview;
 import org.jspecify.annotations.Nullable;
 
 /// Read-only preparation of an explicit conversion of a single original site.
@@ -98,11 +99,27 @@ public final class Conversion {
 
   /// Examine the checked archive and immutable conversion inventory without acquiring locks.
   public static JsonObject undoPreview(Path root) throws EngineIoException {
+    return undoReview(root).result();
+  }
+
+  /// Count restored files from the archive, including files retired by conversion.
+  public static Preview undoReview(Path root) throws EngineIoException {
     var blocked = conflict(root);
-    if (blocked.isPresent()) return blockedPreview(root, null, blocked.orElseThrow());
+    if (blocked.isPresent())
+      return new Preview(blockedPreview(root, null, blocked.orElseThrow()), 0, 0);
     try {
       var proposal = Undo.prepare(root);
-      return envelope(proposal.layout().root(), proposal.preview());
+      var result = envelope(proposal.layout().root(), proposal.preview());
+      var created = (JsonArray) Objects.requireNonNull(proposal.preview().members().get("create"));
+      var files = new java.util.LinkedHashSet<String>();
+      for (var entry : proposal.after()) {
+        if (entry.fingerprint().isPresent()) files.add(entry.path());
+      }
+      int count = 0;
+      for (var path : created.elements()) {
+        if (files.contains(((JsonString) path).value())) count++;
+      }
+      return new Preview(result, count, stagingBytes(proposal.after()));
     } catch (IOException failure) {
       throw new EngineIoException(".", "Preparing undo", failure);
     }
@@ -204,11 +221,15 @@ public final class Conversion {
 
   /// Space is observed again under the lock and never enters the fingerprint.
   private static void requireSpace(Path root, List<ArchiveEntry> entries) throws IOException {
-    long bytes = 0;
-    for (var entry : entries) bytes = Math.addExact(bytes, entry.size());
-    if (Files.getFileStore(root.getParent()).getUsableSpace() < bytes) {
+    if (Files.getFileStore(root.getParent()).getUsableSpace() < stagingBytes(entries)) {
       throw new IOException("Insufficient staging space.");
     }
+  }
+
+  private static long stagingBytes(List<ArchiveEntry> entries) {
+    long bytes = 0;
+    for (var entry : entries) bytes = Math.addExact(bytes, entry.size());
+    return bytes;
   }
 
   private static JsonObject result(String status, String reason) {
@@ -234,11 +255,20 @@ public final class Conversion {
 
   /// Return the confirmation object and its digest. Host and client observations are separate.
   public static JsonObject preview(Path root, String assembly) throws EngineIoException {
+    return review(root, assembly).result();
+  }
+
+  /// The target contains the generated files and the archive in addition to moved inputs.
+  public static Preview review(Path root, String assembly) throws EngineIoException {
     try {
       var proposal = prepare(root, assembly);
-      return envelope(proposal.root(), proposal.preview());
+      var result = envelope(proposal.root(), proposal.preview());
+      var target = proposal.target();
+      int created = target.generated().size() + 1;
+      var after = Baseline.entries(target, proposal.inputs().entries(), proposal.archive());
+      return new Preview(result, created, stagingBytes(after));
     } catch (WorldView.Invalid blocked) {
-      return blockedPreview(root, assembly, blocked);
+      return new Preview(blockedPreview(root, assembly, blocked), 0, 0);
     } catch (IOException failure) {
       throw new EngineIoException(".", "Preparing conversion", failure);
     }

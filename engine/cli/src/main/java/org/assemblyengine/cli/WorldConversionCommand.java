@@ -3,9 +3,6 @@ package org.assemblyengine.cli;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.Optional;
-import org.assemblyengine.canonical.json.JsonArray;
-import org.assemblyengine.canonical.json.JsonObject;
-import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.UsageCause;
 import org.assemblyengine.engine.world.WorldConversion;
@@ -69,10 +66,14 @@ final class WorldConversionCommand {
           output,
           () -> {
             var confirmation = choice.confirmation;
-            if (choice.preview) return report(output, WorldConversion.preview(root, assembly));
+            if (choice.preview)
+              return report(
+                  output, new Event.WorldConversion(WorldConversion.review(root, assembly)));
             if (confirmation == null) return ExitCode.USAGE;
             return report(
-                output, WorldConversion.convert(root, assembly, confirmation, counter(output)));
+                output,
+                new Event.WorldConversion(
+                    WorldConversion.convert(root, assembly, confirmation, counter(output))));
           });
     }
   }
@@ -100,9 +101,13 @@ final class WorldConversionCommand {
           output,
           () -> {
             var confirmation = choice.confirmation;
-            if (choice.preview) return report(output, WorldConversion.undoPreview(root));
+            if (choice.preview)
+              return report(output, new Event.WorldConversion(WorldConversion.undoReview(root)));
             if (confirmation == null) return ExitCode.USAGE;
-            return report(output, WorldConversion.undo(root, confirmation, counter(output)));
+            return report(
+                output,
+                new Event.WorldConversion(
+                    WorldConversion.undo(root, confirmation, counter(output))));
           });
     }
   }
@@ -120,7 +125,11 @@ final class WorldConversionCommand {
     public ExitCode run(Path root, EventSink events) {
       var output = json ? events.asJson() : events;
       return SiteCommand.reportingFailure(
-          output, () -> report(output, WorldConversion.recover(root, counter(output))));
+          output,
+          () ->
+              report(
+                  output,
+                  new Event.WorldConversion(WorldConversion.recover(root, counter(output)))));
     }
   }
 
@@ -140,12 +149,8 @@ final class WorldConversionCommand {
   }
 
   /// Preserve the complete preview even when its findings prevent publication.
-  private static ExitCode report(EventSink events, JsonObject result) {
-    events.emit(new Event.WorldConversion(result));
-    if (new JsonString("refused").equals(result.members().get("status"))) return ExitCode.REFUSED;
-    if (result.members().get("preview") instanceof JsonObject preview
-        && preview.members().get("refusals") instanceof JsonArray refusals
-        && !refusals.elements().isEmpty()) return ExitCode.REFUSED;
-    return ExitCode.FINISHED;
+  private static ExitCode report(EventSink events, Event.WorldConversion result) {
+    events.emit(result);
+    return result.refused() ? ExitCode.REFUSED : ExitCode.FINISHED;
   }
 }

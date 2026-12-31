@@ -10,6 +10,20 @@ import org.assemblyengine.engine.core.EngineIoException;
 public final class WorldConversion {
   private WorldConversion() {}
 
+  /// The canonical result and display totals from the same inventory. The list of created paths
+  /// alone cannot distinguish a restored empty directory from a file.
+  public record Preview(JsonObject result, int createdFiles, long stagingBytes) {}
+
+  /// Inspect the conversion with file and staging totals outside the fingerprint.
+  public static Preview review(Path root, String assembly) throws EngineIoException {
+    return Conversion.review(root, assembly);
+  }
+
+  /// Inspect the restoration with totals from the checked archive.
+  public static Preview undoReview(Path root) throws EngineIoException {
+    return Conversion.undoReview(root);
+  }
+
   /// Inspect the proposed conversion without creating any files.
   public static JsonObject preview(Path root, String assembly) throws EngineIoException {
     return Conversion.preview(root, assembly);

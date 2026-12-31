@@ -612,7 +612,14 @@ operation. Recompute under the operation lock. Refuse a changed fingerprint
 or any refusal before moving inputs.
 
 The CLI text preview shows the number of entries in `preview.inputs`,
-including directories. Confirmation and recovery report one running
+including directories. It groups moves by directory, shows what stays in
+place and counts files moved, created and removed separately from directories.
+It reports each warning and refusal on its own line with its path, explains
+the limit on undo and states that the operation changes no blocks. When
+confirmation is available, the last line is the command to run in the
+displayed root with the exact fingerprint. A blocked preview omits that
+command. Text confirmation and recovery show the outcome and its reason.
+Confirmation and recovery report one running
 `entries <done> of <total>` count on standard error. The total comes from
 that input inventory, or the sealed `before` inventory during recovery.
 Each entry counts once, even if it is moved, checked or removed more than
