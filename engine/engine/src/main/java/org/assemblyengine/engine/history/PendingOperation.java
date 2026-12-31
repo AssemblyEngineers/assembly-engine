@@ -114,7 +114,7 @@ public record PendingOperation(String operation, String path) {
     try (var files = Files.list(entries)) {
       for (Path directory : files.sorted().toList()) {
         String id = directory.getFileName().toString();
-        if (!id.matches("r-[0-9]{12}")
+        if (!ReceiptStore.isReceiptId(id)
             || !Files.readAttributes(
                     directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
                 .isDirectory()) {
@@ -166,8 +166,15 @@ public record PendingOperation(String operation, String path) {
       throw new InvalidReceipt(path, Cause.INVALID_MEMBERS, "must be a JSON object");
     }
     var fields = object.members();
-    if (!new JsonString(id).equals(fields.get("receipt_id"))
-        || !(fields.get("kind") instanceof JsonString kind)
+    if (!(fields.get("receipt_id") instanceof JsonString declared)
+        || !ReceiptStore.isReceiptId(declared.value())) {
+      throw new InvalidReceipt(path, Cause.INVALID_MEMBERS, "must have a valid receipt_id");
+    }
+    if (!id.equals(declared.value())) {
+      throw new InvalidReceipt(
+          path, Cause.MISNAMED, "names " + declared.value() + " instead of " + id);
+    }
+    if (!(fields.get("kind") instanceof JsonString kind)
         || !List.of("apply", "rollback").contains(kind.value())
         || !(fields.get("state") instanceof JsonString state)
         || !identity(layout, id, fields)) {

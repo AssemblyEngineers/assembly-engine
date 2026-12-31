@@ -192,6 +192,20 @@ class WorldRollbackTest {
   }
 
   @Test
+  void aCopyUnderTheNextIdNamesTheWrongDirectory() throws IOException {
+    var layout = WorldLayout.open(root);
+    var first = apply(layout, DIMENSION, FIRST, List.of());
+    Path entries = root.resolve(ReceiptStore.directory(layout));
+    String path = ReceiptStore.directory(layout) + "/" + ApplyReplies.id(2) + "/receipt.json";
+    Path copy = root.resolve(path);
+    Files.createDirectory(copy.getParent());
+    Files.copy(entries.resolve(first.id()).resolve("receipt.json"), copy);
+    assertHistoryDamage(layout, Cause.MISNAMED, path, first.id());
+    Files.writeString(copy, Files.readString(copy).replace(first.id(), "r-1"));
+    assertHistoryDamage(layout, Cause.INVALID_MEMBERS, path, "receipt_id");
+  }
+
+  @Test
   void journalsTakePriorityAndUnreadableFilesRemainIoFailures() throws IOException {
     var layout = WorldLayout.open(root);
     String entry = ReceiptStore.directory(layout) + "/" + ApplyReplies.id(1);
@@ -206,7 +220,7 @@ class WorldRollbackTest {
     Files.delete(index);
     Path file = directory.resolve("receipt.json");
     Files.writeString(file, "{}");
-    assertHistoryDamage(layout, Cause.INVALID_MEMBERS, entry + "/receipt.json", "identity");
+    assertHistoryDamage(layout, Cause.INVALID_MEMBERS, entry + "/receipt.json", "receipt_id");
     Files.delete(file);
     Files.createDirectory(file);
     var engine = new Engine(layout);

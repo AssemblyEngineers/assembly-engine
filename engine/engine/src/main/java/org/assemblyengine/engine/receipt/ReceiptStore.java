@@ -1151,6 +1151,11 @@ public final class ReceiptStore {
     return new JsonObject(members);
   }
 
+  /// Checks the spelling of a receipt id independently of its position in the sequence.
+  public static boolean isReceiptId(String id) {
+    return ReceiptFiles.ID.matcher(id).matches();
+  }
+
   /// The id with a sequence number: `r-` and 12 decimal digits.
   public static String idOf(int number) {
     return String.format(Locale.ROOT, "r-%012d", number);
