@@ -100,8 +100,20 @@ public final class ClaimEvidence {
               || conditions.stream().distinct().count() != conditions.size())) {
         throw new IllegalArgumentException("Invalid support conditions.");
       }
+      checkOrder(conditions);
       if (source.isPresent() && !RECEIPT.matcher(source.orElseThrow()).matches()) {
         throw new IllegalArgumentException("Invalid contribution receipt.");
+      }
+    }
+
+    /// Keep physical requirements before captured declarations in every representation.
+    private static void checkOrder(List<SupportCondition> conditions) {
+      boolean captured = false;
+      for (var condition : conditions) {
+        if (captured && condition.nonFree()) {
+          throw new IllegalArgumentException("Physical support conditions must come first.");
+        }
+        if (!condition.nonFree()) captured = true;
       }
     }
 

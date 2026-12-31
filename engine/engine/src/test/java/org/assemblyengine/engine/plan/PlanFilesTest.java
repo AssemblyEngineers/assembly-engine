@@ -420,6 +420,8 @@ class PlanFilesTest {
   @Test
   void theManifestFingerprintsEveryFileButItself() throws IOException {
     PlanFiles.Built plan = build(SITE, SNAPSHOT, BUILD, CELLS);
+    // The ordinary plan's ID at cdb14b70f binds every file fingerprint.
+    assertEquals("p-e3ee35747b1cf485", plan.planId());
 
     var prints = new ArrayList<String>();
     for (String path :
@@ -744,17 +746,28 @@ class PlanFilesTest {
 
   @Test
   void aPlanOfNoCellsHasNoCellFileAndAnEmptyOrder() throws IOException {
-    PlanFiles.Built plan = build(SITE, SNAPSHOT, BUILD, List.of());
-    var repeat = build(SITE, SNAPSHOT, BUILD, List.of());
-    assertEquals(plan.planId(), repeat.planId());
-    for (var file : plan.files().entrySet()) {
-      assertArrayEquals(file.getValue(), repeat.files().get(file.getKey()));
+    // Compare each build against the empty plan recorded at cdb14b70f.
+    String expected =
+        """
+        {"blocking":false,"dimension":"minecraft:overworld","elements":["floor","wall"],\
+        "files":{"order.json":"sha256:4e4d3e3621e5f53c45f827e3b7c53929b87963fc2e4971ec0d6c219c9429cfaf",\
+        "registry.json":"sha256:4536824e885037f03e4ed66ae2f79f0ae7712ea114127d9233bae31282d4dd0f"},\
+        "info":{"engine":{"build":"sha256:44575cf5b28512d75644bf54a517dcef304ff809fd511747621b4d64f19aac66"},\
+        "snapshot":"sha256:16a0eeb0791b6c92451fd284dd9f599e0a7dbe7f6ebea6e2d2d06c7f74aec112"},\
+        "model":"sha256:ed0bbb9454be0034888488a136b19426292e15f29369b8557a0c7889ecf44497",\
+        "plan_id":"p-e3f5037dcea44659","roles":{}}\
+        """;
+    for (var plan :
+        List.of(build(SITE, SNAPSHOT, BUILD, List.of()), build(SITE, SNAPSHOT, BUILD, List.of()))) {
+      assertEquals("p-e3f5037dcea44659", plan.planId());
+      assertEquals(
+          List.of("manifest.json", "order.json", "registry.json"),
+          plan.files().keySet().stream().toList());
+      assertArrayEquals(
+          expected.getBytes(StandardCharsets.UTF_8), plan.files().get("manifest.json"));
+      assertEquals("{\"units\":[]}", text(plan.files().get("order.json")));
+      assertEquals("{\"registry\":1}", text(plan.files().get("registry.json")));
     }
-
-    assertEquals(
-        List.of("manifest.json", "order.json", "registry.json"),
-        plan.files().keySet().stream().toList());
-    assertEquals("{\"units\":[]}", text(plan.files().get("order.json")));
   }
 
   @Test

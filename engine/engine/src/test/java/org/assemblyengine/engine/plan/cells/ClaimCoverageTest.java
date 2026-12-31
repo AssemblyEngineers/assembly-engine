@@ -846,6 +846,31 @@ class ClaimCoverageTest {
   }
 
   @Test
+  void refusesUnrepresentableSupportDeclarationsAtSharedCapture() throws IOException {
+    var part = Part.of(BODY, "a", new BlockState("minecraft:stone", Map.of()));
+    var form = new Form.Solid(new Box(SUPPORT, SUPPORT), part);
+    var condition =
+        new Conditions.Support(
+            "test.dabs",
+            "pin",
+            BODY.name().text(),
+            Direction.DOWN,
+            new java.util.TreeSet<>(Set.of("stone")),
+            false);
+    var design = lower(form, new Conditions(List.of(), List.of(condition)));
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () ->
+                ClaimCoverage.read(
+                    OpenedWorld.readAll(root), "amber", Set.of(SUPPORT), view -> design));
+    for (var detail :
+        List.of("AE4407", "blue/pin.ae", "test.dabs", "pin", BODY.name().text(), "stone")) {
+      assertTrue(refusal.getMessage().contains(detail));
+    }
+  }
+
+  @Test
   void capturesOnlyApplicableConditionsWithoutComponentNames() throws IOException {
     var part = Part.of(BODY, "a", new BlockState("minecraft:grass", Map.of()));
     var at = new Position(15, 2, 1);

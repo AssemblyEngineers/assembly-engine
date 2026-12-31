@@ -223,7 +223,9 @@ declaration order, with physical rules first. Deduplicate identical conditions.
 Each has exactly `side, non_free, blocks, sturdy, same_owner`. Side is the
 lowercase direction from the dependent. Its one-step offsets must give
 exactly the supports, allowing several conditions on one support. Blocks
-is a sorted distinct array of block IDs. For direct physical support and
+is a sorted distinct array of block IDs. If a declaration uses a name
+that cannot be recorded as a resource ID, refuse shared capture with
+AE4407 and identify the declaration and name. For direct physical support and
 gravity set `non_free` true, use empty blocks and set both other flags false.
 The support must then be non-free under the checked physics rules. Otherwise
 require a listed block, a sturdy face toward the dependent when allowed,

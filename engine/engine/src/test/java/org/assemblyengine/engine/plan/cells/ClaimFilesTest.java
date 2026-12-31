@@ -116,6 +116,8 @@ class ClaimFilesTest {
             text.replace("\"same_owner\":false", "\"same_owner\":true"),
             text.replace("minecraft:dirt", "minecraft:stone"),
             text.replace("minecraft:dirt", "invalid"),
+            text.replaceFirst(
+                "\"conditions\":\\[(\\{[^}]+\\}),(\\{[^}]+\\})\\]", "\"conditions\":[$2,$1]"),
             text.replace("\"supports\":[[1,0,1]]", "\"supports\":[[1,0,1],[1,1,2]]"),
             text.replaceFirst("\"conditions\":\\[.*?\\}\\]", "\"conditions\":[]"))) {
       refuses(() -> receipt(bad));

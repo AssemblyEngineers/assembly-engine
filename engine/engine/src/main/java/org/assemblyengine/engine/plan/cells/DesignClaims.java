@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -127,13 +128,7 @@ final class DesignClaims {
       for (var condition : conditions.supports()) {
         if (extension.isOfKind(condition.component(), condition.kind())
             && role.equals(condition.role())) {
-          requirements.add(
-              new SupportCondition(
-                  condition.side(),
-                  false,
-                  List.copyOf(condition.blocks()),
-                  condition.sturdy(),
-                  true));
+          requirements.add(captured(place, condition));
         }
       }
     }
@@ -154,6 +149,29 @@ final class DesignClaims {
             Optional.of(place),
             requirements.stream().distinct().toList());
     claims.computeIfAbsent(at, _ -> new ArrayList<>()).add(new Checked(claim, causes));
+  }
+
+  /// Registration allows arbitrary Unicode block names. Shared evidence requires resource IDs.
+  private static SupportCondition captured(Place.Position place, Conditions.Support condition)
+      throws Refusal {
+    for (var block : condition.blocks()) {
+      if (!ResourceLocation.isValid(block)) {
+        throw new Refusal(
+            "AE4407 "
+                + place
+                + " support declaration of "
+                + condition.component()
+                + " "
+                + condition.kind()
+                + " for "
+                + condition.role()
+                + " has invalid block ID "
+                + block
+                + ".");
+      }
+    }
+    return new SupportCondition(
+        condition.side(), false, List.copyOf(condition.blocks()), condition.sturdy(), true);
   }
 
   private void checkBounds(Box box, Place.Position place) throws Refusal {
