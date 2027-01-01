@@ -84,6 +84,7 @@ final class BatchCommand implements SiteCommand {
   }
 
   private static JsonObject unsupported(BatchLine.Request request) {
+    CommandLog.refused("a batch session does not run this command");
     return new JsonObject(
         Map.of("id", new JsonString(request.id()), "error", new JsonString("unsupported command")));
   }

@@ -27,6 +27,7 @@ public final class SolveTools implements Authoring {
 
   @Override
   public void register(AuthoringRegistry registry) {
+    if (marked("solve-fail-registration")) throw new IllegalStateException("fixture failure");
     registry.solver(
         new SolverDeclaration(
             new Name("route"), List.of(new Name("transport")), SolveTools::solve));

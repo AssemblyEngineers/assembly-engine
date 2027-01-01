@@ -44,7 +44,7 @@ class MachineFailureProcessTest {
   // The kinds `recurse`, `huge`, `broken` and `wordy` each end their lowerer in an error, the last
   // with a message of 256 KiB, and `spin` never returns from it. No component may name an error of
   // the virtual machine, so each is made by doing what brings it about: an array of that length is
-  // past what any heap holds.
+  // past what any heap holds. The lowerer of `refusing` throws an unchecked exception.
   private static final String SOURCE =
       """
       package fixture.faults;
@@ -73,6 +73,15 @@ class MachineFailureProcessTest {
               new ElementKind(new Name("spin"), at, List.of(), List.of(), new Spin()));
           registry.elementKind(
               new ElementKind(new Name("wordy"), at, List.of(), List.of(), new Wordy()));
+          registry.elementKind(
+              new ElementKind(new Name("refusing"), at, List.of(), List.of(), new Refusing()));
+        }
+
+        static final class Refusing implements Lowerer {
+          @Override
+          public List<Form> lower(Element element) {
+            throw new IllegalStateException("a broken invariant");
+          }
         }
 
         static final class Recurse implements Lowerer {
@@ -295,7 +304,7 @@ class MachineFailureProcessTest {
       ProcessBuilder.Redirect error, String kind, String command, String... javaOptions)
       throws IOException {
     Path design = Files.createDirectory(site.resolve("site")).toRealPath();
-    writeSite(design, kind);
+    writeSite(design, kind, jar);
     var line = new ArrayList<String>();
     line.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
     line.addAll(List.of(javaOptions));
@@ -310,7 +319,7 @@ class MachineFailureProcessTest {
 
   /// The stored files of the time limit fixtures, this component under its digest, and a design
   /// with one element of the kind.
-  private static void writeSite(Path design, String kind) throws IOException {
+  static void writeSite(Path design, String kind, byte[] jar) throws IOException {
     PlanHashTest.emptyWorld(design);
     for (String store : List.of("snapshots", "registry")) {
       Path target = Files.createDirectories(design.resolve(".ae-world").resolve(store));
@@ -434,7 +443,7 @@ class MachineFailureProcessTest {
   }
 
   /// The component's jar: its descriptor and the classes of its source.
-  private static byte[] jar(Path classes) throws IOException {
+  static byte[] jar(Path classes) throws IOException {
     JavaFileObject unit =
         new SimpleJavaFileObject(
             URI.create("string:///fixture/faults/Entry.java"), JavaFileObject.Kind.SOURCE) {

@@ -43,10 +43,7 @@ final class BatchSession {
     try {
       while (!ended) {
         var line = queue.take();
-        var reply =
-            line instanceof BatchLine.Request request
-                ? execute(request)
-                : new JsonObject(Map.of("error", new JsonString("invalid request")));
+        var reply = line instanceof BatchLine.Request request ? execute(request) : invalid();
         if (!ended) send(reply);
       }
     } catch (InterruptedException interrupted) {
@@ -57,6 +54,11 @@ final class BatchSession {
       }
       // A write can discover the disconnected reader before the monitor does.
     }
+  }
+
+  private static JsonObject invalid() {
+    CommandLog.refused("a line of the batch session is not a request");
+    return new JsonObject(Map.of("error", new JsonString("invalid request")));
   }
 
   /// Read bytes until LF. Decoding through a character reader could silently repair bad UTF-8.
