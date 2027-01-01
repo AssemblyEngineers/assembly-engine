@@ -25,11 +25,13 @@ any class from an extension. Read no design or library to answer this request.
 Return one of these closed objects.
 
 - `{"state":"changed"}` if the lock differs or has disappeared. Discard the
-  answer and ask again for a fresh lock.
+  answer and ask once more for a fresh lock if it still names components.
+  Treat a second change as unavailable until the user retries.
 - `{"state":"unavailable"}` if the Engine cannot inspect the world, read
   the lock or complete the check. A protocol error, missing reply or timeout
   also gives the client no verdict. Start no parts, report the problem and
-  offer a retry.
+  offer a retry. Include a `finding` in the form below when the Engine has
+  one, for example for an unreadable lock.
 - `{"state":"refused","lock":"<digest>","findings":[...]}` if a release
   check fails. The nonempty array gives each compatibility finding in the
   registry's order. Each object has three strings, `code`, `message` and
@@ -38,7 +40,10 @@ Return one of these closed objects.
   reason, IDs, releases and replacement commands. Give each finding its own
   advice even if it repeats. Start no parts.
 - `{"state":"compatible","lock":"<digest>","blocked":[...]}` otherwise.
-  The array contains distinct IDs in code point order, possibly empty.
+  The array contains one object per blocked ID in code point order, possibly
+  empty. Each object has the string `id` and a `finding` in the same form
+  as for a refusal. For a dependent blocked only by another component,
+  name the blocking requirement in the finding.
   Include a missing or broken archive, a component with a missing
   requirement and every component that depends on one of them, directly
   or through other components. Include only locked IDs. Other components
