@@ -83,15 +83,21 @@ public final class SolvedData {
   /// exact bytes as keys, and bound the amount of input kept by a large review.
   public static <T, X extends Throwable> T sharingReplay(ScopedValue.CallableOp<T, X> operation)
       throws X {
-    return ScopedValue.where(REVIEW, new Review())
-        .call(() -> PeerSelections.sharingReplay(operation));
+    return new Review().during(() -> PeerSelections.sharingReplay(operation));
   }
 
   /// The review owns the byte keys, so a later read cannot change what a key means.
-  private static final class Review {
+  public static final class Review {
     private static final int BYTE_LIMIT = 64 * 1024 * 1024;
     private final Map<byte[], Checked> files = new TreeMap<>(Arrays::compareUnsigned);
     private int remaining = BYTE_LIMIT;
+
+    /// A proposal compile runs on its own thread. Bind the same review for each call and serialize
+    /// access to the retained snapshot comparisons.
+    public synchronized <T, X extends Throwable> T during(ScopedValue.CallableOp<T, X> operation)
+        throws X {
+      return ScopedValue.where(REVIEW, this).call(operation);
+    }
 
     /// A file outside the remaining budget follows the ordinary uncached path.
     private void retain(byte[] bytes, Checked checked) {

@@ -29,6 +29,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
@@ -74,9 +75,10 @@ final class StaleSolve {
       EventSink events,
       StandaloneCapture.Captured captured,
       JsonObject checkpoint,
-      JobLedger ledger) {
+      JobLedger ledger,
+      Engine.ProposalCompiles proposals) {
     Run recaptured(StandaloneCapture.Captured next) {
-      return new Run(site, events, next, next.checkpoint().orElseThrow(), ledger);
+      return new Run(site, events, next, next.checkpoint().orElseThrow(), ledger, proposals);
     }
   }
 
@@ -323,7 +325,7 @@ final class StaleSolve {
       throws IOException, ExecutionException, InterruptedException {
     try (var ledger = paths.ledger();
         var owned = lease) {
-      var run = new Run(site, events, captured, checkpoint, ledger);
+      var run = new Run(site, events, captured, checkpoint, ledger, new Engine.ProposalCompiles());
       var previous = LastStale.read(paths, captured.result().bound().orElseThrow());
       var done = new ArrayList<Done>();
       var waiting = new Waiting(captured.result(), steps);
@@ -368,7 +370,7 @@ final class StaleSolve {
         var ended = job(owned.beforeJob(site, inputs), run, step, done, request);
         if (ended.isPresent()) return ended.orElseThrow();
         if (waiting.needsLowering(done.getLast().designs())) {
-          var invalid = waiting.advance(compileProposals(site, done), done.size() - 1);
+          var invalid = waiting.advance(compileProposals(run, done), done.size() - 1);
           if (invalid.isPresent()) return refuse(events, List.of(invalid.orElseThrow()));
         }
       }
@@ -402,7 +404,7 @@ final class StaleSolve {
     boolean lowered = waiting.needsLowering(done.getLast().designs());
     if (!lowered && designs(done).isEmpty() && done.stream().noneMatch(job -> leavesOut(run, job)))
       return new Projection(List.of(), Optional.empty());
-    var result = lowered ? waiting.current : compileProposals(run.site(), done);
+    var result = lowered ? waiting.current : compileProposals(run, done);
     if (result.bound().isEmpty() || result.metadata().isEmpty())
       return new Projection(List.of(), Optional.empty());
     var pending =
@@ -415,7 +417,7 @@ final class StaleSolve {
   }
 
   /// Lower the complete prefix, including solved files that changed without a design edit.
-  private EditorResult compileProposals(Path site, List<Done> done)
+  private EditorResult compileProposals(Run run, List<Done> done)
       throws IOException, ExecutionException {
     var designs = designs(done);
 
@@ -427,11 +429,11 @@ final class StaleSolve {
         String element = job.step().element();
         String path = WorkerResult.destination(element, file.getKey());
         solved.put(
-            path, Files.readAllBytes(site.resolve(job.directory()).resolve(file.getValue())));
+            path, Files.readAllBytes(run.site().resolve(job.directory()).resolve(file.getValue())));
       }
     }
 
-    return uninterrupted(() -> paths.engine().compileWithProposals(inputs, buffers, solved));
+    return uninterrupted(() -> run.proposals().compile(paths.engine(), inputs, buffers, solved));
   }
 
   /// Whether the offer of a job holds no file for one of the solved members of its element.
