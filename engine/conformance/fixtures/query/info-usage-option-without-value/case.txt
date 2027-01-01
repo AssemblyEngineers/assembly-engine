@@ -8,4 +8,5 @@ servers.json
 == exit
 2
 == stderr
-AE1003 missing_option: The command line is not accepted: missing_option: add <name> after --server.
+error[AE1003]: `--server` needs a value.
+  = help: Write `--server <name>`.

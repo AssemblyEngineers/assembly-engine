@@ -305,13 +305,23 @@ class IndexConformanceTest {
       List<String> words = Arrays.asList(parts.getFirst().split(" ", -1));
       String cause = words.getFirst();
       String said = parts.size() == 1 ? cause : cause + ": " + parts.getLast();
-      CaseFiles.Run run = CaseFiles.run(words.subList(1, words.size()), work);
-      assertEquals("", run.out(), "stdout");
+      List<String> arguments = words.subList(1, words.size());
+      var json = new ArrayList<>(arguments);
+      if (!arguments.isEmpty() && !arguments.getFirst().equals("--json")) {
+        json.addFirst("--json");
+      }
+      CaseFiles.Run canonical = CaseFiles.run(json, work);
+      assertEquals("", canonical.out(), "stdout");
       assertEquals(
           "AE1003 " + cause + ": The command line is not accepted: " + said + ".\n",
-          run.err(),
+          canonical.err(),
           "stderr");
-      assertEquals(2, run.status(), "exit status");
+      assertEquals(2, canonical.status(), "exit status");
+      if (!arguments.contains("--json")) {
+        CaseFiles.Run run = CaseFiles.run(arguments, work);
+        assertTrue(run.err().startsWith("error[AE1003]: "), run.err());
+        assertEquals(2, run.status(), "exit status");
+      }
       CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
     } finally {
       CaseFiles.delete(work);

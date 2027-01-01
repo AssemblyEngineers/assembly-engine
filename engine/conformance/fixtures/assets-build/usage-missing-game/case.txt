@@ -10,4 +10,5 @@ o.zip
 == exit
 2
 == stderr
-AE1003 missing_option: The command line is not accepted: missing_option: add --game <version>.
+error[AE1003]: `ae assets build` needs `--game <version>`.
+  = help: Write `ae assets build --client c.jar --out o.zip --game <version>`.

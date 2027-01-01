@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `Maintainer` is not accepted for `--by`.
+  = help: A name here is a lowercase letter and then at most 63 lowercase letters, digits, `_` and `-`. For example, `sam`.

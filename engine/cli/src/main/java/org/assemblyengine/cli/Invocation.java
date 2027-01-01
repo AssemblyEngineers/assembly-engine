@@ -2,12 +2,15 @@ package org.assemblyengine.cli;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine;
 import picocli.CommandLine.Help.Ansi;
+import picocli.CommandLine.ITypeConverter;
+import picocli.CommandLine.Model.ArgSpec;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Model.OptionSpec;
 import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.TypeConversionException;
 
@@ -19,8 +22,14 @@ sealed interface Invocation {
   /// its events are written in.
   record Run(Rendering rendering, SiteCommand command) implements Invocation {}
 
-  /// A command line no command accepts, with the finding that says why.
-  record Usage(Finding finding, Optional<Rendering> missingSelection) implements Invocation {}
+  /// A command line no command accepts, with why, the rendering that is said in, and whether the
+  /// line leaves out which assembly of the site it means.
+  record Usage(Refusal refusal, Rendering rendering, boolean missingSelection)
+      implements Invocation {
+    Finding finding() {
+      return refusal.finding();
+    }
+  }
 
   /// A command line that asks for the help of a command.
   record Help(CommandLine command) implements Invocation {
@@ -74,25 +83,70 @@ sealed interface Invocation {
             "a line that parses ends at `" + parsed.getLast().getCommandName() + "`");
       }
 
+      CommandSpec reached = parsed.getLast().getCommandSpec();
       return command
-          .usage()
-          .<Invocation>map(Invocation::usage)
+          .usage(typed(reached, parsed.size() - 1, arguments))
+          .<Invocation>map(refusal -> new Usage(refusal, refusedIn(reached, arguments), false))
           .orElseGet(() -> new Run(ae.rendering(), command));
     } catch (UsageError e) {
       return new Usage(
-          e.finding(), e.missingSelection() ? Optional.of(ae.rendering()) : Optional.empty());
+          e.refusal(),
+          refusedIn(e.getCommandLine().getCommandSpec(), arguments),
+          e.missingSelection());
     } catch (ParameterException e) {
       // ArgumentOrder accepts only a line whose order picocli reads, so what picocli refuses after
       // it is a value a converter of Form refused.
       if (e.getCause() instanceof TypeConversionException) {
-        return usage(UsageCause.INVALID_VALUE);
+        return new Usage(
+            Refusal.of(UsageCause.INVALID_VALUE, notAccepted(e)),
+            refusedIn(e.getCommandLine().getCommandSpec(), arguments),
+            false);
       }
       throw new EngineFault(
           "argument-order-agrees-with-picocli", Objects.requireNonNullElse(e.getMessage(), ""));
     }
   }
 
-  private static Invocation usage(UsageCause cause) {
-    return new Usage(cause.finding(), Optional.empty());
+  /// The words typed after the command word at `depth` under `ae`. Before the first command word
+  /// come only options of `ae`, none of which takes a value.
+  private static UsageText.Typed typed(CommandSpec command, int depth, List<String> arguments) {
+    int options = (int) arguments.stream().takeWhile(word -> word.startsWith("-")).count();
+    return new UsageText.Typed(command, arguments.subList(options + depth, arguments.size()));
+  }
+
+  /// The rendering of a refusal. It is read from the words themselves, because a line can be
+  /// refused before picocli has bound any option. The `--json` of a command that has one of its own
+  /// counts.
+  private static Rendering refusedIn(CommandSpec command, List<String> arguments) {
+    List<String> global = arguments.stream().takeWhile(word -> word.startsWith("-")).toList();
+    boolean own = command.parent() != null && command.findOption(Ae.JSON) != null;
+    if (global.contains(Ae.JSON) || (own && arguments.contains(Ae.JSON))) {
+      return Rendering.JSON;
+    }
+    return global.contains(Ae.SHORT) ? Rendering.SHORT : Rendering.TEXT;
+  }
+
+  /// What to say about a value that the converter of an option or an id refused.
+  private static UsageText.Text notAccepted(ParameterException refused) {
+    ArgSpec argument = Objects.requireNonNull(refused.getArgSpec(), "a refused value's argument");
+    String subject =
+        argument instanceof OptionSpec option ? option.longestName() : argument.paramLabel();
+    return UsageText.notAccepted(
+        Objects.requireNonNull(refused.getValue(), "a refused value"), subject, form(argument));
+  }
+
+  /// The form of a value that can be refused: its converter, or a whole number, which picocli reads
+  /// itself.
+  static Form<?> form(ArgSpec argument) {
+    for (ITypeConverter<?> converter : argument.converters()) {
+      if (converter instanceof Form<?> form) {
+        return form;
+      }
+    }
+    if (argument.type() == int.class) {
+      return new Form.WholeNumber();
+    }
+    throw new EngineFault(
+        "every-converted-value-has-a-form", "`" + argument.paramLabel() + "` has no form");
   }
 }

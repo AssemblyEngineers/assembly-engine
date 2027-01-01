@@ -5,7 +5,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.UsageCause;
 
 /// A command that runs on the site in the current directory: the last command word of a line that
 /// parses, with its arguments bound by picocli.
@@ -45,15 +44,15 @@ sealed interface SiteCommand
   /// Runs the command on the site and returns how it ended, after emitting the event that says so.
   ExitCode run(Path site, EventSink events);
 
-  /// The cause of a usage error that only the whole command line shows, once it has parsed and
-  /// before any event, or empty when there is none.
-  default Optional<UsageCause> usage() {
+  /// The refusal that only the whole command line shows, once it has parsed and before any event,
+  /// or empty when there is none. What was typed is there to say what to type instead.
+  default Optional<Refusal> usage(UsageText.Typed line) {
     return Optional.empty();
   }
 
-  /// The cause of a usage error that only the files of the site show, once the line has parsed and
-  /// before any event, or empty when there is none.
-  default Optional<UsageCause> siteUsage(Path site) {
+  /// The refusal that only the files of the site show, once the line has parsed and before any
+  /// event, or empty when there is none.
+  default Optional<Refusal> siteUsage(Path site) {
     return Optional.empty();
   }
 

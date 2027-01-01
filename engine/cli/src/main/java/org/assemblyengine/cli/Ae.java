@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.UsageCause;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -20,9 +19,10 @@ import picocli.CommandLine.Model.UsageMessageSpec;
 import picocli.CommandLine.Option;
 
 /// The `ae` command: reads a command line, runs the command and returns the exit status. A usage
-/// error emits no event and writes one finding line on standard error, in either rendering, and a
-/// line that asks for help prints it on standard output and emits no event either. It is the root
-/// of the picocli commands, and owns the global options `--json` and `--short`.
+/// error emits no event and says on standard error what is wrong and what to write, or with
+/// `--json` writes its one finding line, and a line that asks for help prints it on standard output
+/// and emits no event either. It is the root of the picocli commands, and owns the global options
+/// `--json` and `--short`.
 @Command(
     name = "ae",
     description =
@@ -64,6 +64,12 @@ final class Ae {
 
   /// The option that asks for the help of a command, without `--json`.
   static final String HELP = "--help";
+
+  /// The short form of [#HELP].
+  static final String HELP_LETTER = "-h";
+
+  /// The word that asks for the help of the command named after it. Only `ae` takes it.
+  static final String HELP_WORD = "help";
 
   /// The option that asks for the version of the tool, without `--json`.
   static final String VERSION = "--version";
@@ -151,9 +157,9 @@ final class Ae {
         yield ExitCode.FINISHED.status();
       }
       case Invocation.Run run -> {
-        Optional<UsageCause> refused = run.command().siteUsage(site);
+        Optional<Refusal> refused = run.command().siteUsage(site);
         if (refused.isPresent()) {
-          yield refuse(output, refused.orElseThrow().finding());
+          yield refuse(output, refused.orElseThrow(), run.rendering());
         }
         if (run.command() instanceof ComponentAddCommand add) {
           add.readTimeout(componentReadTimeout);
@@ -170,25 +176,33 @@ final class Ae {
 
   /// A site from before assemblies existed needs conversion before an assembly can be selected.
   private static int refuse(Path site, Output output, Invocation.Usage usage) {
-    if (usage.missingSelection().isPresent()) {
+    if (usage.missingSelection()) {
       var original = WorldLayout.conversionRequired(site);
       if (original.isPresent()) {
         var events =
             new EventSink(
-                usage.missingSelection().orElseThrow(),
-                InputStream.nullInputStream(),
-                output.out(),
-                output.err());
+                usage.rendering(), InputStream.nullInputStream(), output.out(), output.err());
         events.worldFailure(original.orElseThrow());
         return ExitCode.REFUSED.status();
       }
     }
-    return refuse(output, usage.finding());
+    return refuse(output, usage.refusal(), usage.rendering());
   }
 
-  /// Writes the one line of a usage error and gives its exit status.
-  private static int refuse(Output output, Finding finding) {
-    output.err().print(Lines.finding(finding) + "\n");
+  /// Writes what a usage error says and gives its exit status. A program reads the finding's one
+  /// line, and a person what is wrong and what to write.
+  private static int refuse(Output output, Refusal refusal, Rendering rendering) {
+    Finding finding = refusal.finding();
+    output
+        .err()
+        .print(
+            rendering == Rendering.JSON
+                ? Lines.finding(finding) + "\n"
+                : TerminalText.refused(
+                    finding.code().text(),
+                    refusal.text().heading(),
+                    refusal.text().help(),
+                    rendering));
     return ExitCode.USAGE.status();
   }
 

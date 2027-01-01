@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `.ae/plans/p-fa33de085ac59a25/renders/top.change.png` is not accepted for `--render`.
+  = help: A note of a rollback takes the before images in this plan's renders. For example, `.ae-world/plans/p-fa33de085ac59a25/renders/iso.before.png`.

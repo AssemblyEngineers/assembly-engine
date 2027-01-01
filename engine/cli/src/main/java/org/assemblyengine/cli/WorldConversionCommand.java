@@ -2,7 +2,10 @@ package org.assemblyengine.cli;
 
 import java.io.PrintStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.UsageCause;
 import org.assemblyengine.engine.world.WorldConversion;
@@ -27,10 +30,36 @@ final class WorldConversionCommand {
     private @Nullable String confirmation;
 
     /// Exactly one operation mode is required.
-    Optional<UsageCause> usage() {
-      if (preview && confirmation != null) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
-      if (!preview && confirmation == null) return Optional.of(UsageCause.MISSING_OPTION);
+    Optional<Refusal> usage(UsageText.Typed line) {
+      if (preview && confirmation != null) {
+        return Optional.of(
+            Refusal.of(
+                UsageCause.UNEXPECTED_ARGUMENT,
+                UsageText.apart(line.command(), "--preview", "--confirm")));
+      }
+      if (!preview && confirmation == null) {
+        return Optional.of(Refusal.of(UsageCause.MISSING_OPTION, needed(line, List.of())));
+      }
       return Optional.empty();
+    }
+
+    /// Whether the options of a line name a mode.
+    static boolean isGiven(Set<String> options) {
+      return options.contains("--preview") || options.contains("--confirm");
+    }
+
+    /// The text for a line that names no mode, with what else it leaves out named first. Either
+    /// mode completes it, so each has a line of its own.
+    static UsageText.Text needed(UsageText.Typed line, List<String> required) {
+      var items = new ArrayList<>(required.stream().map(UsageText::code).toList());
+      items.add(UsageText.code("--preview") + " or " + UsageText.code("--confirm <fingerprint>"));
+      var lines = new ArrayList<String>();
+      for (String mode : List.of("--preview", "--confirm <fingerprint>")) {
+        var added = new ArrayList<>(required);
+        added.add(mode);
+        lines.add(line.with(added));
+      }
+      return UsageText.needs(line.command(), items, lines);
     }
   }
 
@@ -54,9 +83,14 @@ final class WorldConversionCommand {
     @Mixin private Choice choice = new Choice();
 
     @Override
-    public Optional<UsageCause> usage() {
-      if (assembly.equals("shared")) return Optional.of(UsageCause.INVALID_VALUE);
-      return choice.usage();
+    public Optional<Refusal> usage(UsageText.Typed line) {
+      if (assembly.equals("shared")) {
+        return Optional.of(
+            Refusal.of(
+                UsageCause.INVALID_VALUE,
+                UsageText.notAccepted(assembly, "--assembly", new Form.AssemblyName())));
+      }
+      return choice.usage(line);
     }
 
     @Override
@@ -90,8 +124,8 @@ final class WorldConversionCommand {
     @Mixin private Choice choice = new Choice();
 
     @Override
-    public Optional<UsageCause> usage() {
-      return choice.usage();
+    public Optional<Refusal> usage(UsageText.Typed line) {
+      return choice.usage(line);
     }
 
     @Override

@@ -1,1 +1,2 @@
-AE1003 missing_command: The command line is not accepted: missing_command.
+error[AE1003]: `ae` needs a command after it.
+  = help: Write `ae` and then `fmt`, `kit`, `fix`, `fetch`, `info`, `prune`, `plan`, `apply`, `rollback`, `check`, `render`, `query`, `assets`, `receipt`, `index`, `component`, `explain`, `solve`, `check-solve`, `lsp`, `serve`, `batch` or `world`.

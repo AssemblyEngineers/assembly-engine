@@ -1,0 +1,267 @@
+package org.assemblyengine.cli;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.assemblyengine.engine.Engine;
+import picocli.CommandLine.Help.Ansi;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Model.OptionSpec;
+
+/// What a person reads about a refused command line: a heading that names what is wrong, and lines
+/// that say what to write. Every word that was typed is escaped and cut here, so nothing typed can
+/// control the terminal.
+final class UsageText {
+  // The columns of a typed word that are shown before it is cut.
+  private static final int WORD_COLUMNS = 80;
+
+  // A word a shell reads as it is written.
+  private static final Pattern PLAIN_WORD = Pattern.compile("[A-Za-z0-9_./:,=@%+-]+");
+
+  /// The commands that take `--short`.
+  static final List<String> SHORT_COMMANDS = List.of("fmt", "fix", "plan", "solve");
+
+  private static final String USAGE = "Usage: ";
+
+  private UsageText() {}
+
+  /// The heading of a refusal and its lines of help.
+  record Text(String heading, List<String> help) {}
+
+  /// A command and the words that were typed after it.
+  record Typed(CommandSpec command, List<String> words) {
+    /// The line as typed, with `added` written after it as it is.
+    String with(List<String> added) {
+      return line(command, Stream.concat(words.stream().map(UsageText::shell), added.stream()));
+    }
+  }
+
+  /// The line of a command with words that are already written as a shell reads them.
+  static String line(CommandSpec command, Stream<String> written) {
+    return String.join(" ", Stream.concat(Stream.of(command.qualifiedName()), written).toList());
+  }
+
+  /// A typed word as it is shown.
+  static String typed(String word) {
+    return TerminalColumns.cut(word, WORD_COLUMNS);
+  }
+
+  /// A typed word as it can be written on a line again.
+  static String shell(String word) {
+    return PLAIN_WORD.matcher(word).matches()
+        ? typed(word)
+        : "'" + typed(word).replace("'", "'\\''") + "'";
+  }
+
+  /// A piece of a command line, marked as such in a sentence.
+  static String code(String text) {
+    return "`" + text + "`";
+  }
+
+  static Text of(String heading, String... help) {
+    return new Text(heading, List.of(help));
+  }
+
+  /// A word where a command of `group` belongs that is no command of it.
+  static Text noCommand(CommandSpec group, String word) {
+    String command = group.qualifiedName();
+    String heading = code(command) + " has no command " + code(typed(word)) + ".";
+    // `help` is a word of `ae` alone, and no command of a group is meant by it.
+    Optional<String> close =
+        word.equals(Ae.HELP_WORD)
+            ? Optional.empty()
+            : Engine.closestName(word, group.subcommands().keySet());
+    return of(
+        heading,
+        close
+            .map(name -> "Did you mean " + code(command + " " + name) + "?")
+            .orElseGet(() ->
+                "Run "
+                    + code(command + " " + Ae.HELP)
+                    + (group.subcommands().isEmpty() ? " for its help." : " for the commands.")));
+  }
+
+  /// A group of commands with no command after it.
+  static Text needsCommand(CommandSpec group) {
+    String command = group.qualifiedName();
+    var names = group.subcommands().keySet();
+    String help =
+        names.size() == 1
+            ? "Write " + code(command + " " + names.iterator().next()) + "."
+            : "Write " + code(command) + " and then " + either(names) + ".";
+    return of(code(command) + " needs a command after it.", help);
+  }
+
+  /// `--short` with no command after it, so only commands that have a short form are named.
+  static Text needsShortCommand(CommandSpec root) {
+    String command = root.qualifiedName() + " " + Ae.SHORT;
+    return of(
+        code(command) + " needs a command after it.",
+        "Write " + code(command) + " and then " + either(SHORT_COMMANDS) + ".");
+  }
+
+  /// `--short` before a command or an option that has no short form.
+  static Text notShort(String what) {
+    return of(code(Ae.SHORT) + " does not go with " + code(what) + ".", shortOnly());
+  }
+
+  /// An option the command does not take, with the words that were typed after the command.
+  static Text option(CommandSpec command, String word, List<String> words) {
+    boolean shortElsewhere = word.equals(Ae.SHORT) && !SHORT_COMMANDS.contains(command.name());
+    if (word.equals(Ae.JSON) || (word.equals(Ae.SHORT) && !shortElsewhere)) {
+      return beforeCommand(command, word, words);
+    }
+    String heading = code(command.qualifiedName()) + " has no option " + code(typed(word)) + ".";
+    if (shortElsewhere) return of(heading, shortOnly());
+
+    int equals = word.indexOf('=');
+    String name = equals > 0 ? word.substring(0, equals) : word;
+    OptionSpec option = command.findOption(name);
+    if (equals > 0 && option != null) {
+      return twoWords(option, word, word.substring(equals + 1));
+    }
+    List<String> names = command.options().stream().map(OptionSpec::longestName).toList();
+    return of(
+        heading,
+        Engine.closestName(name, names)
+            .map(close -> "Did you mean " + code(close) + "?")
+            .orElseGet(() ->
+                "Run " + code(command.qualifiedName() + " " + Ae.HELP) + " for its options."));
+  }
+
+  /// An option, or a word that may be given only once, as it is shown.
+  static Text twice(String given) {
+    return of(code(given) + " is given twice.", "Give it once.");
+  }
+
+  /// A version given beside more than one id, when a version is that of one component.
+  static Text versionOfSeveral(CommandSpec command) {
+    return new Text(code("--version") + " does not go with more than one id.", usage(command));
+  }
+
+  /// A word the command does not take.
+  static Text notTaken(CommandSpec command, String word) {
+    return new Text(
+        code(command.qualifiedName()) + " does not take " + code(typed(word)) + ".",
+        usage(command));
+  }
+
+  /// Two parts of a line, already written as a shell reads them, that do not go together.
+  static Text apart(CommandSpec command, String first, String second) {
+    return new Text(code(first) + " does not go with " + code(second) + ".", usage(command));
+  }
+
+  static Text needsValue(OptionSpec option) {
+    return of(
+        code(option.longestName()) + " needs a value.",
+        "Write " + code(option.longestName() + " " + option.paramLabel()) + ".");
+  }
+
+  /// A value outside its form, for the option or the id it was given for.
+  static Text notAccepted(String value, String subject, Form<?> form) {
+    return of(
+        refusedValue(value, subject),
+        form.accepts() + " For example, " + code(form.example()) + ".");
+  }
+
+  static String refusedValue(String value, String subject) {
+    String shown = value.isEmpty() ? "An empty value" : code(typed(value));
+    return shown + " is not accepted for " + code(subject) + ".";
+  }
+
+  /// A box whose lowest corner is past its highest on some axis.
+  static Text corners() {
+    return of(
+        code("--min") + " and " + code("--max") + " are not accepted together.",
+        "Each coordinate of "
+            + code("--min")
+            + " is at most that of "
+            + code("--max")
+            + ". For example, "
+            + code("--min 0,0,0 --max 255,127,255")
+            + ".");
+  }
+
+  /// A line that leaves something out.
+  ///
+  /// @param items what is left out, each marked as code, and a choice written with "or"
+  /// @param lines the lines to write, one for each form of the command that can still be meant
+  static Text needs(CommandSpec command, List<String> items, List<String> lines) {
+    int last = items.size() - 1;
+    // A comma keeps a choice apart from what is needed beside it.
+    String all =
+        last > 0 && items.get(last).contains(" or ")
+            ? String.join(", ", items.subList(0, last)) + ", and " + items.get(last)
+            : listed(items, "and");
+    var help = new ArrayList<String>();
+    for (String line : lines) {
+      help.add((help.isEmpty() ? "Write " : "Or write ") + code(line) + ".");
+    }
+    return new Text(code(command.qualifiedName()) + " needs " + all + ".", help);
+  }
+
+  /// The items of a sentence, the last one after `conjunction`.
+  static String listed(List<String> items, String conjunction) {
+    int last = items.size() - 1;
+    return last < 1
+        ? String.join("", items)
+        : String.join(", ", items.subList(0, last)) + " " + conjunction + " " + items.get(last);
+  }
+
+  /// The usage lines of the command's help, each on one line.
+  static List<String> usage(CommandSpec command) {
+    String help = new Invocation.Help(command.commandLine()).text(Ansi.OFF);
+    var lines = new ArrayList<String>();
+    for (String line : help.split("\n", -1)) {
+      if (lines.isEmpty()) {
+        if (line.startsWith(USAGE)) lines.add(line.strip());
+        continue;
+      }
+      if (!line.startsWith(" ")) break;
+      String part = line.strip();
+      if (part.startsWith(command.root().name() + " ")) {
+        lines.add(USAGE + part);
+      } else {
+        lines.set(lines.size() - 1, lines.getLast() + " " + part);
+      }
+    }
+    return lines;
+  }
+
+  private static String either(Iterable<String> names) {
+    var items = new ArrayList<String>();
+    names.forEach(name -> items.add(code(name)));
+    return listed(items, "or");
+  }
+
+  private static String shortOnly() {
+    return "Only "
+        + listed(SHORT_COMMANDS.stream().map(UsageText::code).toList(), "and")
+        + " have a short form.";
+  }
+
+  /// An option of `ae` written after the command, with the line written as it is meant.
+  private static Text beforeCommand(CommandSpec command, String flag, List<String> words) {
+    var line = new ArrayList<String>();
+    line.add(command.root().name());
+    line.add(flag);
+    String path = command.qualifiedName().substring(command.root().name().length()).strip();
+    if (!path.isEmpty()) line.add(path);
+    words.stream().filter(word -> !word.equals(flag)).map(UsageText::shell).forEach(line::add);
+    return of(
+        code(flag) + " goes before the command.", "Write " + code(String.join(" ", line)) + ".");
+  }
+
+  /// An option joined to a value with `=`, which no command reads.
+  private static Text twoWords(OptionSpec option, String word, String value) {
+    String name = option.longestName();
+    if (option.arity().max() == 0) {
+      return of(code(name) + " takes no value.", "Write " + code(name) + ".");
+    }
+    return of(
+        code(typed(word)) + " has to be two words.",
+        "Write " + code(name + " " + (value.isEmpty() ? option.paramLabel() : shell(value))) + ".");
+  }
+}

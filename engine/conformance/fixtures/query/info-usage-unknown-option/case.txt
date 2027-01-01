@@ -8,4 +8,5 @@ servers.json
 == exit
 2
 == stderr
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `ae info` has no option `--verbose`.
+  = help: Run `ae info --help` for its options.

@@ -84,13 +84,25 @@ final class WorldCreateCommand implements SiteCommand {
 
   /// Reject an invalid dimension, reserved name or inverted box before touching the directory.
   @Override
-  public Optional<UsageCause> usage() {
+  public Optional<Refusal> usage(UsageText.Typed line) {
     try {
       request();
       return Optional.empty();
     } catch (IllegalArgumentException _) {
-      return Optional.of(UsageCause.INVALID_VALUE);
+      return Optional.of(Refusal.of(UsageCause.INVALID_VALUE, refused()));
     }
+  }
+
+  /// Names which of the three inputs the request refused.
+  private UsageText.Text refused() {
+    var ids = new Form.Dimension();
+    if (ids.read(dimension).isEmpty()) {
+      return UsageText.notAccepted(dimension, "--dimension", ids);
+    }
+    var names = new Form.AssemblyName();
+    return names.read(assembly).isEmpty()
+        ? UsageText.notAccepted(assembly, "--assembly", names)
+        : UsageText.corners();
   }
 
   /// Report creation only after the last header has been written.

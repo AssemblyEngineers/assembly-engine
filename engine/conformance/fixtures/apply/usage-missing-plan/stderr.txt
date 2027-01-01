@@ -1,1 +1,2 @@
-AE1003 missing_option: The command line is not accepted: missing_option: put <plan> before --servers.
+error[AE1003]: `ae apply` needs `<plan>`.
+  = help: Write `ae apply <plan> --servers servers.json --server sandbox`.

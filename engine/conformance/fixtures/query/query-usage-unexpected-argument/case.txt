@@ -12,4 +12,5 @@ extra
 == exit
 2
 == stderr
-AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.
+error[AE1003]: `ae query` does not take `extra`.
+  = help: Usage: ae query --snapshot <hash> --min <x,y,z> --max <x,y,z> [--help]

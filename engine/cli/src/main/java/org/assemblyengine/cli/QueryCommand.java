@@ -53,9 +53,11 @@ final class QueryCommand implements SiteCommand {
 
   /// A lowest corner past the highest on some axis shows only once both corners are read.
   @Override
-  public Optional<UsageCause> usage() {
+  public Optional<Refusal> usage(UsageText.Typed line) {
     boolean inverted = min.x() > max.x() || min.y() > max.y() || min.z() > max.z();
-    return inverted ? Optional.of(UsageCause.INVALID_VALUE) : Optional.empty();
+    return inverted
+        ? Optional.of(Refusal.of(UsageCause.INVALID_VALUE, UsageText.corners()))
+        : Optional.empty();
   }
 
   /// Runs the command and returns how it ended, after emitting the event that says so. The size of

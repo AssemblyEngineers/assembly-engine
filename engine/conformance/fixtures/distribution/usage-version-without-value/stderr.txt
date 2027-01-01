@@ -1,1 +1,2 @@
-AE1003 missing_option: The command line is not accepted: missing_option: add <version> after --version.
+error[AE1003]: `--version` needs a value.
+  = help: Write `--version <version>`.

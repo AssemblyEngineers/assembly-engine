@@ -1,1 +1,3 @@
-AE1003 missing_option: The command line is not accepted: missing_option: add a component id or --file <jar>.
+error[AE1003]: `ae component add` needs `<id>` and `--distribution <file>`, or `--file <jar>`.
+  = help: Write `ae component add <id> --distribution <file>`.
+  = help: Or write `ae component add --file <jar>`.

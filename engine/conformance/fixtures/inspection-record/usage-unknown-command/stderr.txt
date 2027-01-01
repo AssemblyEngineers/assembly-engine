@@ -1,1 +1,2 @@
-AE1003 unknown_command: The command line is not accepted: unknown_command.
+error[AE1003]: `ae receipt` has no command `show`.
+  = help: Run `ae receipt --help` for the commands.

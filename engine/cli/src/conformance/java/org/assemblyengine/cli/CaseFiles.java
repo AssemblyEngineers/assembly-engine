@@ -164,10 +164,22 @@ final class CaseFiles {
   }
 
   /// What a run of `ae` returned and wrote.
-  record Run(int status, String out, String err) {
+  ///
+  /// @param refusal the one line `--json` prints for a refused command line whose text, which names
+  ///   no cause, is in `err`; empty for any other run
+  record Run(int status, String out, String err, String refusal) {
+    Run(int status, String out, String err) {
+      this(status, out, err, "");
+    }
+
     /// Everything the run printed, standard output first.
     String printed() {
       return out + err;
+    }
+
+    /// What the run printed, then the line a refused command line's findings are read from.
+    String stated() {
+      return printed() + refusal;
     }
   }
 
@@ -193,8 +205,23 @@ final class CaseFiles {
                 Ansi.OFF),
             componentReadTimeout);
 
+    String errors = err.toString(StandardCharsets.UTF_8);
     return new Run(
-        status, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+        status,
+        out.toString(StandardCharsets.UTF_8),
+        errors,
+        errors.startsWith("error[AE1003]: ") ? refusal(arguments, site, componentReadTimeout) : "");
+  }
+
+  // A refused line writes nothing, so it can run again. `--json` takes the place of `--short`.
+  private static String refusal(List<String> arguments, Path site, Duration componentReadTimeout) {
+    var canonical = new ArrayList<>(arguments);
+    if (!canonical.isEmpty() && canonical.getFirst().equals("--short")) {
+      canonical.removeFirst();
+    }
+
+    canonical.addFirst("--json");
+    return run(canonical, site, componentReadTimeout).err();
   }
 
   /// A case states the standard output, standard error and exit status of its run in `stdout.txt`,
@@ -212,7 +239,7 @@ final class CaseFiles {
     assertEquals(expansion.apply(text(directory.resolve("stderr.txt"))), run.err(), "stderr");
     assertEquals(
         Integer.parseInt(text(directory.resolve("exit.txt")).strip()), run.status(), "exit status");
-    assertFindings(directory, arguments, run.printed(), expansion);
+    assertFindings(directory, arguments, run.stated(), expansion);
   }
 
   /// Keep each terminal fixture's complete original assertions. Text cases with findings run a
@@ -266,7 +293,7 @@ final class CaseFiles {
     assertEquals(expansion.apply(text(directory.resolve("stderr.txt"))), run.err(), "stderr");
     assertEquals(
         Integer.parseInt(text(directory.resolve("exit.txt")).strip()), run.status(), "exit status");
-    assertFindings(directory, arguments, expected + run.err(), expansion);
+    assertFindings(directory, arguments, expected + run.err() + run.refusal(), expansion);
   }
 
   /// A case that prints text states its findings, and they are the finding lines it printed.

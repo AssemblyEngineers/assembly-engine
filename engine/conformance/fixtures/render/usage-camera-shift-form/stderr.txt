@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `1,2` is not accepted for `--shift`.
+  = help: A shift is `x,y,z`: three whole numbers of cells joined by commas, each from -30000000 to 30000000. For example, `0,4,0`.

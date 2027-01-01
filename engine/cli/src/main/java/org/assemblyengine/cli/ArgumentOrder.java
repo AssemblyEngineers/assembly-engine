@@ -1,5 +1,7 @@
 package org.assemblyengine.cli;
 
+import static org.assemblyengine.cli.UsageText.code;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -31,10 +33,11 @@ import picocli.CommandLine.Model.PositionalParamSpec;
 /// only a value shows, at the end of the line, is left to the converters of [Form], except for a
 /// command that [ValuesAsRead] checks, which reads the value of an option where it is given.
 ///
-/// A line without `--json` asks for help when `--help` is where a command word is due, or is an
-/// argument after the words of a command that runs and not the value of one of its options, and
-/// then no row below is read. With `--json`, `--help` is an option no command takes. One table
-/// serves every command that runs:
+/// A line without `--json` asks for help when `--help` or `-h` is where a command word is due, or
+/// is an argument after the words of a command that runs and not the value of one of its options,
+/// and then no row below is read. `ae help` followed by the words of a command asks for the help of
+/// that command. With `--json`, `--help` is an option no command takes. One table serves every
+/// command that runs:
 ///
 /// | Arguments | Cause |
 /// |---|---|
@@ -87,8 +90,8 @@ final class ArgumentOrder {
   interface DashWordIsAnOption {}
 
   /// Checks the arguments of `ae` or of a command that groups others: the group's own flags, each
-  /// once, then the word of a command it groups, or `--help` in its place, or `--version` in the
-  /// place of the first word after `ae`.
+  /// once, then the word of a command it groups, or `--help` in its place, or `help` or `--version`
+  /// in the place of the first word after `ae`.
   static final class CommandWord implements IParameterPreprocessor {
     @Override
     public boolean preprocess(
@@ -101,30 +104,73 @@ final class ArgumentOrder {
           && flags.add(ordered.get(next))) {
         next += 1;
       }
+      List<String> words = ordered.subList(next, ordered.size());
 
       // The root reads `--json` before any command under it is read, so only the root itself
       // finds it among its own flags.
       boolean json = flags.contains(Ae.JSON) || chosenJson(command);
       if (flags.contains(Ae.SHORT)
-          && (json
-              || next >= ordered.size()
-              || !List.of("fmt", "fix", "plan", "solve").contains(ordered.get(next)))) {
-        throw new UsageError(command, UsageCause.UNKNOWN_OPTION, "");
+          && (json || words.isEmpty() || !UsageText.SHORT_COMMANDS.contains(words.getFirst()))) {
+        throw new UsageError(
+            command, Refusal.of(UsageCause.UNKNOWN_OPTION, refusedShort(command, flags, words)));
       }
-      if (!json && next < ordered.size() && ordered.get(next).equals(Ae.HELP)) {
-        info.put(USAGE_HELP_REQUESTED, true);
-        return true;
-      }
-      if (!json && next < ordered.size() && asksForVersion(ordered.get(next), command)) {
-        info.put(VERSION_REQUESTED, true);
-        return true;
+      if (!json && !words.isEmpty()) {
+        if (isHelp(words.getFirst())) {
+          info.put(USAGE_HELP_REQUESTED, true);
+          return true;
+        }
+        if (command.parent() == null && words.getFirst().equals(Ae.HELP_WORD)) {
+          askForHelp(arguments, command, words.subList(1, words.size()));
+          return false;
+        }
+        if (asksForVersion(words.getFirst(), command)) {
+          info.put(VERSION_REQUESTED, true);
+          return true;
+        }
       }
 
-      Optional<UsageCause> refusal = commandWord(ordered.subList(next, ordered.size()), command);
-      refusal.ifPresent(cause -> {
-        throw new UsageError(command, cause, "");
-      });
+      commandWord(words, command)
+          .ifPresent(refusal -> {
+            throw new UsageError(command, refusal);
+          });
       return false;
+    }
+
+    /// Why `--short` does not stand where it does.
+    private static UsageText.Text refusedShort(
+        CommandSpec root, Set<String> flags, List<String> words) {
+      if (words.isEmpty()) return UsageText.needsShortCommand(root);
+      String first = words.getFirst();
+      if (flags.contains(first)) return UsageText.twice(first);
+      if (first.equals(Ae.HELP_WORD) || isHelp(first) || root.findOption(first) != null) {
+        return UsageText.notShort(first);
+      }
+      if (first.startsWith("-")) return UsageText.option(root, first, words);
+      return root.subcommands().containsKey(first)
+          ? UsageText.notShort(root.qualifiedName() + " " + first)
+          : UsageText.noCommand(root, first);
+    }
+
+    /// Reads the words after `ae help` as the words of a command, and leaves picocli the line that
+    /// asks that command for its help.
+    private static void askForHelp(Stack<String> arguments, CommandSpec root, List<String> words) {
+      CommandSpec reached = root;
+      var path = new ArrayList<String>();
+      for (int at = 0; at < words.size(); at++) {
+        String word = words.get(at);
+        if (isHelp(word)) continue;
+        if (!reached.subcommands().containsKey(word)) {
+          throw new UsageError(reached, notACommand(reached, words.subList(at, words.size())));
+        }
+        path.add(word);
+        reached = reached.subcommands().get(word).getCommandSpec();
+      }
+      // Picocli keeps the next argument on the top of the stack.
+      arguments.clear();
+      arguments.push(Ae.HELP);
+      for (String word : path.reversed()) {
+        arguments.push(word);
+      }
     }
 
     /// Whether a word is the option of this command that asks for the version. Only `ae` has one.
@@ -188,7 +234,7 @@ final class ArgumentOrder {
   /// The cause for the arguments of `ae fmt`: the first option the command does not take, or one
   /// given a second time. Whether the site holds a file is for the command to say once the line is
   /// accepted.
-  private static Optional<Rejection> afterFmt(List<String> arguments, CommandSpec command) {
+  private static Optional<Refusal> afterFmt(List<String> arguments, CommandSpec command) {
     Map<String, OptionSpec> options = taken(command);
     var given = new LinkedHashSet<String>();
     for (String word : arguments) {
@@ -196,10 +242,10 @@ final class ArgumentOrder {
         continue;
       }
       if (!options.containsKey(word)) {
-        return Rejection.of(UsageCause.UNKNOWN_OPTION);
+        return unknown(command, word, arguments);
       }
       if (!given.add(word)) {
-        return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+        return twice(word);
       }
     }
     return Optional.empty();
@@ -229,7 +275,7 @@ final class ArgumentOrder {
           info,
           (words, spec) ->
               afterCommand(words, spec, Values.AT_THE_END)
-                  .map(_ -> new Rejection(UsageCause.INVALID_VALUE, "")));
+                  .map(refusal -> refusal.because(UsageCause.INVALID_VALUE)));
     }
   }
 
@@ -248,7 +294,8 @@ final class ArgumentOrder {
     @Override
     public boolean preprocess(
         Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
-      if (!chosenJson(command) && inOrder(arguments).contains(Ae.HELP)) {
+      // No value of a solve starts with `-`, so a word that asks for help never is one.
+      if (!chosenJson(command) && inOrder(arguments).stream().anyMatch(ArgumentOrder::isHelp)) {
         info.put(USAGE_HELP_REQUESTED, true);
         return true;
       }
@@ -257,18 +304,20 @@ final class ArgumentOrder {
   }
 
   /// Finds the first malformed token before checking missing required arguments.
-  private static Optional<Rejection> afterSolve(List<String> arguments, CommandSpec command) {
-    var options = new OptionSequence(arguments, taken(command), 0);
-    Optional<Rejection> missingValue = Optional.empty();
+  private static Optional<Refusal> afterSolve(List<String> arguments, CommandSpec command) {
+    var options = new OptionSequence(command, arguments, 0);
+    Optional<Refusal> missingValue = Optional.empty();
     while (options.hasNext()) {
-      Optional<Rejection> refusal = options.readSolveOption();
+      Optional<Refusal> refusal = options.readSolveOption();
       // A missing value leaves the following option available to report a more immediate refusal.
       if (refusal.isPresent()) {
         if (refusal.orElseThrow().cause() != UsageCause.MISSING_OPTION) return refusal;
         missingValue = missingValue.or(() -> refusal);
       }
     }
-    return missingValue.or(() -> solveTogether(command, options.given, options.subject));
+    var line = new UsageText.Typed(command, arguments);
+    return missingValue.or(
+        () -> solveTogether(line, options.given, options.subject, options.element));
   }
 
   /// A bare operand is meaningful only with a selected assembly.
@@ -279,35 +328,78 @@ final class ArgumentOrder {
   }
 
   /// A complete solve selects either one assembly's pending elements or one element and its solver.
-  private static Optional<Rejection> solveTogether(
-      CommandSpec command, Set<String> given, SolveSubject subject) {
-    Map<String, OptionSpec> options = taken(command);
+  private static Optional<Refusal> solveTogether(
+      UsageText.Typed line, Set<String> given, SolveSubject subject, String element) {
+    Map<String, OptionSpec> options = taken(line.command());
     boolean scoped = given.contains(ASSEMBLY);
-    if (subject == SolveSubject.LOCAL && !scoped) {
-      return Optional.of(new Rejection(UsageCause.INVALID_VALUE, "", true));
-    }
-    if (given.contains(STALE)) {
-      return scoped
-          ? Optional.empty()
-          : Rejection.missingAssembly("add " + withValue(options, ASSEMBLY));
-    }
+    String assembly = withValue(options, ASSEMBLY);
     List<String> wanted =
         Stream.of(COMPONENT, SOLVER)
             .filter(name -> !given.contains(name))
             .map(name -> withValue(options, name))
             .toList();
-    if (subject != SolveSubject.UNSPECIFIED) {
-      return wanted.isEmpty() ? Optional.empty() : Rejection.missing("add " + listed(wanted));
+    if (subject == SolveSubject.LOCAL && !scoped) {
+      List<String> all = Stream.concat(Stream.of(assembly), wanted.stream()).toList();
+      var needed = needsAll(line, all);
+      var text =
+          UsageText.of(
+              needed.heading(),
+              needed.help().getFirst(),
+              "Or name the element as " + code("<assembly>." + UsageText.typed(element)) + ".");
+      return Optional.of(new Refusal(UsageCause.INVALID_VALUE, "", true, text));
     }
+    if (given.contains(STALE)) {
+      return scoped
+          ? Optional.empty()
+          : Optional.of(
+              Refusal.missingAssembly("add " + assembly, needsAll(line, List.of(assembly))));
+    }
+    if (subject != SolveSubject.UNSPECIFIED) {
+      return wanted.isEmpty()
+          ? Optional.empty()
+          : Optional.of(
+              Refusal.missing("add " + UsageText.listed(wanted, "and"), needsAll(line, wanted)));
+    }
+    return Optional.of(noSubject(line, given, wanted));
+  }
+
+  /// The refusal of a solve that names neither an element nor `--stale`.
+  private static Refusal noSubject(UsageText.Typed line, Set<String> given, List<String> wanted) {
+    Map<String, OptionSpec> options = taken(line.command());
+    boolean scoped = given.contains(ASSEMBLY);
     String stale = scoped ? STALE : withValue(options, ASSEMBLY) + " " + STALE;
-    String choice =
-        given.contains(COMPONENT) || given.contains(SOLVER) ? "" : "add " + stale + ", or ";
+    boolean either = !given.contains(COMPONENT) && !given.contains(SOLVER);
     String element = scoped ? "an element" : "an assembly-qualified element";
-    String added = wanted.isEmpty() ? "" : " and add " + listed(wanted);
+    String added = wanted.isEmpty() ? "" : " and add " + UsageText.listed(wanted, "and");
     var before = given.stream().filter(option -> !option.equals(ASSEMBLY)).findFirst();
     String position =
         before.map(option -> "put " + element + " before " + option).orElse("name " + element);
-    return Rejection.missing(choice + position + added);
+    String remedy = (either ? "add " + stale + ", or " : "") + position + added;
+
+    String placeholder = scoped ? "<element>" : "<assembly>.<element>";
+    List<String> items =
+        Stream.concat(Stream.of(placeholder), wanted.stream()).map(UsageText::code).toList();
+    var written = withElement(line.words(), placeholder);
+    written.addAll(wanted);
+    var lines = new ArrayList<String>();
+    lines.add(UsageText.line(line.command(), written.stream()));
+    if (either) {
+      items = List.of(UsageText.listed(items, "and") + ", or " + code(stale));
+      lines.add(line.with(List.of(stale)));
+    }
+    return Refusal.missing(remedy, UsageText.needs(line.command(), items, lines));
+  }
+
+  /// The words of a solve as they are written again with its element, which stands before the first
+  /// option that is not the one selecting its assembly.
+  private static List<String> withElement(List<String> words, String element) {
+    int place = 0;
+    while (place < words.size() && words.get(place).equals(ASSEMBLY)) {
+      place = Math.min(place + 2, words.size());
+    }
+    var written = new ArrayList<>(words.stream().map(UsageText::shell).toList());
+    written.add(place, element);
+    return written;
   }
 
   /// The reading of the table of [ArgumentOrder] that checks the value of an option at the end.
@@ -319,27 +411,7 @@ final class ArgumentOrder {
   @FunctionalInterface
   private interface Reading {
     /// The refusal of the first row that holds, or empty when the arguments are accepted.
-    Optional<Rejection> cause(List<String> arguments, CommandSpec command);
-  }
-
-  /// Why a line is refused: the cause of its finding, and for a line that leaves something out,
-  /// what to add.
-  record Rejection(UsageCause cause, String remedy, boolean missingAssembly) {
-    private Rejection(UsageCause cause, String remedy) {
-      this(cause, remedy, false);
-    }
-
-    private static Optional<Rejection> of(UsageCause cause) {
-      return Optional.of(new Rejection(cause, ""));
-    }
-
-    private static Optional<Rejection> missing(String remedy) {
-      return Optional.of(new Rejection(UsageCause.MISSING_OPTION, remedy));
-    }
-
-    private static Optional<Rejection> missingAssembly(String remedy) {
-      return Optional.of(new Rejection(UsageCause.MISSING_OPTION, remedy, true));
-    }
+    Optional<Refusal> cause(List<String> arguments, CommandSpec command);
   }
 
   // An option as a line gives it, with the label of its value.
@@ -354,14 +426,6 @@ final class ArgumentOrder {
     return withValue(Objects.requireNonNull(options.get(name), name));
   }
 
-  /// The items of a sentence, the last one after "and".
-  private static String listed(List<String> items) {
-    int last = items.size() - 1;
-    return last < 1
-        ? String.join("", items)
-        : String.join(", ", items.subList(0, last)) + " and " + items.get(last);
-  }
-
   /// Checks the arguments as [#check(Stack, CommandSpec, Map)] does, with the rows of a reading.
   private static boolean check(
       Stack<String> arguments, CommandSpec command, Map<String, Object> info, Reading reading) {
@@ -371,9 +435,9 @@ final class ArgumentOrder {
       return true;
     }
 
-    Optional<Rejection> refusal = reading.cause(ordered, command);
-    refusal.ifPresent(rejection -> {
-      throw new UsageError(command, rejection);
+    Optional<Refusal> refusal = reading.cause(ordered, command);
+    refusal.ifPresent(refused -> {
+      throw new UsageError(command, refused);
     });
     return false;
   }
@@ -390,6 +454,11 @@ final class ArgumentOrder {
     return command.root().userObject() instanceof Ae ae && ae.rendering() == Rendering.JSON;
   }
 
+  // Whether a word asks for help, where it is not the value of an option.
+  private static boolean isHelp(String word) {
+    return word.equals(Ae.HELP) || word.equals(Ae.HELP_LETTER);
+  }
+
   /// The options a command takes. `--help` is an option of every command for picocli, so that its
   /// help lists it, and `--version` is one of `ae`, but the table reads them as options no command
   /// takes.
@@ -403,13 +472,13 @@ final class ArgumentOrder {
     return options;
   }
 
-  /// Whether the arguments after the words of a command that runs hold `--help` other than as the
+  /// Whether the arguments after the words of a command that runs ask for help other than as the
   /// value of an option the command takes.
   private static boolean asksForHelp(List<String> arguments, CommandSpec command) {
     int next = 0;
     while (next < arguments.size()) {
       String argument = arguments.get(next);
-      if (argument.equals(Ae.HELP)) {
+      if (isHelp(argument)) {
         return true;
       }
       OptionSpec option = taken(command).get(argument);
@@ -419,33 +488,73 @@ final class ArgumentOrder {
     return false;
   }
 
-  /// The cause for the arguments of a group after its flags: none (`missing_command`), an option it
+  /// The refusal of the words of a group after its flags: none (`missing_command`), an option it
   /// does not take or one given twice before the command word (`unknown_option`), or a word that
   /// names no command of the group (`unknown_command`).
-  private static Optional<UsageCause> commandWord(List<String> arguments, CommandSpec group) {
-    if (arguments.isEmpty()) {
-      return Optional.of(UsageCause.MISSING_COMMAND);
+  private static Optional<Refusal> commandWord(List<String> words, CommandSpec group) {
+    if (words.isEmpty()) {
+      return Optional.of(Refusal.of(UsageCause.MISSING_COMMAND, UsageText.needsCommand(group)));
     }
-    String word = arguments.getFirst();
-    if (word.startsWith("-")) {
-      return Optional.of(UsageCause.UNKNOWN_OPTION);
-    }
-    if (!group.subcommands().containsKey(word)) {
-      return Optional.of(UsageCause.UNKNOWN_COMMAND);
+    String word = words.getFirst();
+    if (word.startsWith("-") || !group.subcommands().containsKey(word)) {
+      return Optional.of(notACommand(group, words));
     }
     return Optional.empty();
   }
 
+  /// Why the first of these words, where a command word is due, names no command.
+  private static Refusal notACommand(CommandSpec group, List<String> words) {
+    String word = words.getFirst();
+    return word.startsWith("-")
+        ? Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.option(group, word, words))
+        : Refusal.of(UsageCause.UNKNOWN_COMMAND, UsageText.noCommand(group, word));
+  }
+
+  private static Optional<Refusal> unknown(
+      CommandSpec command, String word, List<String> arguments) {
+    return Optional.of(
+        Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.option(command, word, arguments)));
+  }
+
+  private static Optional<Refusal> twice(String option) {
+    return Optional.of(Refusal.of(UsageCause.UNEXPECTED_ARGUMENT, UsageText.twice(option)));
+  }
+
+  private static Optional<Refusal> notTaken(CommandSpec command, String word) {
+    return Optional.of(
+        Refusal.of(UsageCause.UNEXPECTED_ARGUMENT, UsageText.notTaken(command, word)));
+  }
+
+  private static Optional<Refusal> apart(CommandSpec command, String first, String second) {
+    return Optional.of(
+        Refusal.of(UsageCause.UNEXPECTED_ARGUMENT, UsageText.apart(command, first, second)));
+  }
+
+  private static Optional<Refusal> notAccepted(String value, String subject, Form<?> form) {
+    return Optional.of(
+        Refusal.of(UsageCause.INVALID_VALUE, UsageText.notAccepted(value, subject, form)));
+  }
+
+  // The refusal of an option that ends a line, or stands before another, with no value.
+  private static Optional<Refusal> noValue(OptionSpec option) {
+    return Optional.of(Refusal.missing(valueAfter(option), UsageText.needsValue(option)));
+  }
+
+  /// What a line leaves out, and the line with all of it added.
+  private static UsageText.Text needsAll(UsageText.Typed line, List<String> wanted) {
+    return UsageText.needs(
+        line.command(), wanted.stream().map(UsageText::code).toList(), List.of(line.with(wanted)));
+  }
+
   /// The cause for the arguments of a command that runs, by the table of [ArgumentOrder].
-  private static Optional<Rejection> afterCommand(
+  private static Optional<Refusal> afterCommand(
       List<String> arguments, CommandSpec command, Values values) {
     return afterCommand(arguments, command, values, ArgumentOrder::missing);
   }
 
   /// The cause for the arguments of `ae fetch snapshot`, which takes the four options of one box or
   /// any number of `--region`, by the table of [ArgumentOrder].
-  private static Optional<Rejection> afterFetchSnapshot(
-      List<String> arguments, CommandSpec command) {
+  private static Optional<Refusal> afterFetchSnapshot(List<String> arguments, CommandSpec command) {
     return afterCommand(arguments, command, Values.AT_THE_END, ArgumentOrder::fetchTogether);
   }
 
@@ -454,95 +563,120 @@ final class ArgumentOrder {
   @FunctionalInterface
   private interface Together {
     /// The refusal of the first row that holds, or empty when the options go together.
-    Optional<Rejection> cause(Map<String, OptionSpec> options, Set<String> given);
+    Optional<Refusal> cause(UsageText.Typed line, Set<String> given);
   }
 
   /// The cause when the options of `ae fetch snapshot` that were read do not go together. A line
   /// with `--region` takes no option of a box, which is found before any region value is read. A
   /// line without `--region` takes no `--resume`, and has all four options of a box. What a line
   /// leaves out is named at once, so that one refusal is enough to put it right.
-  private static Optional<Rejection> fetchTogether(
-      Map<String, OptionSpec> options, Set<String> given) {
+  private static Optional<Refusal> fetchTogether(UsageText.Typed line, Set<String> given) {
+    CommandSpec command = line.command();
     if (given.contains(REGION)) {
-      return given.stream().anyMatch(BOX_OPTIONS::contains)
-          ? Rejection.of(UsageCause.UNKNOWN_OPTION)
-          : missing(options, given);
+      var box = given.stream().filter(BOX_OPTIONS::contains).findFirst();
+      return box.isPresent()
+          ? Optional.of(
+              Refusal.of(
+                  UsageCause.UNKNOWN_OPTION, UsageText.apart(command, REGION, box.orElseThrow())))
+          : missing(line, given);
     }
 
     if (given.contains(RESUME)) {
-      return Rejection.of(UsageCause.UNKNOWN_OPTION);
+      String heading = code(RESUME) + " goes only with " + code(REGION) + ".";
+      var text = new UsageText.Text(heading, UsageText.usage(command));
+      return Optional.of(Refusal.of(UsageCause.UNKNOWN_OPTION, text));
     }
-    if (given.containsAll(BOX_OPTIONS)) return missing(options, given);
+    if (given.containsAll(BOX_OPTIONS)) return missing(line, given);
+    return Optional.of(noBox(line, given));
+  }
+
+  /// The refusal of a fetch with neither a whole box nor a region.
+  private static Refusal noBox(UsageText.Typed line, Set<String> given) {
+    Map<String, OptionSpec> options = taken(line.command());
     List<String> wanted =
         BOX_OPTIONS.stream()
             .filter(name -> !given.contains(name))
             .map(name -> withValue(options, name))
             .toList();
     List<String> required = requiredLeftOut(options, given);
+    List<String> boxed = Stream.concat(required.stream(), wanted.stream()).toList();
     if (wanted.size() < BOX_OPTIONS.size()) {
-      return Rejection.missing(
-          "add " + listed(Stream.concat(required.stream(), wanted.stream()).toList()));
+      return Refusal.missing("add " + UsageText.listed(boxed, "and"), needsAll(line, boxed));
     }
     // With no option of a box, a region may be what was meant.
     String region = withValue(options, REGION);
-    return Rejection.missing(
+    String remedy =
         required.isEmpty()
-            ? "add " + listed(wanted) + ", or " + region
+            ? "add " + UsageText.listed(wanted, "and") + ", or " + region
             : "add "
                 + String.join(", ", required)
                 + " and either "
                 + region
                 + " or "
-                + listed(wanted));
+                + UsageText.listed(wanted, "and");
+    var items = new ArrayList<>(required.stream().map(UsageText::code).toList());
+    String box = UsageText.listed(wanted.stream().map(UsageText::code).toList(), "and");
+    items.add(code(region) + ", or " + box);
+    var regions = Stream.concat(required.stream(), Stream.of(region)).toList();
+    return Refusal.missing(
+        remedy,
+        UsageText.needs(line.command(), items, List.of(line.with(regions), line.with(boxed))));
   }
 
   /// Reads the arguments of a command that runs by the table of [ArgumentOrder], and when all are
   /// read asks `together` whether the options that were given go together.
-  private static Optional<Rejection> afterCommand(
+  private static Optional<Refusal> afterCommand(
       List<String> arguments, CommandSpec command, Values values, Together together) {
-    Map<String, OptionSpec> options = taken(command);
     List<PositionalParamSpec> ids = command.positionalParameters();
-    if (ids.isEmpty() && options.isEmpty()) {
+    if (ids.isEmpty() && taken(command).isEmpty()) {
       return withoutArguments(arguments, command);
     }
 
+    var line = new UsageText.Typed(command, arguments);
     if (!ids.isEmpty()) {
-      Optional<Rejection> id = id(arguments, command, ids.getFirst());
+      Optional<Refusal> id = id(line, ids.getFirst());
       if (id.isPresent()) {
         return id;
       }
     }
 
-    var remaining = new OptionSequence(arguments, options, ids.isEmpty() ? 0 : 1);
+    var remaining = new OptionSequence(command, arguments, ids.isEmpty() ? 0 : 1);
     while (remaining.hasNext()) {
-      Optional<Rejection> refusal = remaining.readOption(values);
+      Optional<Refusal> refusal = remaining.readOption(values);
       if (refusal.isPresent()) return refusal;
     }
-    return together.cause(options, remaining.given);
+    return together.cause(line, remaining.given);
   }
 
   /// Commands without operands differ only in how they classify an unexpected dash word.
-  private static Optional<Rejection> withoutArguments(List<String> arguments, CommandSpec command) {
+  private static Optional<Refusal> withoutArguments(List<String> arguments, CommandSpec command) {
     if (arguments.isEmpty()) return Optional.empty();
-    return Rejection.of(
-        command.userObject() instanceof DashWordIsAnOption && arguments.getFirst().startsWith("-")
+    String first = arguments.getFirst();
+    if (!first.startsWith("-")) return notTaken(command, first);
+    UsageCause cause =
+        command.userObject() instanceof DashWordIsAnOption
             ? UsageCause.UNKNOWN_OPTION
-            : UsageCause.UNEXPECTED_ARGUMENT);
+            : UsageCause.UNEXPECTED_ARGUMENT;
+    return Optional.of(Refusal.of(cause, UsageText.option(command, first, arguments)));
   }
 
   /// Tracks consumed words and options in line order. Each grammar decides whether the word after
   /// an option belongs to it, and when to check its form.
   private static final class OptionSequence {
+    private final CommandSpec command;
     private final List<String> arguments;
     private final Map<String, OptionSpec> options;
     private final Set<String> given = new LinkedHashSet<>();
     private SolveSubject subject = SolveSubject.UNSPECIFIED;
+    // The element of a solve as it was typed, once it is read.
+    private String element = "";
     private int next;
 
     /// Starts after the positional operand when the command's grammar has already checked it.
-    private OptionSequence(List<String> arguments, Map<String, OptionSpec> options, int next) {
+    private OptionSequence(CommandSpec command, List<String> arguments, int next) {
+      this.command = command;
       this.arguments = arguments;
-      this.options = options;
+      this.options = taken(command);
       this.next = next;
     }
 
@@ -551,48 +685,65 @@ final class ArgumentOrder {
     }
 
     /// A value belongs to its option regardless of whether it starts with a dash.
-    private Optional<Rejection> readOption(Values values) {
+    private Optional<Refusal> readOption(Values values) {
       String name = arguments.get(next++);
-      if (!name.startsWith("-")) return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+      if (!name.startsWith("-")) return notTaken(command, name);
       OptionSpec option = options.get(name);
-      if (option == null) return Rejection.of(UsageCause.UNKNOWN_OPTION);
-      if (!given.add(name) && !option.isMultiValue()) {
-        return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
-      }
+      if (option == null) return unknown(command, name, arguments);
+      if (!given.add(name) && !option.isMultiValue()) return twice(name);
       if (option.arity().max() == 0) return Optional.empty();
-      if (!hasNext()) return Rejection.missing(valueAfter(option));
+      if (!hasNext()) return noValue(option);
       String value = arguments.get(next++);
       return values == Values.AS_READ && !inForm(option, value)
-          ? Rejection.of(UsageCause.INVALID_VALUE)
+          ? notAccepted(value, name, form(option))
           : Optional.empty();
     }
 
     /// Mode conflicts and repeats take precedence over the value, even when it is missing.
-    private Optional<Rejection> readSolveOption() {
+    private Optional<Refusal> readSolveOption() {
       String name = arguments.get(next++);
       if (!name.startsWith("-")) return readSolveElement(name);
       OptionSpec option = options.get(name);
-      if (option == null) return Rejection.of(UsageCause.UNKNOWN_OPTION);
-      if (!given.add(name) || mixesSolveModes()) {
-        return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
-      }
+      if (option == null) return unknown(command, name, arguments);
+      if (!given.add(name)) return twice(name);
+      if (mixesSolveModes()) return apart(command, STALE, besideStale());
       if (option.arity().max() == 0) return Optional.empty();
-      if (!hasNext() || arguments.get(next).startsWith("-")) {
-        return Rejection.missing(valueAfter(option));
-      }
-      return inForm(option, arguments.get(next++))
-          ? Optional.empty()
-          : Rejection.of(UsageCause.INVALID_VALUE);
+      if (!hasNext() || arguments.get(next).startsWith("-")) return noValue(option);
+      String value = arguments.get(next++);
+      return inForm(option, value) ? Optional.empty() : notAccepted(value, name, form(option));
     }
 
     /// The positional name can follow the option selecting its assembly.
-    private Optional<Rejection> readSolveElement(String name) {
-      if (subject != SolveSubject.UNSPECIFIED
-          || given.stream().anyMatch(option -> !option.equals(ASSEMBLY)))
-        return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
-      if (new Form.Element().read(name).isEmpty()) return Rejection.of(UsageCause.INVALID_VALUE);
+    private Optional<Refusal> readSolveElement(String name) {
+      if (subject != SolveSubject.UNSPECIFIED) return notTaken(command, name);
+      var earlier = given.stream().filter(option -> !option.equals(ASSEMBLY)).findFirst();
+      if (earlier.isPresent()) {
+        return given.contains(STALE)
+            ? apart(command, STALE, UsageText.typed(name))
+            : Optional.of(
+                Refusal.of(
+                    UsageCause.UNEXPECTED_ARGUMENT, elementLate(name, earlier.orElseThrow())));
+      }
+      var form = new Form.Element();
+      if (form.read(name).isEmpty()) return notAccepted(name, "<element>", form);
       subject = name.contains(".") ? SolveSubject.QUALIFIED : SolveSubject.LOCAL;
+      element = name;
       return Optional.empty();
+    }
+
+    /// The element just read stands after an option it has to stand before.
+    private UsageText.Text elementLate(String name, String option) {
+      var others = new ArrayList<>(arguments);
+      others.remove(next - 1);
+      var written = withElement(others, UsageText.shell(name));
+      return UsageText.of(
+          code(command.qualifiedName())
+              + " takes "
+              + code(UsageText.typed(name))
+              + " only before "
+              + code(option)
+              + ".",
+          "Write " + code(UsageText.line(command, written.stream())) + ".");
     }
 
     /// A line that solves all pending elements names none of the three that pick one solve.
@@ -602,6 +753,12 @@ final class ArgumentOrder {
               || given.contains(COMPONENT)
               || given.contains(SOLVER));
     }
+
+    // Which of the three that pick one solve stands with `--stale`.
+    private String besideStale() {
+      if (subject != SolveSubject.UNSPECIFIED) return UsageText.typed(element);
+      return given.contains(COMPONENT) ? COMPONENT : SOLVER;
+    }
   }
 
   /// The cause for the arguments of `ae component add`. The id is any word that does not start with
@@ -610,7 +767,7 @@ final class ArgumentOrder {
   /// that is taken once, an option with no value after it, an option the command does not take, a
   /// repeated id, an id or a version outside its form. Only when every argument is read are the
   /// options that go together judged.
-  private static Optional<Rejection> afterAdd(List<String> arguments, CommandSpec command) {
+  private static Optional<Refusal> afterAdd(List<String> arguments, CommandSpec command) {
     Map<String, OptionSpec> options = taken(command);
     // The options given, and the id once it is given.
     var given = new LinkedHashSet<String>();
@@ -621,66 +778,100 @@ final class ArgumentOrder {
       String word = arguments.get(next);
       OptionSpec option = options.get(word);
       if (option == null && word.startsWith("-")) {
-        return Rejection.of(UsageCause.UNKNOWN_OPTION);
+        return unknown(command, word, arguments);
       }
       if (option == null) {
         if (!ids.add(word)) {
-          return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+          return twice(UsageText.typed(word));
         }
         given.add(ID);
-        if (new Form.ComponentId().read(word).isEmpty()) {
-          return Rejection.of(UsageCause.INVALID_VALUE);
+        var form = new Form.ComponentId();
+        if (form.read(word).isEmpty()) {
+          return notAccepted(word, ID, form);
         }
         next += 1;
         continue;
       }
 
       if (!given.add(word) && !option.isMultiValue()) {
-        return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+        return twice(word);
       }
       if (word.equals(REPLACE)) {
         next += 1;
         continue;
       }
       if (next + 1 == arguments.size()) {
-        return Rejection.missing(valueAfter(option));
+        return noValue(option);
       }
       // The argument after an option that takes a value is that value whatever it starts with.
-      boolean badVersion =
-          word.equals(VERSION)
-              && new Form.ComponentVersion().read(arguments.get(next + 1)).isEmpty();
-      if (badVersion) {
-        return Rejection.of(UsageCause.INVALID_VALUE);
+      var version = new Form.ComponentVersion();
+      if (word.equals(VERSION) && version.read(arguments.get(next + 1)).isEmpty()) {
+        return notAccepted(arguments.get(next + 1), VERSION, version);
       }
       next += 2;
     }
 
     if (ids.size() > 1 && given.contains(VERSION)) {
-      return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+      return Optional.of(
+          Refusal.of(UsageCause.UNEXPECTED_ARGUMENT, UsageText.versionOfSeveral(command)));
     }
-    return addTogether(options, given);
+    var line = new UsageText.Typed(command, arguments);
+    return addTogether(line, given, ids.stream().findFirst().orElse(""));
   }
 
   /// The cause when the options of `ae component add` that were read do not go together: files with
   /// an id, a distribution file or a version, or neither files nor an id, or an id with no
   /// distribution file.
-  private static Optional<Rejection> addTogether(
-      Map<String, OptionSpec> options, Set<String> given) {
-    boolean id = given.contains(ID);
+  private static Optional<Refusal> addTogether(UsageText.Typed line, Set<String> given, String id) {
+    Map<String, OptionSpec> options = taken(line.command());
+    boolean named = given.contains(ID);
     boolean files = given.contains(FILE);
-    if (files && (id || given.contains(DISTRIBUTION) || given.contains(VERSION))) {
-      return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+    String distribution = withValue(options, DISTRIBUTION);
+    if (files && (named || given.contains(DISTRIBUTION) || given.contains(VERSION))) {
+      // `--replace` goes with files, so it is never what stands against them.
+      String other =
+          given.stream()
+              .filter(name -> !name.equals(FILE) && !name.equals(REPLACE))
+              .findFirst()
+              .orElseThrow();
+      return apart(line.command(), other.equals(ID) ? UsageText.typed(id) : other, FILE);
     }
-    if (!id && !files) {
+    if (!named && !files) {
       // A distribution file and a version go with an id, and a line with files takes neither.
       boolean byId = given.contains(DISTRIBUTION) || given.contains(VERSION);
-      return Rejection.missing(
-          byId ? "add a component id" : "add a component id or " + withValue(options, FILE));
+      String remedy =
+          byId ? "add a component id" : "add a component id or " + withValue(options, FILE);
+      return Optional.of(Refusal.missing(remedy, noComponent(line, given)));
     }
-    if (id && !given.contains(DISTRIBUTION)) {
-      return Rejection.missing("add " + withValue(options, DISTRIBUTION));
+    if (named && !given.contains(DISTRIBUTION)) {
+      return Optional.of(
+          Refusal.missing("add " + distribution, needsAll(line, List.of(distribution))));
     }
     return Optional.empty();
+  }
+
+  /// What `ae component add` needs when it names neither an id nor a file.
+  private static UsageText.Text noComponent(UsageText.Typed line, Set<String> given) {
+    Map<String, OptionSpec> options = taken(line.command());
+    String distribution = withValue(options, DISTRIBUTION);
+    var wanted = new ArrayList<String>();
+    if (!given.contains(DISTRIBUTION)) wanted.add(distribution);
+    var written = new ArrayList<String>();
+    written.add(ID);
+    line.words().forEach(word -> written.add(UsageText.shell(word)));
+    written.addAll(wanted);
+    String byId = UsageText.line(line.command(), written.stream());
+    var items = new ArrayList<String>();
+    items.add(code(ID));
+    wanted.forEach(option -> items.add(code(option)));
+    if (given.contains(DISTRIBUTION) || given.contains(VERSION)) {
+      return UsageText.needs(line.command(), items, List.of(byId));
+    }
+    String file = withValue(options, FILE);
+    return UsageText.needs(
+        line.command(),
+        List.of(UsageText.listed(items, "and") + ", or " + code(file)),
+        List.of(byId, line.with(List.of(file))));
   }
 
   /// Whether a value is of the form its option's converter reads. An option with no converter of
@@ -690,34 +881,100 @@ final class ArgumentOrder {
         || form.read(value).isPresent();
   }
 
+  // The form of an option that has refused a value.
+  private static Form<?> form(OptionSpec option) {
+    return (Form<?>) option.converters()[0];
+  }
+
   /// The cause for the id that comes first after the command word, if any.
-  private static Optional<Rejection> id(
-      List<String> arguments, CommandSpec command, PositionalParamSpec id) {
-    if (arguments.isEmpty()) {
-      return Rejection.missing("add " + id.paramLabel());
+  private static Optional<Refusal> id(UsageText.Typed line, PositionalParamSpec id) {
+    CommandSpec command = line.command();
+    if (line.words().isEmpty()) {
+      return Optional.of(Refusal.missing("add " + id.paramLabel(), idNotFirst(line, id)));
     }
-    String first = arguments.getFirst();
+    String first = line.words().getFirst();
     if (first.startsWith("-")) {
       return taken(command).containsKey(first)
-          ? Rejection.missing("put " + id.paramLabel() + " before " + first)
-          : Rejection.of(UsageCause.UNKNOWN_OPTION);
+          ? Optional.of(
+              Refusal.missing("put " + id.paramLabel() + " before " + first, idNotFirst(line, id)))
+          : unknown(command, first, line.words());
     }
     if (!(id.converters().length == 1 && id.converters()[0] instanceof Form<?> form)) {
       throw new EngineFault(
           "id-has-a-form", "the id of `" + command.qualifiedName() + "` names no single form");
     }
-    return form.read(first).isEmpty() ? Rejection.of(UsageCause.INVALID_VALUE) : Optional.empty();
+    return form.read(first).isEmpty()
+        ? notAccepted(first, id.paramLabel(), form)
+        : Optional.empty();
+  }
+
+  /// What a line needs when no id stands first: the id may stand later, after options, and then
+  /// only has to move.
+  private static UsageText.Text idNotFirst(UsageText.Typed line, PositionalParamSpec id) {
+    Map<String, OptionSpec> options = taken(line.command());
+    var given = new LinkedHashSet<String>();
+    var others = new ArrayList<String>();
+    Optional<String> found = Optional.empty();
+    // The label of a value the last option still needs.
+    String open = "";
+    int next = 0;
+    while (next < line.words().size()) {
+      String word = line.words().get(next++);
+      OptionSpec option = options.get(word);
+      if (option == null && !word.startsWith("-") && found.isEmpty()) {
+        found = Optional.of(word);
+        continue;
+      }
+      others.add(UsageText.shell(word));
+      if (option == null) continue;
+      given.add(word);
+      if (option.arity().max() > 0) {
+        if (next == line.words().size()) {
+          open = option.paramLabel();
+        } else {
+          others.add(UsageText.shell(line.words().get(next++)));
+        }
+      }
+    }
+    if (!open.isEmpty()) others.add(open);
+    List<String> required = requiredLeftOut(options, given);
+    var written = new ArrayList<String>();
+    written.add(found.map(UsageText::shell).orElse(id.paramLabel()));
+    written.addAll(others);
+    written.addAll(required);
+    String whole = UsageText.line(line.command(), written.stream());
+    if (found.isPresent()) {
+      return UsageText.of(
+          code(line.command().qualifiedName())
+              + " needs "
+              + code(id.paramLabel())
+              + " before "
+              + code(line.words().getFirst())
+              + ".",
+          "Write " + code(whole) + ".");
+    }
+    List<String> items =
+        Stream.concat(Stream.of(id.paramLabel()), required.stream()).map(UsageText::code).toList();
+    return UsageText.needs(line.command(), items, List.of(whole));
   }
 
   /// `missing_option` when required options were not given, naming all of them.
-  private static Optional<Rejection> missing(Map<String, OptionSpec> options, Set<String> given) {
+  private static Optional<Refusal> missing(UsageText.Typed line, Set<String> given) {
+    Map<String, OptionSpec> options = taken(line.command());
     List<String> wanted = requiredLeftOut(options, given);
-    if (options.containsKey(ASSEMBLY)
-        && options.get(ASSEMBLY).required()
-        && !given.contains(ASSEMBLY)) {
-      return Rejection.missingAssembly("add " + listed(wanted));
-    }
-    return wanted.isEmpty() ? Optional.empty() : Rejection.missing("add " + listed(wanted));
+    if (wanted.isEmpty()) return Optional.empty();
+    boolean assembly =
+        options.containsKey(ASSEMBLY)
+            && options.get(ASSEMBLY).required()
+            && !given.contains(ASSEMBLY);
+    // A conversion also has to say which of its two forms it is, which no option alone requires.
+    UsageText.Text text =
+        line.command().userObject() instanceof WorldConversionCommand.Convert
+                && !WorldConversionCommand.Choice.isGiven(given)
+            ? WorldConversionCommand.Choice.needed(line, wanted)
+            : needsAll(line, wanted);
+    String remedy = "add " + UsageText.listed(wanted, "and");
+    return Optional.of(new Refusal(UsageCause.MISSING_OPTION, remedy, assembly, text));
   }
 
   /// The required options that were not given, as a line gives them.

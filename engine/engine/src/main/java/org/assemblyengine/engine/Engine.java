@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,6 +102,7 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.explain.EditorQueries;
 import org.assemblyengine.engine.language.explain.EditorTokenRanges;
 import org.assemblyengine.engine.language.explain.Explainer;
+import org.assemblyengine.engine.language.explain.Near;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.layout.WorldView;
@@ -849,6 +851,13 @@ public final class Engine {
   /// `MAJOR.MINOR.PATCH` in decimal, with no leading zero and at most nine digits in each number.
   public static boolean isComponentVersion(String text) {
     return ComponentVersion.parse(text).isPresent();
+  }
+
+  /// The one known name close to a misspelled one, as a design file's names are suggested, or
+  /// nothing when no name is closer than every other. For the command line, whose commands and
+  /// options are suggested the same way.
+  public static Optional<String> closestName(String written, Collection<String> known) {
+    return Near.single(written, known);
   }
 
   // Plan

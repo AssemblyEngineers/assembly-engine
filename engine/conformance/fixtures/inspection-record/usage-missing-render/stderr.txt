@@ -1,1 +1,2 @@
-AE1003 missing_option: The command line is not accepted: missing_option: add --render <path>.
+error[AE1003]: `ae receipt note` needs `--render <path>`.
+  = help: Write `ae receipt note p-fa33de085ac59a25 --by maintainer --render <path>`.

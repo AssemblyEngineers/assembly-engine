@@ -11,4 +11,5 @@ a04f
 == exit
 2
 == stderr
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `--min` and `--max` are not accepted together.
+  = help: Each coordinate of `--min` is at most that of `--max`. For example, `--min 0,0,0 --max 255,127,255`.

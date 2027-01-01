@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `r-1` is not accepted for `<receipt>`.
+  = help: A receipt id is `r-` and 12 digits. For example, `r-000000000001`.

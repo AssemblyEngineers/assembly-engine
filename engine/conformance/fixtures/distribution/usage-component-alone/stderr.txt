@@ -1,1 +1,2 @@
-AE1003 missing_command: The command line is not accepted: missing_command.
+error[AE1003]: `ae component` needs a command after it.
+  = help: Write `ae component add`.

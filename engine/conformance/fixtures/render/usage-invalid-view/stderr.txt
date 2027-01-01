@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `Side` is not accepted for `--view`.
+  = help: A view name is a lowercase letter and then lowercase letters, digits and `_`. For example, `entrance`.

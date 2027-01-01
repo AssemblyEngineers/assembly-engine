@@ -1,1 +1,2 @@
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `ae explain` has no option `--severity`.
+  = help: Run `ae explain --help` for its options.

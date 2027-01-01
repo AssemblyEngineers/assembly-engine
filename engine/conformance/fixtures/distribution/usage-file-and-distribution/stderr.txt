@@ -1,1 +1,3 @@
-AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.
+error[AE1003]: `--distribution` does not go with `--file`.
+  = help: Usage: ae component add <id> [<id> ...] --distribution <file> [--version <version>] [--replace] [--help]
+  = help: Usage: ae component add --file <jar> [--file <jar> ...] [--replace] [--help]

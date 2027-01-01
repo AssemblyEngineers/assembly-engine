@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `drafts/wall.aekit` is not accepted for `<file>`.
+  = help: `ae fmt` takes the paths of this world's `.ae` and `.aekit` files, relative to the world root with no `./`, such as `house/assembly.ae`.

@@ -267,7 +267,7 @@ class PruneCommandTest {
 
     // One digit short of the tile's digest, which a prefix would name, and one digit more.
     for (String keep : List.of(A.substring(1), A + "a")) {
-      Result result = run("prune", "scene", "--keep", keep);
+      Result result = run("--json", "prune", "scene", "--keep", keep);
 
       assertEquals(2, result.status(), keep);
       assertEquals("", result.out(), keep);

@@ -1,1 +1,2 @@
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `ae component add` has no option `--force`.
+  = help: Run `ae component add --help` for its options.

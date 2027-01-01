@@ -14,4 +14,5 @@ o.zip
 == exit
 2
 == stderr
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: An empty value is not accepted for `--pack`.
+  = help: A path here may not be empty. For example, `build/example`.

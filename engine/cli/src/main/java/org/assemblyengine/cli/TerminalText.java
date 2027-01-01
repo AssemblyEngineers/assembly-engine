@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.FindingText;
@@ -57,9 +58,25 @@ final class TerminalText {
     }
     String instruction = heading.help();
     if (!instruction.isEmpty() && shown.add(instruction)) {
-      text.append("  = help: ").append(instruction).append('\n');
+      text.append(helpLine(instruction));
     }
     return text.toString();
+  }
+
+  /// A refused command line in the layout of a finding with no place: the heading and, outside the
+  /// short form, a line for each instruction. The texts are printed as given, so whoever writes
+  /// them escapes what they quote.
+  static String refused(String code, String heading, List<String> help, Rendering rendering) {
+    var text = new StringBuilder("error[").append(code).append("]: ").append(heading).append('\n');
+    if (rendering == Rendering.SHORT) return text.toString();
+    for (String instruction : help) {
+      text.append(helpLine(instruction));
+    }
+    return text.toString();
+  }
+
+  private static String helpLine(String instruction) {
+    return "  = help: " + instruction + "\n";
   }
 
   /// Align every excerpt to the widest line number.

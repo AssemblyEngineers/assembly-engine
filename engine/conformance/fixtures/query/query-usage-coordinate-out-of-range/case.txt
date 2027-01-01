@@ -11,4 +11,5 @@ a04f
 == exit
 2
 == stderr
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `2147483648,1,1` is not accepted for `--max`.
+  = help: A corner is `x,y,z`: three whole numbers of 32 bits, joined by commas with no spaces. For example, `0,64,0`.

@@ -1,1 +1,2 @@
-AE1003 unknown_command: The command line is not accepted: unknown_command.
+error[AE1003]: `ae component` has no command `remove`.
+  = help: Run `ae component --help` for the commands.

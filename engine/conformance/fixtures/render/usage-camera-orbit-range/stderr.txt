@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `360` is not accepted for `--orbit`.
+  = help: An orbit is whole degrees from 0 to 359. For example, `90`.

@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `north` is not accepted for `--cx`.
+  = help: The value is a whole number that fits in 32 bits. For example, `4`.

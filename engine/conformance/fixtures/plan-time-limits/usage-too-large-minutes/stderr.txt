@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `1441m` is not accepted for `--time-limit`.
+  = help: A time limit is a whole number and then `s`, `m` or `h`, from `1s` to `24h`. For example, `10m`.

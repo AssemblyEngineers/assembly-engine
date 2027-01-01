@@ -11,4 +11,5 @@ sha256:
 == exit
 2
 == stderr
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `sha256:` is not accepted for `--snapshot`.
+  = help: A stored file is named by 1 to 64 lowercase hexadecimal digits of its digest, with `sha256:` before them or without. For example, `sha256:1a2b3c`.

@@ -8,4 +8,5 @@ build
 == exit
 2
 == stderr
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `١.20` is not accepted for `--game`.
+  = help: A game version is 1 to 64 ASCII letters, digits, `.`, `_` or `-`, and starts with a letter or a digit. For example, `1.21.4`.

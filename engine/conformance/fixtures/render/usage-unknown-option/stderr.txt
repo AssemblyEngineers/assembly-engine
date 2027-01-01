@@ -1,1 +1,2 @@
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `ae render` has no option `--width`.
+  = help: Run `ae render --help` for its options.

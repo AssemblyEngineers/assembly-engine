@@ -153,10 +153,18 @@ class PlanTimeLimitsConformanceTest {
       throw new AssertionError("the run did not end within " + WAIT_SECONDS + " seconds");
     }
 
+    var run =
+        new CaseFiles.Run(
+            process.exitValue(),
+            Files.readString(out, StandardCharsets.UTF_8),
+            Files.readString(err, StandardCharsets.UTF_8));
+    if (!run.err().startsWith("error[AE1003]: ")) return run;
+
+    // The text of a refused line names no cause, and the line runs again for the one that does.
+    var machine = new ArrayList<>(arguments);
+    machine.addFirst("--json");
     return new CaseFiles.Run(
-        process.exitValue(),
-        Files.readString(out, StandardCharsets.UTF_8),
-        Files.readString(err, StandardCharsets.UTF_8));
+        run.status(), run.out(), run.err(), launch(machine, work, output).err());
   }
 
   // Every directory of the site, relative to it, so that a directory the run creates, however

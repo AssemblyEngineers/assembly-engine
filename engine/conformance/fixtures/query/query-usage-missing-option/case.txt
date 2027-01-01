@@ -9,4 +9,5 @@ a04f
 == exit
 2
 == stderr
-AE1003 missing_option: The command line is not accepted: missing_option: add --max <x,y,z>.
+error[AE1003]: `ae query` needs `--max <x,y,z>`.
+  = help: Write `ae query --snapshot a04f --min 0,0,0 --max <x,y,z>`.

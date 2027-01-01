@@ -82,10 +82,15 @@ final class FetchSnapshotCommand implements SiteCommand {
   /// The cause of a usage error that only the whole command line shows: regions that share a chunk,
   /// or that cut into more tiles than a fetch takes.
   @Override
-  public Optional<UsageCause> usage() {
+  public Optional<Refusal> usage(UsageText.Typed line) {
     return Engine.areFetchRegions(regions)
         ? Optional.empty()
-        : Optional.of(UsageCause.INVALID_VALUE);
+        : Optional.of(
+            Refusal.of(
+                UsageCause.INVALID_VALUE,
+                UsageText.of(
+                    "The regions of `--region` are not accepted together.",
+                    "No chunk may be in two of them, and together they cover at most 4096 tiles.")));
   }
 
   @Override

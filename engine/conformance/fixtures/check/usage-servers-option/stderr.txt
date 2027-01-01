@@ -1,1 +1,2 @@
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `ae check` has no option `--servers`.
+  = help: Run `ae check --help` for its options.
