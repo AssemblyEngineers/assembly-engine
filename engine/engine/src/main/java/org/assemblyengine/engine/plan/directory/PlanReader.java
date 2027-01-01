@@ -187,7 +187,7 @@ public final class PlanReader {
   public static Map<String, byte[]> sharedFiles(OpenedWorld world, String id, Location location)
       throws IOException {
     if (!PLAN_ID.matcher(id).matches() || PlanPaths.imported(world, id)) {
-      throw new IOException("AE4407 Expected a new shared plan ID.");
+      throw new IOException("Expected a new shared plan ID.");
     }
     String relative =
         location == Location.STAGED
@@ -196,7 +196,7 @@ public final class PlanReader {
     Path directory = world.root().resolve(relative);
     WorldView.checkManagedParent(world.root(), directory);
     if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-      throw new IOException("AE4407 " + relative + " Expected a plan directory.");
+      throw new IOException(relative + " Expected a plan directory.");
     }
     return rawFiles(directory, relative, PlanScope.sharedWorld(world));
   }

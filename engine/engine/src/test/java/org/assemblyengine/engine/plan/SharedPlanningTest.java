@@ -478,7 +478,20 @@ class SharedPlanningTest {
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertThrows(IOException.class, this::publish);
     assertArrayEquals(proof, Files.readAllBytes(external));
-    assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, "../escape"));
+  }
+
+  /// The shared reader assigns the finding code once, including for directory failures.
+  @Test
+  void reportsOneFindingCodeForAnInvalidIdOrMissingDirectory() throws IOException {
+    publish();
+    var invalid =
+        assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, "../escape"));
+    assertEquals("AE4407 Expected a new shared plan ID.", invalid.getMessage());
+    String id = "p-0000000000000000";
+    var missing = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertEquals(
+        "AE4407 " + PlanPaths.directory(acting, id) + " Expected a plan directory.",
+        missing.getMessage());
   }
 
   /// A matching short ID cannot authorize a proof for a different snapshot or changed files.
