@@ -369,8 +369,7 @@ public final class Planner {
   /// Use the existing world and snapshot locks in writer order. The retained layout selects the
   /// assembly only. Every header used for the comparison must come from this locked read.
   SharedPlan planShared(DigestPrefix snapshot, DigestPrefix registry) throws IOException {
-    return lockedShared(
-        snapshot, registry, SharedPublication.Access.READ, comparison -> comparison);
+    return lockedShared(snapshot, registry, comparison -> comparison);
   }
 
   /// Keep the world and snapshot locks through publication of this exact comparison.
@@ -379,7 +378,6 @@ public final class Planner {
     return lockedShared(
         snapshot,
         registry,
-        SharedPublication.Access.PUBLISH,
         comparison ->
             new PlanPublisher(comparison.claims().acting(), durability).publishShared(comparison));
   }
@@ -392,11 +390,7 @@ public final class Planner {
   }
 
   /// Keep publication outside the history cache so reuse always sees the stored files.
-  private <T> T lockedShared(
-      DigestPrefix snapshot,
-      DigestPrefix registry,
-      SharedPublication.Access access,
-      ComparisonWork<T> work)
+  private <T> T lockedShared(DigestPrefix snapshot, DigestPrefix registry, ComparisonWork<T> work)
       throws IOException {
     if (!(layout instanceof OpenedWorld opened)) {
       throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
@@ -404,23 +398,12 @@ public final class Planner {
     return withSharedLocks(
         opened,
         (views, acting) -> {
-          var protections = new SharedPublication(acting, FileDurability.SYSTEM);
-          ProtectionShares published;
-          if (access == SharedPublication.Access.PUBLISH) {
-            try (var _ = StoreLocks.sharedPublication(acting)) {
-              protections.recover();
-              published = protections.read();
-            }
-          } else {
-            published = protections.readCommitted();
-          }
           var planner =
               new Planner(
                   acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
           var comparison =
               HistoryReads.sharing(
-                  acting,
-                  () -> planner.compileShared(views, acting, snapshot, registry, published));
+                  acting, () -> planner.compileShared(views, acting, snapshot, registry));
           return work.finish(comparison);
         });
   }
@@ -430,6 +413,7 @@ public final class Planner {
     return withSharedLocks(
         opened,
         (views, acting) -> {
+          requireSettled(views);
           try (var _ = StoreLocks.readPublication(acting)) {
             var published = new SharedPublication(acting, FileDurability.SYSTEM).read();
             var files = SharedCells.files(acting, id, PlanReader.Location.PUBLISHED);
@@ -492,20 +476,23 @@ public final class Planner {
     }
   }
 
-  /// Select the snapshot and registrations once. A candidate binds its own files against those
-  /// inputs, without a foreign solve or a second selection by prefix.
-  private SharedPlan compileShared(
-      List<OpenedWorld> views,
-      OpenedWorld acting,
-      DigestPrefix snapshot,
-      DigestPrefix registry,
-      ProtectionShares published)
-      throws IOException {
+  /// A plan check and a new comparison both need a settled world. During compilation the receipt
+  /// scan shares its reads with the ownership and claim checks.
+  private static void requireSettled(List<OpenedWorld> views) throws IOException {
     var pending = PendingOperation.readAll(views);
     if (pending.isPresent()) {
       throw new ClaimDesign.Refusal(
           "AE4407 " + pending.orElseThrow().path() + " requires ae world settle.");
     }
+  }
+
+  /// Select the snapshot and registrations once. A candidate binds its own files against those
+  /// inputs, without a foreign solve or a second selection by prefix.
+  private SharedPlan compileShared(
+      List<OpenedWorld> views, OpenedWorld acting, DigestPrefix snapshot, DigestPrefix registry)
+      throws IOException {
+    requireSettled(views);
+    var published = new SharedPublication(acting, FileDurability.SYSTEM).readCommitted();
     var inputs = StoredInputs.load(new SnapshotStore(acting), snapshot, registry);
     if (inputs instanceof Outcome.Refused<StoredInputs.Loaded> refused)
       throw unproved(acting, refused);

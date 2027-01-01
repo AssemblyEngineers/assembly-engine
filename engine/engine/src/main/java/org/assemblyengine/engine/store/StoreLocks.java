@@ -7,6 +7,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
@@ -172,8 +173,20 @@ public final class StoreLocks {
 
   /// Serialize a shared plan and its sibling proof, without authorizing other world writes.
   public static Publication sharedPublication(OpenedWorld layout) throws EngineIoException {
+    return sharedPublication(layout, PublicationAccess.WRITE);
+  }
+
+  /// A durable decision requires the publisher's original lock file. Do not create a new lock inode
+  /// beside an interrupted operation whose lock has disappeared.
+  public static Publication recoverSharedPublication(OpenedWorld layout) throws EngineIoException {
+    return sharedPublication(layout, PublicationAccess.RECOVER);
+  }
+
+  /// A waiting publisher or recovery must still have authority when the lock becomes available.
+  private static Publication sharedPublication(OpenedWorld layout, PublicationAccess access)
+      throws EngineIoException {
     OpenedWorld.requireSharedPublication(layout);
-    var held = publication(layout.root(), publicationPath(layout), PublicationAccess.WRITE);
+    var held = publication(layout.root(), publicationPath(layout), access);
     try {
       OpenedWorld.requireSharedPublication(layout);
       return held;
@@ -212,7 +225,8 @@ public final class StoreLocks {
   /// A reader takes a shared OS lock, while a publisher takes an exclusive one.
   private enum PublicationAccess {
     READ,
-    WRITE
+    WRITE,
+    RECOVER
   }
 
   /// Reserves the file before opening the channel and hands the reservation to the returned hold.
@@ -242,6 +256,10 @@ public final class StoreLocks {
       if (access == PublicationAccess.WRITE) {
         Files.createDirectories(path.getParent());
         createLockFile(path);
+      }
+      if (access == PublicationAccess.RECOVER
+          && !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+        throw new IOException("Missing or invalid publication lock.");
       }
       Path file = path.toRealPath();
       while (RESERVED.contains(file) || SHARED.containsKey(file)) {

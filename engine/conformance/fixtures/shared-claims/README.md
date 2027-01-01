@@ -4,6 +4,16 @@ Proposed golden cases for [ASS-736](../../../../contracts/shared-claims.md).
 Use a fresh isolated world per case. These tables supply synthetic lowered
 cells and expected observations. They need no live server or extension.
 
+## Interrupted publication
+
+For a shared publication, interrupt after the decision and after each
+rename. Inspect from a sibling. Expect `publish` at
+`.ae-world/.protection-shares-pending` and `ae world settle`. Refuse a
+new plan. Break the publishing design and settle from the sibling.
+Compare the exact plan, coverage and combined protections with an
+uninterrupted publication. Retry settlement. Repeat with a conflicting
+pending index or an altered source and expect refusal before any move.
+
 ## Inputs
 
 Use this `world.ae` and `.ae-world/format.json` (canonical JSON without a

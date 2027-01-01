@@ -93,10 +93,21 @@ public record PendingOperation(String operation, String path) {
     return read(views, Purpose.INSPECT);
   }
 
+  /// A shared publication cannot have started beside another unfinished operation. Check the rest
+  /// of the sequence under the world lock before acting on its own decision.
+  public static Optional<PendingOperation> competingWithPublication(WorldView layout)
+      throws IOException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new IllegalArgumentException("Expected shared_claims.");
+    }
+    return read(List.of(layout), Purpose.RECOVER_PUBLICATION);
+  }
+
   /// Only writers require a declared imported history to be present.
   private enum Purpose {
     INSPECT,
-    WRITE
+    WRITE,
+    RECOVER_PUBLICATION
   }
 
   /// Inspection can identify a world from its headers alone. Writers require the imported history.
@@ -115,19 +126,12 @@ public record PendingOperation(String operation, String path) {
                 .orElseThrow(() -> new IOException("Missing checked conversion inventory."))
             : null;
 
-    for (var marker :
-        List.of(
-            new PendingOperation("publish", PlanPaths.pending(layout)),
-            new PendingOperation("index", IndexReader.pending(layout)))) {
-      Path file = layout.root().resolve(marker.path());
-      if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) continue;
-      requireRegular(file);
-      return Optional.of(marker);
-    }
+    var journal = pendingJournal(layout, purpose);
+    if (journal.isPresent()) return journal;
     String base = ReceiptStore.directory(layout);
     Path entries = layout.root().resolve(base);
     if (Files.notExists(entries, LinkOption.NOFOLLOW_LINKS)) {
-      if (purpose == Purpose.WRITE || imported != null) checkImported(base, 0, last);
+      if (purpose != Purpose.INSPECT || imported != null) checkImported(base, 0, last);
       return Optional.empty();
     }
     if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
@@ -158,6 +162,38 @@ public record PendingOperation(String operation, String path) {
     }
     checkImported(base, count, last);
     return Optional.empty();
+  }
+
+  /// An interrupted publication or index change can affect the receipt sequence itself.
+  private static Optional<PendingOperation> pendingJournal(WorldView layout, Purpose purpose)
+      throws IOException {
+    var publication = sharedPublication(layout, purpose);
+    if (publication.isPresent()) return publication;
+    for (var marker :
+        List.of(
+            new PendingOperation("publish", PlanPaths.pending(layout)),
+            new PendingOperation("index", IndexReader.pending(layout)))) {
+      Path file = layout.root().resolve(marker.path());
+      if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) continue;
+      requireRegular(file);
+      return Optional.of(marker);
+    }
+    return Optional.empty();
+  }
+
+  /// Only an opted-in world recognizes the decision. Inspection needs its location, not its
+  /// contents, so even an unreadable decision can direct the user to settlement.
+  private static Optional<PendingOperation> sharedPublication(WorldView layout, Purpose purpose)
+      throws InvalidReceipt {
+    if (purpose == Purpose.RECOVER_PUBLICATION
+        || !layout.features().contains(WorldFormat.SHARED_CLAIMS)) return Optional.empty();
+    Path marker = layout.root().resolve(PlanPaths.SHARED_PENDING);
+    if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+    if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+      throw new InvalidReceipt(
+          PlanPaths.SHARED_PENDING, Cause.WRONG_FILES, "is not a regular file");
+    }
+    return Optional.of(new PendingOperation("publish", PlanPaths.SHARED_PENDING));
   }
 
   /// A surviving later receipt cannot stand in for a missing earlier one. Check the whole imported

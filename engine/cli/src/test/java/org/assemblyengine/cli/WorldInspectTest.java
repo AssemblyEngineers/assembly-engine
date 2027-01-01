@@ -105,6 +105,41 @@ class WorldInspectTest {
   }
 
   @Test
+  void routesSharedPublicationSettlementFromAnAssemblyAndRefusesADamagedDecision()
+      throws IOException {
+    Files.createDirectories(root.resolve("bay"));
+    Files.createDirectories(root.resolve(".ae-world"));
+    Files.writeString(root.resolve("world.ae"), "world hall { language = 1 format = 2 }");
+    Files.writeString(
+        root.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    Files.writeString(
+        root.resolve(".ae-world/format.json"),
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    var path = ".ae-world/.protection-shares-pending";
+    var marker = root.resolve(path);
+    Files.writeString(marker, "broken");
+    Files.createFile(root.resolve(".ae-world/.publish.lock"));
+    var inspection = response().members();
+    assertEquals(new JsonString(path), inspection.get("path"));
+    assertEquals(new JsonString("publish"), inspection.get("operation"));
+    assertEquals(new JsonString("ae world settle"), inspection.get("settlement"));
+    var bytes = new ByteArrayOutputStream();
+    var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+    var command = List.of("--json", "world", "settle");
+    assertEquals(1, Ae.run(command, root.resolve("bay"), output, output));
+    assertTrue(bytes.toString(StandardCharsets.UTF_8).contains("publication marker"));
+    assertEquals("broken", Files.readString(marker));
+    Files.delete(marker);
+    bytes.reset();
+    assertEquals(0, Ae.run(command, root.resolve("bay"), output, output));
+    assertTrue(bytes.toString(StandardCharsets.UTF_8).contains("\"event\":\"finished\""));
+    assertTrue(Files.notExists(root.resolve("bay/.ae-world")));
+    assertTrue(Files.notExists(root.resolve(".ae-world/history/entries")));
+  }
+
+  @Test
   void reportsUnsettledWorkWithoutRecoveringIt() throws IOException {
     Files.createDirectories(root.resolve("bay"));
     Files.createDirectories(root.resolve(".ae-world/ownership"));

@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -24,6 +25,7 @@ record SharedCommit(
     Fingerprint before,
     Fingerprint serverBefore,
     Fingerprint after,
+    Optional<Fingerprint> previousProof,
     Fingerprint proof,
     Fingerprint plan) {
   private static final Pattern ID = Pattern.compile("p-[0-9a-f]{16}");
@@ -37,8 +39,8 @@ record SharedCommit(
 
   /// The decision is published by renaming a complete, forced file.
   byte[] bytes() {
-    var payload =
-        new JsonObject(
+    var fields =
+        new TreeMap<String, JsonValue>(
             Map.of(
                 "id", new JsonString(id),
                 "installing", installing ? JsonBoolean.TRUE : JsonBoolean.FALSE,
@@ -47,6 +49,8 @@ record SharedCommit(
                 "after", new JsonString(after.text()),
                 "proof", new JsonString(proof.text()),
                 "plan", new JsonString(plan.text())));
+    previousProof.ifPresent(value -> fields.put("proof_before", new JsonString(value.text())));
+    var payload = new JsonObject(fields);
     return CanonicalJson.write(
         new JsonObject(
             Map.of(
@@ -67,7 +71,7 @@ record SharedCommit(
       var payload = root.member("payload");
       payload.object(
           List.of("id", "installing", "before", "server_before", "after", "proof", "plan"),
-          List.of());
+          List.of("proof_before"));
       if (!Fingerprint.of(payload.value()).equals(digest(root.member("fingerprint")))) {
         throw root.mismatch("has an altered publication decision");
       }
@@ -77,6 +81,7 @@ record SharedCommit(
           digest(payload.member("before")),
           digest(payload.member("server_before")),
           digest(payload.member("after")),
+          payload.optional("proof_before").map(SharedCommit::digest),
           digest(payload.member("proof")),
           digest(payload.member("plan")));
     } catch (Abort invalid) {

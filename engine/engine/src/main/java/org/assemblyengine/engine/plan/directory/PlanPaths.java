@@ -5,6 +5,7 @@ import org.assemblyengine.engine.layout.WorldView;
 /// Names shared by a published plan's reader and writer.
 public final class PlanPaths {
   public static final String PLANS = ".ae/plans";
+  public static final String SHARED_PENDING = ".ae-world/.protection-shares-pending";
 
   public static final String MANIFEST = "manifest.json";
   public static final String CLAIMS = "claims.json";

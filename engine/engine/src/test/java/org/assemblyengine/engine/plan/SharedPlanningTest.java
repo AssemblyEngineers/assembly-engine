@@ -24,11 +24,16 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldInspection;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
@@ -367,6 +372,9 @@ class SharedPlanningTest {
       requireProtectionRefusalWithoutPublishing(id);
       write("amber/guard.ae", "broken");
       assertThrows(ClaimDesign.Refusal.class, this::publish);
+      assertTrue(Files.exists(pending));
+      settle(root);
+      settle(root);
       assertFalse(Files.exists(pending));
       assertFalse(Arrays.equals(oldServer, Files.readAllBytes(server())));
       assertTrue(Files.exists(target));
@@ -375,6 +383,150 @@ class SharedPlanningTest {
       assertEquals(id, publish());
       assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
     }
+  }
+
+  private void settle(Path directory) throws IOException {
+    var result = Engine.settle(WorldLayout.discoverForSettlement(directory), "missing.json");
+    assertEquals(new Outcome.Done<>(List.of()), result);
+  }
+
+  /// The recorded decision is visible to every assembly, including one that has never planned.
+  @Test
+  void settlesFromASiblingWithoutReadingDesignsOrDroppingItsShare() throws IOException {
+    header("blue", 256, 0);
+    protect("blue", 4, "");
+    var blue = OpenedWorld.readAssembly(root, "blue");
+    var sibling = new Planner(blue, BUILD, new ComponentRegistry.Session(), new SnapshotCache());
+    sibling.publishShared(snapshot, registry, FileDurability.SYSTEM);
+    protect("amber", 3, "");
+    var comparison = plan();
+    var id = comparison.files().planId();
+    interruptPublication();
+    var pending = root.resolve(SharedPublication.PENDING);
+    var decision = Files.readAllBytes(pending);
+    assertEquals(
+        new PendingOperation("publish", SharedPublication.PENDING),
+        PendingOperation.read(blue).orElseThrow());
+    assertTrue(PendingOperation.preflight(blue).isPresent());
+    var inspection = WorldInspection.inspect(root).members();
+    assertEquals(new JsonString("publish"), inspection.get("operation"));
+    assertEquals(new JsonString(SharedPublication.PENDING), inspection.get("path"));
+    assertEquals(new JsonString("ae world settle"), inspection.get("settlement"));
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> sibling.publishShared(snapshot, registry, FileDurability.SYSTEM));
+    assertTrue(refusal.getMessage().contains("ae world settle"));
+    assertThrows(ClaimDesign.Refusal.class, () -> sibling.planShared(snapshot, registry));
+    assertThrows(ClaimDesign.Refusal.class, this::publish);
+    var editor = Engine.captureAssembly(root, "amber", EditorInputs.NONE, Map.of());
+    assertTrue(editor.parsed().sources().containsKey("amber/guard.ae"));
+    var bound = planner.editor(snapshot, registry, Map.of()).bound().orElseThrow();
+    var constraints = bound.authoring().orElseThrow().constraints().orElseThrow();
+    var inputs = Engine.capturedWorld(constraints.world().orElseThrow()).orElseThrow();
+    assertEquals("minecraft:air", inputs.block(1, 1, 1));
+    assertArrayEquals(decision, Files.readAllBytes(pending));
+    write("amber/guard.ae", "broken");
+    settle(root.resolve("blue"));
+    assertTrue(PendingOperation.read(blue).isEmpty());
+    var boxes = new SharedPublication(blue, FileDurability.SYSTEM).readCommitted();
+    assertEquals(2, boxes.serverList().boxes().size());
+    assertArrayEquals(ProtectionShareFile.serverBytes(boxes), Files.readAllBytes(server()));
+    assertArrayEquals(
+        CoverageProof.build(sharedManifest(comparison), comparison.coverage()),
+        Files.readAllBytes(coverage(id)));
+    for (var file : comparison.files().files().entrySet()) {
+      assertArrayEquals(
+          file.getValue(),
+          Files.readAllBytes(root.resolve(PlanPaths.directory(acting, id)).resolve(file.getKey())));
+    }
+  }
+
+  /// Stop at the first force after the public decision, leaving every source in place.
+  private void interruptPublication() {
+    FileDurability stopped =
+        (file, channel) -> {
+          if (Files.exists(root.resolve(SharedPublication.PENDING)))
+            throw new IOException("Interrupted");
+          FileDurability.SYSTEM.force(file, channel);
+        };
+    assertThrows(IOException.class, () -> planner.publishShared(snapshot, registry, stopped));
+    assertTrue(Files.exists(root.resolve(SharedPublication.PENDING)));
+  }
+
+  @Test
+  void refusesCompetingWorkAndImpossibleRenameOrderBeforeRecovery() throws IOException {
+    protect("amber", 4, "");
+    var id = plan().files().planId();
+    interruptPublication();
+    var before = Files.readAllBytes(shares());
+    var oldServer = Files.readAllBytes(server());
+    var marker = root.resolve(SharedPublication.PENDING);
+    var decision = Files.readAllBytes(marker);
+    for (var path :
+        List.of(
+            PlanPaths.pending(acting),
+            ".ae-world/.protection-shares-decision",
+            ".ae-world/ownership/pending.json",
+            ".ae-world/history/entries/r-000000000001/receipt.json")) {
+      write(
+          path,
+          "{\"assembly\":\"amber\",\"format\":2,\"kind\":\"apply\","
+              + "\"receipt_id\":\"r-000000000001\",\"state\":\"prepared\",\"world\":\"hall\"}");
+      assertTrue(Engine.settle(acting, "missing.json") instanceof Outcome.Refused<?>);
+      Files.delete(root.resolve(path));
+      if (path.endsWith("receipt.json")) Files.delete(root.resolve(path).getParent());
+    }
+    var proof = root.resolve(".ae-world/plans/.publish-coverage");
+    Files.move(proof, coverage(id));
+    assertTrue(Engine.settle(acting, "missing.json") instanceof Outcome.Refused<?>);
+    Files.move(coverage(id), proof);
+    Files.writeString(coverage(id), "{}");
+    assertTrue(Engine.settle(acting, "missing.json") instanceof Outcome.Refused<?>);
+    assertArrayEquals(before, Files.readAllBytes(shares()));
+    assertArrayEquals(oldServer, Files.readAllBytes(server()));
+    assertArrayEquals(decision, Files.readAllBytes(marker));
+    Files.delete(coverage(id));
+    try (var _ = IndexFiles.planningLock(acting)) {
+      assertThrows(EngineIoException.class, () -> Engine.settle(acting, "missing.json"));
+    }
+    var lock = root.resolve(".ae-world/.publish.lock");
+    var held = Files.move(lock, root.resolve("saved-lock"));
+    assertThrows(EngineIoException.class, () -> Engine.settle(acting, "missing.json"));
+    assertTrue(Files.notExists(lock));
+    assertArrayEquals(decision, Files.readAllBytes(marker));
+    Files.move(held, lock);
+    settle(root);
+  }
+
+  @Test
+  void checksTheOldProofOnRenewalAndRefusesAmbiguousOlderDecisions() throws IOException {
+    var id = publish();
+    var prior = Files.readAllBytes(coverage(id));
+    interruptPublication();
+    var marker = root.resolve(SharedPublication.PENDING);
+    var decision = Files.readAllBytes(marker);
+    Files.writeString(coverage(id), "{}");
+    assertTrue(Engine.settle(acting, "missing.json") instanceof Outcome.Refused<?>);
+    Files.write(coverage(id), prior);
+    var current = SharedCommit.read(decision);
+    var legacy =
+        new SharedCommit(
+            current.id(),
+            false,
+            current.before(),
+            current.serverBefore(),
+            current.after(),
+            Optional.empty(),
+            current.proof(),
+            current.plan());
+    Files.write(marker, legacy.bytes());
+    var refused = (Outcome.Refused<?>) Engine.settle(acting, "missing.json");
+    assertTrue(refused.findings().getFirst().message().contains("previous coverage"));
+    assertArrayEquals(prior, Files.readAllBytes(coverage(id)));
+    Files.write(marker, decision);
+    settle(root);
+    assertArrayEquals(prior, Files.readAllBytes(coverage(id)));
   }
 
   /// Only a writer can complete a pending decision.
@@ -391,12 +543,7 @@ class SharedPlanningTest {
     var old = Files.readAllBytes(server());
     protect("amber", 4, "");
     var id = plan().files().planId();
-    FileDurability stopped =
-        (file, channel) -> {
-          if (Files.exists(pending)) throw new IOException("Interrupted");
-          FileDurability.SYSTEM.force(file, channel);
-        };
-    assertThrows(IOException.class, () -> planner.publishShared(snapshot, registry, stopped));
+    interruptPublication();
     for (var path :
         List.of(
             pending,
@@ -410,12 +557,13 @@ class SharedPlanningTest {
       Files.delete(path);
       if (!path.equals(pending)) assertThrows(IOException.class, this::publish);
       Files.writeString(path, "{}");
-      assertThrows(IOException.class, this::publish);
+      assertTrue(Engine.settle(acting, "missing.json") instanceof Outcome.Refused<?>);
       Files.write(path, original);
       assertTrue(Files.exists(pending));
       assertArrayEquals(old, Files.readAllBytes(server()));
       assertFalse(Files.exists(coverage(id)));
     }
+    settle(root);
     assertEquals(id, publish());
     assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
   }
@@ -548,6 +696,7 @@ class SharedPlanningTest {
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     header("blue", 0, 0);
     dab("blue", 2, 1, "stone");
+    settle(root);
     assertEquals(id, publish());
     var proof = Files.readAllBytes(path);
     assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());

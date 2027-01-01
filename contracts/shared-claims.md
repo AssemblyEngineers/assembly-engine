@@ -54,6 +54,25 @@ that order. Sort the disjoint result by minimum y, z, x and then dimension.
 Use the dimension tie break only with `shared_claims`. A single assembly
 produces the ordinary site bytes for the same protection identity.
 
+### Interrupted publication
+
+The durable decision at `.ae-world/.protection-shares-pending` commits
+the shares, server list, coverage and plan together. With `shared_claims`
+enabled, report it as `publish` for the whole world. Block new plans and
+plan checks until `ae world settle` completes the decision. Editing,
+design checks and solving keep their own input checks.
+
+Settle from the world or any assembly under the world lock and then the
+publication lock. Use the recorded bytes without compiling designs,
+loading extensions or contacting a server. Verify all sources and
+destinations before moving anything. Accept only a prefix of the order
+shares, server list, coverage, new plan directory. On renewal keep the
+original directory. Bind the previous coverage fingerprint or its absence
+in the decision. For an older decision without that evidence, refuse to
+replace a surviving coverage file. Refuse conflicting pending operations
+or contradictory evidence and leave the decision in place. Retry from
+the same decision until the files are durable, then remove it.
+
 ## Planning
 
 Compare the selected assembly's finished contributions with finished foreign

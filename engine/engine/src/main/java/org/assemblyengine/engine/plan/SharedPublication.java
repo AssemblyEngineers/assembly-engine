@@ -9,7 +9,17 @@ import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -23,20 +33,50 @@ import org.assemblyengine.engine.store.StoreLocks;
 /// The caller holds the world lock before taking the publication lock. The forced marker commits
 /// the whole comparison. Readers refuse while it exists. Recovery checks the decision and all files
 /// before consuming any remaining sources, with a new plan directory installed last.
-final class SharedPublication {
+public final class SharedPublication {
   /// Whether the directory already exists and must be retained.
   enum Operation {
     INSTALL,
     RENEW
   }
 
-  /// A reader observes a committed publication. Only a publisher can finish recovery.
-  enum Access {
-    READ,
-    PUBLISH
+  static final String PENDING = PlanPaths.SHARED_PENDING;
+
+  /// Settlement selects a world, not the assembly that happened to invoke the command. Reopen under
+  /// the world lock before taking the publication lock, without pinning any snapshot.
+  public static Outcome<Boolean> settle(OpenedWorld opened) throws EngineIoException {
+    OpenedWorld.requireSharedPublication(opened);
+    try (var _ = IndexFiles.planningLock(opened)) {
+      var world = OpenedWorld.readAll(opened.root()).getFirst();
+      if (!world.world().equals(opened.world()) || !world.features().equals(opened.features())) {
+        throw new Refusal("AE4407 The world changed. Reopen it before settlement.");
+      }
+      var publication = new SharedPublication(world, FileDurability.SYSTEM);
+      var competing = PendingOperation.competingWithPublication(world);
+      if (competing.isPresent()) {
+        throw new Refusal(
+            "AE4407 Cannot settle shared publication beside " + competing.get().path());
+      }
+      if (!present(publication.marker)) return new Outcome.Done<>(false);
+      try (var _ = StoreLocks.recoverSharedPublication(world)) {
+        publication.recover();
+      }
+      return new Outcome.Done<>(true);
+    } catch (Refusal | PendingOperation.InvalidReceipt | WorldView.Invalid invalid) {
+      return new Outcome.Refused<>(
+          List.of(
+              new Finding.Named(
+                  Code.PLAN_UNREADABLE,
+                  Cause.WRONG_FILES,
+                  new Place.WholeFile(PENDING),
+                  Objects.requireNonNull(invalid.getMessage()))));
+    } catch (EngineIoException failure) {
+      throw failure;
+    } catch (IOException failure) {
+      throw new EngineIoException(PENDING, "recovering the shared publication", failure);
+    }
   }
 
-  static final String PENDING = ".ae-world/.protection-shares-pending";
   private final OpenedWorld world;
   private final FileDurability durability;
   private final PlanPublication publication;
@@ -112,7 +152,8 @@ final class SharedPublication {
       Operation operation)
       throws IOException {
     var coverage = coverage(plan.planId());
-    if (present(coverage)) requireFile(coverage);
+    var previousProof = previousProof(coverage);
+    if (operation == Operation.INSTALL && previousProof.isPresent()) throw damaged(coverage);
     Files.createDirectories(plans);
     WorldView.checkManagedParent(world.root(), publication.stagedPlan());
     publication.clearStagedPlan();
@@ -134,6 +175,7 @@ final class SharedPublication {
             Fingerprint.of(ProtectionShareFile.write(before)),
             Fingerprint.of(ProtectionShareFile.serverBytes(before)),
             Fingerprint.of(record),
+            previousProof,
             Fingerprint.of(proof),
             SharedCommit.fingerprint(files));
     stage(nextMarker, decision.bytes());
@@ -148,20 +190,22 @@ final class SharedPublication {
     durability.write(path, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
   }
 
+  private Optional<Fingerprint> previousProof(Path path) throws IOException {
+    return present(path) ? Optional.of(Fingerprint.of(bytes(path))) : Optional.empty();
+  }
+
   /// A previous attempt may have consumed any prefix of the sources. Force the decision again
   /// before moving anything, and force each parent even when its rename already happened.
   void recover() throws IOException {
     if (!present(marker)) return;
-    if (present(world.root().resolve(PlanPaths.pending(world)))) {
+    if (present(nextMarker) || present(world.root().resolve(PlanPaths.pending(world)))) {
       throw new Refusal("AE4407 Competing plan publications.");
     }
     var decision = SharedCommit.read(bytes(marker));
     var target = plans.resolve(decision.id());
     var coverage = coverage(decision.id());
     checkPlan(decision, target);
-    var proof = present(nextProof) ? nextProof : coverage;
-    if (!Fingerprint.of(bytes(proof)).equals(decision.proof())) throw damaged(proof);
-    if (present(coverage)) requireFile(coverage);
+    checkProof(decision, coverage);
     checkProtections(decision);
     durability.force(store);
     install(nextShares, shares);
@@ -183,16 +227,36 @@ final class SharedPublication {
   private void checkPlan(SharedCommit decision, Path target) throws IOException {
     boolean staged = present(publication.stagedPlan());
     if (staged && (!decision.installing() || present(target))) throw damaged(target);
+    if (decision.installing() && !staged && present(nextProof)) throw damaged(target);
     var location = staged ? PlanReader.Location.STAGED : PlanReader.Location.PUBLISHED;
     var files = SharedCells.files(world, decision.id(), location);
     if (!SharedCommit.fingerprint(files).equals(decision.plan())) throw damaged(target);
+  }
+
+  /// A consumed proof requires both protection renames. A staged proof may replace only the exact
+  /// previous bytes. Older decisions cannot authorize replacing a surviving proof.
+  private void checkProof(SharedCommit decision, Path coverage) throws IOException {
+    if (decision.installing() && decision.previousProof().isPresent()) throw damaged(coverage);
+    if (present(nextProof)) {
+      if (!Fingerprint.of(bytes(nextProof)).equals(decision.proof())) throw damaged(nextProof);
+      if (!previousProof(coverage).equals(decision.previousProof())) {
+        throw new Refusal(
+            "AE4407 Cannot prove the previous coverage at "
+                + world.root().relativize(coverage)
+                + ".");
+      }
+    } else if (present(nextServer)
+        || present(nextShares)
+        || !Fingerprint.of(bytes(coverage)).equals(decision.proof())) {
+      throw damaged(coverage);
+    }
   }
 
   /// Both live files must still exist. A consumed share source requires the exact new record. Until
   /// the server rename, the old list is valid only beside the old or just installed share.
   private void checkProtections(SharedCommit decision) throws IOException {
     var current = bytes(shares);
-    checked(current);
+    var previous = checked(current);
     var live = Fingerprint.of(current);
     boolean staged = present(nextShares);
     if (!live.equals(staged ? decision.before() : decision.after())) throw damaged(shares);
@@ -202,7 +266,8 @@ final class SharedPublication {
     var list = bytes(server);
     if (present(nextServer)) {
       if (!Arrays.equals(bytes(nextServer), expected)) throw damaged(nextServer);
-      if (!Fingerprint.of(list).equals(decision.serverBefore())) {
+      if (!Fingerprint.of(list).equals(decision.serverBefore())
+          || (staged && !Arrays.equals(list, ProtectionShareFile.serverBytes(previous)))) {
         throw damaged(server);
       }
     } else if (staged || !Arrays.equals(list, expected)) {

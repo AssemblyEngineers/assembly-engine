@@ -19,6 +19,13 @@ public final class WorldLayout extends WorldView {
     return new WorldLayout(OpenedWorld.discover(directory));
   }
 
+  /// Only settlement admits a shared world. Its read-only view carries no ordinary write authority.
+  public static WorldView discoverForSettlement(Path directory) throws IOException {
+    var opened = OpenedWorld.discoverAll(directory).getFirst();
+    if (opened.features().contains(WorldFormat.SHARED_CLAIMS)) return opened;
+    return new WorldLayout(opened);
+  }
+
   /// Before reporting an omitted assembly, check whether the enclosing site needs conversion. An
   /// unreadable or unrelated directory leaves the original usage error in place.
   public static Optional<Invalid> conversionRequired(Path directory) {

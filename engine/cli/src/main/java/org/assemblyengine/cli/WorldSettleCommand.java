@@ -19,7 +19,7 @@ final class WorldSettleCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path root, EventSink events) {
-    return WorldCommand.run(
+    return WorldCommand.runSettlement(
         root,
         events,
         layout -> {

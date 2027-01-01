@@ -28,7 +28,7 @@ public final class OpenedWorld extends WorldView {
           + "<name> is a name you choose for the design.";
 
   public static final String READ_ONLY =
-      "This Engine supports only inspection and assembly reads for shared_claims.";
+      "This Engine supports inspection, assembly reads and publication settlement for shared_claims.";
 
   private static final String ASSEMBLY = "assembly.ae";
   private static final String STORE = ".ae-world";
@@ -102,7 +102,7 @@ public final class OpenedWorld extends WorldView {
     requireDeclaration(view, Publication.ORDINARY);
   }
 
-  /// Only the private shared plan publisher takes this lock. Other writers stay read-only.
+  /// Shared publication and its recovery require the same declaration.
   public static void requireSharedPublication(OpenedWorld view) throws EngineIoException {
     requireDeclaration(view, Publication.SHARED_PLAN);
   }
@@ -134,9 +134,14 @@ public final class OpenedWorld extends WorldView {
 
   /// Finds the enclosing root without treating a lock or a store as a header.
   public static OpenedWorld discover(Path directory) throws IOException {
+    return writable(discoverAll(directory));
+  }
+
+  /// Settlement can select the world without selecting the publishing assembly.
+  public static List<OpenedWorld> discoverAll(Path directory) throws IOException {
     Path found = enclosing(checkedDirectory(directory));
     if (found == null) throw new NoWorld(WORLD);
-    return open(found);
+    return readAll(found);
   }
 
   /// The root that discovery would open. Opening it can still be refused, which is a world with

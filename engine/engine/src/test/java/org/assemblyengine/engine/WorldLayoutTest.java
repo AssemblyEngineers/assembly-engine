@@ -329,6 +329,20 @@ class WorldLayoutTest {
   }
 
   @Test
+  void ignoresTheSharedMarkerWhenTheFeatureIsOff() throws IOException {
+    var marker = ".ae-world/.protection-shares-pending";
+    write(marker, "{}");
+    var layout = WorldLayout.open(root);
+    assertTrue(PendingOperation.read(layout).isEmpty());
+    assertTrue(PendingOperation.preflight(layout).isEmpty());
+    assertEquals(new JsonString("world.ae"), WorldInspection.inspect(root).members().get("path"));
+    assertTrue(
+        Engine.settle(WorldLayout.discoverForSettlement(root), "missing.json")
+            instanceof org.assemblyengine.engine.core.Outcome.Done<?>);
+    assertEquals("{}", Files.readString(root.resolve(marker)));
+  }
+
+  @Test
   void staleLayoutCannotCreateALockOrRecoverAPublication() throws IOException {
     var layout = WorldLayout.open(root);
     var pending = root.resolve(".ae-world/.publish-pending");

@@ -117,6 +117,7 @@ import org.assemblyengine.engine.plan.EditorPresentation;
 import org.assemblyengine.engine.plan.EngineBuild;
 import org.assemblyengine.engine.plan.HeightQueries;
 import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.SharedPublication;
 import org.assemblyengine.engine.plan.SolutionBindings;
 import org.assemblyengine.engine.plan.SolvedContext;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
@@ -1317,6 +1318,16 @@ public final class Engine {
       throws EngineIoException {
     return Reconciler.settle(layout, servers)
         .map(receipts -> receipts.stream().map(receipt -> receipt.id()).toList());
+  }
+
+  /// A shared world can settle its recorded publication without granting receipt or index writes.
+  public static Outcome<List<String>> settle(WorldView layout, String servers)
+      throws EngineIoException {
+    if (layout instanceof WorldLayout ordinary) return settle(ordinary, servers);
+    if (layout instanceof OpenedWorld shared) {
+      return SharedPublication.settle(shared).map(_ -> List.of());
+    }
+    throw new IllegalArgumentException("Expected a validated world.");
   }
 
   /// Rolls back the apply receipt on the server `server` of the `servers` file: a sandbox, or the
