@@ -2,6 +2,7 @@ package org.assemblyengine.engine.sync;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -122,7 +123,7 @@ public final class SyncClient {
             .build()) {
       return awaited(client, timeout, request);
     } catch (IOException e) {
-      throw new EngineIoException(shown, "requesting the server", e);
+      throw unanswered(shown, e);
     } catch (InterruptedException e) {
       // The interrupt is the caller's to see, so it is restored before the failure is reported.
       Thread.currentThread().interrupt();
@@ -151,6 +152,15 @@ public final class SyncClient {
       client.shutdownNow();
       throw e;
     }
+  }
+
+  /// The failure of a request to an address. Only a refused connection shows that no server is
+  /// listening there: any other failure comes after one has answered the connection.
+  static EngineIoException unanswered(String shown, IOException failure) {
+    String action = "requesting the server";
+    return failure instanceof ConnectException
+        ? new EngineIoException(shown, action, failure, EngineIoException.Setup.SYNC_SERVER)
+        : new EngineIoException(shown, action, failure);
   }
 
   /// The I/O failure an exchange ended with. A runtime exception or an error is rethrown as

@@ -50,7 +50,9 @@ class FetchConformanceTest {
               "{closed}",
               Integer.toString(closed.port()),
               "{site}",
-              work.toString());
+              work.toString(),
+              "{version}",
+              ToolVersion.current());
       Map<String, byte[]> expectedFiles =
           new TreeMap<>(CaseFiles.world(work, "minecraft:overworld"));
       if (Files.isDirectory(directory.resolve("site"))) {

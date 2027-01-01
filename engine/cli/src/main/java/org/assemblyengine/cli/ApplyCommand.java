@@ -20,7 +20,8 @@ import picocli.CommandLine.Parameters;
       "Applies a plan of the world to a server and keeps a receipt of the transaction in the"
           + " world.",
       "A live apply needs a receipt note of the plan, which ae receipt note writes. A dry run needs"
-          + " none."
+          + " none.",
+      ServerSetup.HELP
     },
     // The plan comes first; picocli would write it after the options.
     customSynopsis = "ae apply <plan> --servers <file> --server <name> [--dry-run] [--help]",

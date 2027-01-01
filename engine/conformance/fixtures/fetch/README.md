@@ -30,7 +30,7 @@ A conformance test in `cli` starts a fake mod on a free port of 127.0.0.1 for ea
 command in a copy of `site/`, and compares everything above. Where a file holds `{port}`, the test
 writes the fake mod's port, `{closed}` is a port nothing listens on, and `{site}` is the absolute
 path of the directory the command runs in, which a `servers.json` lists as the site its server
-serves.
+serves. `{version}` is the version of `ae`, which an address of its documentation holds.
 
 ## Shapes
 

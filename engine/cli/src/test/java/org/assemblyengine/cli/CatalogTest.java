@@ -45,7 +45,8 @@ class CatalogTest {
     assertEquals("The server {name} cannot be used: {cause}.", entry.get().message());
     assertTrue(entry.get().remedy().startsWith("Name a server that servers.json lists"));
     assertTrue(entry.get().explanation().startsWith("A command that reaches a server"));
-    assertEquals("ae fetch registry --servers servers.json --server mian\n", entry.get().example());
+    assertEquals(
+        "ae fetch registry --servers ../servers.json --server mian\n", entry.get().example());
   }
 
   @Test

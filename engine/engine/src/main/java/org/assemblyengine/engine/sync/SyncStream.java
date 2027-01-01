@@ -118,7 +118,7 @@ public final class SyncStream implements AutoCloseable {
       return answered ? Optional.of(stream) : Optional.empty();
     } catch (IOException e) {
       stream.close();
-      throw new EngineIoException(shown, "requesting the server", e);
+      throw SyncClient.unanswered(shown, e);
     } catch (InterruptedException e) {
       // The interrupt is the caller's to see, so it is restored before the failure is reported.
       stream.close();

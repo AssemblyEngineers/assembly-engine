@@ -39,12 +39,26 @@ final class WorldCommand {
 
   /// Reject an invalid or original root before starting work or acquiring the world lock.
   static ExitCode run(Path directory, EventSink events, Operation<WorldLayout> operation) {
-    return run(directory, events, WorldLayout::discover, operation);
+    return run(
+        directory,
+        events,
+        WorldLayout::discover,
+        layout -> {
+          events.inWorld(layout.root());
+          return operation.run(layout);
+        });
   }
 
   /// Only info can run against a directory ready for creation.
   static ExitCode runInfo(Path directory, EventSink events, Operation<Path> operation) {
-    return run(directory, events, WorldLayout::infoRoot, operation);
+    return run(
+        directory,
+        events,
+        WorldLayout::infoRoot,
+        root -> {
+          events.inWorld(root);
+          return operation.run(root);
+        });
   }
 
   /// Use the same refusal and I/O diagnostics for both kinds of selection.

@@ -21,7 +21,10 @@ import picocli.CommandLine.Option;
 /// box or `--region` for each region, and [ArgumentOrder] refuses a line that mixes them.
 @Command(
     name = "snapshot",
-    description = "Fetches a snapshot of a box of chunks, or tiles of regions, from a server.",
+    description = {
+      "Fetches a snapshot of a box of chunks, or tiles of regions, from a server.",
+      ServerSetup.HELP
+    },
     preprocessor = ArgumentOrder.FetchSnapshotArguments.class)
 final class FetchSnapshotCommand implements SiteCommand {
   @Option(

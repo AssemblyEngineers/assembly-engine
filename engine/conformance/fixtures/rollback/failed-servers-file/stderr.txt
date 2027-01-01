@@ -1,1 +1,20 @@
 io failure missing.json: reading the file failed: NoSuchFileException
+There is no such file yet. It tells `ae` how to reach your Minecraft servers, and you write
+it yourself. Keep it outside the world's folder, since it holds the server's key. A relative
+path after --servers starts at the world's folder, so --servers ../servers.json names a file
+next to that folder.
+A file with one server looks like this:
+
+{
+  "sandbox": {
+    "port": 28741,
+    "key": "your-key",
+    "sandbox": true,
+    "sites": ["{site}"]
+  }
+}
+
+The name before the braces is the one that --server takes. The port and the key are those in
+config/assembly-sync.properties in the server's folder. Write "sandbox": true for a server
+that is only for tests, and false for one that people play on.
+How to set up a server: https://assemblyengine.org/docs/{version}/guides/connect-a-server/

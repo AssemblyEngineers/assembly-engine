@@ -171,7 +171,7 @@ fetching the snapshot and registry, set `snapshot` and `registry` to their
 respective hashes for the last command.
 
 ```sh
-ae info --servers servers.json --server main
+ae info --servers ../servers.json --server main
 ae world create hall --assembly bay --dimension minecraft:overworld --min 0,-1,0 --max 15,15,15
 ae plan --assembly bay --snapshot "$snapshot" --registry "$registry"
 ```
@@ -200,7 +200,7 @@ with the changes below. A digest in a path is 64 lowercase hex digits.
 | `.ae-world/ownership/` | index-manifest, index-acceptance, scope and AEO1 chunks | Keep intact with receipts |
 | `.ae-world/protections.json` | protections | Keep with publication |
 | `.ae-world/conversion.json`, `.ae-world/undo.pack` | Inventory and archive below | Preserve locally for undo |
-| `servers.json` | servers | Edit locally, keep credentials private |
+| `servers.json` | servers | Belongs to the machine and holds keys, so keep it outside the world, such as at `../servers.json`. Leave one inside alone, and do not track it |
 
 Never hand-edit generated evidence. Preserve history, ownership and
 the referenced inputs together when moving a built world. A design-only

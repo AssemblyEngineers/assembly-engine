@@ -180,7 +180,13 @@ class RollbackConformanceTest {
       CaseFiles.Run run = WorldSettlementCases.run(work, arguments, recovery);
 
       CaseFiles.assertOutputs(
-          directory, arguments, run, text -> WorldRollbackEvidence.output(directory, end, text));
+          directory,
+          arguments,
+          run,
+          text ->
+              WorldRollbackEvidence.output(directory, end, text)
+                  .replace("{site}", work.toString())
+                  .replace("{version}", ToolVersion.current()));
       assertEquals(
           requests(directory, "sandbox.requests.txt").stream().map(plan::output).toList(),
           sandbox.requests(),

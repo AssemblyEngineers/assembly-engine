@@ -25,6 +25,7 @@ import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.command.Verification;
+import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 
 /// One event of a command's stream: started, progress, then exactly one of finished, refused or
@@ -426,7 +427,15 @@ sealed interface Event {
 
     /// A failure to read or write the file at a path, as the command line names it or relative to
     /// the site, or to reach the server at an address.
-    record Io(String path, String message) implements Fault {}
+    ///
+    /// @param missing what a person still has to set up, which only the text rendering writes
+    record Io(String path, String message, Optional<EngineIoException.Setup> missing)
+        implements Fault {
+      /// A failure that no setup would prevent.
+      Io(String path, String message) {
+        this(path, message, Optional.empty());
+      }
+    }
 
     /// The exit status a command ends with when it fails this way.
     default ExitCode exitCode() {

@@ -104,7 +104,9 @@ class QueryConformanceTest {
               "{closed}",
               Integer.toString(closed.port()),
               "{site}",
-              work.toString());
+              work.toString(),
+              "{version}",
+              ToolVersion.current());
       String dimension =
           lines(sections.getOrDefault("site", "")).contains("snapshot 5af2")
               ? "minecraft:the_end"

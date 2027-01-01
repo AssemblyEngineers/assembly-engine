@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.assemblyengine.engine.core.UsageCause;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,20 @@ class CommandsTest {
         assertFalse(option.description().length == 0, name + " " + option.longestName());
       }
     }
+  }
+
+  @Test
+  void theHelpOfACommandThatStartsWithAServerSaysHowToSetOneUp() {
+    var found = new ArrayList<String>();
+    for (CommandLine command : commands()) {
+      if (command.getUsageMessage(Ansi.OFF).contains("\n" + ServerSetup.guide() + "\n")) {
+        found.add(command.getCommandSpec().qualifiedName());
+      }
+    }
+
+    assertEquals(
+        Set.of("ae apply", "ae fetch", "ae fetch registry", "ae fetch snapshot", "ae info"),
+        Set.copyOf(found));
   }
 
   @Test

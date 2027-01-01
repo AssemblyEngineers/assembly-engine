@@ -44,12 +44,17 @@ final class StartScreen {
 
   /// A server matters only until both files it gives are stored, since a plan reads nothing else.
   private static String nextStep(WorldStart.Opened world) {
-    if (!world.server() && !(world.snapshot() && world.registry())) {
-      return row("Connect a server:", FIRST_STEPS);
-    }
-    if (!world.snapshot()) return row("Fetch a snapshot:", "ae fetch snapshot --help");
-    if (!world.registry()) return row("Fetch registry:", "ae fetch registry --help");
+    if (!world.snapshot()) return fetch("Fetch a snapshot:", "snapshot");
+    if (!world.registry()) return fetch("Fetch registry:", "registry");
     return row("Make a plan:", "ae plan --assembly " + world.assembly() + " --help");
+  }
+
+  /// A servers file can be anywhere on the machine, so nothing here knows whether there is one.
+  /// Whoever has none yet is told where to start.
+  private static String fetch(String label, String what) {
+    return row(label, "ae fetch " + what + " --servers ../servers.json --help")
+        + row("Connect a server:", ServerSetup.guide())
+        + row("", "(if you have no servers file yet)");
   }
 
   private static String row(String label, String value) {

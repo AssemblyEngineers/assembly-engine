@@ -12,7 +12,6 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,15 +24,16 @@ class StartScreenTest {
       All commands:     ae --help
       First steps:      https://assemblyengine.org/
       """;
+  private static final String CONNECT =
+      "\nConnect a server: https://assemblyengine.org/docs/"
+          + ToolVersion.current()
+          + "/guides/connect-a-server/\n                  (if you have no servers file yet)";
+  private static final String FETCH_SNAPSHOT =
+      "Fetch a snapshot: ae fetch snapshot --servers ../servers.json --help" + CONNECT;
+  private static final String FETCH_REGISTRY =
+      "Fetch registry:   ae fetch registry --servers ../servers.json --help" + CONNECT;
 
-  @TempDir Path temporary;
-  private Path folder;
-
-  @BeforeEach
-  void resolveTheFolder() throws IOException {
-    // `servers.json` names a world by the path `ae` finds it at, with no link in it.
-    folder = temporary.toRealPath();
-  }
+  @TempDir Path folder;
 
   @Test
   void aFolderWithNoWorldNamesTheCommandThatMakesOne() throws IOException {
@@ -49,36 +49,17 @@ class StartScreenTest {
   }
 
   @Test
-  void aWorldWithoutAServerConnectsOneFirst() throws IOException {
+  void aWorldFetchesWhatIsMissingAndThenPlans() throws IOException {
     world();
-    assertNext("Connect a server: https://assemblyengine.org/", folder);
-
-    store("snapshots");
-    assertNext("Connect a server: https://assemblyengine.org/", folder);
-  }
-
-  @Test
-  void aServersFileThatDoesNotServeTheWorldIsNoServer() throws IOException {
-    world();
-    for (String servers : List.of("not json", "{}", servers("/srv/elsewhere"))) {
-      Files.writeString(folder.resolve("servers.json"), servers);
-      assertNext("Connect a server: https://assemblyengine.org/", folder);
-    }
-  }
-
-  @Test
-  void aConnectedWorldFetchesWhatIsMissingAndThenPlans() throws IOException {
-    world();
-    Files.writeString(folder.resolve("servers.json"), servers(folder.toString()));
-    assertNext("Fetch a snapshot: ae fetch snapshot --help", folder);
+    assertNext(FETCH_SNAPSHOT, folder);
 
     // A file with another name is not a stored snapshot.
     Path stray = Files.createDirectories(folder.resolve(".ae-world/snapshots")).resolve("x.json");
     Files.writeString(stray, "{}");
-    assertNext("Fetch a snapshot: ae fetch snapshot --help", folder);
+    assertNext(FETCH_SNAPSHOT, folder);
 
     store("snapshots");
-    assertNext("Fetch registry:   ae fetch registry --help", folder);
+    assertNext(FETCH_REGISTRY, folder);
 
     store("registry");
     assertNext("Make a plan:      ae plan --assembly bay --help", folder);
@@ -121,22 +102,16 @@ class StartScreenTest {
   @Test
   void whatCannotBeReadInAnOpenedWorldCountsAsMissing() throws IOException {
     world();
-    Path file = folder.resolve("servers.json");
-    Files.writeString(file, servers(folder.toString()));
     store("snapshots");
     store("registry");
     String opened = "This is the world `hall`, with the assembly `bay`.\n\n";
 
     assertEquals(
-        opened + "Fetch a snapshot: ae fetch snapshot --help\n" + GENERAL,
+        opened + FETCH_SNAPSHOT + "\n" + GENERAL,
         startDenied(folder.resolve(".ae-world/snapshots")));
     assertEquals(
-        opened + "Fetch registry:   ae fetch registry --help\n" + GENERAL,
+        opened + FETCH_REGISTRY + "\n" + GENERAL,
         startDenied(folder.resolve(".ae-world/registry")));
-
-    Files.delete(folder.resolve(".ae-world/registry").resolve(STORED));
-    assertEquals(
-        opened + "Connect a server: https://assemblyengine.org/\n" + GENERAL, startDenied(file));
   }
 
   /// Runs `ae` alone while nobody may read the path, which can be read again afterward so that the
@@ -205,12 +180,6 @@ class StartScreenTest {
   private void store(String kind) throws IOException {
     Path directory = Files.createDirectories(folder.resolve(".ae-world").resolve(kind));
     Files.writeString(directory.resolve(STORED), "not read");
-  }
-
-  private static String servers(String site) {
-    return "{\"main\":{\"key\":\"key\",\"port\":25580,\"sandbox\":false,\"sites\":[\""
-        + site
-        + "\"]}}";
   }
 
   private List<String> files() throws IOException {

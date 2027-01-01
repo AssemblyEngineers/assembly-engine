@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -151,6 +154,33 @@ class ServersTest {
   }
 
   @Test
+  void aKeyInTheWrongPlaceIsNotQuoted() {
+    String rest = "\"port\":1,\"sandbox\":true,\"sites\":[\"/srv/hall\"]";
+    for (String file :
+        List.of(
+            "{\"main\":{\"key\":98765SECRET," + rest + "}}",
+            "{\"main\":{\"key\":98765432109876543210123," + rest + "}}",
+            "{\"main\":{\"key\":\"98765 SECRET\"," + rest + "}}",
+            "{\"main\":{\"key\":\"k\",\"98765SECRET\":\"\"," + rest + "}}",
+            "{\"98765SECRET\":{\"key\":\"k\"," + rest + "}}",
+            "{\"98765SECRET\":1}")) {
+      String reason = refused(bytes(file)).refusal().reason();
+
+      assertFalse(reason.contains("98765"), reason);
+    }
+  }
+
+  @Test
+  void onlyARefusedConnectionShowsThatNoServerIsThere() {
+    assertEquals(
+        Optional.of(EngineIoException.Setup.SYNC_SERVER),
+        SyncClient.unanswered("address", new ConnectException()).missing());
+    assertEquals(
+        Optional.empty(),
+        SyncClient.unanswered("address", new HttpTimeoutException("no answer")).missing());
+  }
+
+  @Test
   void aServerNameIsALowercaseLetterThenAtMost63LettersDigitsUnderscoresAndHyphens() {
     accepted(bytes(named("a".repeat(64))));
     accepted(bytes(named("a_b-9")));
@@ -225,7 +255,9 @@ class ServersTest {
             new Finding.Plain(
                 Code.SERVERS_FILE,
                 Cause.INVALID_MEMBERS,
-                new Place.WholeFile("machine-servers.json"))),
+                new Place.WholeFile("machine-servers.json"),
+                "",
+                "machine-servers.json /main must have the member key")),
         refused.findings());
   }
 
@@ -328,6 +360,17 @@ class ServersTest {
     assertEquals("config/missing-servers.json", failure.path());
     assertEquals("reading the file failed: NoSuchFileException", failure.getMessage());
     assertInstanceOf(IOException.class, failure.getCause());
+    assertEquals(Optional.of(EngineIoException.Setup.SERVERS_FILE), failure.missing());
+  }
+
+  @Test
+  void aFileThatIsThereButCannotBeReadIsNotReportedAsMissing() throws IOException {
+    Files.createDirectory(site.resolve("servers.json"));
+
+    var failure =
+        assertThrows(EngineIoException.class, () -> ServersFile.find(site, "servers.json", "main"));
+
+    assertEquals(Optional.empty(), failure.missing());
   }
 
   private static String named(String name) {

@@ -37,7 +37,7 @@ next such line, each with its line feed.
 | `stdout` | Standard output, byte for byte; absent when empty. For `ae --help` it is absent, since the help of `ae` is the business of other contracts, and `line` stands in its place |
 | `stderr` | Standard error, byte for byte; absent when empty |
 | `site` | For `ae query`, the stored files the site holds, one to a line: `snapshot` or `manifest`, a space, and the first characters of the name of a file of the pool, as many as name one file. A site with no line has no `.ae` directory |
-| `servers` | For `ae info`, the `servers.json` in the site. Absent when the file is not there. `{port}` is the port of the fake mod, `{closed}` is a port nothing listens on, and `{site}` is the absolute path of the directory the command runs in |
+| `servers` | For `ae info`, the `servers.json` in the site. Absent when the file is not there. `{port}` is the port of the fake mod, `{closed}` is a port nothing listens on, and `{site}` is the absolute path of the directory the command runs in. In the output of a case `{version}` is the version of `ae` |
 | `status` | The status of the fake mod's answer; 200 when absent |
 | `answer` | The body of the fake mod's answer, which is the section without its last line feed; absent for an empty body |
 | `request` | The request the fake mod must receive, a request line, a line feed and the `Authorization` line; absent when the command must contact no server |

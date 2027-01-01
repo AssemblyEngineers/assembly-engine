@@ -34,7 +34,7 @@ The heading names the command and the word, option or value it is about. The hel
 | `--short` and `--json` together, before a command with a short form | `` `--short` does not go with `--json`. `` | `Give one of them.` |
 | `--stage` anywhere but right after `ae rollback` | `` `--stage` goes right after `ae rollback`. `` | The line in that order, with everything missing added |
 | An option written as `--name=value` | `` `--assembly=house` has to be two words. `` | `` Write `--assembly house`. `` |
-| Something required is left out | `` `ae check` needs `<receipt-id>` and `--snapshot <hash>`. `` | The line as typed with everything missing added as placeholders |
+| Something required is left out | `` `ae check` needs `<receipt>` and `--snapshot <hash>`. `` | The line as typed with everything missing added as placeholders |
 | An option with no value after it | `` `--assembly` needs a value. `` | The option with its placeholder |
 | An option given twice | `` `--snapshot` is given twice. `` | `Give it once.` |
 | A word the command does not take | `` `ae index verify` does not take `house`. `` | The usage line of the command |
@@ -82,12 +82,11 @@ In a world the first line names the world and its assemblies, and the first comm
 
 | The world | Next step |
 | --- | --- |
-| `servers.json` is missing or cannot be used, and a snapshot or a registry dump is missing | Set up the server |
-| It has no stored snapshot | `ae fetch snapshot` |
-| It has no stored registry dump | `ae fetch registry` |
+| It has no stored snapshot | `ae fetch snapshot --servers ../servers.json --help` |
+| It has no stored registry dump | `ae fetch registry --servers ../servers.json --help` |
 | It has both | `ae plan` with the name of the assembly |
 
-ASS-1048 writes the sentence for setting up the server. One place in the code holds it, and every command that needs a server uses it. Until then the row prints `` Connect a server: https://assemblyengine.org/ ``.
+After a fetch comes the row `Connect a server:` with the address of the guide for the version of `ae` in use, and below it that the row is for a world without a servers file yet. `ae` does not look for that file, because it belongs to the machine and both fetch commands name it with `--servers`.
 
 To learn whether a snapshot or a registry dump is stored, stop at the first file that has the name of one. Do not open it, and do not list the rest.
 
