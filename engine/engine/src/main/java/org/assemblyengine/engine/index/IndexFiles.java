@@ -693,11 +693,7 @@ public final class IndexFiles {
       Path site, ReceiptStore store, List<StoredReceipt> receipts, Pending pending)
       throws EngineIoException {
     Set<Path> touched = putInPlace(site, pending);
-    for (Path directory : touched) {
-      if (!Files.notExists(directory)) {
-        sync(directory, SiteDirectory.relative(site, directory));
-      }
-    }
+    if (pending.prepared().isEmpty()) syncTouched(site, touched);
     sync(site, ".");
 
     List<StoredReceipt> updated = markIndexed(site, store, receipts, pending);
@@ -708,6 +704,16 @@ public final class IndexFiles {
 
     clear(site, pending);
     return updated;
+  }
+
+  /// Persist the entries of surviving directories deepest first, including the parent of a removed
+  /// subtree. Replay may find a directory already removed by an interrupted attempt.
+  private void syncTouched(Path site, Set<Path> touched) throws EngineIoException {
+    for (Path directory : touched) {
+      if (!Files.notExists(directory)) {
+        sync(directory, SiteDirectory.relative(site, directory));
+      }
+    }
   }
 
   /// Puts each staged file of the change in place under `index/` and removes each path the change
@@ -733,6 +739,10 @@ public final class IndexFiles {
       String shown = this.index + "/" + file.getKey();
 
       if (file.getValue() instanceof Entry.Put put) {
+        // The installed manifest is proof that all chunk entries already survived a crash.
+        if (pending.prepared().isPresent() && file.getKey().equals(IndexManifest.NAME)) {
+          syncTouched(site, touched);
+        }
         install(site, target, parent, put, shown, pending);
       } else {
         try {

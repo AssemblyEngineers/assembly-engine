@@ -127,35 +127,27 @@ final class SharedOwnership {
         Optional.of(claims));
   }
 
-  /// The journal must retire and open exactly the spans named by the transition. The full replay
-  /// separately checks the owner, role, shares and source of each resulting live record.
+  /// The journal must open exactly the spans named by the transition. Full replay checks the
+  /// preceding retirements and the owner, role, shares and source of each resulting live record.
   static void verify(
       IndexView index, String dimension, StoredReceipt receipt, List<HistoryRow> rows)
       throws Refusal {
-    var retired = new TreeSet<Position>();
     var opened = new TreeSet<Position>();
     for (var records : index.in(dimension).chunks().values()) {
       for (var record : records) {
         var at = Coordinates.fromSync(record.position());
-        if (record.until() == receipt.number() && !retired.add(at))
-          throw new Refusal(receipt.id(), "Repeated retirement at " + at);
         if (record.since() == receipt.number() && !opened.add(at))
           throw new Refusal(receipt.id(), "Repeated owner at " + at);
       }
     }
     for (var row : rows) {
       if (!row.changesOwnership()) continue;
-      if (row.before().map(State::result).flatMap(result -> result.owner()).isPresent()) {
-        if (!retired.remove(row.at()))
-          throw new Refusal(receipt.id(), "Missing retirement at " + row.at());
-      }
       if (row.after().map(State::result).flatMap(result -> result.owner()).isPresent()) {
         if (!opened.remove(row.at()))
           throw new Refusal(receipt.id(), "Missing new owner at " + row.at());
       }
     }
-    if (!retired.isEmpty() || !opened.isEmpty())
-      throw new Refusal(receipt.id(), "Unexpected ownership spans.");
+    if (!opened.isEmpty()) throw new Refusal(receipt.id(), "Unexpected ownership spans.");
   }
 
   /// An unsent apply confirms each new visible result. Only an earlier local owner or share that

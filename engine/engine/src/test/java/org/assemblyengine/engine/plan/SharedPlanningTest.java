@@ -21,6 +21,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -1876,6 +1877,74 @@ class SharedPlanningTest {
     assertFalse(Files.exists(root.resolve(IndexReader.pending(acting))));
   }
 
+  /// The staged fingerprint alone cannot prove the previous owner of a retired record.
+  @ParameterizedTest
+  @ValueSource(strings = {"owner", "role", "shares", "start"})
+  void refusesARehashedRetirementThatDisagreesWithTheFormerOwner(String field) throws IOException {
+    captureStone();
+    applyOffline();
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "stone");
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    selectAssembly("blue");
+    applyOffline();
+    selectAssembly("amber");
+    Files.delete(root.resolve("amber/dabs.ae"));
+    interruptRefresh(publish(), "prepared");
+    var marker = root.resolve(IndexReader.pending(acting));
+    var path = Chunk.of(acting.dimension(), Coordinates.toSync(R)).path();
+    var staged = marker.resolveSibling("staged");
+    var record = fields(marker);
+    var files = new TreeMap<>(((JsonObject) record.get("files")).members());
+    var numerical = staged.resolve(((JsonString) files.get(path)).value().substring(7));
+    var rows = new ArrayList<>(ChunkFile.read(Files.readAllBytes(numerical)).orElseThrow());
+    var original = rows.getFirst();
+    var changed =
+        IndexRecord.live(
+            original.position(),
+            field.equals("role") ? 2 : 1,
+            field.equals("owner") ? 2 : 1,
+            field.equals("start") ? 2 : 1,
+            field.equals("shares") ? List.of(2) : List.of());
+    rows.set(0, changed.withUntil(original.until()));
+    var bytes = ChunkFile.write(rows);
+    var print = new JsonString(Fingerprint.of(bytes).text());
+    Files.write(staged.resolve(print.value().substring(7)), bytes);
+    files.put(path, print);
+    var manifest =
+        fields(staged.resolve(((JsonString) files.get("manifest.json")).value().substring(7)));
+    var listed = new TreeMap<>(((JsonObject) manifest.get("files")).members());
+    listed.put(path, print);
+    manifest.put("files", new JsonObject(listed));
+    if (field.equals("role")) {
+      var roles = new TreeMap<>(((JsonObject) manifest.get("roles")).members());
+      roles.put(
+          "test:other",
+          new JsonObject(
+              Map.of(
+                  "id",
+                  new JsonInteger(2),
+                  "class",
+                  new JsonString("body"),
+                  "scoped",
+                  JsonBoolean.FALSE)));
+      manifest.put("roles", new JsonObject(roles));
+      manifest.put("next_role", new JsonInteger(3));
+    }
+    var proposed = CanonicalJson.write(new JsonObject(manifest));
+    var after = new JsonString(Fingerprint.of(proposed).text());
+    Files.write(staged.resolve(after.value().substring(7)), proposed);
+    files.put("manifest.json", after);
+    record.put("after", after);
+    record.put("files", new JsonObject(files));
+    Files.write(marker, CanonicalJson.write(new JsonObject(record)));
+    var prior = Files.readAllBytes(marker.resolveSibling(path));
+    assertThrows(IOException.class, () -> Planner.recoverSharedRefresh(acting));
+    assertTrue(Files.exists(marker));
+    assertArrayEquals(prior, Files.readAllBytes(marker.resolveSibling(path)));
+    assertTrue(receipts().getLast().status() instanceof StoredReceipt.Status.Prepared);
+  }
+
   /// A pending release cannot proceed without its exact numerical retirement.
   @ParameterizedTest
   @ValueSource(strings = {"missing", "damaged", "omitted"})
@@ -1929,6 +1998,52 @@ class SharedPlanningTest {
     assertTrue(receipt.indexAfter().isPresent());
     assertTrue(((StoredReceipt.Kind.Apply) receipt.kind()).stage().isEmpty());
     return receipt;
+  }
+
+  /// A first claim and its final release must persist all affected ancestors before publication.
+  @Test
+  void forcesTheNewChunkAndItsRemovalBeforePublishingEachManifest() throws IOException {
+    installFixtureComponent(
+        Path.of(System.getProperty("assembly.fixtureRoot"), "lowering", "base", "site"),
+        "fixture.shapes");
+    write(
+        "amber/dabs.ae",
+        "piece amber.cut { at = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:air\" role = 4 }");
+    var directory = root.resolve(IndexReader.directory(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var companion = directory.resolve(chunk.claimsPath());
+    var parent = companion.getParent();
+    assertFalse(Files.exists(parent));
+    assertChunkDurableBeforeManifest(directory, parent);
+    assertTrue(Files.exists(companion));
+    assertFalse(Files.exists(directory.resolve(chunk.path())));
+    Files.delete(root.resolve("amber/dabs.ae"));
+    assertChunkDurableBeforeManifest(directory, parent);
+    assertFalse(Files.exists(parent));
+  }
+
+  /// Record only forces after the chunk changed and before the new manifest appeared.
+  private void assertChunkDurableBeforeManifest(Path directory, Path parent) throws IOException {
+    var manifest = directory.resolve("manifest.json");
+    var original = Files.exists(manifest) ? Files.readAllBytes(manifest) : new byte[0];
+    boolean creating = !Files.exists(parent);
+    var forced = new ArrayList<Path>();
+    FileDurability durability =
+        (path, channel) -> {
+          channel.force(true);
+          if (Files.exists(parent) == creating
+              && (!Files.exists(manifest)
+                  || Arrays.equals(original, Files.readAllBytes(manifest)))) {
+            forced.add(path);
+          }
+        };
+    assertTrue(Planner.refreshShared(acting, publish(), "sandbox", durability).isPresent());
+    var expected = new ArrayList<Path>();
+    for (var path = parent; !path.equals(directory); path = path.getParent()) {
+      if (creating) expected.add(path);
+    }
+    expected.add(directory);
+    assertEquals(expected, forced.stream().filter(expected::contains).distinct().toList());
   }
 
   /// A clear of already empty space adds a claim without changing the effective owner or content.
