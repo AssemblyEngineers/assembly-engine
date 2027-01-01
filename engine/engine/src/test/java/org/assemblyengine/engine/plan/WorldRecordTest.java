@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -26,6 +28,7 @@ import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.Query;
 import org.assemblyengine.engine.solve.SolveInputs.Read;
 import org.assemblyengine.engine.solve.WorldReads;
+import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.junit.jupiter.api.Test;
 
 /// Checks that a record gives back the questions that went into it, and which of them a compile
@@ -39,6 +42,7 @@ class WorldRecordTest {
 
   /// Answers from a table of the values a record holds, and keeps every question it was asked.
   private static final class Told implements CapturedWorld {
+    private final SnapshotTiles snapshot = PlanData.airChunk();
     private final Map<Query, JsonValue> answers;
     private final List<Query> asked = new ArrayList<>();
 
@@ -149,6 +153,43 @@ class WorldRecordTest {
     });
     assertTrue(SolvedData.readPlanning(frame, original, snapshot).orElseThrow().worldMatches());
     assertEquals(4, original.asked.size());
+  }
+
+  @Test
+  void proposalChecksReuseOnlyIdenticalBytesWithinOneRun()
+      throws InterruptedException, ExecutionException {
+    var original = context(stone("[[0,0,0,1,0]]"));
+    var replacement = context(stone("[[1,0,0,1,0]]"));
+    assertEquals(original.length, replacement.length);
+    var first = new Query(0, 0, 0, Read.STATE);
+    var second = new Query(1, 0, 0, Read.STATE);
+    var world = new Told(Map.of(first, block("minecraft:stone"), second, block("minecraft:air")));
+    var review = new SolvedData.Review();
+    var file = original.clone();
+    assertTrue(checkProposal(review, file, world));
+    assertTrue(checkProposal(review, file.clone(), world));
+    assertEquals(List.of(first), world.asked);
+
+    System.arraycopy(replacement, 0, file, 0, file.length);
+    assertFalse(checkProposal(review, file, world));
+    assertTrue(checkProposal(review, original, world));
+    assertEquals(List.of(first, second), world.asked);
+
+    assertTrue(checkProposal(new SolvedData.Review(), original, world));
+    assertEquals(List.of(first, second, first), world.asked);
+  }
+
+  /// Each prefix runs on a fresh compile thread, as in a stale solve.
+  private static boolean checkProposal(SolvedData.Review review, byte[] bytes, Told world)
+      throws InterruptedException, ExecutionException {
+    var task =
+        new FutureTask<Boolean>(() ->
+            review.during(() ->
+                SolvedData.readPlanning(bytes, world, world.snapshot)
+                    .orElseThrow()
+                    .worldMatches()));
+    Thread.ofPlatform().start(task);
+    return task.get();
   }
 
   @Test

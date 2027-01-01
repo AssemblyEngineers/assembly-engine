@@ -934,6 +934,22 @@ public final class Engine {
     return planner().proposing(solved).editor(inputs, buffers);
   }
 
+  /// One stale solve's successive proposal compiles. Each compile uses its own engine and reads the
+  /// current inputs. Only checked solved records can be reused, by their complete bytes.
+  public static final class ProposalCompiles {
+    private final SolvedData.Review review = new SolvedData.Review();
+
+    /// Start with no saved records for a new run.
+    public ProposalCompiles() {}
+
+    /// Compile one prefix with the supplied engine, against its current files and these proposals.
+    public EditorResult compile(
+        Engine engine, EditorInputs inputs, Map<String, byte[]> buffers, Map<String, byte[]> solved)
+        throws EngineIoException {
+      return review.during(() -> engine.compileWithProposals(inputs, buffers, solved));
+    }
+  }
+
   /// Reads what [#compileForEditor(EditorInputs, Map)] would read for the same buffers and stored
   /// files, from files alone: it loads no component, so no component's code runs, and writes
   /// nothing. It gives the identity records of those inputs and their effective design sources, so
