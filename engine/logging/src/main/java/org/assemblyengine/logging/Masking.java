@@ -28,17 +28,21 @@ final class Masking {
       "(?:password|passwd|passphrase|secret|token|api[-_]?key|private[-_]?key|access[-_]?key"
           + "|credential)";
   private static final String PASSWORD = "pass(?:word|wd|phrase)";
-  // A text in quotes, in which a backslash protects the next character.
-  private static final String QUOTED = "\"(?:[^\"\\\\\\n]|\\\\.)*+\"?|'(?:[^'\\\\\\n]|\\\\.)*+'?";
+  // A text in quotes, in which a backslash protects the next character. The quotes may have
+  // backslashes themselves, as in JSON that stands in a string.
+  private static final String QUOTED =
+      "\\\\\"(?:[^\"\\\\\\n]|\\\\(?!\"))*+(?:\\\\\")?|\"(?:[^\"\\\\\\n]|\\\\.)*+\"?|'(?:[^'\\\\\\n]|\\\\.)*+'?";
   // A text up to a space. A separator before the space is not part of it.
   private static final String WORD = "(?:[^\\s,;&]|[,;&](?!\\s|$))++";
   // An element of a list as Java prints it, up to the next comma and space or the closing bracket.
   private static final String ELEMENT = "(?:[^,\\]\\r\\n]|,(?!\\s)|\\](?!\\s|[\\]),.;:]|$))++";
   private static final String SECRET_OPTION = "--[\\w-]{0,30}" + SECRET_WORD + "[\\w-]{0,20}";
-  // What a compiler calls a token, as in "unexpected token: foo". Those that open doors are longer.
-  private static final String SYNTAX = "(?<![\\w\"'.-])tokens?:\\s{1,3}\\S{1,15}(?:\\s|$)";
+  // What a compiler calls a token. Only these words say so: "invalid token: foo" may be a secret.
+  private static final String SYNTAX = "(?<=\\bunexpected )token:\\s{1,3}\\S{1,15}(?:\\s|$)";
   private static final String FAULT = "[\\w-]{0,40}(?:exception|error):";
 
+  // A word in the name of a home folder.
+  private static final String NAME = "[^/\\\\\\s:\"',;]++";
   private static final String NUMBER = "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)";
   private static final String PORT = "(?::\\d{1,5})?";
   private static final String FILE =
@@ -75,24 +79,24 @@ final class Masking {
           rule("\\[?" + ipv6() + "(?:%\\w{1,20})?(?:\\]" + PORT + ")?", SERVER),
           rule("(?<![\\w.-])[\\w.-]++/(?:<unresolved>" + PORT + "|\\[server\\])", SERVER),
           rule("(UnknownHostException: )[^\\s:]++", "$1" + SERVER),
-          // A user at a host. What follows the @ of a module or an object starts with a digit or
-          // has
-          // no dot.
+          // A user at a host. After the @ of a module comes a digit, after that of an object no
+          // dot.
           rule("(?<![\\w.+-])[\\w.+-]++@[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)++" + PORT, SERVER),
           // A name with a dot and a port, unless it is a file with a line, or a line and a column.
           rule(
               ("(?<![\\w.-])[\\w-]++(?:\\.[\\w-]++)++(?<!" + FILE + ")") + ":\\d{2,5}(?!\\w|:\\d)",
               SERVER),
           // Any name with five digits, like the usual ports of a game server. Few files have that
-          // many lines.
+          // many lines. It also takes "pid:40406", so write a number as "pid=40406" or "pid 40406".
           rule(
               "(?<![\\w.:-])[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)*+(?<!\\.(?:java|kt))"
                   + ":\\d{5}(?!\\w|:\\d)",
               SERVER),
-          // Home folders of other users. A name with spaces shows only when the path goes on.
+          // Home folders of other users. Words after a space belong to the name only when the path
+          // goes on after them and the last one has no small first letter, unlike "and a/b".
           rule(
-              "(/Users/|/home/|\\\\Users\\\\{1,2})(?:[^/\\\\\\s:\"']++"
-                  + "(?: [^/\\\\\\s:\"']++){1,2}(?=[/\\\\])|[^/\\\\\\s:\"']++)",
+              ("(/Users/|/home/|\\\\Users\\\\{1,2})" + NAME)
+                  + ("(?:(?: " + NAME + ")? (?!\\p{Ll})" + NAME + "(?=[/\\\\]))?"),
               "$1[user]"));
 
   private final List<Rule> rules = new ArrayList<>();

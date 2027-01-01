@@ -77,8 +77,14 @@ final class FileLogger extends LegacyAbstractLogger implements LoggingEventAware
       }
     }
     // Put in front of the finished message, since braces in a value must not take its arguments.
-    String text = values + message(event.getMessage(), event.getArgumentArray());
-    write(event.getLevel(), text, event.getThrowable());
+    Object[] arguments = event.getArgumentArray();
+    String text = values + message(event.getMessage(), arguments);
+    // An exception may also come as the last argument, as in the calls without a builder.
+    Throwable set = event.getThrowable();
+    write(
+        event.getLevel(),
+        text,
+        set == null ? MessageFormatter.getThrowableCandidate(arguments) : set);
   }
 
   private void write(Level level, String text, @Nullable Throwable thrown) {
