@@ -186,8 +186,10 @@ class ValueRulesTest {
     assertEquals(object.hashCode(), copy.hashCode());
     assertEquals(2, copy.depth());
     assertEquals(child, new JsonArray(child.elements()));
-    assertThrows(
-        NullPointerException.class, () -> new JsonArray(java.util.Arrays.asList(child, null)));
+    var invalid = new ArrayList<JsonValue>();
+    invalid.add(child);
+    invalid.add(null);
+    assertThrows(NullPointerException.class, () -> new JsonArray(invalid));
     members.put("a", null);
     assertThrows(NullPointerException.class, () -> new JsonObject(members));
   }
