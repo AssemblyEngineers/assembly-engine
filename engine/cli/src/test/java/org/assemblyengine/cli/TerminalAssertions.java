@@ -31,6 +31,7 @@ final class TerminalAssertions {
           "facts",
           "details",
           "steps",
+          "primary",
           "related",
           "fixes",
           "root",
@@ -169,7 +170,9 @@ final class TerminalAssertions {
             .append(Lines.printable(string(explanation, "summary")))
             .append('\n');
     String place = location(finding);
-    if (!place.isEmpty()) output.append(" --> ").append(place).append('\n');
+    if (!(fields.get("primary") instanceof JsonObject) && !place.isEmpty()) {
+      output.append(" --> ").append(place).append('\n');
+    }
     excerpts(output, finding, explanation, originals);
     for (var item : assertInstanceOf(JsonArray.class, fields.get("facts")).elements()) {
       var fact = assertInstanceOf(JsonObject.class, item);
@@ -213,9 +216,39 @@ final class TerminalAssertions {
             .map(item -> assertInstanceOf(JsonObject.class, item))
             .toList();
     int largest = finding.members().containsKey("line") ? number(finding, "line") : 1;
+    if (fields.get("primary") instanceof JsonObject primary) {
+      largest = coordinate(primary, "start", 0);
+    }
     for (var place : places) largest = Math.max(largest, coordinate(place, "start", 0));
     int width = Integer.toString(largest).length();
-    if (fields.get("source") instanceof JsonString source) {
+    if (fields.get("primary") instanceof JsonObject primary) {
+      int line = coordinate(primary, "start", 0);
+      int start = coordinate(primary, "start", 1);
+      int endLine = coordinate(primary, "end", 0);
+      int end = coordinate(primary, "end", 1);
+      output
+          .append(" --> ")
+          .append(string(primary, "path"))
+          .append(':')
+          .append(line)
+          .append(':')
+          .append(start);
+      if (endLine != line) output.append(" to ").append(endLine).append(':').append(end);
+      if (!string(primary, "message").equals(string(explanation, "summary"))) {
+        output.append(": ").append(Lines.printable(string(primary, "message")));
+      }
+      output.append('\n');
+      if (fields.get("source") instanceof JsonString source) {
+        excerpt(
+            output,
+            width,
+            line,
+            source.value(),
+            start,
+            endLine == line ? end : source.value().length() + 1,
+            "^");
+      }
+    } else if (fields.get("source") instanceof JsonString source) {
       int column = number(finding, "column");
       excerpt(output, width, number(finding, "line"), source.value(), column, column, "^");
     }
@@ -223,16 +256,15 @@ final class TerminalAssertions {
       String path = string(place, "path");
       int line = coordinate(place, "start", 0);
       int start = coordinate(place, "start", 1);
-      output
-          .append(" --> ")
-          .append(path)
-          .append(':')
-          .append(line)
-          .append(':')
-          .append(start)
-          .append(": ")
-          .append(string(place, "message"))
-          .append('\n');
+      output.append(" --> ").append(path).append(':').append(line).append(':').append(start);
+      if (coordinate(place, "end", 0) != line) {
+        output
+            .append(" to ")
+            .append(coordinate(place, "end", 0))
+            .append(':')
+            .append(coordinate(place, "end", 1));
+      }
+      output.append(": ").append(string(place, "message")).append('\n');
       if (originals.containsKey(path)) {
         String source =
             new String(originals.get(path), StandardCharsets.UTF_8).split("\\r?\\n", -1)[line - 1];

@@ -20,12 +20,14 @@ import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.serve.ToolBinding;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -35,6 +37,63 @@ import tools.jackson.databind.node.ObjectNode;
 class StopSubjectConformanceTest {
   private static final Path FIXTURES = StopSubjectSite.FIXTURES.resolve("solver-stop-subjects");
   @TempDir Path temp;
+
+  @Test
+  void marksTheWrittenFieldsOfTheSecondNestedRowInDirectAndStaleSolves() throws Exception {
+    var bindings = fixture("capture.json").path("bindings");
+    var site = StopSubjectSite.install(temp.resolve("nested"), bindings);
+    String text =
+        """
+        platform pad {
+          rows = [{ base = 1 }, { base = 1 level = 8 }]
+          pulse first { level = 8 }
+          pulse second { level = 8 }
+        }
+        """;
+    Files.writeString(site.root().resolve("bay/pad.ae"), text);
+    var stops =
+        JSON.readTree(
+            """
+            [
+              {"reason":"optional","box":{"min":[0,0,0],"max":[0,0,0]},
+               "subject":{"element":"pad","member":"rows","row":0,"field":"level"}},
+              {"reason":"unaddressed","box":{"min":[0,0,0],"max":[0,0,0]}},
+              {"reason":"by name","box":{"min":[0,0,0],"max":[0,0,0]},
+               "subject":{"element":"pad","member":"beats","row":1,"field":"key"}},
+              {"reason":"by value","box":{"min":[0,0,0],"max":[0,0,0]},
+               "subject":{"element":"pad","member":"beats","row":1,"field":"level"}},
+              {"reason":"same value","box":{"min":[0,0,0],"max":[0,0,0]},
+               "subject":{"element":"pad","member":"beats","row":1,"field":"level"}},
+              {"reason":"inline","box":{"min":[0,0,0],"max":[0,0,0]},
+               "subject":{"element":"pad","member":"rows","row":1,"field":"level"}},
+              {"reason":"whole row","box":{"min":[0,0,0],"max":[0,0,0]},
+               "subject":{"element":"pad","member":"rows","row":1}}
+            ]
+            """);
+    var empty = JSON.createArrayNode();
+    site.solve("", "Cannot settle", stops, empty, empty, StopSubjectSite.Release.IMMEDIATE);
+    var direct = StopSubjectProcess.solve(site.root(), "pad", "stopped");
+    assertTerminal("stopped", direct);
+    assertEquals(
+        "Cannot settle", direct.at("/result/report/summary").asString(), direct.toString());
+    var run = StaleRun.run(site.root(), Rendering.JSON, StaleRun.Interruption.NONE);
+    assertEquals(ExitCode.REFUSED, run.exit(), run.out());
+    var stale = JSON.readTree(run.out().lines().toList().getLast());
+    var evidence = direct.at("/findings/0/explanation");
+    assertEquals(evidence.path("primary"), stale.at("/findings/0/explanation/primary"));
+    assertEquals(evidence.path("related"), stale.at("/findings/0/explanation/related"));
+    assertEquals("[4,9]", evidence.at("/primary/start").toString());
+    assertEquals("[4,15]", evidence.at("/primary/end").toString());
+    assertEquals("[4,26]", evidence.at("/related/0/start").toString());
+    assertEquals("[4,27]", evidence.at("/related/0/end").toString());
+    assertEquals(evidence.at("/related/0/start"), evidence.at("/related/1/start"));
+    assertEquals("same value", evidence.at("/related/1/message").asString());
+    assertEquals(4, evidence.path("related").size());
+    assertEquals("[2,44]", evidence.at("/related/2/start").toString());
+    assertEquals("[2,45]", evidence.at("/related/2/end").toString());
+    assertEquals("[2,25]", evidence.at("/related/3/start").toString());
+    assertEquals("[2,47]", evidence.at("/related/3/end").toString());
+  }
 
   /// Enumerates the corpus rather than selecting known cases.
   @TestFactory
@@ -80,10 +139,15 @@ class StopSubjectConformanceTest {
     String outcome = expected.path("outcome").asString();
     var live = StopSubjectSite.install(temp.resolve(name + "-live"), bindings);
     configure(live, scenario);
+    JsonNode links;
     try (var server = StopSubjectProcess.serve(live.root())) {
       server.initialize(live.root());
       JsonNode result = server.result(server.start(target));
+      assertTrue(
+          SolveConformanceTest.schema("serve-job.schema.json").validate(result).isEmpty(),
+          result.toString());
       assertObservation(expected, result, "ae/job/result");
+      links = result.path("stopPlaces");
       assertArtifacts(live.root(), result, expected);
       server.shutdown();
     }
@@ -99,10 +163,29 @@ class StopSubjectConformanceTest {
     JsonNode saved = JSON.readTree(bytes);
     assertObservation(expected, saved, "saved result");
     assertEquals(result, saved, "the event and the saved result carry the same full object");
+    assertFalse(saved.has("stopPlaces"));
+    if (outcome.equals("stopped")) comparePlaces(links, terminal);
     int end = bytes.length - 1;
     assertTrue(bytes[end] == '\n', "saved result ends with a newline");
     assertInstanceOf(ReadResult.Accepted.class, CanonicalJson.read(Arrays.copyOf(bytes, end)));
     assertArtifacts(standalone.root(), saved, expected);
+  }
+
+  private static void comparePlaces(JsonNode links, JsonNode terminal) {
+    var explanation = terminal.at("/findings/0/explanation");
+    var places = JSON.createArrayNode();
+    if (!explanation.path("primary").isNull()) places.add(explanation.path("primary"));
+    explanation.path("related").forEach(places::add);
+    assertEquals(links.size(), places.size());
+    for (int i = 0; i < links.size(); i++) {
+      var link = links.get(i);
+      var place = places.get(i);
+      for (String key : java.util.List.of("path", "start", "end")) {
+        assertEquals(link.path(key), place.path(key));
+      }
+      var stop = terminal.at("/result/report/stops").get(link.path("index").asInt());
+      assertEquals(stop.path("reason"), place.path("message"));
+    }
   }
 
   private static void configure(StopSubjectSite site, JsonNode scenario) throws IOException {
@@ -186,6 +269,10 @@ class StopSubjectConformanceTest {
       throws Exception {
     var site = StopSubjectSite.install(temp.resolve(name), bindings);
     var empty = JSON.createArrayNode();
+    var pad = site.root().resolve("bay/pad.ae");
+    String original = Files.readString(pad).replace("\n", "\r\n") + "# 😀\r\n";
+    Files.writeString(pad, original);
+    String hash = Fingerprint.of(Files.readAllBytes(pad)).digits();
     site.solve(
         "",
         "held for a new binding",
@@ -205,6 +292,23 @@ class StopSubjectConformanceTest {
       JsonNode result = server.result(job);
       assertEquals("stopped", result.path("outcome").asString(), result.toString());
       assertEquals(expected, associations(result.path("report").path("stops"), site.binding()));
+      var places = result.path("stopPlaces");
+      assertEquals(3, places.size());
+      assertEquals(0, places.get(0).path("index").asInt());
+      var field = places.get(1);
+      assertEquals(2, field.path("index").asInt());
+      assertEquals("bay/pad.ae", field.path("path").asString());
+      assertEquals(hash, field.path("hash").asString());
+      assertEquals(1, field.at("/start/0").asInt());
+      assertEquals(1, field.at("/end/0").asInt());
+      assertEquals(
+          "-59",
+          original
+              .lines()
+              .toList()
+              .getFirst()
+              .substring(field.at("/start/1").asInt() - 1, field.at("/end/1").asInt() - 1));
+      assertEquals(3, places.get(2).path("index").asInt());
       server.shutdown();
     }
   }

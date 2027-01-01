@@ -76,6 +76,7 @@ class TerminalTextTest {
             List.of(),
             List.of(),
             List.of(),
+            Optional.of(new Explanation.Related(primary, "First name")),
             List.of(new Explanation.Related(other, "Other name")),
             List.of(fix),
             Optional.empty(),
@@ -86,7 +87,7 @@ class TerminalTextTest {
     assertEquals(
         """
         error[AE1001]: The names differ.
-         --> a.ae:2:2
+         --> a.ae:2:2: First name
            |
          2 | 界x
            |   ^
@@ -170,6 +171,7 @@ class TerminalTextTest {
             List.of(),
             List.of(),
             steps,
+            Optional.empty(),
             List.of(),
             fixes,
             Optional.empty(),

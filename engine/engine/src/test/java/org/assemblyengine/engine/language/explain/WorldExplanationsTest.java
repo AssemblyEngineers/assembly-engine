@@ -122,6 +122,16 @@ class WorldExplanationsTest {
         explain(design.replace("xy", "ax"), lowering(Cause.UNKNOWN_READ, 1, "bay.bust"));
     assertTrue(close.fixes().getFirst().preferred());
     assertEquals("bay.ax", close.fixes().getFirst().edits().getFirst().text());
+    assertEquals(2, close.related().size());
+    var definition = close.related().getLast().range();
+    assertEquals(
+        "bay.ax", design.replace("xy", "ax").substring(definition.start(), definition.end()));
+    Explanation tied =
+        explain(
+            design.replace("xy", "ax") + "\npost bay.ay {}",
+            lowering(Cause.UNKNOWN_READ, 1, "bay.bust"));
+    assertEquals(1, tied.related().size());
+    assertTrue(tied.fixes().isEmpty());
   }
 
   @ParameterizedTest

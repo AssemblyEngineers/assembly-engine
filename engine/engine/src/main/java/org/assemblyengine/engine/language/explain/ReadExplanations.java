@@ -236,6 +236,7 @@ final class ReadExplanations {
                     + "` is declared here as "
                     + Explainer.label(target.block())
                     + "."));
+    first.near().ifPresent(name -> explainer.definition(draft, name));
     steps(explainer, draft, element, first);
   }
 

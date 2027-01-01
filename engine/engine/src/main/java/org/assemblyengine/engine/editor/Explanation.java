@@ -18,6 +18,7 @@ import org.assemblyengine.engine.core.Finding;
 /// @param facts the evidence, as names and values an agent can read without parsing prose
 /// @param details further context: background, consequences and limits of what was checked
 /// @param steps what to do next, most direct first
+/// @param primary the range at the finding's point and what it shows, when captured
 /// @param related other places in the designs that bear on the finding
 /// @param fixes edits that resolve the finding without a decision only the author can make
 /// @param root the finding this one follows from, when it is a consequence of another
@@ -29,6 +30,7 @@ public record Explanation(
     List<Fact> facts,
     List<String> details,
     List<Step> steps,
+    Optional<Related> primary,
     List<Related> related,
     List<Fix> fixes,
     Optional<Finding> root,
@@ -41,6 +43,23 @@ public record Explanation(
     related = List.copyOf(related);
     fixes = List.copyOf(fixes);
     references = List.copyOf(references);
+  }
+
+  /// Attach the located stops in report order to the job's single refusal.
+  public Explanation withStops(List<Related> stops) {
+    if (stops.isEmpty()) return this;
+    return new Explanation(
+        finding,
+        category,
+        summary,
+        facts,
+        details,
+        steps,
+        Optional.of(stops.getFirst()),
+        stops.subList(1, stops.size()),
+        fixes,
+        root,
+        references);
   }
 
   /// Who can resolve a finding, and so where its next step leads.
@@ -67,7 +86,7 @@ public record Explanation(
   /// A next step and, when it helps, an example of the result written with the design's own names.
   public record Step(String text, Optional<String> example) {}
 
-  /// A related place and what it shows.
+  /// A place and what it shows.
   public record Related(EditorQuery.Range range, String message) {}
 
   /// An edit that resolves a finding.

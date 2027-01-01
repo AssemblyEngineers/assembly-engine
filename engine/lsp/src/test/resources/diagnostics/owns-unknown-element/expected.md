@@ -46,6 +46,10 @@ Next steps:
 
 1. Change `flor` to `floor`.
 
+Related:
+
+- `floor.ae` 1:7: `floor` is declared here.
+
 Code actions:
 
 - (preferred) Change `flor` to `floor`: The block applies to the element `floor`.

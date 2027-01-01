@@ -760,21 +760,19 @@ public final class Binder {
         : Optional.empty();
   }
 
-  /// Reports every block of a design file whose name another block of the design files also has.
+  /// The first declaration in binding order represents the whole conflicting group.
   private void duplicateNames() {
     var layout = world;
     for (Map.Entry<String, List<Place>> element : designNames.entrySet()) {
       if (element.getValue().size() > 1) {
-        for (Place place : element.getValue()) {
-          findings.add(
-              new Finding.Named(
-                  Code.DUPLICATE_ELEMENT,
-                  Cause.DUPLICATE_NAME,
-                  place,
-                  layout != null && elements.contains(element.getKey())
-                      ? layout.scope().qualify(element.getKey())
-                      : element.getKey()));
-        }
+        findings.add(
+            new Finding.Named(
+                Code.DUPLICATE_ELEMENT,
+                Cause.DUPLICATE_NAME,
+                element.getValue().getFirst(),
+                layout != null && elements.contains(element.getKey())
+                    ? layout.scope().qualify(element.getKey())
+                    : element.getKey()));
       }
     }
   }

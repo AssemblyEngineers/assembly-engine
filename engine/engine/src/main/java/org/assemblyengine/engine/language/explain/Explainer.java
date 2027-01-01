@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -37,12 +38,14 @@ public final class Explainer {
   private final EditorQueries queries;
   // The code points of each captured file a handler has quoted, decoded on its first quote.
   private final Map<String, int[]> texts = new LinkedHashMap<>();
+  private final Map<String, Document> kits = new LinkedHashMap<>();
   // The refusals by a setting, made on the first ask.
   private @Nullable Map<String, Finding> settingRefusals;
   // The findings of lowering by element, made on the first ask.
   private @Nullable Map<String, Finding> loweringFindings;
   // The element declarations by name, made on the first ask.
   private @Nullable Map<String, List<EditorQueries.Declaration>> declarations;
+  private @Nullable Map<String, List<EditorQueries.Declaration>> designNames;
   // The declared element names and the block ids the registry lists, prepared on the first ask for
   // a name close to a written one.
   private Near.@Nullable Names elementNames;
@@ -78,10 +81,42 @@ public final class Explainer {
     Finding finding = diagnostic.finding();
     Located at = locate(finding);
     var draft = new Draft(diagnostic, category(finding.code()));
+    if (finding.place() instanceof Place.Position point
+        && finding.cause() != Cause.INVALID_ENCODING) {
+      if (at.document().isPresent()) {
+        draft.primary(primary(finding, at));
+      } else if (result.kits().containsKey(point.path())) {
+        var document =
+            kits.computeIfAbsent(
+                point.path(),
+                path ->
+                    EditorSyntax.read(
+                        path, Objects.requireNonNull(result.kits().get(path)).bytes()));
+        int offset = EditorQueries.offset(document, point);
+        int end = EditorQueries.tokenAt(document, offset).map(Token::end).orElse(offset);
+        draft.primary(range(point.path(), offset, end));
+      }
+    }
     explainInContext(draft, at);
     // This runs before the catalog, whose remedy may be to change a file that is locked.
     LibraryExplanations.apply(this, draft, at);
     return catalog(draft).done();
+  }
+
+  /// Prefer the written value when a value check identifies the whole member. Otherwise keep the
+  /// token extent from the reported point, including a zero-width point between tokens.
+  private static EditorQuery.Range primary(Finding finding, Located at) {
+    int end = at.token().map(Token::end).orElse(at.offset());
+    if (finding.code() == Code.VALUE && at.token().isPresent()) {
+      String spelling = at.token().orElseThrow().spelling();
+      if (spelling.equals("[") || spelling.equals("{")) {
+        var tokens = at.document().orElseThrow().tokens();
+        int open = EditorSyntax.firstIndex(tokens, token -> token.start() >= at.offset());
+        int close = EditorSyntax.closing(tokens, open, tokens.size());
+        if (close >= 0) end = tokens.get(close).end();
+      }
+    }
+    return range(at.path(), at.offset(), end);
   }
 
   /// Only findings with advice specific to the captured compile need a handler. All findings
@@ -574,6 +609,41 @@ public final class Explainer {
     }
     declarations = byName;
     return byName;
+  }
+
+  /// Views and protections share the binder's namespace but cannot be element references.
+  List<EditorQueries.Declaration> designNames(String name) {
+    var groups = designNames;
+    if (groups == null) {
+      groups = new LinkedHashMap<>();
+      for (var entry : queries.documents().entrySet()) {
+        String path = entry.getKey();
+        if (queries.header(path)) continue;
+        for (Block block : entry.getValue().blocks()) {
+          String kind = block.kind().spelling();
+          if (queries.element(path, block).isEmpty()
+              && !kind.equals("view")
+              && !kind.equals("protection")) continue;
+          String identity = queries.identity(block.name().spelling());
+          groups
+              .computeIfAbsent(identity, _ -> new ArrayList<>())
+              .add(new EditorQueries.Declaration(path, block));
+        }
+      }
+      designNames = groups;
+    }
+    return groups.getOrDefault(queries.identity(name), List.of());
+  }
+
+  /// A suggested spelling can have several declarations, even when it is the sole nearby name.
+  void definition(Draft draft, String name) {
+    var matches = declarations().getOrDefault(queries.identity(name), List.of());
+    if (matches.size() != 1) return;
+    var declaration = matches.getFirst();
+    Token token = declaration.block().name();
+    draft.related(
+        range(declaration.path(), token.start(), token.end()),
+        "`" + token.spelling() + "` is declared here.");
   }
 
   /// The declared element names, to compare with a written one.

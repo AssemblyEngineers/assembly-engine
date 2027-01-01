@@ -287,7 +287,7 @@ class WorldDesignTest {
     assertEquals(new Place.Position("bay/part.ae", 1, 15), element.nameEnd());
     write("bay/again.ae", PART);
     assertEquals(
-        List.of("bay.part", "bay.part"),
+        List.of("bay.part"),
         inspect(layout).findings().stream()
             .filter(finding -> finding.code() == Code.DUPLICATE_ELEMENT)
             .map(Finding.Named.class::cast)

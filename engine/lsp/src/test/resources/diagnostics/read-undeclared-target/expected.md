@@ -63,6 +63,7 @@ Next steps:
 Related:
 
 - `hall.ae` 3:8: `on` names `lantren` here.
+- `hall.ae` 6:8: `lantern` is declared here.
 
 Code actions:
 

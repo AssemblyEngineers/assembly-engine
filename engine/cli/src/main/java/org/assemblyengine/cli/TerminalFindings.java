@@ -10,6 +10,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.FindingContext;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -21,10 +22,16 @@ final class TerminalFindings {
   private final TerminalText text = new TerminalText();
   private EditorResult result = FindingContext.sources(Map.of());
   private @Nullable FindingContext context;
+  private StopPlaces.@Nullable Captured stops;
 
   void capture(EditorResult result) {
     this.result = result;
     context = null;
+    stops = null;
+  }
+
+  void stops(JsonObject reply, JsonObject result) {
+    stops = StopPlaces.read(reply, result).orElse(null);
   }
 
   /// Delay recovering the editor's syntax until a finding actually needs it.
@@ -37,15 +44,27 @@ final class TerminalFindings {
   record Explained(
       FindingContext context, Explanation explanation, String standing, Optional<String> source) {}
 
-  /// Resolve the source line only for a finding with a point.
+  /// The stopped job's line comes from the worker, even when its starting binding changed.
   private Explained explain(Finding finding, int index) {
     var captured = context();
+    var explanation = captured.explain(finding, index);
+    var evidence = stops;
+    if (finding.cause() == Cause.STOPPED && evidence != null) {
+      captured = evidence.context();
+      explanation = explanation.withStops(evidence.places());
+    }
     Optional<String> line =
-        finding.place() instanceof Place.Position point
-            ? captured.line(point.path(), point.line())
-            : Optional.empty();
-    return new Explained(
-        captured, captured.explain(finding, index), captured.standing(finding).text(), line);
+        explanation.primary().isPresent()
+            ? line(captured, explanation.primary().orElseThrow())
+            : finding.place() instanceof Place.Position point
+                ? captured.line(point.path(), point.line())
+                : Optional.empty();
+    return new Explained(captured, explanation, captured.standing(finding).text(), line);
+  }
+
+  private static Optional<String> line(FindingContext context, Explanation.Related primary) {
+    var range = primary.range();
+    return context.line(range.path(), context.position(range.path(), range.start()).line());
   }
 
   String text(Finding finding, Rendering rendering) {

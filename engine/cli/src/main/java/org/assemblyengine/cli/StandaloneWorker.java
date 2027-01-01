@@ -198,7 +198,9 @@ final class StandaloneWorker {
     if ((!stale && reported.evidence().isEmpty()) || !done) {
       retain(directory, result);
     }
-    send(output, reply(reported, earlier));
+    var reply = reply(reported, earlier);
+    StopPlaces.add(reply, end, selected.binding(), StopPlaces.Destination.STANDALONE);
+    send(output, reply);
     return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
   }
 

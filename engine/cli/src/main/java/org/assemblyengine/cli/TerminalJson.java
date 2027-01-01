@@ -54,6 +54,12 @@ final class TerminalJson {
                             step.example().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL))))
                 .toList()));
     members.put(
+        "primary",
+        explanation
+            .primary()
+            .<JsonValue>map(place -> range(context, place.range(), "message", place.message()))
+            .orElse(JsonNull.NULL));
+    members.put(
         "related",
         new JsonArray(
             explanation.related().stream()
@@ -101,7 +107,7 @@ final class TerminalJson {
             new JsonString(text)));
   }
 
-  private static JsonArray position(FindingContext.Position position) {
+  static JsonArray position(FindingContext.Position position) {
     return new JsonArray(
         List.of(new JsonInteger(position.line()), new JsonInteger(position.column())));
   }

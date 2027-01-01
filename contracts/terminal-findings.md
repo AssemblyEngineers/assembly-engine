@@ -15,7 +15,7 @@ Keep the event order, finding order, streams, exit codes, plan contents and comm
 The default writes a finding to standard output in this order. Only the heading is required.
 
 1. One line with the effective standing, code and plain summary. Use `error`, `warning` or `pending` from the operation, including downgrades and propagated waits.
-2. The primary place. Print the site-relative path alone for a whole file, or `path:line:column` for a position. With a captured line, show it and mark the reported point with one `^`. At the end of a line put the mark just after the last character. With no place omit this part.
+2. The primary place. Print the site-relative path alone for a whole file, or `path:line:column` for a position. With a captured line, show it and mark the range with `^` or the reported point with one `^`. At the end of a line put the mark just after the last character. With no place omit this part.
 3. Each related place the editor already supplies, in order, with its message. Use `-` for its known range. A second place may be in another file. Show the location and message even without a source excerpt.
 4. Facts in explanation order, one `= note:` per fact, with a readable label and the value. Keep essential reasons and consequences here when the summary needs them. Long catalog background belongs in JSON and `ae explain`.
 5. One `= help:` with the first applicable step, including its example when needed. If the editor supplies only a fix, use its title. Omit help when there is no action to offer. Keep the separate solver choice list when a decision requires it.
@@ -45,7 +45,7 @@ Print each distinct help text only at its first occurrence in a command run. Com
 
 Check the command examples against the world commands. Select the assembly in the plan examples for AE8017, AE5260 and AE8003, the pending solve for AE8029 and the local element solve for AE8027. Both store paths in AE8027 are relative to that assembly. The old path is still `.ae/stores/`. For AE6008 identify the world's receipt store at `.ae-world/history/entries` and keep the advice to preserve the receipts.
 
-The primary finding is a point today. Do not guess a word boundary, invent a related place or infer a repair. ASS-832 supplies primary ranges and additional places. ASS-836 supplies tested repairs and confidence levels.
+Use the captured ranges and labels in [Finding places](finding-places.md). Omit a primary label that repeats the heading's summary. Do not guess a word boundary, invent a related place or infer a repair. ASS-836 supplies tested repairs and confidence levels.
 
 ## Short text
 
@@ -72,6 +72,7 @@ The new object has these members. Arrays preserve explanation order and are empt
 | `facts` | Objects with string `name` and `value` |
 | `details` | Strings with all further context |
 | `steps` | Objects with `text` and nullable `example` |
+| `primary` | An object with `path`, `start`, `end` and `message`, or null |
 | `related` | Objects with `path`, `start`, `end` and `message` |
 | `fixes` | Objects with `title`, `effect`, boolean `preferred` and an array of `edits` |
 | `root` | The underlying finding in the existing finding format, or null |
@@ -85,7 +86,7 @@ For example, the edit that changes the separator in `  rate: 4` on line 2 is
 {"end":[2,8],"path":"pulse.ae","start":[2,7],"text":" ="}
 ```
 
-The existing line and column give the primary point. ASS-832 can add a primary end and label without changing that point. Keep the original `message` and `cause` available even when the new summary uses different words.
+The existing line and column give the reported point. A checked solver stop can supply an explanation range even when the finding has no point. Keep the original `message` and `cause` available even when the new summary uses different words.
 
 ## Wording and verification
 
