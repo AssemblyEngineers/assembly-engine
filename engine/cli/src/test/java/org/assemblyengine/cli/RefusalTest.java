@@ -186,6 +186,36 @@ class RefusalTest {
   }
 
   @Test
+  void anOptionThatTookTheNextOptionNeedsAValue() {
+    String heading = "`--assembly` needs a value.";
+    String help = "Write `--assembly <name>`.";
+    assertRefused(
+        words("plan --assembly --snapshot 00bcae6d"), cause("unexpected_argument"), heading, help);
+    assertRefused(
+        words("plan --assembly --snapshot"),
+        adds("add --snapshot <hash> and --registry <hash>"),
+        heading,
+        help);
+    assertRefused(
+        words("plan --assembly --snapshot=00bcae6d --registry 00bcae6d"),
+        adds("add --snapshot <hash>"),
+        heading,
+        help);
+    assertRefused(
+        words("component add --file --distribution x.jar"),
+        cause("unexpected_argument"),
+        "`--file` needs a value.",
+        "Write `--file <jar>`.");
+    // What was wrong before the option keeps its own words.
+    assertRefused(
+        words("plan house --assembly --snapshot 00bcae6d"),
+        cause("unexpected_argument"),
+        "`ae plan` does not take `house`.",
+        "Usage: ae plan --assembly <name> --snapshot <hash> --registry <hash> [--time-limit"
+            + " <duration>] [--stage <cells>] [--help]");
+  }
+
+  @Test
   void aWordThatDoesNotBelongIsNamed() {
     assertRefused(
         words("index verify house"),

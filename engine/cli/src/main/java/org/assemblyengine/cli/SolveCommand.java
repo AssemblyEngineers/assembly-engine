@@ -146,7 +146,7 @@ final class SolveCommand implements SiteCommand {
       var layout = WorldLayout.discover(site.toRealPath());
       var jobs = JobPaths.world(layout);
       if (assembly != null && !layout.assembly().equals(assembly)) {
-        events.worldFailure("world.ae", "The world has no assembly named " + assembly + ".");
+        events.unknownAssembly(layout, assembly);
         return ExitCode.REFUSED;
       }
       if (stale) return new StaleSolve(workers, inputs, jobs).run(events);

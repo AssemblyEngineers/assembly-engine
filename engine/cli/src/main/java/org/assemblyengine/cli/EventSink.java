@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.FindingContext;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.Pruned;
@@ -124,6 +125,12 @@ final class EventSink {
       err.print(header.text(invalid.finding().orElseThrow(), form));
       return;
     }
+    if (invalid instanceof WorldView.NoWorld) {
+      err.print(
+          "There is no world in this folder or above it. Go to the folder of your world, or start"
+              + " one with `ae world create`.\n");
+      return;
+    }
     String detail = Objects.requireNonNullElse(invalid.getMessage(), "Could not open the world.");
     err.print(Lines.printable(invalid.path()) + " " + Lines.printable(detail) + "\n");
   }
@@ -137,6 +144,23 @@ final class EventSink {
     } else {
       err.print(Lines.printable(path) + " " + Lines.printable(detail) + "\n");
     }
+  }
+
+  /// Refuses the name of an assembly the world does not have. Only a person is told the name it
+  /// does have, since a program reads the event.
+  void unknownAssembly(WorldLayout world, String typed) {
+    if (rendering == Rendering.JSON) {
+      worldFailure("world.ae", "The world has no assembly named " + typed + ".");
+      return;
+    }
+    err.print(
+        "The world "
+            + UsageText.code(world.world())
+            + " has no assembly "
+            + UsageText.code(UsageText.typed(typed))
+            + ". Its assembly is "
+            + UsageText.code(world.assembly())
+            + ".\n");
   }
 
   /// Reports a protocol stream failure without writing an event to protocol output.
@@ -611,7 +635,7 @@ final class EventSink {
     out.print("remedy: " + entry.remedy() + "\n");
     out.print("explanation: " + entry.explanation() + "\n");
 
-    out.print("example:\n");
+    out.print("example input that causes the finding:\n");
     example(entry.example());
   }
 

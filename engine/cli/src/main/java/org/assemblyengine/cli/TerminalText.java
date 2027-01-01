@@ -75,8 +75,10 @@ final class TerminalText {
     return text.toString();
   }
 
+  /// The lines of an example stand under the instruction, so none of them reads as a new part of
+  /// the finding.
   private static String helpLine(String instruction) {
-    return "  = help: " + instruction + "\n";
+    return "  = help: " + instruction.replaceAll("\n(?!\n)", "\n" + " ".repeat(10)) + "\n";
   }
 
   /// Align every excerpt to the widest line number.

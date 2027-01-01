@@ -1,10 +1,12 @@
 package org.assemblyengine.engine;
 
 import java.util.HexFormat;
+import java.util.List;
 import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.editor.Explanation;
 
-/// The one-line heading and first action shared by the terminal and saved-input requests.
+/// The one-line heading and first action shared by the terminal and saved-input requests. The
+/// action has more than one line only when its example does.
 public record FindingText(String code, String message, String help) {
   /// Preserve the explanation's code and escape its summary and first applicable step.
   public static FindingText of(Explanation explanation) {
@@ -17,13 +19,22 @@ public record FindingText(String code, String message, String help) {
     String instruction;
     if (!explanation.steps().isEmpty()) {
       var step = explanation.steps().getFirst();
-      instruction = step.text() + step.example().map(example -> " " + example).orElse("");
+      instruction =
+          printable(step.text()) + step.example().map(FindingText::besideOrBelow).orElse("");
     } else if (!explanation.fixes().isEmpty()) {
-      instruction = explanation.fixes().getFirst().title();
+      instruction = printable(explanation.fixes().getFirst().title());
     } else {
       return "";
     }
-    return FindingCatalog.boundedStep(explanation.finding().code(), printable(instruction));
+    return FindingCatalog.boundedStep(explanation.finding().code(), instruction);
+  }
+
+  /// An example of one line ends the sentence before it. A longer one starts below, because a
+  /// person copies its lines. Only the line breaks of an example are kept: in any other text a
+  /// break could come from a name or a path and pass for a line of the finding.
+  private static String besideOrBelow(String example) {
+    List<String> lines = example.lines().map(FindingText::printable).toList();
+    return (lines.size() > 1 ? "\n" : " ") + String.join("\n", lines);
   }
 
   /// Escape controls before counting words or giving the text to a client.

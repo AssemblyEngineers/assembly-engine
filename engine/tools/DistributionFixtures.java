@@ -1643,7 +1643,7 @@ public final class DistributionFixtures {
             "R-DIST-10")
         .run("component", "add", bedrock, "--version", "--distribution", dist)
         .usage("invalid_value")
-        .badVersion("--distribution");
+        .needsValue("--version", "<version>");
     new Case(
             "usage-help-as-value",
             "--version takes --help as its value, so the line is a bad version and not a request for help.",

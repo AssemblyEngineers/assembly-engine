@@ -1,2 +1,2 @@
-error[AE1003]: `--distribution` is not accepted for `--version`.
-  = help: A version is three numbers joined by `.`, each with no leading zero and at most nine digits. For example, `1.4.0`.
+error[AE1003]: `--version` needs a value.
+  = help: Write `--version <version>`.
