@@ -124,12 +124,22 @@ final class UsageText {
     return of(code(Ae.SHORT) + " does not go with " + code(what) + ".", shortOnly());
   }
 
+  /// `--json` before or after `ae update`, which has no events for a program.
+  static Text updateWithoutJson() {
+    return of(
+        code(Ae.JSON) + " does not go with " + code("ae update") + ".",
+        "Run " + code("ae update --yes") + ".");
+  }
+
   /// An option the command does not take, with the words that were typed after the command.
   static Text option(CommandSpec command, String word, List<String> words) {
     Optional<String> clashing = besideJson(command, word, words);
     if (clashing.isPresent()) {
       String heading = code(clashing.get()) + " does not go with " + code(Ae.JSON) + ".";
       return of(heading, "Give one of them.");
+    }
+    if (word.equals(Ae.JSON) && command.userObject() instanceof UpdateCommand) {
+      return updateWithoutJson();
     }
     boolean shortElsewhere = word.equals(Ae.SHORT) && !SHORT_COMMANDS.contains(command.name());
     if (word.equals(Ae.JSON) || (word.equals(Ae.SHORT) && !shortElsewhere)) {

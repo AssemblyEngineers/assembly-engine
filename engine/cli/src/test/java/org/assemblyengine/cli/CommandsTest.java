@@ -194,6 +194,8 @@ class CommandsTest {
             "--count-z",
             "1"),
         UsageCause.INVALID_VALUE);
+    lines.put(List.of("update", "now"), UsageCause.UNEXPECTED_ARGUMENT);
+    lines.put(List.of("--json", "update"), UsageCause.UNKNOWN_OPTION);
     lines.put(List.of("prune"), UsageCause.MISSING_COMMAND);
     lines.put(List.of("prune", "frob"), UsageCause.UNKNOWN_COMMAND);
     lines.put(List.of("prune", "snapshots", "all"), UsageCause.UNEXPECTED_ARGUMENT);

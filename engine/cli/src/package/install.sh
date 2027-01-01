@@ -5,11 +5,12 @@
 #   AE_HOME       where versions are kept, by default ~/.local/share/assembly-engine
 #   AE_BIN        where the ae command is linked, by default ~/.local/bin
 #   AE_DOWNLOADS  the address of the folder that holds the release's files
+#   AE_VERSION    the version to install, by default @version@
 #
 # To uninstall, delete the link and the folder of versions.
 set -eu
 
-version=@version@
+version=${AE_VERSION:-@version@}
 
 fail() {
   printf 'install: %s\n' "$1" >&2
@@ -46,8 +47,15 @@ checksum() {
   fi | cut -d ' ' -f 1
 }
 
+# The release's own address may lead only to https. Another address is the choice of who set it.
 download() {
-  curl -fsSL --retry 3 -o "$2" "$1" || fail "Could not download $1"
+  if [ -n "${AE_DOWNLOADS:-}" ]; then
+    curl -fsSL --retry 3 -o "$2" "$1"
+  else
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$2" "$1"
+  fi || fail "Could not download $1"
+  # With --retry, curl 8.14.1, which macOS has, also exits with 0 after a failure.
+  [ -s "$2" ] || fail "Could not download $1"
 }
 
 # The whole script is read before main runs, so a download that stops early installs nothing.
@@ -77,7 +85,8 @@ main() {
 
   mkdir -p "$home" "$bin"
   work=$(mktemp -d "$home/.install.XXXXXX")
-  trap 'rm -rf "$work"' EXIT
+  next=$link.$$
+  trap 'rm -rf "$work" "$next"' EXIT
   trap 'exit 1' HUP INT TERM
 
   printf 'Downloading ae %s\n' "$version"
@@ -89,14 +98,20 @@ main() {
     || fail "The checksum of $package.tar.gz is wrong, so nothing was installed."
 
   tar -xzf "$work/package.tar.gz" -C "$work"
-  "$work/$package/ae" --version >/dev/null || fail "ae does not run on this system."
+  installed=$("$work/$package/ae" --version) || fail "ae does not run on this system."
+  [ "$installed" = "ae $version" ] \
+    || fail "The package holds $installed, not ae $version, so nothing was installed."
 
   # Another install of the same version is moved out of the way first and deleted with the rest.
   if [ -e "$home/$package" ]; then
     mv "$home/$package" "$work/previous"
   fi
   mv "$work/$package" "$home/$package"
-  ln -sfn "$home/$package/ae" "$link"
+  # ae update finds the link here, and so knows that this script installed the copy.
+  printf '%s\n' "$link" >"$home/command-link"
+  # A rename replaces the link in one step, so ae is there at every moment.
+  ln -s "$home/$package/ae" "$next"
+  mv -f "$next" "$link"
 
   printf 'Installed ae %s at %s\n' "$version" "$link"
   case :$PATH: in

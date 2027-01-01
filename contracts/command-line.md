@@ -106,6 +106,7 @@ A world that is there and cannot be opened, such as a site from before worlds or
 | Plan and look | `plan`, `assets`, `render` |
 | Change the world | `receipt`, `apply`, `check`, `rollback`, `index` |
 | Keep it small | `prune` |
+| Keep ae current | `update` |
 | For other programs | `batch`, `lsp`, `serve` and any other command that speaks a protocol |
 
 A command under no heading fails the build, so a new one cannot be forgotten. The help ends with the address of the first steps.

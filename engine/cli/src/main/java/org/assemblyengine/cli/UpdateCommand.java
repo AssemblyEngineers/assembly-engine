@@ -1,0 +1,168 @@
+package org.assemblyengine.cli;
+
+import java.io.BufferedReader;
+import java.io.Console;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.UsageCause;
+import org.jspecify.annotations.Nullable;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+
+/// `ae update`: installs the newest version of `ae` after a person agreed to it. It works on no
+/// world. The install script does the work, so an update and a first install pass the same checks.
+@Command(
+    name = "update",
+    description = "Installs the newest version of ae, after asking.",
+    preprocessor = ArgumentOrder.Arguments.class)
+final class UpdateCommand implements SiteCommand {
+  private static final Duration LIMIT = Duration.ofSeconds(10);
+
+  private static final String NOTES =
+      "https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-";
+
+  @Option(names = "--yes", description = "Install without asking.")
+  boolean yes;
+
+  private @Nullable Surroundings surroundings;
+
+  /// What the command finds around it.
+  ///
+  /// @param releases the file that names the newest version, if there is one to ask
+  /// @param terminal whether a person can read the question and answer it
+  record Surroundings(
+      InstalledCopy copy,
+      ReleaseNumber running,
+      Optional<ReleasesFile> releases,
+      boolean terminal) {
+    /// What is around this process.
+    static Surroundings ofProcess() {
+      return new Surroundings(
+          InstalledCopy.of(Path.of(System.getProperty("java.home"))),
+          ReleaseNumber.parse(ToolVersion.current()).orElseThrow(),
+          ReleasesFile.in(System.getenv()),
+          Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false));
+    }
+  }
+
+  /// Runs the command in other surroundings than those of the process.
+  void in(Surroundings other) {
+    surroundings = other;
+  }
+
+  /// The command talks with a person, so it has no events for a program.
+  @Override
+  public Optional<Refusal> usage(UsageText.Typed line) {
+    boolean json =
+        line.command().root().userObject() instanceof Ae ae && ae.rendering() == Rendering.JSON;
+    if (!json) return Optional.empty();
+    return Optional.of(Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.updateWithoutJson()));
+  }
+
+  @Override
+  public ExitCode run(Path site, EventSink events) {
+    Surroundings around = surroundings == null ? Surroundings.ofProcess() : surroundings;
+    return SiteCommand.reportingFailure(
+        events,
+        () ->
+            switch (around.copy()) {
+              case InstalledCopy.FromHomebrew _ -> refused(events, Cause.HOMEBREW);
+              case InstalledCopy.Other _ -> refused(events, Cause.OTHER_COPY);
+              case InstalledCopy.FromScript copy -> update(copy, around, events);
+            });
+  }
+
+  /// Asks for the newest version, then the person, and installs only after both answered.
+  private ExitCode update(InstalledCopy.FromScript copy, Surroundings around, EventSink events)
+      throws EngineIoException {
+    Optional<ReleaseNumber> answer = around.releases().flatMap(file -> file.newest(LIMIT));
+    if (answer.isEmpty()) return refused(events, Cause.NO_ANSWER);
+
+    ReleaseNumber newest = answer.get();
+    var out = events.output();
+    if (!newest.newerThan(around.running())) {
+      out.print("ae " + around.running() + " is the newest version.\n");
+      return ExitCode.FINISHED;
+    }
+    if (!yes && !around.terminal()) return refused(events, Cause.NO_TERMINAL);
+
+    out.print("ae " + around.running() + " -> " + newest + "\n");
+    out.print("Release notes: " + NOTES + newest + "\n");
+    if (!yes) {
+      out.print("Install it? [y/N] ");
+      out.flush();
+      if (!agreed(events.input())) {
+        out.print("Nothing was changed.\n");
+        return ExitCode.FINISHED;
+      }
+    }
+    // The script writes to the same terminal or file, after what stands here.
+    out.flush();
+    if (install(copy, newest) != 0) return refused(events, Cause.NOT_INSTALLED);
+
+    Path old = copy.home().resolve(copy.folder().getFileName()).resolve("ae");
+    out.print(
+        "To go back to ae "
+            + around.running()
+            + ": ln -sf "
+            + UsageText.shell(old.toString())
+            + " "
+            + UsageText.shell(copy.link().toString())
+            + "\n");
+    return ExitCode.FINISHED;
+  }
+
+  /// Whether the next line says yes. The end of the input is no answer, and so a no.
+  private static boolean agreed(InputStream input) throws EngineIoException {
+    try {
+      String line =
+          new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8)).readLine();
+      if (line == null) return false;
+      return List.of("y", "yes").contains(line.strip().toLowerCase(Locale.ROOT));
+    } catch (IOException failure) {
+      throw new EngineIoException("standard input", "reading the answer", failure);
+    }
+  }
+
+  /// Runs the install script for the version and the folders of this copy, and returns its exit
+  /// status. An interrupt from the keyboard reaches the script too, which then cleans up.
+  private static int install(InstalledCopy.FromScript copy, ReleaseNumber version)
+      throws EngineIoException {
+    String script = copy.script().toString();
+    var builder = new ProcessBuilder("/bin/sh", script).inheritIO();
+    builder.environment().put("AE_VERSION", version.toString());
+    builder.environment().put("AE_HOME", copy.home().toString());
+    builder.environment().put("AE_BIN", String.valueOf(copy.link().getParent()));
+    try {
+      Process process = builder.start();
+      try {
+        return process.waitFor();
+      } catch (InterruptedException _) {
+        process.destroy();
+        Thread.currentThread().interrupt();
+        throw new InterruptedIOException("interrupted while installing");
+      }
+    } catch (IOException failure) {
+      throw new EngineIoException(script, "running the install script", failure);
+    }
+  }
+
+  private static ExitCode refused(EventSink events, Cause cause) {
+    var finding = new Finding.Plain(Code.TOOL_UPDATE, cause, Place.NONE, "");
+    events.emit(new Event.Refused(List.of(finding)));
+    return ExitCode.REFUSED;
+  }
+}

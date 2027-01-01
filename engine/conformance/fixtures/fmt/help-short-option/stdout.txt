@@ -47,6 +47,9 @@ Change the world
 Keep it small
   prune        Removes stored files that nothing in the world needs.
 
+Keep ae current
+  update       Installs the newest version of ae, after asking.
+
 For other programs
   batch        Runs solve, untimed plan and check from JSON lines.
   lsp          Serves editor features on standard input and output.
