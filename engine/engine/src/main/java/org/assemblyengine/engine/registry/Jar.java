@@ -56,7 +56,8 @@ final class Jar {
   private static final String FAMILIES_FILE = "families.json";
   private static final String CLASS = ".class";
   private static final List<String> MEMBERS = List.of("id", "api", "requires", "exports", "entry");
-  private static final List<String> OPTIONAL_MEMBERS = List.of("authoring", "studio");
+  private static final List<String> OPTIONAL_MEMBERS =
+      List.of("authoring", "studio", "minimumVersions", "compatibleSince");
   private static final Pattern LEVEL =
       Pattern.compile("(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})");
   // Possessive for the reason `Forms` gives.
@@ -108,13 +109,26 @@ final class Jar {
   /// @param families the bytes of its entry `families.json`, when it is a block pack
   /// @param parts the names of its entries under `META-INF/assembly/` that are not directories;
   ///   only the names are kept, since nothing in the registry reads a part
+  /// @param compatibility its declared release constraints and manifest evidence
   record Held(
       String path,
       Descriptor descriptor,
       SortedMap<String, byte[]> classes,
       SortedSet<String> packages,
       Optional<byte[]> families,
-      SortedSet<String> parts) {}
+      SortedSet<String> parts,
+      Compatibility compatibility) {
+    /// A component without release declarations.
+    Held(
+        String path,
+        Descriptor descriptor,
+        SortedMap<String, byte[]> classes,
+        SortedSet<String> packages,
+        Optional<byte[]> families,
+        SortedSet<String> parts) {
+      this(path, descriptor, classes, packages, families, parts, Compatibility.LEGACY);
+    }
+  }
 
   /// A component's `component.json`. The API level is checked and not kept.
   ///
@@ -291,8 +305,11 @@ final class Jar {
   }
 
   /// The classes, packages and part names established by the archive rules.
-  private record Archive(
-      SortedMap<String, byte[]> classes, SortedSet<String> packages, SortedSet<String> parts) {}
+  record Archive(
+      SortedMap<String, byte[]> classes,
+      SortedSet<String> packages,
+      SortedSet<String> parts,
+      Optional<String> release) {}
 
   /// Checks the entries of a jar that reads as a zip file.
   private static Held entries(EntryInputs inputs) {
@@ -312,6 +329,7 @@ final class Jar {
       case ReadResult.Accepted accepted -> {
         Tree root = Tree.of(accepted.value(), Cause.INVALID_MEMBERS, path);
         yield described(
+            archive,
             new DescriptorInputs(
                 path,
                 id,
@@ -352,6 +370,7 @@ final class Jar {
       }
     }
 
+    Optional<String> release = Optional.empty();
     byte[] manifest = data.get(MANIFEST);
     if (manifest != null) {
       Attributes main;
@@ -365,19 +384,20 @@ final class Jar {
       if (main.containsKey(Attributes.Name.CLASS_PATH)) {
         throw Abort.because(Cause.CLASS_PATH);
       }
+      release = Optional.ofNullable(main.getValue(Attributes.Name.IMPLEMENTATION_VERSION));
     }
 
     if (names.stream().anyMatch(name -> name.startsWith(VERSIONS))) {
       throw Abort.because(Cause.VERSIONED_CLASSES);
     }
 
-    return new Archive(classes, packages, parts);
+    return new Archive(classes, packages, parts, release);
   }
 
   /// Checks `component.json` against its schema, then that it names this component, an API level
   /// the engine accepts, requirements the lock locks, exports the jar holds a class of, and an
   /// entry class the jar holds.
-  private static Held described(DescriptorInputs inputs) {
+  private static Held described(Archive archive, DescriptorInputs inputs) {
     String path = inputs.path();
     String id = inputs.id();
     Tree root = inputs.root();
@@ -400,6 +420,7 @@ final class Jar {
             root.optional("authoring").map(Jar::authoring),
             root.optional("studio").map(Jar::studio));
 
+    Compatibility compatibility = Compatibility.read(root, descriptor.requires(), archive);
     if (!named.equals(id)) {
       throw Abort.because(Cause.WRONG_ID);
     }
@@ -423,7 +444,8 @@ final class Jar {
         classes,
         packages,
         Optional.ofNullable(data.get(FAMILIES_FILE)),
-        inputs.parts());
+        inputs.parts(),
+        compatibility);
   }
 
   /// What the lock does not give a component of what it requires, in words that name every such

@@ -11,6 +11,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.registry.CarriedLibrary;
+import org.assemblyengine.engine.registry.ComponentVersion;
 
 /// What a run has decided so far: the lock it will write, the jars and libraries it will store, and
 /// each component it has met, in the order it met them.
@@ -20,6 +21,7 @@ final class Additions {
   private final List<ComponentsAdded.Met> met = new ArrayList<>();
   private final Map<Fingerprint, byte[]> jars = new LinkedHashMap<>();
   private final Map<String, CarriedLibrary> carried = new LinkedHashMap<>();
+  private final Map<String, ComponentVersion> releases = new TreeMap<>(CodePointOrder.INSTANCE);
 
   /// Starts from the components and libraries the lock already names.
   Additions(Map<String, Fingerprint> components, Map<String, Fingerprint> libraries) {
@@ -86,6 +88,11 @@ final class Additions {
   /// The components met, in the order they were met.
   List<ComponentsAdded.Met> met() {
     return met;
+  }
+
+  /// The labels to check against the selected jars, empty for a disk request.
+  Map<String, ComponentVersion> releases() {
+    return releases;
   }
 
   /// The bytes of each jar to store, by fingerprint, in the order they were added.

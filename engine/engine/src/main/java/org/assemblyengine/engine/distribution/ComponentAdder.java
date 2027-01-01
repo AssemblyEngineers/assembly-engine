@@ -4,15 +4,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -28,6 +26,7 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.registry.ComponentVersion;
 import org.assemblyengine.engine.registry.Families;
 import org.assemblyengine.engine.registry.JarDeclaration;
 import org.assemblyengine.engine.registry.SiteLock;
@@ -125,7 +124,7 @@ public final class ComponentAdder {
   }
 
   /// A component to fetch and the jar the index lists for the version chosen.
-  private record Wanted(String id, ComponentIndex.Listed listed) {}
+  private record Wanted(String id, ComponentVersion version, ComponentIndex.Listed listed) {}
 
   /// Decides what the source adds to the lock that was read, and commits it, or ends with the
   /// finding of the first step that refuses.
@@ -134,7 +133,7 @@ public final class ComponentAdder {
     var additions = new Additions(present.components(), present.libraries());
     try {
       switch (source) {
-        case ComponentSource.Index index -> fromIndex(index, additions);
+        case ComponentSource.Index index -> additions = fromIndex(index, present);
         case ComponentSource.Files files -> fromFiles(files, additions);
       }
       return commit(present, additions);
@@ -147,98 +146,185 @@ public final class ComponentAdder {
 
   /// Reads the distribution file and the signed index it names, chooses the version of the
   /// component and walks the components it requires.
-  private void fromIndex(ComponentSource.Index request, Additions additions)
+  private Additions fromIndex(ComponentSource.Index request, SiteLock.Present present)
       throws EngineIoException {
     DistributionFile distribution = distribution(request.distribution());
     var host = new IndexHost(distribution.index(), readTimeout);
     ComponentIndex index = signedIndex(host, distribution);
 
-    String id = request.id();
-    ComponentIndex.Listed chosen = chosen(request, index);
-    Optional<Fingerprint> locked = additions.locked(id);
-    var held = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
-    if (locked.isPresent()) {
-      // The lock is never changed for a component it names, so another jar is refused. The same
-      // jar is a repair when the site lost it or its library, and otherwise there is nothing to
-      // add.
-      if (!locked.get().equals(chosen.fingerprint())) {
+    return new Selection(request, present, host, index).resolve();
+  }
+
+  /// Only a version conflict can change a choice. Integrity failures stop the entire request.
+  private final class Selection {
+    private final ComponentSource.Index request;
+    private final SiteLock.Present present;
+    private final IndexHost host;
+    private final ComponentIndex index;
+    private final TreeSet<String> roots = new TreeSet<>(CodePointOrder.INSTANCE);
+    private final LinkedHashMap<String, Wanted> selected = new LinkedHashMap<>();
+    private final Map<Wanted, byte[]> bytes = new LinkedHashMap<>();
+    private final Map<Wanted, JarDeclaration> declarations = new LinkedHashMap<>();
+    private final Set<Wanted> unchanged = new LinkedHashSet<>();
+
+    /// All choices in one run share one signed index and the same initial lock.
+    Selection(
+        ComponentSource.Index request,
+        SiteLock.Present present,
+        IndexHost host,
+        ComponentIndex index) {
+      this.request = request;
+      this.present = present;
+      this.host = host;
+      this.index = index;
+      roots.addAll(request.ids());
+    }
+
+    /// Rebuild the candidate from the surviving prefix after backtracking. Dependencies of an
+    /// abandoned release must not leak into either the lock or the list of stored libraries.
+    Additions resolve() throws EngineIoException {
+      while (true) {
+        Optional<String> next = next();
+        if (next.isPresent()) {
+          choose(first(next.get()));
+          continue;
+        }
+        Additions additions = proposal();
+        List<Finding> conflicts =
+            refusing(SiteLock.text(additions.lock(), additions.libraries()), additions);
+        if (conflicts.isEmpty()
+            || conflicts.stream()
+                .anyMatch(finding ->
+                    finding.cause() != Cause.PROVIDER_TOO_OLD
+                        && finding.cause() != Cause.CONSUMER_TOO_OLD)) {
+          return additions;
+        }
+        if (!advance()) throw new Ended(exhausted(conflicts.getFirst()));
+      }
+    }
+
+    /// Requested ids come first. Recompute the remaining frontier after each selection, so cycles
+    /// terminate and a dependency newly introduced by a lower release is considered in order.
+    private Optional<String> next() {
+      for (String id : roots) if (!selected.containsKey(id)) return Optional.of(id);
+      var pending = new LinkedHashSet<String>();
+      boolean constrained = false;
+      for (Wanted wanted : selected.values()) {
+        var declared = declarations.get(wanted);
+        if (declared == null || unchanged.contains(wanted)) continue;
+        constrained |= declared.constrained();
+        pending.addAll(declared.requires());
+      }
+      pending.removeAll(selected.keySet());
+      pending.removeAll(present.components().keySet());
+      if (pending.isEmpty()) return Optional.empty();
+      return Optional.of(
+          constrained
+              ? pending.stream().min(CodePointOrder.INSTANCE).orElseThrow()
+              : pending.getFirst());
+    }
+
+    /// A lock pin wins over an unpinned request. Explicitly asking for another release requires
+    /// --replace, and only a requested id can change its pin.
+    private Wanted first(String id) {
+      var versions =
+          index.versions(id).orElseThrow(() -> new Ended(component(Cause.UNKNOWN_COMPONENT, id)));
+      var choice = versions.lastEntry();
+      if (roots.contains(id) && request.version().isPresent()) {
+        var version =
+            ComponentVersion.parse(request.version().get())
+                .orElseThrow(() -> new Ended(component(Cause.UNKNOWN_VERSION, id)));
+        var listed = versions.get(version);
+        if (listed == null) throw new Ended(component(Cause.UNKNOWN_VERSION, id));
+        choice = Map.entry(version, listed);
+      }
+      var pin = present.components().get(id);
+      if (pin != null && !request.replace() && !pin.equals(choice.getValue().fingerprint())) {
         throw new Ended(component(Cause.LOCKED, id));
       }
-      Optional<byte[]> jar = SiteStore.held(files, locked.get());
-      if (jar.isPresent()) {
-        Optional<CarriedLibrary> library = carried(id, jar.get(), additions);
-        if (library.stream().noneMatch(files -> lacks(id, files, additions))) {
-          additions.keep(id);
-          library.ifPresent(files -> additions.carry(id, files));
-          return;
-        }
-        held.put(id, jar.get());
-      }
+      return new Wanted(id, choice.getKey(), choice.getValue());
     }
 
-    walk(host, index, new Wanted(id, chosen), held, additions);
-  }
-
-  /// The jar of the version the command line names, or of the highest version the index lists for
-  /// the component, compared as three numbers.
-  private static ComponentIndex.Listed chosen(ComponentSource.Index request, ComponentIndex index) {
-    NavigableMap<ComponentVersion, ComponentIndex.Listed> versions =
-        index
-            .versions(request.id())
-            .orElseThrow(() -> new Ended(component(Cause.UNKNOWN_COMPONENT, request.id())));
-    if (request.version().isEmpty()) {
-      return versions.lastEntry().getValue();
-    }
-
-    return ComponentVersion.parse(request.version().get())
-        .flatMap(version -> Optional.ofNullable(versions.get(version)))
-        .orElseThrow(() -> new Ended(component(Cause.UNKNOWN_VERSION, request.id())));
-  }
-
-  /// Fetches the chosen jar, then the jars of the components each jar requires that the lock does
-  /// not name, level by level, each component once. A jar is fully checked, and what it requires
-  /// judged against the index, before the next one is asked for. A jar in `held`, by its
-  /// component's id, is one the site has already and is not fetched.
-  private void walk(
-      IndexHost host,
-      ComponentIndex index,
-      Wanted first,
-      Map<String, byte[]> held,
-      Additions additions)
-      throws EngineIoException {
-    var queue = new ArrayList<Wanted>();
-    queue.add(first);
-    var seen = new TreeSet<String>(CodePointOrder.INSTANCE);
-    seen.add(first.id());
-
-    for (int next = 0; next < queue.size(); next++) {
-      Wanted wanted = queue.get(next);
-      byte[] stored = held.get(wanted.id());
-      byte[] jar = stored == null ? fetched(host, wanted) : stored;
-      JarDeclaration declared =
-          JarDeclaration.read(jar)
-              .orElseThrow(() -> new Ended(component(Cause.NOT_A_COMPONENT, wanted.id())));
-      Optional<CarriedLibrary> library = carried(wanted.id(), jar, additions);
-      additions.add(wanted.id(), wanted.listed().fingerprint(), jar);
-      library.ifPresent(files -> additions.carry(wanted.id(), files));
-
-      // A component the lock names is the author's to keep, and one met earlier in the walk is
-      // in `seen`, so each component is fetched once and a cycle ends.
-      for (String required : declared.requires()) {
-        if (additions.locked(required).isEmpty() && seen.add(required)) {
-          queue.add(new Wanted(required, highest(index, required)));
+    /// A verified archive is fetched once, even if a later choice leads back to it.
+    private void choose(Wanted wanted) throws EngineIoException {
+      String id = wanted.id();
+      Fingerprint fingerprint = wanted.listed().fingerprint();
+      if (!bytes.containsKey(wanted)) {
+        var stored =
+            fingerprint.equals(present.components().get(id))
+                ? SiteStore.held(files, fingerprint)
+                : Optional.<byte[]>empty();
+        byte[] jar = stored.isPresent() ? stored.get() : fetched(host, wanted);
+        if (jar.length != wanted.listed().size()) throw new Ended(component(Cause.WRONG_SIZE, id));
+        var declaration =
+            JarDeclaration.read(jar)
+                .orElseThrow(() -> new Ended(component(Cause.NOT_A_COMPONENT, id)));
+        bytes.put(wanted, jar);
+        declarations.put(wanted, declaration);
+        var initial = new Additions(present.components(), present.libraries());
+        var library = carried(id, jar, initial);
+        if (stored.isPresent() && library.stream().noneMatch(files -> lacks(id, files, initial))) {
+          unchanged.add(wanted);
+        } else {
+          for (String required : declaration.requires()) {
+            if (!present.components().containsKey(required) && index.versions(required).isEmpty()) {
+              throw new Ended(component(Cause.UNKNOWN_COMPONENT, required));
+            }
+          }
         }
       }
+      selected.put(id, wanted);
     }
-  }
 
-  /// The highest version the index lists of a component that a jar requires.
-  private static ComponentIndex.Listed highest(ComponentIndex index, String id) {
-    return index
-        .versions(id)
-        .orElseThrow(() -> new Ended(component(Cause.UNKNOWN_COMPONENT, id)))
-        .lastEntry()
-        .getValue();
+    /// Advance the last movable choice, discarding every later choice including its dependencies.
+    private boolean advance() throws EngineIoException {
+      while (!selected.isEmpty()) {
+        var previous = selected.lastEntry().getValue();
+        selected.remove(previous.id());
+        String id = previous.id();
+        if (roots.contains(id)
+            && (request.version().isPresent()
+                || (!request.replace() && present.components().containsKey(id)))) continue;
+        var lower = index.versions(id).orElseThrow().lowerEntry(previous.version());
+        if (lower != null) {
+          choose(new Wanted(id, lower.getKey(), lower.getValue()));
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /// Every candidate is checked by the same registry pass as a disk batch or an offline open.
+    private Additions proposal() throws EngineIoException {
+      var additions = new Additions(present.components(), present.libraries());
+      for (Wanted wanted : selected.values()) {
+        var fingerprint = wanted.listed().fingerprint();
+        var jar = bytes.get(wanted);
+        if (jar == null) throw new IllegalStateException("selected jar was not fetched");
+        meet(wanted.id(), fingerprint, jar, additions, request);
+        additions.releases().put(wanted.id(), wanted.version());
+      }
+      return additions;
+    }
+
+    /// A failed search cannot promise that the same index will provide a compatible replacement.
+    private Finding exhausted(Finding failure) {
+      var named = (Finding.Named) failure;
+      String choice =
+          request
+              .version()
+              .map(version -> request.id() + " is pinned to " + version + ". ")
+              .orElse("");
+      return new Finding.Named(
+          named.code(),
+          named.cause(),
+          named.place(),
+          named.name(),
+          named.cells(),
+          choice
+              + "No compatible set is available from this index with the remaining pins. "
+              + named.reason());
+    }
   }
 
   /// The bytes of one jar of the index, once they are as long as the index says and have the
@@ -329,23 +415,26 @@ public final class ComponentAdder {
       JarDeclaration declared =
           JarDeclaration.read(jar)
               .orElseThrow(() -> new Ended(component(Cause.NOT_A_COMPONENT, path)));
-      meet(declared.id(), Fingerprint.of(jar), jar, additions);
+      meet(declared.id(), Fingerprint.of(jar), jar, additions, files);
     }
   }
 
   /// Adds the component of a jar from disk, unless the lock to be names it with this jar already
   /// and the site lacks nothing of it, and refuses a component the lock to be names with another
   /// jar.
-  private void meet(String id, Fingerprint fingerprint, byte[] jar, Additions additions)
+  private void meet(
+      String id, Fingerprint fingerprint, byte[] jar, Additions additions, ComponentSource source)
       throws EngineIoException {
     var locked = additions.locked(id);
-    if (locked.isPresent() && !locked.get().equals(fingerprint)) {
+    boolean changing = locked.isPresent() && !locked.get().equals(fingerprint);
+    if (changing && (!source.replace() || additions.met(id))) {
       throw new Ended(component(Cause.LOCKED, id));
     }
 
     Optional<CarriedLibrary> library = carried(id, jar, additions);
     // A jar given twice is met again before the run has stored anything of it.
-    if (locked.isPresent()
+    if (!changing
+        && locked.isPresent()
         && (additions.met(id)
             || (SiteStore.held(files, fingerprint).isPresent()
                 && library.stream().noneMatch(files -> lacks(id, files, additions))))) {
@@ -368,7 +457,9 @@ public final class ComponentAdder {
         locked.isPresent()
             && library
                 .map(files -> !files.fingerprint().equals(locked.get()))
-                .orElseGet(() -> additions.locked(id).isEmpty());
+                .orElseGet(() ->
+                    additions.locked(id).isEmpty()
+                        || !additions.locked(id).orElseThrow().equals(Fingerprint.of(jar)));
     if (refused) {
       throw new Ended(component(Cause.LIBRARY_LOCKED, id));
     }
@@ -431,7 +522,7 @@ public final class ComponentAdder {
   /// class, in the order a load gives them: each that a load of the site as it is does not give,
   /// and each that [#refusesAnyway] keeps although the site gives it.
   private List<Finding> refusing(byte[] lock, Additions additions) throws EngineIoException {
-    var candidate = new ComponentRegistry.Candidate(lock, additions.jars());
+    var candidate = new ComponentRegistry.Candidate(lock, additions.jars(), additions.releases());
     Set<String> carried = additions.carried().keySet();
     var jars = new LinkedHashSet<Place>();
     for (String id : carried) {

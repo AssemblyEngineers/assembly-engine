@@ -2,4 +2,4 @@ Usage: ae component COMMAND [--help]
 Adds components to the world's lock from a signed index or from disk.
       --help   Print this help, and run nothing. Not with --json.
 Commands:
-  add  Adds a component, and the components it requires, to the world's lock.
+  add  Adds components and their requirements to the world's lock.

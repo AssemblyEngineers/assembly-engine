@@ -185,7 +185,10 @@ public sealed interface Finding {
     private static boolean takesReason(Code code, Cause cause) {
       return (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ))
           || (code == Code.LOCK_COMPONENT
-              && (CLASS_SCAN_CAUSES.contains(cause) || cause == Cause.UNKNOWN_REQUIREMENT))
+              && (CLASS_SCAN_CAUSES.contains(cause)
+                  || cause == Cause.UNKNOWN_REQUIREMENT
+                  || cause == Cause.INVALID_MEMBERS
+                  || releaseCause(cause)))
           || code == Code.PHYSICAL_UNCARRIED_SPAN
           || code == Code.PHYSICAL_EMPTY_SPAN
           || code == Code.PHYSICAL_SHARED_STRETCH
@@ -197,6 +200,19 @@ public sealed interface Finding {
     /// reason of another refused component only adds to what the cause says.
     public boolean hasClassScanReason() {
       return code == Code.LOCK_COMPONENT && CLASS_SCAN_CAUSES.contains(cause) && !reason.isEmpty();
+    }
+
+    /// A release refusal carries its own action and is ordered by the edge that failed.
+    public boolean releaseRefusal() {
+      return code == Code.LOCK_COMPONENT && releaseCause(cause);
+    }
+
+    /// Release checks report each failing edge, even when a consumer has another unmet requirement.
+    private static boolean releaseCause(Cause cause) {
+      return cause == Cause.UNVERIFIABLE_RELEASE
+          || cause == Cause.INVALID_PROVIDER_FLOOR
+          || cause == Cause.PROVIDER_TOO_OLD
+          || cause == Cause.CONSUMER_TOO_OLD;
     }
 
     /// A named finding with no lowering dependency provenance.

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.engine.registry.ComponentVersion;
 import org.junit.jupiter.api.Test;
 
 /// Pins how a version is read and ordered: three decimal numbers of at most nine digits without a

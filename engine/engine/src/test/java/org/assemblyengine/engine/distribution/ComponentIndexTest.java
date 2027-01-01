@@ -9,6 +9,7 @@ import java.util.List;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.registry.ComponentVersion;
 import org.junit.jupiter.api.Test;
 
 /// Pins the component index as a reader accepts it: a JSON value of format 1 that lists components

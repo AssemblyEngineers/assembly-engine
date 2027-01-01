@@ -65,6 +65,7 @@ final class ArgumentOrder {
   private static final String DISTRIBUTION = "--distribution";
   private static final String VERSION = "--version";
   private static final String FILE = "--file";
+  private static final String REPLACE = "--replace";
   // Stands for the id among the options given, which no option is called.
   private static final String ID = "<id>";
 
@@ -232,8 +233,8 @@ final class ArgumentOrder {
     }
   }
 
-  /// Checks the arguments of `ae component add`, which takes its id among its options in any place,
-  /// by reading them from the left in the order [#afterAdd] gives.
+  /// Checks the arguments of `ae component add`, which takes ids among its options in any place, by
+  /// reading them from the left in the order [#afterAdd] gives.
   static final class AddArguments implements IParameterPreprocessor {
     @Override
     public boolean preprocess(
@@ -607,12 +608,13 @@ final class ArgumentOrder {
   /// `-` and is not the value of an option, so it may stand among the options. The arguments are
   /// read from the left and the first that breaks a rule decides the cause: an option given twice
   /// that is taken once, an option with no value after it, an option the command does not take, a
-  /// second id, an id or a version outside its form. Only when every argument is read are the
+  /// repeated id, an id or a version outside its form. Only when every argument is read are the
   /// options that go together judged.
   private static Optional<Rejection> afterAdd(List<String> arguments, CommandSpec command) {
     Map<String, OptionSpec> options = taken(command);
     // The options given, and the id once it is given.
     var given = new LinkedHashSet<String>();
+    var ids = new LinkedHashSet<String>();
 
     int next = 0;
     while (next < arguments.size()) {
@@ -622,9 +624,10 @@ final class ArgumentOrder {
         return Rejection.of(UsageCause.UNKNOWN_OPTION);
       }
       if (option == null) {
-        if (!given.add(ID)) {
+        if (!ids.add(word)) {
           return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
         }
+        given.add(ID);
         if (new Form.ComponentId().read(word).isEmpty()) {
           return Rejection.of(UsageCause.INVALID_VALUE);
         }
@@ -634,6 +637,10 @@ final class ArgumentOrder {
 
       if (!given.add(word) && !option.isMultiValue()) {
         return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+      }
+      if (word.equals(REPLACE)) {
+        next += 1;
+        continue;
       }
       if (next + 1 == arguments.size()) {
         return Rejection.missing(valueAfter(option));
@@ -648,6 +655,9 @@ final class ArgumentOrder {
       next += 2;
     }
 
+    if (ids.size() > 1 && given.contains(VERSION)) {
+      return Rejection.of(UsageCause.UNEXPECTED_ARGUMENT);
+    }
     return addTogether(options, given);
   }
 

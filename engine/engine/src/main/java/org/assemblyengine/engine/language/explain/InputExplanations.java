@@ -137,6 +137,11 @@ final class InputExplanations {
         draft.finding() instanceof Finding.Named named && named.hasClassScanReason();
 
     boolean componentManifest = code == Code.LOCK_COMPONENT && cause == Cause.INVALID_MEMBERS;
+    if (draft.finding() instanceof Finding.Named named && named.releaseRefusal()) {
+      draft.category(Category.COMPONENT).reference("contracts/component-versions.md");
+      draft.summary(named.reason());
+      return;
+    }
     // The finding's message already carries the class scan reason or the missing prerequisite.
     if (!hasClassScanReason) {
       if (componentManifest) {
@@ -158,9 +163,7 @@ final class InputExplanations {
           "The file no longer has the digest `world.lock` names. Put back the exact file the lock was"
               + " written for, or, if you meant to upgrade it, change its digest in `world.lock`.");
     } else if (componentManifest) {
-      draft.step(
-          "Fix `component.json` to use only its declared members: `id`, `api`, `requires`,"
-              + " `exports` and `entry`, with optional `authoring` and `studio`.");
+      descriptor(draft);
     } else if (cause == Cause.INVALID_MEMBERS || cause == Cause.NOT_A_VALUE) {
       draft.step("Fix `world.lock` so it is a JSON object of `components` and `libraries`.");
     } else if (cause == Cause.UNKNOWN_REQUIREMENT) {
@@ -176,6 +179,21 @@ final class InputExplanations {
           .step(
               "The jar itself is malformed. Get a fresh build from its author and lock that one.");
     }
+  }
+
+  /// A newer Engine may recognize an extra member, while an invalid value needs a corrected jar.
+  private static void descriptor(Draft draft) {
+    if (draft.finding() instanceof Finding.Named named && !named.reason().isEmpty()) {
+      draft.summary(named.reason());
+      if (named.reason().endsWith("is not a member of its object")) {
+        draft.step(
+            "This component may need a newer `ae`. Update `ae` first or fix `component.json`.");
+        return;
+      }
+    }
+    draft.step(
+        "Fix `component.json` at the indicated member and rebuild the component. "
+            + "The optional members are `minimumVersions`, `compatibleSince`, `authoring` and `studio`.");
   }
 
   /// The default summary already identifies the missing dependency, when the loader knows it.

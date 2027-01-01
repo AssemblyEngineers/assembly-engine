@@ -63,8 +63,20 @@ import org.assemblyengine.sync.protocol.Registry;
 public final class ComponentRegistry {
   private static final Comparator<Finding> ORDER =
       Comparator.comparing((Finding finding) -> finding.code().text(), CodePointOrder.INSTANCE)
-          .thenComparing(finding -> finding.cause().text(), CodePointOrder.INSTANCE)
-          .thenComparing(ComponentRegistry::path, CodePointOrder.INSTANCE)
+          .thenComparing(
+              finding -> finding instanceof Finding.Named named && named.releaseRefusal())
+          .thenComparing(
+              finding ->
+                  finding instanceof Finding.Named named && named.releaseRefusal()
+                      ? ""
+                      : finding.cause().text(),
+              CodePointOrder.INSTANCE)
+          .thenComparing(
+              finding ->
+                  finding instanceof Finding.Named named && named.releaseRefusal()
+                      ? ""
+                      : path(finding),
+              CodePointOrder.INSTANCE)
           .thenComparing(ComponentRegistry::named, CodePointOrder.INSTANCE);
   private static final Comparator<Registration> REGISTRATION_ORDER =
       Comparator.comparing(Registration::name, CodePointOrder.INSTANCE)
@@ -444,14 +456,22 @@ public final class ComponentRegistry {
   public static final class Candidate {
     private final byte[] lock;
     private final Map<Fingerprint, byte[]> jars;
+    private final Map<String, ComponentVersion> releases;
 
     /// Takes ownership of the bytes, which the caller must not change afterwards.
     ///
     /// @param lock the bytes of the lock
     /// @param jars the bytes of each jar, by the fingerprint the lock names it with
     public Candidate(byte[] lock, Map<Fingerprint, byte[]> jars) {
+      this(lock, jars, Map.of());
+    }
+
+    /// Index labels are evidence to compare with the manifest, never a substitute for it.
+    public Candidate(
+        byte[] lock, Map<Fingerprint, byte[]> jars, Map<String, ComponentVersion> releases) {
       this.lock = lock;
       this.jars = jars;
+      this.releases = Map.copyOf(releases);
     }
 
     byte[] lock() {
@@ -470,13 +490,21 @@ public final class ComponentRegistry {
   ///
   /// @throws EngineIoException when reading a file of the site fails
   public static Outcome<Families> read(Path site, Candidate candidate) throws EngineIoException {
-    return read(RegistryFiles.original(site), Lock.inspect(candidate.lock()), candidate.jars());
+    return read(
+        RegistryFiles.original(site),
+        Lock.inspect(candidate.lock()),
+        candidate.jars(),
+        candidate.releases);
   }
 
   /// Check staged components against the same world store that will receive their lock.
   public static Outcome<Families> read(WorldView layout, Candidate candidate)
       throws EngineIoException {
-    return read(RegistryFiles.of(layout), Lock.inspect(candidate.lock()), candidate.jars());
+    return read(
+        RegistryFiles.of(layout),
+        Lock.inspect(candidate.lock()),
+        candidate.jars(),
+        candidate.releases);
   }
 
   /// The library each of the jars in memory carries, by the fingerprint a lock would name it with.
@@ -494,9 +522,20 @@ public final class ComponentRegistry {
   private static Outcome<Families> read(
       RegistryFiles files, Lock.Inspection lock, Map<Fingerprint, byte[]> staged)
       throws EngineIoException {
+    return read(files, lock, staged, Map.of());
+  }
+
+  /// Compare signed labels only against the checked outer archives of this proposal.
+  private static Outcome<Families> read(
+      RegistryFiles files,
+      Lock.Inspection lock,
+      Map<Fingerprint, byte[]> staged,
+      Map<String, ComponentVersion> releases)
+      throws EngineIoException {
     var findings = new ArrayList<Finding>();
     Checked checked =
         checked(files, lock, staged, findings, new TreeMap<>(), new TreeMap<>(), CaptureMode.PLAN);
+    Compatibility.publication(checked.held(), releases, findings);
     if (!findings.isEmpty()) {
       return refused(findings);
     }

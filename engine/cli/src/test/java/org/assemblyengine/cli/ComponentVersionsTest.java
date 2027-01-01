@@ -5,19 +5,30 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
 import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import javax.tools.ToolProvider;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -61,6 +72,19 @@ class ComponentVersionsTest {
         assertFalse(refusal.output().contains("entry ran"), refusal.output());
         assertFalse(refusal.output().contains("NoClassDefFoundError"), refusal.output());
         if (!reverse) check(refusal, "1.9.0");
+        var engine = new Engine(WorldLayout.open(mismatch));
+        var editor = engine.compileForEditor(EditorInputs.NONE, Map.of());
+        var diagnostic =
+            editor.diagnostics().stream()
+                .filter(item -> item.finding().code().text().equals("AE8006"))
+                .findFirst()
+                .orElseThrow();
+        String message = diagnostic.finding().message();
+        assertTrue(message.contains(BOTH), message);
+        assertTrue(message.contains("sample.chime") && message.contains("sample.pulse"), message);
+        assertTrue(
+            engine.editorExplanations(editor).stream()
+                .anyMatch(explanation -> explanation.summary().contains(BOTH)));
       }
     }
   }
@@ -90,6 +114,191 @@ class ComponentVersionsTest {
         "1.9.0",
         "2.0.0");
     assertTrue(add(site("missing"), true, 1, consumer).output().contains("unknown_requirement"));
+  }
+
+  @Test
+  void aFloorAcceptsEqualityAndHigherMinimaOnly() throws Exception {
+    Path provider = jar("pulse", "2.1.0", FLOOR, null, true);
+    Path consumer = jar("chime", "1.0.0", MINIMUM.replace("2.0.0", "1.9.0"), provider, false);
+    check(
+        add(site("below"), true, 1, provider, consumer),
+        "1.9.0",
+        "2.0.0",
+        "2.1.0",
+        "Update sample.chime");
+    add(
+        site("higher"),
+        false,
+        0,
+        provider,
+        jar("chime", "1.0.0", MINIMUM.replace("2.0.0", "2.1.0"), provider, false));
+    add(site("alone"), false, 0, provider);
+    add(site("legacy"), false, 0, jar("pulse", null, ",\"minimumVersions\":{}", null, false));
+  }
+
+  @Test
+  void aCycleChecksEveryMinimumInProviderOrder() throws Exception {
+    Path pulse = jar("pulse", "1.9.0", "", null, false, "[\"sample.chime\"]");
+    Path clock = jar("clock", "1.0.0", "", null, false);
+    Path consumer =
+        jar(
+            "chime",
+            "1.0.0",
+            ",\"minimumVersions\":{\"sample.pulse\":\"2.0.0\",\"sample.clock\":\"2.0.0\"}",
+            pulse,
+            false,
+            "[\"sample.pulse\",\"sample.clock\"]");
+    Result refusal = add(site("cycle"), false, 1, pulse, clock, consumer);
+    check(refusal, "sample.chime requires sample.clock", "sample.chime requires sample.pulse");
+    assertTrue(
+        refusal.output().indexOf("sample.chime requires sample.clock")
+            < refusal.output().indexOf("sample.chime requires sample.pulse"),
+        refusal.output());
+  }
+
+  @Test
+  void anUnrelatedMissingEdgeCannotHideANewConflict() throws Exception {
+    Path site = site("repair");
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path consumer = jar("chime", "1.0.0", "", old, false, "[\"sample.clock\",\"sample.pulse\"]");
+    lock(site, old, consumer);
+    byte[] before = Files.readAllBytes(site.resolve("world.lock"));
+    check(add(site, false, 1, fresh), "sample.chime", "sample.pulse", "2.0.0", BOTH);
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("world.lock")));
+  }
+
+  @Test
+  void signedBatchReconsidersEarlierChoicesAndRespectsPins() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path legacy = jar("chime", "1.0.0", "", old, false);
+    Path current = jar("chime", "2.0.0", MINIMUM, fresh, false);
+    Path second = jar("echo", "1.0.0", "", old, false);
+    Path updated = jar("echo", "2.0.0", MINIMUM, fresh, false);
+    var index = new Index();
+    index.add("sample.pulse", "1.9.0", old);
+    index.add("sample.pulse", "2.0.0", fresh);
+    index.add("sample.chime", "1.0.0", legacy);
+    index.add("sample.chime", "2.0.0", current);
+    index.add("sample.echo", "2.0.0", updated);
+    Path first = site("first");
+    add(first, false, 0, old, legacy, second);
+    byte[] before = Files.readAllBytes(first.resolve("world.lock"));
+    check(
+        add(first, false, 1, fresh),
+        "ae component add sample.chime sample.echo sample.pulse --distribution <file> --replace");
+    assertArrayEquals(before, Files.readAllBytes(first.resolve("world.lock")));
+    Path other = site("other");
+    add(other, false, 0, old, legacy, second);
+    var server = index.serve(work);
+    try {
+      Result pinned = indexAdd(first, "sample.pulse", "--version", "2.0.0");
+      check(pinned, "2.0.0", "sample.chime", "sample.echo", "sample.pulse");
+      assertArrayEquals(before, Files.readAllBytes(first.resolve("world.lock")));
+      assertEquals(2, indexAdd(first, "sample.pulse", "sample.echo", "--version", "2.0.0").exit());
+      assertEquals(0, indexAdd(first, "sample.pulse", "sample.echo", "sample.chime").exit());
+      assertEquals(0, indexAdd(other, "sample.chime", "sample.pulse", "sample.echo").exit());
+      assertArrayEquals(
+          Files.readAllBytes(first.resolve("world.lock")),
+          Files.readAllBytes(other.resolve("world.lock")));
+      Path alternative = site("alternative");
+      add(alternative, false, 0, old, second);
+      assertEquals(0, indexAdd(alternative, "sample.chime", "sample.pulse").exit());
+      String lock = Files.readString(alternative.resolve("world.lock"));
+      assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(legacy)).text()), lock);
+      assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(old)).text()), lock);
+    } finally {
+      server.stop(0);
+    }
+    assertEquals(0, plan(first, false).exit());
+  }
+
+  @Test
+  void anIndexLabelCannotReplaceManifestEvidence() throws Exception {
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    var index = new Index();
+    index.add("sample.pulse", "3.0.0", fresh);
+    var server = index.serve(work);
+    try {
+      check(indexAdd(site("mislabeled"), "sample.pulse"), "Publication error", "3.0.0", "2.0.0");
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  private Result indexAdd(Path site, String... ids) throws Exception {
+    var options =
+        new ArrayList<>(
+            List.of(
+                "component",
+                "add",
+                "--replace",
+                "--distribution",
+                work.resolve("distribution.json").toString()));
+    options.addAll(List.of(ids));
+    return run(site, true, options);
+  }
+
+  /// A one-run loopback host signs exactly the index served and publishes its jars by digest.
+  private static final class Index {
+    private final Map<String, List<String>> entries = new LinkedHashMap<>();
+    private final Map<String, byte[]> files = new LinkedHashMap<>();
+
+    /// Use the bytes of the exact jar listed by the signed index.
+    void add(String id, String version, Path jar) throws IOException {
+      byte[] bytes = Files.readAllBytes(jar);
+      var hash = Fingerprint.of(bytes);
+      files.put("/components/" + hash.digits() + ".jar", bytes);
+      entries
+          .computeIfAbsent(id, _ -> new ArrayList<>())
+          .add(
+              "\"%s\":{\"fingerprint\":\"%s\",\"size\":%d}"
+                  .formatted(version, hash.text(), bytes.length));
+    }
+
+    /// Use an ephemeral signing key and keep the distribution file local to the test.
+    HttpServer serve(Path root) throws Exception {
+      List<String> components = new ArrayList<>();
+      entries.forEach(
+          (id, versions) -> components.add("\"" + id + "\":{" + String.join(",", versions) + "}"));
+      byte[] index =
+          ("{\"format\":1,\"components\":{" + String.join(",", components) + "}}")
+              .getBytes(StandardCharsets.UTF_8);
+      var key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+      var signature = Signature.getInstance("Ed25519");
+      signature.initSign(key.getPrivate());
+      signature.update(index);
+      var hex = HexFormat.of();
+      files.put("/index.json", index);
+      files.put(
+          "/index.json.sig",
+          (hex.formatHex(signature.sign()) + "\n").getBytes(StandardCharsets.UTF_8));
+      var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+      byte[] encoded = key.getPublic().getEncoded();
+      Files.writeString(
+          root.resolve("distribution.json"),
+          "{\"index\":\"http://127.0.0.1:%d/\",\"keys\":[\"%s\"]}"
+              .formatted(
+                  server.getAddress().getPort(),
+                  hex.formatHex(encoded, encoded.length - 32, encoded.length)));
+      server.createContext(
+          "/",
+          exchange -> {
+            byte[] bytes = files.get(exchange.getRequestURI().getPath());
+            if (bytes == null) {
+              exchange.sendResponseHeaders(404, -1);
+              exchange.close();
+            } else {
+              exchange.sendResponseHeaders(200, bytes.length);
+              try (var out = exchange.getResponseBody()) {
+                out.write(bytes);
+              }
+            }
+          });
+      server.start();
+      return server;
+    }
   }
 
   private static void check(Result result, String... parts) {
@@ -172,11 +381,19 @@ class ComponentVersionsTest {
 
   private Path jar(String name, String version, String field, Path dependency, boolean extra)
       throws IOException {
+    return jar(
+        name, version, field, dependency, extra, dependency == null ? "[]" : "[\"sample.pulse\"]");
+  }
+
+  /// Give the entry exactly the exports it compiled against, with independently chosen edges.
+  private Path jar(
+      String name, String version, String field, Path dependency, boolean extra, String requires)
+      throws IOException {
     Path root = Files.createTempDirectory(work, name);
     Path classes = Files.createDirectory(root.resolve("classes"));
     String id = "sample." + name;
     String call = field.equals(MINIMUM) ? "sample.pulse.Bell.ring();" : "";
-    if (name.equals("alarm")) call = "if (true) throw new Error(\"entry ran\");";
+    if (name.equals("alarm")) call = "throw new IllegalStateException(\"entry ran\");";
     Path entry =
         Files.writeString(
             root.resolve("Entry.java"),
@@ -212,7 +429,6 @@ class ComponentVersionsTest {
     assertEquals(
         0,
         ToolProvider.getSystemJavaCompiler().run(null, null, null, options.toArray(String[]::new)));
-    String requires = dependency == null ? "[]" : "[\"sample.pulse\"]";
     String exports = name.equals("pulse") ? "[\"sample.pulse\"]" : "[]";
     String descriptor =
         """
