@@ -4,7 +4,6 @@ import java.util.AbstractList;
 import java.util.AbstractMap;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,7 +19,7 @@ final class Nesting {
   /// The record component owns the depth with the immutable children it describes. Sharing a child
   /// with another container can then use its depth without walking its descendants.
   static final class Elements extends AbstractList<JsonValue> implements RandomAccess {
-    private final List<JsonValue> values;
+    private final JsonValue[] values;
     final int depth;
 
     /// Only an existing immutable copy has a validated depth that can be reused.
@@ -28,24 +27,31 @@ final class Nesting {
       return elements instanceof Elements copy ? copy : new Elements(elements);
     }
 
+    /// Copy through a JDK immutable list so even a caller's toArray cannot retain our storage.
     private Elements(List<JsonValue> elements) {
-      values = List.copyOf(elements);
-      depth = depthOf(values);
+      var copy = List.copyOf(elements);
+      depth = depthOf(copy);
+      values = copy.toArray(JsonValue[]::new);
     }
 
     @Override
     public int size() {
-      return values.size();
+      return values.length;
     }
 
     @Override
     public JsonValue get(int index) {
-      return values.get(index);
+      return values[index];
     }
 
     @Override
-    public Iterator<JsonValue> iterator() {
-      return values.iterator();
+    public int indexOf(Object value) {
+      return super.indexOf(Objects.requireNonNull(value));
+    }
+
+    @Override
+    public int lastIndexOf(Object value) {
+      return super.lastIndexOf(Objects.requireNonNull(value));
     }
   }
 

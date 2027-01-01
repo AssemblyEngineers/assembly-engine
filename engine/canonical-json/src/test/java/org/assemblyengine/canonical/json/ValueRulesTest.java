@@ -114,6 +114,29 @@ class ValueRulesTest {
   }
 
   @Test
+  void shortArraysKeepPrivateStorageAndRejectNullLookups() {
+    var source = new ArrayList<JsonValue>();
+    for (var next : List.of(JsonNull.NULL, JsonBoolean.TRUE, new JsonInteger(1))) {
+      var array = new JsonArray(source);
+      var values = array.elements();
+      var untyped = values.toArray();
+      var typed = values.toArray(JsonValue[]::new);
+      if (!source.isEmpty()) {
+        untyped[0] = JsonBoolean.FALSE;
+        typed[0] = JsonBoolean.FALSE;
+      }
+      assertEquals(source, values);
+      assertEquals(source.hashCode(), values.hashCode());
+      assertThrows(NullPointerException.class, () -> values.contains(null));
+      assertThrows(NullPointerException.class, () -> values.indexOf(null));
+      assertThrows(NullPointerException.class, () -> values.lastIndexOf(null));
+      assertThrows(UnsupportedOperationException.class, () -> values.add(JsonBoolean.TRUE));
+      source.add(next);
+      assertEquals(source.size() - 1, values.size());
+    }
+  }
+
+  @Test
   void objectViewsKeepCodePointOrderInTheirSpliterators() {
     var object = new JsonObject(Map.of("😀", JsonBoolean.TRUE, "\uE000", JsonBoolean.FALSE));
     var members = object.members();
