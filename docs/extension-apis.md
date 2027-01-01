@@ -3,14 +3,18 @@
 The guides on the website show [how to write an extension](https://assemblyengine.org/docs/latest/extensions/overview/).
 This page covers the newest calls and what each one requires.
 
-Use `org.assemblyengine:extension-api:0.5.30` to register kinds and lower elements,
+Use `org.assemblyengine:extension-api:0.5.31` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.19` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.30 accepts components declaring 0.5.30 and earlier 0.5
-patches. The version of `ae` is counted on its own: `ae` 0.6.0 carries extension API
-0.5.30.
+that carries extension API 0.5.31 accepts components declaring 0.5.31 and earlier 0.5
+patches. The version of `ae` is counted on its own. `ae` 0.6.0 carries extension API 0.5.30.
+
+Declare `"api": "0.5.31"` in `component.json` to register a `NestedBlock` with
+`Registry.nestedBlock`. Each block adds a row to the kind's records member.
+An engine carrying extension API 0.5.30 refuses the component with
+`AE8006 unsupported_api` before it calls the entry class.
 
 Declare extension API `0.5.30` to call `Kit.hasSurface(name)`. It returns true
 for a role with declared partial heights and false for a plain or missing role.

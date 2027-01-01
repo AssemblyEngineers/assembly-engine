@@ -50,6 +50,9 @@ public interface Registry {
   /// registered later in the same call. A registry with no support for nested blocks keeps the
   /// ordinary records declaration alone.
   ///
+  /// Requires extension API 0.5.31. Declare that level in `component.json` so an older engine
+  /// refuses the component before registration.
+  ///
   /// @param block the spelling and its inferred fields
   /// @throws NullPointerException when the block is null
   /// @throws IllegalStateException when the component's `register` has returned
