@@ -28,9 +28,11 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.CapturedRegistration;
+import org.assemblyengine.engine.store.RegistryFiles;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,6 +43,35 @@ class ComponentGenerationsTest {
 
   @TempDir Path site;
   @TempDir Path external;
+
+  @Test
+  void archiveChecksCannotReturnAVerdictForAReplacedLock() throws Exception {
+    lay();
+    var files = RegistryFiles.original(site);
+    Path lock = site.resolve(files.lock());
+    var expected = Fingerprint.of(Files.readAllBytes(lock));
+    var original = ComponentRegistry.latch;
+    try {
+      ComponentRegistry.latch =
+          new ComponentRegistry.Latch() {
+            @Override
+            public void captured() {
+              try {
+                Files.writeString(lock, " ", StandardOpenOption.APPEND);
+              } catch (IOException failure) {
+                throw new AssertionError(failure);
+              }
+            }
+          };
+      assertEquals(
+          new ComponentCompatibility.Changed(), ComponentRegistry.compatibility(files, expected));
+    } finally {
+      ComponentRegistry.latch = original;
+    }
+    assertEquals(
+        new ComponentCompatibility.Compatible(List.of()),
+        ComponentRegistry.compatibility(files, Fingerprint.of(Files.readAllBytes(lock))));
+  }
 
   @Test
   void captureReusesOnlyTheSameLockAndJarInputs() throws Exception {
