@@ -451,6 +451,13 @@ public final class ComponentRegistry {
     return read(files, Lock.inspect(files), Map.of());
   }
 
+  /// Show both ways to supply the same group of components.
+  public static String replacementCommands(Set<String> ids) {
+    var sorted = new TreeSet<String>(CodePointOrder.INSTANCE);
+    sorted.addAll(ids);
+    return Compatibility.commands(sorted);
+  }
+
   /// A lock and jars that are not in a site yet. A class rather than a record, since the bytes are
   /// arrays that a record should not hold.
   public static final class Candidate {

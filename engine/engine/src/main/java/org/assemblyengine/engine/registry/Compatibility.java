@@ -79,13 +79,12 @@ record Compatibility(
   static void check(SortedMap<String, Jar.Held> held, List<Finding> findings) {
     var problems = new ArrayList<Problem>();
     var releases = new TreeMap<String, ComponentVersion>(CodePointOrder.INSTANCE);
-    var needed = new TreeSet<String>(CodePointOrder.INSTANCE);
-    held.values().forEach(jar -> needed.addAll(jar.compatibility().minima().keySet()));
+    var evidence = new TreeMap<String, Problem>(CodePointOrder.INSTANCE);
     held.forEach((id, jar) -> {
       Compatibility declaration = jar.compatibility();
-      if (declaration.floor().isPresent() || needed.contains(id)) {
-        declaration.verify(id, jar.path(), problems).ifPresent(value -> releases.put(id, value));
-      }
+      declaration.verify(id, jar.path(), evidence).ifPresent(value -> releases.put(id, value));
+      if (declaration.floor().isPresent() && evidence.containsKey(id))
+        problems.add(evidence.get(id));
     });
     held.forEach((consumer, jar) -> {
       var providers = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -95,6 +94,20 @@ record Compatibility(
         if (actual != null) {
           var declared = ComponentRegistry.known(held, provider).compatibility();
           edge(consumer, provider, jar, actual, declared).ifPresent(problems::add);
+        } else if (evidence.containsKey(provider)) {
+          var problem = evidence.get(provider);
+          var minimum = jar.compatibility().minima().get(provider);
+          if (minimum != null
+              || ComponentRegistry.known(held, provider).compatibility().floor().isPresent()) {
+            String need = minimum == null ? provider : provider + " " + minimum + " or later";
+            problems.add(
+                new Problem(
+                    consumer,
+                    provider,
+                    problem.path(),
+                    problem.cause(),
+                    consumer + " requires " + need + ". " + problem.reason()));
+          }
         }
       }
     });
@@ -102,14 +115,15 @@ record Compatibility(
   }
 
   /// A provider's own floor must be possible even when it has no consumers.
-  private Optional<ComponentVersion> verify(String id, String path, List<Problem> problems) {
+  private Optional<ComponentVersion> verify(String id, String path, Map<String, Problem> problems) {
     var actual = release.flatMap(ComponentVersion::parse);
     if (actual.isEmpty()) {
       String evidence =
           release
               .map(value -> "has invalid Implementation-Version " + quoted(value))
               .orElse("gives no version");
-      problems.add(
+      problems.put(
+          id,
           new Problem(
               id,
               id,
@@ -125,7 +139,8 @@ record Compatibility(
       return Optional.empty();
     }
     if (floor.isPresent() && floor.get().compareTo(actual.get()) > 0) {
-      problems.add(
+      problems.put(
+          id,
           new Problem(
               id,
               id,
@@ -219,17 +234,23 @@ record Compatibility(
           }
         }
       } while (ids.size() != previous);
-      String index =
-          "ae component add " + String.join(" ", ids) + " --distribution <file> --replace";
-      String disk =
-          "ae component add --file <" + String.join(".jar> --file <", ids) + ".jar> --replace";
       return new Finding.Named(
           Code.LOCK_COMPONENT,
           cause,
           new Place.WholeFile(path),
           consumer,
           FindingCells.NONE,
-          reason + " For compatible releases, run " + index + " or " + disk + ".");
+          reason + " " + commands(ids),
+          Finding.Propagation.NONE,
+          provider);
     }
+  }
+
+  /// Both commands replace the entire affected set together.
+  static String commands(TreeSet<String> ids) {
+    String index = "ae component add " + String.join(" ", ids) + " --distribution <file> --replace";
+    String disk =
+        "ae component add --file <" + String.join(".jar> --file <", ids) + ".jar> --replace";
+    return "For compatible releases, run " + index + " or " + disk + ".";
   }
 }

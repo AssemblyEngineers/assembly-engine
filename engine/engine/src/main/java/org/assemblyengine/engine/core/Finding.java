@@ -135,6 +135,7 @@ public sealed interface Finding {
   ///   other findings
   /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
   ///   every other finding
+  /// @param provider the other endpoint of a release check, empty for other findings
   record Named(
       Code code,
       Cause cause,
@@ -142,7 +143,8 @@ public sealed interface Finding {
       String name,
       FindingCells cells,
       String reason,
-      Propagation propagation)
+      Propagation propagation,
+      String provider)
       implements Finding {
     private static final Set<Cause> CLASS_SCAN_CAUSES =
         Set.of(
@@ -184,6 +186,7 @@ public sealed interface Finding {
     /// Whether a finding of the code with the cause can show a reason beside its message.
     private static boolean takesReason(Code code, Cause cause) {
       return (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ))
+          || (code == Code.DISTRIBUTION_COMPONENT && cause == Cause.LOCKED)
           || (code == Code.LOCK_COMPONENT
               && (CLASS_SCAN_CAUSES.contains(cause)
                   || cause == Cause.UNKNOWN_REQUIREMENT
@@ -207,12 +210,30 @@ public sealed interface Finding {
       return code == Code.LOCK_COMPONENT && releaseCause(cause);
     }
 
+    /// A minimum on a missing edge also gives its own batch action.
+    public boolean batchAdvice() {
+      return releaseRefusal()
+          || (cause == Cause.UNKNOWN_REQUIREMENT && reason.contains("--replace"));
+    }
+
     /// Release checks report each failing edge, even when a consumer has another unmet requirement.
     private static boolean releaseCause(Cause cause) {
       return cause == Cause.UNVERIFIABLE_RELEASE
           || cause == Cause.INVALID_PROVIDER_FLOOR
           || cause == Cause.PROVIDER_TOO_OLD
           || cause == Cause.CONSUMER_TOO_OLD;
+    }
+
+    /// A named finding without a separate provider on a release edge.
+    public Named(
+        Code code,
+        Cause cause,
+        Place place,
+        String name,
+        FindingCells cells,
+        String reason,
+        Propagation propagation) {
+      this(code, cause, place, name, cells, reason, propagation, "");
     }
 
     /// A named finding with no lowering dependency provenance.

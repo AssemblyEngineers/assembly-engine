@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -168,6 +169,7 @@ public final class ComponentAdder {
     private final Map<Wanted, JarDeclaration> declarations = new LinkedHashMap<>();
     private final Set<Wanted> unchanged = new LinkedHashSet<>();
     private final Map<Wanted, Finding> unavailable = new LinkedHashMap<>();
+    private boolean constrained;
 
     /// All choices in one run share one signed index and the same initial lock.
     Selection(
@@ -187,7 +189,9 @@ public final class ComponentAdder {
     Additions resolve() throws EngineIoException {
       Optional<Finding> highest = Optional.empty();
       while (true) {
-        if (!selected.isEmpty() && unavailable.containsKey(selected.lastEntry().getValue())) {
+        if (constrained
+            && !selected.isEmpty()
+            && unavailable.containsKey(selected.lastEntry().getValue())) {
           Finding missing = unavailable.get(selected.lastEntry().getValue());
           if (highest.isEmpty()) highest = Optional.of(missing);
           if (!advance()) throw new Ended(exhausted(highest.orElseThrow()));
@@ -201,14 +205,10 @@ public final class ComponentAdder {
         Additions additions = proposal();
         List<Finding> conflicts =
             refusing(SiteLock.text(additions.lock(), additions.libraries()), additions);
-        if (!additions.changed() && additions.carried().isEmpty() && !conflicts.isEmpty()) {
-          throw new Ended(conflicts.getFirst());
-        }
-        if (conflicts.isEmpty()
-            || conflicts.stream()
-                .anyMatch(finding ->
-                    finding.cause() != Cause.PROVIDER_TOO_OLD
-                        && finding.cause() != Cause.CONSUMER_TOO_OLD)) {
+        if (conflicts.isEmpty() || conflicts.stream().anyMatch(Selection::fatal)) {
+          if (!additions.changed() && additions.carried().isEmpty() && !conflicts.isEmpty()) {
+            throw new Ended(conflicts.getFirst());
+          }
           return additions;
         }
         if (highest.isEmpty()) highest = Optional.of(conflicts.getFirst());
@@ -216,16 +216,21 @@ public final class ComponentAdder {
       }
     }
 
+    /// A publication error has no edge and must stop the search.
+    private static boolean fatal(Finding finding) {
+      return !(finding instanceof Finding.Named named
+          && named.releaseRefusal()
+          && !named.provider().isEmpty());
+    }
+
     /// Requested ids come first. Recompute the remaining frontier after each selection, so cycles
     /// terminate and a dependency newly introduced by a lower release is considered in order.
     private Optional<String> next() {
       for (String id : roots) if (!selected.containsKey(id)) return Optional.of(id);
       var pending = new LinkedHashSet<String>();
-      boolean constrained = false;
       for (Wanted wanted : selected.values()) {
         var declared = declarations.get(wanted);
         if (declared == null || unchanged.contains(wanted)) continue;
-        constrained |= declared.constrained();
         pending.addAll(declared.requires());
       }
       pending.removeAll(selected.keySet());
@@ -239,7 +244,7 @@ public final class ComponentAdder {
 
     /// A lock pin wins over an unpinned request. Explicitly asking for another release requires
     /// --replace, and only a requested id can change its pin.
-    private Wanted first(String id) {
+    private Wanted first(String id) throws EngineIoException {
       var versions =
           index.versions(id).orElseThrow(() -> new Ended(component(Cause.UNKNOWN_COMPONENT, id)));
       var choice = versions.lastEntry();
@@ -253,7 +258,7 @@ public final class ComponentAdder {
       }
       var pin = present.components().get(id);
       if (pin != null && !request.replace() && !pin.equals(choice.getValue().fingerprint())) {
-        throw new Ended(component(Cause.LOCKED, id));
+        throw new Ended(pinConflict(id, choice.getKey().toString(), present.components(), roots));
       }
       return new Wanted(id, choice.getKey(), choice.getValue());
     }
@@ -280,6 +285,13 @@ public final class ComponentAdder {
           checkAvailability(wanted, declaration);
         }
       }
+      if (!constrained && Objects.requireNonNull(declarations.get(wanted)).constrained()) {
+        constrained = true;
+        // A legacy traversal may already have visited siblings in declaration order. Reuse
+        // the verified bytes, but start the constrained search in code point order.
+        selected.clear();
+        return;
+      }
       selected.put(id, wanted);
     }
 
@@ -289,8 +301,7 @@ public final class ComponentAdder {
       for (String required : declaration.requires()) {
         if (present.components().containsKey(required) || index.versions(required).isPresent())
           continue;
-        if (!declaration.constrained()
-            && declarations.values().stream().noneMatch(JarDeclaration::constrained)) {
+        if (!constrained && !declaration.constrained() && roots.size() == 1) {
           throw new Ended(component(Cause.UNKNOWN_COMPONENT, required));
         }
         String minimum = declaration.minimumVersions().get(required);
@@ -493,7 +504,9 @@ public final class ComponentAdder {
     var locked = additions.locked(id);
     boolean changing = locked.isPresent() && !locked.get().equals(fingerprint);
     if (changing && (!source.replace() || additions.met(id))) {
-      throw new Ended(component(Cause.LOCKED, id));
+      if (additions.met(id)) throw new Ended(component(Cause.LOCKED, id));
+      throw new Ended(
+          pinConflict(id, JarDeclaration.release(jar).orElse(""), additions.lock(), Set.of(id)));
     }
 
     Optional<CarriedLibrary> library = carried(id, jar, additions);
@@ -544,10 +557,6 @@ public final class ComponentAdder {
       throws EngineIoException {
     var done = new Outcome.Done<>(new ComponentsAdded(additions.met()));
     // A library of a component met as it is may have been edited since it was stored.
-    if (!additions.changed() && additions.carried().isEmpty()) {
-      return done;
-    }
-
     byte[] lock = SiteLock.text(additions.lock(), additions.libraries());
     List<Finding> refusing = refusing(lock, additions);
     if (!refusing.isEmpty()) {
@@ -606,7 +615,11 @@ public final class ComponentAdder {
             : ComponentRegistry.read(layout, candidate);
     return findings(proposed).stream()
         .filter(finding ->
-            !known.contains(withoutUnmetNames(finding)) || refusesAnyway(finding, carried, jars))
+            !known.contains(withoutUnmetNames(finding))
+                || refusesAnyway(finding, carried, jars)
+                || (finding instanceof Finding.Named named
+                    && named.releaseRefusal()
+                    && (additions.met(named.name()) || additions.met(named.provider()))))
         .toList();
   }
 
@@ -641,5 +654,34 @@ public final class ComponentAdder {
 
   private static Finding component(Cause cause, String name) {
     return new Finding.Named(Code.DISTRIBUTION_COMPONENT, cause, Place.NONE, name);
+  }
+
+  /// A refused pin names its release and the consumers that may need to change with it.
+  private Finding pinConflict(
+      String id, String wanted, Map<String, Fingerprint> pins, Set<String> requested)
+      throws EngineIoException {
+    var locked =
+        SiteStore.held(files, Objects.requireNonNull(pins.get(id)))
+            .flatMap(JarDeclaration::release);
+    if (locked.isEmpty() || wanted.isEmpty()) return component(Cause.LOCKED, id);
+    var ids = new LinkedHashSet<>(requested);
+    for (var entry : pins.entrySet()) {
+      var declared = SiteStore.held(files, entry.getValue()).flatMap(JarDeclaration::read);
+      if (declared.isPresent() && declared.get().requires().contains(id)) ids.add(entry.getKey());
+    }
+    return new Finding.Named(
+        Code.DISTRIBUTION_COMPONENT,
+        Cause.LOCKED,
+        Place.NONE,
+        id,
+        FindingCells.NONE,
+        "The world pins "
+            + id
+            + " "
+            + locked.get()
+            + " and the request selects "
+            + wanted
+            + ". "
+            + ComponentRegistry.replacementCommands(ids));
   }
 }

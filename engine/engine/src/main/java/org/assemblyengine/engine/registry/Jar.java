@@ -343,7 +343,7 @@ final class Jar {
   }
 
   /// Checks the archive rules before the component descriptor.
-  private static Archive archive(List<String> names, SortedMap<String, byte[]> data) {
+  static Archive archive(List<String> names, SortedMap<String, byte[]> data) {
 
     if (data.size() != names.size()) {
       throw Abort.because(Cause.DUPLICATE_ENTRY);
@@ -426,7 +426,7 @@ final class Jar {
     if (!level.accepted()) {
       throw Abort.because(Cause.UNSUPPORTED_API);
     }
-    unmet(id, descriptor.requires(), locked)
+    unmet(id, descriptor.requires(), locked, compatibility)
         .ifPresent(unmet -> {
           throw new Abort(new Refusal(Cause.UNKNOWN_REQUIREMENT, unmet));
         });
@@ -449,7 +449,8 @@ final class Jar {
 
   /// What the lock does not give a component of what it requires, in words that name every such
   /// component, so that one refusal is enough to put it right. Empty when the lock gives all of it.
-  private static Optional<String> unmet(String id, List<String> requires, Set<String> locked) {
+  private static Optional<String> unmet(
+      String id, List<String> requires, Set<String> locked, Compatibility compatibility) {
     if (requires.contains(id)) {
       return Optional.of("it requires itself, so build it without that requirement");
     }
@@ -458,6 +459,23 @@ final class Jar {
         requires.stream().filter(required -> !locked.contains(required)).toList();
     if (missing.isEmpty()) {
       return Optional.empty();
+    }
+    if (missing.stream().anyMatch(compatibility.minima()::containsKey)) {
+      var ids = new TreeSet<String>(CodePointOrder.INSTANCE);
+      ids.add(id);
+      ids.addAll(missing);
+      var needs =
+          missing.stream()
+              .map(required -> {
+                var minimum = compatibility.minima().get(required);
+                return minimum == null ? required : required + " " + minimum + " or later";
+              })
+              .toList();
+      return Optional.of(
+          "it requires "
+              + String.join(" and ", needs)
+              + ", which the world does not lock. "
+              + Compatibility.commands(ids));
     }
     return Optional.of(
         "it requires "
