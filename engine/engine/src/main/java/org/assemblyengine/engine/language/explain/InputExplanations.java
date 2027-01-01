@@ -347,7 +347,6 @@ final class InputExplanations {
       draft
           .category(Category.COMPONENT)
           .reference("contracts/aspects.md")
-          .summary(named.message())
           .step(
               "Check the aspect declaration and claim in the component, then rebuild and lock "
                   + "the corrected jar.");
