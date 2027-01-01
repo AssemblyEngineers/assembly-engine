@@ -56,6 +56,7 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.cells.SharedCells;
+import org.assemblyengine.engine.plan.cells.SharedRefresh;
 import org.assemblyengine.engine.plan.cells.SharedRollback;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -2446,6 +2447,40 @@ class SharedPlanningTest {
           if (interrupt) throw new IOException("Interrupted at " + boundary);
         };
     assertThrows(EngineIoException.class, () -> SharedRollback.offline(acting, target.id(), stop));
+  }
+
+  /// A visible done rename can still be volatile. A second interruption at its directory force must
+  /// leave the target done so that either version of the inverse can be read on retry.
+  @Test
+  void forcesTheReplayedInverseBeforeMarkingItsTarget() throws IOException {
+    captureStone();
+    var target = applyOffline();
+    var store = new ReceiptStore(acting);
+    var entries = root.resolve(store.directory());
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    interruptInverse("prepared", target, chunk, entries.resolve(target.id()));
+    var prepared = receipts().getLast();
+    var inverse = entries.resolve(prepared.id());
+    var done = store.complete(prepared, new StoredReceipt.Status.Done(Optional.empty()));
+    FileDurability stop =
+        (path, channel) -> {
+          if (path.equals(inverse)) throw new IOException("Interrupted inverse directory force");
+          channel.force(true);
+        };
+    try (var lock = IndexFiles.sharedLock(acting, stop)) {
+      assertThrows(EngineIoException.class, () -> lock.recover(new SharedRefresh()));
+    }
+    assertEquals(List.of(target, done), receipts());
+    var marker = root.resolve(IndexReader.pending(acting));
+    assertTrue(Files.exists(marker));
+    assertTrue(Files.exists(marker.resolveSibling(chunk.path())));
+    Planner.recoverSharedRefresh(acting);
+    Planner.recoverSharedRefresh(acting);
+    assertFalse(Files.exists(marker));
+    assertEquals(2, receipts().size());
+    assertInstanceOf(StoredReceipt.Status.RolledBack.class, receipts().getFirst().status());
+    assertEquals(done.id(), receipts().getLast().id());
+    assertTrue(receipts().getLast().indexAfter().isPresent());
   }
 
   /// A damaged decision or an altered inverse cannot publish even the first removal.

@@ -721,6 +721,10 @@ public final class IndexFiles {
     if (receipt.status() instanceof StoredReceipt.Status.Prepared) {
       current.removeLast();
       current.add(store.complete(receipt, new StoredReceipt.Status.Done(Optional.empty())));
+    } else if (receipt.kind() instanceof StoredReceipt.Kind.Rollback) {
+      // The done rename may have survived without its directory force. Make it durable before
+      // the target can depend on it, even if recovery is interrupted a second time.
+      syncReceipt(site, store, receipt.id());
     }
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback undo) {
       markTarget(site, store, current, undo);
@@ -739,11 +743,15 @@ public final class IndexFiles {
       if (target.status() instanceof StoredReceipt.Status.Done) {
         receipts.set(i, store.markRolledBack(target, receipts.getLast()));
       }
-      var path = store.directory() + "/" + target.id();
-      sync(site.resolve(path), path);
+      syncReceipt(site, store, target.id());
       return;
     }
     throw new EngineFault("index-rollback-names-a-stored-receipt", undo.rollsBack());
+  }
+
+  private void syncReceipt(Path site, ReceiptStore store, String id) throws EngineIoException {
+    var path = store.directory() + "/" + id;
+    sync(site.resolve(path), path);
   }
 
   /// Anchors the staged directory before a pending marker can refer to it. On replay this also
@@ -776,8 +784,7 @@ public final class IndexFiles {
 
     List<StoredReceipt> updated = markIndexed(site, store, receipts, pending);
     if (pending.prepared().isPresent()) {
-      var entry = store.directory() + "/" + pending.receipt().orElseThrow();
-      sync(site.resolve(entry), entry);
+      syncReceipt(site, store, pending.receipt().orElseThrow());
     }
 
     clear(site, pending);
