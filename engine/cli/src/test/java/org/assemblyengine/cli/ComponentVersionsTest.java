@@ -26,6 +26,11 @@ import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import javax.tools.ToolProvider;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.cli.LspContextProcessTest.Session;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.editor.EditorInputs;
@@ -40,6 +45,181 @@ class ComponentVersionsTest {
       "ae component add sample.chime sample.pulse --distribution <file> --replace";
 
   @TempDir Path work;
+
+  private static final String COMPATIBILITY = "ae/components/compatibility";
+
+  @Test
+  void serveChecksTheRequestedLockBeforeAndAfterAnUnrelatedDesignError() throws Exception {
+    Path site = site("editor");
+    Path legacy = jar("pulse", null, "", null, false);
+    Path alarm = jar("alarm", null, "", null, false);
+    lock(site, alarm, legacy);
+    Files.writeString(site.resolve("bay/floor.ae"), "broken {");
+    String first = digest(site);
+    try (var session = serve(site)) {
+      // The alarm throws if registered. Before initialized there is no compile to run it.
+      assertCompatible(session, first, List.of());
+      for (String bad :
+          List.of(
+              "null",
+              "{}",
+              "{\"lock\":1}",
+              params("a"),
+              params("F".repeat(64)),
+              "{\"lock\":\"" + first + "\",\"path\":\"other\"}")) {
+        var error = (JsonObject) session.request(COMPATIBILITY, bad).members().get("error");
+        assertEquals(new JsonInteger(-32602), error.members().get("code"));
+      }
+      lock(site, legacy);
+      assertEquals(state("changed"), query(session, first));
+      String current = digest(site);
+      assertCompatible(session, current, List.of());
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.notification(
+          "textDocument/publishDiagnostics",
+          p -> p.members().get("uri").toString().contains("floor.ae"));
+      assertCompatible(session, current, List.of());
+      Files.writeString(site.resolve("world.lock"), "broken");
+      assertEquals(state("changed"), query(session, current));
+      var badLock = query(session, digest(site));
+      assertEquals(new JsonString("unavailable"), badLock.members().get("state"));
+      assertEquals(new JsonString("AE8005"), finding(badLock).members().get("code"));
+      Files.delete(site.resolve("world.lock"));
+      assertEquals(state("changed"), query(session, current));
+      session.shutdown();
+    }
+  }
+
+  @Test
+  void serveRetainsTheTerminalReasonAndActionForEveryReleaseRefusal() throws Exception {
+    Path site = site("refusals");
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path legacy = jar("chime", null, "", old, false);
+    Path current = jar("chime", "2.0.0", MINIMUM, fresh, false);
+    Path broken = jar("clock", null, "", null, false);
+    Path absent = jar("pulse", null, "", null, false);
+    Path malformed = jar("pulse", "01.0.0", "", null, false);
+    Path impossible = jar("pulse", "1.9.0", FLOOR, null, false);
+    lock(site, old, current, broken);
+    Files.delete(archive(site, broken));
+    try (var session = serve(site)) {
+      assertRefusal(session, site, "Update sample.pulse");
+      lock(site, fresh, legacy);
+      assertRefusal(session, site, "Update sample.chime");
+      lock(site, absent, current);
+      assertRefusal(session, site, "gives no version");
+      lock(site, malformed, current);
+      assertRefusal(session, site, "01.0.0");
+      lock(site, impossible);
+      assertRefusal(session, site, "compatibleSince");
+      lock(site, fresh, current);
+      assertCompatible(session, digest(site), List.of());
+      session.shutdown();
+    }
+  }
+
+  @Test
+  void serveBlocksOnlyBrokenArchivesAndTheirDependents() throws Exception {
+    Path site = site("blocked");
+    Path pulse = jar("pulse", null, "", null, false);
+    Path chime = jar("chime", null, "", pulse, false);
+    Path chain = jar("chain", null, "", null, false, "[\"sample.chime\"]");
+    Path clock = jar("clock", null, "", null, false, "[\"sample.missing\"]");
+    Path alarm = jar("alarm", null, "", null, false);
+    lock(site, pulse, chime, chain, clock, alarm);
+    String digest = digest(site);
+    try (var session = serve(site)) {
+      var blocked = assertCompatible(session, digest, List.of("sample.clock"));
+      assertTrue(blocked.getFirst().toString().contains("sample.missing"));
+      Files.delete(archive(site, pulse));
+      for (String reason : List.of("missing", "fingerprint mismatch")) {
+        blocked =
+            assertCompatible(
+                session,
+                digest,
+                List.of("sample.chain", "sample.chime", "sample.clock", "sample.pulse"));
+        assertTrue(blocked.getFirst().toString().contains("sample.chime"));
+        assertTrue(blocked.get(1).toString().contains("sample.pulse"));
+        assertTrue(blocked.getLast().toString().contains(reason), blocked.toString());
+        Files.writeString(archive(site, pulse), "invalid");
+      }
+      session.shutdown();
+    }
+  }
+
+  private static Session serve(Path site) throws Exception {
+    Session session = Session.start(site, "serve", List.of());
+    var opened =
+        session.request(
+            "initialize",
+            "{\"rootUri\":\""
+                + site.toRealPath().toUri()
+                + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}");
+    assertTrue(opened.members().containsKey("result"), opened.toString());
+    return session;
+  }
+
+  private static Path archive(Path site, Path jar) throws IOException {
+    return site.resolve(
+        ".ae-world/components/" + Fingerprint.of(Files.readAllBytes(jar)).digits() + ".jar");
+  }
+
+  private static String digest(Path site) throws IOException {
+    return Fingerprint.of(Files.readAllBytes(site.resolve("world.lock"))).digits();
+  }
+
+  private static String params(String digest) {
+    return "{\"lock\":\"" + digest + "\"}";
+  }
+
+  private static JsonObject state(String value) {
+    return new JsonObject(Map.of("state", new JsonString(value)));
+  }
+
+  private static JsonObject query(Session session, String digest) throws Exception {
+    var reply = session.request(COMPATIBILITY, params(digest));
+    assertTrue(reply.members().containsKey("result"), reply.toString());
+    return (JsonObject) reply.members().get("result");
+  }
+
+  private static JsonObject finding(JsonObject item) {
+    var finding = (JsonObject) item.members().get("finding");
+    assertEquals(java.util.Set.of("code", "message", "help"), finding.members().keySet());
+    return finding;
+  }
+
+  private static List<JsonObject> assertCompatible(Session session, String digest, List<String> ids)
+      throws Exception {
+    var result = query(session, digest);
+    assertEquals(new JsonString("compatible"), result.members().get("state"));
+    assertEquals(new JsonString(digest), result.members().get("lock"));
+    var entries =
+        ((JsonArray) result.members().get("blocked"))
+            .elements().stream().map(JsonObject.class::cast).toList();
+    assertEquals(
+        ids.stream().map(JsonString::new).toList(),
+        entries.stream().map(item -> item.members().get("id")).toList());
+    return entries.stream().map(ComponentVersionsTest::finding).toList();
+  }
+
+  private static void assertRefusal(Session session, Path site, String reason) throws Exception {
+    String digest = digest(site);
+    var result = query(session, digest);
+    assertEquals(new JsonString("refused"), result.members().get("state"));
+    assertEquals(new JsonString(digest), result.members().get("lock"));
+    var items = ((JsonArray) result.members().get("findings")).elements();
+    assertEquals(1, items.size(), items.toString());
+    var finding = (JsonObject) items.getFirst();
+    assertEquals(new JsonString("AE8006"), finding.members().get("code"));
+    String message = ((JsonString) finding.members().get("message")).value();
+    String help = ((JsonString) finding.members().get("help")).value();
+    assertTrue(message.contains(reason), message);
+    assertFalse(help.isBlank());
+    Result terminal = plan(site, false);
+    check(terminal, ": " + message + "\n", "  = help: " + help + "\n");
+    assertEquals(digest, digest(site));
+  }
 
   @Test
   void allPairingsAndAnOfflineBatch() throws Exception {
@@ -606,11 +786,12 @@ class ComponentVersionsTest {
   }
 
   private static void lock(Path site, Path... jars) throws IOException {
-    Path store = Files.createDirectory(site.resolve(".ae-world/components"));
+    Path store = Files.createDirectories(site.resolve(".ae-world/components"));
     List<String> components = new ArrayList<>();
     for (Path jar : jars) {
       Fingerprint hash = Fingerprint.of(Files.readAllBytes(jar));
-      Files.copy(jar, store.resolve(hash.digits() + ".jar"));
+      Path target = store.resolve(hash.digits() + ".jar");
+      if (!Files.exists(target)) Files.copy(jar, target);
       components.add(
           "\"sample."
               + jar.getFileName().toString().replace(".jar", "")
