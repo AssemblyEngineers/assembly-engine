@@ -172,7 +172,7 @@ class WorldConversionCommandTest {
     assertTrue(text.contains("No blocks or server records will change."));
     assertTrue(
         text.contains(
-            "Undo restores files only and ends at the first change to authoritative inputs, including a design edit."));
+            "Undo restores files only and ends at the first change to the world's files, including a design edit. Opening the world doesn't count."));
     assertTrue(text.contains("Warning at .ae  Plan comparison requires"));
     assertTrue(text.endsWith("ae world convert --assembly bay --confirm " + digest + "\n"));
     assertEquals("", stderr());
@@ -203,7 +203,7 @@ class WorldConversionCommandTest {
     assertTrue(restore.startsWith("entries " + converted + "\n"));
     assertTrue(
         restore.contains(
-            "Undo ends at the first change to authoritative inputs, including a design edit."));
+            "Undo ends at the first change to the world's files, including a design edit. Opening the world doesn't count."));
     assertTrue(restore.endsWith("ae world undo-conversion --confirm " + reverse + "\n"));
     assertEquals("", stderr());
     Files.writeString(root.resolve("bay/part.ae"), "cells extra {}");

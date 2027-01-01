@@ -39,7 +39,7 @@ final class ConversionText {
     out.print(text(fields.get("undo")) + "\n");
     if (undo)
       out.print(
-          "Undo ends at the first change to authoritative inputs, including a design edit.\n");
+          "Undo ends at the first change to the world's files, including a design edit. Opening the world doesn't count.\n");
     comparison(out, (JsonObject) Objects.requireNonNull(fields.get("plan")));
     findings(out, "Warning", fields.get("warnings"));
     findings(out, "Refusal", fields.get("refusals"));

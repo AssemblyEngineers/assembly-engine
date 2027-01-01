@@ -484,7 +484,7 @@ public final class Conversion {
     fields.put(
         "undo",
         new JsonString(
-            "Undo restores files only and ends at the first change to authoritative inputs, including a design edit."));
+            "Undo restores files only and ends at the first change to the world's files, including a design edit. Opening the world doesn't count."));
     fields.put("block_writes", new JsonInteger(0));
     fields.put("server_changes", JsonBoolean.FALSE);
     return new JsonObject(fields);
