@@ -113,15 +113,14 @@ class AeInvocationTest {
   }
 
   @Test
-  void theValueOfServersOrServerIsTakenWhateverItStartsWith() {
-    // The note under the usage table of apply.
+  void theValueOfServersOrServerMayStartWithADashUnlessItIsAnotherOption() {
     assertEquals(
-        List.of(new DigestPrefix("e47"), "s.json", "--dry-run", ApplyMode.APPLY),
+        List.of(new DigestPrefix("e47"), "-s.json", "--main", ApplyMode.APPLY),
         bound(
             parsed(
                 ApplyCommand.class,
                 Rendering.TEXT,
-                List.of("apply", "p-e47", "--servers", "s.json", "--server", "--dry-run"))));
+                List.of("apply", "p-e47", "--servers", "-s.json", "--server", "--main"))));
   }
 
   @Test

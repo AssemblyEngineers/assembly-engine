@@ -4,6 +4,7 @@ import static org.assemblyengine.cli.UsageText.code;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,9 +56,13 @@ import picocli.CommandLine.Model.PositionalParamSpec;
 /// | For a command read by [ValuesAsRead], the value of an option is not of its form | `invalid_value` |
 /// | At the end, a required option is not given | `missing_option` |
 ///
+/// [ValueLeftOut] refuses an option that has another option of the command as its value, also one
+/// joined to a value as in `--name=value`. [Invocation] asks it last, once the table, the forms of
+/// the values and the command accept the line.
+///
 /// An option is due after the id, after a flag and after an option's value. The argument after an
-/// option that takes a value is that value whatever it starts with. `ae fmt` takes any number of
-/// files among its options, so to it a word that does not start with `-` is a file.
+/// option that takes a value is read as that value whatever it starts with. `ae fmt` takes any
+/// number of files among its options, so to it a word that does not start with `-` is a file.
 final class ArgumentOrder {
   // What picocli's preprocessor sets to have the help of the command printed.
   private static final String USAGE_HELP_REQUESTED = "usageHelpRequested";
@@ -731,12 +736,27 @@ final class ArgumentOrder {
   /// Finds the first option of a line that took another option as its value. In `--assembly
   /// --snapshot 0a1b2c3d` the table refuses the hash, as a word no option takes, but the value left
   /// out before it is what went wrong, so a person is told that. The cause stays that of the table.
-  private static final class ValueLeftOut {
+  /// In `--file --replace` the table refuses nothing, and would read a file named `--replace`.
+  static final class ValueLeftOut {
     private final Map<String, OptionSpec> options;
     private @Nullable OptionSpec found;
 
     private ValueLeftOut(Map<String, OptionSpec> options) {
       this.options = options;
+    }
+
+    /// Reads a whole line that the table accepts, in which the word after an option that takes a
+    /// value is always that value.
+    static ValueLeftOut of(UsageText.Typed line) {
+      var leftOut = new ValueLeftOut(taken(line.command()));
+      Iterator<String> words = line.words().iterator();
+      while (words.hasNext()) {
+        OptionSpec option = leftOut.options.get(words.next());
+        if (option != null && option.arity().max() > 0 && words.hasNext()) {
+          leftOut.read(option, words.next());
+        }
+      }
+      return leftOut;
     }
 
     /// Notes what an option took. An option may be joined to its own value, as in `--name=value`.
@@ -747,8 +767,14 @@ final class ArgumentOrder {
     }
 
     /// The refusal as a person should read it, given everything read so far.
-    private Refusal inWords(Refusal refusal) {
+    Refusal inWords(Refusal refusal) {
       return found == null ? refusal : refusal.saying(UsageText.needsValue(found));
+    }
+
+    /// The refusal of a line with no other mistake. It comes after the forms of the values and the
+    /// command's own check, so that the cause a program reads stays that of the other mistake.
+    Optional<Refusal> alone() {
+      return found == null ? Optional.empty() : noValue(found);
     }
   }
 

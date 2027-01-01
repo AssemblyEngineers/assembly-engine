@@ -225,8 +225,8 @@ final class Ae {
     var line = new CommandLine(this);
     // An argument that starts with `@` is that argument, never the name of a file of arguments.
     line.setExpandAtFiles(false);
-    // The argument after an option that takes a value is that value whatever it starts with, so
-    // `--server --dry-run` names a server `--dry-run`.
+    // The argument after an option that takes a value is that value whatever it starts with. A
+    // value that is another option of the command is for ArgumentOrder.ValueLeftOut to refuse.
     line.setAllowOptionsAsOptionParameters(true);
     // An option and its value are two arguments; `--name=value` is an option no command takes. The
     // help writes them so too.
