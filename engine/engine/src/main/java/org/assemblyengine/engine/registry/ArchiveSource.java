@@ -2,7 +2,9 @@ package org.assemblyengine.engine.registry;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.Optional;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -23,6 +25,25 @@ record ArchiveSource(String inputPath, Optional<byte[]> bytes) {
       String input = identity(site.toRealPath(), target, path);
       return new ArchiveSource(input, Optional.of(Files.readAllBytes(target)));
     } catch (IOException failure) {
+      throw new EngineIoException(path, "reading the jar", failure);
+    }
+  }
+
+  /// A verdict needs no editor identity. Distinguish an absent archive from a failed lookup,
+  /// including a disappearance between the regular file check and the read.
+  static ArchiveSource readForCompatibility(Path site, String path) throws EngineIoException {
+    Path file = site.resolve(path);
+    try {
+      if (!Files.readAttributes(file, BasicFileAttributes.class).isRegularFile()) {
+        return new ArchiveSource(path, Optional.empty());
+      }
+      Path target = file.toRealPath();
+      ComponentRegistry.latch.readingArchive(file);
+      return new ArchiveSource(path, Optional.of(Files.readAllBytes(target)));
+    } catch (IOException failure) {
+      if (failure instanceof NoSuchFileException && Files.notExists(file)) {
+        return new ArchiveSource(path, Optional.empty());
+      }
       throw new EngineIoException(path, "reading the jar", failure);
     }
   }
