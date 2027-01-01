@@ -1,0 +1,4 @@
+AE8008 aspect_owner The component cannot register sample.echo:stolen: aspect_owner: Only sample.echo can define this aspect, but sample.music registered it.
+AE8008 empty_aspect The component cannot register sample.music:empty: empty_aspect: An aspect must name at least one member.
+AE8008 duplicate_aspect The component cannot register sample.music:pitched: duplicate_aspect: The component defines this aspect more than once.
+AE8008 duplicate_aspect_member The component cannot register sample.music:repeated: duplicate_aspect_member: The aspect needs pitch more than once.
