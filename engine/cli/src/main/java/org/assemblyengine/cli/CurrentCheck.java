@@ -106,6 +106,7 @@ final class CurrentCheck {
 
   /// Keep the input's name in the reason and the reader's name on the finding.
   static Finding refusal(String target, IllegalArgumentException invalid) {
+    CommandLog.refused("an input of a solve cannot be verified", invalid);
     return Finding.Named.refused(
         Place.NONE, target, Objects.toString(invalid.getMessage(), "unverified input"));
   }

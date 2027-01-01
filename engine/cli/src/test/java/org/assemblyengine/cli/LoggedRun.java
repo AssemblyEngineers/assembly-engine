@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -26,6 +27,9 @@ final class LoggedRun {
 
   /// The word before the role of a child process.
   static final String CHILD = "child";
+
+  /// A design file that waits in the root of the world until a solve starts its worker.
+  static final String HELD = "held.ae";
 
   /// What the exception of `throw` says.
   static final String MESSAGE = "what the exception says";
@@ -90,8 +94,11 @@ final class LoggedRun {
     }
   }
 
-  /// Starts the worker as `ae` does, but with this class in place of its entry point.
+  /// Starts the worker as `ae` does, but with this class in place of its entry point. A design in
+  /// [#HELD] joins the assembly now, so after the command has read the world.
   private static Process worker(Path site, List<String> log) throws IOException {
+    Path held = site.resolve(HELD);
+    if (Files.exists(held)) Files.move(held, site.resolve("bay").resolve(HELD));
     var command = command("--add-modules", "ALL-DEFAULT", "--enable-native-access=ALL-UNNAMED");
     command.addAll(log);
     command.addAll(List.of(CHILD, "standalone"));

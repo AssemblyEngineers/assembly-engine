@@ -359,6 +359,7 @@ final class StaleSolve {
           try {
             SolveInputsProof.check(waiting.current, binding, step.element());
           } catch (IllegalArgumentException changed) {
+            CommandLog.refused("the inputs of a solve changed", changed);
             var finding =
                 Finding.Named.refused(
                     Place.NONE,
@@ -581,6 +582,7 @@ final class StaleSolve {
     try {
       results = offers(done, waiting);
     } catch (IllegalArgumentException invalid) {
+      CommandLog.refused("the solved results cannot be offered for review", invalid);
       var last = done.getLast();
       var refusal =
           SolveAcceptance.failed(
