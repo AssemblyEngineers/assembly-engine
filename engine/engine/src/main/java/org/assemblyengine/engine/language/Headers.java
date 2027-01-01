@@ -79,8 +79,8 @@ public final class Headers {
           new Finding.Plain(Code.HEADER, Cause.UNSUPPORTED_FORMAT, members.get("format").at()),
           "Expected format 2.");
     }
-    return new World(name, checkUses(parsed, members), Yields.parse(blocks.subList(1, blocks.size())));
-
+    return new World(
+        name, checkUses(parsed, members), Yields.parse(blocks.subList(1, blocks.size())));
   }
 
   /// A header can be inspected independently of which components are installed.

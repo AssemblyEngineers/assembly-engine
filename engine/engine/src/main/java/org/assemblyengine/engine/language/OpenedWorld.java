@@ -6,16 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-
 import java.util.ArrayList;
-
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-
 import java.util.Set;
-
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.ElementScope;
@@ -50,7 +46,6 @@ public final class OpenedWorld extends WorldView {
   private final Set<String> assemblies;
   private final byte[] worldHeader;
   private final byte[] assemblyHeader;
-
 
   /// Keep the validated identities together so paths and selectors share a single scope.
   private OpenedWorld(
@@ -318,7 +313,6 @@ public final class OpenedWorld extends WorldView {
           "Missing world format. To start a new world, run ae world create in a fresh directory.");
     }
 
-
     if (!Files.isDirectory(root.resolve(STORE), LinkOption.NOFOLLOW_LINKS)) {
       throw new Invalid(FORMAT, "Missing world store or unsafe directory.");
     }
@@ -479,7 +473,6 @@ public final class OpenedWorld extends WorldView {
       throw new Invalid(
           WORLD, invalid.finding, Objects.requireNonNull(invalid.getMessage()), bytes);
 
-
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
     }
@@ -503,12 +496,12 @@ public final class OpenedWorld extends WorldView {
         if (!Files.isDirectory(entry)) continue;
         if (present(entry.resolve(ASSEMBLY))) {
           found.add(name + "/" + ASSEMBLY);
-
         }
         checkNestedWorlds(root, entry, scan);
       }
     }
-    if (scan == Scan.OPEN && found.isEmpty()) throw new Invalid(ASSEMBLY, "Missing assembly header.");
+    if (scan == Scan.OPEN && found.isEmpty())
+      throw new Invalid(ASSEMBLY, "Missing assembly header.");
 
     return found;
   }

@@ -851,7 +851,6 @@ public final class Engine {
       throws EngineIoException {
     if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new SiteFixer(site) : new SiteFixer(layout)).fix(progress, capture);
-
   }
 
   /// Refuses on a syntax finding, or in check mode on a file that would change, and otherwise

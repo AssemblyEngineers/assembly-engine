@@ -19,13 +19,11 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
-
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
-
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.ElementScope;
@@ -129,7 +127,6 @@ public record PendingOperation(String operation, String path) {
     if (Files.notExists(entries, LinkOption.NOFOLLOW_LINKS)) {
       if (purpose == Purpose.WRITE || imported != null) checkImported(base, 0, last);
       return Optional.empty();
-
     }
     if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
         .isDirectory()) {
@@ -152,13 +149,13 @@ public record PendingOperation(String operation, String path) {
         if (!id.equals(expected)) {
           throw new InvalidReceipt(base + "/" + id, Cause.MISNAMED, "is not the id " + expected);
         }
-        Optional<PendingOperation> pending = receipt(layout, base + "/" + id + "/receipt.json", id, last, imported);
+        Optional<PendingOperation> pending =
+            receipt(layout, base + "/" + id + "/receipt.json", id, last, imported);
         if (pending.isPresent()) return pending;
       }
     }
     checkImported(base, count, last);
     return Optional.empty();
-
   }
 
   /// The conversion record also detects a missing final entry with no later ID to expose the gap.
@@ -166,7 +163,6 @@ public record PendingOperation(String operation, String path) {
     if (count < imported) {
       throw new InvalidReceipt(
           base + "/" + ReceiptStore.idOf(count + 1), Cause.WRONG_FILES, "is missing");
-
     }
   }
 
@@ -192,7 +188,6 @@ public record PendingOperation(String operation, String path) {
     String path = ReceiptStore.directory(layout) + "/" + id + "/receipt.json";
     if (!Fingerprint.of(bytes).text().equals(inventory.files().get(path))) {
       throw new IOException("Changed imported receipt at " + path);
-
     }
   }
 
@@ -222,7 +217,6 @@ public record PendingOperation(String operation, String path) {
     }
     if (!(value instanceof JsonObject object)) {
       throw new InvalidReceipt(path, Cause.INVALID_MEMBERS, "must be a JSON object");
-
     }
     var fields = object.members();
     if (!(fields.get("receipt_id") instanceof JsonString declared)
@@ -239,8 +233,6 @@ public record PendingOperation(String operation, String path) {
         || !identity(layout, file, id, fields, last)) {
       throw new InvalidReceipt(
           path, Cause.INVALID_MEMBERS, "has an invalid receipt identity or state");
-
-
     }
     boolean indexed =
         fields.get("index") instanceof JsonObject index
