@@ -623,6 +623,10 @@ class LspFixturesTest {
     assertEquals(9, LspFixtures.tokenEnd("bay.amber {}", 0, syntax));
     assertEquals(4, LspFixtures.tokenEnd("6.25", 0, syntax));
     assertEquals(3, LspFixtures.tokenEnd("3/4", 0, syntax));
+    assertEquals(2, LspFixtures.tokenEnd("\"a\tb\"", 2, syntax));
+    assertEquals(2, LspFixtures.tokenEnd("#a\u0001b", 1, syntax));
+    assertEquals(4, LspFixtures.tokenEnd("\"😀\"", 0, syntax));
+    assertEquals(3, LspFixtures.tokenEnd("\"a\u0080b\"", 2, syntax));
     var roles = JSON.readTree("{\"code\":\"AE2320\",\"cause\":\"no_roles\"}");
     var names = JSON.readTree("{\"code\":\"AE2490\",\"cause\":\"no_names\"}");
     assertEquals(2, LspFixtures.tokenEnd("[]", 0, roles));
