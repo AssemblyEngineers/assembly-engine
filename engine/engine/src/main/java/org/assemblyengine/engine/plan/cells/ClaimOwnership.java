@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.Chunk;
@@ -143,10 +144,20 @@ final class ClaimOwnership {
       ReceiptStore store, List<StoredReceipt> earlier, String dimension, List<IndexRecord> live)
       throws IOException {
     var wanted = new TreeMap<Position, Content>();
-    var positions =
-        new TreeSet<>(
-            live.stream().map(record -> Coordinates.fromSync(record.position())).toList());
+    var boundaries = new TreeMap<Position, Long>();
+    for (var record : live) boundaries.put(Coordinates.fromSync(record.position()), 0L);
+    // Ordinary acceptance removes the span. Its receipt pointer, not the retired span's start,
+    // separates earlier writes and skipped restorations from the next owner's evidence.
+    for (var acceptance : index.acceptances()) {
+      if (acceptance.claims().isPresent() || !dimension.equals(acceptance.dimension())) continue;
+      long after = Long.parseLong(acceptance.receipt().substring(2));
+      for (var entry : acceptance.records()) {
+        boundaries.replace(Coordinates.fromSync(entry.at()), after);
+      }
+    }
     for (var receipt : earlier) {
+      Predicate<Position> positions =
+          at -> boundaries.getOrDefault(at, Long.MAX_VALUE) < receipt.number();
       checkRestoration(store, receipt, dimension, positions);
       if (!(receipt.kind() instanceof StoredReceipt.Kind.Apply)
           || !(receipt.status() instanceof StoredReceipt.Status.Done)
@@ -157,7 +168,7 @@ final class ClaimOwnership {
               receipt,
               cell -> {
                 var at = Coordinates.fromSync(cell.at());
-                if (positions.contains(at)) writes.put(at, cell.expect());
+                if (positions.test(at)) writes.put(at, cell.expect());
               });
       if (request.dimension().equals(dimension)) writes.forEach(wanted::putIfAbsent);
     }
@@ -166,7 +177,7 @@ final class ClaimOwnership {
 
   /// Skipped restoration and partial inverses leave an uncertain original only in their dimension.
   private void checkRestoration(
-      ReceiptStore store, StoredReceipt receipt, String dimension, Set<Position> positions)
+      ReceiptStore store, StoredReceipt receipt, String dimension, Predicate<Position> positions)
       throws IOException {
     var skipped = new TreeSet<Position>();
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
@@ -189,7 +200,7 @@ final class ClaimOwnership {
     }
     if (!dimension.equals(request.dimension())) return;
     for (var at : skipped) {
-      if (positions.contains(at))
+      if (positions.test(at))
         throw refusal(store.directory() + "/" + receipt.id(), "uncertain original at " + at);
     }
   }

@@ -45,6 +45,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.ChunkFile;
+import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexManifest;
@@ -2534,6 +2535,104 @@ class SharedPlanningTest {
     seedEarlierCompanion(chunk, EarlierMembers.LOWER_ONLY);
     for (var file : preview.files().entrySet())
       assertArrayEquals(Files.readAllBytes(directory.resolve(file.getKey())), file.getValue());
+  }
+
+  /// Acceptance ends the first ownership at R. The neighboring span still starts at the first
+  /// apply.
+  @Test
+  void restoresTheOriginalAfterAcceptanceAndReclaim() throws IOException {
+    Files.delete(shares());
+    var chunk = buildEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.BOTH);
+    header("amber", 0, 0);
+    dab("amber", 1, 2, "stone");
+    var existing = OpenedWorld.open(root);
+    var store = new ReceiptStore(existing);
+    var history = ((Reading.Accepted<List<StoredReceipt>>) store.read()).value();
+    var index = ((Reading.Accepted<IndexView>) IndexReader.whole(existing, history)).value();
+    var record = index.records(chunk).getFirst();
+    var change = IndexChange.accept(index, new TreeMap<>(Map.of(chunk.path(), List.of(record))));
+    var manifest = change.manifest();
+    var accepted =
+        new IndexAcceptance.Accepted(
+            record.position(),
+            List.of(),
+            "amber.b",
+            PlanData.STONE,
+            PlanData.DIRT,
+            "core:base",
+            history.getFirst().id());
+    var acceptance =
+        new IndexAcceptance(
+            Fingerprint.of(manifest.bytes(existing)).text(),
+            existing.dimension(),
+            manifest.receipt(),
+            List.of(accepted),
+            BUILD,
+            4);
+    try (var lock = IndexFiles.lock(existing)) {
+      IndexFiles.accept(lock, root, store, history, change, IndexAcceptance.path(1), acceptance);
+      reclaim(store, lock, history, manifest, chunk, change.chunks().get(chunk.path()));
+    }
+    var preview = Planner.prepareActivation(existing, snapshot, registry);
+    var directory = root.resolve(IndexReader.directory(existing));
+    for (var file : preview.ownership().files().entrySet()) {
+      Files.write(directory.resolve(file.getKey()), file.getValue());
+    }
+    Files.write(shares(), ProtectionShareFile.write(preview.protections()));
+    write(
+        ".ae-world/format.json",
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    selectAssembly("amber");
+    captureStone();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var release = plan();
+    assertFalse(release.claims().blocked());
+    var restored = new TreeMap<Position, Content>();
+    for (var unit : release.units()) {
+      for (var cell : unit) restored.put(cell.at(), cell.to());
+    }
+    assertEquals(Map.of(R, PlanData.DIRT, UPPER, PlanData.AIR), restored);
+  }
+
+  /// The new request starts from the observed dirt, after the prior span has been removed.
+  private void reclaim(
+      ReceiptStore store,
+      IndexFiles.Lock lock,
+      List<StoredReceipt> history,
+      IndexManifest manifest,
+      Chunk chunk,
+      List<IndexRecord> remaining)
+      throws IOException {
+    String id = "p-2222222222222222";
+    var inputs =
+        new ReceiptStore.ApplyInputs(
+            id, "sandbox", List.of(), List.of(), List.of(), Optional.empty());
+    var prepared =
+        store.prepare(
+            inputs,
+            receipt ->
+                new TransactionRequest(
+                    id + ":" + receipt,
+                    chunk.dimension(),
+                    10,
+                    Map.of(),
+                    List.of(
+                        List.of(new Cell(Coordinates.toSync(R), PlanData.DIRT, PlanData.STONE)))));
+    var result =
+        new TransactionState(
+            prepared.sentRequest().key(),
+            new TransactionState.Request.Recorded(prepared.requestFingerprint()),
+            1,
+            1,
+            new Progress.Done(1));
+    var done = store.complete(prepared, new StoredReceipt.Status.Done(result));
+    var live = new ArrayList<>(remaining);
+    live.addFirst(IndexRecord.live(Coordinates.toSync(R), 1, 1, done.number()));
+    var next = manifest.with(manifest.files(), done.id());
+    var change = IndexChange.of(next, new TreeMap<>(Map.of(chunk.path(), live)));
+    var receipts = new ArrayList<>(history);
+    receipts.add(done);
+    IndexFiles.commit(lock, root, store, receipts, change);
   }
 
   /// The unchanged design can own both members, or the upper member can be unowned.

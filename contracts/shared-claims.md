@@ -580,7 +580,9 @@ Prepare activation from exactly one existing assembly. Under the world
 lock check the entire receipt sequence, acceptances, manifest and chunks.
 Derive each incomplete state from its surviving numerical span and checked
 history, in the recorded dimension. Retired and accepted spans contribute
-no rows. Refuse missing originals or ambiguous live ownership. Prepare no
+no rows. For a reclaimed cell, activation and replay use only evidence
+after the last ordinary acceptance at that position in that dimension.
+Refuse missing originals or ambiguous live ownership. Prepare no
 manifest for an unwritten index. For a written index keep the receipt
 pointer, counters, IDs and numerical files, even when the companion table
 is empty. Replace an imported manifest with full names and remove its
