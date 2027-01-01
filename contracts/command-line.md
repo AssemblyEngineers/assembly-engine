@@ -30,7 +30,9 @@ The heading names the command and the word, option or value it is about. The hel
 | A word that names no command | `` `ae` has no command `plna`. `` | The suggestion, or `` Run `ae --help` for the commands. `` |
 | A group with no command after it | `` `ae world` needs a command after it. `` | The commands of the group, in the order of its help |
 | An option the command does not take | `` `ae plan` has no option `--asembly`. `` | The suggestion, or `` Run `ae plan --help` for its options. `` |
-| `--json` or `--short` after the command word | `` `--json` goes before the command. `` | `` Write `ae --json plan`. `` |
+| `--json` or `--short` after the command word | `` `--json` goes before the command. `` | `` Write `ae --json plan`. `` A group with nothing after it ends with `<command>` |
+| `--short` and `--json` together, before a command with a short form | `` `--short` does not go with `--json`. `` | `Give one of them.` |
+| `--stage` anywhere but right after `ae rollback` | `` `--stage` goes right after `ae rollback`. `` | The line in that order, with everything missing added |
 | An option written as `--name=value` | `` `--assembly=house` has to be two words. `` | `` Write `--assembly house`. `` |
 | Something required is left out | `` `ae check` needs `<receipt-id>` and `--snapshot <hash>`. `` | The line as typed with everything missing added as placeholders |
 | An option with no value after it | `` `--assembly` needs a value. `` | The option with its placeholder |
@@ -39,7 +41,9 @@ The heading names the command and the word, option or value it is about. The hel
 | Options that do not go together | `` `--version` does not go with `--file`. `` | The usage line of the command |
 | A value outside its form | `` `overworld` is not accepted for `--dimension`. `` | The form in words, with an example |
 
-A line that leaves something out lists all of it at once: the id, the required options and, where a command has several forms, the choice between them. The canonical line for `--json` keeps the shorter list it has today.
+A line that leaves something out lists all of it at once: the id, the required options, options that are only given together and, where a command has several forms, the choice between them. The canonical line for `--json` keeps the shorter list it has today.
+
+A whole line that the help says to write is accepted once its placeholders are filled in, and keeps every word that was typed, so `--stage` stays in every such line of `ae rollback`. A word that a shell would not read as it is written is quoted, including one that starts with `=`.
 
 Every value form has one sentence that says what it accepts and one example that the form itself accepts, and the build checks both. A rule that several values break together, such as a lowest corner above the highest one, names those options.
 
@@ -54,7 +58,9 @@ Without `--json` these print the same help as `--help`, on standard output, with
 - `-h` wherever `--help` asks for help. As the value of an option it stays that value.
 - `ae help`, and `ae help` followed by the words of a command, such as `ae help world create`. A word after `help` that names no command is refused as above.
 
-With `--json` all of them are refused as today. `help` is not a command of a group, so `ae world help` is refused, with `ae world --help` as the help.
+Help has no JSON or short form. An option after the words of `help` is refused, as in `` `--json` does not go with `help`. ``, with the line to write, here `` Write `ae help plan`. `` Every refused `ae help` line has the cause `unknown_command`.
+
+With `--json` anywhere on the line all of them are refused. `--help` is read as today: refused after a `--json` that stands before the command word, and still asking for help beside one that stands later. A `-h` refused beside a later `--json` reads `` `-h` does not go with `--json`. `` with `Give one of them.`, since a line with `--json` moved would be refused too. `help` is not a command of a group, so `ae world help` is refused, with `ae world --help` as the help.
 
 ## `ae` alone
 
