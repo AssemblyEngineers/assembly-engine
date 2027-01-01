@@ -16,6 +16,42 @@ Declare `"api": "0.5.31"` in `component.json` to register a `NestedBlock` with
 An engine carrying extension API 0.5.30 refuses the component with
 `AE8006 unsupported_api` before it calls the entry class.
 
+## Component releases
+
+Update `ae` before installing components that declare `minimumVersions` or
+`compatibleSince`. These fields first ship in Assembly Engine **{releaseVersion}**.
+Earlier readers reject the new members.
+
+Write the component's release in the main `Implementation-Version` attribute
+of its outer jar. Use three decimal numbers, each with at most nine digits and
+no leading zero. A consumer can require a release of a direct dependency in
+`component.json`.
+
+```json
+{
+  "id": "sample.chime",
+  "api": "0.5.28",
+  "requires": ["sample.pulse"],
+  "minimumVersions": {"sample.pulse": "2.0.0"},
+  "exports": [],
+  "entry": "sample.chime.Entry"
+}
+```
+
+If `sample.pulse` breaks compatibility at 2.0.0, set `"compatibleSince": "2.0.0"`
+in its descriptor. Every direct consumer must then declare a minimum for
+`sample.pulse` of at least 2.0.0. The Engine checks the locked jars offline
+before running component code. The same declarations cover authoring and
+Studio parts.
+
+To update both components in one operation, use
+`ae component add sample.chime sample.pulse --distribution <file> --replace`.
+For local jars, use
+`ae component add --file <chime.jar> --file <pulse.jar> --replace`.
+Include other affected consumers in the same command.
+
+## Extension API calls
+
 Declare extension API `0.5.30` to call `Kit.hasSurface(name)`. It returns true
 for a role with declared partial heights and false for a plain or missing role.
 

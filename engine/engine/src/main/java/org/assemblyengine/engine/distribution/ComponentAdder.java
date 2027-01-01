@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.layout.WorldView;
@@ -166,6 +167,7 @@ public final class ComponentAdder {
     private final Map<Wanted, byte[]> bytes = new LinkedHashMap<>();
     private final Map<Wanted, JarDeclaration> declarations = new LinkedHashMap<>();
     private final Set<Wanted> unchanged = new LinkedHashSet<>();
+    private final Map<Wanted, Finding> unavailable = new LinkedHashMap<>();
 
     /// All choices in one run share one signed index and the same initial lock.
     Selection(
@@ -183,7 +185,14 @@ public final class ComponentAdder {
     /// Rebuild the candidate from the surviving prefix after backtracking. Dependencies of an
     /// abandoned release must not leak into either the lock or the list of stored libraries.
     Additions resolve() throws EngineIoException {
+      Optional<Finding> highest = Optional.empty();
       while (true) {
+        if (!selected.isEmpty() && unavailable.containsKey(selected.lastEntry().getValue())) {
+          Finding missing = unavailable.get(selected.lastEntry().getValue());
+          if (highest.isEmpty()) highest = Optional.of(missing);
+          if (!advance()) throw new Ended(exhausted(highest.orElseThrow()));
+          continue;
+        }
         Optional<String> next = next();
         if (next.isPresent()) {
           choose(first(next.get()));
@@ -192,6 +201,9 @@ public final class ComponentAdder {
         Additions additions = proposal();
         List<Finding> conflicts =
             refusing(SiteLock.text(additions.lock(), additions.libraries()), additions);
+        if (!additions.changed() && additions.carried().isEmpty() && !conflicts.isEmpty()) {
+          throw new Ended(conflicts.getFirst());
+        }
         if (conflicts.isEmpty()
             || conflicts.stream()
                 .anyMatch(finding ->
@@ -199,7 +211,8 @@ public final class ComponentAdder {
                         && finding.cause() != Cause.CONSUMER_TOO_OLD)) {
           return additions;
         }
-        if (!advance()) throw new Ended(exhausted(conflicts.getFirst()));
+        if (highest.isEmpty()) highest = Optional.of(conflicts.getFirst());
+        if (!advance()) throw new Ended(exhausted(highest.orElseThrow()));
       }
     }
 
@@ -256,9 +269,7 @@ public final class ComponentAdder {
                 : Optional.<byte[]>empty();
         byte[] jar = stored.isPresent() ? stored.get() : fetched(host, wanted);
         if (jar.length != wanted.listed().size()) throw new Ended(component(Cause.WRONG_SIZE, id));
-        var declaration =
-            JarDeclaration.read(jar)
-                .orElseThrow(() -> new Ended(component(Cause.NOT_A_COMPONENT, id)));
+        var declaration = declaration(jar, id, files.jar(fingerprint));
         bytes.put(wanted, jar);
         declarations.put(wanted, declaration);
         var initial = new Additions(present.components(), present.libraries());
@@ -266,14 +277,49 @@ public final class ComponentAdder {
         if (stored.isPresent() && library.stream().noneMatch(files -> lacks(id, files, initial))) {
           unchanged.add(wanted);
         } else {
-          for (String required : declaration.requires()) {
-            if (!present.components().containsKey(required) && index.versions(required).isEmpty()) {
-              throw new Ended(component(Cause.UNKNOWN_COMPONENT, required));
-            }
-          }
+          checkAvailability(wanted, declaration);
         }
       }
       selected.put(id, wanted);
+    }
+
+    /// A dependency absent from the index rules out this release alone. Keep the legacy refusal for
+    /// a request without any release declarations.
+    private void checkAvailability(Wanted wanted, JarDeclaration declaration) {
+      for (String required : declaration.requires()) {
+        if (present.components().containsKey(required) || index.versions(required).isPresent())
+          continue;
+        if (!declaration.constrained()
+            && declarations.values().stream().noneMatch(JarDeclaration::constrained)) {
+          throw new Ended(component(Cause.UNKNOWN_COMPONENT, required));
+        }
+        String minimum = declaration.minimumVersions().get(required);
+        String need = minimum == null ? required : required + " " + minimum + " or later";
+        String reason =
+            wanted.id()
+                + " "
+                + wanted.version()
+                + " requires "
+                + need
+                + ". The index offers no release of "
+                + required
+                + ". Supply both jars together with "
+                + "ae component add --file <"
+                + wanted.id()
+                + ".jar> --file <"
+                + required
+                + ".jar> --replace.";
+        unavailable.put(
+            wanted,
+            new Finding.Named(
+                Code.LOCK_COMPONENT,
+                Cause.UNKNOWN_REQUIREMENT,
+                new Place.WholeFile(files.jar(wanted.listed().fingerprint())),
+                wanted.id(),
+                FindingCells.NONE,
+                reason));
+        return;
+      }
     }
 
     /// Advance the last movable choice, discarding every later choice including its dependencies.
@@ -412,11 +458,30 @@ public final class ComponentAdder {
         throw new EngineIoException(path, "reading the file", e);
       }
 
-      JarDeclaration declared =
-          JarDeclaration.read(jar)
-              .orElseThrow(() -> new Ended(component(Cause.NOT_A_COMPONENT, path)));
+      JarDeclaration declared = declaration(jar, path, path);
       meet(declared.id(), Fingerprint.of(jar), jar, additions, files);
     }
+  }
+
+  /// A duplicate release declaration can prevent recovering the component id from the jar.
+  private static JarDeclaration declaration(byte[] jar, String name, String path) {
+    return switch (JarDeclaration.inspect(jar)) {
+      case Reading.Accepted<JarDeclaration> accepted -> accepted.value();
+      case Reading.Refused<JarDeclaration> refused -> {
+        var refusal = refused.refusal();
+        if (refusal.cause() == Cause.NOT_A_COMPONENT) {
+          throw new Ended(component(Cause.NOT_A_COMPONENT, name));
+        }
+        throw new Ended(
+            new Finding.Named(
+                Code.LOCK_COMPONENT,
+                refusal.cause(),
+                new Place.WholeFile(path),
+                name,
+                FindingCells.NONE,
+                refusal.reason()));
+      }
+    };
   }
 
   /// Adds the component of a jar from disk, unless the lock to be names it with this jar already

@@ -82,9 +82,17 @@ class ComponentVersionsTest {
         String message = diagnostic.finding().message();
         assertTrue(message.contains(BOTH), message);
         assertTrue(message.contains("sample.chime") && message.contains("sample.pulse"), message);
+        assertTrue(message.contains("2.0.0"), message);
+        if (!reverse) assertTrue(message.contains("1.9.0"), message);
+        assertFalse(
+            editor.diagnostics().stream()
+                .anyMatch(item -> item.finding().message().contains("entry ran")));
         assertTrue(
             engine.editorExplanations(editor).stream()
-                .anyMatch(explanation -> explanation.summary().contains(BOTH)));
+                .anyMatch(explanation ->
+                    explanation.summary().contains(BOTH)
+                        && explanation.summary().contains("2.0.0")
+                        && (reverse || explanation.summary().contains("1.9.0"))));
       }
     }
   }
@@ -114,6 +122,42 @@ class ComponentVersionsTest {
         "1.9.0",
         "2.0.0");
     assertTrue(add(site("missing"), true, 1, consumer).output().contains("unknown_requirement"));
+  }
+
+  @Test
+  void malformedDeclarationsIdentifyTheMemberAndUnknownMembersSuggestUpdatingAe() throws Exception {
+    Path provider = jar("pulse", "2.0.0", "", null, true);
+    int number = 0;
+    for (String field :
+        List.of(
+            ",\"minimumVersions\":null",
+            ",\"minimumVersions\":{},\"minimumVersions\":{}",
+            ",\"minimumVersions\":{\"sample.pulse\":\"1.0.0\",\"sample.pulse\":\"2.0.0\"}",
+            ",\"minimumVersions\":[]",
+            ",\"minimumVersions\":{\"sample.clock\":\"1.0.0\"}",
+            ",\"minimumVersions\":{\"sample.pulse\":null}",
+            ",\"minimumVersions\":{\"sample.pulse\":1}",
+            ",\"minimumVersions\":{\"sample.pulse\":\">=1.0.0\"}",
+            ",\"compatibleSince\":null",
+            ",\"compatibleSince\":\"1.0.0\",\"compatibleSince\":\"1.0.0\"",
+            ",\"compatibleSince\":\"1.01.0\"")) {
+      Result refusal =
+          add(
+              site("invalid" + number++),
+              true,
+              1,
+              provider,
+              jar("chime", "1.0.0", field, provider, false));
+      check(
+          refusal,
+          "invalid_members",
+          field.contains("minimumVersions") ? "minimumVersions" : "compatibleSince");
+      assertFalse(refusal.output().contains("newer ae"), refusal.output());
+    }
+    check(
+        add(site("unknown"), true, 1, jar("pulse", "2.0.0", ",\"future\":true", null, true)),
+        "future",
+        "newer ae");
   }
 
   @Test
@@ -166,6 +210,29 @@ class ComponentVersionsTest {
     byte[] before = Files.readAllBytes(site.resolve("world.lock"));
     check(add(site, false, 1, fresh), "sample.chime", "sample.pulse", "2.0.0", BOTH);
     assertArrayEquals(before, Files.readAllBytes(site.resolve("world.lock")));
+    Path incoming = site("remaining");
+    Path constrained =
+        jar("chime", "2.0.0", MINIMUM, fresh, false, "[\"sample.clock\",\"sample.pulse\"]");
+    lock(incoming, constrained);
+    byte[] original = Files.readAllBytes(incoming.resolve("world.lock"));
+    check(add(incoming, true, 1, old), "sample.pulse", "1.9.0", "2.0.0");
+    check(
+        add(incoming, true, 1, jar("pulse", null, "", null, false)),
+        "sample.pulse",
+        "Implementation-Version");
+    assertArrayEquals(original, Files.readAllBytes(incoming.resolve("world.lock")));
+    add(incoming, true, 0, fresh);
+  }
+
+  @Test
+  void diskReplacementCannotMixTwoReleasesOfOneId() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path site = site("duplicate");
+    add(site, false, 0, old);
+    byte[] before = Files.readAllBytes(site.resolve("world.lock"));
+    assertTrue(add(site, true, 1, fresh, old).output().contains("locked"));
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("world.lock")));
   }
 
   @Test
@@ -208,10 +275,49 @@ class ComponentVersionsTest {
       String lock = Files.readString(alternative.resolve("world.lock"));
       assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(legacy)).text()), lock);
       assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(old)).text()), lock);
+      Path impossible = site("impossible");
+      Path later = jar("chime", "3.0.0", MINIMUM.replace("2.0.0", "3.0.0"), fresh, false);
+      add(impossible, false, 0, later, jar("pulse", "3.0.0", "", null, true));
+      byte[] locked = Files.readAllBytes(impossible.resolve("world.lock"));
+      check(indexAdd(impossible, "sample.pulse"), "sample.chime", "3.0.0", "2.0.0", BOTH);
+      assertArrayEquals(locked, Files.readAllBytes(impossible.resolve("world.lock")));
     } finally {
       server.stop(0);
     }
     assertEquals(0, plan(first, false).exit());
+  }
+
+  @Test
+  void anUnavailableDependencyCanRuleOutOnlyTheHighestRelease() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh =
+        jar(
+            "pulse",
+            "2.0.0",
+            ",\"minimumVersions\":{\"sample.clock\":\"1.0.0\"}",
+            null,
+            true,
+            "[\"sample.clock\"]");
+    var index = new Index();
+    index.add("sample.pulse", "1.9.0", old);
+    index.add("sample.pulse", "2.0.0", fresh);
+    var server = index.serve(work);
+    try {
+      Path site = site("dependency");
+      check(
+          indexAdd(site, "sample.pulse", "--version", "2.0.0"),
+          "sample.clock",
+          "1.0.0",
+          "no release",
+          "--file");
+      assertFalse(Files.exists(site.resolve("world.lock")));
+      assertEquals(0, indexAdd(site, "sample.pulse").exit());
+      String lock = Files.readString(site.resolve("world.lock"));
+      assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(old)).text()), lock);
+      assertFalse(lock.contains("sample.clock"), lock);
+    } finally {
+      server.stop(0);
+    }
   }
 
   @Test
@@ -221,7 +327,10 @@ class ComponentVersionsTest {
     index.add("sample.pulse", "3.0.0", fresh);
     var server = index.serve(work);
     try {
-      check(indexAdd(site("mislabeled"), "sample.pulse"), "Publication error", "3.0.0", "2.0.0");
+      Path site = site("mislabeled");
+      check(indexAdd(site, "sample.pulse"), "Publication error", "3.0.0", "2.0.0");
+      add(site, false, 0, fresh);
+      check(indexAdd(site, "sample.pulse"), "Publication error", "3.0.0", "2.0.0");
     } finally {
       server.stop(0);
     }

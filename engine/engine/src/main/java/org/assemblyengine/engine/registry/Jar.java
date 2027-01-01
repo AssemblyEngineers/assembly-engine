@@ -15,7 +15,6 @@ import java.util.TreeSet;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.regex.Pattern;
-import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.ReadResult;
@@ -324,7 +323,7 @@ final class Jar {
       throw Abort.because(Cause.NO_COMPONENT_FILE);
     }
 
-    return switch (CanonicalJson.readValue(component)) {
+    return switch (JarDeclaration.descriptor(component)) {
       case ReadResult.Refused _ -> throw Abort.because(Cause.NOT_A_VALUE);
       case ReadResult.Accepted accepted -> {
         Tree root = Tree.of(accepted.value(), Cause.INVALID_MEMBERS, path);
