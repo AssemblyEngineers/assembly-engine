@@ -29,8 +29,10 @@ import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.distribution.ComponentRemover;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.ChunkFile;
@@ -55,6 +57,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.engine.store.StoreReader;
@@ -192,18 +195,18 @@ class ClaimHistoryTest {
       Files.write(file, bytes);
       files.put(CHUNK.path(), Fingerprint.of(bytes).text());
     }
+    var roles = new TreeMap<String, IndexManifest.Role>();
+    roles.put(
+        BODY.name(),
+        new IndexManifest.Role(declarations.get(BODY.name()).spatialClass(), 1, false));
+    declarations.forEach((name, role) -> {
+      if (!name.equals(BODY.name())) {
+        roles.put(name, new IndexManifest.Role(role.spatialClass(), roles.size() + 1, false));
+      }
+    });
     var manifest =
         new IndexManifest(
-            new TreeMap<>(elements),
-            new TreeMap<>(
-                Map.of(
-                    BODY.name(),
-                    new IndexManifest.Role(
-                        declarations.get(BODY.name()).spatialClass(), 1, false))),
-            elements.size() + 1,
-            2,
-            files,
-            latest);
+            new TreeMap<>(elements), roles, elements.size() + 1, roles.size() + 1, files, latest);
     var fields = fields(manifest.bytes(world));
     fields.put("features", FEATURES);
     var claims = ClaimFiles.writeChunk(IDENTITY, declarations, rows);
@@ -462,6 +465,59 @@ class ClaimHistoryTest {
         world, ((Reading.Accepted<IndexView>) index).value(), receipts, plan);
   }
 
+  /// Only the role prefix matters. A missing jar cannot prevent the check.
+  private byte[] lockComponent(String component) throws IOException {
+    var components = new TreeMap<String, Fingerprint>();
+    components.put(component, Fingerprint.of(new byte[0]));
+    var bytes = SiteLock.text(components, new TreeMap<>());
+    Files.write(root.resolve("world.lock"), bytes);
+    return bytes;
+  }
+
+  /// A refusal must preserve the exact lock bytes even when the component jar is absent.
+  private Finding removalRefusal(String component) throws IOException {
+    var bytes = lockComponent(component);
+    var outcome = new ComponentRemover(world).remove(List.of(component));
+    assertArrayEquals(bytes, Files.readAllBytes(root.resolve("world.lock")));
+    var findings = ((Outcome.Refused<?>) outcome).findings();
+    assertEquals(1, findings.size());
+    return findings.getFirst();
+  }
+
+  @Test
+  void hiddenRoleKeepsItsComponentEvenWhenOnlyAnotherRoleOwnsTheBlock() throws IOException {
+    var role = new Role("other:surface", "body", false);
+    declarations = Map.of(BODY.name(), BODY, role.name(), role);
+    var owner = new Owner("amber.a", role);
+    var setter = new Setter(owner.element(), PlanData.STONE, Optional.of(owner), Standing.ENVELOPE);
+    var claim =
+        new Contribution(setter, List.of(P), List.of(), Optional.of(SECOND), Optional.empty());
+    var state =
+        new State(
+            PlanData.STONE,
+            List.of(claim, visible.claims().getFirst()),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(SECOND, "amber", "done", new HistoryRow(P, Optional.of(visible), Optional.of(state)));
+    install(SECOND, state, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    assertEquals(Map.of(P, state), read());
+
+    var finding = removalRefusal("fixture.other");
+    assertEquals(Cause.BUILT, finding.cause());
+    assertTrue(finding.message().contains("amber.a"));
+    assertTrue(removalRefusal("fixture.test").message().contains("gone.b"));
+  }
+
+  @Test
+  void componentRemovalRefusesRehashedLossOfAHiddenClaimEvenForAnUnrelatedRole()
+      throws IOException {
+    install(SECOND, visible, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    var finding = removalRefusal("fixture.other");
+    assertEquals(Code.SHARED_EVIDENCE, finding.code());
+    assertTrue(finding.message().contains(CHUNK.claimsPath()));
+  }
+
   /// A hidden change has the same owner and visible block as the earlier state.
   @Test
   void bindsTheWholeHiddenTransitionAndExcludesUndoneOrFailedEvidence() throws IOException {
@@ -708,6 +764,9 @@ class ClaimHistoryTest {
                     Optional.empty(),
                     Optional.empty()))));
     install(FIRST, state, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1, List.of(3, 4))));
+    var finding = removalRefusal("fixture.test");
+    assertEquals(Cause.BUILT, finding.cause());
+    assertTrue(finding.message().contains("gone.b, gone.c and gone.d"));
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
     assertEquals(Map.of(), read());
     var file = ownership.resolve(IndexAcceptance.path(1));
@@ -1058,6 +1117,10 @@ class ClaimHistoryTest {
     Files.delete(entries.resolve(SECOND));
     install(FIRST, state, List.of());
     assertEquals(Map.of(P, state), read());
+    // The clear has no role, even though the permanent role table still names test:body.
+    lockComponent("fixture.test");
+    assertTrue(
+        new ComponentRemover(world).remove(List.of("fixture.test")) instanceof Outcome.Done<?>);
   }
 
   /// An earlier receipt records the visible owner without a complete contribution set.

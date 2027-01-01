@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
 
 /// Read the exact files vouched for by the checked index and receipt sequence. The planner holds
 /// the world lock throughout. Keep dimensions separate until the entire comparison succeeds.
-final class ClaimHistory {
+public final class ClaimHistory {
   private final OpenedWorld world;
   private final IndexView index;
   private final ReceiptStore store;
@@ -63,6 +63,15 @@ final class ClaimHistory {
             roles.put(
                 name, new Role(name, role.spatialClass(), role.scoped(), role.runningWater())));
     return roles;
+  }
+
+  /// World-wide component checks need every surviving state, including cells with no live span. The
+  /// caller holds the world lock throughout the read and the decision that uses it.
+  public static List<State> applied(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts) throws IOException {
+    var history = new ClaimHistory(world, index, null);
+    history.verify(receipts, "", world.assembly(), world.dimension(), Map.of());
+    return history.states.values().stream().flatMap(cells -> cells.values().stream()).toList();
   }
 
   /// Return the selected dimension only after checking the complete history.
@@ -298,6 +307,6 @@ final class ClaimHistory {
   }
 
   static Refusal refusal(String path, String why) {
-    return new Refusal("AE4407 " + path + " " + why);
+    return new Refusal(path, why);
   }
 }

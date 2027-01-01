@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.distribution;
 
+import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -9,25 +10,33 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimHistory;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.SiteLock;
 
-/// The elements that have blocks in the world now, by the role of the blocks, as the ownership
-/// index records them over every dimension. An element that shares a block with its owner counts
-/// too. The names are full ones.
+/// The elements with applied contributions in any dimension, by their recorded roles. Full names
+/// distinguish elements in different assemblies.
 final class BuiltElements {
   private final Map<String, SortedSet<String>> byRole;
+  private final SortedSet<String> ownerless = new TreeSet<>(CodePointOrder.INSTANCE);
 
   private BuiltElements(Map<String, SortedSet<String>> byRole) {
     this.byRole = byRole;
@@ -45,9 +54,54 @@ final class BuiltElements {
           switch (IndexReader.whole(layout, receipts.value())) {
             case Reading.Refused<IndexView> refused ->
                 new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
-            case Reading.Accepted<IndexView> index -> new Outcome.Done<>(of(index.value()));
+            case Reading.Accepted<IndexView> index ->
+                checked(layout, index.value(), receipts.value());
           };
     };
+  }
+
+  /// Keep visible owners and shares, including incomplete earlier records. A hidden contribution
+  /// can use a different role from the visible block and can survive without any numerical span.
+  private static Outcome<BuiltElements> checked(
+      WorldView layout, IndexView index, List<StoredReceipt> receipts) throws EngineIoException {
+    var built = of(index);
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) return new Outcome.Done<>(built);
+    try {
+      ClaimHistory.applied((OpenedWorld) layout, index, receipts).forEach(built::include);
+      return new Outcome.Done<>(built);
+    } catch (ClaimDesign.Refusal invalid) {
+      String path =
+          invalid.path().isPresent() ? invalid.path().orElseThrow() : IndexReader.directory(layout);
+      return new Outcome.Refused<>(
+          List.of(
+              new Finding.Named(
+                  Code.SHARED_EVIDENCE,
+                  Cause.INVALID_RECORD,
+                  new Place.WholeFile(path),
+                  path,
+                  FindingCells.NONE,
+                  invalid.reason())));
+    } catch (EngineIoException failure) {
+      throw failure;
+    } catch (IOException failure) {
+      throw new EngineIoException(
+          IndexReader.directory(layout), "checking applied claims", failure);
+    }
+  }
+
+  /// A clear has no role prefix but still keeps its element in the library withdrawal report.
+  private void include(State state) {
+    for (var claim : state.claims()) {
+      var setter = claim.setter();
+      if (setter.owner().isEmpty()) {
+        ownerless.add(setter.name());
+      } else {
+        String role = setter.owner().orElseThrow().role().name();
+        byRole
+            .computeIfAbsent(role, _ -> new TreeSet<>(CodePointOrder.INSTANCE))
+            .add(setter.name());
+      }
+    }
   }
 
   /// Collects the elements of every live record, whose role and elements are numbers that the
@@ -87,9 +141,11 @@ final class BuiltElements {
             .toList());
   }
 
-  /// Every element with blocks, in code point order.
+  /// Every element with applied contributions, in code point order.
   SortedSet<String> all() {
-    return union(byRole.values());
+    var all = new TreeSet<>(ownerless);
+    byRole.values().forEach(all::addAll);
+    return Collections.unmodifiableSortedSet(all);
   }
 
   private static SortedSet<String> union(Collection<SortedSet<String>> sets) {
