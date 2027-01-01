@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -168,7 +169,7 @@ public final class ComponentAdder {
     private final Map<Wanted, byte[]> bytes = new LinkedHashMap<>();
     private final Map<Wanted, JarDeclaration> declarations = new LinkedHashMap<>();
     private final Set<Wanted> unchanged = new LinkedHashSet<>();
-    private final Map<Wanted, Finding> unavailable = new LinkedHashMap<>();
+    private final Map<Wanted, String> unavailable = new LinkedHashMap<>();
     private boolean constrained;
 
     /// All choices in one run share one signed index and the same initial lock.
@@ -192,7 +193,7 @@ public final class ComponentAdder {
         if (constrained
             && !selected.isEmpty()
             && unavailable.containsKey(selected.lastEntry().getValue())) {
-          Finding missing = unavailable.get(selected.lastEntry().getValue());
+          Finding missing = missing(selected.lastEntry().getValue());
           if (highest.isEmpty()) highest = Optional.of(missing);
           if (!advance()) throw new Ended(exhausted(highest.orElseThrow()));
           continue;
@@ -235,6 +236,15 @@ public final class ComponentAdder {
       }
       pending.removeAll(selected.keySet());
       pending.removeAll(present.components().keySet());
+      // A later sibling can introduce constraints. Finish discovering this frontier before
+      // deciding whether a missing dependency is a legacy refusal or a reason to backtrack.
+      if (!constrained && !unavailable.isEmpty()) {
+        pending.removeIf(id -> index.versions(id).isEmpty());
+        if (pending.isEmpty()) {
+          throw new Ended(
+              component(Cause.UNKNOWN_COMPONENT, unavailable.values().iterator().next()));
+        }
+      }
       if (pending.isEmpty()) return Optional.empty();
       return Optional.of(
           constrained
@@ -279,7 +289,9 @@ public final class ComponentAdder {
         declarations.put(wanted, declaration);
         var initial = new Additions(present.components(), present.libraries());
         var library = carried(id, jar, initial);
-        if (stored.isPresent() && library.stream().noneMatch(files -> lacks(id, files, initial))) {
+        if (!declaration.constrained()
+            && stored.isPresent()
+            && library.stream().noneMatch(files -> lacks(id, files, initial))) {
           unchanged.add(wanted);
         } else {
           checkAvailability(wanted, declaration);
@@ -295,42 +307,51 @@ public final class ComponentAdder {
       selected.put(id, wanted);
     }
 
-    /// A dependency absent from the index rules out this release alone. Keep the legacy refusal for
-    /// a request without any release declarations.
+    /// Remember the first absent dependency without interrupting discovery of other branches.
     private void checkAvailability(Wanted wanted, JarDeclaration declaration) {
       for (String required : declaration.requires()) {
         if (present.components().containsKey(required) || index.versions(required).isPresent())
           continue;
-        if (!constrained && !declaration.constrained() && roots.size() == 1) {
+        // A lone legacy root with a missing direct dependency fails before fetching any
+        // dependencies. Only a nested choice or another requested root can be reconsidered.
+        if (!constrained
+            && !declaration.constrained()
+            && roots.size() == 1
+            && roots.contains(wanted.id())) {
           throw new Ended(component(Cause.UNKNOWN_COMPONENT, required));
         }
-        String minimum = declaration.minimumVersions().get(required);
-        String need = minimum == null ? required : required + " " + minimum + " or later";
-        String reason =
-            wanted.id()
-                + " "
-                + wanted.version()
-                + " requires "
-                + need
-                + ". The index offers no release of "
-                + required
-                + ". Supply both jars together with "
-                + "ae component add --file <"
-                + wanted.id()
-                + ".jar> --file <"
-                + required
-                + ".jar> --replace.";
-        unavailable.put(
-            wanted,
-            new Finding.Named(
-                Code.LOCK_COMPONENT,
-                Cause.UNKNOWN_REQUIREMENT,
-                new Place.WholeFile(files.jar(wanted.listed().fingerprint())),
-                wanted.id(),
-                FindingCells.NONE,
-                reason));
+        unavailable.put(wanted, required);
         return;
       }
+    }
+
+    /// A dependency absent from the index rules out this release alone in a constrained search.
+    private Finding missing(Wanted wanted) {
+      String required = Objects.requireNonNull(unavailable.get(wanted));
+      String minimum =
+          Objects.requireNonNull(declarations.get(wanted)).minimumVersions().get(required);
+      String need = minimum == null ? required : required + " " + minimum + " or later";
+      String reason =
+          wanted.id()
+              + " "
+              + wanted.version()
+              + " requires "
+              + need
+              + ". The index offers no release of "
+              + required
+              + ". Supply both jars together with "
+              + "ae component add --file <"
+              + wanted.id()
+              + ".jar> --file <"
+              + required
+              + ".jar> --replace.";
+      return new Finding.Named(
+          Code.LOCK_COMPONENT,
+          Cause.UNKNOWN_REQUIREMENT,
+          new Place.WholeFile(files.jar(wanted.listed().fingerprint())),
+          wanted.id(),
+          FindingCells.NONE,
+          reason);
     }
 
     /// Advance the last movable choice, discarding every later choice including its dependencies.
@@ -358,7 +379,7 @@ public final class ComponentAdder {
         var fingerprint = wanted.listed().fingerprint();
         var jar = bytes.get(wanted);
         if (jar == null) throw new IllegalStateException("selected jar was not fetched");
-        meet(wanted.id(), fingerprint, jar, additions, request);
+        meet(wanted.id(), fingerprint, jar, additions, request, roots);
         additions.releases().put(wanted.id(), wanted.version());
       }
       return additions;
@@ -461,6 +482,8 @@ public final class ComponentAdder {
   /// Reads each jar the command line names, in the order given, and meets its component.
   private void fromFiles(ComponentSource.Files files, Additions additions)
       throws EngineIoException {
+    var supplied = new ArrayList<Map.Entry<String, byte[]>>();
+    var ids = new LinkedHashSet<String>();
     for (String path : files.paths()) {
       byte[] jar;
       try {
@@ -470,7 +493,11 @@ public final class ComponentAdder {
       }
 
       JarDeclaration declared = declaration(jar, path, path);
-      meet(declared.id(), Fingerprint.of(jar), jar, additions, files);
+      ids.add(declared.id());
+      supplied.add(Map.entry(declared.id(), jar));
+    }
+    for (var file : supplied) {
+      meet(file.getKey(), Fingerprint.of(file.getValue()), file.getValue(), additions, files, ids);
     }
   }
 
@@ -499,14 +526,19 @@ public final class ComponentAdder {
   /// and the site lacks nothing of it, and refuses a component the lock to be names with another
   /// jar.
   private void meet(
-      String id, Fingerprint fingerprint, byte[] jar, Additions additions, ComponentSource source)
+      String id,
+      Fingerprint fingerprint,
+      byte[] jar,
+      Additions additions,
+      ComponentSource source,
+      Set<String> requested)
       throws EngineIoException {
     var locked = additions.locked(id);
     boolean changing = locked.isPresent() && !locked.get().equals(fingerprint);
     if (changing && (!source.replace() || additions.met(id))) {
       if (additions.met(id)) throw new Ended(component(Cause.LOCKED, id));
       throw new Ended(
-          pinConflict(id, JarDeclaration.release(jar).orElse(""), additions.lock(), Set.of(id)));
+          pinConflict(id, JarDeclaration.release(jar).orElse(""), additions.lock(), requested));
     }
 
     Optional<CarriedLibrary> library = carried(id, jar, additions);
@@ -618,7 +650,7 @@ public final class ComponentAdder {
             !known.contains(withoutUnmetNames(finding))
                 || refusesAnyway(finding, carried, jars)
                 || (finding instanceof Finding.Named named
-                    && named.releaseRefusal()
+                    && named.batchAdvice()
                     && (additions.met(named.name()) || additions.met(named.provider()))))
         .toList();
   }

@@ -243,6 +243,63 @@ class ComponentVersionsTest {
   }
 
   @Test
+  void aDiskPinConflictListsAllSuppliedIdsInEitherOrder() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path legacy = jar("chime", "1.0.0", "", old, false);
+    Path current = jar("chime", "2.0.0", MINIMUM, fresh, false);
+    Path site = site("pins");
+    lock(site, old, legacy);
+    byte[] before = Files.readAllBytes(site.resolve("world.lock"));
+    for (boolean reverse : List.of(false, true)) {
+      Result refused =
+          run(
+              site,
+              reverse,
+              List.of(
+                  "component",
+                  "add",
+                  "--file",
+                  (reverse ? fresh : current).toString(),
+                  "--file",
+                  (reverse ? current : fresh).toString()));
+      assertEquals(1, refused.exit(), refused.output());
+      assertTrue(refused.output().contains(BOTH), refused.output());
+      assertTrue(
+          refused
+              .output()
+              .contains("--file <sample.chime.jar> --file <sample.pulse.jar> --replace"),
+          refused.output());
+      assertArrayEquals(before, Files.readAllBytes(site.resolve("world.lock")));
+    }
+    add(site, false, 0, current, fresh);
+  }
+
+  @Test
+  void aRequestedUnchangedConsumerStillNeedsItsProvider() throws Exception {
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path current = jar("chime", "2.0.0", MINIMUM, fresh, false);
+    Path site = site("unchanged");
+    lock(site, current);
+    byte[] before = Files.readAllBytes(site.resolve("world.lock"));
+    check(add(site, true, 1, current), "sample.pulse", "2.0.0", BOTH);
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("world.lock")));
+    var index = new Index();
+    index.add("sample.chime", "2.0.0", current);
+    index.add("sample.pulse", "2.0.0", fresh);
+    var server = index.serve(work);
+    try {
+      assertEquals(0, indexAdd(site, "sample.chime").exit());
+      assertTrue(
+          Files.readString(site.resolve("world.lock"))
+              .contains(Fingerprint.of(Files.readAllBytes(fresh)).text()));
+    } finally {
+      server.stop(0);
+    }
+    assertEquals(0, plan(site, false).exit());
+  }
+
+  @Test
   void requestedEdgesMustImproveEvenWhenAlreadyBroken() throws Exception {
     Path old = jar("pulse", "1.9.0", "", null, false);
     Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
@@ -289,7 +346,12 @@ class ComponentVersionsTest {
         jar("root", "1.0.0", "", null, false, "[\"sample.zeta\",\"sample.alpha\"]"));
     index.add(
         "sample.early", "2.0.0", jar("early", "2.0.0", "", null, false, "[\"sample.missing\"]"));
-    index.add("sample.early", "1.0.0", jar("early", "1.0.0", "", null, false));
+    Path early = jar("early", "1.0.0", "", null, false);
+    index.add("sample.early", "1.0.0", early);
+    index.add(
+        "sample.branch",
+        "1.0.0",
+        jar("branch", "1.0.0", "", null, false, "[\"sample.early\",\"sample.alpha\"]"));
     var server = index.serve(work);
     try {
       Path site = site("order");
@@ -299,6 +361,15 @@ class ComponentVersionsTest {
         assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(expected)).text()), lock);
       }
       assertEquals(0, indexAdd(site("later"), "sample.early", "sample.alpha").exit());
+      Path branch = site("branch");
+      Result result = indexAdd(branch, "sample.branch");
+      assertEquals(0, result.exit(), result.output());
+      String selected = Files.readString(branch.resolve("world.lock"));
+      for (Path expected : List.of(early, a2, fresh)) {
+        assertTrue(
+            selected.contains(Fingerprint.of(Files.readAllBytes(expected)).text()), selected);
+      }
+      assertFalse(selected.contains("sample.missing"), selected);
     } finally {
       server.stop(0);
     }
