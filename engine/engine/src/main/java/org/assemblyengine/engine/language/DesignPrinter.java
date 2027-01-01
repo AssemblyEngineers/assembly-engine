@@ -150,10 +150,7 @@ public final class DesignPrinter {
       if (layout != null && !Language.worldFile(layout, libraries, path)) continue;
       var bytes = Objects.requireNonNull(sources.get(path)).bytes();
       boolean world = layout != null || sources.containsKey("world.ae");
-      if (world
-          ? path.equals("world.ae")
-              || (path.endsWith("/assembly.ae") && path.indexOf('/') == path.lastIndexOf('/'))
-          : path.equals(Language.SITE_FILE)) continue;
+      if (world ? isWorldHeader(path) : path.equals(Language.SITE_FILE)) continue;
       var read = world ? SourceReader.readDesign(path, bytes) : SourceReader.read(path, bytes);
       if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       for (Syntax.Block block : done.value().blocks()) {
@@ -171,6 +168,11 @@ public final class DesignPrinter {
       }
     }
     return found;
+  }
+
+  private static boolean isWorldHeader(String path) {
+    return path.equals("world.ae")
+        || (path.endsWith("/assembly.ae") && path.indexOf('/') == path.lastIndexOf('/'));
   }
 
   /// A qualified declaration can reserve a name only in the assembly that contains its file.
