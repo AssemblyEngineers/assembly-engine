@@ -31,8 +31,6 @@ public final class Servers {
   private static final Pattern ABSOLUTE = Pattern.compile("/|[A-Za-z]:[\\\\/]");
   private static final List<String> MEMBERS = List.of("key", "port", "sandbox", "sites");
   private static final int MAX_PORT = 65_535;
-  private static final String NOT_JSON =
-      "this is not valid JSON. Check for a missing quote, or a comma too many or too few";
 
   private Servers() {}
 
@@ -94,12 +92,15 @@ public final class Servers {
     return read("servers.json", bytes);
   }
 
-  /// Reads a named `servers.json`, keeping its path in the refusal reason. The reason of the JSON
-  /// reader is left out, since it can quote the file, and a key without its quotes is read as a
-  /// number.
+  /// Reads a named `servers.json`, keeping its path in the refusal reason.
+  ///
+  /// The file holds keys, and a person can write one in any place. So a reason quotes nothing from
+  /// the file but a name that is allowed for a server, which tells the entries apart and is not a
+  /// secret. The JSON reader's own reason can quote a key that lacks its quotes, so it is left out.
   public static Reading<Accepted> read(String file, byte[] bytes) {
     return switch (CanonicalJson.readValue(bytes)) {
-      case ReadResult.Refused _ -> new Reading.Refused<>(new Refusal(Cause.NOT_A_VALUE, NOT_JSON));
+      case ReadResult.Refused _ ->
+          new Reading.Refused<>(new Refusal(Cause.NOT_A_VALUE, file + " cannot be read as JSON"));
       case ReadResult.Accepted accepted -> readValue(accepted.value(), file);
     };
   }
@@ -119,7 +120,9 @@ public final class Servers {
     Tree root = Tree.of(value, Cause.INVALID_MEMBERS, file);
     for (Map.Entry<String, Tree> entry : root.entries().entrySet()) {
       if (!NAME.matcher(entry.getKey()).matches()) {
-        throw entry.getValue().mismatch("must be named by a server name");
+        throw root.mismatch(
+            "must name each server with a lowercase letter and up to 63 more lowercase letters,"
+                + " digits, _ or -");
       }
 
       servers.put(entry.getKey(), server(entry.getValue()));
@@ -130,7 +133,12 @@ public final class Servers {
 
   /// Reads one server's members.
   private static Server server(Tree node) {
-    node.object(MEMBERS, List.of());
+    List<String> names = List.copyOf(node.entries().keySet());
+    node.object(MEMBERS, names);
+    if (!MEMBERS.containsAll(names)) {
+      throw node.mismatch("must have no members but key, port, sandbox and sites");
+    }
+
     String key = node.member("key").string(KEY, "must be a key of letters, digits and . _ ~ + / -");
     int port = (int) node.member("port").integerBetween(1, MAX_PORT);
     boolean sandbox = node.member("sandbox").bool();

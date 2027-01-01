@@ -20,6 +20,12 @@ final class ServerSetup {
       "The server needs the sync mod, a Fabric mod through which ae reads and changes a Minecraft"
           + " world. How to set it up:";
 
+  private static final String NOT_JSON =
+      """
+      Check for a missing quote, a comma too many or too few, a name given twice, and a number that
+      is not whole. Save the file as UTF-8, without a byte order mark.
+      """;
+
   private ServerSetup() {}
 
   /// Where a person reads how to set up a server for the `ae` they run, which may be older than the
@@ -35,7 +41,8 @@ final class ServerSetup {
   /// What to do about a finding, or nothing for a finding that is not about `servers.json`.
   static String after(Finding finding, Path world) {
     if (finding instanceof Finding.Plain plain && plain.code() == Code.SERVERS_FILE) {
-      return "What is wrong: " + Lines.printable(plain.detail()) + ".\n" + example(world);
+      String wrong = "What is wrong: " + Lines.printable(plain.detail()) + ".\n";
+      return wrong + (plain.cause() == Cause.NOT_A_VALUE ? NOT_JSON : "") + example(world);
     }
     if (finding.code() == Code.UNKNOWN_SERVER && finding.cause() == Cause.SITE_NOT_LISTED) {
       return "Add the folder of this world to the `sites` of that server: " + json(world) + "\n";

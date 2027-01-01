@@ -154,15 +154,20 @@ class ServersTest {
   }
 
   @Test
-  void aFileThatIsNotJsonIsRefusedWithoutQuotingIt() {
-    String key = "98765432109876543210123";
+  void aKeyInTheWrongPlaceIsNotQuoted() {
+    String rest = "\"port\":1,\"sandbox\":true,\"sites\":[\"/srv/hall\"]";
+    for (String file :
+        List.of(
+            "{\"main\":{\"key\":98765SECRET," + rest + "}}",
+            "{\"main\":{\"key\":98765432109876543210123," + rest + "}}",
+            "{\"main\":{\"key\":\"98765 SECRET\"," + rest + "}}",
+            "{\"main\":{\"key\":\"k\",\"98765SECRET\":\"\"," + rest + "}}",
+            "{\"98765SECRET\":{\"key\":\"k\"," + rest + "}}",
+            "{\"98765SECRET\":1}")) {
+      String reason = refused(bytes(file)).refusal().reason();
 
-    String reason =
-        refused(bytes("{\"main\":{\"port\":1,\"key\":" + key + "}}")).refusal().reason();
-
-    assertFalse(reason.contains(key), reason);
-    assertEquals(
-        reason, refused(bytes("{\"main\":{\"key\":\"k\",\"port\":1,}}")).refusal().reason());
+      assertFalse(reason.contains("98765"), reason);
+    }
   }
 
   @Test

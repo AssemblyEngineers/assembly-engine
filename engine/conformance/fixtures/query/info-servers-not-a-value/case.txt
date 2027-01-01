@@ -12,7 +12,9 @@ not a value
 1
 == stdout
 AE8001 not_a_value at servers.json: servers.json is not accepted: not_a_value.
-What is wrong: this is not valid JSON. Check for a missing quote, or a comma too many or too few.
+What is wrong: servers.json cannot be read as JSON.
+Check for a missing quote, a comma too many or too few, a name given twice, and a number that
+is not whole. Save the file as UTF-8, without a byte order mark.
 A file with one server looks like this:
 
 {

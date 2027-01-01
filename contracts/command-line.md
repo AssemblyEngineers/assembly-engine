@@ -86,7 +86,7 @@ In a world the first line names the world and its assemblies, and the first comm
 | It has no stored registry dump | `ae fetch registry --servers ../servers.json --help` |
 | It has both | `ae plan` with the name of the assembly |
 
-After a fetch comes the row `Connect a server:` with the address of the guide for the version of `ae` in use, and below it that the row is for a world without a servers file yet. `ae` does not look for that file, because it belongs to the machine and every command names it with `--servers`.
+After a fetch comes the row `Connect a server:` with the address of the guide for the version of `ae` in use, and below it that the row is for a world without a servers file yet. `ae` does not look for that file, because it belongs to the machine and both fetch commands name it with `--servers`.
 
 To learn whether a snapshot or a registry dump is stored, stop at the first file that has the name of one. Do not open it, and do not list the rest.
 
