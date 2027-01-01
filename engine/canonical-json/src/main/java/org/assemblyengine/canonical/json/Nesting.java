@@ -69,13 +69,23 @@ final class Nesting {
         ordered.put(
             key, Objects.requireNonNull(member.getValue(), "an object value cannot be null"));
       }
+      depth = depthOf(ordered.values());
       values = Collections.unmodifiableMap(ordered);
-      depth = depthOf(values.values());
     }
 
     @Override
     public Set<Entry<String, JsonValue>> entrySet() {
       return values.entrySet();
+    }
+
+    @Override
+    public Set<String> keySet() {
+      return values.keySet();
+    }
+
+    @Override
+    public Collection<JsonValue> values() {
+      return values.values();
     }
 
     @Override
