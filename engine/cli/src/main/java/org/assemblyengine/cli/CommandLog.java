@@ -1,6 +1,13 @@
 package org.assemblyengine.cli;
 
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.assemblyengine.authoring.JobEnd;
+import org.assemblyengine.authoring.SolveJob;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Finding;
@@ -16,10 +23,12 @@ import org.slf4j.event.Level;
 /// A person may pass the file on to someone who helps them, so a line never holds what a design
 /// says or what was typed. A finding is logged as its code, its cause and its place, since its
 /// message quotes the design, and a command as its words, without its options and their values. An
-/// exception is logged whole.
+/// exception is logged whole, except one that ended the code of an extension.
 final class CommandLog {
   // A broken design can have thousands of findings, and the first ones explain a refusal.
   private static final int FINDINGS = 20;
+  private static final int CAUSES = 10;
+  private static final Pattern FINDING_REASON = Pattern.compile("AE\\d{4}");
 
   private static final Logger LOG = LoggerFactory.getLogger(CommandLog.class);
 
@@ -75,14 +84,76 @@ final class CommandLog {
             () -> LOG.warn("refused: {}: {}", invalid.path(), invalid.getMessage()));
   }
 
+  /// A conversion, an undo or a recovery was refused. The reasons in its result are fixed text
+  /// unless a finding gave them, and such a reason starts with the code of the finding.
+  static void refused(Event.WorldConversion conversion) {
+    conversion
+        .refusal()
+        .ifPresentOrElse(
+            CommandLog::refused,
+            () -> {
+              if (conversion.insufficientSpace()) refused("there is too little space for staging");
+              refusals(conversion.refusals());
+            });
+  }
+
+  /// Logs the first refusals of a preview. The message of a finding is left out, as it can quote
+  /// the design.
+  private static void refusals(List<JsonValue> refusals) {
+    for (JsonValue element : refusals.subList(0, Math.min(FINDINGS, refusals.size()))) {
+      if (element instanceof JsonObject refusal
+          && refusal.members().get("path") instanceof JsonString path
+          && refusal.members().get("reason") instanceof JsonString reason) {
+        Matcher code = FINDING_REASON.matcher(reason.value());
+        LOG.warn("refused: {}: {}", path.value(), code.lookingAt() ? code.group() : reason.value());
+      }
+    }
+    int left = refusals.size() - FINDINGS;
+    if (left > 0) LOG.warn("refused: and {} more reasons", left);
+  }
+
+  /// A solve or a survey ended. Only a failure is logged, since every other end is a result.
+  static void jobEnded(SolveJob job, JobEnd end) {
+    if (!(end instanceof JobEnd.Failed)) return;
+    job.thrown()
+        .ifPresentOrElse(
+            CommandLog::jobFailed,
+            () -> failed("what the solver or the survey returned cannot be used"));
+  }
+
+  /// An exception ended a solve or a survey. Its message is left out, because the code of an
+  /// extension can write a part of the design into it.
+  static void jobFailed(Throwable thrown) {
+    LOG.error("the solver or the survey failed: {}", new WithoutMessages(thrown));
+  }
+
+  /// The classes and stack traces of an exception and its causes. They are read only when the log
+  /// asks for the text, which also handles an exception whose own methods fail.
+  private record WithoutMessages(Throwable thrown) {
+    @Override
+    public String toString() {
+      var text = new StringBuilder();
+      Throwable next = thrown;
+      // A chain of causes can lead back to its start.
+      for (int depth = 0; next != null && depth < CAUSES; depth++) {
+        if (depth > 0) text.append("\nCaused by: ");
+        text.append(next.getClass().getName());
+        for (StackTraceElement frame : next.getStackTrace()) text.append("\nat ").append(frame);
+        next = next.getCause();
+      }
+      return text.toString();
+    }
+  }
+
   /// Nothing caught the exception, and the process ends.
   static void uncaught(Throwable thrown) {
     LOG.error("nothing caught this error, so the process ends", thrown);
   }
 
-  /// Logs the findings of an event and the verdict of a comparison. Every other event is either the
-  /// result the exit status stands for, or a failure, which is logged where it is caught because
-  /// the event no longer has the exception.
+  /// Logs the findings of an event and the verdict of a comparison. Every other event is the result
+  /// the exit status stands for, or is logged by the code that creates it: a failure because the
+  /// event no longer has the exception, and a conversion because only its command knows whether it
+  /// counts as refused.
   static void event(Event event) {
     switch (event) {
       case Event.Refused refused -> refused(refused.findings());

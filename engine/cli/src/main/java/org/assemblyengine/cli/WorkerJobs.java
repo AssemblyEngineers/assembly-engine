@@ -473,6 +473,7 @@ final class WorkerJobs implements Worker.Jobs {
     try (log) {
       end = StopSubjects.checked(run.run(ready.survey(), ready.problem()), start.binding());
     }
+    CommandLog.jobEnded(run, end);
     var texts = ToolText.texts(start.retained().load().orElseThrow().current());
     finish(
         channel,
@@ -714,11 +715,14 @@ final class WorkerJobs implements Worker.Jobs {
       Map<String, byte[]> staged) {
     try {
       problem.captureStore(site, solver.component(), staged);
-    } catch (IOException | IllegalArgumentException _) {
+    } catch (IOException | IllegalArgumentException invalid) {
+      CommandLog.jobFailed(invalid);
       return INVALID_STORE;
     }
 
-    return StopSubjects.checked(solve.run(solver, problem, element, dataFiles), binding);
+    JobEnd end = StopSubjects.checked(solve.run(solver, problem, element, dataFiles), binding);
+    CommandLog.jobEnded(solve, end);
+    return end;
   }
 
   /// Retains the end before releasing waiting requests and the front's job barrier.
@@ -731,6 +735,7 @@ final class WorkerJobs implements Worker.Jobs {
     try {
       acceptance = staging.acceptance(end);
     } catch (IllegalArgumentException invalid) {
+      CommandLog.jobFailed(invalid);
       remove(directory(job));
       Files.createDirectories(directory(job));
       end = new JobEnd.Failed(invalid.getClass().getName() + ": " + invalid.getMessage());

@@ -185,6 +185,8 @@ final class WorldConversionCommand {
   /// Preserve the complete preview even when its findings prevent publication.
   static ExitCode report(EventSink events, Event.WorldConversion result) {
     events.emit(result);
-    return result.refused(events.rendering()) ? ExitCode.REFUSED : ExitCode.FINISHED;
+    if (!result.refused(events.rendering())) return ExitCode.FINISHED;
+    CommandLog.refused(result);
+    return ExitCode.REFUSED;
   }
 }

@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCause;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCell;
@@ -116,7 +117,8 @@ class EventOutputTest {
                 new JsonString("settled"),
                 "reason",
                 new JsonString("No interrupted conversion or undo.")));
-    var events = List.<Event>of(new Event.WorldConversion(result));
+    var events =
+        List.<Event>of(new Event.WorldConversion(new ConversionOutcome(result, Optional.empty())));
     var expected =
         new Output(
             "{\"reason\":\"No interrupted conversion or undo.\",\"status\":\"settled\"}\n", "");

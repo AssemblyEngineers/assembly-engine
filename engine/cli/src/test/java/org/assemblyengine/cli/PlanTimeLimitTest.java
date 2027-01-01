@@ -189,7 +189,7 @@ class PlanTimeLimitTest {
   // that a published plan would replace, so a write is seen whatever the plan holds, and the
   // snapshot store's lock files, which a store a fetch made holds, so the plan's lock writes none.
   // It is made at `site`, which must not exist.
-  private static Path site(String name, Path site) throws IOException {
+  static Path site(String name, Path site) throws IOException {
     Path directory = CASES.resolve(name);
     Path base = FIXTURES.resolve(Files.readString(directory.resolve("base.txt")).strip());
     copy(base, site);

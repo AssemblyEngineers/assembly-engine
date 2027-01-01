@@ -2,6 +2,7 @@ package org.assemblyengine.authoring;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
@@ -14,6 +15,7 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.SurveyOutcome;
 import org.assemblyengine.authoring.api.SurveyProblem;
 import org.assemblyengine.extension.api.Name;
+import org.jspecify.annotations.Nullable;
 
 /// One job of the worker: one call of a solver or a survey, its progress on the way and the cancel
 /// it sees.
@@ -33,6 +35,7 @@ public final class SolveJob {
   private boolean started;
   private boolean running;
   private boolean cancelled;
+  private @Nullable Throwable thrown;
 
   /// Where a job's progress goes.
   @FunctionalInterface
@@ -67,7 +70,7 @@ public final class SolveJob {
     if (isCancelled()) return new JobEnd.Ended();
 
     return switch (called) {
-      case Calls.Called.Threw<Outcome>(Throwable thrown) -> new JobEnd.Failed(summary(thrown));
+      case Calls.Called.Threw<Outcome>(Throwable failure) -> failed(failure);
       case Calls.Called.GaveNull<Outcome> _ -> new JobEnd.Failed(NO_OUTCOME);
       case Calls.Called.Gave<Outcome>(Outcome outcome) ->
           reportable(checked(outcome, element, dataFiles));
@@ -83,12 +86,22 @@ public final class SolveJob {
     if (isCancelled()) return new JobEnd.Ended();
 
     return switch (called) {
-      case Calls.Called.Threw<SurveyOutcome>(Throwable thrown) ->
-          new JobEnd.Failed(summary(thrown));
+      case Calls.Called.Threw<SurveyOutcome>(Throwable failure) -> failed(failure);
       case Calls.Called.GaveNull<SurveyOutcome> _ -> new JobEnd.Failed(NO_SURVEY_OUTCOME);
       case Calls.Called.Gave<SurveyOutcome>(SurveyOutcome outcome) ->
           reportable(JobEnd.ofSurvey(outcome));
     };
+  }
+
+  /// What the callback threw, which the summary of the end names without its stack trace. Empty
+  /// before the end, after a cancel and when the job failed for what the callback returned.
+  public synchronized Optional<Throwable> thrown() {
+    return Optional.ofNullable(thrown);
+  }
+
+  private synchronized JobEnd failed(Throwable failure) {
+    thrown = failure;
+    return new JobEnd.Failed(summary(failure));
   }
 
   /// Makes the job's one call into a part, during which its progress is taken.

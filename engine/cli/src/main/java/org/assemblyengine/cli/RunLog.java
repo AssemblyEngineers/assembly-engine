@@ -48,10 +48,11 @@ final class RunLog {
   /// Runs the process's work and returns its exit status. A run that an exception ends has no last
   /// line here, since the exception is logged by what handles it.
   static int record(InstantSource clock, IntSupplier work) {
+    // The version with its build, as four numbers alone are masked like a server's address.
     LOG.info(
         "ae {} started (Java {}, {} {} {})",
         ToolVersion.current(),
-        System.getProperty("java.version"),
+        Runtime.version(),
         System.getProperty("os.name"),
         System.getProperty("os.version"),
         System.getProperty("os.arch"));
