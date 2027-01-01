@@ -74,6 +74,9 @@ final class MaskingTest {
         "password=ab,cd;ef, n=1 | password=[removed], n=1",
         "{\"password\":\"ab\\\"cd\"} | {\"password\":[removed]}",
         "token: 0123456789abcdef | token: [removed]",
+        "token: hunter2 rest | token: [removed] rest",
+        "invalid token: 1234 | invalid token: [removed]",
+        "{\\\"password\\\":\\\"a b\\\",\\\"n\\\":1} | {\\\"password\\\":[removed],\\\"n\\\":1}",
       })
   void hidesSecrets(String line, String masked) {
     assertEquals(masked, mask(line));
@@ -95,7 +98,10 @@ final class MaskingTest {
   @Test
   void hidesTheNamesOfOtherUsers() {
     assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Grace Hopper\\x"));
+    assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Ada van Dyk\\x"));
     assertEquals("/Users/[user] was read", mask("/Users/grace was read"));
+    assertEquals("read /Users/[user], wrote a/b", mask("read /Users/grace, wrote a/b"));
+    assertEquals("/home/[user] and then/or", mask("/home/grace and then/or"));
     assertEquals("/Users/[user]/x", mask("/Users/grace/x"));
     assertEquals("/home/[user]/x", mask("/home/grace/x"));
     assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\grace\\x"));
@@ -143,6 +149,8 @@ final class MaskingTest {
             "token: ",
             "--token, ",
             "/home/a ",
+            "/home/a B C",
+            "password:\\\"",
             "-----BEGIN PRIVATE" + " KEY-----",
             "password=\"")) {
       String line = part.repeat(LogLine.TEXT_LENGTH / part.length());

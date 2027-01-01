@@ -56,6 +56,8 @@ final class LoggingProgram {
         log.info("{} {} {}", new Broken(), new int[] {1, 2}, null);
         log.atWarn().addKeyValue("key", "{}").addKeyValue("b", new Broken()).log("with {}", "keys");
       }
+      case "builder" ->
+          log.atError().log("cannot read {}", "a.ae", new IllegalStateException("broken"));
       case "late" ->
           Runtime.getRuntime().addShutdownHook(new Thread(() -> startLogging(arguments[2])));
       case "threads" -> log.info("main");

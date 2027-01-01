@@ -135,6 +135,15 @@ final class LoggingProcessTest {
   }
 
   @Test
+  void findsAnExceptionAmongTheArgumentsOfABuilder() throws IOException, InterruptedException {
+    assertEquals(UNDISTURBED, start(folder.toString(), "builder").result());
+
+    String log = String.join("\n", lines());
+    assertTrue(
+        log.contains("cannot read a.ae\n    java.lang.IllegalStateException: broken\n"), log);
+  }
+
+  @Test
   void worksWithoutAFolder() throws IOException, InterruptedException {
     Files.writeString(folder, "a file where the folder should be");
     assertEquals(UNDISTURBED, start(folder.toString(), "many", "a").result());
