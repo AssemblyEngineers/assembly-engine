@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
@@ -25,6 +26,7 @@ import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.regex.Pattern;
 import javax.tools.ToolProvider;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -696,6 +698,93 @@ class ComponentVersionsTest {
       server.stop(0);
     }
     assertEquals(0, plan(first, false).exit());
+  }
+
+  @Test
+  void aBatchReplacesTheLibraryOfEachComponentFromFilesAndFromAnIndex() throws Exception {
+    Path pulse = carrying(jar("pulse", "1.9.0", "", null, false), "old-pulse");
+    Path echo = carrying(jar("echo", "1.0.0", "", null, false), "old-echo");
+    Path newPulse = carrying(jar("pulse", "2.0.0", "", null, false), "new-pulse");
+    Path newEcho = carrying(jar("echo", "2.0.0", "", null, false), "new-echo");
+    var index = new Index();
+    index.add("sample.pulse", "2.0.0", newPulse);
+    index.add("sample.echo", "2.0.0", newEcho);
+    var server = index.serve(work);
+    try {
+      for (boolean signed : List.of(false, true)) {
+        Path site = site("libraries" + signed);
+        add(site, false, 0, pulse, echo);
+        String echoBefore = library(site, "sample.echo");
+        String pulseBefore = library(site, "sample.pulse");
+
+        Result result =
+            signed
+                ? indexAdd(site, "sample.pulse", "sample.echo")
+                : add(site, true, 0, newPulse, newEcho);
+
+        assertEquals(0, result.exit(), result.output());
+        String changed =
+            "\"libraries\":[{\"from\":\"%s\",\"id\":\"sample.echo\",\"to\":\"%s\"},"
+                    .formatted(echoBefore, library(site, "sample.echo"))
+                + "{\"from\":\"%s\",\"id\":\"sample.pulse\",\"to\":\"%s\"}]"
+                    .formatted(pulseBefore, library(site, "sample.pulse"));
+        assertTrue(result.output().contains(changed), result.output());
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void aReleaseTheIndexSearchAbandonsLeavesNoLibraryBehind() throws Exception {
+    Path old = carrying(jar("pulse", "1.8.0", "", null, false), "first");
+    Path chosen = carrying(jar("pulse", "1.9.0", "", null, false), "chosen");
+    Path abandoned = carrying(jar("pulse", "2.0.0", FLOOR, null, true), "abandoned");
+    var index = new Index();
+    index.add("sample.pulse", "1.9.0", chosen);
+    index.add("sample.pulse", "2.0.0", abandoned);
+    var server = index.serve(work);
+    try {
+      Path site = site("abandoned");
+      add(site, false, 0, old, jar("chime", "1.0.0", "", old, false));
+      String before = library(site, "sample.pulse");
+
+      Result result = indexAdd(site, "sample.pulse");
+
+      assertEquals(0, result.exit(), result.output());
+      String changed =
+          "\"libraries\":[{\"from\":\"%s\",\"id\":\"sample.pulse\",\"to\":\"%s\"}]"
+              .formatted(before, library(site, "sample.pulse"));
+      assertTrue(result.output().contains(changed), result.output());
+      Path store = site.resolve(".ae-world");
+      String discarded = Fingerprint.of(Files.readAllBytes(abandoned)).digits() + ".jar";
+      assertFalse(Files.exists(store.resolve("components").resolve(discarded)));
+      try (var libraries = Files.list(store.resolve("libraries"))) {
+        assertEquals(2, libraries.count(), "the first library and the chosen one");
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  /// The jar with a library of one design file, so that two designs make two libraries.
+  private static Path carrying(Path jar, String design) throws IOException {
+    try (var zip = FileSystems.newFileSystem(jar)) {
+      Path library = Files.createDirectories(zip.getPath("META-INF/assembly/library"));
+      Files.writeString(library.resolve("library.json"), "{\"uses\":[]}");
+      Files.writeString(library.resolve(design + ".ae"), "# " + design + "\n");
+    }
+    return jar;
+  }
+
+  /// The fingerprint the lock gives the library of `id`.
+  private static String library(Path site, String id) throws IOException {
+    String lock = Files.readString(site.resolve("world.lock"));
+    var entry =
+        Pattern.compile("\"" + Pattern.quote(id) + "\"\\s*:\\s*\"(sha256:[0-9a-f]{64})\"")
+            .matcher(lock.substring(lock.indexOf("\"libraries\"")));
+    assertTrue(entry.find(), lock);
+    return entry.group(1);
   }
 
   @Test

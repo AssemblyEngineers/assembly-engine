@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ComponentSource;
@@ -44,15 +45,18 @@ import org.jspecify.annotations.Nullable;
 /// for a component whose library the run carries, no finding of what its jar or library holds, and
 /// only then stores the jars, the libraries and `ae.lock`, so that a run that refuses or fails
 /// leaves the site as it was, apart from whole jars and libraries it stored under their
-/// fingerprints. A library's entry and the files of its directory are the author's once they are
-/// there, and no run changes either. A signature says who published a jar and not that it is safe,
-/// so every jar still goes through the checks the registry makes before it loads a class. Nothing
-/// here loads a class of a component.
+/// fingerprints. The files of a library's directory are the author's once they are there, and no
+/// run changes them. A library's entry changes only when a run replaces the component whose locked
+/// jar carries that library. A signature says who published a jar and not that it is safe, so every
+/// jar still goes through the checks the registry makes before it loads a class. Nothing here loads
+/// a class of a component.
 public final class ComponentAdder {
   /// How long a read of the host waits for a byte before the run ends.
   public static final Duration READ_TIMEOUT = Duration.ofMinutes(2);
 
   private static final int INDEX_LIMIT = 1_048_576;
+  // How a load finds a library directory that no longer has the files it was stored with.
+  private static final Set<Cause> EDITED = EnumSet.of(Cause.FINGERPRINT_MISMATCH, Cause.NOT_A_FILE);
   // The causes that are of a component's id, of the lock or of another component, and not of what
   // its jar or library holds. Refusing them for a finding the site already gives would keep it from
   // getting a library it lacks. Every other cause refuses, so a new one does until it is listed
@@ -303,7 +307,7 @@ public final class ComponentAdder {
         bytes.put(wanted, jar);
         declarations.put(wanted, declaration);
         var initial = new Additions(present.components(), present.libraries());
-        var library = carried(id, jar, initial);
+        var library = carried(id, jar, initial, request);
         if (!declaration.constrained()
             && stored.isPresent()
             && library.stream().noneMatch(files -> lacks(id, files, initial))) {
@@ -556,7 +560,7 @@ public final class ComponentAdder {
           pinConflict(id, JarDeclaration.release(jar).orElse(""), additions.lock(), requested));
     }
 
-    Optional<CarriedLibrary> library = carried(id, jar, additions);
+    Optional<CarriedLibrary> library = carried(id, jar, additions, source);
     // A jar given twice is met again before the run has stored anything of it.
     if (!changing
         && locked.isPresent()
@@ -567,28 +571,92 @@ public final class ComponentAdder {
     } else {
       additions.add(id, fingerprint, jar);
     }
-    library.ifPresent(files -> additions.carry(id, files));
+    if (library.isPresent()) {
+      additions.carry(id, library.get());
+    } else if (changing) {
+      additions.drop(id);
+    }
   }
 
   // Carried libraries
 
-  /// The library a component's jar carries, once the lock is known to have no other under the
-  /// component's id, since a run never changes a library the lock names. A component the run would
-  /// add whose jar carries none is refused too when the lock has a library under its id.
-  private static Optional<CarriedLibrary> carried(String id, byte[] jar, Additions additions) {
+  /// The library a component's jar carries, once the run may lock that in place of what the lock it
+  /// started from has under the component's id. A locked library that differs changes only with the
+  /// component it came with: the run replaces the component's jar, and the locked jar, as the site
+  /// holds it, carries that library. A component the run would add whose jar carries none is
+  /// refused too when the lock has a library under its id. Only a requested component gets another
+  /// jar, since an index search never revisits a locked dependency. Whether somebody edited the
+  /// stored library is judged with the lock to be.
+  private Optional<CarriedLibrary> carried(
+      String id, byte[] jar, Additions additions, ComponentSource source) throws EngineIoException {
     Optional<CarriedLibrary> library = CarriedLibrary.of(jar);
-    Optional<Fingerprint> locked = additions.library(id);
-    boolean refused =
-        locked.isPresent()
-            && library
-                .map(files -> !files.fingerprint().equals(locked.get()))
-                .orElseGet(() ->
-                    additions.locked(id).isEmpty()
-                        || !additions.locked(id).orElseThrow().equals(Fingerprint.of(jar)));
-    if (refused) {
+    Optional<Fingerprint> locked = additions.libraryAtStart(id);
+    if (locked.isEmpty()) {
+      return library;
+    }
+
+    Optional<Fingerprint> component = additions.lockedAtStart(id);
+    boolean sameJar = component.equals(Optional.of(Fingerprint.of(jar)));
+    boolean differs =
+        library.map(files -> !files.fingerprint().equals(locked.get())).orElse(!sameJar);
+    if (!differs) {
+      return library;
+    }
+
+    if (!source.replace()) {
       throw new Ended(component(Cause.LIBRARY_LOCKED, id));
     }
-    return library;
+    String foreign =
+        " Remove "
+            + id
+            + " under libraries in world.lock to use the component's own library, or lock the other"
+            + " library under another ID.";
+    if (component.isEmpty()) {
+      throw libraryLocked(
+          id,
+          "The world locks a library under "
+              + id
+              + " but no component "
+              + id
+              + ", so the library did not come with this jar."
+              + foreign);
+    }
+
+    if (!sameJar) {
+      byte[] held =
+          SiteStore.held(files, component.get())
+              .orElseThrow(() ->
+                  libraryLocked(
+                      id,
+                      "The world does not hold the locked jar of "
+                          + id
+                          + ", so its library cannot be checked. Add the locked release of "
+                          + id
+                          + " again, then repeat this command."));
+      if (CarriedLibrary.of(held).map(CarriedLibrary::fingerprint).equals(locked)) {
+        return library;
+      }
+    }
+    throw libraryLocked(
+        id,
+        "The world locks a library under "
+            + id
+            + " that did not come with the locked "
+            + id
+            + "."
+            + foreign);
+  }
+
+  /// A refused replacement says which condition of a library's replacement failed.
+  private static Ended libraryLocked(String id, String reason) {
+    return new Ended(
+        new Finding.Named(
+            Code.DISTRIBUTION_COMPONENT,
+            Cause.LIBRARY_LOCKED,
+            Place.NONE,
+            id,
+            FindingCells.NONE,
+            reason));
   }
 
   /// Whether the site is missing the lock's entry or the directory of the library of a component
@@ -602,7 +670,7 @@ public final class ComponentAdder {
   /// Checks the lock to be, and writes the jars, the libraries and then the lock, or refuses.
   private Outcome<ComponentsAdded> commit(SiteLock.Present present, Additions additions)
       throws EngineIoException {
-    var done = new Outcome.Done<>(new ComponentsAdded(additions.met()));
+    var done = new Outcome.Done<>(new ComponentsAdded(additions.met(), additions.libraryChanges()));
     // A library of a component met as it is may have been edited since it was stored.
     byte[] lock = SiteLock.text(additions.lock(), additions.libraries());
     List<Finding> refusing = refusing(lock, additions);
@@ -639,9 +707,10 @@ public final class ComponentAdder {
     }
   }
 
-  /// The findings that refuse the run, of those a load of the candidate gives before it loads a
-  /// class, in the order a load gives them: each that a load of the site as it is does not give,
-  /// and each that [#refusesAnyway] keeps although the site gives it.
+  /// The findings that refuse the run. First those of [#edited], then, of those a load of the
+  /// candidate gives before it loads a class, in the order a load gives them, each that a load of
+  /// the site as it is does not give and each that [#refusesAnyway] keeps although the site gives
+  /// it.
   private List<Finding> refusing(byte[] lock, Additions additions) throws EngineIoException {
     var candidate = new ComponentRegistry.Candidate(lock, additions.jars(), additions.releases());
     Set<String> carried = additions.carried().keySet();
@@ -660,14 +729,49 @@ public final class ComponentAdder {
         layout == null
             ? ComponentRegistry.read(site, candidate)
             : ComponentRegistry.read(layout, candidate);
-    return findings(proposed).stream()
-        .filter(finding ->
-            !known.contains(withoutUnmetNames(finding))
-                || refusesAnyway(finding, carried, jars)
-                || (finding instanceof Finding.Named named
-                    && named.batchAdvice()
-                    && (additions.met(named.name()) || additions.met(named.provider()))))
-        .toList();
+    var refusing =
+        findings(proposed).stream()
+            .filter(finding ->
+                !known.contains(withoutUnmetNames(finding))
+                    || refusesAnyway(finding, carried, jars)
+                    || (finding instanceof Finding.Named named
+                        && named.batchAdvice()
+                        && (additions.met(named.name()) || additions.met(named.provider()))));
+    return Stream.concat(edited(known, additions).stream(), refusing).toList();
+  }
+
+  /// A load of the site finds a library whose stored files somebody edited. Where the lock to be
+  /// stops naming that directory, the load of the candidate no longer would, and the edit would
+  /// drop out of the design without a word. An absent directory has nothing to lose.
+  private List<Finding> edited(List<Finding> known, Additions additions) {
+    var changed = new LinkedHashSet<String>();
+    additions.libraryChanges().forEach(change -> changed.add(change.id()));
+    var edited = new ArrayList<Finding>();
+    for (Finding finding : known) {
+      if (finding instanceof Finding.Named named
+          && named.code() == Code.LOCK_LIBRARY
+          && EDITED.contains(named.cause())
+          && changed.contains(named.name())) {
+        String directory = files.library(additions.libraryAtStart(named.name()).orElseThrow());
+        String reason =
+            "The files of the library "
+                + named.name()
+                + " in "
+                + directory
+                + " were edited, and this update would stop using them. Copy your changes to a"
+                + " library of your own under another ID, then delete that directory and repeat"
+                + " this command.";
+        edited.add(
+            new Finding.Named(
+                named.code(),
+                named.cause(),
+                named.place(),
+                named.name(),
+                FindingCells.NONE,
+                reason));
+      }
+    }
+    return edited;
   }
 
   /// The finding, without the names of the components it lacks if it is of an unmet requirement.

@@ -1,0 +1,6 @@
+--json
+component
+add
+--file
+kit.jar
+--replace

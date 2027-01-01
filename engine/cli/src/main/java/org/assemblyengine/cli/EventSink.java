@@ -197,8 +197,10 @@ final class EventSink {
           Event.SolveProgress _,
           Event.StagesApplied _,
           Event.StagesRolledBack _ -> {}
-      case Event.ComponentsMet met ->
-          met.met().forEach(component -> out.print(componentLine(component) + "\n"));
+      case Event.ComponentsMet met -> {
+        met.done().met().forEach(component -> out.print(componentLine(component) + "\n"));
+        met.done().libraries().forEach(library -> out.print(libraryLine(library) + "\n"));
+      }
       case Event.Finished finished ->
           out.print(
               "files: " + finished.files() + ", rewritten: " + finished.rewritten().size() + "\n");
@@ -488,6 +490,15 @@ final class EventSink {
       case ComponentsAdded.Met.Added added -> "added: " + added.id() + " " + added.fingerprint();
       case ComponentsAdded.Met.Unchanged unchanged -> "unchanged: " + unchanged.id();
     };
+  }
+
+  /// Draws a library that followed its component as one line: its id and old fingerprint, and the
+  /// new one unless the lock names none.
+  private static String libraryLine(ComponentsAdded.LibraryChange library) {
+    return library
+        .to()
+        .map(to -> "library replaced: " + library.id() + " " + library.from() + " -> " + to)
+        .orElseGet(() -> "library removed: " + library.id() + " " + library.from());
   }
 
   /// Keep the refusal's precedence and list the individual dependencies in receipt order.

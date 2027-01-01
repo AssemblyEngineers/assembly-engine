@@ -1,0 +1,7 @@
+component
+add
+--file
+twin.jar
+--file
+kit.jar
+--replace

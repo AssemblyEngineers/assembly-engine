@@ -1,0 +1,2 @@
+{"command":"component add","event":"started","files":["kit.jar"]}
+{"added":[{"fingerprint":"sha256:587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc","id":"fixture.kit"}],"event":"finished","libraries":[{"from":"sha256:da2d3f7200c0c5205d0afebb0abdb9b1d6dfd49e2b305d93ec3d415c33f549e3","id":"fixture.kit"}],"unchanged":[]}

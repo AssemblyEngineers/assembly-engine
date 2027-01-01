@@ -98,7 +98,7 @@ final class EventJson {
       case Event.ComponentStarted started -> started("component add", "id", text(started.id()));
       case Event.ComponentFilesStarted started ->
           started("component add", "files", strings(started.files()));
-      case Event.ComponentsMet met -> componentsMet(met.met());
+      case Event.ComponentsMet met -> componentsMet(met.done());
       case Event.SolveStarted started -> solving(started);
       case Event.SolveProgress progress -> solveProgress(progress);
       case Event.SolveFinished finished -> finished(finished.result());
@@ -496,22 +496,37 @@ final class EventJson {
   }
 
   /// The finished event of `ae component add`: the components added, as their id and fingerprint,
-  /// and the ids of those that were in the lock already, each in the order the run met them.
-  private static JsonValue componentsMet(List<ComponentsAdded.Met> met) {
+  /// and the ids of those that were in the lock already, each in the order the run met them. The
+  /// libraries replaced or removed are a member only when there are any, so that a run that leaves
+  /// them alone writes the same bytes.
+  private static JsonValue componentsMet(ComponentsAdded done) {
     var added = new ArrayList<JsonValue>();
     var unchanged = new ArrayList<JsonValue>();
-    for (ComponentsAdded.Met component : met) {
+    for (ComponentsAdded.Met component : done.met()) {
       switch (component) {
         case ComponentsAdded.Met.Added(var id, var fingerprint) ->
             added.add(object(Map.of("fingerprint", text(fingerprint), "id", text(id))));
         case ComponentsAdded.Met.Unchanged(var id) -> unchanged.add(text(id));
       }
     }
-    return object(
-        Map.of(
-            "added", new JsonArray(added),
-            "event", text("finished"),
-            "unchanged", new JsonArray(unchanged)));
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("added", new JsonArray(added));
+    members.put("event", text("finished"));
+    members.put("unchanged", new JsonArray(unchanged));
+    if (!done.libraries().isEmpty()) {
+      members.put(
+          "libraries", new JsonArray(done.libraries().stream().map(EventJson::library).toList()));
+    }
+    return object(members);
+  }
+
+  /// A library that followed its component, without `to` when the lock names none.
+  private static JsonValue library(ComponentsAdded.LibraryChange change) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("from", text(change.from()));
+    members.put("id", text(change.id()));
+    change.to().ifPresent(to -> members.put("to", text(to)));
+    return object(members);
   }
 
   /// The finished event of `ae info`: the game, mod and protocol, and each dimension with its id,

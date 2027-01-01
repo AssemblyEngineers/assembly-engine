@@ -1,0 +1,1 @@
+The directory of the locked library is absent, so it holds no edit to lose: the library is replaced. Verifies R-DIST-51.

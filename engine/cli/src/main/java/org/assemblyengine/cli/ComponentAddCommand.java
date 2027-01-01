@@ -109,6 +109,6 @@ final class ComponentAddCommand implements SiteCommand {
             SiteCommand.finish(
                 events,
                 new Engine(layout).addComponents(source, readTimeout),
-                added -> new Event.ComponentsMet(added.met())));
+                Event.ComponentsMet::new));
   }
 }

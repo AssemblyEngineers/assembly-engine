@@ -1,0 +1,1 @@
+The jar given with --file and --replace carries another library than the locked one, which came with the locked jar. The lock names the new one, and the result says so. fixture.twin locks the old library under its own id, and that entry and the directory stay. Verifies R-DIST-50, R-DIST-51.

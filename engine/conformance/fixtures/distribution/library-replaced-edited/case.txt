@@ -1,0 +1,1 @@
+A file of the locked library was edited, and the new jar carries another library. The run is refused at the directory and the edit stays. Verifies R-DIST-52.

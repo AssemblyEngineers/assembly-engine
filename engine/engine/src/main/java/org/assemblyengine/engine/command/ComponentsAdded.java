@@ -1,14 +1,18 @@
 package org.assemblyengine.engine.command;
 
 import java.util.List;
+import java.util.Optional;
 
-/// What `ae component add` did: each component the run met, in the order it met them.
+/// What `ae component add` did: each component the run met, in the order it met them, and each
+/// library it stopped locking as it was.
 ///
 /// @param met the components, each added to the lock or already in it
-public record ComponentsAdded(List<Met> met) {
-  /// Copies the list.
+/// @param libraries the libraries replaced or removed, in code point order of their ids
+public record ComponentsAdded(List<Met> met, List<LibraryChange> libraries) {
+  /// Copies the lists.
   public ComponentsAdded {
     met = List.copyOf(met);
+    libraries = List.copyOf(libraries);
   }
 
   /// A component the run decided.
@@ -25,4 +29,11 @@ public record ComponentsAdded(List<Met> met) {
     /// The component was locked already with the jar chosen, and the site holds that jar.
     record Unchanged(String id) implements Met {}
   }
+
+  /// A library that followed the component it came with.
+  ///
+  /// @param id the id the library is locked under
+  /// @param from the fingerprint the lock named
+  /// @param to the fingerprint the lock names now, or nothing when it names no library under the id
+  public record LibraryChange(String id, String from, Optional<String> to) {}
 }

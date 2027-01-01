@@ -1,0 +1,1 @@
+The same lock, and the jar given is the locked one: there is no other jar to take a library from, so --replace changes nothing. Verifies R-DIST-51.
