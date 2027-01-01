@@ -54,7 +54,7 @@ public record JarDeclaration(
   public static Optional<JarDeclaration> read(byte[] jar) {
     return switch (inspect(jar)) {
       case Reading.Accepted<JarDeclaration> accepted -> Optional.of(accepted.value());
-      case Reading.Refused<JarDeclaration> ignored -> Optional.empty();
+      case Reading.Refused<JarDeclaration> _ -> Optional.empty();
     };
   }
 

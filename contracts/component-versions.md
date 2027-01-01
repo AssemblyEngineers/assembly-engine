@@ -1,6 +1,6 @@
 # Compatibility between required components
 
-Contract for ASS-963. A consumer can require a minimum release of a direct dependency. A provider can require consumers to have been built for a particular release of it or later. Both checks apply to the engine, authoring and Studio parts. They use the exact jars the world locks and work offline.
+A consumer can require a minimum release of a direct dependency. A provider can require consumers to have been built for a particular release of it or later. Both checks apply to the engine, authoring and Studio parts. They use the exact jars the world locks and work offline.
 
 ## Declaration
 
@@ -37,13 +37,12 @@ The provider must have a valid release if it declares `compatibleSince` or any c
 
 ## Opening a world
 
-ASS-963 supplies the Engine's verdict and diagnostic for Studio. ASS-1034
-implements the Studio side of this contract. Studio accepts both new members,
-asks the Engine about the same lock before starting any extension part and
-shows its finding and advice. It compares no versions itself. It starts no
-parts on a compatibility refusal or when the Engine cannot answer, and
-retries after a repair without reopening the world. Existing handling of
-an individual missing or broken jar stays in place.
+The Engine supplies the compatibility verdict and diagnostic for Studio.
+Studio accepts both new members, asks the Engine about the same lock before
+starting any extension part and shows its finding and advice. It compares no
+versions itself. It starts no parts on a compatibility refusal or when the
+Engine cannot answer, and retries after a repair without reopening the world.
+Existing handling of an individual missing or broken jar stays in place.
 
 After checking the locked archives and their declarations, check each direct requirement throughout the graph. Keep the existing missing requirement and broken archive findings when the required jar cannot be read. Check the entire set before loading any component class, constructing an entry or starting an authoring or Studio part. A refusal registers nothing. Apply the same check to a proposed lock before committing it.
 
@@ -85,7 +84,7 @@ After implementation, use the same pair with the minimum declared. Prove that a 
 
 Test a missing minimum, one below the floor, equality and a higher minimum. Test a floor above the provider's release and a provider with no consumers. Check that a single replacement can fail in either direction and that both the multi-ID index command and the disk batch succeed together. Exercise a shared provider with several consumers and verify the help names every ID that must move. Check that the same command works with the IDs in a different order.
 
-Load published jars without either field unchanged. Compare existing lock, plan and payload bytes for unchanged inputs. The ASS-962 trial covers all four pairings. Use an old provider at `1.9.0`, a new provider at `2.0.0` with `compatibleSince` set to `2.0.0`, an old consumer without a minimum and a new consumer requiring `2.0.0`.
+Load published jars without either field unchanged. Compare existing lock, plan and payload bytes for unchanged inputs. Test all four pairings when an extension renames its Java packages. Use an old provider at `1.9.0`, a new provider at `2.0.0` with `compatibleSince` set to `2.0.0`, an old consumer without a minimum and a new consumer requiring `2.0.0`.
 
 | Consumer | Provider | Expected result |
 | --- | --- | --- |
