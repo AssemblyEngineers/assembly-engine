@@ -18,6 +18,11 @@ import org.assemblyengine.extension.api.Name;
 ///   and extension API 0.5.32.
 public record Pick(Name name, List<Name> kinds, int min, int max, Optional<Aspect.Id> aspect) {
   /// Accepts only the named kinds, at least one.
+  ///
+  /// @param name the control name
+  /// @param kinds the accepted kinds, each listed once
+  /// @param min the smallest submitted count
+  /// @param max the largest submitted count, at most 64
   public Pick(Name name, List<Name> kinds, int min, int max) {
     this(name, kinds, min, max, Optional.empty());
   }
@@ -26,6 +31,11 @@ public record Pick(Name name, List<Name> kinds, int min, int max, Optional<Aspec
   /// the aspect or require its owner directly. A claim says nothing about the presence or values of
   /// members on an individual element.
   ///
+  /// @param name the control name
+  /// @param kinds the explicitly accepted kinds, possibly empty
+  /// @param min the smallest submitted count
+  /// @param max the largest submitted count, at most 64
+  /// @param aspect the additional claim that qualifies a kind
   /// @since 0.2.20
   public Pick(Name name, List<Name> kinds, int min, int max, Aspect.Id aspect) {
     this(name, kinds, min, max, Optional.of(aspect));
@@ -33,6 +43,11 @@ public record Pick(Name name, List<Name> kinds, int min, int max, Optional<Aspec
 
   /// Copies the kinds in the supplied order.
   ///
+  /// @param name the control name
+  /// @param kinds the explicitly accepted kinds, each listed once
+  /// @param min the smallest submitted count
+  /// @param max the largest submitted count, at most 64
+  /// @param aspect the additional claim, empty for a kind-only pick
   /// @throws NullPointerException when the name, the list or a kind is null
   /// @throws IllegalArgumentException when neither a kind nor an aspect is given, a kind repeats or
   ///   the bounds are outside 0 through 64 or reversed
@@ -51,6 +66,7 @@ public record Pick(Name name, List<Name> kinds, int min, int max, Optional<Aspec
 
   /// The additional aspect that qualifies a kind, empty for a kind-only pick.
   ///
+  /// @return the aspect ID when the pick accepts claimants, otherwise empty
   /// @since 0.2.20
   @Override
   public Optional<Aspect.Id> aspect() {
