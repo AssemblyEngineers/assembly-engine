@@ -1,6 +1,7 @@
 package org.assemblyengine.authoring.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.LongStream;
+import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -37,6 +39,28 @@ class AuthoringApiValuesTest {
       };
   private static final Solver SOLVER = (problem, job) -> new Stopped("", List.of());
   private static final Box CELL = new Box(new Position(0, 0, 0), new Position(0, 0, 0));
+
+  @Test
+  void picksKeepExplicitNamesAndDistinguishOwners() {
+    var id = new Aspect.Id("example.one", A);
+    var kinds = new ArrayList<>(List.of(C, B));
+    var pick = new Pick(A, kinds, 0, 64, id);
+    kinds.clear();
+    assertEquals(List.of(C, B), pick.kinds());
+    assertEquals(Optional.of(id), pick.aspect());
+    assertEquals(pick, new Pick(A, List.of(C, B), 0, 64, id));
+    assertNotEquals(pick, new Pick(A, List.of(C, B), 0, 64, new Aspect.Id("example.two", A)));
+    assertNotEquals(pick, new Pick(A, List.of(C, B), 0, 64));
+    assertEquals(Optional.empty(), new Pick(A, List.of(B), 1, 1).aspect());
+    assertEquals(List.of(), new Pick(A, List.of(), 1, 1, id).kinds());
+    assertThrows(IllegalArgumentException.class, () -> new Pick(A, List.of(), 1, 1));
+    assertThrows(IllegalArgumentException.class, () -> new Pick(A, List.of(B, B), 1, 1, id));
+    assertThrows(IllegalArgumentException.class, () -> new Pick(A, List.of(), -1, 1, id));
+    assertThrows(IllegalArgumentException.class, () -> new Pick(A, List.of(), 2, 1, id));
+    assertThrows(IllegalArgumentException.class, () -> new Pick(A, List.of(), 1, 65, id));
+    assertThrows(NullPointerException.class, () -> new Pick(A, List.of(B), 1, 1, (Aspect.Id) null));
+    assertThrows(NullPointerException.class, () -> new Pick(A, Arrays.asList(B, null), 1, 1, id));
+  }
 
   private static Handle handle(Name name) {
     return new Handle(name, List.of(Axis.X), 1);

@@ -57,6 +57,14 @@ public final class CheckpointCodec {
     return Base64.getEncoder().encodeToString(bytes);
   }
 
+  /// Reads the registered aspect facts without decoding the retained elements and archive bytes.
+  public static Optional<EditorResult.Aspects> aspects(JsonObject snapshot) {
+    if (snapshot.members().get("metadata") instanceof JsonObject metadata) {
+      return RestartMetadata.readAspects(metadata);
+    }
+    return Optional.empty();
+  }
+
   /// A bound snapshot: its identity, versions, sources, and each element with its runs. An
   /// element's cells are left out, since once the runs are taken from them nothing reads them, and
   /// the runs hold the same cells in far fewer entries. The sources are base64, so their bytes come

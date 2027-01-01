@@ -332,20 +332,39 @@ public record EditorResult(
     }
   }
 
+  /// The component and kind of a checked aspect claim.
+  public record Claim(String component, String kind) {}
+
+  /// Each definition by full id, including definitions with no claimants, and each component's
+  /// direct requirements. A transitive class loader dependency gives no right to use an aspect.
+  public record Aspects(Map<String, List<Claim>> definitions, Map<String, List<String>> requires) {
+    /// A capture with no checked registration. A registered component always has a requirements
+    /// entry, even when it requires nothing.
+    public static final Aspects UNAVAILABLE = new Aspects(Map.of(), Map.of());
+
+    public Aspects {
+      definitions = Map.copyOf(copyLists(definitions));
+      requires = Map.copyOf(copyLists(requires));
+    }
+  }
+
   /// The kinds, the groups of settings and the registry available to editor queries for this
   /// generation.
   ///
   /// @param libraryIds the path of each locked library's directory by the library's id, which a
   ///   data member that names a library's file looks up
+  /// @param aspects checked aspect facts, absent for captures predating their retention
   public record Metadata(
       List<Kind> kinds,
       Map<String, List<String>> libraries,
       List<String> blockIds,
       List<Group> groups,
       BlockStates blockStates,
-      Map<String, String> libraryIds) {
+      Map<String, String> libraryIds,
+      Optional<Aspects> aspects) {
     /// Copies the captured metadata, including each library's uses.
     public Metadata {
+      Objects.requireNonNull(aspects, "aspects");
       libraryIds = Map.copyOf(libraryIds);
       Objects.requireNonNull(blockStates, "blockStates");
       kinds = List.copyOf(kinds);
@@ -361,6 +380,22 @@ public record EditorResult(
               "reference place does not match the captured declarations");
         }
       }
+    }
+
+    /// Supplies the registration to authoring, marking a missing capture explicitly.
+    public Aspects registeredAspects() {
+      return aspects.orElse(Aspects.UNAVAILABLE);
+    }
+
+    /// An older capture without checked aspect facts.
+    public Metadata(
+        List<Kind> kinds,
+        Map<String, List<String>> libraries,
+        List<String> blockIds,
+        List<Group> groups,
+        BlockStates blockStates,
+        Map<String, String> libraryIds) {
+      this(kinds, libraries, blockIds, groups, blockStates, libraryIds, Optional.empty());
     }
 
     /// Metadata of components that declared no group of settings.

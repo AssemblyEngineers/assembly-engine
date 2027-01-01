@@ -157,6 +157,16 @@ final class WorkerGestureFixture implements AutoCloseable {
     tools = new WorkerTools(site, lists, access);
   }
 
+  /// Uses a site with more than two installed components and a separate choice of uses.
+  WorkerGestureFixture(Path site, Map<String, String> mapping, Extension extension)
+      throws Exception {
+    this.site = site;
+    this.extension = extension;
+    retained = compiled("snapshot", mapping);
+    lists = new WorkerLists(site);
+    tools = new WorkerTools(site, lists);
+  }
+
   /// Compiles the site as it is now and keeps that compile for later requests, as a server does
   /// after a change.
   void compile() throws Exception {
@@ -233,6 +243,14 @@ final class WorkerGestureFixture implements AutoCloseable {
   JsonArray listed(List<Delivery.Kind> kinds) throws IOException {
     var load = retained.load().orElseThrow();
     return lists.entries(new Delivery.Load(load.fingerprints(), load.uses(), kinds), "tools");
+  }
+
+  JsonArray listed() throws IOException {
+    return lists.entries(load(), "tools");
+  }
+
+  Delivery.Load load() {
+    return retained.load().orElseThrow();
   }
 
   JsonObject begin(String tool) throws IOException {
@@ -394,7 +412,7 @@ final class WorkerGestureFixture implements AutoCloseable {
   }
 
   /// Writes one component jar where its fingerprint says, and gives the fingerprint.
-  private static String lay(Path store, Class<?> engine, String metadata, Map<String, byte[]> parts)
+  static String lay(Path store, Class<?> engine, String metadata, Map<String, byte[]> parts)
       throws IOException {
     var component = new ByteArrayOutputStream();
     try (var zip = new ZipOutputStream(component)) {

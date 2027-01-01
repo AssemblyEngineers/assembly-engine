@@ -42,6 +42,7 @@ import org.assemblyengine.serve.Worker;
 final class WorkerLists implements Worker.Lists {
   private final Engine engine;
   private Map<String, String> fingerprints = Map.of();
+  private EditorResult.Aspects aspects = EditorResult.Aspects.UNAVAILABLE;
   private boolean loaded;
   private Registration registration = new Unavailable();
 
@@ -82,7 +83,7 @@ final class WorkerLists implements Worker.Lists {
           new JsonArray(
               registered.tools().stream()
                   .filter(tool -> load.uses().contains(tool.component()))
-                  .map(WorkerLists::tool)
+                  .map(tool -> tool(tool, load.uses(), aspects))
                   .toList());
       case "jobs" ->
           new JsonArray(
@@ -102,7 +103,7 @@ final class WorkerLists implements Worker.Lists {
 
   /// Keeps the loaded catalog so sessions call the same tool instance that was registered.
   Optional<Catalog> catalog(Delivery.Load load) throws IOException {
-    if (!loaded || !fingerprints.equals(load.fingerprints())) {
+    if (!sameRegistration(load)) {
       read(load);
     }
     return switch (registration) {
@@ -113,9 +114,11 @@ final class WorkerLists implements Worker.Lists {
 
   /// Whether this generation has already failed registration in this worker.
   boolean knownUnavailable(Delivery.Load load) {
-    return loaded
-        && fingerprints.equals(load.fingerprints())
-        && registration instanceof Unavailable;
+    return sameRegistration(load) && registration instanceof Unavailable;
+  }
+
+  private boolean sameRegistration(Delivery.Load load) {
+    return loaded && fingerprints.equals(load.fingerprints()) && aspects.equals(load.aspects());
   }
 
   /// Creates a catalog from one retained generation, independent of discovery's current load.
@@ -130,7 +133,9 @@ final class WorkerLists implements Worker.Lists {
     }
     return parts.isEmpty()
         ? Optional.empty()
-        : captured(AuthoringParts.load(parts.orElseThrow(), metadata.kinds()));
+        : captured(
+            AuthoringParts.load(
+                parts.orElseThrow(), metadata.kinds(), metadata.registeredAspects()));
   }
 
   /// Returns the retained catalog or reports the registration refusal.
@@ -155,6 +160,7 @@ final class WorkerLists implements Worker.Lists {
     var ordered = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     ordered.putAll(mapping);
     fingerprints = Map.copyOf(mapping);
+    aspects = load.aspects();
     loaded = true;
     registration = new Unavailable();
     Outcome<List<LockedComponent>> outcome;
@@ -168,7 +174,7 @@ final class WorkerLists implements Worker.Lists {
       case Outcome.Refused<List<LockedComponent>> refused ->
           refused.findings().forEach(finding -> System.err.println(Lines.finding(finding)));
       case Outcome.Done<List<LockedComponent>> done ->
-          registered(AuthoringParts.load(done.value(), kinds));
+          registered(AuthoringParts.load(done.value(), kinds, aspects));
     }
   }
 
@@ -183,13 +189,13 @@ final class WorkerLists implements Worker.Lists {
   }
 
   /// A listed tool and its handles.
-  private static JsonValue tool(OfferedTool tool) {
+  private static JsonValue tool(OfferedTool tool, List<String> uses, EditorResult.Aspects aspects) {
     var declaration = tool.declaration();
     var fields = new LinkedHashMap<String, JsonValue>();
     fields.put("component", new JsonString(tool.component()));
     fields.put("name", new JsonString(declaration.name().text()));
     fields.put("kinds", names(declaration.kinds()));
-    fields.put("picks", ToolInputs.declaredPicks(declaration));
+    fields.put("picks", ToolInputs.declaredPicks(declaration, uses, aspects));
     fields.put("ranges", ToolInputs.declaredRanges(declaration));
     fields.put(
         "handles", new JsonArray(declaration.handles().stream().map(WorkerLists::handle).toList()));

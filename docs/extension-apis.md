@@ -4,12 +4,19 @@ The guides on the website show [how to write an extension](https://assemblyengin
 This page covers the newest calls and what each one requires.
 
 Use `org.assemblyengine:extension-api:0.5.32` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.19` for tools and solvers. Published versions
+and `org.assemblyengine:authoring-api:0.2.20` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
 that carries extension API 0.5.32 accepts components declaring 0.5.32 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.6.0 carries extension API 0.5.30.
+
+For [aspect picks](../contracts/aspect-picks.md), declare `"api": "0.5.32"` and
+`"api": "0.2.20"` inside `authoring` in `component.json`. The five-argument
+`Pick` constructor accepts an `Aspect.Id` after the count bounds. The explicit
+kind list may be empty. A component may use its own definition or one from a
+direct requirement. A worker carrying authoring API 0.2.19 refuses the part
+with `AE8022 unsupported_api` before loading it.
 
 Declare `"api": "0.5.32"` in `component.json` to define an `Aspect` with
 `Registry.aspect` or claim one with `ElementKind.withAspects`. Update `ae` before

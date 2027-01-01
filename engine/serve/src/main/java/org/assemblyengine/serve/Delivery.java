@@ -7,6 +7,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.workspace.CheckpointCodec;
 
 /// What the front hands a child process when the child takes its next input.
 public sealed interface Delivery
@@ -98,6 +99,11 @@ public sealed interface Delivery
       fingerprints = Map.copyOf(fingerprints);
       uses = List.copyOf(uses);
       kinds = List.copyOf(kinds);
+    }
+
+    /// Registration facts travel with the checkpoint, including when the worker is replaced.
+    public EditorResult.Aspects aspects() {
+      return checkpoint.flatMap(CheckpointCodec::aspects).orElse(EditorResult.Aspects.UNAVAILABLE);
     }
 
     /// A load without a captured checkpoint.

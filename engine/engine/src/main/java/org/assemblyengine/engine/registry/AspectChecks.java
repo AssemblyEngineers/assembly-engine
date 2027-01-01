@@ -240,7 +240,7 @@ final class AspectChecks {
         + ".";
   }
 
-  private static String label(Aspect.Id id) {
+  static String label(Aspect.Id id) {
     return id.component() + ":" + id.name().text();
   }
 }

@@ -33,6 +33,14 @@ public final class AuthoringParts {
   ///
   /// @param components every component of the load, in code point order of id
   public static PartsLoad load(List<LockedComponent> components, List<EditorResult.Kind> kinds) {
+    return load(components, kinds, EditorResult.Aspects.UNAVAILABLE);
+  }
+
+  /// Loads one checked generation. A capture without aspect facts can serve kind-only tools.
+  public static PartsLoad load(
+      List<LockedComponent> components,
+      List<EditorResult.Kind> kinds,
+      EditorResult.Aspects aspects) {
     SortedMap<String, Cause> broken = PartRules.broken(components);
     if (!broken.isEmpty()) {
       var findings = new ArrayList<Finding>();
@@ -50,14 +58,15 @@ public final class AuthoringParts {
       findings.sort(ORDER);
       return new PartsLoad.Refused(findings);
     }
-    return register(components, PartLoaders.of(components), kinds);
+    return register(components, PartLoaders.of(components), kinds, aspects);
   }
 
   /// Constructs and registers the entry of each part, and ends the load at the first that throws.
   static PartsLoad register(
       List<LockedComponent> components,
       SortedMap<String, PartClassLoader> loaders,
-      List<EditorResult.Kind> kinds) {
+      List<EditorResult.Kind> kinds,
+      EditorResult.Aspects aspects) {
     var calls = new Calls();
     var tools = new ArrayList<OfferedTool>();
     var solvers = new ArrayList<OfferedSolver>();
@@ -68,7 +77,7 @@ public final class AuthoringParts {
         continue;
       }
       String entry = component.authoring().orElseThrow().entry();
-      var registrar = new Registrar(component.id(), kinds);
+      var registrar = new Registrar(component.id(), kinds, aspects);
       Calls.Called<Boolean> called = calls.call(loader, () -> registered(entry, loader, registrar));
       registrar.close();
       if (called instanceof Calls.Called.Threw<Boolean>(Throwable thrown)) {

@@ -11,10 +11,12 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.Pick;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.Stopped;
@@ -23,8 +25,10 @@ import org.assemblyengine.authoring.api.Tool;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.PartClasses;
+import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
@@ -164,6 +168,46 @@ class RegistrationTest {
   }
 
   @Test
+  void aPickNeedsADirectRequirementAndARegisteredDefinition() {
+    var facts =
+        new EditorResult.Aspects(
+            Map.of("example.owner:tunable", List.of()),
+            Map.of(
+                "example.tool",
+                List.of("example.middle"),
+                "example.middle",
+                List.of("example.owner")));
+    var indirect = new Registrar("example.tool", List.of(), facts);
+    var direct = new Registrar("example.middle", List.of(), facts);
+    var missing =
+        assertThrows(IllegalArgumentException.class, () -> indirect.tool(picking("tunable")));
+    assertTrue(missing.getMessage().contains("tool mix pick sources uses example.owner:tunable"));
+    assertTrue(missing.getMessage().contains("Add example.owner to requires"));
+    assertTrue(indirect.tools().isEmpty());
+    var unknown =
+        assertThrows(IllegalArgumentException.class, () -> direct.tool(picking("missing")));
+    assertTrue(unknown.getMessage().contains("tool mix pick sources uses example.owner:missing"));
+    assertTrue(unknown.getMessage().contains("does not define example.owner:missing"));
+    assertTrue(direct.tools().isEmpty());
+    direct.tool(picking("tunable"));
+    assertEquals(1, direct.tools().size());
+    var old = new Registrar("example.owner", List.of());
+    assertThrows(IllegalArgumentException.class, () -> old.tool(picking("tunable")));
+    assertTrue(old.tools().isEmpty());
+  }
+
+  private static ToolDeclaration picking(String aspect) {
+    var id = new Aspect.Id("example.owner", new Name(aspect));
+    return new ToolDeclaration(
+        new Name("mix"),
+        List.of(new Name("drum")),
+        List.of(),
+        TOOL,
+        List.of(new Pick(new Name("sources"), List.of(), 1, 2, id)),
+        List.of());
+  }
+
+  @Test
   void aRepeatedSolverIsRejectedIndependentlyOfToolNames() {
     var registrar = new Registrar("fixture.roads", List.of());
     registrar.tool(tool("a"));
@@ -262,7 +306,8 @@ class RegistrationTest {
         java.util.Arrays.stream(components)
             .sorted(Comparator.comparing(LockedComponent::id))
             .toList();
-    return AuthoringParts.register(sorted, PartLoaders.of(sorted), List.of());
+    return AuthoringParts.register(
+        sorted, PartLoaders.of(sorted), List.of(), EditorResult.Aspects.UNAVAILABLE);
   }
 
   private static ToolDeclaration tool(String name) {
