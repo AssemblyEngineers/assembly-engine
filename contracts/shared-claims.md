@@ -16,6 +16,68 @@ Use the [world feature handshake](worlds.md#studio-handshake) from ASS-593. Pres
 existing rules for worlds without `shared_claims`. Enable only after the
 readers support it. The default remains off.
 
+## Commands
+
+Run these commands in the world root. Creating or opening a world with
+one assembly never asks to enable shared claims. Its files stay unchanged
+by this feature. Adding the second assembly enables it as part of the
+same operation. There is no separate enable command.
+
+```sh
+ae world add-assembly --assembly loft --dimension minecraft:overworld --min 0,16,0 --max 15,31,15 --preview
+ae world add-assembly --assembly loft --dimension minecraft:overworld --min 0,16,0 --max 15,31,15 --confirm <fingerprint>
+```
+
+Use the name, dimension, inclusive corners and path checks of
+[`ae world create`](worlds.md). Require a new assembly name and an absent
+directory. Create `loft/assembly.ae` with the same spelling as creation.
+Leave the other assemblies' designs and data alone. On first use, show
+the new header, the change to `.ae-world/format.json`, the protection
+record and the ownership files to be created or updated. Name the
+assembly whose earlier cells need another apply before sharing. Say
+that later work will depend on this feature and that undoing a conversion
+will be refused once it is enabled. Adding further assemblies keeps the
+existing feature list and history.
+
+Check the first assembly's current design before enabling the feature.
+If it fails, show its own findings and the command to check it again,
+for example `ae plan --assembly bay --snapshot <hash> --registry <hash>`.
+Refuse the addition without changing any files.
+
+Removing an assembly directory leaves its protections in force. To
+remove those protections explicitly, name the absent assembly.
+
+```sh
+ae world drop-protections --assembly loft --preview
+ae world drop-protections --assembly loft --confirm <fingerprint>
+```
+
+Show which boxes cease to protect cells in planning and which leave the
+server list. Refuse a present assembly or a missing or unverified record.
+This command leaves ownership and history alone.
+
+The server keeps its previous list until the next apply publishes the
+updated one. Print `ae apply <plan> --servers <file> --server <name>`
+with the instruction to use a current plan of a remaining assembly.
+Neither a preview nor a dry run updates the server.
+
+If the removed assembly still owns built blocks, count their distinct
+positions, including shared ownership. Say that the blocks stay in the
+world and their records stay in history. To take them out, restore the
+assembly folder, empty its design, plan and apply the removal, then
+delete the folder. Other assemblies' surviving claims still apply.
+
+Both commands use the preview and confirmation rules of
+[`ae world convert`](worlds.md). Require exactly one of `--preview` and
+`--confirm <fingerprint>`. With `--json`, return the preview as data with
+the fingerprint and require the same explicit confirmation. Show the
+operation, world, assembly, inputs, changes, warnings, refusals and exact
+next command when confirmation is possible. The preview writes nothing.
+Bind the fingerprint to the operation, arguments and checked inputs and
+proposed changes. Recheck them under the world lock and then the publication
+lock. Refuse pending work, changed evidence or a different fingerprint
+before making the change. Neither command writes blocks or contacts a server.
+
 ## Protection shares
 
 Keep one versioned record at `.ae-world/protection-shares.json` with the
