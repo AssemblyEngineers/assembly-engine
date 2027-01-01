@@ -45,20 +45,6 @@ public final class LockedLibraries {
     };
   }
 
-  /// The component ids a locked library uses, read without loading a component, or nothing when the
-  /// library is missing, edited or broken. The lock need not name all of them.
-  ///
-  /// @throws EngineIoException when reading the library fails
-  public static Optional<List<String>> uses(WorldView layout, Fingerprint library)
-      throws EngineIoException {
-    return Library.uses(RegistryFiles.of(layout), library);
-  }
-
-  /// The path of the file in which a locked library names what it uses, relative to the world.
-  public static String descriptor(WorldView layout, Fingerprint library) {
-    return RegistryFiles.of(layout).library(library) + "/library.json";
-  }
-
   /// The path of a library's directory, relative to the site directory: `.ae/libraries/` and the
   /// digest of its locked fingerprint.
   public static String path(Fingerprint fingerprint) {

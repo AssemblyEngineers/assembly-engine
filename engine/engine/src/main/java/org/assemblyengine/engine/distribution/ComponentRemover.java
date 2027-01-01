@@ -26,7 +26,7 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.JarDeclaration;
-import org.assemblyengine.engine.registry.LockedLibraries;
+import org.assemblyengine.engine.registry.LibraryUses;
 import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.RegistryFiles;
@@ -162,8 +162,7 @@ public final class ComponentRemover {
   private Map<String, List<String>> libraryUses(Removal removal) throws EngineIoException {
     var uses = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
     for (Map.Entry<String, Fingerprint> library : removal.libraries().entrySet()) {
-      LockedLibraries.uses(layout, library.getValue())
-          .ifPresent(ids -> uses.put(library.getKey(), ids));
+      LibraryUses.of(layout, library.getValue()).ifPresent(ids -> uses.put(library.getKey(), ids));
     }
     return uses;
   }
@@ -209,7 +208,7 @@ public final class ComponentRemover {
       refusals.add(
           refusal(
               Cause.USED,
-              new Place.WholeFile(LockedLibraries.descriptor(layout, locked.getValue())),
+              new Place.WholeFile(LibraryUses.file(layout, locked.getValue())),
               id,
               "The locked library "
                   + library
