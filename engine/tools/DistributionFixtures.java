@@ -819,7 +819,9 @@ public final class DistributionFixtures {
     sharedLibraryCases(dist);
     keptLibraryCases(dist);
     completedLibraryCases(dist);
+    replacedLibraryCases(dist);
     refusedLibraryCases(dist);
+    refusedReplacementCases(dist);
   }
 
   private static void componentSelectionCases(String bedrock, String dist, String bedrockOnly) {
@@ -2389,6 +2391,356 @@ public final class DistributionFixtures {
         kitIndex());
   }
 
+  private static String libraryEntry(String jar) {
+    return "sha256:" + carried(jar);
+  }
+
+  private static String replacedLine(String id, String from, String to) {
+    return "library replaced: "
+        + id
+        + " sha256:"
+        + carried(from)
+        + " -> sha256:"
+        + carried(to)
+        + "\n";
+  }
+
+  private static String removedLine(String id, String from) {
+    return "library removed: " + id + " sha256:" + carried(from) + "\n";
+  }
+
+  private static String finishedWithLibraries(String added, String libraries) {
+    return "{\"added\":["
+        + added
+        + "],\"event\":\"finished\",\"libraries\":["
+        + libraries
+        + "],\"unchanged\":[]}\n";
+  }
+
+  private static void replacedLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    String twin = "fixture.twin";
+    new Case(
+            "library-replaced-file",
+            "The jar given with --file and --replace carries another library than the locked"
+                + " one, which came with the locked jar. The lock names the new one, and the"
+                + " result says so. fixture.twin locks the old library under its own id, and that"
+                + " entry and the directory stay.",
+            "R-DIST-50",
+            "R-DIST-51")
+        .site(
+            "ae.lock",
+            lockText(
+                Map.of(kit, fp("kit"), twin, fp("twin")),
+                Map.of(kit, libraryEntry("kit"), twin, libraryEntry("twin"))))
+        .storedJar("kit")
+        .storedJar("twin")
+        .library(carried("kit"), CARRIED.get("kit"))
+        .site("kit.jar", JARS.get("kit2"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .prints(addedLine(kit, "kit2") + replacedLine(kit, "kit", "kit2"))
+        .wrote(
+            lockText(
+                Map.of(kit, fp("kit2"), twin, fp("twin")),
+                Map.of(kit, libraryEntry("kit2"), twin, libraryEntry("twin"))),
+            written(jarPath("kit2"), libraryPaths("kit2"), "ae.lock"));
+    indexed(
+        new Case(
+                "library-replaced-index-json",
+                "The same replacement chosen from the index, as a JSON stream: the finished event"
+                    + " gains the member libraries.",
+                "R-DIST-50",
+                "R-DIST-51")
+            .site("ae.lock", lockedWithLibrary(kit, "kit"))
+            .storedJar("kit")
+            .library(carried("kit"), CARRIED.get("kit"))
+            .run("--json", "component", "add", kit, "--replace", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit2"))
+            .prints(
+                started(kit)
+                    + finishedWithLibraries(
+                        addedJson(kit, "kit2"),
+                        "{\"from\":\"sha256:"
+                            + carried("kit")
+                            + "\",\"id\":\""
+                            + kit
+                            + "\",\"to\":\"sha256:"
+                            + carried("kit2")
+                            + "\"}"))
+            .wrote(
+                lockedWithLibrary(kit, "kit2"),
+                written(jarPath("kit2"), libraryPaths("kit2"), "ae.lock")),
+        kitIndex());
+    removedLibraryCases();
+  }
+
+  private static void removedLibraryCases() {
+    String kit = "fixture.kit";
+    new Case(
+            "library-removed",
+            "The new jar carries no library, and the locked library came with the locked jar: the"
+                + " lock stops naming it and its directory stays.",
+            "R-DIST-50",
+            "R-DIST-51")
+        .site("ae.lock", lockedWithLibrary(kit, "kit"))
+        .storedJar("kit")
+        .library(carried("kit"), CARRIED.get("kit"))
+        .site("kit.jar", JARS.get("kit-bare"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .prints(addedLine(kit, "kit-bare") + removedLine(kit, "kit"))
+        .wrote(lockOf(kit, fp("kit-bare")), written(jarPath("kit-bare"), "ae.lock"));
+    new Case(
+            "library-removed-json",
+            "The same removal as a JSON stream: the member of libraries has no to.",
+            "R-DIST-50",
+            "R-DIST-51")
+        .site("ae.lock", lockedWithLibrary(kit, "kit"))
+        .storedJar("kit")
+        .library(carried("kit"), CARRIED.get("kit"))
+        .site("kit.jar", JARS.get("kit-bare"))
+        .run("--json", "component", "add", "--file", "kit.jar", "--replace")
+        .prints(
+            startedFiles("kit.jar")
+                + finishedWithLibraries(
+                    addedJson(kit, "kit-bare"),
+                    "{\"from\":\"sha256:" + carried("kit") + "\",\"id\":\"" + kit + "\"}"))
+        .wrote(lockOf(kit, fp("kit-bare")), written(jarPath("kit-bare"), "ae.lock"));
+    new Case(
+            "library-replaced-directory-gone",
+            "The directory of the locked library is absent, so it holds no edit to lose: the"
+                + " library is replaced.",
+            "R-DIST-51")
+        .site("ae.lock", lockedWithLibrary(kit, "kit"))
+        .storedJar("kit")
+        .site("kit.jar", JARS.get("kit2"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .prints(addedLine(kit, "kit2") + replacedLine(kit, "kit", "kit2"))
+        .wrote(
+            lockedWithLibrary(kit, "kit2"),
+            written(jarPath("kit2"), libraryPaths("kit2"), "ae.lock"));
+  }
+
+  // The finding with the reason that --replace adds to it.
+  private static Found because(Found found, String reason) {
+    String message = found.message();
+    return new Found(
+        found.code(),
+        found.cause(),
+        found.place(),
+        message.substring(0, message.length() - 1) + ": " + reason,
+        found.name());
+  }
+
+  private static Found notItsOwn(String id) {
+    return because(
+        component("library_locked", id),
+        "The world locks a library under "
+            + id
+            + " that did not come with the locked "
+            + id
+            + ". To use the component's own library, remove "
+            + id
+            + " under libraries in world.lock and repeat this command. To keep the other library"
+            + " too, lock it under another ID and give its elements other names.");
+  }
+
+  private static Found editedFiles(String jar, String id) {
+    return because(
+        library("fingerprint_mismatch", jar, id),
+        "The files of the library "
+            + id
+            + " in "
+            + LIBRARIES
+            + carried(jar)
+            + " were edited, and this update would stop using them. Copy your changes to a library"
+            + " of your own under another ID, give its elements other names, then delete that"
+            + " directory and repeat this command.");
+  }
+
+  private static Found notADirectory(String jar, String id) {
+    return because(
+        library("missing", jar, id),
+        "Something that is not a directory is at "
+            + LIBRARIES
+            + carried(jar)
+            + ", where the library "
+            + id
+            + " is stored. Move it away, then repeat this command.");
+  }
+
+  /// The refusal that ends an index search, which also names the release it stopped at.
+  private static Found stopped(Found refusal, String id, String version) {
+    return new Found(
+        refusal.code(),
+        refusal.cause(),
+        refusal.place(),
+        refusal.message()
+            + " The search stopped at "
+            + id
+            + " "
+            + version
+            + ". To choose another release, name it with --version.",
+        refusal.name());
+  }
+
+  private static void refusedReplacementCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    new Case(
+            "library-replaced-edited",
+            "A file of the locked library was edited, and the new jar carries another library. The"
+                + " run is refused at the directory and the edit stays.",
+            "R-DIST-52")
+        .site("ae.lock", lockedWithLibrary(kit, "kit"))
+        .storedJar("kit")
+        .library(carried("kit"), edited("kit"))
+        .site("kit.jar", JARS.get("kit2"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .refused(editedFiles("kit", kit));
+    new Case(
+            "library-removed-edited",
+            "The same edit, and the new jar carries no library: refused, since the lock would stop"
+                + " naming the directory.",
+            "R-DIST-52")
+        .site("ae.lock", lockedWithLibrary(kit, "kit"))
+        .storedJar("kit")
+        .library(carried("kit"), edited("kit"))
+        .site("kit.jar", JARS.get("kit-bare"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .refused(editedFiles("kit", kit));
+    new Case(
+            "library-replaced-batch-refused",
+            "Two jars, of which fixture.twin could be added and the library of fixture.kit cannot"
+                + " be replaced: nothing of either is stored or locked.",
+            "R-DIST-52")
+        .site("ae.lock", lockedByHand(kit))
+        .storedJar("kit")
+        .library(libraryDigest(handLibrary()), handLibrary())
+        .site("twin.jar", JARS.get("twin"))
+        .site("kit.jar", JARS.get("kit2"))
+        .run("component", "add", "--file", "twin.jar", "--file", "kit.jar", "--replace")
+        .refused(notItsOwn(kit));
+    keptUnderReplaceCases();
+    displacedLibraryCases();
+    searchedReplacementCases(dist);
+  }
+
+  /// A lock whose library under the component's id is one the author made.
+  private static String lockedByHand(String id) {
+    return lockText(Map.of(id, fp("kit")), Map.of(id, "sha256:" + libraryDigest(handLibrary())));
+  }
+
+  private static void keptUnderReplaceCases() {
+    String kit = "fixture.kit";
+    String handDigest = libraryDigest(handLibrary());
+    String handLocked = lockedByHand(kit);
+    new Case(
+            "library-replaced-hand-locked",
+            "The author locked a library of their own under the id, and it did not come with the"
+                + " locked jar: --replace leaves it and says why.",
+            "R-DIST-51")
+        .site("ae.lock", handLocked)
+        .storedJar("kit")
+        .library(handDigest, handLibrary())
+        .site("kit.jar", JARS.get("kit2"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .refused(notItsOwn(kit));
+    new Case(
+            "library-replaced-same-jar",
+            "The same lock, and the jar given is the locked one: there is no other jar to take a"
+                + " library from, so --replace changes nothing.",
+            "R-DIST-51")
+        .site("ae.lock", handLocked)
+        .storedJar("kit")
+        .library(handDigest, handLibrary())
+        .site("kit.jar", JARS.get("kit"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .refused(notItsOwn(kit));
+    new Case(
+            "library-replaced-jar-missing",
+            "The site does not hold the locked jar, so nothing shows where the locked library came"
+                + " from: refused.",
+            "R-DIST-51")
+        .site("ae.lock", lockedWithLibrary(kit, "kit"))
+        .library(carried("kit"), CARRIED.get("kit"))
+        .site("kit.jar", JARS.get("kit2"))
+        .run("component", "add", "--file", "kit.jar", "--replace")
+        .refused(
+            because(
+                component("library_locked", kit),
+                "The world does not hold the locked jar of "
+                    + kit
+                    + ", so its library cannot be checked. Add the locked release of "
+                    + kit
+                    + " again with --replace, then repeat this command."));
+  }
+
+  // Something the author put where the locked library's directory belongs.
+  private static void displacedLibraryCases() {
+    String kit = "fixture.kit";
+    for (String[] update : new String[][] {{"replaced", "kit2"}, {"removed", "kit-bare"}}) {
+      new Case(
+              "library-" + update[0] + "-not-a-directory",
+              "A plain file is at the place of the locked library's directory, which is not absent:"
+                  + " the library is not "
+                  + update[0]
+                  + " and the file stays.",
+              "R-DIST-52")
+          .site("ae.lock", lockedWithLibrary(kit, "kit"))
+          .storedJar("kit")
+          .site(LIBRARIES + carried("kit"), "not a directory\n")
+          .site("kit.jar", JARS.get(update[1]))
+          .run("component", "add", "--file", "kit.jar", "--replace")
+          .refused(notADirectory("kit", kit));
+    }
+  }
+
+  // The refusals a replacement chosen from the index gets, which name the release it stopped at.
+  private static void searchedReplacementCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    String handDigest = libraryDigest(handLibrary());
+    indexed(
+        new Case(
+                "library-replaced-index-edited",
+                "An index search with --replace meets an edited library: the refusal also names"
+                    + " the release the search stopped at.",
+                "R-DIST-51",
+                "R-DIST-52")
+            .site("ae.lock", lockedWithLibrary(kit, "kit"))
+            .storedJar("kit")
+            .library(carried("kit"), edited("kit"))
+            .run("component", "add", kit, "--replace", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit2"))
+            .refused(stopped(editedFiles("kit", kit), kit, "2.0.0")),
+        kitIndex());
+    indexed(
+        new Case(
+                "library-replaced-index-hand-locked",
+                "The same search meets a library the author locked by hand, and names the release"
+                    + " it stopped at. It goes back to no older release.",
+                "R-DIST-51")
+            .site("ae.lock", lockedByHand(kit))
+            .storedJar("kit")
+            .library(handDigest, handLibrary())
+            .run("component", "add", kit, "--replace", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit2"))
+            .refused(stopped(notItsOwn(kit), kit, "2.0.0")),
+        kitIndex());
+    indexed(
+        new Case(
+                "library-replaced-index-pinned",
+                "The edited library again, with the release pinned by --version: there is no"
+                    + " search, so the refusal names no release.",
+                "R-DIST-51",
+                "R-DIST-52")
+            .site("ae.lock", lockedWithLibrary(kit, "kit"))
+            .storedJar("kit")
+            .library(carried("kit"), edited("kit"))
+            .run("component", "add", kit, "--version", "2.0.0", "--replace", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit2"))
+            .refused(editedFiles("kit", kit)),
+        kitIndex());
+  }
+
   private static void refusedLibraryCases(String dist) throws Exception {
     lockedLibraryCases(dist);
     editedLibraryCases(dist);
@@ -2445,8 +2797,8 @@ public final class DistributionFixtures {
         new Case(
                 "library-entry-left",
                 "The component's entry is gone but its library's is not, and the version added"
-                    + " carries another library: refused, since a run never changes a library the"
-                    + " lock names.",
+                    + " carries another library: refused, since a run without --replace never"
+                    + " changes a library the lock names.",
                 "R-DIST-46")
             .site("ae.lock", leftOver)
             .library(carried("kit"), CARRIED.get("kit"))
@@ -2758,15 +3110,19 @@ public final class DistributionFixtures {
 
       `R-DIST-45`. The registry's check of the new lock covers the carried libraries with the rules of a locked library, over the bytes in the jars, before anything is stored. A library with no `library.json`, one whose `library.json` is not valid and one that uses a component the new lock does not lock are refused as `AE8007` with the library's directory as the place, although that directory is not there yet. A finding of a component whose jar carries a library, named by the component or placed at its jar, refuses the run even when a load of the site as it was gives the same finding. The exceptions are the findings of the component's id, of the lock or of another component: `missing`, `reserved_segment`, `shared_segment`, `shadows_component` and `unknown_requirement` of `AE8006`, and `asymmetric_transition` and `shared_family` of `AE8011`. The registry gives a component one finding, reads no `families.json` while a component or a library has a finding, and checks no family while a `families.json` cannot be read or two packs declare one block. So a finding the site already had can stand in the place of one that would refuse the run, and then the run is not refused for it.
 
-      `R-DIST-46`. A run never changes an entry of `libraries` that the lock has. When the lock locks another library under the id of a component whose jar carries one, the run is refused as `AE8020 library_locked`, named by the component. So is a run that adds a component the lock does not name, whose jar carries no library, while the lock locks a library under its id. To change the version of a component, its author removes both entries and adds the component again. The check comes as soon as the jar is checked and before the components it requires are looked up.
+      `R-DIST-46`. A run without `--replace` never changes an entry of `libraries` that the lock has, and a run with it changes one only as `R-DIST-51` says. In every other case, when the lock locks another library under the id of a component whose jar carries one, the run is refused as `AE8020 library_locked`, named by the component. So is a run that adds a component the lock does not name, whose jar carries no library, while the lock locks a library under its id. The check comes as soon as the jar is checked and before the components it requires are looked up.
 
-      `R-DIST-47`. A library's directory that is already in the site is kept as it is. When its files do not have the library's fingerprint, or it holds something that is not a file, the run is refused with the `AE8007` finding a load gives that directory, even when a load of the site as it was gives the same finding. The edits in it are the author's to keep or to remove. Anything else at the directory's place is the author's too: the run is refused with the `AE8007` finding a load gives there, and nothing is stored. A directory that is missing is stored again.
+      `R-DIST-47`. A library's directory that is already in the site is kept as it is. When its files do not have the library's fingerprint, or it holds something that is not a file, the run is refused with the `AE8007` finding a load gives that directory, even when a load of the site as it was gives the same finding. The edits in it are the author's to keep or to remove. Anything else at the directory's place is the author's too: the run is refused with the `AE8007` finding a load gives there, and nothing is stored. A directory with nothing at its place is stored again.
 
       `R-DIST-48`. A component is unchanged when the lock names it with the fingerprint chosen, the site holds its jar, and, when the jar carries a library, the lock names that library under the component's id and the site holds its directory. Otherwise the run stores what is missing and meets the component as added. So a component that an earlier engine added with no library gets it from a second run, with no jar fetched when the site holds the jar.
 
       `R-DIST-49`. A run writes the jars first, then each library in the order its component was met, its files in code point order of their paths, and `ae.lock` last. A library's directory is made whole and durable under a temporary name and then moved into place, so a stop never leaves part of one. Two components that carry the same files share one directory, which is stored once. A refused or failed run may leave a library's directory whose files have the fingerprint of its path, as it may leave a jar.
 
-      `R-DIST-50`. The output does not change: a component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar.
+      `R-DIST-50`. A component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar. A run that replaced or removed a locked library also names each such library after the components, in code point order of their ids: a line `library replaced: <id> <old> -> <new>` or `library removed: <id> <old>`, or, with `--json`, a member `libraries` of the finished event holding objects with `id`, `from` and, unless removed, `to`. No other result has the member.
+
+      `R-DIST-51`. With `--replace`, a run may change the library locked under an id when the run may replace that component and chooses another jar for it, the site holds the jar the lock names with the locked fingerprint, that jar carries the library the lock names, and either nothing is at the place of the library's directory, not even a link, or the files of the directory there still have that fingerprint. The lock then names the library of the new jar, or none under the id when the new jar carries none, and the old directory stays. The other refusals of `R-DIST-46` give a reason with `--replace` that says which condition failed and what to do. An index search judges each release it considers against the lock it started from, and the first release whose library it may not change ends the search with that refusal alone. With `--replace`, when that release was not pinned with `--version`, the reason of this refusal, and of one by `R-DIST-52`, ends by naming it.
+
+      `R-DIST-52`. When only the last of those conditions fails, because the directory's files were edited or because something that is not a directory is at its place, such as a plain file or a link whose target is not there, the run is refused with the `AE8007` finding a load gives there, with a reason, and what is there stays. A run in which any component is refused stores and locks nothing of the others.
 
       ## Cases
 

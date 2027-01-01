@@ -1,0 +1,1 @@
+The same search meets a library the author locked by hand, and names the release it stopped at. It goes back to no older release. Verifies R-DIST-51.

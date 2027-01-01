@@ -318,13 +318,8 @@ sealed interface Event {
     }
   }
 
-  /// `ae component add` succeeded: each component the run met, in the order it met them.
-  record ComponentsMet(List<ComponentsAdded.Met> met) implements Event {
-    /// Copies the components.
-    public ComponentsMet {
-      met = List.copyOf(met);
-    }
-  }
+  /// `ae component add` succeeded: what it did with each component and library.
+  record ComponentsMet(ComponentsAdded done) implements Event {}
 
   /// A standalone solve began with the requested element and solver.
   record SolveStarted(String element, String component, String solver) implements Event {}

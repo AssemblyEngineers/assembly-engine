@@ -166,9 +166,9 @@ public sealed interface Finding {
             Cause.UNKNOWN_ASPECT);
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
-    /// that only a refused element, an unknown read, an unmet requirement, a class scan, a span, a
-    /// shared stretch or a pair with cells taken from a solved element has a reason, and that only
-    /// a lowering dependency was propagated.
+    /// that only a refused element, an unknown read, an unmet requirement, a class scan, a refused
+    /// replacement, an edited library, a span, a shared stretch or a pair with cells taken from a
+    /// solved element has a reason, and that only a lowering dependency was propagated.
     public Named {
       if (!code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -197,7 +197,7 @@ public sealed interface Finding {
     /// Whether a finding of the code with the cause can show a reason beside its message.
     private static boolean takesReason(Code code, Cause cause) {
       return (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ))
-          || (code == Code.DISTRIBUTION_COMPONENT && cause == Cause.LOCKED)
+          || updateRefusal(code, cause)
           || (code == Code.LOCK_COMPONENT && componentCause(cause))
           || (code == Code.REGISTRATION && ASPECT_CAUSES.contains(cause))
           || code == Code.PHYSICAL_UNCARRIED_SPAN
@@ -213,6 +213,16 @@ public sealed interface Finding {
           || cause == Cause.UNKNOWN_REQUIREMENT
           || cause == Cause.INVALID_MEMBERS
           || releaseCause(cause);
+    }
+
+    /// Whether the finding refuses an update of a component, so its reason can say how to go on.
+    private static boolean updateRefusal(Code code, Cause cause) {
+      return (code == Code.DISTRIBUTION_COMPONENT
+              && (cause == Cause.LOCKED || cause == Cause.LIBRARY_LOCKED))
+          || (code == Code.LOCK_LIBRARY
+              && (cause == Cause.FINGERPRINT_MISMATCH
+                  || cause == Cause.NOT_A_FILE
+                  || cause == Cause.MISSING));
     }
 
     /// Whether the reason is what a class scan found, which the message already says in full. The

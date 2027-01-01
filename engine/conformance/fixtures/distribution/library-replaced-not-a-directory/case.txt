@@ -1,0 +1,1 @@
+A plain file is at the place of the locked library's directory, which is not absent: the library is not replaced and the file stays. Verifies R-DIST-52.

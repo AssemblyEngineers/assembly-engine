@@ -60,7 +60,7 @@ For a missing release, say that the locked jar gives no version and request a bu
 
 ## Adding and updating
 
-Use one explicit `--replace` flag on either form of `ae component add`. Without it, keep the lock's pins. With it, accept one or more distinct IDs from a single signed index, or one or more files from disk. Permit replacement only for the named IDs or the IDs of the supplied jars. Resolve and check the entire batch together. Preserve the existing protection for locked libraries and authored files. Explain any library conflict before writing a new lock.
+Use one explicit `--replace` flag on either form of `ae component add`. Without it, keep the lock's pins. With it, accept one or more distinct IDs from a single signed index, or one or more files from disk. Permit replacement only for the named IDs or the IDs of the supplied jars. Resolve and check the entire batch together. Preserve the protection for authored files and for every library the section below does not let the run replace. Explain any library conflict before writing a new lock.
 
 The help gives one command with all IDs that must move together, including affected locked consumers and providers. For example, when both need updating, give
 
@@ -73,6 +73,48 @@ Give the disk alternative with one `--file` per jar in the same invocation. Use 
 For an index request, keep `--version` as an exact pin for a single ID. Reject it with several IDs because it would be ambiguous. Otherwise prefer the highest compatible releases, visiting requested IDs in code point order first and then newly needed IDs in code point order. Check both directions together, including the requirements of already locked consumers. A later requirement can invalidate an earlier choice. Reconsider unpinned choices, including their dependencies, until a compatible set is found or the finite choices are exhausted. Cycles terminate and each ID has one selected jar. Keep the existing selection for requests with no version constraints. Preserve signature, size and fingerprint checks. A failed integrity check stops the request.
 
 For disk requests, use exactly the supplied jars and the other locked jars. Refuse conflicting files for the same ID. If no set fits, name the blocking requirement and the pinned or highest available release, or say that no release is available. Give the applicable command for changing a pin or supplying the missing jars together. A new or worsened conflict must refuse the operation even when another requirement of the same component was already unmet. Keep the existing repair behavior for unrelated preexisting findings. Never publish a partial lock.
+
+## The library of a replaced component
+
+A jar can carry one library, which the lock names under the component's own ID. An update often changes both. The lock does not say where a library came from, and does not need to: the locked jar shows it.
+
+With `--replace`, a run may change the library locked under an ID when all of this is true:
+
+1. The run may replace the component with that ID, and selects another jar for it.
+2. The world holds the jar the lock names for the component, and its bytes have the locked fingerprint.
+3. That jar carries a library whose fingerprint is the one the lock names for the library.
+4. Nothing is at the place of the locked library's directory, or its files still have that fingerprint.
+
+The library then came with the component, so it changes with it. The lock names the library the new jar carries. If the new jar carries none, the lock no longer names a library under that ID. Jars, libraries and the lock are written in the existing order, with the lock last, so a refused or interrupted run leaves the old lock and everything it names in place. The directory of the old library stays, as the old jar does.
+
+When only the last condition fails, somebody edited the library where it is stored. The new lock would stop using that directory and the edit would be lost from the design without a word. The run refuses with AE8007 `fingerprint_mismatch` at the directory, as a load of the world does, and leaves the edit as it is. With `--replace` the finding says what happened and how to go on.
+
+> The files of the library sample.chime in <directory> were edited, and this update would stop using them. Copy your changes to a library of your own under another ID, give its elements other names, then delete that directory and repeat this command.
+
+A plain file, or a link whose target is not there, can also be at the directory's place. Somebody put it there, so the run refuses with the AE8007 finding a load gives that place, and says so.
+
+> Something that is not a directory is at <directory>, where the library sample.chime is stored. Move it away, then repeat this command.
+
+In every other case a library that differs from the one the jar carries is refused with AE8020 `library_locked`, and nothing changes. This protects a library somebody locked under the ID themselves, a library left behind by a component that is gone, and the libraries of components the run may not replace. A run without `--replace` never changes a locked library. An index search applies the same rule to each release it considers, always against the lock it started from. The first release whose library the run may not change ends the search with that refusal alone. Going back to an older release would hide from the user that their library keeps the component from updating. With `--replace`, and when the release was not pinned with `--version`, the reason ends by naming the release, so the user can ask for an older one on purpose.
+
+> The search stopped at sample.chime 3.0.0. To choose another release, name it with --version.
+
+When `--replace` is given, the refusal says which condition failed, and what to do.
+
+> The world locks a library under sample.chime that did not come with the locked sample.chime. To use the component's own library, remove sample.chime under libraries in world.lock and repeat this command. To keep the other library too, lock it under another ID and give its elements other names.
+
+> The world does not hold the locked jar of sample.chime, so its library cannot be checked. Add the locked release of sample.chime again with --replace, then repeat this command.
+
+The result names each library that changed, after the components, in code point order by ID. In the terminal that is one line each:
+
+```text
+added: sample.chime sha256:<new jar>
+library replaced: sample.chime sha256:<old> -> sha256:<new>
+```
+
+A library the lock no longer names is `library removed: sample.chime sha256:<old>`. With `--json`, the finished event gains the member `libraries` only when a library was replaced or removed, so every other result keeps its bytes. It is an array of objects in the same order with `id` and `from`, and with `to` unless the library was removed.
+
+Test with two synthetic components that carry libraries: a replaced library from a file and from an index, both components in one batch, a batch in which one is refused and neither changes, a library locked by hand, a missing locked jar, a stored library with an edited file, a stored library whose directory is gone, a plain file and a dangling link at the directory's place, an index search that meets an edited library, a new jar without a library, and the other component's library left as it was.
 
 ## Compatibility and proof
 

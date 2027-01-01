@@ -1,0 +1,1 @@
+AE8020 library_locked: The component fixture.kit cannot be added: library_locked: The world does not hold the locked jar of fixture.kit, so its library cannot be checked. Add the locked release of fixture.kit again with --replace, then repeat this command.

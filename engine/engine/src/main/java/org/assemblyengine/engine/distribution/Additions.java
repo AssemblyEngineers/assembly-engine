@@ -14,8 +14,11 @@ import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentVersion;
 
 /// What a run has decided so far: the lock it will write, the jars and libraries it will store, and
-/// each component it has met, in the order it met them.
+/// each component it has met, in the order it met them. What the lock named at the start is kept,
+/// since whether a library may change is judged against it.
 final class Additions {
+  private final Map<String, Fingerprint> componentsAtStart;
+  private final Map<String, Fingerprint> librariesAtStart;
   private final SortedMap<String, Fingerprint> locked;
   private final SortedMap<String, Fingerprint> libraries;
   private final List<ComponentsAdded.Met> met = new ArrayList<>();
@@ -25,6 +28,8 @@ final class Additions {
 
   /// Starts from the components and libraries the lock already names.
   Additions(Map<String, Fingerprint> components, Map<String, Fingerprint> libraries) {
+    componentsAtStart = Map.copyOf(components);
+    librariesAtStart = Map.copyOf(libraries);
     locked = new TreeMap<>(CodePointOrder.INSTANCE);
     locked.putAll(components);
     this.libraries = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -39,6 +44,31 @@ final class Additions {
   /// The fingerprint the lock to be writes for the library under an id, when it locks one.
   Optional<Fingerprint> library(String id) {
     return Optional.ofNullable(libraries.get(id));
+  }
+
+  /// The fingerprint the lock the run started from names for the component.
+  Optional<Fingerprint> lockedAtStart(String id) {
+    return Optional.ofNullable(componentsAtStart.get(id));
+  }
+
+  /// The fingerprint the lock the run started from names for the library under an id.
+  Optional<Fingerprint> libraryAtStart(String id) {
+    return Optional.ofNullable(librariesAtStart.get(id));
+  }
+
+  /// Each library of the lock the run started from that the lock to be names otherwise or not at
+  /// all, in code point order of their ids.
+  List<ComponentsAdded.LibraryChange> libraryChanges() {
+    var before = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
+    before.putAll(librariesAtStart);
+    return before.entrySet().stream()
+        .filter(entry -> !entry.getValue().equals(libraries.get(entry.getKey())))
+        .map(entry ->
+            new ComponentsAdded.LibraryChange(
+                entry.getKey(),
+                entry.getValue().text(),
+                library(entry.getKey()).map(Fingerprint::text)))
+        .toList();
   }
 
   /// Whether the run has met the component.
@@ -63,6 +93,11 @@ final class Additions {
   void carry(String id, CarriedLibrary library) {
     libraries.put(id, library.fingerprint());
     carried.put(id, library);
+  }
+
+  /// Locks no library under the id, for a component whose new jar carries none.
+  void drop(String id) {
+    libraries.remove(id);
   }
 
   /// Whether the run adds any jar, so the lock changes.

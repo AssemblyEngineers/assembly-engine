@@ -13,12 +13,14 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,6 +66,9 @@ class ComponentAdderTest {
       "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e";
   private static final String TWIN =
       "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19";
+  // fixture.kit at a version that carries no library.
+  private static final String KIT_BARE =
+      "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc";
 
   @TempDir Path site;
 
@@ -93,7 +98,8 @@ class ComponentAdderTest {
 
     var done = assertInstanceOf(Outcome.Done.class, outcome);
     assertEquals(
-        new ComponentsAdded(List.of(new ComponentsAdded.Met.Unchanged("fixture.bedrock"))),
+        new ComponentsAdded(
+            List.of(new ComponentsAdded.Met.Unchanged("fixture.bedrock")), List.of()),
         done.value());
     assertArrayEquals(lock, Files.readAllBytes(site.resolve("ae.lock")));
   }
@@ -179,26 +185,130 @@ class ComponentAdderTest {
     assertTrue(cut > 10, "forces cut: " + cut);
   }
 
-  @Test
-  void replacementPreservesAnEditedLibraryAndItsLockOnConflict() throws IOException {
+  private Outcome<ComponentsAdded> replace(String file) throws IOException {
+    return new ComponentAdder(site, Duration.ofSeconds(1))
+        .add(new ComponentSource.Files(List.of(file), true));
+  }
+
+  // A site with fixture.kit added, and the jar of its other version beside it.
+  private Path addedKit() throws IOException {
     give("kit.jar", KIT);
     give("other.jar", KIT2);
     assertInstanceOf(Outcome.Done.class, add("kit.jar"));
+    return site.resolve(".ae/libraries/" + kitLibrary().fingerprint().digits());
+  }
+
+  @Test
+  void aReplacementNamesTheLibraryItReplacedAndLeavesItsDirectory() throws IOException {
+    Path old = addedKit();
+    CarriedLibrary library = CarriedLibrary.of(Files.readAllBytes(jar(KIT2))).orElseThrow();
+
+    var done = assertInstanceOf(Outcome.Done.class, replace("other.jar"));
+
+    assertEquals(
+        new ComponentsAdded(
+            List.of(new ComponentsAdded.Met.Added("fixture.kit", "sha256:" + KIT2)),
+            List.of(
+                new ComponentsAdded.LibraryChange(
+                    "fixture.kit",
+                    kitLibrary().fingerprint().text(),
+                    Optional.of(library.fingerprint().text())))),
+        done.value());
+    assertHolds(kitLibrary().files(), old, "the old library");
+  }
+
+  @Test
+  void replacementPreservesAnEditedLibraryAndItsLock() throws IOException {
+    Path edited = addedKit().resolve("posts.ae");
     byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
-    Path library = site.resolve(".ae/libraries/" + kitLibrary().fingerprint().digits());
-    Path edited = library.resolve("posts.ae");
     Files.writeString(edited, "authored");
-    var replacement = new ComponentSource.Files(List.of("other.jar"), true);
-    var refused =
-        assertInstanceOf(
-            Outcome.Refused.class,
-            new ComponentAdder(site, Duration.ofSeconds(1)).add(replacement));
-    var finding = (Finding) refused.findings().getFirst();
-    assertEquals(Code.DISTRIBUTION_COMPONENT, finding.code());
-    assertEquals(Cause.LIBRARY_LOCKED, finding.cause());
+
+    assertRefused(Cause.FINGERPRINT_MISMATCH, replace("other.jar"));
+
     assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
     assertEquals("authored", Files.readString(edited));
     assertFalse(Files.exists(site.resolve(".ae/components/" + KIT2 + ".jar")));
+  }
+
+  // No fixture can hold a symbolic link.
+  @Test
+  void replacementKeepsALibraryThatSomethingWasLinkedInto() throws IOException {
+    Path library = addedKit();
+    byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
+    Files.createSymbolicLink(library.resolve("linked.ae"), library.resolve("posts.ae"));
+
+    assertRefused(Cause.NOT_A_FILE, replace("other.jar"));
+
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
+    assertFalse(Files.exists(site.resolve(".ae/components/" + KIT2 + ".jar")));
+  }
+
+  @Test
+  void aLinkToNothingAtTheLibrarysPlaceIsNotAnAbsentDirectory() throws IOException {
+    give("bare.jar", KIT_BARE);
+    Path library = addedKit();
+    byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
+    Files.move(library, site.resolve("moved"));
+    Files.createSymbolicLink(library, site.resolve("nowhere"));
+
+    for (String file : List.of("other.jar", "bare.jar")) {
+      var refused = assertInstanceOf(Outcome.Refused.class, replace(file));
+      assertEquals(1, refused.findings().size(), file);
+      assertRefused(Cause.MISSING, replace(file));
+      var finding = (Finding) refused.findings().getFirst();
+      assertTrue(
+          finding.message().contains("Something that is not a directory is at"), finding.message());
+    }
+
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
+    assertTrue(Files.isSymbolicLink(library));
+    assertFalse(Files.exists(site.resolve(".ae/components/" + KIT2 + ".jar")));
+  }
+
+  @Test
+  void aLibraryBehindALinkToItsDirectoryIsReplaced() throws IOException {
+    Path library = addedKit();
+    Path moved = Files.move(library, site.resolve("moved"));
+    Files.createSymbolicLink(library, moved);
+
+    assertInstanceOf(Outcome.Done.class, replace("other.jar"));
+
+    assertHolds(kitLibrary().files(), moved, "the old library");
+  }
+
+  @Test
+  void aHeldJarWithOtherBytesDoesNotShowWhereTheLibraryCameFrom() throws IOException {
+    addedKit();
+    byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
+    Files.copy(
+        jar(KIT2),
+        site.resolve(".ae/components/" + KIT + ".jar"),
+        StandardCopyOption.REPLACE_EXISTING);
+
+    assertLibraryLocked("does not hold the locked jar of fixture.kit", replace("other.jar"));
+
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
+  }
+
+  @Test
+  void aLibraryLockedWithNoComponentIsNotReplaced() throws IOException {
+    give("other.jar", KIT2);
+    Fingerprint library = kitLibrary().fingerprint();
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{},\"libraries\":{\"fixture.kit\":\"" + library.text() + "\"}}");
+
+    assertLibraryLocked("but no component fixture.kit", replace("other.jar"));
+
+    assertFalse(Files.exists(site.resolve(".ae/components")));
+  }
+
+  private static void assertLibraryLocked(String reason, Outcome<ComponentsAdded> outcome) {
+    var refused = assertInstanceOf(Outcome.Refused.class, outcome);
+    var finding = (Finding) refused.findings().getFirst();
+    assertEquals(Code.DISTRIBUTION_COMPONENT, finding.code());
+    assertEquals(Cause.LIBRARY_LOCKED, finding.cause());
+    assertTrue(finding.message().contains(reason), finding.message());
   }
 
   private static CarriedLibrary kitLibrary() throws IOException {

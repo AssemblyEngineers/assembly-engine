@@ -1,0 +1,1 @@
+The author locked a library of their own under the id, and it did not come with the locked jar: --replace leaves it and says why. Verifies R-DIST-51.

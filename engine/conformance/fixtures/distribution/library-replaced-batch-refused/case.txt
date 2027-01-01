@@ -1,0 +1,1 @@
+Two jars, of which fixture.twin could be added and the library of fixture.kit cannot be replaced: nothing of either is stored or locked. Verifies R-DIST-52.

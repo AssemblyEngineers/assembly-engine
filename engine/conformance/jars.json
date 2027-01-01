@@ -32169,6 +32169,180 @@
       "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
     },
     {
+      "path": "distribution/library-removed-edited/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-removed-edited",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-removed-edited/site/kit.jar",
+      "case": "distribution/library-removed-edited",
+      "archive": "distribution/kit-bare",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc"
+    },
+    {
+      "path": "distribution/library-removed-json/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-removed-json",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-removed-json/site/kit.jar",
+      "case": "distribution/library-removed-json",
+      "archive": "distribution/kit-bare",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc"
+    },
+    {
+      "path": "distribution/library-removed-not-a-directory/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-removed-not-a-directory",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-removed-not-a-directory/site/kit.jar",
+      "case": "distribution/library-removed-not-a-directory",
+      "archive": "distribution/kit-bare",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc"
+    },
+    {
+      "path": "distribution/library-removed/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-removed",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-removed/site/kit.jar",
+      "case": "distribution/library-removed",
+      "archive": "distribution/kit-bare",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc"
+    },
+    {
+      "path": "distribution/library-replaced-batch-refused/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-batch-refused",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-batch-refused/site/kit.jar",
+      "case": "distribution/library-replaced-batch-refused",
+      "archive": "distribution/kit2",
+      "sha256": "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
+    },
+    {
+      "path": "distribution/library-replaced-batch-refused/site/twin.jar",
+      "case": "distribution/library-replaced-batch-refused",
+      "archive": "distribution/twin",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19"
+    },
+    {
+      "path": "distribution/library-replaced-directory-gone/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-directory-gone",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-directory-gone/site/kit.jar",
+      "case": "distribution/library-replaced-directory-gone",
+      "archive": "distribution/kit2",
+      "sha256": "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
+    },
+    {
+      "path": "distribution/library-replaced-edited/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-edited",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-edited/site/kit.jar",
+      "case": "distribution/library-replaced-edited",
+      "archive": "distribution/kit2",
+      "sha256": "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
+    },
+    {
+      "path": "distribution/library-replaced-file/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-file",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-file/site/.ae/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
+      "case": "distribution/library-replaced-file",
+      "archive": "distribution/twin",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19"
+    },
+    {
+      "path": "distribution/library-replaced-file/site/kit.jar",
+      "case": "distribution/library-replaced-file",
+      "archive": "distribution/kit2",
+      "sha256": "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
+    },
+    {
+      "path": "distribution/library-replaced-hand-locked/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-hand-locked",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-hand-locked/site/kit.jar",
+      "case": "distribution/library-replaced-hand-locked",
+      "archive": "distribution/kit2",
+      "sha256": "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
+    },
+    {
+      "path": "distribution/library-replaced-index-edited/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-index-edited",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-index-hand-locked/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-index-hand-locked",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-index-json/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-index-json",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-index-pinned/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-index-pinned",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-jar-missing/site/kit.jar",
+      "case": "distribution/library-replaced-jar-missing",
+      "archive": "distribution/kit2",
+      "sha256": "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
+    },
+    {
+      "path": "distribution/library-replaced-not-a-directory/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-not-a-directory",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-not-a-directory/site/kit.jar",
+      "case": "distribution/library-replaced-not-a-directory",
+      "archive": "distribution/kit2",
+      "sha256": "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
+    },
+    {
+      "path": "distribution/library-replaced-same-jar/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-replaced-same-jar",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-replaced-same-jar/site/kit.jar",
+      "case": "distribution/library-replaced-same-jar",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
       "path": "distribution/library-restore/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
       "case": "distribution/library-restore",
       "archive": "distribution/kit",

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "components": {
+    "fixture.kit": {
+      "0.1.0": {"fingerprint": "sha256:587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc", "size": 674},
+      "1.0.0": {"fingerprint": "sha256:ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036", "size": 1225},
+      "2.0.0": {"fingerprint": "sha256:accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e", "size": 1227}
+    },
+    "fixture.twin": {
+      "1.0.0": {"fingerprint": "sha256:b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19", "size": 1244}
+    }
+  }
+}
