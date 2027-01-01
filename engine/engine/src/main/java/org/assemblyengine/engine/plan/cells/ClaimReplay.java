@@ -17,6 +17,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Transition;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.receipt.WaterWrites;
@@ -70,8 +71,8 @@ final class ClaimReplay {
     var cells = current.computeIfAbsent(dimension, _ -> new TreeMap<>());
     if (!inverse) {
       SharedOwnership.checkChunks(dimension, receipt, claims.rows(), writes.keySet(), cells);
-      if (!receipt.indexOnly()) checkWater(path, receipt, claims.rows(), writes);
     }
+    if (!receipt.indexOnly()) checkWater(path, receipt, claims.rows(), writes);
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
       checkInverse(path, rollback, change);
     } else if (targets.contains(receipt.id())) {
@@ -83,7 +84,7 @@ final class ClaimReplay {
       }
       if (!inverse) checkApply(path, receipt.id(), assembly, row);
     }
-    checkWrites(path, claims.rows(), writes);
+    checkWrites(path, claims.rows(), writes, inverse ? Direction.INVERSE : Direction.APPLY);
     if (receipt.indexAfter().isEmpty()) return;
     for (var row : claims.rows()) {
       ownership.advance(dimension, receipt, row, targets);
@@ -121,12 +122,7 @@ final class ClaimReplay {
         || !target.assembly().equals(inverse.assembly())) {
       throw refusal(path, "missing matching apply " + rollback.rollsBack());
     }
-    var left =
-        new TreeSet<>(
-            rollback.left().stream()
-                .map(cell -> new Position(cell.x(), cell.y(), cell.z()))
-                .toList());
-    if (!target.claims().inverse(left).equals(inverse.claims())) {
+    if (!target.claims().inverse(SharedRollback.skipped(rollback)).equals(inverse.claims())) {
       throw refusal(path, "changes differ from the inverse of " + rollback.rollsBack());
     }
   }
@@ -169,14 +165,28 @@ final class ClaimReplay {
   /// Check the full request before publishing a proposal or advancing the chain.
   static void checkWrites(String path, List<? extends Transition> rows, Map<Position, Cell> writes)
       throws Refusal {
-    for (var row : rows) checkWrite(path, row, writes.remove(row.at()));
+    checkWrites(path, rows, writes, Direction.APPLY);
+  }
+
+  /// CrossReceiptRules also checks the original water permission and the named request.
+  private enum Direction {
+    APPLY,
+    INVERSE
+  }
+
+  /// Compare every changed row to the corresponding transaction cell, if any.
+  private static void checkWrites(
+      String path, List<? extends Transition> rows, Map<Position, Cell> writes, Direction direction)
+      throws Refusal {
+    for (var row : rows) checkWrite(path, row, writes.remove(row.at()), direction);
     if (!writes.isEmpty())
       throw refusal(path, "missing row for request cell " + writes.keySet().iterator().next());
   }
 
   /// A missing state means the saved original. An ownership-only change must leave the visible
   /// content unchanged, including on the first claim and on release of the last claim.
-  private static void checkWrite(String path, Transition row, @Nullable Cell write) throws Refusal {
+  private static void checkWrite(
+      String path, Transition row, @Nullable Cell write, Direction direction) throws Refusal {
     var original = row.before().or(() -> row.after()).orElseThrow().original();
     if (row.after().isPresent() && !original.equals(row.after().orElseThrow().original())) {
       throw refusal(path, "changed original at " + row.at());
@@ -185,7 +195,12 @@ final class ClaimReplay {
     var after = row.after().map(state -> state.result().content()).orElse(original);
     if (write == null
         ? !before.equals(after)
-        : before.equals(after) || !before.equals(write.expect()) || !after.equals(write.write())) {
+        : before.equals(after)
+            || !(before.equals(write.expect())
+                || (direction == Direction.INVERSE
+                    && (ContentEquality.admitsWater(write.expect(), before)
+                        || ContentEquality.admitsTurnedSoil(write.expect(), before))))
+            || !after.equals(write.write())) {
       throw refusal(path, "request disagrees with claim contents at " + row.at());
     }
   }

@@ -82,6 +82,8 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
   public static IndexFiles.SharedChange write(
       OpenedWorld world, IndexView index, List<StoredReceipt> history, StoredReceipt done)
       throws IOException {
+    if (done.kind() instanceof StoredReceipt.Kind.Rollback)
+      return SharedRollback.write(world, index, history, done);
     var proposal = new ArrayList<>(history);
     proposal.removeLast();
     proposal.add(done.withStatus(new StoredReceipt.Status.FailedUnanswered()));
@@ -127,10 +129,9 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     var touched =
         rows.stream()
             .filter(HistoryRow::changesOwnership)
-            .map(row -> Chunk.of(identity.dimension(), Coordinates.toSync(row.at())))
-            .distinct()
+            .map(row -> Coordinates.toSync(row.at()))
             .toList();
-    var undo = IndexChange.unmerge(index, target, receipt, touched);
+    var undo = IndexChange.unmergePositions(index, target, receipt, identity.dimension(), touched);
     var manifest =
         SharedOwnership.withCompanions(
             undo.manifest(), index.manifest(), companions.chunks(), companions.removed());
@@ -201,7 +202,6 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
       throws IOException {
     if (!history.isEmpty()
         && history.getLast().kind() instanceof StoredReceipt.Kind.Rollback
-        && history.getLast().indexOnly()
         && history.getLast().status() instanceof StoredReceipt.Status.FailedUnanswered
         && history
             .getLast()
@@ -219,6 +219,10 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
   public void verifyProposal(OpenedWorld world, IndexView index, List<StoredReceipt> history)
       throws IOException {
     var last = history.getLast();
+    if (last.kind() instanceof StoredReceipt.Kind.Rollback) {
+      SharedRollback.verifyInverse(world, index, history, Map.of());
+      return;
+    }
     var apply = (StoredReceipt.Kind.Apply) last.kind();
     if (!Files.notExists(
         world.root().resolve(PlanPaths.directory(world, last.planId())),
@@ -250,7 +254,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     var dimension = new ReceiptStore(world).walk(receipt, _ -> {}).dimension();
     var rows =
         receipt.kind() instanceof StoredReceipt.Kind.Rollback
-            ? SharedRollback.verifyInverse(world, index, history, staged)
+            ? SharedRollback.verifyInverse(world, index, history, staged).claims().rows()
             : verifyApply(world, index, history, staged, dimension);
     var touched = new TreeSet<String>();
     for (var row : rows) {

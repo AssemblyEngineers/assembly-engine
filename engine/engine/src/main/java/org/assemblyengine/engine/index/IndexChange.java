@@ -14,6 +14,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineFault;
@@ -381,13 +382,36 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
   /// counters survive rollback. A later record change at an affected position prevents unmerge.
   public static IndexChange unmerge(
       IndexView view, StoredReceipt applied, StoredReceipt rollback, Collection<Chunk> chunks) {
+    return unmerge(view, applied, rollback, chunks, _ -> true);
+  }
+
+  /// A partial shared inverse may restore one span and retain another in the same file.
+  public static IndexChange unmergePositions(
+      IndexView view,
+      StoredReceipt applied,
+      StoredReceipt rollback,
+      String dimension,
+      Collection<Position> positions) {
+    var selected = new LinkedHashSet<>(positions);
+    var chunks = selected.stream().map(at -> Chunk.of(dimension, at)).distinct().toList();
+    return unmerge(view, applied, rollback, chunks, selected::contains);
+  }
+
+  /// Reopen retirements and remove starts only at the selected positions of this apply.
+  private static IndexChange unmerge(
+      IndexView view,
+      StoredReceipt applied,
+      StoredReceipt rollback,
+      Collection<Chunk> chunks,
+      Predicate<Position> selected) {
     long number = applied.number();
     var changed = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     for (Chunk chunk : chunks) {
       List<IndexRecord> held = view.records(chunk);
       var changes = new LinkedHashSet<Position>();
       for (IndexRecord record : held) {
-        if (record.since() == number || record.until() == number) {
+        if (selected.test(record.position())
+            && (record.since() == number || record.until() == number)) {
           changes.add(record.position());
         }
       }
@@ -403,7 +427,9 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
 
       var records = new ArrayList<IndexRecord>(held.size());
       for (IndexRecord record : held) {
-        if (record.since() != number) {
+        if (!changes.contains(record.position())) {
+          records.add(record);
+        } else if (record.since() != number) {
           records.add(record.until() == number ? record.withUntil(0) : record);
         }
       }

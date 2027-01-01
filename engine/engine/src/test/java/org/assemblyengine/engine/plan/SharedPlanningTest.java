@@ -35,6 +35,7 @@ import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.apply.SharedWriter;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
@@ -75,6 +76,7 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Info;
@@ -1197,9 +1199,17 @@ class SharedPlanningTest {
 
   /// The server fingerprints the actual POST body. A matching result proves which bytes it saw.
   private static Reply writeResult(String key, int status, Progress progress) {
+    return writeResult(key, status, progress, 1);
+  }
+
+  private static Reply writeResult(String key, int status, Progress progress, int cells) {
     var result =
         new TransactionState(
-            key, new TransactionState.Request.Recorded(ScriptedMod.LAST_POSTED), 1, 1, progress);
+            key,
+            new TransactionState.Request.Recorded(ScriptedMod.LAST_POSTED),
+            cells,
+            cells,
+            progress);
     return new Reply(status, new String(result.toBytes(), java.nio.charset.StandardCharsets.UTF_8));
   }
 
@@ -1213,6 +1223,10 @@ class SharedPlanningTest {
   }
 
   private static Reply serverInfo() {
+    return serverInfo(Info.PROTOCOL_WITHOUT_PREDICTED);
+  }
+
+  private static Reply serverInfo(String protocol) {
     var info =
         new Info(
             "0.1.0",
@@ -1222,12 +1236,315 @@ class SharedPlanningTest {
             2,
             ScratchBox.Absent.NONE,
             new Info.Settings(3, "daily at 04:00", Map.of(), true, false, true),
-            Info.PROTOCOL_WITHOUT_PREDICTED);
+            protocol);
     return new Reply(200, new String(info.toBytes(), java.nio.charset.StandardCharsets.UTF_8));
   }
 
   private Outcome<StoredReceipt> send(String id, FileDurability durability) throws IOException {
     return SharedWriter.send(acting, id, OptionalInt.empty(), target(), "servers.json", durability);
+  }
+
+  private RollbackOutcome reverse(OpenedWorld world, FileDurability durability) throws IOException {
+    return SharedWriter.rollback(world, ReceiptStore.idOf(1), "servers.json", durability);
+  }
+
+  /// A sibling can undo the original request even after both the plan and the assembly disappear.
+  @Test
+  void reversesFromTheRecordedAssembly() throws IOException {
+    header("blue", 0, 0);
+    var id = publish();
+    var store = new ReceiptStore(acting);
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo())
+          .on(
+              "POST /v1/transactions",
+              writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)),
+              writeResult(id + ":" + ReceiptStore.idOf(2), 202, new Progress.Done(4)));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+      var target = receipts().getFirst();
+      var expected =
+          ((SharedRollback.Ready) SharedRollback.check(acting, target.id())).inverse(Set.of());
+      Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
+      Files.delete(root.resolve("amber/assembly.ae"));
+      Files.delete(root.resolve("amber/dabs.ae"));
+      Files.delete(root.resolve("amber"));
+      var sibling = OpenedWorld.readAssembly(root, "blue");
+      assertInstanceOf(RollbackOutcome.RolledBack.class, reverse(sibling, FileDurability.SYSTEM));
+      var inverse = receipts().getLast();
+      assertEquals("amber", inverse.claimEntry().orElseThrow().assembly());
+      assertArrayEquals(
+          expected,
+          Files.readAllBytes(
+              root.resolve(store.directory()).resolve(inverse.id()).resolve("claims.json")));
+      assertEquals(
+          List.of(List.of(new Cell(Coordinates.toSync(P), PlanData.STONE, PlanData.AIR))),
+          store.request(inverse).units());
+      checkReversed(sibling);
+      assertThrows(ClaimDesign.Refusal.class, () -> reverse(sibling, FileDurability.SYSTEM));
+      assertEquals(3, mod.requests().size());
+    }
+  }
+
+  private void checkReversed(OpenedWorld world) throws IOException {
+    var history = receipts();
+    assertEquals(2, history.size());
+    assertInstanceOf(StoredReceipt.Status.RolledBack.class, history.getFirst().status());
+    assertInstanceOf(StoredReceipt.Status.Done.class, history.getLast().status());
+    var directory = root.resolve(IndexReader.directory(world));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    assertFalse(Files.exists(directory.resolve("pending.json")));
+    assertFalse(Files.exists(directory.resolve(chunk.path())));
+    assertFalse(Files.exists(directory.resolve(chunk.claimsPath())));
+    assertEquals(
+        fingerprint(directory.resolve("manifest.json")).value(),
+        history.getLast().indexAfter().orElseThrow());
+    assertEquals(new Outcome.Done<>(history), SharedWriter.recover(world, "absent.json"));
+  }
+
+  /// A failed proposal keeps its evidence and the original apply remains eligible.
+  @Test
+  void keepsTheOriginalIndexAfterARefusedInverse() throws IOException {
+    var id = publish();
+    var failure = new Failure(FailureCode.STOPPED, "stopped", List.of(), 0);
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo())
+          .on(
+              "POST /v1/transactions",
+              writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)),
+              writeResult(
+                  id + ":" + ReceiptStore.idOf(2),
+                  202,
+                  new Progress.Failed(failure, 4, List.of())));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+      var original = receipts().getFirst();
+      assertInstanceOf(RollbackOutcome.Refused.class, reverse(acting, FileDurability.SYSTEM));
+      assertEquals(original, receipts().getFirst());
+      var failed = receipts().getLast();
+      assertInstanceOf(StoredReceipt.Status.Failed.class, failed.status());
+      assertTrue(failed.indexAfter().isEmpty());
+      assertEquals(
+          original.indexAfter().orElseThrow(),
+          fingerprint(root.resolve(IndexReader.directory(acting)).resolve("manifest.json"))
+              .value());
+      assertInstanceOf(SharedRollback.Ready.class, SharedRollback.check(acting, original.id()));
+    }
+  }
+
+  /// A lost answer requires lookup. A known answer commits even before the first staged file.
+  @ParameterizedTest
+  @ValueSource(strings = {"prepared", "staged", "pending", "target", "indexed"})
+  void finishesAnInterruptedInverseOnlyOnce(String boundary) throws IOException {
+    var id = publish();
+    var key = id + ":" + ReceiptStore.idOf(2);
+    var marker = root.resolve(IndexReader.pending(acting));
+    var entries = root.resolve(new ReceiptStore(acting).directory());
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo(), serverInfo())
+          .on(
+              "POST /v1/transactions",
+              writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)),
+              boundary.equals("prepared")
+                  ? new Reply(202, "{}")
+                  : writeResult(key, 202, new Progress.Done(4)));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+      if (boundary.equals("prepared")) {
+        assertInstanceOf(RollbackOutcome.Refused.class, reverse(acting, FileDurability.SYSTEM));
+        assertInstanceOf(StoredReceipt.Status.Prepared.class, receipts().getLast().status());
+        assertThrows(ClaimDesign.Refusal.class, () -> reverse(acting, FileDurability.SYSTEM));
+        mod.on(
+            "GET /v1/transactions/" + TransactionState.idOf(key),
+            writeResult(key, 200, new Progress.Done(4)));
+      } else {
+        FileDurability stop =
+            (path, channel) -> {
+              channel.force(true);
+              boolean interrupted =
+                  switch (boundary) {
+                    case "staged" -> path.equals(marker.resolveSibling("staged"));
+                    case "pending" -> Files.exists(marker);
+                    case "target" -> path.equals(entries.resolve(ReceiptStore.idOf(1)));
+                    case "indexed" -> path.equals(entries.resolve(ReceiptStore.idOf(2)));
+                    default -> throw new IllegalArgumentException(boundary);
+                  };
+              if (interrupted) throw new IOException("Interrupted at " + boundary);
+            };
+        assertThrows(EngineIoException.class, () -> reverse(acting, stop));
+        assertInstanceOf(StoredReceipt.Status.Done.class, receipts().getLast().status());
+        if (Files.exists(marker)) assertFalse(fields(marker).containsKey("rolls_back"));
+      }
+      Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
+      var settled =
+          SharedWriter.recover(
+              acting, boundary.equals("prepared") ? "servers.json" : "absent.json");
+      assertEquals(new Outcome.Done<>(receipts()), settled);
+      checkReversed(acting);
+      assertEquals(2, mod.requests().stream().filter(name -> name.startsWith("POST ")).count());
+    }
+  }
+
+  /// The two adjacent cells have separate transaction units but occupy the same ownership file.
+  @ParameterizedTest
+  @ValueSource(strings = {"partial", "all"})
+  void retainsOnlyTheSkippedSpans(String selection) throws IOException {
+    write(
+        "amber/next.ae",
+        "cells amber.c { box = { min = [2,1,1] max = [2,1,1] } block = \"minecraft:stone\" }");
+    var id = publish();
+    var all = selection.equals("all");
+    var store = new ReceiptStore(acting);
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo())
+          .on(
+              "POST /v1/transactions",
+              writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3), 2),
+              writeResult(id + ":" + ReceiptStore.idOf(2), 202, new Progress.Done(4)));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+      var target = receipts().getFirst();
+      assertEquals(2, store.request(target).units().size());
+      var skipped = new Position(2, 1, 1);
+      var ready = (SharedRollback.Ready) SharedRollback.check(acting, target.id());
+      var expected = ready.inverse(all ? Set.of(P, skipped) : Set.of(skipped));
+      liveReview(id, mod);
+      mod.on("GET /v1/snapshot", observed(all ? PlanData.AIR : PlanData.STONE));
+      var outcome =
+          assertInstanceOf(
+              RollbackOutcome.RolledBack.class, reverse(acting, FileDurability.SYSTEM));
+      assertEquals(all ? 2 : 1, outcome.left().size());
+      var inverse = receipts().getLast();
+      assertEquals(all, inverse.indexOnly());
+      assertArrayEquals(
+          expected,
+          Files.readAllBytes(
+              root.resolve(store.directory()).resolve(inverse.id()).resolve("claims.json")));
+      assertEquals(new Outcome.Done<>(receipts()), SharedWriter.recover(acting, "absent.json"));
+      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+      var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+      assertEquals(all ? 2 : 1, index.records(chunk).size());
+      assertTrue(
+          index.records(chunk).stream()
+              .anyMatch(record -> record.position().equals(Coordinates.toSync(skipped))));
+      assertEquals(
+          all ? 1 : 2, mod.requests().stream().filter(name -> name.startsWith("POST ")).count());
+    }
+  }
+
+  /// The live gate reads only the checked before image and its review.
+  private void liveReview(String id, ScriptedMod mod) throws IOException {
+    write(
+        "servers.json",
+        """
+        {"sandbox":{"port":%d,"key":"test","sandbox":false,"sites":["%s"]}}
+        """
+            .formatted(mod.port(), root));
+    var render = PlanPaths.directory(acting, id) + "/renders/top.before.png";
+    write(render, "before");
+    write(
+        ".ae-world/reviews/" + id + ".rollback.json",
+        """
+        {"by":"reviewer","plan_id":"%s","renders":[{"file":"%s","hash":"%s"}],"snapshot":"%s"}\
+        """
+            .formatted(id, render, fingerprint(root.resolve(render)).value(), BUILD));
+  }
+
+  /// The cell at (1,1,1) is the 274th in the captured chunk. Its neighbor is air.
+  private Reply observed(Content content) {
+    var chunk =
+        content.equals(PlanData.AIR)
+            ? PlanData.air(0, 0, 16)
+            : new SnapshotChunk.Ok(
+                new ChunkPos(0, 0),
+                List.of(PlanData.AIR, content),
+                List.of(
+                    new SnapshotChunk.Run(0, 273),
+                    new SnapshotChunk.Run(1, 1),
+                    new SnapshotChunk.Run(0, 3822)));
+    var read =
+        new Snapshot(acting.dimension(), 10, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+    return new Reply(200, new String(read.toBytes(), java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  /// A turned soil observation changes the inverse expectation without changing its claim file.
+  @Test
+  void preservesTheRecordedSoilWhenTheLiveBlockTurns() throws IOException {
+    dab("amber", 1, 1, "dirt");
+    var id = publish();
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo())
+          .on("GET /v1/snapshot", observed(PlanData.GRASS))
+          .on(
+              "POST /v1/transactions",
+              writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)),
+              writeResult(id + ":" + ReceiptStore.idOf(2), 202, new Progress.Done(4)));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+      assertInstanceOf(RollbackOutcome.RolledBack.class, reverse(acting, FileDurability.SYSTEM));
+      var inverse = new ReceiptStore(acting).request(receipts().getLast());
+      assertEquals(PlanData.GRASS, inverse.units().getFirst().getFirst().expect());
+      checkReversed(acting);
+    }
+  }
+
+  /// A matching completed apply authorizes the relaxed inverse, even for an ownerless clear.
+  @Test
+  void bindsTheWaterInverseToTheCompletedApply() throws IOException {
+    installFixtureComponent(
+        Path.of(System.getProperty("assembly.fixtureRoot"), "lowering", "base", "site"),
+        "fixture.shapes");
+    captureStone();
+    write(
+        "amber/dabs.ae",
+        "piece amber.cut { at = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:air\" role = 4 }");
+    var id = publish();
+    var key = id + ":" + ReceiptStore.idOf(1);
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo(Info.PROTOCOL))
+          .on(
+              "GET /v1/transactions/" + TransactionState.idOf(key),
+              writeResult(key, 200, new Progress.Done(3)))
+          .on(
+              "POST /v1/transactions",
+              writeResult(key, 202, new Progress.Done(3)),
+              writeResult(id + ":" + ReceiptStore.idOf(2), 202, new Progress.Done(4)));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+      assertInstanceOf(RollbackOutcome.RolledBack.class, reverse(acting, FileDurability.SYSTEM));
+      var request = new ReceiptStore(acting).request(receipts().getLast());
+      assertEquals(
+          new Cell(
+              Coordinates.toSync(P),
+              PlanData.AIR,
+              PlanData.STONE,
+              Optional.of(TransactionState.idOf(key))),
+          request.units().getFirst().getFirst());
+      checkReversed(acting);
+    }
+  }
+
+  /// An incomplete inverse cannot use a lookup to turn damaged evidence into a decision.
+  @ParameterizedTest
+  @ValueSource(strings = {"claims.json", "request.json"})
+  void refusesDamagedInverseBeforeLookup(String name) throws IOException {
+    var id = publish();
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo())
+          .on(
+              "POST /v1/transactions",
+              writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)),
+              new Reply(202, "{}"));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+      assertInstanceOf(RollbackOutcome.Refused.class, reverse(acting, FileDurability.SYSTEM));
+      var store = new ReceiptStore(acting);
+      var entry = root.resolve(store.directory()).resolve(receipts().getLast().id());
+      Files.writeString(entry.resolve(name), "{}");
+      assertThrows(IOException.class, () -> SharedWriter.recover(acting, "servers.json"));
+      assertEquals(3, mod.requests().size());
+      assertTrue(PendingOperation.preflight(acting).isPresent());
+    }
   }
 
   /// A write creates both kinds of chunk and binds the receipt to the installed manifest.

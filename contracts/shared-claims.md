@@ -576,6 +576,25 @@ missing or ambiguous evidence and leave the root unsettled. Never derive
 missing claims from a design, issue another apply or silently drop a
 hidden contribution. Apply the same rules to rollback.
 
+For a sent inverse, use the target's recorded assembly, dimension, plan
+and server. Reverse the request in its recorded undo order, with each
+unit reversed. Retain the usual live checks and record any skipped units
+in `left`. Omit their rows from the inverse, including their ownership
+changes. Reverse all other rows, including unwritten changes. Check the
+inverse against the original request and exact claims before submission
+and during recovery. A permitted water or soil observation changes the
+request expectation alone. The restored owner's recorded role determines
+running water permission for the inverse's writes.
+
+If all units stay, record the skipped cells and publish the remaining
+reversal without a request, using the offline decision. A sent inverse
+uses the write marker. Its receipt identifies the target. A failed
+inverse leaves the target done and the index intact. A committed inverse
+marks the target rolled back and restores only the selected spans, even
+where a skipped cell shares their chunk. The same decision covers any
+emptied chunks. Recovery checks the target, selection and dependencies
+before lookup or publication and never sends another inverse.
+
 For an index-only inverse, check the whole history under the world lock.
 Use the target's assembly, dimension, plan ID and server, even when a
 sibling opens the world. Record a rollback naming the apply in
@@ -584,7 +603,7 @@ preceding spans by removing the target's starts and reopening its
 retirements. Keep the numerical tables and counters. Include removal of
 an emptied numerical chunk in the same decision as the companion changes.
 Only an offline inverse adds `rolls_back` to the marker. It must match the
-receipt's target and is required for any removal of a numerical chunk.
+receipt's target. Removing a numerical chunk requires a checked inverse.
 Before that decision a failed inverse leaves the target done. After it,
 complete the inverse, mark the target rolled back and record the new
 index before clearing the marker. On replay, check the original target,

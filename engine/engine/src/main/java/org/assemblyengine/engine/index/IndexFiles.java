@@ -619,21 +619,21 @@ public final class IndexFiles {
     };
   }
 
-  /// A rollback can use this journal only for an offline inverse.
+  /// A sent inverse uses the write journal. An offline inverse can also leave every unit.
   private static void checkShared(StoredReceipt receipt) throws Refusal {
     boolean supported =
         switch (receipt.kind()) {
           case StoredReceipt.Kind.Apply apply -> !receipt.indexOnly() || apply.stage().isEmpty();
-          case StoredReceipt.Kind.Rollback undo -> receipt.indexOnly() && undo.left().isEmpty();
+          case StoredReceipt.Kind.Rollback _ -> true;
         };
     if (!supported
         || receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isEmpty()) {
-      throw new Refusal(receipt.id(), "Expected a shared apply or offline inverse.");
+      throw new Refusal(receipt.id(), "Expected a shared apply or inverse.");
     }
   }
 
   private static Optional<String> target(StoredReceipt receipt) {
-    return receipt.kind() instanceof StoredReceipt.Kind.Rollback undo
+    return receipt.indexOnly() && receipt.kind() instanceof StoredReceipt.Kind.Rollback undo
         ? Optional.of(undo.rollsBack())
         : Optional.empty();
   }

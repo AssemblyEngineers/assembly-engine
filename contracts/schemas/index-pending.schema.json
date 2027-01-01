@@ -11,15 +11,12 @@
     "required": ["receipt"],
     "properties": {
       "files": {
-        "minProperties": 2,
         "propertyNames": {"pattern": "^(manifest\\.json|.+\\.(own|claims\\.json))$"}
       }
     },
     "if": {"not": {"required": ["rolls_back"]}},
     "then": {
-      "properties": {
-        "files": {"patternProperties": {"\\.own$": {"$ref": "#/$defs/Fingerprint"}}}
-      }
+      "properties": {"files": {"minProperties": 2}}
     }
   },
   "else": {
@@ -42,7 +39,7 @@
       "$ref": "#/$defs/Fingerprint"
     },
     "files": {
-      "description": "Each path of the index the change writes, with the fingerprint of the bytes it writes there, and each path it removes, with null.",
+      "description": "Each path of the index the change writes, with the fingerprint of the bytes it writes there, and each path it removes, with null. A shared change may remove a numerical chunk only when its receipt proves an inverse. An offline inverse leaving all units may change only the manifest.",
       "type": "object",
       "required": ["manifest.json"],
       "propertyNames": {

@@ -683,35 +683,52 @@ public final class ReceiptStore {
   /// An offline inverse belongs to the recorded apply, even when a sibling opens the world.
   public StoredReceipt prepareSharedInverse(StoredReceipt target, byte[] claims)
       throws EngineIoException {
-    if (!(layout instanceof OpenedWorld world)
-        || !(target.kind() instanceof StoredReceipt.Kind.Apply)
-        || !(target.status() instanceof StoredReceipt.Status.Done)
-        || !target.indexOnly()
-        || target.indexAfter().isEmpty()
-        || target.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isEmpty()) {
-      throw new IllegalArgumentException("Expected an indexed shared apply without a request.");
+    if (!target.indexOnly()) throw new IllegalArgumentException("Expected an index-only apply.");
+    return prepareSharedUnsent(target, RollbackExtras.NONE, claims);
+  }
+
+  /// The live read may leave every unit. The remaining claim changes still need a decision.
+  public StoredReceipt prepareSharedUnsent(
+      StoredReceipt target, RollbackExtras extras, byte[] claims) throws EngineIoException {
+    var world = sharedInverseWorld(target);
+    if (extras.left().size() != target.request().cellCount()) {
+      throw new IllegalArgumentException("Expected every request cell to stay.");
     }
-    OpenedWorld.requireSharedPublication(world);
-    var entry = target.claimEntry().orElseThrow();
     var receipt =
         new StoredReceipt(
             nextId(),
-            new StoredReceipt.Kind.Rollback(target.id(), List.of()),
+            new StoredReceipt.Kind.Rollback(target.id(), extras.left()),
             target.planId(),
             target.server(),
-            target.request(),
+            new StoredReceipt.Request.Unsent(walk(target, _ -> {}).dimension()),
             new StoredReceipt.Status.Prepared(),
             Optional.empty(),
-            Optional.of(
-                new StoredReceipt.ClaimEntry(
-                    entry.assembly(), Optional.of(Fingerprint.of(claims).text()))));
+            Optional.of(inverseEntry(target, claims)));
     return storeShared(
         world,
         receipt,
         new ReceiptFiles.RequestBytes(Optional.empty()),
         ReceiptFiles.Unkept.NONE,
-        new Review(Optional.empty()),
+        extras.review(),
         claims);
+  }
+
+  /// Only an indexed apply with its recorded companion can supply a shared inverse.
+  private OpenedWorld sharedInverseWorld(StoredReceipt target) throws EngineIoException {
+    if (!(layout instanceof OpenedWorld world)
+        || !(target.kind() instanceof StoredReceipt.Kind.Apply)
+        || !(target.status() instanceof StoredReceipt.Status.Done)
+        || target.indexAfter().isEmpty()
+        || target.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isEmpty()) {
+      throw new IllegalArgumentException("Expected an indexed shared apply.");
+    }
+    OpenedWorld.requireSharedPublication(world);
+    return world;
+  }
+
+  private static StoredReceipt.ClaimEntry inverseEntry(StoredReceipt target, byte[] claims) {
+    return new StoredReceipt.ClaimEntry(
+        target.claimEntry().orElseThrow().assembly(), Optional.of(Fingerprint.of(claims).text()));
   }
 
   /// Only the acting assembly can prepare evidence in its own dimension.
@@ -866,6 +883,21 @@ public final class ReceiptStore {
       RollbackExtras extras,
       int limit)
       throws EngineIoException {
+    return rollbackWithin(applied, server, notAfterTick, posts, corners, form, extras, limit, null);
+  }
+
+  /// Stage the exact reversed companion with the sized request under the same receipt ID.
+  public Optional<PendingRollback> rollbackWithin(
+      StoredReceipt applied,
+      String server,
+      long notAfterTick,
+      Map<String, String> posts,
+      Map<String, String> corners,
+      RequestMasks.Form form,
+      RollbackExtras extras,
+      int limit,
+      byte @Nullable [] claims)
+      throws EngineIoException {
     requireDoneApply(applied);
 
     TransactionRequest appliedRequest = request(applied);
@@ -903,7 +935,22 @@ public final class ReceiptStore {
     if (bytes.isEmpty()) {
       return Optional.empty();
     }
-    return Optional.of(() -> prepareSent(preparation, id, inverse, bytes.orElseThrow()));
+    var requestBytes = bytes.orElseThrow();
+    if (claims == null) {
+      return Optional.of(() -> prepareSent(preparation, id, inverse, requestBytes));
+    }
+    var world = sharedInverseWorld(applied);
+    if (!applied.server().equals(server)) throw new IllegalArgumentException("Wrong server.");
+    var receipt =
+        sentReceipt(preparation, id, inverse, requestBytes, inverseEntry(applied, claims));
+    return Optional.of(() ->
+        storeShared(
+            world,
+            receipt,
+            new ReceiptFiles.RequestBytes(Optional.of(requestBytes)),
+            metadata(preparation, inverse),
+            preparation.review(),
+            claims));
   }
 
   /// Prepares a rollback with no transaction. It records the selected server and the original

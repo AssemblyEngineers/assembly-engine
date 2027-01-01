@@ -87,15 +87,15 @@ final class CrossReceiptRules {
     if (!rollback.planId().equals(named.planId())) {
       return broken(rollback, "plan_id is not the plan id of " + rolledBack);
     }
+    if (rollback.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()
+        && !rollback.server().equals(named.server())) {
+      return broken(rollback, "server is not the server of " + rolledBack);
+    }
     List<RollbackOutcome.LeftCell> left =
         rollback.kind() instanceof StoredReceipt.Kind.Rollback kind ? kind.left() : List.of();
     // A rollback of a receipt that sent no transaction sends none either, and they are in one
     // dimension; with no request on either side there are no cells to compare.
     if (named.request() instanceof StoredReceipt.Request.Unsent unsent) {
-      if (rollback.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()
-          && !rollback.server().equals(named.server())) {
-        return broken(rollback, "server is not the server of " + rolledBack);
-      }
       if (!(rollback.request() instanceof StoredReceipt.Request.Unsent other)) {
         return broken(rollback, "sends a transaction, but " + rolledBack + ", sends none");
       }

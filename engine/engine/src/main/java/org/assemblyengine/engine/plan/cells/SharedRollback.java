@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +29,7 @@ import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 
-/// Eligibility, inverse evidence and offline reversal under the world lock.
+/// Eligibility, inverse evidence and reversal under the world lock.
 public final class SharedRollback {
   /// Only a clear history can supply evidence for an inverse.
   public sealed interface Result permits Blocked, Ready {}
@@ -126,6 +127,18 @@ public final class SharedRollback {
     private byte[] serialize(ClaimFiles.Receipt inverse) {
       return ClaimFiles.writeReceipt(identity, assembly, inverse.roles(), inverse.rows());
     }
+
+    /// A restored air write inherits its permission from the preceding recorded owner.
+    public Set<org.assemblyengine.sync.protocol.Position> restoredWater() {
+      var restored = new LinkedHashSet<org.assemblyengine.sync.protocol.Position>();
+      for (var row : claims.rows()) {
+        if (row.before()
+            .flatMap(state -> state.result().owner())
+            .filter(owner -> owner.role().runningWater())
+            .isPresent()) restored.add(Coordinates.toSync(row.at()));
+      }
+      return restored;
+    }
   }
 
   /// Request positions distinguish block writes from changes confined to the claim file.
@@ -154,6 +167,17 @@ public final class SharedRollback {
   /// Keep the exact checked index and states for publication under the same lock.
   private record Checked(
       Result result, StoredReceipt target, IndexView index, Map<Position, State> current) {}
+
+  /// The sender must hold the lock until the inverse is committed or its outcome is unknown.
+  public record Sent(StoredReceipt target, IndexView index, Ready ready) {}
+
+  /// Check the entire history before a server read or a new receipt.
+  public static Sent sent(IndexFiles.SharedLock lock, String id) throws IOException {
+    var checked = inspect(lock.world(), id);
+    if (checked.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
+    if (checked.target().indexOnly()) throw refusal(id, "expected a sent apply");
+    return new Sent(checked.target(), checked.index(), (Ready) checked.result());
+  }
 
   /// Restore a shared index-only apply without reading a plan, a design or a server.
   public static StoredReceipt offline(OpenedWorld world, String id, FileDurability durability)
@@ -214,27 +238,51 @@ public final class SharedRollback {
         .orElseThrow(() -> refusal(store.directory(), "missing apply " + id));
   }
 
-  /// Replay the proposed index including the inverse. For eligibility, inspect the surviving
-  /// changes immediately before that last inverse, even if the target is already marked undone.
-  static List<HistoryRow> verifyInverse(
+  /// Check the inverse against the unchanged index before staging any replacement files.
+  static IndexFiles.SharedChange write(
+      OpenedWorld world, IndexView index, List<StoredReceipt> history, StoredReceipt done)
+      throws IOException {
+    var proposal = new ArrayList<>(history);
+    proposal.removeLast();
+    proposal.add(done.withStatus(new StoredReceipt.Status.FailedUnanswered()));
+    var checked = verifyInverse(world, index, proposal, Map.of());
+    return SharedRefresh.inverse(
+        checked.identity(), index, checked.current(), checked.target(), done, checked.claims());
+  }
+
+  /// The checked selection and current states in the target's dimension.
+  record Inverse(
+      ClaimFiles.Identity identity,
+      StoredReceipt target,
+      Map<Position, State> current,
+      ClaimFiles.Receipt claims) {}
+
+  /// Inspect the surviving changes immediately before the inverse, even if the target is already
+  /// marked undone when a pending publication resumes.
+  static Inverse verifyInverse(
       OpenedWorld world, IndexView index, List<StoredReceipt> receipts, Map<String, byte[]> staged)
       throws IOException {
     var inverse = receipts.getLast();
     var undo = (StoredReceipt.Kind.Rollback) inverse.kind();
     var store = new ReceiptStore(world);
     var target = target(store, receipts, undo.rollsBack());
-    if (!target.indexOnly() || !inverse.indexOnly() || !undo.left().isEmpty()) {
-      throw refusal(inverse.id(), "expected an offline inverse");
-    }
     if (target.status() instanceof StoredReceipt.Status.RolledBack
-        && inverse.status() instanceof StoredReceipt.Status.FailedUnanswered) {
+        && inverse.indexAfter().isEmpty()) {
       throw refusal(target.id(), "uncommitted inverse cannot have reversed its target");
     }
     var scan = new SharedRollback(store, target, store.walk(target, _ -> {}).dimension());
-    ClaimHistory.checkRollback(world, index, receipts, scan, scan.dimension, staged);
+    var current = ClaimHistory.checkRollback(world, index, receipts, scan, scan.dimension, staged);
     var result = scan.result(world);
     if (result instanceof Blocked blocked) throw new Refusal(blocked.message());
-    return ((Ready) result).claims.inverse(Set.of()).rows();
+    var ready = (Ready) result;
+    return new Inverse(ready.identity, target, current, ready.claims.inverse(skipped(undo)));
+  }
+
+  /// Project the skipped request cells into the coordinate system of the claim file.
+  static Set<Position> skipped(StoredReceipt.Kind.Rollback undo) {
+    var left = new TreeSet<Position>();
+    for (var cell : undo.left()) left.add(new Position(cell.x(), cell.y(), cell.z()));
+    return left;
   }
 
   /// Preserve the source of a failed comparison in the shared history finding.
@@ -267,8 +315,7 @@ public final class SharedRollback {
     if (!dimension.equals(recordedDimension) || receipt.number() < target.number()) return;
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback undo) {
       if (undo.rollsBack().equals(target.id())) return;
-      var left = new TreeSet<Position>();
-      for (var cell : undo.left()) left.add(new Position(cell.x(), cell.y(), cell.z()));
+      var left = skipped(undo);
       if (left.isEmpty() && !refreshes.containsKey(undo.rollsBack())) {
         changes.remove(undo.rollsBack());
         return;

@@ -6,6 +6,7 @@ import java.util.OptionalInt;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.apply.server.Submission;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -13,6 +14,7 @@ import org.assemblyengine.engine.plan.ApplyPreparation;
 import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.SharedRefresh;
+import org.assemblyengine.engine.plan.cells.SharedRollback;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.FileDurability;
@@ -52,6 +54,16 @@ public final class SharedWriter {
           yield new Outcome.Done<>(Planner.publishSharedWrite(lock, completed));
         }
       };
+    }
+  }
+
+  /// Reverse a sent apply under the shared lock, using the recorded server and claim evidence.
+  public static RollbackOutcome rollback(
+      OpenedWorld opened, String id, String serversFile, FileDurability durability)
+      throws IOException {
+    try (var lock = IndexFiles.sharedLock(opened, durability)) {
+      var checked = SharedRollback.sent(lock, id);
+      return new Rollbacker(opened).shared(lock, checked, serversFile);
     }
   }
 

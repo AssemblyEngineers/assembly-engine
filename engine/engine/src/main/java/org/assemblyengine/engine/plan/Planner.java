@@ -518,7 +518,7 @@ public final class Planner {
             inputs, stage, preparation.review(), preparation.builder(request), evidence);
   }
 
-  /// Reopen the durable result and verify its proposal against the index before publishing.
+  /// Reopen the durable result or the all-skipped proposal against the index before publishing.
   public static StoredReceipt publishSharedWrite(IndexFiles.SharedLock lock, StoredReceipt done)
       throws IOException {
     var acting = lock.world();
