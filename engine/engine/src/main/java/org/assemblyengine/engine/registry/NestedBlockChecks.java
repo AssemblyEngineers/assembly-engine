@@ -12,6 +12,7 @@ final class NestedBlockChecks {
 
   /// The block word is unique and every parent supplies a definition its child can reference.
   static boolean valid(NestedBlock block, List<Member> members, List<NestedBlock> words) {
+    if (block.word().text().equals("each")) return false;
     if (words.stream().filter(other -> other.word().equals(block.word())).count() != 1) {
       return false;
     }

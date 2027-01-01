@@ -147,6 +147,22 @@ class NestedBlockRegistrationTest {
   }
 
   @Test
+  void reservesOnlyEachForNamedRows() {
+    var recorder = new Recorder("pulses");
+    recorder.elementKind(KIND);
+    recorder.nestedBlock(new NestedBlock(SEQUENCE, STEPS, new Name("each"), KEY, true, Map.of()));
+    recorder.close();
+    assertEquals(Code.REGISTRATION, recorder.refused().getFirst().code());
+
+    var other = new Recorder("pulses");
+    other.elementKind(KIND);
+    other.nestedBlock(new NestedBlock(SEQUENCE, STEPS, new Name("template"), KEY, true, Map.of()));
+    other.nestedBlock(new NestedBlock(SEQUENCE, STEPS, new Name("each_step"), KEY, true, Map.of()));
+    other.close();
+    assertTrue(other.refused().isEmpty(), other.refused().toString());
+  }
+
+  @Test
   void rejectsARepeatedWordWithinOneKind() {
     var recorder = new Recorder("pulses");
     recorder.elementKind(KIND);
