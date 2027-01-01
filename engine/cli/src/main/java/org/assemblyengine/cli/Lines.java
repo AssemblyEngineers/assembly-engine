@@ -1,6 +1,6 @@
 package org.assemblyengine.cli;
 
-import java.util.HexFormat;
+import org.assemblyengine.engine.FindingText;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 
@@ -39,33 +39,12 @@ final class Lines {
   /// The text with each control character written as `\n`, `\r`, `\t` or, for any other, a
   /// backslash, a `u` and four hex digits.
   static String printable(String text) {
-    var out = new StringBuilder(text.length());
-    for (int i = 0; i < text.length(); i++) {
-      char c = text.charAt(i);
-      switch (c) {
-        case '\n' -> out.append("\\n");
-        case '\r' -> out.append("\\r");
-        case '\t' -> out.append("\\t");
-        default -> {
-          if (escaped(c)) {
-            out.append("\\u").append(HexFormat.of().toHexDigits(c));
-          } else {
-            out.append(c);
-          }
-        }
-      }
-    }
-    return out.toString();
+    return FindingText.printable(text);
   }
 
   /// Escape controls and Unicode line and direction controls in untrusted terminal text.
   static boolean escaped(int point) {
-    return Character.isISOControl(point)
-        || point == 0x061c
-        || point == 0x200e
-        || point == 0x200f
-        || (point >= 0x2028 && point <= 0x202e)
-        || (point >= 0x2066 && point <= 0x2069);
+    return FindingText.escaped(point);
   }
 
   /// A fault as a line, without its line feed.
