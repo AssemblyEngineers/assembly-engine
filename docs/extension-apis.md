@@ -18,9 +18,12 @@ An engine carrying extension API 0.5.30 refuses the component with
 
 ## Component releases
 
-Update `ae` before installing components that declare `minimumVersions` or
-`compatibleSince`. These fields first ship in Assembly Engine **{releaseVersion}**.
-Earlier readers reject the new members.
+If your extension must still load in `ae` 0.6.0, leave both `minimumVersions`
+and `compatibleSince` out of `component.json`. That release refuses either
+member with `AE8006 invalid_members`, even if it supports the declared API level.
+Update `ae` before installing a component that uses either field. These fields
+first ship in Assembly Engine `{releaseVersion}`. They do not require a higher
+extension API level.
 
 Write the component's release in the main `Implementation-Version` attribute
 of its outer jar. Use three decimal numbers, each with at most nine digits and
