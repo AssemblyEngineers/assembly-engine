@@ -127,8 +127,15 @@ public final class ForbiddenApi extends BugChecker
         new Rule(
             staticMethod()
                 .onClass("java.time.Clock")
-                .namedAnyOf("systemUTC", "systemDefaultZone", "system"),
+                .namedAnyOf(
+                    "systemUTC",
+                    "systemDefaultZone",
+                    "system",
+                    "tickMillis",
+                    "tickSeconds",
+                    "tickMinutes"),
             advice));
+    rules.add(new Rule(staticMethod().onClass("java.time.InstantSource").named("system"), advice));
     rules.add(new Rule(constructor().forClass("java.util.Date").withNoParameters(), advice));
     rules.add(new Rule(staticMethod().onClass("java.util.Calendar").named("getInstance"), advice));
   }
