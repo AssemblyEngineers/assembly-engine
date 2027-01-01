@@ -525,6 +525,15 @@ class ClaimHistoryTest {
     install(SECOND, shared, List.of(prior.withUntil(2), current));
     assertEquals(Map.of(P, shared), read());
 
+    try (var _ = IndexFiles.planningLock(world)) {
+      var receipts =
+          ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(world, receipts)).value();
+      assertEquals(1, ClaimHistory.ownedBlocks(world, index, receipts, "gone"));
+      assertEquals(1, ClaimHistory.ownedBlocks(world, index, receipts, "amber"));
+      assertEquals(0, ClaimHistory.ownedBlocks(world, index, receipts, "am"));
+    }
+
     var primaryFinding = removalRefusal("fixture.test");
     assertEquals(Cause.BUILT, primaryFinding.cause());
     assertTrue(primaryFinding.message().contains("element gone.b"));

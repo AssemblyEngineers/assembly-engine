@@ -67,6 +67,23 @@ world and their records stay in history. To take them out, restore the
 assembly folder, empty its design, plan and apply the removal, then
 delete the folder. Other assemblies' surviving claims still apply.
 
+Count each dimension and position once if the assembly owns the built
+result or is one of its co-owners. Check the entire ownership index and
+replay the applied changes. A hidden contribution alone does not own the
+block. Refuse unverifiable ownership even when the count would be zero.
+
+For drop-protections, return the canonical preview object in `preview`
+with its fingerprint alongside it. Include the operation, root, world,
+assembly, inputs, changes, warnings and refusals. Inputs map paths to
+fingerprints of the checked headers, format, protection files and
+ownership and history evidence. Changes give the resulting fingerprints
+of both protection files, the number of built blocks and separate
+`planning` and `server` lists of uncovered boxes with dimension and
+inclusive corners. A blocked preview gives the refusal and omits the
+fingerprint and confirmation command. For a successful preview give the
+exact confirmation command in `next`, outside the fingerprint. On
+confirmation report the checked changes and the next apply command.
+
 Both commands use the preview and confirmation rules of
 [`ae world convert`](worlds.md). Require exactly one of `--preview` and
 `--confirm <fingerprint>`. With `--json`, return the preview as data with

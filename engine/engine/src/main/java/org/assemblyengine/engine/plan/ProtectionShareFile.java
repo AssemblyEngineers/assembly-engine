@@ -55,8 +55,15 @@ final class ProtectionShareFile {
   /// identity.
   static byte[] serverBytes(ProtectionShares record) {
     var list = record.serverList();
+    return CanonicalJson.write(
+        new JsonObject(
+            Map.of("protections", boxes(list.boxes()), "site", new JsonString(list.site()))));
+  }
+
+  /// Keep preview coordinates in the same order and spelling as the server list.
+  static JsonArray boxes(List<org.assemblyengine.sync.protocol.Box> source) {
     var boxes = new ArrayList<JsonValue>();
-    for (var box : list.boxes()) {
+    for (var box : source) {
       boxes.add(
           new JsonObject(
               Map.of(
@@ -64,9 +71,7 @@ final class ProtectionShareFile {
                   "max", PositionJson.write(box.max()),
                   "min", PositionJson.write(box.min()))));
     }
-    return CanonicalJson.write(
-        new JsonObject(
-            Map.of("protections", new JsonArray(boxes), "site", new JsonString(list.site()))));
+    return new JsonArray(boxes);
   }
 
   /// Omit allows for unconditional boxes. An explicit empty list is invalid.

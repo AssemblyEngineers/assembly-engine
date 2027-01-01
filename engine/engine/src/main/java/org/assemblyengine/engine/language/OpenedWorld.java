@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.ElementScope;
@@ -47,6 +48,7 @@ public final class OpenedWorld extends WorldView {
   private final Set<String> assemblies;
   private final byte[] worldHeader;
   private final byte[] assemblyHeader;
+  private final Fingerprint formatFingerprint;
 
   /// Keep the validated identities together so paths and selectors share a single scope.
   private OpenedWorld(
@@ -56,7 +58,8 @@ public final class OpenedWorld extends WorldView {
       Map<String, WorldFormat> formats,
       Set<String> assemblies,
       byte[] worldHeader,
-      byte[] assemblyHeader) {
+      byte[] assemblyHeader,
+      Fingerprint formatFingerprint) {
     super(
         root,
         world.name(),
@@ -69,12 +72,24 @@ public final class OpenedWorld extends WorldView {
     this.assemblies = assemblies;
     this.worldHeader = worldHeader;
     this.assemblyHeader = assemblyHeader;
+    this.formatFingerprint = formatFingerprint;
   }
 
   /// Bind the same headers that admitted this assembly to a spatial check. A second disk read could
   /// otherwise use different bounds from the candidate filter.
   Map<String, byte[]> headers() {
     return Map.of(WORLD, worldHeader.clone(), assembly() + "/" + ASSEMBLY, assemblyHeader.clone());
+  }
+
+  /// A removal binds the declaration and the exact headers that admitted this assembly.
+  public Map<String, Fingerprint> headerInputs() {
+    return Map.of(
+        FORMAT,
+        formatFingerprint,
+        WORLD,
+        Fingerprint.of(worldHeader),
+        assembly() + "/" + ASSEMBLY,
+        Fingerprint.of(assemblyHeader));
   }
 
   /// Direct rules from the checked root header, ordered by loser then winner.
@@ -365,6 +380,7 @@ public final class OpenedWorld extends WorldView {
         }
       }
     }
+    var formatFingerprint = Fingerprint.of(initialFormat);
     return assemblies.stream()
         .map(assembly ->
             new OpenedWorld(
@@ -374,7 +390,8 @@ public final class OpenedWorld extends WorldView {
                 formats,
                 names,
                 worldBytes,
-                Objects.requireNonNull(headers.get(assembly.name()))))
+                Objects.requireNonNull(headers.get(assembly.name())),
+                formatFingerprint))
         .toList();
   }
 

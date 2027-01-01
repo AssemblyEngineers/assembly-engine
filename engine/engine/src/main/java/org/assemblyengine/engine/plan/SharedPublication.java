@@ -22,6 +22,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -31,6 +32,7 @@ import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
+import org.jspecify.annotations.Nullable;
 
 /// The caller holds the world lock before taking the publication lock. The forced marker commits
 /// the whole comparison. Readers refuse while it exists. Recovery checks the decision and all files
@@ -86,23 +88,49 @@ public final class SharedPublication {
 
   /// Preview and confirmation share the same checked inputs. Neither trusts an inventory from
   /// before the lock wait, including the assembly that originally opened the world.
-  private interface RemovalWork<T> {
+  interface RemovalWork<T> {
     /// Use only the checked record and current inventory.
-    Reading<T> run(ProtectionShares record, Set<String> present) throws IOException;
+    T run(ProtectionShares record, List<OpenedWorld> views) throws IOException;
+  }
+
+  /// Only confirmation may create the persistent writer locks.
+  enum RemovalMode {
+    PREVIEW,
+    CONFIRM
   }
 
   /// Reject competing operations before examining or staging a removal.
-  private <T> Reading<T> withRemovalLocks(RemovalWork<T> work) throws IOException {
+  <T> T withRemovalLocks(RemovalMode mode, RemovalWork<T> work) throws IOException {
     OpenedWorld.requireSharedPublication(world);
-    try (var _ = IndexFiles.planningLock(world)) {
+    boolean preview = mode == RemovalMode.PREVIEW;
+    // A first writer creates persistent locks. Discard a preview if either appeared during a read
+    // that could not take that lock.
+    var indexLock = world.root().resolve(IndexReader.directory(world)).resolve("lock");
+    boolean missingIndex = preview && !present(indexLock);
+    boolean missingPublication = preview && StoreLocks.publicationLockAbsent(world);
+    try (var _ = preview ? IndexFiles.previewActivation(world) : IndexFiles.planningLock(world)) {
       // A pending decision requires its original lock file. A writer could recreate a missing one.
       settledViews();
-      try (var _ = StoreLocks.sharedPublication(world)) {
+      try (var _ = removalPublicationLock(mode)) {
         var views = settledViews();
-        var present = Set.copyOf(views.stream().map(OpenedWorld::assembly).toList());
-        return work.run(read(), present);
+        var result = work.run(read(), views);
+        if ((missingIndex && present(indexLock))
+            || (missingPublication && !StoreLocks.publicationLockAbsent(world))) {
+          throw new Refusal("A writer started during the preview. Preview the removal again.");
+        }
+        return result;
       }
     }
+  }
+
+  private StoreLocks.@Nullable Publication removalPublicationLock(RemovalMode mode)
+      throws EngineIoException {
+    if (mode == RemovalMode.CONFIRM) return StoreLocks.sharedPublication(world);
+    return StoreLocks.publicationLockAbsent(world) ? null : StoreLocks.readPublication(world);
+  }
+
+  static Set<String> names(List<OpenedWorld> views) {
+    return Set.copyOf(views.stream().map(OpenedWorld::assembly).toList());
   }
 
   /// Recheck the world and pending work on both sides of the publication lock wait.
@@ -117,27 +145,37 @@ public final class SharedPublication {
 
   /// Report the uncovered boxes for this assembly without changing either protection file.
   Reading<ProtectionShares.Removal> previewRemoval(String assembly) throws IOException {
-    return withRemovalLocks((record, present) -> record.previewRemoval(assembly, present));
+    return withRemovalLocks(
+        RemovalMode.PREVIEW, (record, views) -> record.previewRemoval(assembly, names(views)));
   }
 
   /// Repeat the preview under both locks before staging the named change.
   Reading<ProtectionShares> confirmRemoval(ProtectionShares.Removal preview, String confirmed)
       throws IOException {
-    return withRemovalLocks((before, present) -> {
-      var result = before.remove(preview, confirmed, present);
-      if (result instanceof Reading.Accepted<ProtectionShares> accepted) {
-        var after = accepted.value();
-        prepare();
-        var record = stageProtections(after);
-        commit(
-            new SharedDecision.Removal(
-                confirmed,
-                preview.record(),
-                Fingerprint.of(ProtectionShareFile.serverBytes(before)),
-                record));
-      }
-      return result;
-    });
+    return withRemovalLocks(
+        RemovalMode.CONFIRM,
+        (before, views) -> confirmRemoval(before, names(views), preview, confirmed));
+  }
+
+  /// The caller holds both locks through the final record check and durable decision.
+  Reading<ProtectionShares> confirmRemoval(
+      ProtectionShares before,
+      Set<String> present,
+      ProtectionShares.Removal preview,
+      String confirmed)
+      throws IOException {
+    var result = before.remove(preview, confirmed, present);
+    if (result instanceof Reading.Accepted<ProtectionShares> accepted) {
+      prepare();
+      var record = stageProtections(accepted.value());
+      commit(
+          new SharedDecision.Removal(
+              confirmed,
+              preview.record(),
+              Fingerprint.of(ProtectionShareFile.serverBytes(before)),
+              record));
+    }
+    return result;
   }
 
   /// Place the finding at the evidence that failed its check, even when it is a staged file.

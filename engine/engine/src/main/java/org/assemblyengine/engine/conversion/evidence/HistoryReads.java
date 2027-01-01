@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
@@ -30,6 +31,24 @@ public final class HistoryReads {
   public static <T> T sharing(WorldView world, ScopedValue.CallableOp<T, IOException> operation)
       throws IOException {
     return ScopedValue.where(LOCKED, new HistoryReads(world)).call(operation);
+  }
+
+  /// Bind the exact files the readers used, without reopening them or reserializing old records.
+  public record Checked<T>(T value, Map<String, Fingerprint> inputs) {}
+
+  /// Only expose the fingerprints after the complete comparison succeeds.
+  public static <T> Checked<T> checked(WorldView world, ScopedValue.CallableOp<T, IOException> read)
+      throws IOException {
+    var history = new HistoryReads(world);
+    var value = ScopedValue.where(LOCKED, history).call(read);
+    var inputs = new LinkedHashMap<String, Fingerprint>();
+    history.files.forEach((file, bytes) ->
+        inputs.put(SiteDirectory.relative(world.root(), file), Fingerprint.of(bytes)));
+    var archive = history.archive;
+    if (archive != null) {
+      inputs.put(SiteDirectory.relative(world.root(), archive.file()), archive.expected());
+    }
+    return new Checked<>(value, Map.copyOf(inputs));
   }
 
   /// Readers treat the returned bytes as immutable. Unlocked callers always read from disk.

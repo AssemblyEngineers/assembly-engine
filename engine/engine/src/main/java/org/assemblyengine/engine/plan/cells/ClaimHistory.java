@@ -74,6 +74,20 @@ public final class ClaimHistory {
     return history.states.values().stream().flatMap(cells -> cells.values().stream()).toList();
   }
 
+  /// Each surviving state represents one position in one dimension. A clear owns no block, and
+  /// several owners in the same assembly still count as one block.
+  public static long ownedBlocks(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, String assembly)
+      throws IOException {
+    String prefix = assembly + ".";
+    return applied(world, index, receipts).stream()
+        .map(State::result)
+        .filter(result ->
+            result.owner().stream().anyMatch(owner -> owner.element().startsWith(prefix))
+                || result.coOwners().stream().anyMatch(owner -> owner.startsWith(prefix)))
+        .count();
+  }
+
   /// Return the selected dimension only after checking the complete history.
   static Map<Position, State> read(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
       throws IOException {

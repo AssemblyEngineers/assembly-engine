@@ -617,6 +617,144 @@ class SharedPlanningTest {
         .value();
   }
 
+  private Fingerprint removalFingerprint(DropProtections.Report report) {
+    var data = report.data().members();
+    var print = Fingerprint.of(data.get("preview"));
+    assertEquals(new JsonString(print.text()), data.get("fingerprint"), report.text());
+    return print;
+  }
+
+  private JsonObject removalChanges(DropProtections.Report report) {
+    var preview = (JsonObject) report.data().members().get("preview");
+    return (JsonObject) preview.members().get("changes");
+  }
+
+  /// A refusal cannot provide a usable confirmation.
+  private void assertBlocked(DropProtections.Report report) {
+    var data = report.data().members();
+    assertFalse(data.containsKey("fingerprint"));
+    assertFalse(data.containsKey("next"));
+    var preview = (JsonObject) data.get("preview");
+    assertFalse(((JsonArray) preview.members().get("refusals")).elements().isEmpty());
+  }
+
+  @Test
+  void previewsEmptyRemovalWithoutCreatingFirstLocks() throws IOException {
+    header("blue", 0, 0);
+    Files.move(root.resolve("amber"), root.resolve("removed"));
+    Files.delete(root.resolve("removed/assembly.ae"));
+    selectAssembly("blue");
+    var before = SiteInventory.converted(acting).entries();
+    var preview = DropProtections.preview(acting, "amber");
+    var fingerprint = removalFingerprint(preview);
+    assertEquals(before, SiteInventory.converted(acting).entries());
+    assertFalse(Files.exists(root.resolve(".ae-world/ownership/lock")));
+    assertFalse(Files.exists(root.resolve(".ae-world/.publish.lock")));
+    assertEquals(JsonInteger.of(0), removalChanges(preview).members().get("built_blocks"));
+    assertEquals(new JsonArray(List.of()), removalChanges(preview).members().get("planning"));
+    assertEquals(new JsonArray(List.of()), removalChanges(preview).members().get("server"));
+    assertBlocked(DropProtections.preview(acting, "blue"));
+    assertBlocked(DropProtections.preview(acting, "missing"));
+    assertBlocked(DropProtections.preview(acting, "../blue"));
+    assertEquals(before, SiteInventory.converted(acting).entries());
+    var confirmed = DropProtections.confirm(acting, "amber", fingerprint);
+    assertEquals(JsonBoolean.TRUE, confirmed.data().members().get("confirmed"));
+    assertBlocked(DropProtections.confirm(acting, "amber", fingerprint));
+  }
+
+  @Test
+  void bindsUncoveredBoxesAndTheEntirePublicationToTheCommand() throws IOException {
+    write(
+        "amber/exception.ae",
+        "protection local { box = { min = [6,1,1] max = [6,1,1] } allows = [amber.b] }");
+    var id = removedAmber();
+    selectAssembly("blue");
+    var before = SiteInventory.converted(acting).entries();
+    var preview = DropProtections.preview(acting, "amber");
+    var print = removalFingerprint(preview);
+    var changes = removalChanges(preview).members();
+    var planning = ((JsonArray) changes.get("planning")).elements();
+    var server = ((JsonArray) changes.get("server")).elements();
+    assertEquals(2, planning.size());
+    assertEquals(1, server.size());
+    assertEquals(server.getFirst(), planning.getFirst());
+    var command = "ae world drop-protections --assembly amber --confirm " + print.text();
+    assertEquals(new JsonString(command), preview.data().members().get("next"));
+    assertTrue(preview.text().endsWith(command));
+    assertEquals(before, SiteInventory.converted(acting).entries());
+    assertBlocked(DropProtections.confirm(acting, "blue", print));
+    assertBlocked(DropProtections.confirm(acting, "amber", Fingerprint.of(new byte[0])));
+    assertEquals(before, SiteInventory.converted(acting).entries());
+    header("amber", 0, 0);
+    assertBlocked(DropProtections.confirm(acting, "amber", print));
+    Files.delete(root.resolve("amber/assembly.ae"));
+    Files.delete(root.resolve("amber"));
+    header("blue", 240, 0);
+    assertBlocked(DropProtections.confirm(acting, "amber", print));
+    header("blue", 256, 0);
+    var confirmed = DropProtections.confirm(acting, "amber", print);
+    assertEquals(print, removalFingerprint(confirmed));
+    assertTrue(confirmed.text().endsWith("ae apply <plan> --servers <file> --server <name>"));
+    assertTrue(confirmed.text().contains("current plan of a remaining assembly"));
+    var files = ((JsonObject) changes.get("files")).members();
+    assertEquals(fingerprint(shares()), files.get(ProtectionShareFile.PATH));
+    assertEquals(fingerprint(server()), files.get(".ae-world/protections.json"));
+    assertTrue(Files.exists(coverage(id)));
+    var record = new SharedPublication(acting, FileDurability.SYSTEM).readCommitted();
+    assertEquals(Set.of("blue"), record.shares().keySet());
+  }
+
+  @Test
+  void rechecksOwnershipEvenWhenTheCountAndProtectionsStayTheSame() throws IOException {
+    captureStone();
+    applyOffline();
+    header("blue", 0, 0);
+    dab("blue", 2, 1, "stone");
+    selectAssembly("blue");
+    publish();
+    Files.move(root.resolve("amber"), root.resolve("removed"));
+    Files.delete(root.resolve("removed/assembly.ae"));
+    var preview = DropProtections.preview(acting, "amber");
+    var oldPrint = removalFingerprint(preview);
+    assertEquals(JsonInteger.of(1), removalChanges(preview).members().get("built_blocks"));
+    assertTrue(preview.text().contains("restore the amber folder"));
+    assertTrue(preview.text().contains("empty its design, plan and apply the removal"));
+    var original = Files.readAllBytes(shares());
+    applyOffline();
+    assertArrayEquals(original, Files.readAllBytes(shares()));
+    var current = DropProtections.preview(acting, "amber");
+    assertEquals(removalChanges(preview), removalChanges(current));
+    var newPrint = removalFingerprint(current);
+    assertNotEquals(oldPrint, newPrint);
+    var before = SiteInventory.converted(acting).entries();
+    assertBlocked(DropProtections.confirm(acting, "amber", oldPrint));
+    assertEquals(before, SiteInventory.converted(acting).entries());
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var companion = root.resolve(IndexReader.directory(acting)).resolve(chunk.claimsPath());
+    var evidence = Files.readAllBytes(companion);
+    Files.writeString(companion, "{}");
+    assertBlocked(DropProtections.preview(acting, "amber"));
+    assertBlocked(DropProtections.confirm(acting, "amber", newPrint));
+    assertArrayEquals(original, Files.readAllBytes(shares()));
+    Files.write(companion, evidence);
+    var confirmed = DropProtections.confirm(acting, "amber", newPrint);
+    assertEquals(newPrint, removalFingerprint(confirmed));
+    assertTrue(confirmed.text().contains("records stay in history"));
+    var untouched =
+        before.stream()
+            .filter(entry ->
+                !entry.path().equals(ProtectionShareFile.PATH)
+                    && !entry.path().equals(".ae-world/protections.json"))
+            .toList();
+    assertEquals(
+        untouched,
+        SiteInventory.converted(acting).entries().stream()
+            .filter(entry ->
+                !entry.path().equals(ProtectionShareFile.PATH)
+                    && !entry.path().equals(".ae-world/protections.json"))
+            .toList());
+  }
+
   @Test
   void confirmsOnlyTheExactPreviewForAnAbsentAssembly() throws IOException {
     removedAmber();
