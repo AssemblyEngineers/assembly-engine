@@ -254,6 +254,9 @@
     "message": "The name {name} cannot be used in this element: {cause}.",
     "remedy": "Define each name once in the element that uses it, and spell each use as its definition does. Go to a member's hover in the editor to see which names it takes.",
     "explanation": "Some elements name things of their own, such as the guides of a structure type, and use those names in other members of the same element. undefined_name is a use of a name the element does not define in that member's scope, such as a brace that runs from a guide the type does not have. duplicate_name is a name the element defines more than once in one scope, which leaves its uses two answers, and the finding is placed at each definition. The finding names the word and is placed at it. Names are not shared between elements, and a scope is one sort of thing, so a guide and a slot may have the same name. An element with another finding about its members is not checked for these, since the refused value may be the missing definition. A name that a member's component declares as defined elsewhere, such as a role of a kit, is never checked here.",
+    "steps": {
+      "duplicate_name": "Rename the repeated definitions so each name is unique in its scope. For nested blocks, check the full names joined with underscores. Update any references."
+    },
     "example": "structure_type arch {\n  guides = [{ name = deck rise = 0 }]\n  braces = [{ from = rib to = deck }]\n}\n"
   },
   "AE2600": {
