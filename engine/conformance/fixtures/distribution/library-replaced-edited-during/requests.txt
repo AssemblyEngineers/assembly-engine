@@ -1,0 +1,4 @@
+GET /index.json
+GET /index.json.sig
+GET /components/accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e.jar
+GET /components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar

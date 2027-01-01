@@ -791,14 +791,67 @@ class ComponentVersionsTest {
       Result result = indexAdd(site, "sample.pulse");
 
       assertEquals(1, result.exit(), result.output());
-      assertTrue(
-          result.output().contains("The search stopped at sample.pulse 3.0.0."), result.output());
       assertTrue(result.output().contains("AE8007"), result.output());
+      assertTrue(result.output().contains("were edited"), result.output());
+      // The reason says how to go on to this release, so it offers no older one.
+      assertFalse(result.output().contains("--version"), result.output());
       assertFalse(result.output().contains("AE8006"), result.output());
       assertArrayEquals(before, Files.readAllBytes(site.resolve("world.lock")));
     } finally {
       server.stop(0);
     }
+  }
+
+  @Test
+  void anIndexSearchOffersNoOlderReleaseForWhatTheUserCanClear() throws Exception {
+    Path old = carrying(jar("pulse", "1.0.0", "", null, false), "first");
+    var index = new Index();
+    index.add("sample.pulse", "2.0.0", carrying(jar("pulse", "2.0.0", "", null, false), "second"));
+    var server = index.serve(work);
+    try {
+      Path jarless = site("jarless");
+      add(jarless, false, 0, old);
+      String held = Fingerprint.of(Files.readAllBytes(old)).digits() + ".jar";
+      Files.delete(jarless.resolve(".ae-world/components").resolve(held));
+      Path occupied = site("occupied");
+      add(occupied, false, 0, old);
+      String digits = library(occupied, "sample.pulse").substring("sha256:".length());
+      Path directory = occupied.resolve(".ae-world/libraries").resolve(digits);
+      Files.move(directory, work.resolve("moved-away"));
+      Files.writeString(directory, "mine\n");
+
+      Result missing = indexAdd(jarless, "sample.pulse");
+      Result notADirectory = indexAdd(occupied, "sample.pulse");
+
+      assertEquals(1, missing.exit(), missing.output());
+      assertTrue(missing.output().contains("does not hold the locked jar"), missing.output());
+      assertFalse(missing.output().contains("--version"), missing.output());
+      assertEquals(1, notADirectory.exit(), notADirectory.output());
+      assertTrue(notADirectory.output().contains("not a directory"), notADirectory.output());
+      assertFalse(notADirectory.output().contains("--version"), notADirectory.output());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void anEditedLibraryOfAnotherComponentDoesNotStopAReplacement() throws Exception {
+    Path pulse = carrying(jar("pulse", "1.0.0", "", null, false), "old-pulse");
+    Path echo = carrying(jar("echo", "1.0.0", "", null, false), "old-echo");
+    Path newPulse = carrying(jar("pulse", "2.0.0", "", null, false), "new-pulse");
+    Path site = site("other-edited");
+    add(site, false, 0, pulse, echo);
+    String pulseBefore = library(site, "sample.pulse");
+    String echoBefore = library(site, "sample.echo");
+    String digits = echoBefore.substring("sha256:".length());
+    Path edited = site.resolve(".ae-world/libraries/" + digits + "/old-echo.ae");
+    Files.writeString(edited, "# mine\n");
+
+    add(site, true, 0, newPulse);
+
+    assertFalse(library(site, "sample.pulse").equals(pulseBefore));
+    assertEquals(echoBefore, library(site, "sample.echo"));
+    assertEquals("# mine\n", Files.readString(edited));
   }
 
   /// The jar with a library of one design file, so that two designs make two libraries.

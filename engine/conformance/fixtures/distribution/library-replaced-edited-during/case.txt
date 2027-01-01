@@ -1,0 +1,1 @@
+The author edits the library after the run judged it, while the jar of another component is downloading. It is judged again, and nothing is stored. Verifies R-DIST-52.
