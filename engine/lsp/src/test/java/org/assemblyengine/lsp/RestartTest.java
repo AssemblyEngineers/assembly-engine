@@ -383,6 +383,7 @@ class RestartTest {
             seed(Map.of("compile", new JsonInteger(8), "retained", piped(Restart.snapshot(sent)))));
 
     assertEquals(Optional.of(metadata), back.metadata());
+    assertTrue(back.metadata().orElseThrow().aspects().isEmpty());
     assertEquals(
         List.of("second", "first", "middle", "slot"),
         List.copyOf(back.metadata().orElseThrow().kinds().getFirst().members().keySet()));
@@ -678,6 +679,10 @@ class RestartTest {
     assertEquals(retained.id(), restored.id());
     assertInstanceOf(BoundSnapshot.Ready.class, restored.availability());
     assertEquals(retained.versions(), restored.versions());
+    // A checked registry with no components still has a capture of its empty registration.
+    var facts = Optional.of(new EditorResult.Aspects(Map.of(), Map.of()));
+    assertEquals(facts, retained.metadata().orElseThrow().aspects());
+    assertEquals(facts, restored.metadata().orElseThrow().aspects());
     // The block states live in memory only, so a restored checkpoint has none.
     assertEquals(
         retained
@@ -689,7 +694,8 @@ class RestartTest {
                     m.blockIds(),
                     m.groups(),
                     EditorResult.BlockStates.NONE,
-                    m.libraryIds())),
+                    m.libraryIds(),
+                    m.aspects())),
         restored.metadata());
     assertEquals(retained.inputs(), restored.inputs());
     assertEquals(retained.elements().getFirst().runs(), restored.elements().getFirst().runs());
