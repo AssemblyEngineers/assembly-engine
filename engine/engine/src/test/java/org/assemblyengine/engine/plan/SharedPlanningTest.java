@@ -42,6 +42,7 @@ import org.assemblyengine.engine.index.ChunkFile;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexManifest;
+import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
@@ -79,6 +80,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Compare plans through the locked entry, including the bytes excluded from plan identity.
 class SharedPlanningTest {
@@ -1660,12 +1662,7 @@ class SharedPlanningTest {
   /// A refresh of the last built design can exceed both transaction limits in its claim rows.
   @Test
   void unchangedEarlierDesignRefreshesWithoutWriteUnits() throws IOException {
-    installEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.BOTH);
-    header("amber", 0, 0);
-    write(
-        "amber/dabs.ae",
-        "cells amber.b { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:stone\" }");
-    captureStone();
+    installUnchangedDesign();
     var comparison = planner.planShared(snapshot, registry, 1);
     var checked = checked(comparison);
     assertFalse(checked.plan().blocking());
@@ -1683,6 +1680,193 @@ class SharedPlanningTest {
     assertEquals(checked(plan()).rows(), checked.rows());
     var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
     assertEquals(checked.rows(), Planner.preflightShared(acting, id, 0).rows());
+    var ownership = root.resolve(IndexReader.directory(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(R));
+    var visible = Files.readAllBytes(ownership.resolve(chunk.path()));
+    var receipt = Planner.refreshShared(acting, id, "sandbox", FileDurability.SYSTEM).orElseThrow();
+    assertTrue(receipt.indexOnly());
+    assertEquals("r-000000000003", receipt.id());
+    assertEquals(
+        Optional.of(fingerprint(ownership.resolve("manifest.json")).value()), receipt.indexAfter());
+    assertArrayEquals(visible, Files.readAllBytes(ownership.resolve(chunk.path())));
+    var directory = root.resolve(new ReceiptStore(acting).directory()).resolve(receipt.id());
+    assertFalse(Files.exists(directory.resolve("request.json")));
+    assertFalse(fields(directory.resolve("receipt.json")).containsKey("stage"));
+    assertTrue(Files.size(directory.resolve("claims.json")) > 1);
+    assertEquals(
+        fingerprint(directory.resolve("claims.json")),
+        fields(directory.resolve("receipt.json")).get("claims"));
+    assertEquals(
+        List.of(R, UPPER),
+        checked(plan()).rows().stream()
+            .filter(row ->
+                row.before().flatMap(state -> state.refresh()).equals(Optional.of(receipt.id())))
+            .map(row -> row.at())
+            .toList());
+    var repeated = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    assertTrue(
+        Planner.preflightShared(acting, repeated, 0).rows().stream()
+            .allMatch(row -> row.before().equals(row.after())));
+    assertEquals(
+        Optional.empty(),
+        Planner.refreshShared(acting, repeated, "sandbox", FileDurability.SYSTEM));
+    assertEquals(3, receipts().size());
+    assertFalse(Files.exists(root.resolve(IndexReader.pending(acting))));
+  }
+
+  /// Interrupt the decision and each publication boundary, then settle without the plan.
+  @ParameterizedTest
+  @ValueSource(strings = {"staged", "prepared", "chunk", "manifest", "indexed"})
+  void recoversAnInterruptedRefresh(String boundary) throws IOException {
+    var id = interruptRefresh(boundary);
+    var marker = root.resolve(IndexReader.pending(acting));
+    var committed = Files.exists(marker);
+    assertEquals(!boundary.equals("staged"), committed);
+    var staging = marker.resolveSibling("staged");
+    if (boundary.equals("indexed")) {
+      try (var files = Files.list(staging)) {
+        for (var file : files.toList()) Files.delete(file);
+      }
+    }
+    Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
+    Planner.recoverSharedRefresh(acting);
+    Planner.recoverSharedRefresh(acting);
+    assertFalse(Files.exists(marker));
+    try (var files = Files.list(staging)) {
+      assertEquals(0, files.count());
+    }
+    var history = receipts();
+    assertEquals(3, history.size());
+    var last = history.getLast();
+    assertEquals(committed, last.indexAfter().isPresent());
+    assertEquals(committed, last.status() instanceof StoredReceipt.Status.Done);
+    assertEquals(!committed, last.status() instanceof StoredReceipt.Status.FailedUnanswered);
+    var rows = checked(plan()).rows();
+    assertEquals(committed, rows.stream().allMatch(row -> row.before().equals(row.after())));
+    if (!committed) {
+      Files.move(root.resolve("removed-plan"), root.resolve(PlanPaths.directory(acting, id)));
+      var retry = publish();
+      assertEquals(
+          "r-000000000004",
+          Planner.refreshShared(acting, retry, "sandbox", FileDurability.SYSTEM)
+              .orElseThrow()
+              .id());
+      assertTrue(checked(plan()).rows().stream().allMatch(row -> row.before().equals(row.after())));
+    }
+  }
+
+  /// Damage to the decision or the evidence leaves the marker and prior ownership in place.
+  @ParameterizedTest
+  @ValueSource(strings = {"receipt", "claims", "prepared", "chunk", "manifest", "missing", "prior"})
+  void refusesAmbiguousRefreshRecovery(String damage) throws IOException {
+    interruptRefresh("prepared");
+    var marker = root.resolve(IndexReader.pending(acting));
+    var directory = root.resolve(new ReceiptStore(acting).directory()).resolve("r-000000000003");
+    var manifest = marker.resolveSibling("manifest.json");
+    var record = fields(marker);
+    var files = ((JsonObject) record.get("files")).members();
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(R)).claimsPath();
+    var staged = marker.resolveSibling("staged");
+    switch (damage) {
+      case "receipt" -> {
+        var receipt = directory.resolve("receipt.json");
+        var metadata = fields(receipt);
+        metadata.put("server", new JsonString("other"));
+        Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
+      }
+      case "claims" -> Files.delete(directory.resolve("claims.json"));
+      case "prepared" -> {
+        record.put("prepared", new JsonString(BUILD));
+        Files.write(marker, CanonicalJson.write(new JsonObject(record)));
+      }
+      case "chunk" ->
+          Files.writeString(
+              staged.resolve(((JsonString) files.get(chunk)).value().substring(7)), "{}");
+      case "manifest" ->
+          Files.delete(
+              staged.resolve(((JsonString) files.get("manifest.json")).value().substring(7)));
+      case "missing" -> {
+        record.put("files", new JsonObject(Map.of("manifest.json", files.get("manifest.json"))));
+        Files.write(marker, CanonicalJson.write(new JsonObject(record)));
+      }
+      case "prior" -> Files.writeString(manifest, "{}");
+      default -> throw new IllegalArgumentException(damage);
+    }
+    var pending = Files.readAllBytes(marker);
+    var before = Files.readAllBytes(manifest);
+    assertThrows(IOException.class, () -> Planner.recoverSharedRefresh(acting));
+    assertArrayEquals(pending, Files.readAllBytes(marker));
+    assertArrayEquals(before, Files.readAllBytes(manifest));
+    assertEquals(
+        new JsonString("prepared"), fields(directory.resolve("receipt.json")).get("state"));
+  }
+
+  /// The ordinary writer and shared planning handle cannot be used to bypass preflight.
+  @Test
+  void refreshRequiresExclusiveSharedAccessAndCurrentEvidence() throws IOException {
+    installUnchangedDesign();
+    var id = publish();
+    assertThrows(EngineIoException.class, () -> IndexFiles.lock(acting));
+    try (var _ = IndexFiles.planningLock(acting)) {
+      assertThrows(
+          EngineIoException.class,
+          () -> Planner.refreshShared(acting, id, "sandbox", FileDurability.SYSTEM));
+    }
+    dab("amber", 1, 1, "stone");
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> Planner.refreshShared(acting, id, "sandbox", FileDurability.SYSTEM));
+    assertEquals(2, receipts().size());
+    write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    assertThrows(
+        EngineIoException.class,
+        () -> Planner.refreshShared(acting, id, "sandbox", FileDurability.SYSTEM));
+    assertThrows(EngineIoException.class, () -> Planner.recoverSharedRefresh(acting));
+  }
+
+  /// Interrupt a real refresh at a named durability boundary.
+  private String interruptRefresh(String boundary) throws IOException {
+    installUnchangedDesign();
+    var id = publish();
+    var marker = root.resolve(IndexReader.pending(acting));
+    var entry = root.resolve(new ReceiptStore(acting).directory()).resolve("r-000000000003");
+    var chunk =
+        marker.resolveSibling(Chunk.of(acting.dimension(), Coordinates.toSync(R)).claimsPath());
+    var manifest = marker.resolveSibling("manifest.json");
+    var before = Files.readAllBytes(manifest);
+    var old = Files.readAllBytes(chunk);
+    FileDurability stop =
+        (path, channel) -> {
+          channel.force(true);
+          boolean interrupt =
+              switch (boundary) {
+                case "staged" -> path.equals(marker.resolveSibling("staged"));
+                case "prepared" -> Files.exists(marker);
+                case "chunk" -> !Arrays.equals(old, Files.readAllBytes(chunk));
+                case "manifest" -> !Arrays.equals(before, Files.readAllBytes(manifest));
+                case "indexed" -> path.equals(entry);
+                default -> throw new IllegalArgumentException(boundary);
+              };
+          if (interrupt) throw new IOException("Interrupted at " + boundary);
+        };
+    assertThrows(EngineIoException.class, () -> Planner.refreshShared(acting, id, "sandbox", stop));
+    if (boundary.equals("chunk")) assertArrayEquals(before, Files.readAllBytes(manifest));
+    return id;
+  }
+
+  /// Inspect the complete receipt sequence after recovery.
+  private List<StoredReceipt> receipts() throws IOException {
+    return ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(acting).read()).value();
+  }
+
+  /// Both visible cells retain their earlier owner, content and original.
+  private void installUnchangedDesign() throws IOException {
+    installEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.BOTH);
+    header("amber", 0, 0);
+    write(
+        "amber/dabs.ae",
+        "cells amber.b { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:stone\" }");
+    captureStone();
   }
 
   /// A later refresh cannot omit the unowned member and the support outside its visible unit.

@@ -189,23 +189,78 @@ public final class IndexReader {
 
   /// A full read checks every file named by the manifest, including retired records.
   private Reading<IndexView> whole(List<StoredReceipt> receipts) throws EngineIoException {
-    try {
-      pending();
+    return whole(receipts, null, Set.of());
+  }
 
-      Listing listing = listing();
+  /// Only the locked journal can supply a proposed manifest and the companion puts it names.
+  static Reading<IndexView> proposed(
+      WorldView layout, List<StoredReceipt> receipts, byte[] manifest, Set<String> companions)
+      throws EngineIoException {
+    return new IndexReader(layout.root(), layout).whole(receipts, manifest, companions);
+  }
+
+  /// Recovery uses the same ownership checks with the journal's proposed files in view.
+  private Reading<IndexView> whole(
+      List<StoredReceipt> receipts, byte @Nullable [] proposed, Set<String> companions)
+      throws EngineIoException {
+    try {
+      if (proposed == null) pending();
+
+      Listing listing = listing(proposed);
       List<IndexAcceptance> acceptances = acceptances(receipts, listing.acceptancePaths());
       IndexManifest manifest =
-          listing.hasManifest() ? manifest(receipts, acceptances) : emptyManifest(receipts);
+          proposed != null
+              ? manifest(receipts, acceptances, proposed)
+              : listing.hasManifest() ? manifest(receipts, acceptances) : emptyManifest(receipts);
 
+      if (proposed != null) checkPrevious(receipts, acceptances, manifest, proposed, companions);
       Known known = Known.of(manifest, receipts);
       SortedMap<String, List<IndexRecord>> read = chunks(manifest, known, listing.chunks());
       everyListedFileRead(manifest, read);
-      checkCompanions(manifest, listing.claims());
+      var present = new TreeSet<>(listing.claims());
+      present.addAll(companions);
+      checkCompanions(manifest, present);
 
       return new Reading.Accepted<>(
-          new IndexView(listing.hasManifest(), manifest, new TreeMap<>(read), acceptances));
+          new IndexView(
+              proposed != null || listing.hasManifest(),
+              manifest,
+              new TreeMap<>(read),
+              acceptances));
     } catch (Abort abort) {
       return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// The installed manifest is either the exact proposed one or the previous checked manifest. A
+  /// refresh may only extend the role table and replace the companions it names.
+  private void checkPrevious(
+      List<StoredReceipt> receipts,
+      List<IndexAcceptance> acceptances,
+      IndexManifest proposed,
+      byte[] bytes,
+      Set<String> companions)
+      throws EngineIoException {
+    var installed = read(site.resolve(manifestPath), manifestPath);
+    if (java.util.Arrays.equals(installed, bytes)) return;
+    var before = manifest(receipts.subList(0, receipts.size() - 1), acceptances, installed);
+    if (!before.elements().equals(proposed.elements())
+        || !before.files().equals(proposed.files())
+        || before.nextElement() != proposed.nextElement()
+        || !proposed.roles().entrySet().containsAll(before.roles().entrySet())
+        || proposed.nextRole() - before.nextRole()
+            != proposed.roles().size() - before.roles().size()) {
+      throw breaks(Cause.INCONSISTENT, manifestPath, "refresh changed numerical ownership");
+    }
+    var expected = new TreeMap<>(before.claims().orElseThrow());
+    var claims = proposed.claims().orElseThrow();
+    for (var path : companions) {
+      if (!claims.containsKey(path))
+        throw breaks(Cause.INCONSISTENT, path, "missing companion fingerprint");
+      expected.put(path, claims.get(path));
+    }
+    if (!expected.equals(claims)) {
+      throw breaks(Cause.INCONSISTENT, manifestPath, "refresh changed an unlisted companion");
     }
   }
 
@@ -355,7 +410,7 @@ public final class IndexReader {
 
   /// Sorts every file under `index/` by what it is, refusing the first whose path is none of the
   /// index's files.
-  private Listing listing() throws EngineIoException {
+  private Listing listing(byte @Nullable [] proposed) throws EngineIoException {
     Path index = site.resolve(indexPath);
     List<String> files = Files.isDirectory(index) ? walk(index) : List.of();
     boolean hasManifest = false;
@@ -364,6 +419,7 @@ public final class IndexReader {
     var claims = new ArrayList<String>();
 
     for (String file : files) {
+      if (proposed != null && file.equals("pending.json")) continue;
       if (layout != null
           && (file.equals("lock")
               || file.equals("scope.json")
@@ -384,15 +440,14 @@ public final class IndexReader {
   }
 
   /// A missing or extra companion changes what the reader could infer about hidden owners.
-  private void checkCompanions(IndexManifest manifest, List<String> files) {
+  private void checkCompanions(IndexManifest manifest, Set<String> files) {
     var listed = manifest.claims().map(Map::keySet).orElseGet(Set::of);
     for (String file : files) {
       if (!listed.contains(file))
         throw breaks(Cause.WRONG_FILES, indexPath + "/" + file, "unlisted claim companion");
     }
-    var present = new TreeSet<>(files);
     for (String file : listed) {
-      if (!present.contains(file))
+      if (!files.contains(file))
         throw breaks(Cause.WRONG_FILES, indexPath + "/" + file, "missing claim companion");
     }
   }
@@ -514,7 +569,13 @@ public final class IndexReader {
   /// no manifest is refused.
   private IndexManifest manifest(List<StoredReceipt> receipts, List<IndexAcceptance> acceptances)
       throws EngineIoException {
-    byte[] bytes = read(site.resolve(manifestPath), manifestPath);
+    return manifest(receipts, acceptances, read(site.resolve(manifestPath), manifestPath));
+  }
+
+  /// A proposed manifest must pass the same checks as an installed one.
+  private IndexManifest manifest(
+      List<StoredReceipt> receipts, List<IndexAcceptance> acceptances, byte[] bytes)
+      throws EngineIoException {
     JsonValue value = canonical(bytes, manifestPath, "the manifest is not canonical JSON");
     String print = Fingerprint.of(bytes).text();
     boolean imported =
@@ -560,7 +621,7 @@ public final class IndexReader {
     // An ordinary acceptance can replace the converted manifest while keeping its receipt pointer.
     long accepted = world.historyPrefix().map(WorldView.LegacyHistory::acceptances).orElse(0L);
     if (latest.orElseThrow().number() > imported || acceptances.size() > accepted)
-      return Fingerprint.of(manifest.bytes(world)).text();
+      return Fingerprint.of(manifest.earlierBytes(world)).text();
     var scope = world.origin().orElseThrow().scope();
     var local = new TreeMap<String, Integer>();
     for (var entry : manifest.elements().entrySet()) {

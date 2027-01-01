@@ -61,9 +61,21 @@ final class ClaimHistory {
   static Verified verify(
       OpenedWorld world, IndexView index, List<StoredReceipt> receipts, String planId)
       throws IOException {
+    return verify(world, index, receipts, planId, world.assembly(), Map.of());
+  }
+
+  /// A pending change can supply a companion from staging before the destination is replaced.
+  static Verified verify(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> receipts,
+      String planId,
+      String assembly,
+      Map<String, byte[]> staged)
+      throws IOException {
     var history = new ClaimHistory(world, index);
     var prefix = history.earlier(receipts);
-    history.readChunks();
+    history.readChunks(staged);
     var shared = receipts.subList(prefix.size(), receipts.size());
     var replay = new ClaimReplay(world, index, history.store, history.roles, prefix, shared);
     var commits = new TreeMap<String, Commit>();
@@ -75,7 +87,7 @@ final class ClaimHistory {
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
         commits.remove(rollback.rollsBack());
       } else if (planId.equals(receipt.planId())
-          && receipt.claimEntry().orElseThrow().assembly().equals(world.assembly())) {
+          && receipt.claimEntry().orElseThrow().assembly().equals(assembly)) {
         commits.put(receipt.id(), new Commit(receipt, claims));
       }
     }
@@ -117,7 +129,7 @@ final class ClaimHistory {
   }
 
   /// Each companion must identify the dimension and contain only cells in its named chunk.
-  private void readChunks() throws Refusal {
+  private void readChunks(Map<String, byte[]> staged) throws Refusal {
     if (!index.exists()) return;
     String directory = IndexReader.directory(world) + "/";
     var files =
@@ -130,7 +142,11 @@ final class ClaimHistory {
       String path = directory + file.getKey();
       var chunk =
           Chunk.parseClaims(file.getKey()).orElseThrow(() -> refusal(path, "invalid chunk path"));
-      var bytes = checked(path, file.getValue());
+      var bytes = staged.get(file.getKey());
+      if (bytes == null) bytes = checked(path, file.getValue());
+      else if (!Fingerprint.of(bytes).text().equals(file.getValue())) {
+        throw refusal(path, "wrong staged fingerprint");
+      }
       try {
         var rows = ClaimFiles.readChunk(identity(chunk.dimension()), roles, bytes);
         if (rows.isEmpty()) throw refusal(path, "empty claim companion");

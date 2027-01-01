@@ -67,12 +67,7 @@ final class ClaimPreflight {
   static void bind(List<PlanRow> changes, ClaimHistory.Commit commit, Map<Position, State> expected)
       throws Refusal {
     var id = commit.receipt().id();
-    var rows =
-        changes.stream()
-            .map(row ->
-                new HistoryRow(
-                    row.at(), row.before(), row.after().map(state -> resolve(row, state, id))))
-            .toList();
+    var rows = resolve(changes, id);
     if (!rows.equals(commit.claims().rows())) {
       throw new Refusal("AE4407 " + id + " Claim changes differ from the checked stage.");
     }
@@ -80,6 +75,15 @@ final class ClaimPreflight {
       if (row.after().isPresent()) expected.put(row.at(), row.after().orElseThrow());
       else expected.remove(row.at());
     }
+  }
+
+  /// The same resolution supplies the proposed receipt and checks a committed stage.
+  static List<HistoryRow> resolve(List<PlanRow> changes, String id) {
+    return changes.stream()
+        .map(row ->
+            new HistoryRow(
+                row.at(), row.before(), row.after().map(state -> resolve(row, state, id))))
+        .toList();
   }
 
   /// Keep surviving sources and refresh markers. Only a newly closed gap takes this receipt.

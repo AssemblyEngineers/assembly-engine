@@ -68,6 +68,13 @@ public final class SharedCells {
   public static void checkCurrent(
       OpenedWorld acting, Checked checked, IndexView index, List<StoredReceipt> history, int stage)
       throws IOException {
+    current(acting, checked, index, history, stage);
+  }
+
+  /// Preserve the checked states for a refresh that replaces only some rows of a chunk.
+  static ClaimHistory.Verified current(
+      OpenedWorld acting, Checked checked, IndexView index, List<StoredReceipt> history, int stage)
+      throws IOException {
     var verified = ClaimHistory.verify(acting, index, history, checked.plan().planId());
     for (var role : checked.plan().declared().roles().values()) ClaimPlan.checkRole(index, role);
     var selected = ClaimPreflight.check(acting, checked, verified, stage);
@@ -75,6 +82,7 @@ public final class SharedCells {
     var live = ClaimCoverage.liveRecords(scoped);
     var earlier = EarlierClaims.checked(acting, scoped, history, live, verified.current());
     ClaimPreflight.checkEarlier(selected, earlier);
+    return verified;
   }
 
   /// Read the covered files under the publication lock and keep the assembly refusal boundary.

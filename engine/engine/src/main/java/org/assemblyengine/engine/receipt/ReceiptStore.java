@@ -21,6 +21,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.RestorationComparison.Receipt;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
@@ -73,6 +75,7 @@ public final class ReceiptStore {
   }
 
   private static final String REVIEW = "review.json";
+  private static final String CLAIMS = "claims.json";
 
   private final Path site;
   private final String entriesPath;
@@ -650,6 +653,58 @@ public final class ReceiptStore {
         review);
   }
 
+  /// Allocate the source ID under the world lock before serializing the companion that names it.
+  public StoredReceipt prepareShared(
+      String planId, String server, java.util.function.Function<String, byte[]> evidence)
+      throws EngineIoException {
+    if (!(layout instanceof OpenedWorld world))
+      throw new IllegalArgumentException("Expected a shared world.");
+    OpenedWorld.requireSharedPublication(world);
+    var id = nextId();
+    var claims = evidence.apply(id);
+    var entry =
+        new StoredReceipt.ClaimEntry(world.assembly(), Optional.of(Fingerprint.of(claims).text()));
+    var receipt =
+        new StoredReceipt(
+            id,
+            new StoredReceipt.Kind.Apply(List.of()),
+            planId,
+            server,
+            new StoredReceipt.Request.Unsent(world.dimension()),
+            new StoredReceipt.Status.Prepared(),
+            Optional.empty(),
+            Optional.of(entry));
+    var bytes =
+        ReceiptFiles.receiptBytes(
+            receipt, ReceiptFiles.Unkept.NONE.withVersion(ReceiptVersion.current()), world);
+    var context = new ReceiptReading.Context(entriesPath + "/" + id + "/", world, id);
+    try {
+      ReceiptFiles.read(id, bytes, new ReceiptFiles.RequestBytes(Optional.empty()), context);
+    } catch (Abort invalid) {
+      throw new EngineIoException(
+          entriesPath, "preparing a shared receipt", new IOException(invalid.refusal().reason()));
+    }
+    return store(
+        receipt,
+        new ReceiptFiles.RequestBytes(Optional.empty()),
+        ReceiptFiles.Unkept.NONE,
+        new Review(Optional.empty()),
+        claims);
+  }
+
+  /// Bind immutable metadata across the prepared, done and indexed forms of the same receipt.
+  public String preparedFingerprint(StoredReceipt receipt) throws EngineIoException {
+    var read = CanonicalJson.read(receiptBytes(receipt));
+    if (!(read instanceof ReadResult.Accepted(var value))
+        || !(value instanceof JsonObject object)) {
+      throw noLongerValid(receipt);
+    }
+    var fields = new LinkedHashMap<>(object.members());
+    fields.remove("index");
+    fields.put("state", new JsonString("prepared"));
+    return Fingerprint.of(CanonicalJson.write(new JsonObject(fields))).text();
+  }
+
   /// Durably prepares the inverse of a done apply receipt. It uses the recorded undo order or plain
   /// reverse order for an older receipt, with `posts` added to the request masks as a server that
   /// takes no `predicted` reads them. The request expires after `notAfterTick`. The caller must
@@ -889,6 +944,17 @@ public final class ReceiptStore {
       ReceiptFiles.Unkept unkept,
       Review review)
       throws EngineIoException {
+    return store(receipt, requestBytes, unkept, review, null);
+  }
+
+  /// Install the companion inside the same directory move as its prepared receipt.
+  private StoredReceipt store(
+      StoredReceipt receipt,
+      ReceiptFiles.RequestBytes requestBytes,
+      ReceiptFiles.Unkept unkept,
+      Review review,
+      byte @Nullable [] claims)
+      throws EngineIoException {
     Path receipts = site.resolve(entriesPath);
     boolean firstReceipt = !Files.exists(receipts);
     String id = receipt.id();
@@ -906,6 +972,7 @@ public final class ReceiptStore {
       if (requestBytes.bytes().isPresent()) {
         files.place(temporary, ReceiptFiles.REQUEST, requestBytes.bytes().get(), shown);
       }
+      if (claims != null) files.place(temporary, CLAIMS, claims, shown);
       files.place(
           temporary,
           ReceiptFiles.RECEIPT,
@@ -921,6 +988,7 @@ public final class ReceiptStore {
       ReceiptDirectory.moveIntoStore(temporary, receipts, directory, shown);
     } catch (EngineIoException e) {
       ReceiptDirectory.discard(temporary.resolve(ReceiptFiles.REQUEST), e);
+      if (claims != null) ReceiptDirectory.discard(temporary.resolve(CLAIMS), e);
       ReceiptDirectory.discard(temporary.resolve(ReceiptFiles.RECEIPT), e);
       ReceiptDirectory.discard(temporary.resolve(REVIEW), e);
       ReceiptDirectory.discard(temporary, e);

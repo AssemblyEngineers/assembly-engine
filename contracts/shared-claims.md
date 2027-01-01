@@ -503,6 +503,14 @@ the receipt indexed before clearing the marker. For an index-only change
 the durable pending marker commits the change. Before that point discard
 uncommitted staging and settle the prepared receipt as failed.
 
+For an offline shared refresh, the marker also carries `prepared`, the
+fingerprint of the canonical prepared `receipt.json` bytes. On recovery
+reconstruct that form from the checked receipt by setting `state` to
+`prepared` and removing `index`. Verify its fingerprint even if the
+receipt has already been indexed. This binds the recorded assembly,
+dimension, plan, server and claims to the decision. The receipt omits
+`stage` because it sends no request, even if the plan used `--stage`.
+
 On recovery verify the receipt, its file, request and pending fingerprints.
 For an uncertain transaction reconcile the original key first. A failed
 transaction leaves the old index. A committed transaction completes the

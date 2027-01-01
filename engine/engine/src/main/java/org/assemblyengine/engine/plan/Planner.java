@@ -65,6 +65,7 @@ import org.assemblyengine.engine.plan.cells.ClaimPlan;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.cells.SharedCells;
+import org.assemblyengine.engine.plan.cells.SharedRefresh;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Connection;
@@ -458,6 +459,32 @@ public final class Planner {
                 }));
   }
 
+  /// Keep the same world lock across the second design read and the offline decision.
+  static Optional<StoredReceipt> refreshShared(
+      OpenedWorld opened, String id, String server, FileDurability durability) throws IOException {
+    try (var lock = IndexFiles.sharedLock(opened, durability)) {
+      return withSharedWorld(
+          opened,
+          (views, acting) -> {
+            var checked = readSharedLocked(views, acting, id, OptionalInt.of(0));
+            var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+            var history = checkedHistory(acting, reads);
+            var index = checkedIndex(acting, reads, history);
+            var change = SharedRefresh.prepare(acting, checked, index, history, server);
+            return change.isEmpty()
+                ? Optional.empty()
+                : Optional.of(lock.commit(change.orElseThrow(), new SharedRefresh()));
+          });
+    }
+  }
+
+  /// Recovery needs only the world identity, the receipt chain and the journal.
+  static void recoverSharedRefresh(OpenedWorld opened) throws IOException {
+    try (var lock = IndexFiles.sharedLock(opened, FileDurability.SYSTEM)) {
+      lock.recover(new SharedRefresh());
+    }
+  }
+
   /// Both callers hold the world and snapshot locks while reading the publication.
   private static SharedCells.Checked readSharedLocked(
       List<OpenedWorld> views, OpenedWorld acting, String id, OptionalInt stage)
@@ -514,22 +541,26 @@ public final class Planner {
       throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
     }
     try (var _ = IndexFiles.planningLock(opened)) {
-      var views = OpenedWorld.readAll(opened.root());
-      var acting =
-          views.stream()
-              .filter(view -> view.assembly().equals(opened.assembly()))
-              .findFirst()
-              .orElseThrow(() ->
-                  new ClaimDesign.Refusal("AE4407 Missing assembly " + opened.assembly() + "."));
-      if (!acting.world().equals(opened.world())
-          || !acting.features().equals(opened.features())
-          || !acting.dimension().equals(opened.dimension())) {
-        throw new ClaimDesign.Refusal(
-            "AE4407 The world changed. Reopen " + acting.assembly() + ".");
-      }
-      try (var _ = StoreLocks.sharedPlan(acting)) {
-        return work.run(views, acting);
-      }
+      return withSharedWorld(opened, work);
+    }
+  }
+
+  /// Select a fresh view under the caller's exclusive world lock.
+  private static <T> T withSharedWorld(OpenedWorld opened, SharedWork<T> work) throws IOException {
+    var views = OpenedWorld.readAll(opened.root());
+    var acting =
+        views.stream()
+            .filter(view -> view.assembly().equals(opened.assembly()))
+            .findFirst()
+            .orElseThrow(() ->
+                new ClaimDesign.Refusal("AE4407 Missing assembly " + opened.assembly() + "."));
+    if (!acting.world().equals(opened.world())
+        || !acting.features().equals(opened.features())
+        || !acting.dimension().equals(opened.dimension())) {
+      throw new ClaimDesign.Refusal("AE4407 The world changed. Reopen " + acting.assembly() + ".");
+    }
+    try (var _ = StoreLocks.sharedPlan(acting)) {
+      return work.run(views, acting);
     }
   }
 

@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -138,6 +139,28 @@ public record IndexManifest(
 
   /// Serializes the full owner table with the world that owns it.
   public byte[] bytes(@Nullable WorldView layout) {
+    var members = fields(layout);
+    if (claims.isPresent()) {
+      members.put(
+          "features",
+          new JsonArray(
+              Objects.requireNonNull(layout).features().stream()
+                  .<JsonValue>map(JsonString::new)
+                  .toList()));
+      var companions = new LinkedHashMap<String, JsonValue>();
+      claims.orElseThrow().forEach((path, print) -> companions.put(path, new JsonString(print)));
+      members.put("claims", new JsonObject(companions));
+    }
+    return CanonicalJson.write(new JsonObject(members));
+  }
+
+  /// Activation leaves the last earlier receipt's fingerprint tied to the old schema.
+  byte[] earlierBytes(WorldView layout) {
+    return CanonicalJson.write(new JsonObject(fields(layout)));
+  }
+
+  /// The earlier and shared manifests use identical numerical tables.
+  private Map<String, JsonValue> fields(@Nullable WorldView layout) {
     var members = new LinkedHashMap<String, JsonValue>();
     IndexScope.identify(members, layout);
     var elementIds = new LinkedHashMap<String, JsonValue>();
@@ -165,7 +188,7 @@ public record IndexManifest(
       roleEntries.put(name, new JsonObject(entry));
     });
     members.put("roles", new JsonObject(roleEntries));
-    return CanonicalJson.write(new JsonObject(members));
+    return members;
   }
 
   /// Reads the manifest from a tree carrying its reader's context.

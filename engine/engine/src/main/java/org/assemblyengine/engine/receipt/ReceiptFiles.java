@@ -170,7 +170,22 @@ final class ReceiptFiles {
     if (layout != null) {
       members.put("format", new JsonInteger(2));
       members.put("world", new JsonString(layout.world()));
-      members.put("assembly", new JsonString(layout.assembly()));
+      members.put(
+          "assembly",
+          new JsonString(
+              receipt
+                  .claimEntry()
+                  .map(StoredReceipt.ClaimEntry::assembly)
+                  .orElse(layout.assembly())));
+      receipt
+          .claimEntry()
+          .flatMap(StoredReceipt.ClaimEntry::fingerprint)
+          .ifPresent(print -> {
+            members.put(
+                "features",
+                new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList()));
+            members.put("claims", new JsonString(print));
+          });
       unkept.version().ifPresent(version -> members.put(VERSION, new JsonString(version)));
     }
     members.put("kind", new JsonString(kindText(receipt.kind())));

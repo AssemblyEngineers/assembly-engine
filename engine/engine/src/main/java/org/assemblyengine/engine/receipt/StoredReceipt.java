@@ -60,7 +60,7 @@ public record StoredReceipt(
   }
 
   /// The same receipt with its change to the index made.
-  StoredReceipt withIndexAfter(String after) {
+  public StoredReceipt withIndexAfter(String after) {
     return new StoredReceipt(
         id, kind, planId, server, request, status, Optional.of(after), claimEntry);
   }
