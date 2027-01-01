@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -71,8 +73,87 @@ class ValueRulesTest {
 
   @Test
   void aValueNestedFiveHundredThirteenDeepIsRefused() {
-    assertThrows(IllegalArgumentException.class, () -> nestedArrays(513));
-    assertThrows(IllegalArgumentException.class, () -> nestedObjects(513));
+    String message = "a value is nested 513 deep, more than 512";
+    assertEquals(
+        message,
+        assertThrows(IllegalArgumentException.class, () -> nestedArrays(513)).getMessage());
+    assertEquals(
+        message,
+        assertThrows(IllegalArgumentException.class, () -> nestedObjects(513)).getMessage());
+  }
+
+  @Test
+  void sharedChildrenCountAtEachBoundaryWithoutExpandingTheirDescendants() {
+    JsonValue child = JsonNull.NULL;
+    for (int depth = 1; depth <= JsonValue.MAX_DEPTH; depth++) {
+      child = new JsonArray(List.of(child, child));
+      assertEquals(depth, child.depth());
+    }
+    JsonValue full = child;
+    assertThrows(IllegalArgumentException.class, () -> new JsonObject(Map.of("child", full)));
+  }
+
+  @Test
+  void directChildDepthsAgreeWithRecursiveTraversal() {
+    for (int seed = 0; seed < 1000; seed++) {
+      var value = new ValueGenerator(seed).container(6);
+      assertEquals(recursiveDepth(value), value.depth(), "seed " + seed);
+    }
+  }
+
+  private static int recursiveDepth(JsonValue value) {
+    Collection<JsonValue> children;
+    if (value instanceof JsonArray array) children = array.elements();
+    else if (value instanceof JsonObject object) children = object.members().values();
+    else return 0;
+    int deepest = 0;
+    for (var child : children) deepest = Math.max(deepest, recursiveDepth(child));
+    return deepest + 1;
+  }
+
+  @Test
+  void reusedContainersAreImmutableAndKeepTheirValueSemantics() {
+    var child = new JsonArray(List.of(JsonNull.NULL));
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("z", child);
+    members.put("a", JsonBoolean.TRUE);
+    var object = new JsonObject(members);
+    members.clear();
+
+    assertEquals(List.of("a", "z"), List.copyOf(object.members().keySet()));
+    assertThrows(
+        UnsupportedOperationException.class, () -> child.elements().set(0, JsonBoolean.TRUE));
+    assertThrows(UnsupportedOperationException.class, () -> object.members().put("b", child));
+    var entry = object.members().entrySet().iterator().next();
+    assertThrows(UnsupportedOperationException.class, () -> entry.setValue(child));
+    assertThrows(UnsupportedOperationException.class, () -> object.members().keySet().remove("a"));
+    assertThrows(
+        UnsupportedOperationException.class, () -> object.members().values().remove(child));
+    assertThrows(UnsupportedOperationException.class, () -> object.members().entrySet().clear());
+    assertThrows(UnsupportedOperationException.class, () -> child.elements().subList(0, 1).clear());
+    var iterator = child.elements().iterator();
+    iterator.next();
+    assertThrows(UnsupportedOperationException.class, iterator::remove);
+    var keys = object.members().keySet().iterator();
+    keys.next();
+    assertThrows(UnsupportedOperationException.class, keys::remove);
+    assertThrows(
+        UnsupportedOperationException.class,
+        () -> object.members().replaceAll((key, value) -> child));
+    assertThrows(
+        UnsupportedOperationException.class,
+        () -> object.members().compute("a", (key, value) -> child));
+    assertThrows(
+        UnsupportedOperationException.class, () -> child.elements().replaceAll(value -> child));
+    var copy = new JsonObject(object.members());
+    assertEquals(object, copy);
+    assertEquals(object.hashCode(), copy.hashCode());
+    assertEquals(2, copy.depth());
+    assertEquals(child, new JsonArray(child.elements()));
+    assertThrows(
+        NullPointerException.class, () -> new JsonArray(java.util.Arrays.asList(child, null)));
+    members.put("a", null);
+    assertThrows(NullPointerException.class, () -> new JsonObject(members));
   }
 
   @Test
