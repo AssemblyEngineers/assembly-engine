@@ -237,6 +237,10 @@ class WorldLayoutTest {
       var error = assertThrows(WorldView.Invalid.class, () -> OpenedWorld.readAll(root));
       assertEquals("world.ae", error.path());
       assertTrue(error.getMessage().startsWith("AE4400 yields "), error.getMessage());
+      assertTrue(error.getMessage().contains("ae plan --assembly"));
+      if (declaration.equals("yields amber { to = [amber] }")) {
+        SharedFindingExamples.check("AE4400", declaration);
+      }
     }
   }
 

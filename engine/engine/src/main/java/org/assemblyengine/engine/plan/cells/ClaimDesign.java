@@ -62,14 +62,14 @@ public record ClaimDesign(
 
     /// Keep the finding code and the assembly or path that requires attention together.
     public Refusal(String message) {
-      super(message);
+      super(withNextCommand(message));
       path = null;
       reason = message;
     }
 
     /// Keep the file and its diagnosis separate for structured settlement findings.
     public Refusal(String path, String reason) {
-      super("AE4407 " + path + " " + reason);
+      super(withNextCommand("AE4407 " + path + " " + reason));
       this.path = path;
       this.reason = reason;
     }
@@ -82,6 +82,12 @@ public record ClaimDesign(
     /// The reader's diagnosis before adding the finding code and path.
     public String reason() {
       return reason;
+    }
+
+    /// A reader may know the damaged file but have no assembly or operation to retry.
+    private static String withNextCommand(String message) {
+      if (!message.startsWith("AE4407 ") || message.contains("ae world ")) return message;
+      return message + " Run ae world inspect to check the world.";
     }
   }
 
@@ -97,7 +103,7 @@ public record ClaimDesign(
                 + " "
                 + view.scope().qualify(refused.element().name())
                 + " has unknown_ground. "
-                + "Capture the missing ground before checking claims.");
+                + "Capture the missing ground before planning again.");
       }
       var members = solved.getOrDefault(element.element().name(), Map.of());
       for (var member : members.entrySet()) {
@@ -119,7 +125,20 @@ public record ClaimDesign(
   }
 
   private static Refusal refresh(OpenedWorld view, String target) {
+    return missingSolution(view, "Solve " + target + ".");
+  }
+
+  /// Keep the exact element or file that needs solving alongside its assembly.
+  public static Refusal missingSolution(OpenedWorld view, String instruction) {
+    var code = "AE4403";
     return new Refusal(
-        "AE4403 " + view.assembly() + " needs a current solution. Solve " + target + ".");
+        code
+            + " "
+            + view.assembly()
+            + " needs a current solution. "
+            + instruction
+            + " Run ae solve --assembly "
+            + view.assembly()
+            + " --stale.");
   }
 }

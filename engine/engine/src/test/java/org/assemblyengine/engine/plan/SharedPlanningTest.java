@@ -29,6 +29,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.SharedFindingExamples;
 import org.assemblyengine.engine.WorldInspection;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.apply.ScriptedMod;
@@ -1021,6 +1022,10 @@ class SharedPlanningTest {
     assertEquals("AE4407", finding.code().text());
     assertEquals(new Place.WholeFile(staged), finding.place());
     assertTrue(finding.message().contains("renewal"));
+    assertTrue(finding.message().contains("ae world settle"));
+    SharedFindingExamples.check(
+        finding.code().text(),
+        "An unexpected directory remains at " + staged + " during recovery.");
     assertArrayEquals(retained, Files.readAllBytes(manifest));
     assertArrayEquals(decision, Files.readAllBytes(marker));
     Files.delete(root.resolve(staged));
@@ -1184,6 +1189,10 @@ class SharedPlanningTest {
         assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
     assertTrue(refused.getMessage().contains("AE4406"));
     assertTrue(refused.getMessage().contains(P.toString()));
+    assertTrue(refused.getMessage().contains("changed since the plan"));
+    assertTrue(refused.getMessage().contains("ae plan --assembly"));
+    SharedFindingExamples.check(
+        "AE4406", "Remove yields amber { to = [blue] } after planning amber.");
   }
 
   /// Check the complete directory and sibling through the same locked entry used for rechecks.
@@ -1252,11 +1261,15 @@ class SharedPlanningTest {
     publish();
     var invalid =
         assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, "../escape"));
-    assertEquals("AE4407 Expected a new shared plan ID.", invalid.getMessage());
+    assertEquals(
+        "AE4407 Expected a new shared plan ID. Run ae world inspect to check the world.",
+        invalid.getMessage());
     String id = "p-0000000000000000";
     var missing = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertEquals(
-        "AE4407 " + PlanPaths.directory(acting, id) + " Expected a plan directory.",
+        "AE4407 "
+            + PlanPaths.directory(acting, id)
+            + " Expected a plan directory. Run ae world inspect to check the world.",
         missing.getMessage());
   }
 
@@ -1284,7 +1297,9 @@ class SharedPlanningTest {
     Files.createSymbolicLink(claims, saved);
     var linked = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertEquals(
-        "AE4407 " + root.relativize(claims) + " checking the file failed: IOException",
+        "AE4407 "
+            + root.relativize(claims)
+            + " checking the file failed: IOException Run ae world inspect to check the world.",
         linked.getMessage());
     Files.delete(claims);
     Files.move(saved, claims);
@@ -2394,7 +2409,7 @@ class SharedPlanningTest {
     fields.put("request", fingerprint(file));
     Files.write(metadata, CanonicalJson.write(new JsonObject(fields)));
     var refusal = assertThrows(ClaimDesign.Refusal.class, this::plan);
-    assertTrue(refusal.getMessage().contains("request disagrees with claim contents"));
+    assertTrue(refusal.getMessage().contains("request disagrees with the recorded blocks"));
   }
 
   /// A failed proposal still has to match the plan, even after its companion is rehashed.
@@ -2457,7 +2472,7 @@ class SharedPlanningTest {
         assertThrows(
             ClaimDesign.Refusal.class,
             () -> Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target()));
-    assertTrue(refusal.getMessage().contains("request disagrees with claim contents"));
+    assertTrue(refusal.getMessage().contains("request disagrees with the recorded blocks"));
     assertEquals(1, receipts().size());
   }
 
@@ -2732,14 +2747,25 @@ class SharedPlanningTest {
     dab("blue", 1, 1, "dirt");
     var conflict = plan().claims();
     assertTrue(conflict.blocked());
-    assertEquals("AE4401", conflict.findings().getFirst().code());
+    var issue = conflict.findings().getFirst();
+    assertEquals("AE4401", issue.code());
+    assertTrue(
+        issue.message().contains("ae plan --assembly amber --snapshot <hash> --registry <hash>"));
+    assertEquals(P, issue.at());
+    SharedFindingExamples.check(
+        issue.code(), "amber.b and blue.b set different blocks at [1, 1, 1].");
     assertTrue(conflict.rows().getFirst().after().isEmpty());
     write("world.ae", "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
     var checked = plan().claims();
     assertFalse(checked.blocked());
     assertEquals(List.of("amber.b"), checked.selected());
     assertEquals(List.of("core:base"), List.copyOf(checked.roles().keySet()));
-    assertEquals("AE4402", checked.findings().getFirst().code());
+    var warning = checked.findings().getFirst();
+    assertEquals("AE4402", warning.code());
+    assertTrue(warning.message().contains("amber.b gives way to blue.b"));
+    assertTrue(warning.message().contains("ae apply <plan> --servers <file> --server <name>"));
+    SharedFindingExamples.check(
+        warning.code(), Files.readString(root.resolve("world.ae")).split(" } ", 2)[1]);
     var row = checked.rows().getFirst();
     assertEquals(P, row.at());
     assertEquals(0, row.stage());
@@ -2761,6 +2787,10 @@ class SharedPlanningTest {
     assertEquals(R, issue.at());
     assertEquals("AE4409", issue.code());
     assertTrue(issue.message().contains("Apply blue to build blue.b first."));
+    assertTrue(issue.message().contains("ae plan --assembly blue"));
+    assertTrue(issue.message().contains("ae apply <plan> --servers <file> --server <name>"));
+    SharedFindingExamples.check(
+        issue.code(), issue.element() + " needs the block planned by blue.b at [1, 1, 1].");
     var staged = checked(planner.planShared(snapshot, registry, 1));
     assertTrue(staged.plan().blocking());
     assertTrue(staged.rows().getFirst().after().isEmpty());
@@ -3083,6 +3113,12 @@ class SharedPlanningTest {
   void unchangedEarlierDesignRefreshesWithoutWriteUnits() throws IOException {
     installUnchangedDesign();
     var comparison = planner.planShared(snapshot, registry, 1);
+    var warning = comparison.claims().findings().getFirst();
+    assertEquals("AE4405", warning.code());
+    assertEquals(R, warning.at());
+    assertRepeatApply(warning.message());
+    SharedFindingExamples.check(
+        warning.code(), "Apply amber again with " + warning.element() + " unchanged at [1, 2, 1].");
     var checked = checked(comparison);
     assertFalse(checked.plan().blocking());
     assertTrue(checked.plan().releases().names().isEmpty());
@@ -3340,7 +3376,11 @@ class SharedPlanningTest {
     assertArrayEquals(states, Files.readAllBytes(directory.resolve(chunk.claimsPath())));
     var blocked = assertThrows(ClaimDesign.Refusal.class, () -> undo(receipts().getFirst()));
     assertTrue(blocked.getMessage().contains(refresh.id()));
-    assertTrue(blocked.getMessage().contains("REFRESH"));
+    assertTrue(blocked.getMessage().contains("applying this assembly again prevents undo"));
+    assertTrue(blocked.getMessage().contains("AE4408"));
+    assertTrue(blocked.getMessage().contains("ae plan --assembly"));
+    SharedFindingExamples.check(
+        "AE4408", "Undo the repeat apply of amber, then try to undo the earlier apply.");
     assertEquals(4, receipts().size());
   }
 
@@ -4041,8 +4081,26 @@ class SharedPlanningTest {
     assertTrue(overlap.blocked());
     assertEquals("AE4404", overlap.findings().getFirst().code());
     assertTrue(overlap.findings().getFirst().message().contains("Apply amber again"));
+    var issue = overlap.findings().getFirst();
+    assertEquals(R, issue.at());
+    assertRepeatApply(issue.message());
+    SharedFindingExamples.check(
+        issue.code(),
+        "blue.b reaches " + issue.element() + " at [1, 2, 1] before amber is applied again.");
     var row = overlap.rows().get(1);
     assertEquals(row.before(), row.after());
+  }
+
+  private static void assertRepeatApply(String message) {
+    for (var part :
+        List.of(
+            "ae plan --assembly amber --snapshot <hash> --registry <hash>",
+            "ae apply <plan> --servers <file> --server <name>",
+            "writes no blocks when nothing changed",
+            "lose undo for r-000000000001 and earlier changes touching this cell",
+            "even if you undo the repeat apply")) {
+      assertTrue(message.contains(part), message);
+    }
   }
 
   /// Rehashing a seed cannot replace the preimage in the original request.

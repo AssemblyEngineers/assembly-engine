@@ -69,7 +69,7 @@ public final class SharedRollback {
 
     /// Include the recorded identity even for an assembly with no remaining design.
     public String message() {
-      var message = new StringBuilder("AE4408 Rollback blocked.");
+      var message = new StringBuilder("AE4408").append(" Rollback blocked.");
       for (var blocker : blockers) {
         message
             .append(" ")
@@ -81,10 +81,31 @@ public final class SharedRollback {
             .append(" ")
             .append(blocker.at())
             .append(" ")
-            .append(blocker.cause())
+            .append(
+                switch (blocker.cause()) {
+                  case WRITE -> "a later apply changed the block";
+                  case CLAIM -> "a later apply changed which elements use this cell";
+                  case SUPPORT -> "a later block needs this support";
+                  case UNIT -> "a later apply changed these blocks together";
+                  case LATER_STAGE -> "a later stage was applied";
+                  case REFRESH ->
+                      "applying this assembly again prevents undo of earlier changes here";
+                  case ACCEPTANCE -> "drift was accepted here";
+                })
             .append(".");
       }
-      firstToUndo().ifPresent(id -> message.append(" Undo ").append(id).append(" first."));
+      firstToUndo()
+          .ifPresentOrElse(
+              id ->
+                  message
+                      .append(" Undo ")
+                      .append(id)
+                      .append(" first. Run ae rollback ")
+                      .append(id)
+                      .append(" --servers <file> --server <name>."),
+              () ->
+                  message.append(
+                      " Change the design and run ae plan --assembly <assembly> --snapshot <hash> --registry <hash>."));
       return message.toString();
     }
   }

@@ -81,7 +81,7 @@ final class PlanPublisher {
             .sorted()
             .toList()
             .equals(comparison.coverage().footprint())) {
-      throw new ClaimDesign.Refusal("AE4407 Shared rows differ from the locked comparison.");
+      throw new ClaimDesign.Refusal("AE4407 The plan's cells differ from the checked cells.");
     }
     try (var _ = StoreLocks.sharedPublication(world)) {
       var publication = new SharedPublication(world, durability);

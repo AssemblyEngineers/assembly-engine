@@ -34,6 +34,7 @@ import org.assemblyengine.world.Coordinates;
 /// Retire a checked drift selection in one shared index decision. The caller judges the snapshot
 /// under the same lock. Only the checked history can establish which assemblies claim a cell.
 public final class SharedDrift {
+  private static final String SHARED_DRIFT = "AE4410";
   private final IndexFiles.SharedLock lock;
   private final IndexView index;
   private final SnapshotLoad snapshot;
@@ -154,13 +155,15 @@ public final class SharedDrift {
       if (shared(names)) {
         findings.put(
             at,
-            "AE4410 "
+            SHARED_DRIFT
+                + " "
                 + dimension
                 + " "
                 + at
                 + " "
                 + String.join(", ", names)
-                + ". Put the block back, or change the designs and apply until only one assembly claims it, then accept.");
+                + ". Put the block back, or change the designs and apply until only one assembly uses this cell."
+                + " Then accept with ae index accept-drift --snapshot <hash> using a fresh snapshot.");
         continue;
       }
       retired.computeIfAbsent(path, _ -> new ArrayList<>()).add(record);

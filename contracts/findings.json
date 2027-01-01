@@ -619,16 +619,126 @@
     "explanation": "Registry.finishedRule registers a check of the finished plan. It sees the cells its element sets and up to its declared height, 1 to 64 cells straight above each. It runs with the ordinary rules, after composition, including cells already in place. failed is a problem the rule returned, with the same text and position rules as AE4360. unknown_content means a cell the rule read had no known content. Its cells list the unknown positions. The plan blocks and the element keeps its cells. Neither cause refuses a solve, since a solve may supply the change that clears the problem. A rule that throws or reads outside its columns ends the compile without a plan. ae check does not run rules.",
     "example": "registry.finishedRule(new FinishedRuleDeclaration(new Name(\"shelf\"), new Name(\"clear\"), 3, new Clear()));\n"
   },
+  "AE4400": {
+    "name": "claims.invalid_yield",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["invalid_yield"],
+    "message": "The rule in world.ae for {name} is invalid.",
+    "remedy": "Correct the rule in world.ae and run ae plan --assembly <assembly> --snapshot <hash> --registry <hash>.",
+    "explanation": "A yields line names one assembly and lists the assemblies that take precedence. Use existing names once each. An assembly cannot give way to itself or form a cycle.",
+    "example": "yields amber { to = [amber] }\n"
+  },
+  "AE4401": {
+    "name": "claims.conflict",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["conflict"],
+    "message": "Elements in different assemblies conflict at this cell. The first is {name}.",
+    "remedy": "Choose one of the two lines shown for each pair in world.ae. Run ae plan --assembly <assembly> --snapshot <hash> --registry <hash>.",
+    "explanation": "The plan lists all the elements in conflict. Each pair of assemblies needs a direct choice. The assembly after to wins over the assembly named first.",
+    "example": "amber.b and blue.b set different blocks at [1, 1, 1].\n"
+  },
+  "AE4402": {
+    "name": "claims.yielded",
+    "owner": "kernel",
+    "severity": "warning",
+    "downgradable": false,
+    "causes": ["yielded"],
+    "message": "Another element takes precedence over {name} at this cell.",
+    "remedy": "Check the winner. If it is right, run ae apply <plan> --servers <file> --server <name> for a plan ready to apply. Otherwise change world.ae and run ae plan --assembly <assembly> --snapshot <hash> --registry <hash>.",
+    "explanation": "The rule in world.ae chooses which element wins the conflict. The plan names both elements. Only applying a design can change the built block.",
+    "example": "yields amber { to = [blue] }\n"
+  },
+  "AE4403": {
+    "name": "claims.solution",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["stale_solution"],
+    "message": "The plan needs a current solution for {name}.",
+    "remedy": "Run ae solve --assembly <assembly> --stale for the named assembly, then run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> for the assembly you were planning.",
+    "explanation": "A nearby assembly can affect the same cells. Its missing or outdated solutions must be updated before the plan can compare the designs.",
+    "example": "route blue.route {}\n"
+  },
+  "AE4404": {
+    "name": "claims.earlier_apply",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["earlier_apply"],
+    "message": "Apply the assembly of {name} again before another assembly uses this cell.",
+    "remedy": "Run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> for the older assembly. Use the new plan with ae apply <plan> --servers <file> --server <name>. This writes no blocks when nothing changed. You lose undo for the named applied change and earlier changes touching this cell.",
+    "explanation": "The earlier apply recorded only the visible result. Applying again records all the elements that affect this cell. Undoing the repeat apply still leaves the earlier changes unavailable for undo.",
+    "example": "blue.b reaches amber.b at [1, 2, 1] before amber is applied again.\n"
+  },
+  "AE4405": {
+    "name": "claims.repeat_apply",
+    "owner": "kernel",
+    "severity": "warning",
+    "downgradable": false,
+    "causes": ["repeat_apply"],
+    "message": "Applying {name} again prevents undo of earlier changes at this cell.",
+    "remedy": "Check the cells and applied changes listed before continuing. Run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> for the earlier assembly if you need a new plan, then ae apply <plan> --servers <file> --server <name>. This writes no blocks when nothing changed. You lose undo for the named applied change and earlier changes touching this cell.",
+    "explanation": "The repeat apply records all the elements affecting the cell. The limit on undo remains even if you undo the repeat apply.",
+    "example": "Apply amber again with amber.b unchanged at [1, 2, 1].\n"
+  },
+  "AE4406": {
+    "name": "claims.changed_blocks",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["changed_blocks"],
+    "message": "The blocks for {name} changed since the plan. Make a new plan.",
+    "remedy": "Run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> again before applying.",
+    "explanation": "A change to which element sets a block or depends on it can invalidate the plan even when the visible block stays the same.",
+    "example": "Remove yields amber { to = [blue] } after planning amber.\n"
+  },
   "AE4407": {
     "name": "claims.evidence",
     "owner": "kernel",
     "severity": "error",
     "downgradable": false,
     "causes": ["invalid_record"],
-    "message": "Cannot verify shared claim evidence at {name}.",
-    "remedy": "Restore the recorded evidence from a trusted copy before retrying settlement.",
-    "explanation": "The Engine cannot prove the shared claim evidence at the named path. The finding gives the reason. During publication recovery the Engine checks the decision, the staged and installed files and competing operations before moving any file. It leaves the decision in place when the evidence is incomplete or contradictory.",
-    "example": "ae world settle\n"
+    "message": "Cannot verify the records at {name}.",
+    "remedy": "Run ae world inspect to check the world. Check the reason and restore the affected files from a trusted copy. During recovery run ae world settle. For a plan, run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> again.",
+    "explanation": "The engine checks that the files agree about the plan and each applied change. During recovery it leaves the decision in place if it cannot verify the files.",
+    "example": "An unexpected directory remains at .ae-world/plans/.publish during recovery.\n"
+  },
+  "AE4408": {
+    "name": "claims.blocked_undo",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["blocked_undo"],
+    "message": "A later change prevents undo at this cell. See {name}.",
+    "remedy": "If the later change can be undone, run ae rollback <receipt> --servers <file> --server <name> for the last change listed first. Otherwise change the design and run ae plan --assembly <assembly> --snapshot <hash> --registry <hash>.",
+    "explanation": "The finding lists the changes and the reasons in order. An earlier change touching a cell cannot be undone past a repeat apply that recorded the elements there, even after undoing that repeat apply.",
+    "example": "Undo the repeat apply of amber, then try to undo the earlier apply.\n"
+  },
+  "AE4409": {
+    "name": "claims.support",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["missing_support"],
+    "message": "The block at this cell needs support for {name}.",
+    "remedy": "Build or restore the support first, or remove the dependent element. Run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> for the assembly to change, then ae apply <plan> --servers <file> --server <name>.",
+    "explanation": "A block in a different assembly can support this element. The plan checks the built blocks and the proposed changes. A supporting block in another design must be applied before it can support this one.",
+    "example": "amber.b needs the block planned by blue.b at [1, 1, 1].\n"
+  },
+  "AE4410": {
+    "name": "claims.drift",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["shared_drift"],
+    "message": "Several assemblies use this cell, including {name}.",
+    "remedy": "Put the block back, or change the designs until only one assembly uses this cell. For each change run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> and ae apply <plan> --servers <file> --server <name>. Then run ae index accept-drift --snapshot <hash> with a fresh snapshot.",
+    "explanation": "Even an element hidden by another or one that clears the cell counts. The engine keeps all the records of this cell until one assembly remains.",
+    "example": "Accept drift at a cell set by amber.a and cleared by gone.b.\n"
   },
   "AE5001": {
     "name": "plan.cells",

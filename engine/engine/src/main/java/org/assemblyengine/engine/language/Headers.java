@@ -59,7 +59,8 @@ public final class Headers {
     var world = capturedWorld(path, bytes);
     if (!world.yields().isEmpty()) {
       throw new IllegalArgumentException(
-          "AE4400 yields " + world.yields().getFirst().loser() + " requires shared_claims.");
+          Yields.invalidRule(
+              world.yields().getFirst().loser(), "this rule requires multiple assemblies"));
     }
     return world;
   }

@@ -189,7 +189,7 @@ final class ClaimHistory {
       if (entry.fingerprint().isPresent()) continue;
       if (limit != receipt.number() - 1
           || (!assembly.isEmpty() && !assembly.equals(entry.assembly()))) {
-        throw refusal(path, "missing shared claim evidence");
+        throw refusal(path, "missing records of applied changes");
       }
       assembly = entry.assembly();
       limit++;
@@ -221,8 +221,8 @@ final class ClaimHistory {
         index
             .manifest()
             .claims()
-            .orElseThrow(
-                () -> refusal(directory + "manifest.json", "missing claim companion table"));
+            .orElseThrow(() ->
+                refusal(directory + "manifest.json", "missing list of files for applied changes"));
     for (var file : files.entrySet()) {
       String path = directory + file.getKey();
       var chunk =
@@ -234,12 +234,12 @@ final class ClaimHistory {
       }
       try {
         var rows = ClaimFiles.readChunk(identity(chunk.dimension()), roles, bytes);
-        if (rows.isEmpty()) throw refusal(path, "empty claim companion");
+        if (rows.isEmpty()) throw refusal(path, "empty file of applied changes");
         var cells = states.computeIfAbsent(chunk.dimension(), _ -> new TreeMap<>());
         for (var row : rows) {
           if (!chunk.holds(Coordinates.toSync(row.at()))
               || cells.putIfAbsent(row.at(), row.state()) != null) {
-            throw refusal(path, "misplaced or repeated claim at " + row.at());
+            throw refusal(path, "misplaced or repeated record at " + row.at());
           }
         }
       } catch (Abort | IllegalArgumentException e) {
@@ -293,7 +293,7 @@ final class ClaimHistory {
     } catch (Refusal e) {
       throw e;
     } catch (IOException e) {
-      throw refusal(path, "cannot read claim evidence");
+      throw refusal(path, "cannot read the records of applied changes");
     }
   }
 

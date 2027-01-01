@@ -91,7 +91,7 @@ public final class ClaimEvidence {
         throw new IllegalArgumentException("Only a clear can have no owner.");
       }
       unit = positions(unit);
-      if (unit.isEmpty()) throw new IllegalArgumentException("A contribution needs a unit.");
+      if (unit.isEmpty()) throw new IllegalArgumentException("An element needs a group of cells.");
       supports = positions(supports);
       conditions = List.copyOf(conditions);
       if (!conditions.isEmpty()
@@ -102,7 +102,7 @@ public final class ClaimEvidence {
       }
       checkOrder(conditions);
       if (source.isPresent() && !RECEIPT.matcher(source.orElseThrow()).matches()) {
-        throw new IllegalArgumentException("Invalid contribution receipt.");
+        throw new IllegalArgumentException("Invalid applied change ID for the element.");
       }
     }
 
@@ -120,7 +120,7 @@ public final class ClaimEvidence {
     /// A condition cannot authorize a change at a different position or omit a dependency.
     void checkAt(Position at) {
       if (!unit.contains(at)) {
-        throw new IllegalArgumentException("The contribution's unit omits the row position.");
+        throw new IllegalArgumentException("The element's group omits this cell.");
       }
       if (conditions.isEmpty()) return;
       var required =
@@ -172,12 +172,12 @@ public final class ClaimEvidence {
       }
       if (legacy.isPresent() && (!claims.isEmpty() || refresh.isPresent())) {
         throw new IllegalArgumentException(
-            "Incomplete claims cannot include a refresh or contributions.");
+            "An incomplete record cannot list elements or a repeat apply.");
       }
       if (legacy.isEmpty()
           && claims.isEmpty()
           && !result.equals(new Result(original, Optional.empty(), List.of()))) {
-        throw new IllegalArgumentException("An empty claim set restores the original.");
+        throw new IllegalArgumentException("With no elements left, restore the original block.");
       }
     }
 
@@ -197,10 +197,10 @@ public final class ClaimEvidence {
     void checkRecorded(Position at) {
       checkUnits(at);
       if (claims.isEmpty() && legacy.isEmpty() && refresh.isEmpty()) {
-        throw new IllegalArgumentException("Expected null for an unclaimed state.");
+        throw new IllegalArgumentException("Expected null for a cell with no elements.");
       }
       if (claims.stream().anyMatch(claim -> claim.source().isEmpty())) {
-        throw new IllegalArgumentException("A recorded contribution needs a receipt.");
+        throw new IllegalArgumentException("A recorded element needs an applied change ID.");
       }
     }
   }
@@ -215,7 +215,7 @@ public final class ClaimEvidence {
     public Yield {
       ElementScope.of(loser);
       ElementScope.of(winner);
-      if (loser.equals(winner)) throw new IllegalArgumentException("A yield needs two assemblies.");
+      if (loser.equals(winner)) throw new IllegalArgumentException("A rule needs two assemblies.");
     }
   }
 
@@ -248,13 +248,13 @@ public final class ClaimEvidence {
       yields = List.copyOf(yields);
       for (int i = 1; i < yields.size(); i++) {
         if (Yield.ORDER.compare(yields.get(i - 1), yields.get(i)) >= 0) {
-          throw new IllegalArgumentException("Expected distinct yields in pair order.");
+          throw new IllegalArgumentException("Expected distinct rules in assembly pair order.");
         }
       }
       for (var claim : design) {
         claim.checkAt(at);
         if (claim.source().isPresent()) {
-          throw new IllegalArgumentException("Expected a design claim at the row position.");
+          throw new IllegalArgumentException("Expected a design element at this cell.");
         }
       }
       if (stage > 0 && before.equals(after)) {
@@ -328,7 +328,7 @@ public final class ClaimEvidence {
     for (var claim : copy) {
       String name = claim.setter().name();
       if (CodePointOrder.INSTANCE.compare(previous, name) >= 0) {
-        throw new IllegalArgumentException("Expected distinct contributions in name order.");
+        throw new IllegalArgumentException("Expected distinct elements in name order.");
       }
       previous = name;
     }

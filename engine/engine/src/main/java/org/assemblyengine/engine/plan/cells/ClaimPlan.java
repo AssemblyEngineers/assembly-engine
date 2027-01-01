@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.AssemblyCommands;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -189,7 +190,7 @@ public final class ClaimPlan {
       var comparison =
           composition.compare(at, 0, scope, projection.rows().getOrDefault(at, List.of()), initial);
       comparisons.put(at, comparison);
-      add(findings, at, comparison.issues());
+      add(findings, at, comparison.issues(), assembly);
     }
     var supports = new ClaimSupports(projection, design, comparisons);
     var partners = new CellPartners(design.stored().registry(), snapshot);
@@ -266,10 +267,16 @@ public final class ClaimPlan {
 
   /// Preserve the cell for sorting even when the message names several contenders.
   private static void add(
-      List<Finding> findings, Position at, List<ClaimComposition.Issue> issues) {
+      List<Finding> findings, Position at, List<ClaimComposition.Issue> issues, String assembly) {
     for (var issue : issues) {
-      findings.add(
-          new Finding(at, issue.element(), issue.code(), issue.message(), issue.blocking()));
+      var message =
+          switch (issue.code()) {
+            case "AE4401" -> issue.message() + " Run " + AssemblyCommands.plan(assembly) + ".";
+            case "AE4402" ->
+                issue.message() + " If the plan is ready, run " + AssemblyCommands.APPLY + ".";
+            default -> issue.message();
+          };
+      findings.add(new Finding(at, issue.element(), issue.code(), message, issue.blocking()));
     }
   }
 

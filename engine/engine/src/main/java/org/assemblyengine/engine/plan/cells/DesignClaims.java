@@ -81,7 +81,7 @@ final class DesignClaims {
                 + source.place().path()
                 + " "
                 + view.scope().qualify(source.name())
-                + " has unknown_content in a guarded fill. Capture the missing cells before checking claims.");
+                + " has unknown_content in a guarded fill. Capture the missing cells before planning again.");
       }
       for (var entry : element.cells().entrySet()) {
         var at = entry.getKey();
@@ -180,6 +180,6 @@ final class DesignClaims {
 
   private Refusal outside(Place.Position place) {
     return new Refusal(
-        "AE4407 " + place + " claim or unit outside " + view.assembly() + " bounds.");
+        "AE4407 " + place + " a block or its group lies outside " + view.assembly() + " bounds.");
   }
 }

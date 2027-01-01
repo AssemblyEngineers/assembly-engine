@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.language.AssemblyCommands;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -27,6 +28,8 @@ import org.assemblyengine.world.Coordinates;
 
 /// Resolve only the changes proved by the committed prefix of this plan.
 final class ClaimPreflight {
+  private static final String STALE_PLAN = "AE4406";
+
   private ClaimPreflight() {}
 
   /// Omit unchanged reads and changes assigned to other requests.
@@ -44,7 +47,7 @@ final class ClaimPreflight {
     var rows = resolve(changes, id);
     var bytes = ClaimFiles.writeReceipt(identity, world.assembly(), roles, rows);
     if (!rows.equals(ClaimFiles.readReceipt(identity, world.assembly(), roles, bytes))) {
-      throw new IllegalArgumentException("Claim changes differ from the checked stage.");
+      throw new IllegalArgumentException("Recorded changes differ from the checked stage.");
     }
     return bytes;
   }
@@ -87,7 +90,7 @@ final class ClaimPreflight {
       }
       bind(changes.getOrDefault(i, List.of()), commit, expected);
     }
-    check(selected, plan.releases().names(), history.current(), expected);
+    check(acting, selected, plan.releases().names(), history.current(), expected);
     return List.copyOf(selected);
   }
 
@@ -145,7 +148,7 @@ final class ClaimPreflight {
     var id = commit.receipt().id();
     var rows = resolve(changes, id);
     if (!rows.equals(commit.claims().rows())) {
-      throw new Refusal("AE4407 " + id + " Claim changes differ from the checked stage.");
+      throw new Refusal("AE4407 " + id + " Recorded changes differ from the checked stage.");
     }
     for (var row : rows) {
       if (row.after().isPresent()) expected.put(row.at(), row.after().orElseThrow());
@@ -184,6 +187,7 @@ final class ClaimPreflight {
 
   /// Check every selected lookup, including empty positions, and the whole release by name.
   static void check(
+      OpenedWorld acting,
       List<PlanRow> rows,
       List<String> releases,
       Map<Position, State> current,
@@ -191,14 +195,14 @@ final class ClaimPreflight {
       throws Refusal {
     var footprint = new TreeSet<Position>();
     for (var row : rows) {
-      checkState(row.at(), expected, current);
+      checkState(acting, row.at(), expected, current);
       footprint.add(row.at());
     }
     var released = Set.copyOf(releases);
     if (!released.isEmpty()) {
       for (var entry : expected.entrySet()) {
         if (releasedName(entry.getValue(), released).isPresent()) {
-          checkState(entry.getKey(), expected, current);
+          checkState(acting, entry.getKey(), expected, current);
         }
       }
     }
@@ -208,13 +212,15 @@ final class ClaimPreflight {
       var state = entry.getValue();
       if (state.equals(expected.get(at))) continue;
       var extra = releasedName(state, released);
-      if (extra.isPresent()) throw changed(at, "Release of " + extra.orElseThrow() + " changed");
+      if (extra.isPresent())
+        throw changed(acting, at, "Release of " + extra.orElseThrow() + " changed");
       // A new dependent can reach a checked support from outside the recorded footprint.
       for (var claim : state.claims()) {
         if (expected.containsKey(at) && expected.get(at).claims().contains(claim)) continue;
         for (var support : claim.supports()) {
           if (footprint.contains(support)) {
-            throw changed(at, "New dependent " + claim.setter().name() + " uses " + support);
+            throw changed(
+                acting, at, "New dependent " + claim.setter().name() + " uses " + support);
           }
         }
       }
@@ -223,19 +229,21 @@ final class ClaimPreflight {
 
   /// A missing entry on either side represents an empty lookup.
   private static void checkState(
-      Position at, Map<Position, State> expected, Map<Position, State> current) throws Refusal {
+      OpenedWorld acting, Position at, Map<Position, State> expected, Map<Position, State> current)
+      throws Refusal {
     if (!Objects.equals(expected.get(at), current.get(at))) {
-      throw changed(at, "Claim evidence changed");
+      throw changed(acting, at, "The recorded elements changed");
     }
   }
 
   /// Earlier states have no contribution list. A surviving unit can link an otherwise empty lookup
   /// to an earlier dependent through the request's recorded supports.
-  static void checkEarlier(List<PlanRow> rows, EarlierClaims earlier) throws Refusal {
+  static void checkEarlier(OpenedWorld acting, List<PlanRow> rows, EarlierClaims earlier)
+      throws Refusal {
     var linked = new TreeSet<Position>();
     for (var row : rows) earlier.extend(row.at(), linked);
     for (var row : rows) linked.remove(row.at());
-    if (!linked.isEmpty()) throw changed(linked.first(), "Earlier dependency changed");
+    if (!linked.isEmpty()) throw changed(acting, linked.first(), "Earlier dependency changed");
   }
 
   /// Include hidden clears and earlier co-owners even when the primary owner is foreign.
@@ -251,7 +259,22 @@ final class ClaimPreflight {
         .findFirst();
   }
 
-  private static Refusal changed(Position at, String reason) {
-    return new Refusal("AE4406 " + reason + " at " + at + ". Plan again.");
+  private static Refusal changed(OpenedWorld acting, Position at, String reason) {
+    return changed(acting, at.toString(), reason);
+  }
+
+  /// A rule change and a later apply can both invalidate a cell without changing its visible block.
+  static Refusal changed(OpenedWorld acting, String at, String reason) {
+    return new Refusal(
+        STALE_PLAN
+            + " The blocks at "
+            + acting.dimension()
+            + " "
+            + at
+            + " changed since the plan. "
+            + reason
+            + ". Make a new plan with "
+            + AssemblyCommands.plan(acting.assembly())
+            + ".");
   }
 }

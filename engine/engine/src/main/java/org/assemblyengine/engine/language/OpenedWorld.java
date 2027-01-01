@@ -29,7 +29,7 @@ public final class OpenedWorld extends WorldView {
           + "<name> is a name you choose for the design.";
 
   public static final String READ_ONLY =
-      "This Engine supports inspection, assembly reads and publication settlement for shared_claims.";
+      "For this world, use ae world inspect to see the assemblies or ae world settle to finish a pending change.";
 
   private static final String ASSEMBLY = "assembly.ae";
   private static final String STORE = ".ae-world";
@@ -345,7 +345,8 @@ public final class OpenedWorld extends WorldView {
       if (!formats.values().iterator().next().features().contains(WorldFormat.SHARED_CLAIMS)) {
         throw new Invalid(
             WORLD,
-            "AE4400 yields " + world.yields().getFirst().loser() + " requires shared_claims.");
+            Yields.invalidRule(
+                world.yields().getFirst().loser(), "this rule requires multiple assemblies"));
       }
       try {
         Yields.checkNames(world.yields(), names);

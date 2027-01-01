@@ -1,0 +1,11 @@
+AE4400 invalid_yield yields amber { to = [amber] }
+AE4401 conflict amber.b and blue.b set different blocks at [1, 1, 1].
+AE4402 yielded yields amber { to = [blue] }
+AE4403 stale_solution route blue.route {}
+AE4404 earlier_apply blue.b reaches amber.b at [1, 2, 1] before amber is applied again.
+AE4405 repeat_apply Apply amber again with amber.b unchanged at [1, 2, 1].
+AE4406 changed_blocks Remove yields amber { to = [blue] } after planning amber.
+AE4407 invalid_record An unexpected directory remains at .ae-world/plans/.publish during recovery.
+AE4408 blocked_undo Undo the repeat apply of amber, then try to undo the earlier apply.
+AE4409 missing_support amber.b needs the block planned by blue.b at [1, 1, 1].
+AE4410 shared_drift Accept drift at a cell set by amber.a and cleared by gone.b.

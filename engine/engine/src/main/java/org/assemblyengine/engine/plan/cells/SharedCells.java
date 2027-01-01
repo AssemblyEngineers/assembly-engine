@@ -112,7 +112,7 @@ public final class SharedCells {
     var scoped = index.in(acting.dimension());
     var live = ClaimCoverage.liveRecords(scoped);
     var earlier = EarlierClaims.checked(acting, scoped, history, live, verified.current());
-    ClaimPreflight.checkEarlier(selected, earlier);
+    ClaimPreflight.checkEarlier(acting, selected, earlier);
     return verified;
   }
 
@@ -149,7 +149,7 @@ public final class SharedCells {
     try {
       return parse(world, id, files, rules);
     } catch (ChangedYield changed) {
-      throw new ClaimDesign.Refusal(Objects.requireNonNull(changed.getMessage()));
+      throw ClaimPreflight.changed(world, changed.at, "The rule in world.ae changed");
     } catch (Abort invalid) {
       throw new ClaimDesign.Refusal(PlanPaths.directory(world, id), invalid.refusal().reason());
     } catch (IllegalArgumentException invalid) {
@@ -194,8 +194,11 @@ public final class SharedCells {
   private static final class ChangedYield extends IllegalArgumentException {
     private static final long serialVersionUID = 1L;
 
+    private final String at;
+
     ChangedYield(Position at) {
-      super("AE4406 Yields changed at " + at + ". Plan again.");
+      super("The rule in world.ae changed at " + at + ".");
+      this.at = at.toString();
     }
   }
 
@@ -238,7 +241,7 @@ public final class SharedCells {
     var json = new ClaimJson(plan.declared().roles());
     var rows = ClaimFiles.readPlan(identity, world.assembly(), json, bytes);
     if (!json.usedRoles().equals(plan.declared().roles())) {
-      throw new IllegalArgumentException("The manifest lists a role no claim names.");
+      throw new IllegalArgumentException("The manifest lists a role no element uses.");
     }
     var comparison = comparisons(rows);
     var pairs = rules.pairs(world, rows);
@@ -277,7 +280,7 @@ public final class SharedCells {
       checkRow(world.dimension(), pairs, selection, row, remaining.remove(row.at()), plan);
       if (plan.staging().isEmpty()) checkDependencies(row, footprint);
     }
-    if (!remaining.isEmpty()) throw new IllegalArgumentException("A plan cell lacks a claim row.");
+    if (!remaining.isEmpty()) throw new IllegalArgumentException("A plan cell lacks a record.");
     if (plan.staging().isPresent()) {
       var split = plan.staging().orElseThrow();
       if (!Staging.split(split.maxCells(), order).equals(new Outcome.Done<>(split))) {
@@ -293,7 +296,7 @@ public final class SharedCells {
               registry,
               rows.size());
       if (!expected.equals(rows)) {
-        throw new IllegalArgumentException("Claim rows differ from the stage requirements.");
+        throw new IllegalArgumentException("Cell records differ from the stage requirements.");
       }
     } else if (!comparison.equals(rows) || rows.stream().anyMatch(row -> row.stage() != 0)) {
       throw new IllegalArgumentException(
@@ -324,7 +327,7 @@ public final class SharedCells {
       for (var claim : row.design()) {
         var name = claim.setter().name();
         if (name.startsWith(prefix) && !names.contains(name)) {
-          throw new IllegalArgumentException("Undeclared local contribution " + name);
+          throw new IllegalArgumentException("Undeclared element " + name);
         }
       }
       row.before()

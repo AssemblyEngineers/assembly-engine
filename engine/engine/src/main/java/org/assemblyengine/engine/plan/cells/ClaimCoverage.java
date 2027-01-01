@@ -128,7 +128,8 @@ public final class ClaimCoverage {
             .findFirst()
             .orElseThrow(() -> new Refusal("AE4407 Missing assembly " + acting + "."));
     if (!selected.features().contains(WorldFormat.SHARED_CLAIMS)) {
-      throw new Refusal("AE4407 Expected shared_claims in .ae-world/format.json.");
+      throw new Refusal(
+          "AE4407 .ae-world/format.json does not enable multiple assemblies. Run ae world inspect.");
     }
     return new ClaimCoverage(new EarlierClaims(), null)
         .close(selected, views, touched, reader)
@@ -159,7 +160,7 @@ public final class ClaimCoverage {
       Reader reader)
       throws IOException {
     if (!acting.features().contains(WorldFormat.SHARED_CLAIMS) || !views.contains(acting)) {
-      throw new Refusal("AE4407 Expected the checked shared assembly.");
+      throw new Refusal("AE4407 Expected the checked assembly.");
     }
     var scoped = index.in(acting.dimension());
     var live = liveRecords(scoped);

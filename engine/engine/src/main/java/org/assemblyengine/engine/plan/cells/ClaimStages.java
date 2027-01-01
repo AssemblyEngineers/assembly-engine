@@ -202,7 +202,7 @@ final class ClaimStages {
     var pending = new ArrayDeque<>(positions);
     while (!pending.isEmpty()) {
       if (positions.size() > limit) {
-        throw new IllegalArgumentException("Missing required claim rows for stage " + stage);
+        throw new IllegalArgumentException("Missing required cell records for stage " + stage);
       }
       var at = pending.removeFirst();
       if (anchors.getOrDefault(at, stage) != stage) continue;

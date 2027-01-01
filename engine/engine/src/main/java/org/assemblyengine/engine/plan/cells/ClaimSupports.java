@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.assemblyengine.engine.language.AssemblyCommands;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Issue;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
@@ -73,7 +74,8 @@ final class ClaimSupports {
                   + acting.assembly()
                   + ", or remove "
                   + name
-                  + " first."));
+                  + " first. "
+                  + AssemblyCommands.planAndApply(ClaimComposition.assembly(name))));
     }
     return issues;
   }

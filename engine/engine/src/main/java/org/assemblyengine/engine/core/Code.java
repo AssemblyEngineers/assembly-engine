@@ -82,7 +82,7 @@ public enum Code {
   PHYSICAL_SHARED_STRETCH("AE4175", "{name} carries the same stretch as another element."),
   RULE_EXTENSION("AE4360", "{name}"),
   RULE_FINISHED("AE4361", "{name}"),
-  SHARED_EVIDENCE("AE4407", "Cannot verify shared claim evidence at {name}."),
+  SHARED_EVIDENCE("AE4407", "Cannot verify the records at {name}."),
 
   // Planning cells, reading a plan, and the ownership index (AE5xxx).
   PLAN_CELLS("AE5001", "The cells of {name} cannot be planned: {cause}."),

@@ -172,7 +172,7 @@ final class ClaimReplay {
     }
     for (var row : claims.rows()) {
       if (!row.before().equals(Optional.ofNullable(cells.get(row.at())))) {
-        throw refusal(path, "broken claim chain at " + row.at());
+        throw refusal(path, "applied changes disagree at " + row.at());
       }
       if (!inverse) checkApply(path, receipt.id(), assembly, row);
     }
@@ -236,7 +236,7 @@ final class ClaimReplay {
     String prefix = assembly + ".";
     for (var claim : before) {
       if (!after.contains(claim) && !claim.setter().name().startsWith(prefix)) {
-        throw refusal(path, "removed foreign claim at " + row.at());
+        throw refusal(path, "removed another assembly's element at " + row.at());
       }
     }
     for (var claim : after) {
@@ -253,12 +253,12 @@ final class ClaimReplay {
     if (row.before().flatMap(State::legacy).isPresent()) {
       var owner = row.before().orElseThrow().result().owner().orElseThrow();
       if (!owner.element().startsWith(prefix))
-        throw refusal(path, "foreign refresh at " + row.at());
+        throw refusal(path, "another assembly was applied again at " + row.at());
       refresh = Optional.of(id);
     }
     if (!refresh.equals(row.after().flatMap(State::refresh))
         || row.after().flatMap(State::legacy).isPresent()) {
-      throw refusal(path, "invalid refresh boundary at " + row.at());
+      throw refusal(path, "invalid limit on undo at " + row.at());
     }
   }
 
@@ -301,7 +301,7 @@ final class ClaimReplay {
                     && (ContentEquality.admitsWater(write.expect(), before)
                         || ContentEquality.admitsTurnedSoil(write.expect(), before))))
             || !after.equals(write.write())) {
-      throw refusal(path, "request disagrees with claim contents at " + row.at());
+      throw refusal(path, "request disagrees with the recorded blocks at " + row.at());
     }
   }
 

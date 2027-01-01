@@ -170,7 +170,7 @@ final class ClaimFiles {
             if (before.contains(claim) && after.contains(claim)) continue;
             for (var member : claim.unit()) {
               if (changed.contains(member) && left.contains(member) != left.contains(row.at()))
-                throw new IllegalArgumentException("Split claim unit at " + member);
+                throw new IllegalArgumentException("Split group of cells at " + member);
             }
           }
         }
@@ -299,20 +299,21 @@ final class ClaimFiles {
     if (row.before().flatMap(State::legacy).isPresent()) {
       var before = row.before().orElseThrow();
       var after =
-          row.after().orElseThrow(() -> new IllegalArgumentException("Missing refresh state."));
+          row.after()
+              .orElseThrow(() -> new IllegalArgumentException("Missing record of repeat apply."));
       var owner = before.result().owner().orElseThrow();
       if (!owner.element().startsWith(assembly + ".")
           || !before.original().equals(after.original())
           || after.legacy().isPresent()
           || after.refresh().isPresent()) {
-        throw new IllegalArgumentException("Invalid proposed refresh.");
+        throw new IllegalArgumentException("Invalid proposed repeat apply.");
       }
       return;
     }
     if (row.after().isPresent()) {
       var after = row.after().orElseThrow();
       if (after.claims().isEmpty() && after.refresh().isEmpty()) {
-        throw new IllegalArgumentException("An empty proposed state needs a refresh.");
+        throw new IllegalArgumentException("An empty proposed record needs a repeat apply.");
       }
     }
   }
@@ -339,14 +340,14 @@ final class ClaimFiles {
     var before = row.before().map(State::claims).orElse(List.of());
     var after = row.after().map(State::claims).orElse(List.of());
     if (!foreign(assembly, before).equals(foreign(assembly, after))) {
-      throw new IllegalArgumentException("A plan cannot change foreign contributions.");
+      throw new IllegalArgumentException("A plan cannot change another assembly's elements.");
     }
     for (var claim : after) {
       if (claim.source().isPresent() && !before.contains(claim)) {
         throw new IllegalArgumentException("A recorded source must survive from the before state.");
       }
       if (claim.source().isEmpty() && !row.design().contains(claim)) {
-        throw new IllegalArgumentException("A new contribution must match its design evidence.");
+        throw new IllegalArgumentException("A new element must match the design.");
       }
     }
   }

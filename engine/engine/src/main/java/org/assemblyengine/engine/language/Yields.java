@@ -15,6 +15,8 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 
 /// Direct rules in world.ae. Cycle checking never adds an inferred rule.
 public final class Yields {
+  private static final String INVALID_RULE = "AE4400";
+
   private Yields() {}
 
   /// A single direction between two assemblies.
@@ -37,7 +39,7 @@ public final class Yields {
       if (!declared.add(loser)) throw invalid(loser, "repeated declaration");
       var targets = targets(block);
       for (String winner : targets) {
-        if (winner.equals(loser)) throw invalid(loser, "cannot yield to itself");
+        if (winner.equals(loser)) throw invalid(loser, "an assembly cannot give way to itself");
         pairs.add(new Pair(loser, winner));
       }
     }
@@ -109,6 +111,18 @@ public final class Yields {
   }
 
   private static IllegalArgumentException invalid(String loser, String reason) {
-    return new IllegalArgumentException("AE4400 yields " + loser + ": " + reason + ".");
+    return new IllegalArgumentException(invalidRule(loser, reason));
+  }
+
+  /// The world header can reject a rule before there is an assembly to plan.
+  static String invalidRule(String loser, String reason) {
+    return INVALID_RULE
+        + " yields "
+        + loser
+        + ": "
+        + reason
+        + ". Fix world.ae and run "
+        + AssemblyCommands.plan("<assembly>")
+        + ".";
   }
 }

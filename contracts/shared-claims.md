@@ -753,6 +753,22 @@ Use these codes for this feature. Report full names and dimension and
 position where applicable. Sort by position then full name. Keep existing
 local conflict, support, protection and live-state findings.
 
+Use the words assembly, element, cell, plan and applied change in messages.
+Give the next command with the assembly or applied change filled in when
+known. For a new plan use `ae plan --assembly bay --snapshot <hash> --registry <hash>`.
+For another apply, give that command followed by
+`ae apply <plan> --servers <file> --server <name>` using the new plan.
+For a missing or stale solution, name the element and use
+`ae solve --assembly bay --stale`. For a later change that can be undone,
+give `ae rollback <receipt> --servers <file> --server <name>` with its ID.
+For drift, use `ae index accept-drift --snapshot <hash>` with a fresh snapshot
+after the changes. During recovery, give `ae world settle` after the repair.
+
+For AE4404 and AE4405 say that applying the unchanged design again writes
+no blocks when nothing changed. Name the earlier applied change at each
+cell. The repeat apply prevents undo of that change and earlier changes
+touching the cell, even if the repeat apply itself is undone.
+
 | Code | Severity | Condition and required message |
 | --- | --- | --- |
 | AE4400 | Error | Invalid yield. Name the declaration and reason. |
@@ -761,7 +777,7 @@ local conflict, support, protection and live-state findings.
 | AE4403 | Error | Missing or stale solution for a relevant assembly. Name the assembly and what to solve. |
 | AE4404 | Error | Incomplete earlier claims. Name the older assembly to apply again before sharing. |
 | AE4405 | Warning | Refresh limits rollback. Name affected cells and earlier receipts before confirmation. |
-| AE4406 | Error | Changed claim projection. Identify the cell and require a new plan. |
+| AE4406 | Error | Blocks or records of applied changes differ from the plan. Identify the cell and require a new plan. |
 | AE4407 | Error | Unprovable claim evidence. Name the offending path and reason. |
 | AE4408 | Error | Rollback blocked by a later claim change or refresh boundary. Identify the receipt and cause. |
 | AE4409 | Error | Missing or lost support across assemblies. Name the dependent, support and required apply or removal. |

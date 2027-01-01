@@ -300,7 +300,7 @@ public final class Planner {
     var source = inspectSources(compiling, designs, files);
     if (!source.data().keySet().equals(files.bytes().keySet())) {
       throw new ClaimDesign.Refusal(
-          "AE4407 " + view.assembly() + " data changed during claim capture.");
+          "AE4407 " + view.assembly() + " data changed while reading the design.");
     }
     var inspection = source.inspection();
     if (inspection.outcome() instanceof Outcome.Refused<Site> refused) {
@@ -308,13 +308,7 @@ public final class Planner {
         if (finding.code() == Code.DATA_FILE
             && finding instanceof Finding.Named named
             && SolvedFiles.reserved(named.name())) {
-          throw new ClaimDesign.Refusal(
-              "AE4403 "
-                  + view.assembly()
-                  + " needs a current solution. "
-                  + "Solve the elements using "
-                  + named.name()
-                  + ".");
+          throw ClaimDesign.missingSolution(view, "Solve the elements using " + named.name() + ".");
         }
       }
       throw unproved(view, refused);
@@ -443,7 +437,8 @@ public final class Planner {
       DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage, ComparisonWork<T> work)
       throws IOException {
     if (!(layout instanceof OpenedWorld opened)) {
-      throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
+      throw new ClaimDesign.Refusal(
+          "AE4407 Expected an assembly in a world with multiple assemblies.");
     }
     return withSharedLocks(
         opened,
@@ -620,7 +615,8 @@ public final class Planner {
   /// Reopen all headers under the world lock before pinning this assembly's inputs.
   private static <T> T withSharedLocks(OpenedWorld opened, SharedWork<T> work) throws IOException {
     if (!opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
-      throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
+      throw new ClaimDesign.Refusal(
+          "AE4407 Expected an assembly in a world with multiple assemblies.");
     }
     try (var _ = IndexFiles.planningLock(opened)) {
       return withSharedWorld(opened, work);

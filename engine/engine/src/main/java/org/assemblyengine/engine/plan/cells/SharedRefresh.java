@@ -129,7 +129,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
         ClaimHistory.verify(world, index, proposal, done.planId(), assembly, dimension, Map.of());
     var last = verified.proposals().getLast();
     if (!last.receipt().id().equals(done.id())) {
-      throw new Refusal(done.id(), "Missing proposed claim evidence.");
+      throw new Refusal(done.id(), "Missing records of proposed changes.");
     }
     var identity = new Identity(world.world(), dimension, world.features());
     return change(
@@ -344,7 +344,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     var verified = ClaimHistory.verify(world, index, history, receipt.planId(), assembly, staged);
     var commits = verified.commits();
     if (commits.isEmpty() || !commits.getLast().receipt().equals(receipt)) {
-      throw new Refusal(receipt.id(), "Missing committed claim evidence.");
+      throw new Refusal(receipt.id(), "Missing records of applied changes.");
     }
     var rows = commits.getLast().claims().rows();
     SharedOwnership.verify(index, dimension, receipt, rows);

@@ -12,6 +12,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.AssemblyCommands;
 import org.assemblyengine.engine.language.Yields;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
@@ -141,18 +142,22 @@ final class ClaimComposition {
       Position at, String acting, State before, List<Contribution> design, Set<Issue> issues) {
     var owner = before.result().owner().orElseThrow().element();
     var older = assembly(owner);
+    var consequence =
+        " This writes no blocks when nothing changed. You lose undo for "
+            + before.legacy().orElseThrow()
+            + " and earlier changes touching this cell, even if you undo the repeat apply.";
     if (acting.equals(older)) {
       issues.add(
           new Issue(
               "AE4405",
               owner,
-              "Refreshing "
+              "Applying "
                   + owner
-                  + " at "
+                  + " again at "
                   + location(at)
-                  + " prevents undo of earlier applies through "
-                  + before.legacy().orElseThrow()
-                  + " past this refresh at shared cells."));
+                  + ". Check before confirming. "
+                  + AssemblyCommands.planAndApply(older)
+                  + consequence));
       return true;
     }
     if (design.stream().anyMatch(claim -> assembly(claim.setter().name()).equals(acting))) {
@@ -160,13 +165,15 @@ final class ClaimComposition {
           new Issue(
               "AE4404",
               owner,
-              "Earlier claims of "
+              "The earlier apply of "
                   + owner
                   + " at "
                   + location(at)
-                  + " are incomplete. Apply "
+                  + " recorded only the visible block. Apply "
                   + older
-                  + " again before sharing this cell."));
+                  + " again before another assembly uses this cell. "
+                  + AssemblyCommands.planAndApply(older)
+                  + consequence));
     }
     return false;
   }
@@ -218,18 +225,19 @@ final class ClaimComposition {
       if (!owners.contains(name)) continue;
       for (Position support : claim.supports()) {
         if (rule.accepts(claim, support, built.apply(support))) continue;
-        var remedy =
+        var target = assembly(name);
+        var remedy = "Restore the support or remove " + name + " first.";
+        var planned =
             Optional.ofNullable(intended.get(support))
                 .filter(candidate -> rule.accepts(claim, support, candidate.content()))
-                .flatMap(Result::owner)
-                .map(owner ->
-                    "Apply "
-                        + assembly(owner.element())
-                        + " to build "
-                        + owner.element()
-                        + " first.")
-                .orElse("Restore the support or remove " + name + " first.");
+                .flatMap(Result::owner);
+        if (planned.isPresent()) {
+          var supporting = planned.orElseThrow().element();
+          target = assembly(supporting);
+          remedy = "Apply " + target + " to build " + supporting + " first.";
+        }
         if (claim.source().isPresent() && claim.conditions().isEmpty()) {
+          target = assembly(name);
           remedy =
               "Apply "
                   + assembly(name)
@@ -249,7 +257,9 @@ final class ClaimComposition {
                     + " requires support at "
                     + location(support)
                     + ". "
-                    + remedy));
+                    + remedy
+                    + " "
+                    + AssemblyCommands.planAndApply(target)));
       }
     }
     return List.copyOf(issues);
@@ -304,7 +314,7 @@ final class ClaimComposition {
           new Issue(
               "AE4402",
               loser,
-              loser + " yields " + location(at) + " to " + won.source().name() + "."));
+              loser + " gives way to " + won.source().name() + " at " + location(at) + "."));
     }
     return Optional.of(result(won));
   }
@@ -334,7 +344,7 @@ final class ClaimComposition {
                   + location(at)
                   + " between "
                   + String.join(", ", conflict.contenders())
-                  + ". Add "
+                  + ". In world.ae add "
                   + String.join(". Add ", missing)
                   + "."));
       return Set.of();

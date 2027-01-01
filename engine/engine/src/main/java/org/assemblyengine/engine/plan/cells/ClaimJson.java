@@ -271,7 +271,7 @@ final class ClaimJson {
       merge = possibleMerge(local, places, result);
       if (!merge.isEmpty()) return merge;
     }
-    throw new IllegalArgumentException("Owner or shares disagree with the highest contenders.");
+    throw new IllegalArgumentException("The recorded owners disagree with the winning elements.");
   }
 
   /// Compare the complete result, including ownerless clears and all shares.

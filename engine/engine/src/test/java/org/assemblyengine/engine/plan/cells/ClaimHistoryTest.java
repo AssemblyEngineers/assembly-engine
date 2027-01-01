@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.SharedFindingExamples;
 import org.assemblyengine.engine.apply.DriftJudge;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
@@ -738,9 +739,11 @@ class ClaimHistoryTest {
             "gone.b",
             "Put the block back",
             "change the designs and apply",
-            "then accept")) {
+            "ae index accept-drift --snapshot <hash>")) {
       assertTrue(message.contains(part), message);
     }
+    SharedFindingExamples.check(
+        "AE4410", "Accept drift at a cell set by amber.a and cleared by gone.b.");
     assertArrayEquals(manifest, Files.readAllBytes(ownership.resolve("manifest.json")));
     assertFalse(Files.exists(ownership.resolve("accepted")));
     assertFalse(Files.exists(ownership.resolve("pending.json")));
@@ -854,13 +857,14 @@ class ClaimHistoryTest {
     var exact =
         new PlanRow(
             P, 0, List.of(), Optional.empty(), List.of(), Optional.of(hidden), Optional.of(hidden));
-    ClaimPreflight.check(List.of(exact), List.of(), current, Map.of(P, hidden));
+    ClaimPreflight.check(world, List.of(exact), List.of(), current, Map.of(P, hidden));
     for (var row : List.of(empty, stale)) {
       var changed =
           assertThrows(
               ClaimDesign.Refusal.class,
               () ->
                   ClaimPreflight.check(
+                      world,
                       List.of(row),
                       List.of(),
                       current,
@@ -870,7 +874,7 @@ class ClaimHistoryTest {
     }
     assertThrows(
         ClaimDesign.Refusal.class,
-        () -> ClaimPreflight.check(List.of(exact), List.of(), Map.of(), Map.of(P, hidden)));
+        () -> ClaimPreflight.check(world, List.of(exact), List.of(), Map.of(), Map.of(P, hidden)));
   }
 
   /// A receipt can add a dependent beyond the plan's rows without changing the support itself.
@@ -893,7 +897,7 @@ class ClaimHistoryTest {
     var changed =
         assertThrows(
             ClaimDesign.Refusal.class,
-            () -> ClaimPreflight.check(List.of(row), List.of(), Map.of(P, state), Map.of()));
+            () -> ClaimPreflight.check(world, List.of(row), List.of(), Map.of(P, state), Map.of()));
     assertTrue(changed.getMessage().contains("AE4406"));
     assertTrue(changed.getMessage().contains(P.toString()));
     assertTrue(changed.getMessage().contains(support.toString()));
@@ -925,6 +929,7 @@ class ClaimHistoryTest {
               ClaimDesign.Refusal.class,
               () ->
                   ClaimPreflight.check(
+                      world,
                       List.of(row),
                       List.of(name),
                       Map.of(P, hidden, other, added),
@@ -933,10 +938,12 @@ class ClaimHistoryTest {
       assertTrue(changed.getMessage().contains(name));
       assertTrue(changed.getMessage().contains(other.toString()));
     }
-    ClaimPreflight.check(List.of(), List.of("amber.c"), current, Map.of());
+    ClaimPreflight.check(world, List.of(), List.of("amber.c"), current, Map.of());
     assertThrows(
         ClaimDesign.Refusal.class,
-        () -> ClaimPreflight.check(List.of(), List.of("amber.a"), Map.of(), Map.of(P, hidden)));
+        () ->
+            ClaimPreflight.check(
+                world, List.of(), List.of("amber.a"), Map.of(), Map.of(P, hidden)));
   }
 
   /// The numerical owner stays live even when only the condition's source changes.
@@ -1531,7 +1538,7 @@ class ClaimHistoryTest {
     assertTrue(
         assertThrows(ClaimDesign.Refusal.class, this::read)
             .getMessage()
-            .contains("broken claim chain"));
+            .contains("applied changes disagree"));
     receipt(SECOND, "amber", "done", new HistoryRow(P, Optional.of(visible), Optional.of(changed)));
     install(SECOND, changed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
     assertTrue(

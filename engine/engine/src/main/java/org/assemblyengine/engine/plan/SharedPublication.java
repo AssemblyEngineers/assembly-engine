@@ -110,7 +110,7 @@ public final class SharedPublication {
     var views = reopen(world);
     var pending = PendingOperation.readAll(views);
     if (pending.isPresent()) {
-      throw new Refusal(pending.get().path(), "Settle the world before removing a share.");
+      throw new Refusal(pending.get().path(), "Run ae world settle before removing protections.");
     }
     return views;
   }
@@ -150,7 +150,7 @@ public final class SharedPublication {
                 new Place.WholeFile(path),
                 path,
                 FindingCells.NONE,
-                reason)));
+                reason + " After correcting the problem, run ae world settle.")));
   }
 
   private final OpenedWorld world;

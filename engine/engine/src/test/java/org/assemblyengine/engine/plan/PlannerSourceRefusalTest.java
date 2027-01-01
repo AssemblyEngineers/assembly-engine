@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.SharedFindingExamples;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -127,13 +128,16 @@ class PlannerSourceRefusalTest {
     var missing =
         assertThrows(ClaimDesign.Refusal.class, () -> planner.readClaimDesign(view, compiling));
     assertEquals(
-        "AE4403 blue needs a current solution. Solve blue.route.first.", missing.getMessage());
+        "AE4403 blue needs a current solution. Solve blue.route.first. Run ae solve --assembly blue --stale.",
+        missing.getMessage());
+    SharedFindingExamples.check("AE4403", Files.readString(design));
     assertEquals(1, calls.get());
     Files.write(site.resolve("blue/data/solved/route.second"), currentSolve());
     var stale =
         assertThrows(ClaimDesign.Refusal.class, () -> planner.readClaimDesign(view, compiling));
     assertEquals(
-        "AE4403 blue needs a current solution. Solve blue.route.second.", stale.getMessage());
+        "AE4403 blue needs a current solution. Solve blue.route.second. Run ae solve --assembly blue --stale.",
+        stale.getMessage());
     assertEquals(1, calls.get());
   }
 

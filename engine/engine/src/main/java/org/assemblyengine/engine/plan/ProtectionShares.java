@@ -30,7 +30,7 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     var ordered = new TreeMap<String, ProtectionShare>(CodePointOrder.INSTANCE);
     shares.forEach((name, share) -> {
       if (!name.equals(share.assembly())) {
-        throw new IllegalArgumentException("Wrong assembly for protection share " + name);
+        throw new IllegalArgumentException("Wrong assembly for protections of " + name);
       }
       ordered.put(name, share);
     });
@@ -47,7 +47,7 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
   /// Replace just the acting assembly, retaining even absent siblings.
   ProtectionShares replace(String assembly, Site checked) {
     if (!world.equals(checked.name())) {
-      throw new IllegalArgumentException("Wrong world for protection share " + assembly);
+      throw new IllegalArgumentException("Wrong world for protections of " + assembly);
     }
     var updated = new TreeMap<>(shares);
     updated.put(assembly, ProtectionShare.from(assembly, checked));
@@ -105,7 +105,11 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     var local = candidates.getOrDefault(acting.assembly(), shares.get(acting.assembly()));
     if (local == null) {
       throw new ClaimDesign.Refusal(
-          "AE4407 Missing published share. Plan assembly " + acting.assembly() + " again.");
+          "AE4407 Missing protections for "
+              + acting.assembly()
+              + ". Plan assembly "
+              + acting.assembly()
+              + " again.");
     }
     for (var row : rows) {
       var at = Coordinates.toSync(row.at());
@@ -158,7 +162,7 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     var removed = shares.get(assembly);
     if (removed == null) {
       return new Reading.Refused<>(
-          new Refusal(Cause.MISSING, "No published share for " + assembly + "."));
+          new Refusal(Cause.MISSING, "No recorded protections for " + assembly + "."));
     }
     var remainingServer = new ProtectionBoxes();
     var remainingPlanning = new ProtectionBoxes();
