@@ -849,8 +849,14 @@ final class ReceiptFiles {
     }
 
     resultOf(receipt.status())
-        .ifPresent(
-            result -> checkResult(result, request.outline(), request.fingerprint(), context));
+        .ifPresent(result -> {
+          checkResult(result, request.outline(), request.fingerprint(), context);
+          if (receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()
+              && !result.request().records(request.fingerprint())) {
+            throw context.abort(
+                Cause.INCONSISTENT, "A shared result needs the request fingerprint");
+          }
+        });
   }
 
   /// A full read checks the count of cells after the result's key and before its fingerprint.

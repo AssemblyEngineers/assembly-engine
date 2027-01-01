@@ -75,6 +75,19 @@ final class ClaimHistory {
       String assembly,
       Map<String, byte[]> staged)
       throws IOException {
+    return verify(world, index, receipts, planId, assembly, world.dimension(), staged);
+  }
+
+  /// A sibling can recover a write in the dimension recorded by its original request.
+  static Verified verify(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> receipts,
+      String planId,
+      String assembly,
+      String dimension,
+      Map<String, byte[]> staged)
+      throws IOException {
     var history = new ClaimHistory(world, index);
     var prefix = history.earlier(receipts);
     history.readChunks(staged);
@@ -100,7 +113,7 @@ final class ClaimHistory {
     }
     replay.check(history.states);
     return new Verified(
-        history.states.getOrDefault(world.dimension(), Map.of()),
+        history.states.getOrDefault(dimension, Map.of()),
         List.copyOf(commits.values()),
         List.copyOf(proposals));
   }

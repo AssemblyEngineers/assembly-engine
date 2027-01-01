@@ -31,6 +31,9 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldInspection;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.apply.ScriptedMod;
+import org.assemblyengine.engine.apply.ScriptedMod.Reply;
+import org.assemblyengine.engine.apply.SharedWriter;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -72,9 +75,11 @@ import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Purpose;
 import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.sync.protocol.ScratchBox;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -1186,6 +1191,262 @@ class SharedPlanningTest {
         PlanData.supported(),
         List.of(),
         new ReceiptStore.Review(Optional.empty()));
+  }
+
+  /// The server fingerprints the actual POST body. A matching result proves which bytes it saw.
+  private static Reply writeResult(String key, int status, Progress progress) {
+    var result =
+        new TransactionState(
+            key, new TransactionState.Request.Recorded(ScriptedMod.LAST_POSTED), 1, 1, progress);
+    return new Reply(status, new String(result.toBytes(), java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  private void configure(ScriptedMod mod) throws IOException {
+    write(
+        "servers.json",
+        """
+        {"sandbox":{"port":%d,"key":"test","sandbox":true,"sites":["%s"]}}
+        """
+            .formatted(mod.port(), root));
+  }
+
+  private static Reply serverInfo() {
+    var info =
+        new Info(
+            "0.1.0",
+            "1.20.1",
+            10,
+            List.of(new Info.Dimension("minecraft:overworld", -64, 384)),
+            2,
+            ScratchBox.Absent.NONE,
+            new Info.Settings(3, "daily at 04:00", Map.of(), true, false, true),
+            Info.PROTOCOL_WITHOUT_PREDICTED);
+    return new Reply(200, new String(info.toBytes(), java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  private Outcome<StoredReceipt> send(String id, FileDurability durability) throws IOException {
+    return SharedWriter.send(acting, id, OptionalInt.empty(), target(), "servers.json", durability);
+  }
+
+  /// A write creates both kinds of chunk and binds the receipt to the installed manifest.
+  @Test
+  void sendsOnceAndPublishesTheRecordedWrite() throws IOException {
+    var id = publish();
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      var key = id + ":" + ReceiptStore.idOf(1);
+      mod.on("POST /v1/transactions", writeResult(key, 202, new Progress.Done(3)));
+      var result = send(id, FileDurability.SYSTEM);
+      assertEquals(new Outcome.Done<>(receipts().getLast()), result);
+      checkPublishedWrite();
+      assertEquals(List.of("POST /v1/transactions Bearer test"), mod.requests());
+    }
+  }
+
+  private void checkPublishedWrite() throws IOException {
+    var receipt = receipts().getLast();
+    assertInstanceOf(StoredReceipt.Status.Done.class, receipt.status());
+    var marker = root.resolve(IndexReader.pending(acting));
+    assertFalse(Files.exists(marker));
+    assertEquals(
+        fingerprint(marker.resolveSibling("manifest.json")).value(),
+        receipt.indexAfter().orElseThrow());
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    assertTrue(Files.exists(marker.resolveSibling(chunk.path())));
+    assertTrue(Files.exists(marker.resolveSibling(chunk.claimsPath())));
+    var state = checked(plan()).rows().getFirst().before().orElseThrow();
+    assertEquals(receipt.id(), state.claims().getFirst().source().orElseThrow());
+    assertEquals("amber.b", state.result().owner().orElseThrow().element());
+  }
+
+  /// A failed write retains its proposal but contributes neither a claim nor a numerical span.
+  @Test
+  void leavesThePreviousIndexOnFailure() throws IOException {
+    var id = publish();
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      var failure = new Failure(FailureCode.STOPPED, "stopped", List.of(), 0);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(
+              id + ":" + ReceiptStore.idOf(1), 202, new Progress.Failed(failure, 4, List.of())));
+      assertInstanceOf(Outcome.Refused.class, send(id, FileDurability.SYSTEM));
+      assertInstanceOf(StoredReceipt.Status.Failed.class, receipts().getLast().status());
+      assertFalse(
+          Files.exists(root.resolve(IndexReader.directory(acting)).resolve("manifest.json")));
+      Planner.preflightShared(acting, id, 0);
+      assertEquals(List.of("POST /v1/transactions Bearer test"), mod.requests());
+    }
+  }
+
+  /// A lost answer leaves the key open. Even a second apply must wait for lookup.
+  @Test
+  void reconcilesTheOriginalKeyWithoutSendingAgain() throws IOException {
+    var id = publish();
+    var key = id + ":" + ReceiptStore.idOf(1);
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("POST /v1/transactions", new Reply(202, "{}"));
+      assertInstanceOf(Outcome.Refused.class, send(id, FileDurability.SYSTEM));
+      assertInstanceOf(StoredReceipt.Status.Prepared.class, receipts().getLast().status());
+      assertThrows(ClaimDesign.Refusal.class, () -> send(id, FileDurability.SYSTEM));
+      Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
+      var route = "GET /v1/transactions/" + TransactionState.idOf(key);
+      mod.on("GET /v1/info", serverInfo(), serverInfo())
+          .on(route, new Reply(200, "{}"), writeResult(key, 200, new Progress.Done(3)));
+      assertInstanceOf(Outcome.Refused.class, SharedWriter.recover(acting, "servers.json"));
+      assertInstanceOf(StoredReceipt.Status.Prepared.class, receipts().getLast().status());
+      var settled = SharedWriter.recover(acting, "servers.json");
+      assertEquals(new Outcome.Done<>(receipts()), settled);
+      SharedWriter.recover(acting, "absent.json");
+      assertEquals(1, receipts().size());
+      checkPublishedWrite();
+      assertEquals(
+          List.of(
+              "POST /v1/transactions Bearer test",
+              "GET /v1/info Bearer test",
+              route + " Bearer test",
+              "GET /v1/info Bearer test",
+              route + " Bearer test"),
+          mod.requests());
+    }
+  }
+
+  /// A done receipt commits before the first staged file. Every later stop is replayable.
+  @ParameterizedTest
+  @ValueSource(strings = {"staged", "pending", "chunk", "manifest", "indexed"})
+  void finishesInterruptedWritesWithoutThePlanOrServer(String boundary) throws IOException {
+    var id = publish();
+    var marker = root.resolve(IndexReader.pending(acting));
+    var entry = root.resolve(new ReceiptStore(acting).directory()).resolve(ReceiptStore.idOf(1));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    FileDurability stop =
+        (path, channel) -> {
+          channel.force(true);
+          boolean interrupted =
+              switch (boundary) {
+                case "staged" -> path.equals(marker.resolveSibling("staged"));
+                case "pending" -> Files.exists(marker);
+                case "chunk" -> Files.exists(marker.resolveSibling(chunk.path()));
+                case "manifest" -> Files.exists(marker.resolveSibling("manifest.json"));
+                case "indexed" -> path.equals(entry);
+                default -> throw new IllegalArgumentException(boundary);
+              };
+          if (interrupted) throw new IOException("Interrupted at " + boundary);
+        };
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)));
+      assertThrows(EngineIoException.class, () -> send(id, stop));
+      assertInstanceOf(StoredReceipt.Status.Done.class, receipts().getLast().status());
+      assertEquals(!boundary.equals("staged"), Files.exists(marker));
+      if (Files.exists(marker)) {
+        var metadata = new TreeMap<>(fields(entry.resolve("receipt.json")));
+        metadata.remove("index");
+        metadata.remove("result");
+        metadata.remove("ae_version");
+        metadata.put("state", new JsonString("prepared"));
+        assertEquals(
+            new JsonString(Fingerprint.of(new JsonObject(metadata)).text()),
+            fields(marker).get("prepared"));
+      }
+      Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
+      SharedWriter.recover(acting, "absent.json");
+      SharedWriter.recover(acting, "absent.json");
+      assertEquals(1, receipts().size());
+      checkPublishedWrite();
+      assertEquals(List.of("POST /v1/transactions Bearer test"), mod.requests());
+    }
+  }
+
+  /// The pending decision must still name the original prepared bytes and a recorded result.
+  @ParameterizedTest
+  @ValueSource(strings = {"server", "result", "prepared"})
+  void refusesInconsistentWriteDecision(String field) throws IOException {
+    var id = publish();
+    var marker = root.resolve(IndexReader.pending(acting));
+    var entry = root.resolve(new ReceiptStore(acting).directory()).resolve(ReceiptStore.idOf(1));
+    var receipt = entry.resolve("receipt.json");
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)));
+      assertThrows(
+          EngineIoException.class,
+          () ->
+              send(
+                  id,
+                  (path, channel) -> {
+                    channel.force(true);
+                    if (Files.exists(marker))
+                      throw new IOException("Interrupted after the decision.");
+                  }));
+      var file = field.equals("prepared") ? marker : receipt;
+      var changed = new TreeMap<>(fields(file));
+      if (field.equals("result")) {
+        var result = new TreeMap<>(((JsonObject) changed.get("result")).members());
+        result.remove("request");
+        changed.put("result", new JsonObject(result));
+      } else {
+        changed.put(field, new JsonString(field.equals("server") ? "other" : BUILD));
+      }
+      Files.write(file, CanonicalJson.write(new JsonObject(changed)));
+      assertThrows(IOException.class, () -> SharedWriter.recover(acting, "servers.json"));
+      assertTrue(Files.exists(marker));
+      assertFalse(Files.exists(marker.resolveSibling("manifest.json")));
+      assertEquals(List.of("POST /v1/transactions Bearer test"), mod.requests());
+    }
+  }
+
+  /// A lost or inconsistent request must stop recovery before lookup or publication.
+  @ParameterizedTest
+  @ValueSource(strings = {"request.json", "claims.json"})
+  void refusesDamagedSentEvidence(String name) throws IOException {
+    var id = publish();
+    var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
+    var directory = root.resolve(new ReceiptStore(acting).directory()).resolve(receipt.id());
+    Files.writeString(directory.resolve(name), "{}");
+    assertThrows(IOException.class, () -> SharedWriter.recover(acting, "absent.json"));
+    assertFalse(Files.exists(root.resolve(IndexReader.directory(acting)).resolve("manifest.json")));
+    assertTrue(PendingOperation.preflight(acting).isPresent());
+  }
+
+  /// Stage one sees the first receipt's support. Repeating stage zero must fail before submission.
+  @Test
+  void sendsOnlyTheSelectedStage() throws IOException {
+    write(
+        "amber/top.ae",
+        "cells amber.c { box = { min = [1,2,1] max = [1,2,1] } block = \"minecraft:grass\" }");
+    var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)),
+          writeResult(id + ":" + ReceiptStore.idOf(2), 202, new Progress.Done(4)));
+      for (int stage : List.of(0, 1)) {
+        var selected = OptionalInt.of(stage);
+        var sent =
+            SharedWriter.send(
+                acting, id, selected, target(), "servers.json", FileDurability.SYSTEM);
+        var receipt = receipts().getLast();
+        assertEquals(new Outcome.Done<>(receipt), sent);
+        assertEquals(selected, ((StoredReceipt.Kind.Apply) receipt.kind()).stage());
+        assertEquals(1, receipt.sentRequest().cellCount());
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () ->
+                SharedWriter.send(
+                    acting, id, selected, target(), "servers.json", FileDurability.SYSTEM));
+      }
+      assertEquals(2, mod.requests().size());
+      assertEquals(2, receipts().size());
+      assertEquals(
+          2, checked(plan()).rows().stream().filter(row -> row.before().isPresent()).count());
+    }
   }
 
   /// The support read belongs to stage one, but its change and source belong to stage zero.

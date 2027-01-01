@@ -484,30 +484,61 @@ public final class Planner {
   static StoredReceipt prepareSharedWrite(
       OpenedWorld opened, String id, OptionalInt stage, ApplyPreparation preparation)
       throws IOException {
-    try (var _ = IndexFiles.sharedLock(opened, FileDurability.SYSTEM)) {
-      return withSharedWorld(
-          opened,
-          (views, acting) -> {
-            var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage.orElse(0)));
-            var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
-            var history = checkedHistory(acting, reads);
-            var index = checkedIndex(acting, reads, history);
-            var evidence = SharedCells.writeEvidence(acting, checked, index, history, stage);
-            var request = checked.plan().request(stage).orElseThrow();
-            var releases =
-                ReceiptPlan.releaseChunks(index.in(acting.dimension()), request.releases());
-            var inputs = preparation.inputs(request, releases, preparation.supports(request));
-            return new ReceiptStore(acting)
-                .prepareSharedWrite(
-                    inputs, stage, preparation.review(), preparation.builder(request), evidence);
-          });
+    try (var lock = IndexFiles.sharedLock(opened, FileDurability.SYSTEM)) {
+      return prepareSharedWrite(lock, id, stage, preparation);
     }
+  }
+
+  /// The sender retains the world lock beyond the lifetime of the snapshot and publication reads.
+  public static StoredReceipt prepareSharedWrite(
+      IndexFiles.SharedLock lock, String id, OptionalInt stage, ApplyPreparation preparation)
+      throws IOException {
+    return withSharedWorld(
+        lock.world(), (views, acting) -> prepareSharedWrite(views, acting, id, stage, preparation));
+  }
+
+  /// Allocate the transaction key only after the selected request and its prior claims agree.
+  private static StoredReceipt prepareSharedWrite(
+      List<OpenedWorld> views,
+      OpenedWorld acting,
+      String id,
+      OptionalInt stage,
+      ApplyPreparation preparation)
+      throws IOException {
+    var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage.orElse(0)));
+    var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+    var history = checkedHistory(acting, reads);
+    var index = checkedIndex(acting, reads, history);
+    var evidence = SharedCells.writeEvidence(acting, checked, index, history, stage);
+    var request = checked.plan().request(stage).orElseThrow();
+    var releases = ReceiptPlan.releaseChunks(index.in(acting.dimension()), request.releases());
+    var inputs = preparation.inputs(request, releases, preparation.supports(request));
+    return new ReceiptStore(acting)
+        .prepareSharedWrite(
+            inputs, stage, preparation.review(), preparation.builder(request), evidence);
+  }
+
+  /// Reopen the durable result and verify its proposal against the index before publishing.
+  public static StoredReceipt publishSharedWrite(IndexFiles.SharedLock lock, StoredReceipt done)
+      throws IOException {
+    var acting = lock.world();
+    var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+    var history = checkedHistory(acting, reads);
+    if (history.isEmpty() || !history.getLast().equals(done)) {
+      throw new ClaimDesign.Refusal(done.id(), "Expected the durable result.");
+    }
+    var index = checkedIndex(acting, reads, history);
+    return lock.commit(SharedRefresh.write(acting, index, history, done), new SharedRefresh());
   }
 
   /// Recovery needs only the world identity, the receipt chain and the journal.
   static void recoverSharedRefresh(OpenedWorld opened) throws IOException {
     try (var lock = IndexFiles.sharedLock(opened, FileDurability.SYSTEM)) {
-      lock.recover(new SharedRefresh());
+      var sent = lock.recover(new SharedRefresh());
+      if (sent.isPresent()) {
+        throw new ClaimDesign.Refusal(
+            sent.orElseThrow().id(), "Settle the sent transaction first.");
+      }
     }
   }
 

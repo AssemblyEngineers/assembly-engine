@@ -129,7 +129,7 @@ public final class Reconciler {
         receipt = store.complete(receipt, new StoredReceipt.Status.Done(Optional.empty()));
         current.set(i, receipt);
       } else if (receipt.status() instanceof StoredReceipt.Status.Prepared) {
-        switch (lookUp(receipt)) {
+        switch (lookUp(site, serversFile, store, receipt)) {
           case Outcome.Refused<Ended> refused -> {
             return stopped(refused.findings(), notPutBack);
           }
@@ -160,9 +160,18 @@ public final class Reconciler {
     return new Outcome.Done<>(new Settled(current, infos, notPutBack));
   }
 
+  /// Resolve the original key without entering the ordinary plan merge path.
+  static Outcome<StoredReceipt.Status> lookupShared(
+      Path site, String serversFile, ReceiptStore store, StoredReceipt receipt)
+      throws EngineIoException {
+    return lookUp(site, serversFile, store, receipt).map(Ended::status);
+  }
+
   /// An unknown transaction is final only if the server tick read before lookup is strictly past
   /// the stored expiry. Otherwise the server could still accept the original request.
-  private Outcome<Ended> lookUp(StoredReceipt receipt) throws EngineIoException {
+  private static Outcome<Ended> lookUp(
+      Path site, String serversFile, ReceiptStore store, StoredReceipt receipt)
+      throws EngineIoException {
     var place = new Place.WholeFile(store.directory() + "/" + receipt.id());
     Servers.Server server;
     switch (ServersFile.find(site, serversFile, receipt.server())) {
@@ -183,7 +192,7 @@ public final class Reconciler {
     String id = TransactionState.idOf(receipt.sentRequest().key());
     SyncAnswer answer = SyncClient.get(server, TRANSACTIONS + id, "");
     if (answer.statusCode() == HttpURLConnection.HTTP_OK) {
-      return state(receipt, answer.body(), info, place);
+      return state(store, receipt, answer.body(), info, place);
     }
     if (unknown(answer)) {
       return info.tick() > receipt.sentRequest().notAfterTick()
@@ -196,7 +205,8 @@ public final class Reconciler {
   /// Recovery needs a request fingerprint because different sites can use the same key. A checked
   /// store can read legacy results without fingerprints. Such a lookup leaves the receipt prepared
   /// because the key and cell count alone cannot identify the request.
-  private Outcome<Ended> state(StoredReceipt receipt, byte[] body, Info info, Place place) {
+  private static Outcome<Ended> state(
+      ReceiptStore store, StoredReceipt receipt, byte[] body, Info info, Place place) {
     if (!(TransactionState.read(body) instanceof Parsed.Accepted<TransactionState>(var state))
         || !state.key().equals(receipt.sentRequest().key())
         || !(state.request() instanceof TransactionState.Request.Recorded recorded)) {

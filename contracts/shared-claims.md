@@ -504,6 +504,15 @@ the durable pending marker commits the change. Before that point discard
 uncommitted staging and settle the prepared receipt as failed.
 
 For a write, prepare the original transaction and the claim file together.
+Keep the world lock from the final comparison through submission and
+publication. Record a known result before staging the index. A done
+receipt with its recorded request fingerprint commits the write, even
+if staging has yet to begin. Its pending marker names that receipt and
+the proposed files and manifest. Use the same `prepared` fingerprint as
+for an offline change, also removing `result` when reconstructing the
+prepared form. A prepared sent receipt requires a
+lookup of its original key. A pending write requires the done receipt
+and never authorizes a second submission.
 Use the selected request's stage, supports, rollback order, confirmations
 and releases. Record the transaction fingerprint and the claim fingerprint
 in the same receipt. With the checked plan, compare the ordered units and

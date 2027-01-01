@@ -23,7 +23,7 @@
   },
   "properties": {
     "prepared": {
-      "description": "For an offline shared change, the fingerprint of the canonical prepared receipt.json without the informational ae_version label.",
+      "description": "For a shared change, the fingerprint of the canonical prepared receipt.json without the informational ae_version label. Reconstruct it by setting state to prepared and omitting index and result.",
       "$ref": "#/$defs/Fingerprint"
     },
     "after": {

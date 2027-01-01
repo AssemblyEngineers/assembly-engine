@@ -173,6 +173,10 @@ public final class IndexFiles {
     void verifyHistory(OpenedWorld world, IndexView index, List<StoredReceipt> history)
         throws IOException;
 
+    /// Check the last sent proposal against its original plan when still available.
+    void verifyProposal(OpenedWorld world, IndexView index, List<StoredReceipt> history)
+        throws IOException;
+
     /// Prove the proposed state with every changed file supplied by the journal.
     void verify(
         OpenedWorld world,
@@ -183,9 +187,9 @@ public final class IndexFiles {
         throws IOException;
   }
 
-  /// A shared index-only change preserves retired records and can remove empty companions.
-  public record Refresh(
-      StoredReceipt prepared,
+  /// An offline decision names a prepared receipt. A write names the durable server result.
+  public record SharedChange(
+      StoredReceipt receipt,
       IndexManifest manifest,
       Map<String, byte[]> chunks,
       Set<String> removed) {}
@@ -214,16 +218,22 @@ public final class IndexFiles {
       OpenedWorld.requireSharedPublication(world);
     }
 
-    /// The caller keeps this lock across preflight, preparation and the pending decision.
-    public StoredReceipt commit(Refresh change, SharedHistory history) throws IOException {
+    /// The caller can prepare work only for the world protected by this lock.
+    public OpenedWorld world() throws EngineIoException {
       check();
-      return held.files.commitRefresh(world, change, history);
+      return world;
     }
 
-    /// Settle only an offline refresh using its recorded evidence.
-    public void recover(SharedHistory history) throws IOException {
+    /// The caller keeps this lock across preflight, preparation and the pending decision.
+    public StoredReceipt commit(SharedChange change, SharedHistory history) throws IOException {
       check();
-      held.files.recoverRefresh(world, history);
+      return held.files.commitShared(world, change, history);
+    }
+
+    /// Finish a pending decision. Without one, return a sent receipt that still needs settlement.
+    public Optional<StoredReceipt> recover(SharedHistory history) throws IOException {
+      check();
+      return held.files.recoverShared(world, history);
     }
 
     @Override
@@ -470,16 +480,21 @@ public final class IndexFiles {
     return complete(site, store, receipts, pending);
   }
 
-  /// The journal, rather than a premature done state, commits an offline change.
-  private StoredReceipt commitRefresh(OpenedWorld world, Refresh change, SharedHistory history)
+  /// Only the journal commits an offline change. A write already has its durable answer.
+  private StoredReceipt commitShared(OpenedWorld world, SharedChange change, SharedHistory history)
       throws IOException {
     var site = world.root();
     var store = new ReceiptStore(world);
     var receipts = checkedReceipts(store);
     if (receipts.isEmpty()
-        || !receipts.getLast().equals(change.prepared())
+        || !receipts.getLast().equals(change.receipt())
+        || change.receipt().indexAfter().isPresent()
+        || !(change.receipt().status() instanceof StoredReceipt.Status.Prepared
+            || change.receipt().status() instanceof StoredReceipt.Status.Done)
+        || change.receipt().indexOnly()
+            != (change.receipt().status() instanceof StoredReceipt.Status.Prepared)
         || !Files.notExists(site.resolve(pendingPath), LinkOption.NOFOLLOW_LINKS)) {
-      throw new Refusal(pendingPath, "Expected a new prepared receipt and no pending work.");
+      throw new Refusal(pendingPath, "Expected one unindexed change and no pending work.");
     }
     var staged = site.resolve(stagedPath);
     WorldView.checkManagedParent(site, staged);
@@ -497,12 +512,12 @@ public final class IndexFiles {
         new Pending(
             Fingerprint.of(manifest).text(),
             files,
-            Optional.of(change.prepared().id()),
-            Optional.of(store.preparedFingerprint(change.prepared())));
-    verifyRefresh(world, store, receipts, pending, history);
+            Optional.of(change.receipt().id()),
+            Optional.of(store.preparedFingerprint(change.receipt())));
+    verifyShared(world, store, receipts, pending, history);
     OpenedWorld.requireSharedPublication(world);
     place(site, site.resolve(directory), "pending.json", pendingBytes(pending), pendingPath);
-    return finishRefresh(site, store, receipts, pending);
+    return finishShared(site, store, receipts, pending);
   }
 
   /// Refuse a damaged receipt sequence before either committing or discarding work.
@@ -514,14 +529,14 @@ public final class IndexFiles {
     };
   }
 
-  /// Before the decision, the only possible outcome is failure. After it, even a prepared receipt
-  /// must be completed from its companion without reopening the plan.
-  private void recoverRefresh(OpenedWorld world, SharedHistory history) throws IOException {
+  /// A pending decision is sufficient to finish publication without a plan or a server.
+  private Optional<StoredReceipt> recoverShared(OpenedWorld world, SharedHistory history)
+      throws IOException {
     var site = world.root();
     // Neither side of the index decision can safely settle beside a plan publication.
     for (var publication : List.of(PlanPaths.pending(world), PlanPaths.SHARED_PENDING)) {
       if (!Files.notExists(site.resolve(publication), LinkOption.NOFOLLOW_LINKS)) {
-        throw new Refusal(publication, "Another publication is pending beside the refresh.");
+        throw new Refusal(publication, "Another publication is pending beside the index change.");
       }
     }
     var store = new ReceiptStore(world);
@@ -529,8 +544,7 @@ public final class IndexFiles {
     var marker = site.resolve(pendingPath);
     WorldView.checkManagedParent(site, marker);
     if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
-      cancelUncommitted(world, store, receipts, history);
-      return;
+      return withoutDecision(world, store, receipts, history);
     }
     Pending pending;
     try {
@@ -538,25 +552,37 @@ public final class IndexFiles {
     } catch (EngineFault broken) {
       throw new Refusal(pendingPath, Objects.requireNonNull(broken.getMessage()));
     }
-    verifyRefresh(world, store, receipts, pending, history);
+    verifyShared(world, store, receipts, pending, history);
     syncJournal(site);
-    finishRefresh(site, store, receipts, pending);
+    finishShared(site, store, receipts, pending);
+    return Optional.empty();
   }
 
-  /// Verify the failed proposal against the unchanged index before removing orphaned staging.
-  private void cancelUncommitted(
+  /// Check the proposal against the unchanged index without advancing the chain. Only an offline
+  /// proposal can be settled as failed merely because its decision is missing.
+  private Optional<StoredReceipt> withoutDecision(
       OpenedWorld world, ReceiptStore store, List<StoredReceipt> receipts, SharedHistory checks)
       throws IOException {
     var history = new ArrayList<>(receipts);
-    boolean prepared =
-        !history.isEmpty() && history.getLast().status() instanceof StoredReceipt.Status.Prepared;
-    if (prepared) {
+    boolean unfinished =
+        !history.isEmpty()
+            && history.getLast().indexAfter().isEmpty()
+            && (history.getLast().status() instanceof StoredReceipt.Status.Prepared
+                || history.getLast().status() instanceof StoredReceipt.Status.Done);
+    if (unfinished) {
       var receipt = history.removeLast();
-      checkRefresh(receipt);
+      checkShared(receipt);
+      if (receipt.indexOnly() && !(receipt.status() instanceof StoredReceipt.Status.Prepared)) {
+        throw new Refusal(receipt.id(), "An offline change needs its pending decision.");
+      }
       history.add(receipt.withStatus(new StoredReceipt.Status.FailedUnanswered()));
     }
     var index = checkedIndex(IndexReader.whole(world, history));
-    checks.verifyHistory(world, index, history);
+    if (unfinished && !receipts.getLast().indexOnly()) {
+      checks.verifyProposal(world, index, history);
+    } else {
+      checks.verifyHistory(world, index, history);
+    }
     var staged = world.root().resolve(stagedPath);
     WorldView.checkManagedParent(world.root(), staged);
     if (Files.exists(staged, LinkOption.NOFOLLOW_LINKS)) {
@@ -571,7 +597,11 @@ public final class IndexFiles {
       }
       sync(staged, stagedPath);
     }
-    if (prepared) store.complete(receipts.getLast(), history.getLast().status());
+    if (!unfinished) return Optional.empty();
+    var receipt = receipts.getLast();
+    if (!receipt.indexOnly()) return Optional.of(receipt);
+    store.complete(receipt, history.getLast().status());
+    return Optional.empty();
   }
 
   /// Preserve the exact ownership refusal during recovery.
@@ -583,41 +613,48 @@ public final class IndexFiles {
     };
   }
 
-  /// No server result can be inferred from an offline decision.
-  private static void checkRefresh(StoredReceipt receipt) throws Refusal {
-    if (!receipt.indexOnly()
-        || !(receipt.kind() instanceof StoredReceipt.Kind.Apply apply)
-        || apply.stage().isPresent()
+  /// Only a checked shared apply can be settled by this journal.
+  private static void checkShared(StoredReceipt receipt) throws Refusal {
+    if (!(receipt.kind() instanceof StoredReceipt.Kind.Apply apply)
+        || (receipt.indexOnly() && apply.stage().isPresent())
         || receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isEmpty()) {
-      throw new Refusal(receipt.id(), "Expected an offline shared change.");
+      throw new Refusal(receipt.id(), "Expected a shared apply.");
     }
   }
 
+  /// A write must have a durable server answer. Only an offline marker can complete a prepared
+  /// receipt, and it must name the original prepared bytes even on replay.
+  private StoredReceipt decided(ReceiptStore store, List<StoredReceipt> receipts, Pending pending)
+      throws IOException {
+    if (receipts.isEmpty() || !pending.receipt().orElseThrow().equals(receipts.getLast().id())) {
+      throw new Refusal(pendingPath, "Expected the last receipt.");
+    }
+    var receipt = receipts.getLast();
+    checkShared(receipt);
+    boolean offline = receipt.indexOnly();
+    if (!(receipt.status() instanceof StoredReceipt.Status.Done
+            || (offline && receipt.status() instanceof StoredReceipt.Status.Prepared))
+        || !store.preparedFingerprint(receipt).equals(pending.prepared().orElseThrow())
+        || receipt.indexAfter().filter(after -> !after.equals(pending.after())).isPresent()) {
+      throw new Refusal(pendingPath, "Receipt differs from the pending change.");
+    }
+    var done =
+        offline ? receipt.withStatus(new StoredReceipt.Status.Done(Optional.empty())) : receipt;
+    return done.withIndexAfter(pending.after());
+  }
+
   /// Validate all bytes and replay the proposed history before touching any destination.
-  private void verifyRefresh(
+  private void verifyShared(
       OpenedWorld world,
       ReceiptStore store,
       List<StoredReceipt> receipts,
       Pending pending,
       SharedHistory history)
       throws IOException {
-    if (receipts.isEmpty() || !pending.receipt().orElseThrow().equals(receipts.getLast().id())) {
-      throw new Refusal(pendingPath, "Expected the last receipt.");
-    }
-    var receipt = receipts.getLast();
-    checkRefresh(receipt);
-    if (!(receipt.status() instanceof StoredReceipt.Status.Prepared
-            || receipt.status() instanceof StoredReceipt.Status.Done)
-        || !store.preparedFingerprint(receipt).equals(pending.prepared().orElseThrow())
-        || receipt.indexAfter().filter(after -> !after.equals(pending.after())).isPresent()) {
-      throw new Refusal(pendingPath, "Receipt differs from the pending refresh.");
-    }
+    var receipt = decided(store, receipts, pending);
     var proposed = new ArrayList<>(receipts);
     proposed.removeLast();
-    proposed.add(
-        receipt
-            .withStatus(new StoredReceipt.Status.Done(Optional.empty()))
-            .withIndexAfter(pending.after()));
+    proposed.add(receipt);
     var files = new TreeMap<String, byte[]>();
     var removed = new TreeSet<String>();
     for (var entry : pending.files().entrySet()) {
@@ -656,7 +693,7 @@ public final class IndexFiles {
   }
 
   /// Record the outcome after the decision and keep the marker until the index is durable.
-  private StoredReceipt finishRefresh(
+  private StoredReceipt finishShared(
       Path site, ReceiptStore store, List<StoredReceipt> receipts, Pending pending)
       throws EngineIoException {
     var current = new ArrayList<>(receipts);

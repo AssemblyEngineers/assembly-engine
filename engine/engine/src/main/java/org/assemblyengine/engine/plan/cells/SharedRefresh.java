@@ -1,6 +1,8 @@
 package org.assemblyengine.engine.plan.cells;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,19 +22,22 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 
-/// Commit a checked change of contributions without a transaction. Only a change of visible
-/// ownership starts or retires a numerical span.
+/// Publish a checked change of contributions. Only a change of visible ownership starts or retires
+/// a numerical span.
 public final class SharedRefresh implements IndexFiles.SharedHistory {
   /// Use the same checked history for both commit and recovery.
   public SharedRefresh() {}
 
   /// Admit a checked stage zero only when there is a real change to record.
-  public static Optional<IndexFiles.Refresh> prepare(
+  public static Optional<IndexFiles.SharedChange> prepare(
       OpenedWorld world,
       SharedCells.Checked checked,
       IndexView index,
@@ -71,8 +76,28 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     return Optional.of(change(identity, index, verified.current(), used, prepared, rows));
   }
 
+  /// Check a sent proposal against the old index. Its rows are available even if its plan is gone.
+  public static IndexFiles.SharedChange write(
+      OpenedWorld world, IndexView index, List<StoredReceipt> history, StoredReceipt done)
+      throws IOException {
+    var proposal = new ArrayList<>(history);
+    proposal.removeLast();
+    proposal.add(done.withStatus(new StoredReceipt.Status.FailedUnanswered()));
+    var assembly = done.claimEntry().orElseThrow().assembly();
+    var dimension = new ReceiptStore(world).walk(done, _ -> {}).dimension();
+    var verified =
+        ClaimHistory.verify(world, index, proposal, done.planId(), assembly, dimension, Map.of());
+    var last = verified.proposals().getLast();
+    if (!last.receipt().id().equals(done.id())) {
+      throw new Refusal(done.id(), "Missing proposed claim evidence.");
+    }
+    var identity = new Identity(world.world(), dimension, world.features());
+    return change(
+        identity, index, verified.current(), last.claims().roles(), done, last.claims().rows());
+  }
+
   /// Retain unrelated rows, including hidden contributors and empty refresh boundaries.
-  private static IndexFiles.Refresh change(
+  private static IndexFiles.SharedChange change(
       Identity identity,
       IndexView index,
       Map<Position, State> states,
@@ -98,7 +123,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     var ownership = new SharedOwnership(index, identity.dimension(), prepared, rows, roles);
     var manifest = ownership.manifest(chunks, touched);
     chunks.putAll(ownership.files());
-    return new IndexFiles.Refresh(prepared, manifest, chunks, touched);
+    return new IndexFiles.SharedChange(prepared, manifest, chunks, touched);
   }
 
   /// Use the same chunk coordinates as the numerical index.
@@ -131,6 +156,29 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     ClaimHistory.read(world, index, history);
   }
 
+  /// The temporary failed status checks the proposal against the earlier index without applying it.
+  @Override
+  public void verifyProposal(OpenedWorld world, IndexView index, List<StoredReceipt> history)
+      throws IOException {
+    var last = history.getLast();
+    var apply = (StoredReceipt.Kind.Apply) last.kind();
+    if (!Files.notExists(
+        world.root().resolve(PlanPaths.directory(world, last.planId())),
+        LinkOption.NOFOLLOW_LINKS)) {
+      var assembly = last.claimEntry().orElseThrow().assembly();
+      for (var original : OpenedWorld.readAll(world.root())) {
+        if (!assembly.equals(original.assembly())) continue;
+        try (var _ = StoreLocks.readPublication(original)) {
+          var files = SharedCells.files(original, last.planId(), PlanReader.Location.PUBLISHED);
+          var checked = SharedCells.checked(original, last.planId(), files);
+          SharedCells.checkCurrent(original, checked, index, history, apply.stage().orElse(0));
+          return;
+        }
+      }
+    }
+    ClaimHistory.read(world, index, history);
+  }
+
   /// Replay a proposed index against the entire receipt chain, including an interrupted refresh.
   @Override
   public void verify(
@@ -147,7 +195,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     if (commits.isEmpty() || !commits.getLast().receipt().equals(receipt)) {
       throw new Refusal(receipt.id(), "Missing committed claim evidence.");
     }
-    var dimension = ((StoredReceipt.Request.Unsent) receipt.request()).dimension();
+    var dimension = new ReceiptStore(world).walk(receipt, _ -> {}).dimension();
     var rows = commits.getLast().claims().rows();
     var touched = new TreeSet<String>();
     for (var row : rows) {

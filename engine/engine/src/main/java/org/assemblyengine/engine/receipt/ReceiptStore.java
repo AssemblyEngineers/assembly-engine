@@ -757,6 +757,7 @@ public final class ReceiptStore {
     }
     var fields = new LinkedHashMap<>(object.members());
     fields.remove("index");
+    fields.remove("result");
     fields.remove(ReceiptFiles.VERSION);
     fields.put("state", new JsonString("prepared"));
     return Fingerprint.of(CanonicalJson.write(new JsonObject(fields))).text();
