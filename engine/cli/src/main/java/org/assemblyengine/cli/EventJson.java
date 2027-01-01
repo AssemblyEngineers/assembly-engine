@@ -495,17 +495,19 @@ final class EventJson {
             "findings", standingFindings(refusals)));
   }
 
-  /// The finished event of `ae component add`: the components added, as their id and fingerprint,
-  /// and the ids of those that were in the lock already, each in the order the run met them. The
-  /// libraries replaced or removed are a member only when there are any, so that a run that leaves
-  /// them alone writes the same bytes.
+  /// The finished event of `ae component add`: the components added or replaced, as their id and
+  /// new fingerprint, and the ids of those that were in the lock already, each in the order the run
+  /// met them. The libraries replaced or removed are a member only when there are any, so that a
+  /// run that leaves them alone writes the same bytes.
   private static JsonValue componentsMet(ComponentsAdded done) {
     var added = new ArrayList<JsonValue>();
     var unchanged = new ArrayList<JsonValue>();
     for (ComponentsAdded.Met component : done.met()) {
       switch (component) {
         case ComponentsAdded.Met.Added(var id, var fingerprint) ->
-            added.add(object(Map.of("fingerprint", text(fingerprint), "id", text(id))));
+            added.add(addedComponent(id, fingerprint));
+        case ComponentsAdded.Met.Replaced(var id, _, var to) ->
+            added.add(addedComponent(id, to.fingerprint()));
         case ComponentsAdded.Met.Unchanged(var id) -> unchanged.add(text(id));
       }
     }
@@ -518,6 +520,10 @@ final class EventJson {
           "libraries", new JsonArray(done.libraries().stream().map(EventJson::library).toList()));
     }
     return object(members);
+  }
+
+  private static JsonValue addedComponent(String id, String fingerprint) {
+    return object(Map.of("fingerprint", text(fingerprint), "id", text(id)));
   }
 
   /// A library that followed its component, without `to` when the lock names none.

@@ -529,12 +529,20 @@ final class EventSink {
   }
 
   /// Draws a component `ae component add` met as one line: its id and fingerprint when it was
-  /// added, and its id alone when it was in the lock already.
+  /// added, its id and both jars when it was replaced, and its id alone when it was in the lock
+  /// already.
   private static String componentLine(ComponentsAdded.Met component) {
     return switch (component) {
       case ComponentsAdded.Met.Added added -> "added: " + added.id() + " " + added.fingerprint();
+      case ComponentsAdded.Met.Replaced(var id, var from, var to) ->
+          "replaced: " + id + " " + lockedJar(from) + " -> " + lockedJar(to);
       case ComponentsAdded.Met.Unchanged unchanged -> "unchanged: " + unchanged.id();
     };
+  }
+
+  /// A jar as its release, when that is known, and its fingerprint.
+  private static String lockedJar(ComponentsAdded.LockedJar jar) {
+    return jar.release().map(release -> release + " ").orElse("") + jar.fingerprint();
   }
 
   /// Draws a library that followed its component as one line: its id and old fingerprint, and the

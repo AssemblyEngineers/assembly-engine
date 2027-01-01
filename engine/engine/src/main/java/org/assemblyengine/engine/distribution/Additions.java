@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentVersion;
+import org.assemblyengine.engine.registry.JarDeclaration;
 
 /// What a run has decided so far: the lock it will write, the jars and libraries it will store, and
 /// each component it has met, in the order it met them. What the lock named at the start is kept,
@@ -78,9 +79,20 @@ final class Additions {
 
   /// Locks the component with the jar and stores the jar.
   void add(String id, Fingerprint fingerprint, byte[] jar) {
+    lock(id, fingerprint, jar);
+    met.add(new ComponentsAdded.Met.Added(id, fingerprint.text()));
+  }
+
+  /// Locks the component with the jar in place of the one the lock names, and stores the jar.
+  void replace(String id, ComponentsAdded.LockedJar from, Fingerprint fingerprint, byte[] jar) {
+    lock(id, fingerprint, jar);
+    var to = new ComponentsAdded.LockedJar(JarDeclaration.release(jar), fingerprint.text());
+    met.add(new ComponentsAdded.Met.Replaced(id, from, to));
+  }
+
+  private void lock(String id, Fingerprint fingerprint, byte[] jar) {
     locked.put(id, fingerprint);
     jars.putIfAbsent(fingerprint, jar);
-    met.add(new ComponentsAdded.Met.Added(id, fingerprint.text()));
   }
 
   /// Meets the component as it is in the lock already, with its jar in the site.

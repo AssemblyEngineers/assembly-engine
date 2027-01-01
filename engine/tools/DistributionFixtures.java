@@ -806,6 +806,11 @@ public final class DistributionFixtures {
     return "added: " + id + " " + fp(jar) + "\n";
   }
 
+  // The jars give no release, so the line has only their fingerprints.
+  private static String changedLine(String id, String from, String to) {
+    return "replaced: " + id + " " + fp(from) + " -> " + fp(to) + "\n";
+  }
+
   private static void baseFiles(byte[] index) throws Exception {
     for (var jar : JARS.entrySet()) {
       FILES.put("base/served/" + servedPath(jar.getKey()), jar.getValue());
@@ -2528,7 +2533,7 @@ public final class DistributionFixtures {
         .library(carried("kit"), CARRIED.get("kit"))
         .site("kit.jar", JARS.get("kit2"))
         .run("component", "add", "--file", "kit.jar", "--replace")
-        .prints(addedLine(kit, "kit2") + replacedLine(kit, "kit", "kit2"))
+        .prints(changedLine(kit, "kit", "kit2") + replacedLine(kit, "kit", "kit2"))
         .wrote(
             lockText(
                 Map.of(kit, fp("kit2"), twin, fp("twin")),
@@ -2577,7 +2582,7 @@ public final class DistributionFixtures {
         .library(carried("kit"), CARRIED.get("kit"))
         .site("kit.jar", JARS.get("kit-bare"))
         .run("component", "add", "--file", "kit.jar", "--replace")
-        .prints(addedLine(kit, "kit-bare") + removedLine(kit, "kit"))
+        .prints(changedLine(kit, "kit", "kit-bare") + removedLine(kit, "kit"))
         .wrote(lockOf(kit, fp("kit-bare")), written(jarPath("kit-bare"), "ae.lock"));
     new Case(
             "library-removed-json",
@@ -2604,20 +2609,23 @@ public final class DistributionFixtures {
         .storedJar("kit")
         .site("kit.jar", JARS.get("kit2"))
         .run("component", "add", "--file", "kit.jar", "--replace")
-        .prints(addedLine(kit, "kit2") + replacedLine(kit, "kit", "kit2"))
+        .prints(changedLine(kit, "kit", "kit2") + replacedLine(kit, "kit", "kit2"))
         .wrote(
             lockedWithLibrary(kit, "kit2"),
             written(jarPath("kit2"), libraryPaths("kit2"), "ae.lock"));
   }
 
-  // The finding with the reason that --replace adds to it.
+  // The finding with the reason that --replace adds to it. A component's message gives the reason
+  // in place of the cause, and a library's gives both.
   private static Found because(Found found, String reason) {
     String message = found.message();
     return new Found(
         found.code(),
         found.cause(),
         found.place(),
-        message.substring(0, message.length() - 1) + ": " + reason,
+        found.code().equals("AE8020")
+            ? message.replace(": " + found.cause() + ".", ". ") + reason
+            : message.substring(0, message.length() - 1) + ": " + reason,
         found.name());
   }
 
@@ -3225,7 +3233,7 @@ public final class DistributionFixtures {
 
       `R-DIST-49`. A run writes the jars first, then each library in the order its component was met, its files in code point order of their paths, and `ae.lock` last. A library's directory is made whole and durable under a temporary name and then moved into place, so a stop never leaves part of one. Two components that carry the same files share one directory, which is stored once. A refused or failed run may leave a library's directory whose files have the fingerprint of its path, as it may leave a jar.
 
-      `R-DIST-50`. A component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar. A run that replaced or removed a locked library also names each such library after the components, in code point order of their ids: a line `library replaced: <id> <old> -> <new>` or `library removed: <id> <old>`, or, with `--json`, a member `libraries` of the finished event holding objects with `id`, `from` and, unless removed, `to`. No other result has the member.
+      `R-DIST-50`. A component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar. A component whose locked jar changed is a line `replaced: <id> <old> -> <new>` instead, each side the release its jar gives, if any, and the fingerprint, and with `--json` it is a member of `added` with its new fingerprint. A run that replaced or removed a locked library also names each such library after the components, in code point order of their ids: a line `library replaced: <id> <old> -> <new>` or `library removed: <id> <old>`, or, with `--json`, a member `libraries` of the finished event holding objects with `id`, `from` and, unless removed, `to`. No other result has the member.
 
       `R-DIST-51`. With `--replace`, a run may change the library locked under an id when the run may replace that component and chooses another jar for it, the site holds the jar the lock names with the locked fingerprint, that jar carries the library the lock names, and either nothing is at the place of the library's directory, not even a link, or the files of the directory there still have that fingerprint. The lock then names the library of the new jar, or none under the id when the new jar carries none, and the old directory stays. The other refusals of `R-DIST-46` give a reason with `--replace` that says which condition failed and what to do. An index search judges each release it considers against the lock it started from, and the first release whose library it may not change ends the search with that refusal alone. With `--replace`, when that release was not pinned with `--version`, the reason ends by naming it if the library did not come with the component. The other reasons say how to clear the way for the same command.
 

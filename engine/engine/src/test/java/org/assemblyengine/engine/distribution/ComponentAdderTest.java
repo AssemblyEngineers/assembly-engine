@@ -212,7 +212,11 @@ class ComponentAdderTest {
 
     assertEquals(
         new ComponentsAdded(
-            List.of(new ComponentsAdded.Met.Added("fixture.kit", "sha256:" + KIT2)),
+            List.of(
+                new ComponentsAdded.Met.Replaced(
+                    "fixture.kit",
+                    new ComponentsAdded.LockedJar(Optional.empty(), "sha256:" + KIT),
+                    new ComponentsAdded.LockedJar(Optional.empty(), "sha256:" + KIT2))),
             List.of(
                 new ComponentsAdded.LibraryChange(
                     "fixture.kit",
