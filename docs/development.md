@@ -9,8 +9,8 @@ Run the CLI from this checkout with Java 25 or newer:
 ```
 
 The launcher builds the CLI with Gradle's up-to-date checks before each run. Build
-output goes to standard error. Commands use the current directory as the site, so
-from a site directory run `/path/to/assembly-engine/bin/ae fmt --check`, or add the
+output goes to standard error. Commands use the current directory as the world, so
+from a world's directory run `/path/to/assembly-engine/bin/ae fmt --check`, or add the
 checkout's `bin/` directory to your `PATH` and run `ae fmt --check`. `JAVA_HOME`,
 when set, selects the Java runtime.
 
@@ -21,14 +21,14 @@ The override also applies to `ae batch`. The process also uses memory outside th
 Tools that run several commands can keep `ae batch` open with two pipes. Send a UTF-8
 JSON line on standard input and read its reply on standard output. For example, send
 this line for the assembly `bay` in `/work/world` and keep the input open until the reply
-arrives. The member is still called `site`.
+arrives. The member for the world's path is still called `site`.
 
 ```json
 {"id":"first","site":"/work/world","args":["--json","solve","--assembly","bay","--stale"]}
 ```
 
 Each reply has the request's `id`, its exit `status` and the complete `stdout` and
-`stderr` strings. Give each command a distinct string ID. Use an absolute site path
+`stderr` strings. Give each command a distinct string ID. Use an absolute path
 and the arguments after `ae` for `solve`, `plan` without a time limit or `check`.
 Commands run in order. For concurrency start several processes. To interrupt an
 active solve send `{"cancel":"first"}`. The solve itself gives the reply. An invalid
@@ -67,7 +67,7 @@ version of all of them.
 
 To package `ae` for the system you are on, run this from `engine/`. The archive is written to
 `engine/cli/build/release`. `packageCheck` also installs it in a temporary folder and plans a
-site with it, and is part of `check`.
+world with it, and is part of `check`.
 
 ```sh
 ./gradlew :cli:packageAe

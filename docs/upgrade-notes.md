@@ -73,7 +73,7 @@ describes the workspace request and exact rounding.
 Authoring API 0.2.18 adds overloads of `Tool.begin` and `Tool.scratch` that take a
 `ToolView`. If the capture cannot supply a complete peer view, `ToolView.peers()`
 returns an empty optional. A present view can answer a query with no matches.
-Use `ToolView.setting(group, setting)` to read a site setting from the same capture
+Use `ToolView.setting(group, setting)` to read a setting of the assembly from the same capture
 as the picks. An empty optional means the capture cannot answer. A present setting
 can be unwritten, in which case a scalar `OrDefault` read uses its registered default.
 Setting availability is independent of peer availability.
