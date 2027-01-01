@@ -230,7 +230,8 @@ public final class IndexFiles {
     private static final long serialVersionUID = 1L;
 
     private Refusal(String path, String reason) {
-      super("AE4407 " + path + " " + reason);
+      super(
+          "AE4407 " + path + " " + reason + " After correcting the problem, run ae world settle.");
     }
   }
 

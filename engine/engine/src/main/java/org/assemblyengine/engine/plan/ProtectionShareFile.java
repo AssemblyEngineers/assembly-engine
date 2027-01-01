@@ -134,7 +134,7 @@ final class ProtectionShareFile {
             PATH
                 + " has an altered inventory for world "
                 + world
-                + ". Check the published shares of "
+                + ". Check the protections for these assemblies: "
                 + String.join(", ", published.keySet())
                 + ".");
       }
@@ -148,9 +148,9 @@ final class ProtectionShareFile {
   private static Reading<ProtectionShares> damaged(Cause cause, String name, String reason) {
     return refused(
         cause,
-        "The protection share of "
+        "The protections for assembly "
             + name
-            + " is "
+            + " are "
             + reason
             + ". Plan assembly "
             + name

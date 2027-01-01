@@ -241,12 +241,12 @@ final class ClaimReplay {
     }
     for (var claim : after) {
       if (!before.contains(claim) && before.stream().anyMatch(old -> old.sameContribution(claim))) {
-        throw refusal(path, "changed source of an unchanged contribution at " + row.at());
+        throw refusal(path, "changed the source of an unchanged recorded element at " + row.at());
       }
       if (!before.contains(claim)
           && (!claim.setter().name().startsWith(prefix)
               || !claim.source().equals(Optional.of(id)))) {
-        throw refusal(path, "unproved contribution at " + row.at());
+        throw refusal(path, "could not verify the recorded element at " + row.at());
       }
     }
     var refresh = row.before().flatMap(State::refresh);

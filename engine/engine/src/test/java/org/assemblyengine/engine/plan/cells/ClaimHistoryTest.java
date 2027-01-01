@@ -1452,7 +1452,7 @@ class ClaimHistoryTest {
     assertTrue(
         assertThrows(ClaimDesign.Refusal.class, this::read)
             .getMessage()
-            .contains("changed source"));
+            .contains("changed the source of an unchanged recorded element"));
   }
 
   /// A sole contribution must produce the content recorded by the index-only receipt.

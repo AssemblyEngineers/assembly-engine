@@ -3378,7 +3378,7 @@ class SharedPlanningTest {
     assertTrue(blocked.getMessage().contains(refresh.id()));
     assertTrue(blocked.getMessage().contains("applying this assembly again prevents undo"));
     assertTrue(blocked.getMessage().contains("AE4408"));
-    assertTrue(blocked.getMessage().contains("ae plan --assembly"));
+    assertTrue(blocked.getMessage().contains("ae plan --assembly amber"));
     SharedFindingExamples.check(
         "AE4408", "Undo the repeat apply of amber, then try to undo the earlier apply.");
     assertEquals(4, receipts().size());
@@ -3805,6 +3805,7 @@ class SharedPlanningTest {
     }
     var refusal = assertThrows(IOException.class, () -> Planner.recoverSharedRefresh(acting));
     assertTrue(refusal.getMessage().contains(path));
+    assertTrue(refusal.getMessage().contains("ae world settle"));
     assertArrayEquals(before, Files.readAllBytes(receipt));
     assertArrayEquals(ownership, Files.readAllBytes(manifest));
     assertEquals(boundary.equals("prepared"), Files.exists(marker));

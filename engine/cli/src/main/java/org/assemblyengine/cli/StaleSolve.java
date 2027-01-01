@@ -679,6 +679,7 @@ final class StaleSolve {
       return Optional.empty();
     }
 
+    run.events().stops(message, result);
     return failed(run, step, result, done);
   }
 

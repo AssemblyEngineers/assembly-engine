@@ -56,7 +56,7 @@ public final class SharedRollback {
       boolean retained) {}
 
   /// A partial reversal or an undone refresh cannot be undone again.
-  public record Blocked(List<Blocker> blockers) implements Result {
+  public record Blocked(String targetAssembly, List<Blocker> blockers) implements Result {
     public Blocked {
       blockers = List.copyOf(blockers);
     }
@@ -104,8 +104,10 @@ public final class SharedRollback {
                       .append(id)
                       .append(" --servers <file> --server <name>."),
               () ->
-                  message.append(
-                      " Change the design and run ae plan --assembly <assembly> --snapshot <hash> --registry <hash>."));
+                  message
+                      .append(" Change the design and run ae plan --assembly ")
+                      .append(targetAssembly)
+                      .append(" --snapshot <hash> --registry <hash>."));
       return message.toString();
     }
   }
@@ -441,7 +443,7 @@ public final class SharedRollback {
                       retained.containsKey(receipt.id())))));
     }
     accepted.values().forEach(blockers::addAll);
-    if (!blockers.isEmpty()) return new Blocked(blockers);
+    if (!blockers.isEmpty()) return new Blocked(assembly(target), blockers);
     var change = changes.get(target.id());
     if (change == null) throw refusal(target.id(), "missing shared inverse evidence");
     return new Ready(world, store, change, dimension);
