@@ -330,7 +330,7 @@ final class SolveCommand implements SiteCommand {
       var offered = SolveAcceptance.offer(jobs, inputs, List.of(draft)).getFirst();
       StandaloneWorker.retain(jobs.directory(id), offered);
       return offered;
-    } catch (IllegalArgumentException invalid) {
+    } catch (IllegalArgumentException | WorldView.Invalid invalid) {
       CommandLog.refused("the solved result cannot be offered for review", invalid);
       return SolveAcceptance.failed(
           jobs, ledger, id, Objects.toString(invalid.getMessage(), "invalid solve evidence"));
