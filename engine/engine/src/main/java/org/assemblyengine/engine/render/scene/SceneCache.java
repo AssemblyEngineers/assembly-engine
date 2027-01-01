@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.BitSet;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -21,7 +22,7 @@ public final class SceneCache {
   private static final Pattern FILE =
       Pattern.compile("\\.ae-world/scene/(tiles|cells)/([0-9a-f]{64})\\.json");
   private final CanonicalStream input;
-  private long maximum;
+  private final BitSet textures = new BitSet();
   private long nextX;
   private long lastY = Long.MIN_VALUE;
   private long lastZ;
@@ -87,27 +88,28 @@ public final class SceneCache {
         || !array("marks", count, 0, 5)
         || !array("shades", count, 0, 1)
         || !array("textures", count, -1, count - 1)) return false;
-    long textures = maximum + 1;
+    // Every name in the table must be used, so the indices form a dense range from zero.
+    if (textures.cardinality() != textures.length()) return false;
     return array("tints", count, -1, 0xffffff)
         && array("translucent", count, 0, 1)
         && array("vertices", count * SceneQuad.NUMBERS, Integer.MIN_VALUE, Integer.MAX_VALUE)
         && input.next() == Token.END_OBJECT
         && field("textures")
-        && strings(SceneStore.Folder.TILES, textures)
+        && strings(SceneStore.Folder.TILES, textures.length())
         && number("tx", -468750, 468750)
         && number("tz", -468750, 468750)
         && number("unit", 64, 64)
         && number("unknown", 0, layer.equals("design") ? 0 : Long.MAX_VALUE);
   }
 
-  /// Keep the highest texture index to check against the later table.
+  /// Track the distinct texture references for the table that follows the quad arrays.
   private boolean array(String key, int count, int min, int max) throws NotCanonical {
     if (!field(key) || input.next() != Token.START_ARRAY) return false;
-    maximum = -1;
+    boolean references = key.equals("textures");
     for (int i = 0; i < count; i++) {
       if (input.next() != Token.INTEGER || input.integer() < min || input.integer() > max)
         return false;
-      maximum = Math.max(maximum, input.integer());
+      if (references && input.integer() >= 0) textures.set((int) input.integer());
     }
     return input.next() == Token.END_ARRAY;
   }

@@ -706,8 +706,15 @@ class ConversionTest {
     Files.writeString(tile, valid);
     assertEquals(new JsonArray(List.of()), Undo.prepare(root).preview().members().get("refusals"));
     var withTile = Conversion.undoPreview(root);
+    String textured =
+        valid
+            .replace("\"textures\":[]", "\"textures\":[\"test:a\",\"test:b\"]")
+            .replace("\"textures\":[-1,-1,-1,-1,-1,-1]", "\"textures\":[0,1,1,1,1,1]");
+    Files.writeString(tile, textured);
+    assertEquals(new JsonArray(List.of()), Undo.prepare(root).preview().members().get("refusals"));
     for (String changed :
         List.of(
+            textured.replace("\"textures\":[0,1,1,1,1,1]", "\"textures\":[1,1,1,1,1,1]"),
             valid.replace("\"count\":6", "\"count\":7"),
             valid + " ",
             valid.substring(0, valid.length() - 1),

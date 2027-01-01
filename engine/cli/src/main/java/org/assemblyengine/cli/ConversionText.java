@@ -37,7 +37,9 @@ final class ConversionText {
     changes(out, inputs, fields, event.createdFiles());
     out.print("No blocks or server records will change.\n");
     out.print(text(fields.get("undo")) + "\n");
-    if (undo) out.print("Undo ends at the first change, including a design edit.\n");
+    if (undo)
+      out.print(
+          "Undo ends at the first change to authoritative inputs, including a design edit.\n");
     comparison(out, (JsonObject) Objects.requireNonNull(fields.get("plan")));
     findings(out, "Warning", fields.get("warnings"));
     findings(out, "Refusal", fields.get("refusals"));

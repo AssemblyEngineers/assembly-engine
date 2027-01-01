@@ -81,7 +81,7 @@ final class WorldConversionCommand {
   /// Restore only the original files while the conversion inventory is still exact.
   @Command(
       name = "undo-conversion",
-      description = "Restore original files before the first change.",
+      description = "Restore original files before the first change to authoritative inputs.",
       preprocessor = ArgumentOrder.Arguments.class)
   static final class Undo implements SiteCommand {
     @Option(names = Ae.JSON, description = "Write one canonical JSON object.")
