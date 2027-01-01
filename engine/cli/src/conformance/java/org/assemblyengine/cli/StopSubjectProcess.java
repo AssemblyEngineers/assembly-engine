@@ -37,6 +37,7 @@ final class StopSubjectProcess implements AutoCloseable {
           "extension-api",
           "authoring",
           "authoring-api",
+          "logging",
           "sync-protocol",
           "world");
 

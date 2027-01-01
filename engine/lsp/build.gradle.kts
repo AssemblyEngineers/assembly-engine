@@ -24,7 +24,8 @@ tasks.named("compileConformanceJava") {
 tasks.named<Test>("conformance") {
     dependsOn(":engine:memberPresentationConformance")
     dependsOn(prepareReplay, ":cli:jar", ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar", ":workspace:jar", ":engine:jar",
-        ":canonical-json:jar", ":extension-api:jar", ":sync-protocol:jar", ":world:jar", ":cli:libraryJars")
+        ":canonical-json:jar", ":extension-api:jar", ":logging:jar", ":sync-protocol:jar", ":world:jar",
+        ":cli:libraryJars")
     systemProperty("assembly.engineDir", rootProject.projectDir.absolutePath)
     inputs.files(replayFiles).withPropertyName("replayClasspath")
     inputs.files(rootProject.files(
@@ -33,6 +34,7 @@ tasks.named<Test>("conformance") {
         rootProject.file("serve/build/libs/serve.jar"), rootProject.file("workspace/build/libs/workspace.jar"),
         rootProject.file("engine/build/libs/engine.jar"), rootProject.file("canonical-json/build/libs/canonical-json.jar"),
         rootProject.file("extension-api/build/libs/extension-api.jar"), rootProject.file("sync-protocol/build/libs/sync-protocol.jar"),
-        rootProject.file("world/build/libs/world.jar"), rootProject.file("cli/build/library-jars")))
+        rootProject.file("world/build/libs/world.jar"), rootProject.file("logging/build/libs/logging.jar"),
+        rootProject.file("cli/build/library-jars")))
         .withPropertyName("packagedRuntime")
 }

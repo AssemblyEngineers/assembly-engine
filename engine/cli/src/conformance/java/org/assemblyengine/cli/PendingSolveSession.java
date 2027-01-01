@@ -39,6 +39,7 @@ final class PendingSolveSession implements AutoCloseable {
           "extension-api",
           "authoring",
           "authoring-api",
+          "logging",
           "sync-protocol",
           "world");
 

@@ -26,10 +26,8 @@ import org.junit.jupiter.api.io.TempDir;
 class PlanHashTest {
   static final Path ONE_BOX =
       Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
-  private static final String SNAPSHOT =
-      "bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7";
-  private static final String REGISTRY =
-      "0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0";
+  static final String SNAPSHOT = "bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7";
+  static final String REGISTRY = "0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0";
   static final String PLAN_ID = "p-b034edb70c1a734f";
 
   @TempDir Path work;

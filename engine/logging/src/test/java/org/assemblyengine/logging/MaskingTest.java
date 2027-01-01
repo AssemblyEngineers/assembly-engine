@@ -316,7 +316,7 @@ final class MaskingTest {
         "bad key:\n  at org.example.Plan.read(Plan.java:12)",
         "key p-fa33de085ac59a25:r-000000000001",
         "Duplicate key org.assemblyengine.engine.registry.Lock (attempted merging values 1 and 2)",
-        "unknown key sites/main/elements/bridge-deck.ae in the plan",
+        "unknown key sites/main/elements/sample-deck.ae in the plan",
         "the key \"span\" is unknown",
         "took 12:34:56 for Foo::add at 10, 64, -20",
         "minecraft:stone_bricks[half=top]",

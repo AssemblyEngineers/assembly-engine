@@ -38,9 +38,11 @@ public final class ServeChild {
     Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
 
     if (List.of(arguments).equals(List.of("standalone"))) {
+      CommandLog.child("standalone");
       try {
         System.exit(StandaloneWorker.run(System.in, pipe, log));
       } catch (IOException failure) {
+        CommandLog.failed(failure);
         err.print(Lines.fault(Faults.of(failure)) + "\n");
         System.exit(ExitCode.IO.status());
       }
@@ -51,6 +53,7 @@ public final class ServeChild {
     try {
       System.exit(run(List.of(arguments), channel, log));
     } catch (IOException failure) {
+      CommandLog.failed(failure);
       err.print(Lines.fault(Faults.of(failure)) + "\n");
       System.exit(ExitCode.IO.status());
     }
@@ -74,6 +77,7 @@ public final class ServeChild {
   private static int run(List<String> arguments, ChildChannel channel, WorkerLog log)
       throws IOException {
     if (arguments.equals(List.of("worker"))) {
+      CommandLog.child("worker");
       var world = WorldLayout.open(Path.of("").toAbsolutePath());
       Path site = world.root();
       var lists = new WorkerLists(new Engine(world));
@@ -93,6 +97,7 @@ public final class ServeChild {
     if (arguments.isEmpty() || !arguments.getFirst().equals("compile")) {
       throw new IllegalArgumentException("a child of ae serve is `compile` or `worker`");
     }
+    CommandLog.child("compile");
     return LspServer.compileWorld(
         new CompileRelay(channel), startup(arguments.subList(1, arguments.size())));
   }

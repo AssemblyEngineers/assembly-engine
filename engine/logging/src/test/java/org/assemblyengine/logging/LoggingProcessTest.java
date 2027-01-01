@@ -106,6 +106,17 @@ final class LoggingProcessTest {
   }
 
   @Test
+  void writesTheLastLinesOfAProgramThatHaltsItself() throws IOException, InterruptedException {
+    assertEquals(new Result(5, "", ""), start(folder.toString(), "halt", "a").result());
+    assertEquals(2_000, lines().size());
+  }
+
+  @Test
+  void canBeAskedToWriteOutWithoutALog() throws IOException, InterruptedException {
+    assertEquals(new Result(5, "", ""), start("off", "halt", "a").result());
+  }
+
+  @Test
   void leavesAProgramAloneThatIsAlreadyEnding() throws IOException, InterruptedException {
     assertEquals(UNDISTURBED, start("off", "late", folder.toString()).result());
   }

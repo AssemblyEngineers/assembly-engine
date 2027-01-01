@@ -51,6 +51,11 @@ final class LoggingProgram {
         System.out.println("waiting");
         Thread.sleep(Duration.ofDays(1));
       }
+      case "halt" -> {
+        for (int line = 0; line < 2_000; line++) log.info("{} {} end", arguments[2], line);
+        Logging.writeOut();
+        Runtime.getRuntime().halt(5);
+      }
       case "objects" -> {
         log.debug("detail");
         log.info("{} {} {}", new Broken(), new int[] {1, 2}, null);

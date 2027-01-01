@@ -164,6 +164,7 @@ final class Ae {
         yield ExitCode.FINISHED.status();
       }
       case Invocation.Run run -> {
+        CommandLog.command(run.name());
         Optional<Refusal> refused = run.command().siteUsage(site);
         if (refused.isPresent()) {
           yield refuse(output, refused.orElseThrow(), run.rendering());
@@ -183,6 +184,7 @@ final class Ae {
 
   /// A site from before assemblies existed needs conversion before an assembly can be selected.
   private static int refuse(Path site, Output output, Invocation.Usage usage) {
+    CommandLog.command(usage.name());
     if (usage.missingSelection()) {
       var original = WorldLayout.conversionRequired(site);
       if (original.isPresent()) {
@@ -200,6 +202,7 @@ final class Ae {
   /// line, and a person what is wrong and what to write.
   private static int refuse(Output output, Refusal refusal, Rendering rendering) {
     Finding finding = refusal.finding();
+    CommandLog.refused(List.of(finding));
     output
         .err()
         .print(

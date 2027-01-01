@@ -202,6 +202,7 @@ public final class LspRuntimeConformance {
                 engine.resolve("engine/build/libs/engine.jar").toString(),
                 engine.resolve("canonical-json/build/libs/canonical-json.jar").toString(),
                 engine.resolve("extension-api/build/libs/extension-api.jar").toString(),
+                engine.resolve("logging/build/libs/logging.jar").toString(),
                 engine.resolve("sync-protocol/build/libs/sync-protocol.jar").toString(),
                 engine.resolve("world/build/libs/world.jar").toString(),
                 engine.resolve("cli/build/library-jars").toString()));

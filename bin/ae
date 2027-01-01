@@ -22,7 +22,7 @@ build_cli() (
   fi
   "$@" ./gradlew -q \
     :cli:jar :engine:jar :lsp:jar :serve:jar :workspace:jar :canonical-json:jar :extension-api:jar \
-    :authoring:jar :authoring-api:jar :sync-protocol:jar :world:jar :cli:libraryJars >&2
+    :authoring:jar :authoring-api:jar :logging:jar :sync-protocol:jar :world:jar :cli:libraryJars >&2
 )
 
 build_cli
@@ -32,5 +32,5 @@ if [ -n "${JAVA_HOME:-}" ]; then
   java="$JAVA_HOME/bin/java"
 fi
 exec "$root/bin/ae-java" "$java" \
-  "$engine/cli/build/libs:$engine/engine/build/libs:$engine/lsp/build/libs:$engine/serve/build/libs:$engine/workspace/build/libs:$engine/canonical-json/build/libs:$engine/extension-api/build/libs:$engine/authoring/build/libs:$engine/authoring-api/build/libs:$engine/sync-protocol/build/libs:$engine/world/build/libs:$engine/cli/build/library-jars" \
+  "$engine/cli/build/libs:$engine/engine/build/libs:$engine/lsp/build/libs:$engine/serve/build/libs:$engine/workspace/build/libs:$engine/canonical-json/build/libs:$engine/extension-api/build/libs:$engine/authoring/build/libs:$engine/authoring-api/build/libs:$engine/logging/build/libs:$engine/sync-protocol/build/libs:$engine/world/build/libs:$engine/cli/build/library-jars" \
   "$@"

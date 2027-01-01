@@ -215,6 +215,7 @@ class SolveCommandTest {
                 "engine",
                 "canonical-json",
                 "extension-api",
+                "logging",
                 "sync-protocol",
                 "world")
             .stream()

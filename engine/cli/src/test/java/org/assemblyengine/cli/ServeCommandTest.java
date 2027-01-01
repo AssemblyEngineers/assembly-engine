@@ -1779,6 +1779,7 @@ class ServeCommandTest {
                         "engine",
                         "canonical-json",
                         "extension-api",
+                        "logging",
                         "sync-protocol",
                         "world")
                     .map(name -> engine.resolve(name + "/build/libs/" + name + ".jar")),

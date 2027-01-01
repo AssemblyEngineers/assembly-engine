@@ -3,6 +3,7 @@ module org.assemblyengine.cli {
   requires org.assemblyengine.authoring;
   requires org.assemblyengine.canonical.json;
   requires org.assemblyengine.engine;
+  requires org.assemblyengine.logging;
   requires org.assemblyengine.lsp;
   requires org.assemblyengine.serve;
   requires info.picocli;

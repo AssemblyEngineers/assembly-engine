@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
+import org.assemblyengine.logging.Logging;
 
 /// The timer of `ae plan --time-limit`. It is armed when the command line has been accepted and
 /// ends the process when the duration runs out before the run is decided. Only the end of the
@@ -28,7 +29,16 @@ final class TimeLimit {
   /// Arms a timer of `limit` that ends the process with exit status 5. The process halts without
   /// running shutdown hooks or flushing a stream, since it has printed nothing and must not.
   static TimeLimit arm(Duration limit) {
-    return arm(limit, () -> Runtime.getRuntime().halt(ExitCode.TIMED_OUT.status()));
+    return arm(
+        limit,
+        () -> {
+          try {
+            CommandLog.refused("the time limit ran out before the plan was decided");
+            Logging.writeOut();
+          } finally {
+            Runtime.getRuntime().halt(ExitCode.TIMED_OUT.status());
+          }
+        });
   }
 
   /// Arms a timer of `limit` that runs `end` when the duration runs out first. A test passes an

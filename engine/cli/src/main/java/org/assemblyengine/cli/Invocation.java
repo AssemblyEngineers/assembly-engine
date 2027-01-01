@@ -21,12 +21,18 @@ import picocli.CommandLine.TypeConversionException;
 sealed interface Invocation {
   /// A command line that parses: the command to run, with its arguments bound, and the rendering
   /// its events are written in.
-  record Run(Rendering rendering, SiteCommand command) implements Invocation {}
+  ///
+  /// @param name the words that name the command, such as `ae world create`
+  record Run(Rendering rendering, SiteCommand command, String name) implements Invocation {}
 
   /// A command line no command accepts, with why, the rendering that is said in, and whether the
   /// line leaves out which assembly of the site it means.
-  record Usage(Refusal refusal, Rendering rendering, boolean missingSelection)
+  ///
+  /// @param name the words that name the command the line reached, which is `ae` for a line that
+  ///   names no command there is
+  record Usage(Refusal refusal, Rendering rendering, boolean missingSelection, String name)
       implements Invocation {
+
     Finding finding() {
       return refusal.finding();
     }
@@ -95,13 +101,20 @@ sealed interface Invocation {
           .usage(typed)
           .map(leftOut::inWords)
           .or(leftOut::alone)
-          .<Invocation>map(
-              refusal -> new Usage(refusal.shown(reached), refusedIn(reached, arguments), false))
-          .orElseGet(() -> new Run(ae.rendering(), command));
+          .<Invocation>map(refusal ->
+              new Usage(
+                  refusal.shown(reached),
+                  refusedIn(reached, arguments),
+                  false,
+                  reached.qualifiedName()))
+          .orElseGet(() -> new Run(ae.rendering(), command, reached.qualifiedName()));
     } catch (UsageError e) {
       CommandSpec refused = e.getCommandLine().getCommandSpec();
       return new Usage(
-          e.refusal().shown(refused), refusedIn(refused, arguments), e.missingSelection());
+          e.refusal().shown(refused),
+          refusedIn(refused, arguments),
+          e.missingSelection(),
+          refused.qualifiedName());
     } catch (ParameterException e) {
       // ArgumentOrder accepts only a line whose order picocli reads, so what picocli refuses after
       // it is a value a converter of Form refused.
@@ -110,7 +123,8 @@ sealed interface Invocation {
         Refusal value =
             ArgumentOrder.ValueLeftOut.of(typed(refused, arguments))
                 .inWords(Refusal.of(UsageCause.INVALID_VALUE, notAccepted(e)));
-        return new Usage(value.shown(refused), refusedIn(refused, arguments), false);
+        return new Usage(
+            value.shown(refused), refusedIn(refused, arguments), false, refused.qualifiedName());
       }
       throw new EngineFault(
           "argument-order-agrees-with-picocli", Objects.requireNonNullElse(e.getMessage(), ""));
