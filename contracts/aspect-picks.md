@@ -82,6 +82,11 @@ keeps its existing nonempty `kinds` array and exact wire shape. Update the
 tool listing, gesture and session schemas together. Require the three new
 fields together and allow empty `kinds` only in that form. No request changes.
 
+When no element in the open assembly fits, Studio shows “Nothing in this
+design fits.” It offers no pick action that would lead to an empty chooser.
+Keep the aspect ID out of the message. A Studio that understands the new
+fields works unchanged with an Engine that sends only the original form.
+
 ## Session checks
 
 The server looks up each submitted identity in the captured elements. It
@@ -106,7 +111,8 @@ An Engine below 0.5.32 refuses the extension level with `AE8006`.
 
 Existing tools keep working without recompilation. Ship client support for
 empty candidate lists and qualified matches before publishing tools that
-use the new form. Older clients can reject empty lists or display extra
+use the new form. Merge the Engine first, then pin and update Studio, then
+publish the first such tool. Older clients can reject empty lists or display extra
 candidates with a shared kind name. The server always enforces the rule.
 Publish the definition and claims before switching a tool, preserving any
 other valid targets by name. No change to design syntax, solved files, plans
@@ -122,5 +128,6 @@ selection, with no callback or state change. Test a same-named kind from
 another component, a second owner with the same aspect word, a name-only
 match, overlap, no claimants and an unused claimant. Exercise a retained
 session across a changed load, worker restoration and both session kinds.
-Check the old wire fixtures and run a tool compiled against 0.2.19 without
+Compare the exact wire bytes for a name-only pick with the previous
+listing and session replies. Run a tool compiled against 0.2.19 without
 rebuilding it. Verify the older worker's refusal of a new part.
