@@ -77,7 +77,7 @@ final class Masking {
   // What follows is an option or announces a key, so it is not a word of such a name. Key is also a
   // surname, which the path goes on after.
   private static final String NO_KEY =
-      "(?!--|[\\w-]{0,20}" + KEY_NAME + "\\b(?!/|\\\\(?![\"'\\\\])))";
+      "(?!--|[\\w-]{0,20}" + KEY_NAME + "\\b(?!/|\\\\{1,2}(?![\"'\\\\])))";
   private static final String NUMBER = "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)";
   private static final String PORT = "(?::\\d{1,5})?";
   private static final String FILE =
@@ -107,7 +107,10 @@ final class Masking {
               ("(?i)(" + SECRET_OPTION + "[\"']?\\s{0,3},\\s{0,3})")
                   + ("(?:" + QUOTED + "|" + ELEMENT + ")"),
               "$1" + REMOVED),
-          rule("(?i)(" + SECRET_OPTION + "\\s{1,3})(?:" + QUOTED + "|\\S++)", "$1" + REMOVED),
+          rule(
+              ("(?i)(" + SECRET_OPTION + "\\s{1,3}(?:[:=]\\s{1,3})?+)")
+                  + ("(?:" + QUOTED + "|\\S++)"),
+              "$1" + REMOVED),
           // A server's key that is joined to an address or a path, before their rules take its
           // name.
           rule(

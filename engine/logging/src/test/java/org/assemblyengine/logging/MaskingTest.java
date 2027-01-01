@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -208,6 +209,20 @@ final class MaskingTest {
             "{\"key\": \"%s\"}"));
   }
 
+  @Test
+  void hidesTheValueOfASecretOptionAfterEverySeparator() {
+    var secrets = new ArrayList<String>();
+    for (String option :
+        List.of("--key", "--server-key", "--api-key", "--token", "--password", "--secret")) {
+      for (String separator : List.of(" ", "   ", "=", ":", " = ", " : ", ": ", "= ", " =", ", ")) {
+        secrets.add(option + separator + "%s");
+        secrets.add(option + separator + "'%s'");
+        secrets.add(option + separator + "\"%s\"");
+      }
+    }
+    assertNoSecretIsLeft(List.of("", "ae publish ", "[publish, "), secrets);
+  }
+
   private void assertNoSecretIsLeft(List<String> before, List<String> secrets) {
     String value = "Ab1c/Qz9+Wm4xT7vR2nK8sL5pD3gH6jF0bY/Ue";
     for (String start : before) {
@@ -274,6 +289,7 @@ final class MaskingTest {
     assertEquals("/home/[user]/x", mask("/home/Grace Hopper 2/x"));
     assertEquals("/home/[user]/x", mask("/home/Grace (Hopper)/x"));
     assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Mary Key\\x"));
+    assertEquals("\"C:\\\\Users\\\\[user]\\\\x\"", mask("\"C:\\\\Users\\\\Mary Key\\\\x\""));
     assertEquals("/home/[user]/x", mask("/home/Mary Jane Key/x"));
     assertEquals("/home/[user]/x", mask("/home/Ann Smith-Key/x"));
     assertEquals("/Users/[user] was read", mask("/Users/grace was read"));
