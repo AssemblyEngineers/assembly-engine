@@ -1,0 +1,3 @@
+AE8008 missing_aspect_member The component cannot register bell: missing_aspect_member: sample.music:tunable needs a member named pitch of type INTEGER.
+AE8008 duplicate_aspect_claim The component cannot register chime: duplicate_aspect_claim: The kind claims sample.music:tunable more than once.
+AE8008 aspect_member_type The component cannot register whistle: aspect_member_type: sample.music:tunable needs pitch of type INTEGER, but the member has type INTEGERS.

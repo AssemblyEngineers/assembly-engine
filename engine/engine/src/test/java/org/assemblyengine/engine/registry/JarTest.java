@@ -290,15 +290,15 @@ class JarTest {
   }
 
   @Test
-  void acceptsTheNestedBlockLevelAndRefusesTheNextPatch() throws IOException {
-    for (String api : List.of("0.5.30", "0.5.31")) {
+  void acceptsTheAspectLevelAndRefusesTheNextPatch() throws IOException {
+    for (String api : List.of("0.5.30", "0.5.31", "0.5.32")) {
       assertInstanceOf(
           Reading.Accepted.class,
           inspect(
               descriptor("example.part", api, "[]", "[]", "a.Entry"),
               entry("a/Entry.class", "class")));
     }
-    assertCause(Cause.UNSUPPORTED_API, descriptor("example.part", "0.5.32", "[]", "[]", "a.Entry"));
+    assertCause(Cause.UNSUPPORTED_API, descriptor("example.part", "0.5.33", "[]", "[]", "a.Entry"));
   }
 
   @Test
