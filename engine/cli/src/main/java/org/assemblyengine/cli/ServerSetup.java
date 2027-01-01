@@ -22,8 +22,9 @@ final class ServerSetup {
 
   private static final String NOT_JSON =
       """
-      Check for a missing quote, a comma too many or too few, a name given twice, and a number that
-      is not whole. Save the file as UTF-8, without a byte order mark.
+      Check for a missing quote, a comma too many or too few, a name given twice, a number that is
+      not whole, and a path with \\ in it, where JSON needs \\\\. Save the file as UTF-8, without a
+      byte order mark.
       """;
 
   private ServerSetup() {}
