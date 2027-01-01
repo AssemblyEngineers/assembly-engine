@@ -23,7 +23,6 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.ownership.HistoryReads;
 
 /// The conversion baseline, before any later world changes. Readers compare their own immutable
 /// evidence to this list, including absences, without requiring a current design to be unchanged.

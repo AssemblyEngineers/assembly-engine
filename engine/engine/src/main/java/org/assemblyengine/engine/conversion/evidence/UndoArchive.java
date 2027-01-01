@@ -28,7 +28,6 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.store.FileDurability;
 
 /// The packed original inputs. Never trust a header until the entire archive has been checked.

@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.ownership;
+package org.assemblyengine.engine.conversion.evidence;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.engine.conversion.evidence.UndoArchive;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 

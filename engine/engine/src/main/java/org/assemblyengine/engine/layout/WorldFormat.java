@@ -67,15 +67,7 @@ public record WorldFormat(
   /// Only the converted assembly inherits the original history and relocated design paths.
   public static Map<String, WorldFormat> readAssemblies(
       byte[] bytes, String world, List<String> assemblies) {
-    if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)
-        || !(accepted.value() instanceof JsonObject object)) {
-      if (bytes.length > 0
-          && (bytes[bytes.length - 1] == '\n' || bytes[bytes.length - 1] == '\r')) {
-        throw new IllegalArgumentException("Canonical JSON must have no trailing line break.");
-      }
-      throw new IllegalArgumentException("Expected a canonical JSON object.");
-    }
-    var fields = object.members();
+    var fields = declaration(bytes);
     if (!fields.getOrDefault("format", JsonNull.NULL).equals(new JsonInteger(2))) {
       throw new IllegalArgumentException(OTHER_FORMAT);
     }
@@ -104,6 +96,18 @@ public record WorldFormat(
     ElementScope.of(assembly.value());
     formats.put(assembly.value(), legacy(legacy.members(), required));
     return Map.copyOf(formats);
+  }
+
+  /// Distinguish a trailing line break from other failures of canonical encoding.
+  private static Map<String, JsonValue> declaration(byte[] bytes) {
+    if (CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted
+        && accepted.value() instanceof JsonObject object) {
+      return object.members();
+    }
+    if (bytes.length > 0 && (bytes[bytes.length - 1] == '\n' || bytes[bytes.length - 1] == '\r')) {
+      throw new IllegalArgumentException("Canonical JSON must have no trailing line break.");
+    }
+    throw new IllegalArgumentException("Expected a canonical JSON object.");
   }
 
   /// Validate the complete declaration before exposing any history or path translation.

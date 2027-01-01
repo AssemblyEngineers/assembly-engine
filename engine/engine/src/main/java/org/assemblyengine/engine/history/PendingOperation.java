@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -29,9 +30,9 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.ownership.HistoryReads;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.jspecify.annotations.Nullable;
 
 /// Reports the first operation requiring settlement without opening a writer or contacting a
 /// server.
@@ -86,6 +87,7 @@ public record PendingOperation(String operation, String path) {
     return readAll(List.of(layout));
   }
 
+  /// Inspect the shared receipt sequence without selecting an assembly for the caller.
   public static Optional<PendingOperation> readAll(List<? extends WorldView> views)
       throws IOException {
     return read(views, Purpose.INSPECT);
@@ -199,9 +201,9 @@ public record PendingOperation(String operation, String path) {
     }
   }
 
-  /// An answered transaction still needs recovery until its index change is recorded.
+  /// Check imported bytes against the sealed inventory before interpreting the receipt.
   private static Optional<PendingOperation> receipt(
-      WorldView layout, String path, String id, long last, ConversionInventory imported)
+      WorldView layout, String path, String id, long last, @Nullable ConversionInventory imported)
       throws IOException {
     Path file = layout.root().resolve(path);
     byte[] bytes;
@@ -234,6 +236,13 @@ public record PendingOperation(String operation, String path) {
       throw new InvalidReceipt(
           path, Cause.INVALID_MEMBERS, "has an invalid receipt identity or state");
     }
+    return settlement(path, kind, state, fields);
+  }
+
+  /// An answered transaction still needs recovery until its index change is recorded.
+  private static Optional<PendingOperation> settlement(
+      String path, JsonString kind, JsonString state, Map<String, JsonValue> fields)
+      throws InvalidReceipt {
     boolean indexed =
         fields.get("index") instanceof JsonObject index
             && index.members().get("after") instanceof JsonString after
