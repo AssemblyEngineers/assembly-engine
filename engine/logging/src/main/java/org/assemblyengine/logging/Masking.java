@@ -46,9 +46,14 @@ final class Masking {
   private static final String SYNTAX = "(?<=\\bunexpected )token:\\s{1,3}\\S{1,15}(?:\\s|$)";
   private static final String FAULT = "[\\w-]{0,40}(?:exception|error):";
   // The name of a server's key in servers.json and in the settings of the sync mod, alone or at the
-  // end of a longer name such as serverKey.
-  private static final String KEY =
-      "(?:(?<![A-Za-z])(?i:key)|(?<=[a-z])Key|(?i:serverkey)|(?<=-D)key)" + QUOTE;
+  // end of a longer name such as serverKey, but not in a word such as monkey. Before it there may
+  // be
+  // an escaped line break or tab.
+  private static final String KEY_NAME =
+      "(?:(?:(?<![A-Za-z])|(?<=\\\\[nrt]))(?i:key)|(?<=[a-z])Key|(?i:serverkey)|(?<=-D)key)";
+  // A word that is long enough for a key. With a dot or a slash in it, it needs a digit as well, or
+  // it may be the name of a class or a path.
+  private static final String LONG_KEY = "[\"'`]?(?:[\\w-]{32}|(?=[^\\s\\d]*+\\d)[\\w.~+/-]{32})";
   // What else the Engine calls a key: a fingerprint and the keys of transactions. A server's key
   // has no colon, so it never looks like one of these.
   private static final String OTHER_KEY =
@@ -58,7 +63,9 @@ final class Masking {
   private static final String KEY_SEPARATOR = "\\s*+[:=](?:\\h*+|\\s*+(?=\\\\*+[\"']))";
 
   // A word in the name of a home folder.
-  private static final String NAME = "[^/\\\\\\s:\"',;]++";
+  private static final String NAME = "[^/\\\\\\s:\"',;=?]++";
+  // What follows is an option or announces a key, so it is not a word of such a name.
+  private static final String NO_KEY = "(?!--|(?i:key)\\b)";
   private static final String NUMBER = "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)";
   private static final String PORT = "(?::\\d{1,5})?";
   private static final String FILE =
@@ -75,15 +82,6 @@ final class Masking {
               "(?s)-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----.*?"
                   + "(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|\\z)",
               REMOVED),
-          // Home folders of other users, before a rule takes the start of such a path and leaves
-          // the rest of the name. Words after a space belong to the name only when the path goes on
-          // after them and the last one starts with a letter that is not small, unlike "and a/b". A
-          // number may follow it.
-          rule(
-              ("(/Users/|/home/|\\\\Users\\\\{1,2})" + NAME)
-                  + ("(?:(?: " + NAME + ")? (?=\\(?[\\p{L}&&[^\\p{Ll}]])" + NAME)
-                  + "(?: \\d++)?(?=[/\\\\]))?",
-              "$1[user]"),
           // A password may consist of several words, so without quotes the whole line goes.
           rule(
               ("(?i)(" + PASSWORD + "(?!" + FAULT + ")[\\w-]{0,20}:\\s{1,3})")
@@ -112,21 +110,29 @@ final class Masking {
           // A name with a dot and a port, unless it is a file with a line, or a line and a column.
           // After "key" the digits may be the start of a key, which the last rules take as a whole.
           rule(
-              ("(?<![\\w.-])[\\w-]++(?:\\.[\\w-]++)++(?<!" + FILE + "|(?i:key))")
+              ("(?<![\\w.-])[\\w-]++(?:\\.[\\w-]++)++(?<!" + FILE + "|" + KEY_NAME + ")")
                   + ":\\d{2,5}(?!\\w|:\\d)",
               SERVER),
           // Any name with five digits, like the usual ports of a game server. Few files have that
           // many lines. It also takes "pid:40406", so write a number as "pid=40406" or "pid 40406".
           rule(
-              "(?<![\\w.:-])[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)*+(?<!\\.(?:java|kt)|(?i:key))"
+              ("(?<![\\w.:-])[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)*+(?<!\\.(?:java|kt)|" + KEY_NAME + ")")
                   + ":\\d{5}(?!\\w|:\\d)",
               SERVER),
+          // Home folders of other users, after the secrets, which may have a slash as well. Words
+          // after a space belong to the name only when the path goes on after them and the last one
+          // starts with a letter that is not small, unlike "and a/b". A number may follow it.
+          rule(
+              ("(/Users/|/home/|\\\\Users\\\\{1,2})" + NAME)
+                  + ("(?:(?: " + NO_KEY + NAME + ")? (?=\\(?[\\p{L}&&[^\\p{Ll}]])")
+                  + (NO_KEY + NAME + "(?: \\d++)?(?=[/\\\\]))?"),
+              "$1[user]"),
           // The key of a server can be any word. It comes last, because it takes only one word and
           // would leave the rest of an address. In a properties file there may be only a space
           // before it. Then a short one is told from a sentence only when the line has nothing
           // else.
           rule(
-              ("(" + KEY + "(?:" + KEY_SEPARATOR + "|\\h++(?=[\\w.~+/-]{32})))")
+              ("(" + KEY_NAME + QUOTE + "(?:" + KEY_SEPARATOR + "|\\h++(?=" + LONG_KEY + ")))")
                   + ("(?!\\s|" + OTHER_KEY + ")(?:" + QUOTED + "|" + WORD + ")"),
               "$1" + REMOVED),
           rule(
