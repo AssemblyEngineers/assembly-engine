@@ -12,6 +12,7 @@ foojay = "1.0.0"
 jsonSchemaValidator = "3.0.8"
 picocli = "4.7.7"
 ecj = "3.46.100"
+slf4j = "2.0.20"
 
 [libraries]
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
@@ -33,3 +34,6 @@ picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 # For the editor diagnostics gate in build-logic only: the Eclipse compiler the editor's Java
 # server uses. Approved by the maintainers; it has no dependencies of its own.
 ecj = { module = "org.eclipse.jdt:ecj", version.ref = "ecj" }
+# The logging interface of every module. What writes the lines is the logging module. Approved by
+# the maintainers; it has no dependencies of its own.
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
