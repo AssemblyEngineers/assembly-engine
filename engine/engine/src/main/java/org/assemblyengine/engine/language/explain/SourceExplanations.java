@@ -1026,7 +1026,7 @@ final class SourceExplanations {
   /// `AE2005`: one finding for all blocks that share a name.
   static void duplicateElement(Explainer explainer, Draft draft, Located at) {
     String name = ((Finding.Named) draft.finding()).name();
-    List<EditorQueries.Declaration> all = explainer.designNames(name);
+    List<EditorQueries.Declaration> all = explainer.designNames(at);
     draft.label("This name is used more than once.");
     if (all.size() < 2) return;
     var places = new ArrayList<String>();

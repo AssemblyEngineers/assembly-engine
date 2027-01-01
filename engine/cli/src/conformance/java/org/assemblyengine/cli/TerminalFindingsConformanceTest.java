@@ -374,6 +374,64 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
+  void dottedLocalNamesStaySeparateFromQualifiedElements() throws IOException {
+    installPulse();
+    Files.writeString(
+        root.resolve(FILE),
+        """
+        pulse amber { rate = 4 }
+        view amber { look = top box = { min = [0,0,0] max = [1,1,1] } }
+        protection bay.amber { box = { min = [0,0,0] max = [1,1,1] } }
+        """);
+    var event = JSON.readTree(run(COMMANDS.get(2), "--json").out().lines().toList().getLast());
+    var findings = event.path("findings");
+    assertEquals(2, findings.size());
+    assertEquals("AE2005", findings.at("/0/code").asString());
+    assertEquals("AE1001", findings.at("/1/code").asString());
+    var explanation = findings.at("/0/explanation");
+    assertEquals(editor("AE2005"), explanation);
+    assertEquals("[1,7]", explanation.at("/primary/start").toString());
+    assertEquals("[1,12]", explanation.at("/primary/end").toString());
+    assertEquals(1, explanation.path("related").size());
+    assertEquals("[2,6]", explanation.at("/related/0/start").toString());
+    assertEquals("[2,11]", explanation.at("/related/0/end").toString());
+  }
+
+  @Test
+  void emptyListsMarkBothBracketsInEachOutput() throws IOException {
+    installPulse();
+    Files.writeString(
+        root.resolve(FILE),
+        """
+        pulse tick { rate = 4 }
+        owns tick {
+          roles = []
+        }
+        protection guard {
+          box = { min = [0,0,0] max = [1,1,1] }
+          allows = []
+        }
+        """);
+    var command = COMMANDS.get(2);
+    var event = JSON.readTree(run(command, "--json").out().lines().toList().getLast());
+    var findings = event.path("findings");
+    assertEquals(2, findings.size());
+    for (var item : findings) {
+      var explanation = item.path("explanation");
+      assertEquals(editor(item.path("code").asString()), explanation);
+      var primary = explanation.path("primary");
+      boolean roles = item.path("code").asString().equals("AE2320");
+      assertEquals(roles ? "[3,11]" : "[7,12]", primary.path("start").toString());
+      assertEquals(roles ? "[3,13]" : "[7,14]", primary.path("end").toString());
+    }
+    String full = run(command, "").out();
+    assertEquals(2, full.lines().filter(line -> line.endsWith("^^")).count(), full);
+    String shortText = run(command, "--short").out();
+    assertTrue(shortText.contains(" at bay/pulse.ae:3:11:"), shortText);
+    assertTrue(shortText.contains(" at bay/pulse.ae:7:12:"), shortText);
+  }
+
+  @Test
   void sameFindingInAllForms() throws IOException {
     var editor = editor("AE1001");
     for (var command : COMMANDS) {
