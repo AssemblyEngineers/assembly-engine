@@ -91,6 +91,8 @@ final class MaskingTest {
         "{\\\"key\\\":\\\"%s\\\",\\\"port\\\":28756}",
         "key=%s",
         "key = %s",
+        "key:%s",
+        "server.key:%s",
         "key: %s",
         "key %s",
         "SyncConfig[key=%s, port=28754]",
@@ -99,10 +101,29 @@ final class MaskingTest {
         "X-Assembly-Key: %s",
         "Authorization: Bearer %s",
         "{authorization=[Bearer %s]}",
+        "key             = %s",
+        "backup = 1\nkey            %s\nport = 2",
+        "sent key %s to it",
+        "{\"key\":      \"%s\"}",
+        "{\"key\":\n      \"%s\"\n}",
+        "{\\\\\\\"key\\\\\\\":\\\\\\\"%s\\\\\\\"}",
+        "-Dkey=%s",
+        "serverkey=%s",
+        "SERVERKEY=%s",
+        "--key %s",
+        "--server-key %s",
+        "[--key, %s]",
       })
   void hidesTheKeyOfAServer(String line) {
     for (String key :
-        List.of("0123456789abcdef".repeat(4), "Abc_0123456789-".repeat(3) + "~+/.x==")) {
+        List.of(
+            "0123456789abcdef".repeat(4),
+            "Abc_0123456789-".repeat(3) + "~+/.x==",
+            "Zq3v+w8LmT5rKc2NpYb7HsDf4GjAe9UdQw12/5678Zx=",
+            // Starts like a port.
+            "12345.Zq3vXw8LmT5rKc2NpYb7HsDf4GjAe9Ud",
+            // Starts like a token of another service, but goes on after its end.
+            "sk-abcdefghij1234.Zq3vXw8LmT5rKc2N")) {
       String masked = mask(line.replace("%s", key));
       assertFalse(masked.contains(key.substring(0, 4)), masked);
       assertFalse(masked.contains(key.substring(key.length() - 4)), masked);
@@ -115,6 +136,22 @@ final class MaskingTest {
         "{\"a\":{\"key\":[removed],\"port\":1}}", mask("{\"a\":{\"key\":\"live\",\"port\":1}}"));
     assertEquals("S[key=[removed], port=1]", mask("S[key=live, port=1]"));
     assertEquals("{\"apiKey\":[removed],\"port\":1}", mask("{\"apiKey\":\"live\",\"port\":1}"));
+    assertEquals("port 1\nkey [removed]\na 2", mask("port 1\nkey live\na 2"));
+  }
+
+  @Test
+  void hidesNamesThatFollowTheWordKey() {
+    assertEquals("no key: [removed]", mask("no key: /home/Grace Hopper/keys/server.pem"));
+    assertEquals("key: [removed]", mask("key: C:\\Users\\Grace Hopper\\a"));
+    assertEquals(
+        "no key: [removed] [server]", mask("no key: java.net.UnknownHostException: hills"));
+  }
+
+  @Test
+  void findsTheEndOfAPasswordThatEndsInABackslash() {
+    assertEquals(
+        "{\\\"password\\\":[removed]} could not read deck.ae:12",
+        mask("{\\\"password\\\":\\\"ab\\\\\\\\\\\"} could not read deck.ae:12"));
   }
 
   @Test
@@ -134,6 +171,8 @@ final class MaskingTest {
   void hidesTheNamesOfOtherUsers() {
     assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Grace Hopper\\x"));
     assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Ada van Dyk\\x"));
+    assertEquals("/home/[user]/x", mask("/home/Grace Hopper 2/x"));
+    assertEquals("/home/[user]/x", mask("/home/Grace (Hopper)/x"));
     assertEquals("/Users/[user] was read", mask("/Users/grace was read"));
     assertEquals("read /Users/[user], wrote a/b", mask("read /Users/grace, wrote a/b"));
     assertEquals("/home/[user] and then/or", mask("/home/grace and then/or"));
@@ -155,6 +194,8 @@ final class MaskingTest {
         "{\"key\":\"sha256:b427550bfcd0b3c0509d147bd023af44f7434766b8bd85a63de3e4c6528ac2cb\"}",
         "snapshot b427550bfcd0b3c0509d147bd023af44f7434766b8bd85a63de3e4c6528ac2cb",
         "the key is missing, turkey=3",
+        "bad key:\n  at org.example.Plan.read(Plan.java:12)",
+        "key p-fa33de085ac59a25:r-000000000001",
         "took 12:34:56 for Foo::add at 10, 64, -20",
         "minecraft:stone_bricks[half=top]",
         "jar:file:///opt/ae/lib/cli.jar!/a",
@@ -190,6 +231,10 @@ final class MaskingTest {
             "key",
             "key ",
             "key=\\\"",
+            "key\n",
+            "\n",
+            "--key-",
+            "key\\",
             "\\",
             "token: ",
             "--token, ",
