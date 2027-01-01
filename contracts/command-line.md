@@ -1,12 +1,16 @@
 # The command line for ASS-935
 
-This contract covers what `ae` says when it cannot run a command line, what its help shows, and how it starts somebody off. It covers the text a person reads. Every line with `--json` before the command word keeps its exact bytes, and every exit status stays as it is.
+This contract covers what `ae` says when it cannot run a command line, what its help shows, and how it starts somebody off. It covers the text a person reads. With `--json` before the command word, a refused line keeps its exact bytes. Every exit status stays as it is, except that `ae help` and `-h` without `--json` now print help with status 0 instead of being refused with status 2.
+
+Plain text is for people and may change in any release, also when it goes to a file or a pipe. A program that reads `ae` uses `--json`.
 
 ## What stays
 
 - With `--json` a refused line prints the one line `AE1003 <cause>: ...` on standard error, as today, and no event.
 - The six causes of AE1003, which cause a line has, and the order in which the rules of `ArgumentOrder` are read. The cause is for programs. The text can say more than the cause does, such as which option was given twice.
 - A refused line exits with status 2 and runs nothing. Text goes to standard error.
+
+The text of the catalog may change. `ae explain AE1003` prints its shorter entry with and without `--json`, and so does every other reader of the catalog. The fields of an entry stay the same.
 
 ## A refused line
 
@@ -54,7 +58,7 @@ With `--json` all of them are refused as today. `help` is not a command of a gro
 
 ## `ae` alone
 
-`ae` with nothing after it prints where to start, on standard error, with status 2. It reads the folder it is in and never loads an extension, contacts a server or writes. With `--json` it is refused as today.
+`ae` with nothing after it prints where to start, on standard error, with status 2. It looks for a world from the folder it is in, and never loads an extension, contacts a server or writes. With `--json` it is refused as today.
 
 In a folder with no world here or above:
 
@@ -66,7 +70,18 @@ All commands:     ae --help
 First steps:      https://assemblyengine.org/
 ```
 
-In a world the first line names the world and its assemblies, and the first command is the likely next step: `ae fetch snapshot` and `ae fetch registry` while the world has no stored snapshot or registry dump, and `ae plan` with the name of the assembly after that. A world that cannot be read is no reason to fail: print the general text.
+In a world the first line names the world and its assemblies, and the first command is the likely next step. The first row that fits decides:
+
+| The world | Next step |
+| --- | --- |
+| `servers.json` is missing or cannot be used, and a snapshot or a registry dump is missing | Set up the server |
+| It has no stored snapshot | `ae fetch snapshot` |
+| It has no stored registry dump | `ae fetch registry` |
+| It has both | `ae plan` with the name of the assembly |
+
+ASS-1048 writes the sentence for setting up the server. One place in the code holds it, and every command that needs a server uses it. Until then the row prints `` Connect a server: https://assemblyengine.org/ ``.
+
+To learn whether a snapshot or a registry dump is stored, stop at the first file that has the name of one. Do not open it, and do not list the rest. A world that cannot be read is no reason to fail: print the general text.
 
 ## Help
 
@@ -105,5 +120,7 @@ The help of a finding never shows `\n` in place of a line break. A step with an 
 `ae world inspect` without `--json`, and the advice `ae fmt` gives for a missing `]`, are separate changes.
 
 ## Verification
+
+Count the fixtures with an AE1003 line before changing any, with and without `--json`, and give both numbers in the pull request. A fixture with `--json` that changes outside the catalog entry is a fault.
 
 Pin every row of the table in both text forms, and check in the same test that the line with `--json` still has its old bytes. Cover a wrong value for every form, every command with everything left out, and controls, wide characters and a very long word in what was typed. Generate the tests that walk all commands from the command model, so that a new command is covered without being listed.
