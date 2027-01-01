@@ -4,6 +4,7 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
+import org.assemblyengine.logging.Logging;
 
 /// The uncaught exception handler of an `ae` process and of the processes `ae serve` starts. What
 /// nothing caught is an engine fault, and the process ends with that status, where the Java Virtual
@@ -52,6 +53,7 @@ final class UncaughtFaults implements Thread.UncaughtExceptionHandler {
       throw new IllegalStateException("this Java runtime has no java.lang.Shutdown", missing);
     }
     Thread.ofPlatform().daemon().name("ae-halt").start(UncaughtFaults::haltInTime);
+    CommandLog.makeReady();
     session = true;
   }
 
@@ -61,17 +63,26 @@ final class UncaughtFaults implements Thread.UncaughtExceptionHandler {
       halt(error);
     } else {
       print(Lines.fault(Faults.of(thrown)));
-      System.exit(STATUS);
+      try {
+        CommandLog.uncaught(thrown);
+      } finally {
+        System.exit(STATUS);
+      }
     }
   }
 
   /// Ends the process for an error. Threads that fail together wait here, so one line is written.
+  /// The log file comes second: a process short of memory may have only enough for the line.
   private synchronized void halt(Error error) {
     HALTING.countDown();
     try {
-      print(cut(Lines.fault(Faults.of(error))));
-    } catch (Error _) {
-      writeUnbuilt(err, error);
+      try {
+        print(cut(Lines.fault(Faults.of(error))));
+      } catch (Error _) {
+        writeUnbuilt(err, error);
+      }
+      CommandLog.uncaught(error);
+      Logging.writeOut();
     } finally {
       Runtime.getRuntime().halt(STATUS);
     }

@@ -30,6 +30,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.LockedComponent;
@@ -128,7 +129,7 @@ final class WorkerLists implements Worker.Lists {
     try {
       parts = Engine.capturedRegistration(load, metadata);
     } catch (EngineIoException failure) {
-      System.err.println(Lines.fault(Faults.of(failure)));
+      report(failure);
       return Optional.empty();
     }
     return parts.isEmpty()
@@ -143,11 +144,11 @@ final class WorkerLists implements Worker.Lists {
     return switch (result) {
       case PartsLoad.Loaded success -> Optional.of(success.catalog());
       case PartsLoad.Refused refused -> {
-        refused.findings().forEach(finding -> System.err.println(Lines.finding(finding)));
+        report(refused.findings());
         yield Optional.empty();
       }
       case PartsLoad.Threw failed -> {
-        System.err.println(Lines.fault(Faults.of(failed.thrown())));
+        report(failed.thrown());
         yield Optional.empty();
       }
     };
@@ -167,12 +168,11 @@ final class WorkerLists implements Worker.Lists {
     try {
       outcome = engine.authoringParts(ordered);
     } catch (EngineIoException failure) {
-      System.err.println(Lines.fault(Faults.of(failure)));
+      report(failure);
       return;
     }
     switch (outcome) {
-      case Outcome.Refused<List<LockedComponent>> refused ->
-          refused.findings().forEach(finding -> System.err.println(Lines.finding(finding)));
+      case Outcome.Refused<List<LockedComponent>> refused -> report(refused.findings());
       case Outcome.Done<List<LockedComponent>> done ->
           registered(AuthoringParts.load(done.value(), kinds, aspects));
     }
@@ -182,10 +182,19 @@ final class WorkerLists implements Worker.Lists {
   private void registered(PartsLoad result) {
     switch (result) {
       case PartsLoad.Loaded success -> registration = new Available(success.catalog());
-      case PartsLoad.Refused refused ->
-          refused.findings().forEach(finding -> System.err.println(Lines.finding(finding)));
-      case PartsLoad.Threw failed -> System.err.println(Lines.fault(Faults.of(failed.thrown())));
+      case PartsLoad.Refused refused -> report(refused.findings());
+      case PartsLoad.Threw failed -> report(failed.thrown());
     }
+  }
+
+  private static void report(Throwable failure) {
+    CommandLog.failed(failure);
+    System.err.println(Lines.fault(Faults.of(failure)));
+  }
+
+  private static void report(List<Finding> findings) {
+    CommandLog.refused(findings);
+    findings.forEach(finding -> System.err.println(Lines.finding(finding)));
   }
 
   /// A listed tool and its handles.

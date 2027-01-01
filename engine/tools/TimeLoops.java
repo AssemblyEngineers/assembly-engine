@@ -91,6 +91,7 @@ public final class TimeLoops {
           "authoring",
           "authoring-api",
           "extension-api",
+          "logging",
           "world");
   // The blocks an edit may use, in the order they are tried: the first two that the layer does not
   // hold anywhere are the edits of the first and the second loop.

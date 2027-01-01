@@ -130,6 +130,7 @@ final class PlanCommand implements SiteCommand {
       return ExitCode.REFUSED;
     } catch (IOException failure) {
       started.decideWithoutStarting();
+      CommandLog.failed(failure);
       events.worldFailure(".", "Could not open the world.");
       return ExitCode.IO;
     }

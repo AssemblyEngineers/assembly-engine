@@ -119,6 +119,7 @@ final class EventSink {
   /// Keep the original failure event. Only the human diagnostic uses the header finding's prose.
   void worldFailure(WorldView.Invalid invalid) {
     if (rendering == Rendering.JSON) {
+      CommandLog.refused(invalid);
       worldFailure(invalid.path(), invalid.getMessage());
       return;
     }
@@ -127,6 +128,7 @@ final class EventSink {
 
   /// Protocol stdout is reserved for framed messages even when the caller supplied --json.
   void protocolWorldFailure(WorldView.Invalid invalid) {
+    CommandLog.refused(invalid);
     if (invalid.finding().isPresent()) {
       var header = new TerminalFindings();
       invalid
@@ -161,6 +163,7 @@ final class EventSink {
   /// Refuses the name of an assembly the world does not have. Only a person is told the name it
   /// does have, since a program reads the event.
   void unknownAssembly(WorldLayout world, String typed) {
+    CommandLog.refused("the world has no assembly of the name that was given");
     if (rendering == Rendering.JSON) {
       worldFailure("world.ae", "The world has no assembly named " + typed + ".");
       return;
@@ -177,6 +180,7 @@ final class EventSink {
 
   /// Reports a protocol stream failure without writing an event to protocol output.
   void protocolFailure(IOException failure) {
+    CommandLog.failed(failure);
     var wrapped =
         new org.assemblyengine.engine.core.EngineIoException(
             "stdio", "serve language server", failure);
@@ -185,6 +189,7 @@ final class EventSink {
 
   /// Writes one event.
   void emit(Event event) {
+    CommandLog.event(event);
     switch (rendering) {
       case JSON -> json(event);
       case TEXT, SHORT -> text(event);

@@ -99,6 +99,7 @@ sealed interface SiteCommand
         | IllegalStateException
         | IllegalArgumentException
         | NullPointerException e) {
+      CommandLog.failed(e);
       beforeFailed.run();
       Event.Fault fault = Faults.of(e);
       events.emit(new Event.Failed(fault));

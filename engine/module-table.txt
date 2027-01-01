@@ -24,7 +24,7 @@ engine: extension-api sync-protocol canonical-json world
 workspace: engine canonical-json
 lsp: workspace engine canonical-json
 serve: workspace engine canonical-json
-cli: engine canonical-json lsp serve authoring
+cli: engine canonical-json lsp serve authoring logging
 sync-protocol: canonical-json
 sync-core: sync-protocol canonical-json
 sync-mod-1.20.1: sync-core sync-protocol canonical-json

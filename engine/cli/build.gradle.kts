@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":authoring"))
     implementation(project(":canonical-json"))
     implementation(project(":engine"))
+    implementation(project(":logging"))
     implementation(project(":lsp"))
     implementation(project(":serve"))
     implementation(libs.picocli)
@@ -72,7 +73,7 @@ tasks.test {
     dependsOn(
         ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
         ":workspace:jar", ":engine:jar", ":canonical-json:jar", ":extension-api:jar",
-        ":sync-protocol:jar", ":world:jar"
+        ":logging:jar", ":sync-protocol:jar", ":world:jar"
     )
 }
 
@@ -114,7 +115,7 @@ tasks.named<Test>("conformance") {
     dependsOn(
         ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
         ":workspace:jar", ":engine:jar", ":canonical-json:jar", ":extension-api:jar",
-        ":sync-protocol:jar", ":world:jar"
+        ":logging:jar", ":sync-protocol:jar", ":world:jar"
     )
     systemProperty("assembly.engineDir", rootProject.projectDir.absolutePath)
     inputs.files(replayFiles).withPropertyName("replayClasspath")

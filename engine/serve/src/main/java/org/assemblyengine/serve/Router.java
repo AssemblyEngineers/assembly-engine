@@ -25,6 +25,8 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.serve.RetainedPublication.CheckpointKind;
 import org.assemblyengine.workspace.KeptErrors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Routes client messages and supervises the compile and worker processes. Captures accepted
 /// compile state for a replacement and keeps worker resources fenced until their owner exits.
@@ -40,6 +42,7 @@ import org.jspecify.annotations.Nullable;
 /// for every earlier input change to settle. A tool commit also waits for those changes so it can
 /// compare the current text. The reader still reads on.
 final class Router implements Child.Listener {
+  private static final Logger LOG = LoggerFactory.getLogger(Router.class);
   private static final @Nullable JobLedger NO_JOB_LEDGER = null;
 
   // The messages of the error a request gets when the process that would answer it is ended.
@@ -731,6 +734,7 @@ final class Router implements Child.Listener {
     Optional<Destination> from = current(child);
     if (from.isEmpty()) return;
     Destination destination = from.orElseThrow();
+    LOG.warn("the {} {}", child.name(destination.role), child.account());
     error.println("ae serve: the " + child.name(destination.role) + " " + child.account());
     stop(destination, Reason.EXITED);
   }
@@ -739,6 +743,7 @@ final class Router implements Child.Listener {
   /// Only the current child reports, so the destination has one.
   private void broke(Destination destination, String rule) {
     Child child = Objects.requireNonNull(destination.child);
+    LOG.warn("ended the {}, which broke a rule: {}", child.name(destination.role), rule);
     error.println(
         "ae serve: ended the " + child.name(destination.role) + ", which broke a rule: " + rule);
     stop(destination, Reason.EXITED);
@@ -758,6 +763,7 @@ final class Router implements Child.Listener {
     try {
       report = Controls.report(control);
     } catch (IOException failure) {
+      LOG.warn("a child process wrote a control it cannot: {}", failure.getMessage());
       error.println("ae serve: a child process wrote a control it cannot: " + failure.getMessage());
       stop(destination, Reason.EXITED);
       return;
@@ -889,6 +895,8 @@ final class Router implements Child.Listener {
       }
       publication.retain(number, snapshot, value, kind);
     } catch (IllegalArgumentException | IllegalStateException failure) {
+      // The message can quote the checkpoint, which holds the design.
+      LOG.warn("a child process wrote an invalid checkpoint: {}", failure.getClass().getName());
       error.println(
           "ae serve: a child process wrote an invalid checkpoint: " + failure.getMessage());
       stop(destination, Reason.EXITED);
@@ -961,6 +969,7 @@ final class Router implements Child.Listener {
   private void relay(Destination destination, Child child, byte[] body) {
     Optional<Messages.Sent> sent = Messages.sent(body);
     if (sent.isEmpty()) {
+      LOG.warn("a child process wrote a message that is neither a response nor a notification");
       error.println(
           "ae serve: a child process wrote a message that is neither a response nor a"
               + " notification");
@@ -1489,7 +1498,9 @@ final class Router implements Child.Listener {
   /// Starts a child, or ends the session when no child can be started.
   private @Nullable Child launch(Launcher.Role role) {
     try {
-      return Child.start(launcher, role, bound, this);
+      Child child = Child.start(launcher, role, bound, this);
+      LOG.info("started the {}", child.name(role));
+      return child;
     } catch (IOException failure) {
       failed(failure);
       return null;
@@ -1546,6 +1557,7 @@ final class Router implements Child.Listener {
       return;
     }
     closeSession();
+    LOG.warn("ended the session, since the client read nothing for 30 seconds");
     error.println(
         "ae serve: ended the session, since the client read nothing for 30 seconds while more than "
             + bound

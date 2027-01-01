@@ -112,12 +112,15 @@ final class WorldCreateCommand implements SiteCommand {
     try {
       request().create(root);
     } catch (Invalid invalid) {
+      CommandLog.refused(invalid);
       output.worldFailure(invalid.path(), invalid.getMessage());
       return ExitCode.REFUSED;
     } catch (EngineIoException failure) {
+      CommandLog.failed(failure);
       output.worldFailure(failure.path(), failure.getMessage());
       return ExitCode.IO;
-    } catch (IOException _) {
+    } catch (IOException failure) {
+      CommandLog.failed(failure);
       output.worldFailure(".", "Could not read the world directory.");
       return ExitCode.IO;
     }

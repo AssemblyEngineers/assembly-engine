@@ -55,17 +55,22 @@ final class CheckSolveCommand implements SiteCommand {
       events.emit(new Event.SolveApproved(fingerprint));
       return ExitCode.FINISHED;
     } catch (WorldView.Invalid invalid) {
+      CommandLog.refused(invalid);
       return refuse(events, Objects.requireNonNull(invalid.getMessage()));
     } catch (IllegalArgumentException invalid) {
+      // The reason can quote the review or the design, so the log has only that it was refused.
+      CommandLog.refused("the solve review was refused");
       var reason = invalid.getMessage();
       return refuse(events, reason == null || reason.isBlank() ? "invalid solve review" : reason);
     } catch (IOException invalid) {
+      CommandLog.failed(invalid);
       return refuse(events, "cannot read the world or retained solve evidence");
     } catch (IllegalStateException
         | NoSuchElementException
         | ClassCastException
         | NullPointerException
         | ArithmeticException invalid) {
+      CommandLog.failed(invalid);
       return refuse(events, "incomplete or invalid solve evidence");
     }
   }

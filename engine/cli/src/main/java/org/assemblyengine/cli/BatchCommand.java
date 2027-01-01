@@ -60,6 +60,7 @@ final class BatchCommand implements SiteCommand {
             output,
             Engine.COMPONENT_READ_TIMEOUT,
             workers);
+    CommandLog.requestEnded(status);
     return new JsonObject(
         Map.of(
             "id", new JsonString(request.id()),

@@ -158,21 +158,26 @@ final class SolveCommand implements SiteCommand {
       events.worldFailure(invalid);
       return ExitCode.REFUSED;
     } catch (IOException failure) {
+      CommandLog.failed(failure);
       events.emit(
           new Event.Failed(
               new Event.Fault.Io(site.toString(), Objects.toString(failure.getMessage(), ""))));
       return ExitCode.IO;
     } catch (ExecutionException failure) {
+      CommandLog.failed(failure);
       var fault = Faults.of(Objects.requireNonNullElse(failure.getCause(), failure));
       events.emit(new Event.Failed(fault));
       return fault.exitCode();
     } catch (EngineFault failure) {
+      CommandLog.failed(failure);
       events.emit(new Event.Failed(Faults.of(failure)));
       return ExitCode.ENGINE_FAULT;
     } catch (IllegalArgumentException | IllegalStateException | NullPointerException failure) {
+      CommandLog.failed(failure);
       events.emit(new Event.Failed(Faults.of(failure)));
       return ExitCode.ENGINE_FAULT;
     } catch (InterruptedException failure) {
+      CommandLog.failed(failure);
       Thread.currentThread().interrupt();
       events.emit(new Event.Failed(Faults.of(failure)));
       return ExitCode.ENGINE_FAULT;
@@ -305,6 +310,7 @@ final class SolveCommand implements SiteCommand {
       }
     } catch (InterruptedException interrupted) {
       if (pipe.cancel() == WorkerPipe.Cancellation.TIMED_OUT) {
+        CommandLog.failed("the worker did not end after cancellation");
         events.emit(
             new Event.Failed(
                 new Event.Fault.Engine("cancel_timeout", "worker did not end after cancellation")));

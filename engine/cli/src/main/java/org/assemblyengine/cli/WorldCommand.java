@@ -69,6 +69,7 @@ final class WorldCommand {
       target = selection.select(directory);
     } catch (WorldView.Invalid invalid) {
       if (Files.notExists(directory)) {
+        CommandLog.refused(invalid);
         events.emit(
             new Event.Failed(
                 new Event.Fault.Io(".", "opening the world failed: NoSuchFileException")));
@@ -77,6 +78,7 @@ final class WorldCommand {
       events.worldFailure(invalid);
       return ExitCode.REFUSED;
     } catch (IOException failure) {
+      CommandLog.failed(failure);
       events.worldFailure(".", "Could not open the world.");
       return ExitCode.IO;
     }
