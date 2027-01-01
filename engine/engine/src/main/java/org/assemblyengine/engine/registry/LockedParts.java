@@ -102,7 +102,7 @@ public final class LockedParts {
       String path = inspected.inputPath();
       switch (inspected.result()) {
         case Reading.Refused<Jar.Captured> broken ->
-            findings.add(ComponentRegistry.refusal(broken.refusal().cause(), path, id));
+            findings.add(ComponentArchives.refusal(broken.refusal(), path, id));
         case Reading.Accepted<Jar.Captured> accepted -> {
           Jar.Held jar = accepted.value().held();
           Optional<Finding> part =
@@ -118,6 +118,7 @@ public final class LockedParts {
         }
       }
     }
+    Compatibility.check(held, findings);
     if (!findings.isEmpty()) {
       return ComponentRegistry.refused(findings);
     }

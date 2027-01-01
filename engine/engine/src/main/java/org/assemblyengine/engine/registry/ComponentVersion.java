@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.distribution;
+package org.assemblyengine.engine.registry;
 
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -29,6 +29,11 @@ public record ComponentVersion(long major, long minor, long patch)
             Long.parseLong(matched.group(1)),
             Long.parseLong(matched.group(2)),
             Long.parseLong(matched.group(3))));
+  }
+
+  @Override
+  public String toString() {
+    return major + "." + minor + "." + patch;
   }
 
   @Override

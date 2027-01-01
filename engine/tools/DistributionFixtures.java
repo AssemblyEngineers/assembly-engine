@@ -1455,8 +1455,8 @@ public final class DistributionFixtures {
   }
 
   private static void optionSyntaxCases(String bedrock, String dist) {
-    new Case("usage-second-id", "A second id is an unexpected argument.", "R-DIST-7", "R-DIST-10")
-        .run("component", "add", bedrock, "fixture.base", "--distribution", dist)
+    new Case("usage-second-id", "A repeated id is an unexpected argument.", "R-DIST-7", "R-DIST-10")
+        .run("component", "add", bedrock, bedrock, "--distribution", dist)
         .usage("unexpected_argument");
     new Case(
             "usage-distribution-twice",
@@ -1597,11 +1597,11 @@ public final class DistributionFixtures {
         .usage("unknown_option");
     new Case(
             "usage-second-id-invalid",
-            "A second id that is not a component id is still an unexpected argument, not an invalid value.",
+            "A second id outside the component id form is an invalid value.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "Bad.Id", "--distribution", dist)
-        .usage("unexpected_argument");
+        .usage("invalid_value");
     new Case(
             "usage-json",
             "A usage error with --json prints the line on standard error and no event.",
@@ -1640,8 +1640,8 @@ public final class DistributionFixtures {
                 + "Adds components and their requirements to the world's lock.\n"
                 + "      --distribution <file>   The distribution file: where the index is hosted\n"
                 + "                                and the public keys that sign it.\n"
-                + "      --version <version>     Pin one id to MAJOR.MINOR.PATCH. Otherwise\n"
-                + "                                prefer the highest compatible releases.\n"
+                + "      --version <version>     Pin one id to MAJOR.MINOR.PATCH. Otherwise prefer\n"
+                + "                                the highest compatible releases.\n"
                 + "      --file <jar>            Add this jar from disk, with no index and no\n"
                 + "                                signature. Given once for each jar.\n"
                 + "      --replace               Allow new pins for the named ids or supplied\n"
@@ -1655,7 +1655,7 @@ public final class DistributionFixtures {
                 + "Adds components to the world's lock from a signed index or from disk.\n"
                 + "      --help   Print this help, and run nothing. Not with --json.\n"
                 + "Commands:\n"
-                + "  add  Adds a component, and the components it requires, to the world's lock.\n");
+                + "  add  Adds components and their requirements to the world's lock.\n");
   }
 
   private static void configCases(String bedrock) {

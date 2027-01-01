@@ -18,13 +18,13 @@ import picocli.CommandLine.Parameters;
 /// extension code.
 @Command(
     name = "add",
-    description = "Adds a component, and the components it requires, to the world's lock.",
+    description = "Adds components and their requirements to the world's lock.",
     // The id comes first and the usage has two forms; picocli would write one and wrap it wrongly.
     // Wrapped, so that no line of the help is wider than the 80 columns it wraps at.
     customSynopsis = {
-      "ae component add <id> --distribution <file> [--version <version>]",
-      "                        [--help]",
-      "       ae component add --file <jar> [--file <jar> ...] [--help]"
+      "ae component add <id> [<id> ...] --distribution <file>",
+      "                        [--version <version>] [--replace] [--help]",
+      "       ae component add --file <jar> [--file <jar> ...] [--replace] [--help]"
     },
     modelTransformer = ComponentAddCommand.Layout.class,
     preprocessor = ArgumentOrder.AddArguments.class)
@@ -53,12 +53,12 @@ final class ComponentAddCommand implements SiteCommand {
   }
 
   @Parameters(
-      index = "0",
-      arity = "0..1",
+      index = "0..*",
+      arity = "0..*",
       paramLabel = "<id>",
       converter = Form.ComponentId.class,
       hidden = true)
-  String id;
+  List<String> ids;
 
   @Option(
       names = "--distribution",
@@ -72,7 +72,7 @@ final class ComponentAddCommand implements SiteCommand {
       paramLabel = "<version>",
       converter = Form.ComponentVersion.class,
       description =
-          "The version to add: MAJOR.MINOR.PATCH. The highest the index lists when left out.")
+          "Pin one id to MAJOR.MINOR.PATCH. Otherwise prefer the highest compatible releases.")
   String version;
 
   @Option(
@@ -84,16 +84,24 @@ final class ComponentAddCommand implements SiteCommand {
           "Add this jar from disk, with no index and no signature. Given once for each jar.")
   List<String> files;
 
+  @Option(
+      names = "--replace",
+      description =
+          "Allow new pins for the named ids or supplied jars. Include all components that must move together.")
+  boolean replace;
+
   /// Runs the command for the component or the jars and returns how it ended, after emitting the
   /// event that says so.
   @Override
   public ExitCode run(Path site, EventSink events) {
     ComponentSource source =
-        id == null
-            ? new ComponentSource.Files(files)
-            : new ComponentSource.Index(id, Optional.ofNullable(version), distribution);
+        ids == null || ids.isEmpty()
+            ? new ComponentSource.Files(files, replace)
+            : new ComponentSource.Index(ids, Optional.ofNullable(version), distribution, replace);
     events.emit(
-        id == null ? new Event.ComponentFilesStarted(files) : new Event.ComponentStarted(id));
+        source instanceof ComponentSource.Index index
+            ? new Event.ComponentStarted(index.id())
+            : new Event.ComponentFilesStarted(files));
     return WorldCommand.run(
         site,
         events,

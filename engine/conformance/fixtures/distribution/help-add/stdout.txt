@@ -4,8 +4,8 @@ Usage: ae component add <id> [<id> ...] --distribution <file>
 Adds components and their requirements to the world's lock.
       --distribution <file>   The distribution file: where the index is hosted
                                 and the public keys that sign it.
-      --version <version>     Pin one id to MAJOR.MINOR.PATCH. Otherwise
-                                prefer the highest compatible releases.
+      --version <version>     Pin one id to MAJOR.MINOR.PATCH. Otherwise prefer
+                                the highest compatible releases.
       --file <jar>            Add this jar from disk, with no index and no
                                 signature. Given once for each jar.
       --replace               Allow new pins for the named ids or supplied

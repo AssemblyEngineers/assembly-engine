@@ -19,7 +19,13 @@ import org.jspecify.annotations.Nullable;
 /// @param id the `id` member
 /// @param requires the ids of the `requires` member in its order, none when the member is missing
 ///   or is not an array of strings
-public record JarDeclaration(String id, List<String> requires) {
+/// @param constrained whether release constraints can affect selection
+public record JarDeclaration(String id, List<String> requires, boolean constrained) {
+  /// A declaration without release constraints.
+  public JarDeclaration(String id, List<String> requires) {
+    this(id, requires, false);
+  }
+
   private static final String COMPONENT_FILE = "component.json";
 
   /// The declaration of a jar, or nothing when the bytes are no zip file, the zip file has no
@@ -38,7 +44,12 @@ public record JarDeclaration(String id, List<String> requires) {
         || !(object.members().get("id") instanceof JsonString id)) {
       return Optional.empty();
     }
-    return Optional.of(new JarDeclaration(id.value(), requires(object.members().get("requires"))));
+    boolean constrained =
+        object.members().containsKey("compatibleSince")
+            || (object.members().get("minimumVersions") instanceof JsonObject minima
+                && !minima.members().isEmpty());
+    return Optional.of(
+        new JarDeclaration(id.value(), requires(object.members().get("requires")), constrained));
   }
 
   /// The strings of the `requires` member, or none when it is not an array of strings.

@@ -71,7 +71,7 @@ A component can carry one library: the kits, defaults and other design files tha
 
 | Case | Requirements | What it shows |
 |---|---|---|
-| `usage-second-id` | `R-DIST-7`, `R-DIST-10` | A second id is an unexpected argument. |
+| `usage-second-id` | `R-DIST-7`, `R-DIST-10` | A repeated id is an unexpected argument. |
 | `usage-distribution-twice` | `R-DIST-7`, `R-DIST-10` | --distribution twice is an unexpected argument. |
 | `usage-version-twice` | `R-DIST-7`, `R-DIST-10` | --version twice is an unexpected argument. |
 | `usage-version-twice-without-value` | `R-DIST-7`, `R-DIST-10` | A second --version with no word after it is an unexpected argument, not a missing option. |
@@ -91,7 +91,7 @@ A component can carry one library: the kits, defaults and other design files tha
 | `usage-help-as-value` | `R-DIST-9`, `R-DIST-10` | --version takes --help as its value, so the line is a bad version and not a request for help. |
 | `usage-earliest-word-id` | `R-DIST-7`, `R-DIST-9`, `R-DIST-10` | A bad id before an unknown option: the earliest word decides. |
 | `usage-earliest-word-option` | `R-DIST-7`, `R-DIST-9`, `R-DIST-10` | An unknown option before a bad id: the earliest word decides. |
-| `usage-second-id-invalid` | `R-DIST-7`, `R-DIST-10` | A second id that is not a component id is still an unexpected argument, not an invalid value. |
+| `usage-second-id-invalid` | `R-DIST-7`, `R-DIST-10` | A second id outside the component id form is an invalid value. |
 | `usage-json` | `R-DIST-10` | A usage error with --json prints the line on standard error and no event. |
 | `usage-before-lock` | `R-DIST-10`, `R-DIST-13` | A usage error with a lock the registry refuses: the usage error comes first. |
 | `usage-component-alone` | `R-DIST-11` | ae component with no word after it. |

@@ -64,14 +64,40 @@ final class ComponentArchives {
     lock.components().keySet().forEach(id -> segments.merge(segment(id), 1, Integer::sum));
 
     var candidates = new TreeMap<String, Jar.Held>(CodePointOrder.INSTANCE);
+    var incomplete = new TreeMap<String, Jar.Held>(CodePointOrder.INSTANCE);
     var inputs = new CapturedInputs();
     for (var component : lock.components().entrySet()) {
       String id = component.getKey();
       Archive archive = sources.materialize(id, component.getValue(), segments);
       if (mode == CaptureMode.EDITOR) inputs.retain(archive.inspection().orElseThrow());
       admitted(archive, inputs, findings).ifPresent(jar -> candidates.put(id, jar));
+      if (archive.inspection().isPresent()
+          && archive.inspection().get().result() instanceof Reading.Refused<Jar.Captured> broken
+          && broken.refusal().cause() == Cause.UNKNOWN_REQUIREMENT) {
+        remainingEdges(archive, component.getValue()).ifPresent(jar -> incomplete.put(id, jar));
+      }
     }
-    return new Checked(checkIsolation(candidates, findings), inputs.bytes, inputs.absent);
+    var held = checkIsolation(candidates, findings);
+    incomplete.putAll(held);
+    Compatibility.check(incomplete, findings);
+    return new Checked(held, inputs.bytes, inputs.absent);
+  }
+
+  /// An existing missing edge cannot hide a new conflict on a different edge. Recheck the same
+  /// captured bytes with all declared ids present, only for the compatibility pass.
+  private static Optional<Jar.Held> remainingEdges(Archive archive, Fingerprint fingerprint) {
+    var captured = archive.inspection().orElseThrow();
+    var declaration = JarDeclaration.read(captured.bytes().orElseThrow()).orElseThrow();
+    var checked =
+        Jar.recheck(
+            captured,
+            archive.id(),
+            fingerprint,
+            Set.copyOf(declaration.requires()),
+            archive.path());
+    return checked.result() instanceof Reading.Accepted<Jar.Captured> accepted
+        ? Optional.of(accepted.value().held())
+        : Optional.empty();
   }
 
   /// The id rule is known before reading a jar. Editor capture keeps even jars skipped by a plan.
@@ -125,11 +151,7 @@ final class ComponentArchives {
     return switch (archive.inspection().orElseThrow().result()) {
       case Reading.Refused<Jar.Captured> broken -> {
         Refusal refusal = broken.refusal();
-        findings.add(
-            refusal.cause() == Cause.UNKNOWN_REQUIREMENT
-                ? Finding.Named.unmetRequirement(
-                    new Place.WholeFile(archive.path()), archive.id(), refusal.reason())
-                : ComponentRegistry.refusal(refusal.cause(), archive.path(), archive.id()));
+        findings.add(refusal(refusal, archive.path(), archive.id()));
         yield Optional.empty();
       }
       case Reading.Accepted<Jar.Captured> accepted -> {
@@ -143,6 +165,20 @@ final class ComponentArchives {
         yield Optional.of(jar);
       }
     };
+  }
+
+  /// Preserve the failing member or requirement when the reader identified it.
+  static Finding refusal(Refusal refusal, String path, String id) {
+    if (refusal.cause() == Cause.UNKNOWN_REQUIREMENT || refusal.cause() == Cause.INVALID_MEMBERS) {
+      return new Finding.Named(
+          Code.LOCK_COMPONENT,
+          refusal.cause(),
+          new Place.WholeFile(path),
+          id,
+          FindingCells.NONE,
+          refusal.reason());
+    }
+    return ComponentRegistry.refusal(refusal.cause(), path, id);
   }
 
   /// Paths include resolved external targets, while findings name the locked archive path.

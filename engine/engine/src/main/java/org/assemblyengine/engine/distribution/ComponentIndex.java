@@ -14,6 +14,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.registry.ComponentVersion;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
 
