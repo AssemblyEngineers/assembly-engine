@@ -32,6 +32,10 @@ In command JSON add `explanation.primary`, null or an object with `path`, `start
 
 In LSP use the same primary for the diagnostic range and its label in diagnostic data. Keep related locations and messages in `relatedInformation` with the root first when present. Convert both endpoints against the captured document to zero-based positions in the negotiated encoding. Clear old publications when the group moves or disappears. Studio retains the labelled links and opens the stated file and range, including a second file, under the existing source and path checks. It handles a multiline range without rejecting the publication. Missing optional data leaves the ordinary message and navigation available.
 
+A plain LSP client may show only the primary. In Studio also mark each related range in an open file, lighter than the primary, with its label and a way back to the finding. Count the group once. Test a second declaration in the open file with the primary in a different file. Check both directions of navigation, the single count and removal of the mark when the conflict clears.
+
+Update Studio and ae together. Studio 0.6.0 rejects a publication with a multiline range and can lose other messages in that publication. The Engine sends the full range. Include this compatibility note in the pull request and release notes.
+
 ## Checks
 
 Compare the editor, full text, short text, JSON, language server and Studio on the same synthetic designs. Cover two and three declarations, different files, qualification, a separate namespace, a reference with a definition elsewhere and an ambiguous candidate. Check the exact number and order of findings and the bytes under every mark. Exercise duplicate removal and a change of primary file.
