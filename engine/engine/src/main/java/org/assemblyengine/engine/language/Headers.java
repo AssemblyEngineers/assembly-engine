@@ -69,10 +69,7 @@ public final class Headers {
   static World capturedWorld(String path, byte[] bytes) {
     Parsed parsed = parse(path, bytes);
     var blocks = parsed.blocks();
-    if (blocks.isEmpty() || !blocks.getFirst().type().text().equals("world")) {
-      throw new IllegalArgumentException("Expected exactly one world block first.");
-    }
-    String name = blocks.getFirst().name().text();
+    String name = name(parsed, "world");
     var members = Binder.header(parsed, worldFields());
     if (!members.get("format").value().equals(new Site.MemberValue.IntegerValue(2))) {
       throw new Refusal(
@@ -210,6 +207,7 @@ public final class Headers {
     for (int index = 0; index < blocks.size(); index++) {
       var block = blocks.get(index);
       var place = Positions.at(parsed.source(), block.type().offset());
+      if (index > 0 && kind.equals("world") && block.type().text().equals("yields")) continue;
       if (!block.type().text().equals(kind)) {
         throw new Refusal(
             new Finding.Named(Code.BLOCK_TYPE, Cause.NOT_ACCEPTED, place, block.type().text()),
