@@ -135,6 +135,16 @@ public final class StoreLocks {
     return plan(layout.root(), StorePaths.world(layout));
   }
 
+  /// A preview pins an existing snapshot lock without creating a store or any lock files.
+  public static Hold previewPlan(WorldView layout) throws EngineIoException {
+    String directory = StorePaths.world(layout).snapshots();
+    if (Files.notExists(
+        layout.root().resolve(directory).resolve(PLAN), LinkOption.NOFOLLOW_LINKS)) {
+      return new Hold(null);
+    }
+    return share(layout.root(), directory, PLAN, List.of());
+  }
+
   /// Pin the snapshot during a shared comparison without granting publication authority.
   public static Hold sharedPlan(OpenedWorld layout) throws EngineIoException {
     if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
@@ -561,7 +571,7 @@ public final class StoreLocks {
       try {
         WorldView.checkManagedParent(site, site.resolve(directory));
         WorldView.checkManagedParent(site, site.resolve(path));
-        create(site.resolve(directory), created);
+        if (!created.isEmpty()) create(site.resolve(directory), created);
         Path file = site.resolve(path).toRealPath();
         awaitPrune(file);
         shared = SHARED.get(file);

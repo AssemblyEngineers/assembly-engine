@@ -144,16 +144,25 @@ public final class IndexFiles {
   /// A shared plan needs the same exclusive lock as apply. Its handle cannot authorize recovery or
   /// index changes, even when the caller holds an opened assembly.
   public static final class PlanningLock implements AutoCloseable {
-    private final Lock held;
+    private final @Nullable Lock held;
 
-    private PlanningLock(Lock held) {
+    private PlanningLock(@Nullable Lock held) {
       this.held = held;
     }
 
     @Override
     public void close() throws EngineIoException {
-      held.close();
+      if (held != null) held.close();
     }
+  }
+
+  /// Preview can inspect a pristine world without writing the first lock. Its caller must recheck
+  /// the absence after reading and repeat the whole check under writer locks to commit.
+  public static PlanningLock previewActivation(OpenedWorld layout) throws EngineIoException {
+    var file = layout.root().resolve(IndexReader.directory(layout)).resolve("lock");
+    WorldView.checkPublication(layout.root(), file);
+    if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return new PlanningLock(null);
+    return new PlanningLock(worldLock(layout, FileDurability.SYSTEM, Access.RECOVER));
   }
 
   /// Only the checked shared declaration can inspect claims under the world lock. The planner

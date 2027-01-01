@@ -525,6 +525,7 @@ public final class OpenedWorld extends WorldView {
 
   /// Check the exact inventory without issuing a view while the activation marker is present.
   public static void checkActivationHeaders(Path root, List<String> names) throws IOException {
+    checkedWorldBytes(root);
     var expected = names.stream().map(name -> name + "/" + ASSEMBLY).sorted().toList();
     if (!assemblyHeaders(root, Scan.OPEN).equals(expected)) {
       throw new Invalid(ASSEMBLY, "Assembly inventory changed during activation.");

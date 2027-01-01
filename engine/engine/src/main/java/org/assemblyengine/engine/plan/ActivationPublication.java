@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -38,6 +39,7 @@ import org.assemblyengine.engine.plan.ActivationDecision.Change;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
+import org.assemblyengine.engine.store.StorePaths;
 
 /// Activation changes the declaration that normally grants write access. The existing writer locks
 /// cover the check and the decision. Recovery takes those same locks without issuing a world view.
@@ -73,10 +75,31 @@ final class ActivationPublication {
   Preview preview(
       OpenedWorld opened, Headers.Assembly addition, DigestPrefix snapshot, DigestPrefix registry)
       throws IOException {
-    try (var _ = IndexFiles.lock(opened);
-        var _ = StoreLocks.plan(opened);
-        var _ = StoreLocks.publish(opened)) {
-      return prepare(opened, addition, snapshot, registry).preview();
+    return previewRead(opened, () -> prepare(opened, addition, snapshot, registry).preview());
+  }
+
+  /// A first writer creates persistent locks before changing evidence. If any first lock appeared
+  /// during an unlocked read, discard the preview rather than trusting a mixed view.
+  static <T> T previewRead(OpenedWorld opened, ScopedValue.CallableOp<T, IOException> read)
+      throws IOException {
+    var root = opened.root();
+    var missing =
+        List.of(
+                root.resolve(INDEX + "lock"),
+                root.resolve(StorePaths.world(opened).snapshots()).resolve(".plan.lock"),
+                opened.store().resolve(".publish.lock"))
+            .stream()
+            .filter(ActivationPublication::absent)
+            .toList();
+    try (var _ = IndexFiles.previewActivation(opened);
+        var _ = StoreLocks.previewPlan(opened);
+        var _ =
+            StoreLocks.publicationLockAbsent(opened) ? null : StoreLocks.readPublication(opened)) {
+      var result = read.call();
+      for (var path : missing) {
+        if (!absent(path)) throw new Refusal("AE4407 A writer started during activation preview.");
+      }
+      return result;
     }
   }
 
@@ -94,6 +117,8 @@ final class ActivationPublication {
       var next = stage.resolve("decision");
       write(next, decision.bytes());
       durability.force(stage);
+      // The first writer may have created the ownership directory and its recovery lock.
+      durability.force(root.resolve(INDEX));
       durability.force(store);
       durability.force(root);
       Files.move(next, marker, StandardCopyOption.ATOMIC_MOVE);
@@ -150,6 +175,16 @@ final class ActivationPublication {
   /// Bind numerical chunks, receipts, acceptances and conversion evidence that never move.
   private Fingerprint retained(String assembly, Map<String, Change> changes) throws IOException {
     var files = new TreeMap<String, JsonValue>();
+    var created = new TreeSet<Path>();
+    created.add(root.resolve(INDEX));
+    for (var path : changes.keySet()) {
+      if (!path.startsWith(INDEX)) continue;
+      for (var parent = root.resolve(path).getParent();
+          parent != null && parent.startsWith(root.resolve(INDEX));
+          parent = parent.getParent()) {
+        created.add(parent);
+      }
+    }
     for (String path :
         List.of(
             OpenedWorld.WORLD,
@@ -162,8 +197,11 @@ final class ActivationPublication {
       if (absent(start)) continue;
       try (var entries = Files.walk(start)) {
         for (var file : entries.toList()) {
-          if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) continue;
           var name = relative(file);
+          if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+            if (!created.contains(file)) files.put(name, new JsonString("directory"));
+            continue;
+          }
           // Closing a second descriptor for the locked inode can release a process lock.
           if (name.equals(INDEX + "lock") || changes.containsKey(name)) continue;
           files.put(name, new JsonString(fingerprint(file).orElseThrow().text()));

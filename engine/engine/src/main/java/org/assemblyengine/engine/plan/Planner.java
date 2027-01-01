@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
+import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -336,14 +337,11 @@ public final class Planner {
       SharedRefresh.Activation ownership,
       ClaimDesign.Inputs inputs) {}
 
-  /// A preview holds the ordinary writer locks throughout. Publication must repeat the check.
+  /// Preview checks existing locks without creating a publication or ownership store.
   static Activation prepareActivation(
       OpenedWorld opened, DigestPrefix snapshot, DigestPrefix registry) throws IOException {
-    try (var _ = IndexFiles.lock(opened);
-        var _ = StoreLocks.plan(opened);
-        var _ = StoreLocks.publish(opened)) {
-      return checkedActivation(opened, snapshot, registry);
-    }
+    return ActivationPublication.previewRead(
+        opened, () -> checkedActivation(opened, snapshot, registry));
   }
 
   /// Both preview and confirmation use the same check while holding the writer locks.
@@ -364,6 +362,11 @@ public final class Planner {
     return HistoryReads.sharing(
         acting,
         () -> {
+          // The enabled reader requires the conversion inventory even for an empty import.
+          if (acting.origin().isPresent() && ConversionInventory.read(acting).isEmpty()) {
+            throw new ClaimDesign.Refusal(
+                ".ae-world/conversion.json", "Missing or invalid conversion inventory.");
+          }
           var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
           var history = checkedHistory(acting, reads);
           var index = checkedIndex(acting, reads, history);

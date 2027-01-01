@@ -36,7 +36,9 @@ import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.apply.SharedWriter;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.engine.conversion.Conversion;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
+import org.assemblyengine.engine.conversion.evidence.SiteInventory;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -265,6 +267,127 @@ class SharedPlanningTest {
     assertFalse(publication.recover());
   }
 
+  /// The first preview must not leave lock files or an ownership directory, even on refusal.
+  @Test
+  void activationPreviewPreservesPristineInventory() throws IOException {
+    var existing = ordinary();
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var before = SiteInventory.converted(existing).entries();
+    publication.preview(existing, addition(), snapshot, registry);
+    assertEquals(before, SiteInventory.converted(existing).entries());
+    write("amber/guard.ae", "broken");
+    var invalid = SiteInventory.converted(existing).entries();
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> publication.preview(existing, addition(), snapshot, registry));
+    assertEquals(invalid, SiteInventory.converted(existing).entries());
+  }
+
+  /// The first writer must persist the new lock entry before publishing the decision.
+  @Test
+  void activationForcesOwnershipBeforeTheMarker() throws IOException {
+    var existing = ordinary();
+    var marker = root.resolve(OpenedWorld.ACTIVATION);
+    var ownership = root.resolve(".ae-world/ownership");
+    var forced = new ArrayList<Path>();
+    var publication =
+        new ActivationPublication(
+            root,
+            (path, channel) -> {
+              if (Files.exists(marker)) throw new IOException("Interrupted");
+              FileDurability.SYSTEM.force(path, channel);
+              forced.add(path);
+            });
+    var preview = publication.preview(existing, addition(), snapshot, registry);
+    assertTrue(Files.notExists(ownership));
+    assertThrows(IOException.class, () -> publication.confirm(existing, preview));
+    assertTrue(Files.exists(marker));
+    assertTrue(Files.isRegularFile(ownership.resolve("lock")));
+    assertTrue(forced.contains(ownership));
+    assertTrue(forced.lastIndexOf(ownership) < forced.lastIndexOf(existing.store()));
+    assertTrue(new ActivationPublication(root, FileDurability.SYSTEM).recover());
+  }
+
+  /// Convert a checked site with or without its original receipt and numerical index.
+  private OpenedWorld converted(Path world, boolean imported) throws IOException {
+    var fixtures = Path.of(System.getProperty("assembly.fixtureRoot"));
+    var inputs = new TreeMap<>(Map.of("plan-directory/door-and-floor-removed", "."));
+    if (imported) {
+      inputs.put("receipt/doorway-twice/receipts/r-000000000001", "receipts/r-000000000001");
+      inputs.put("index/merged-doorway/index", "index");
+    }
+    for (var entry : inputs.entrySet()) {
+      var source = fixtures.resolve(entry.getKey());
+      var target = Files.createDirectories(world.resolve(entry.getValue()));
+      try (var paths = Files.walk(source)) {
+        for (var path : paths.filter(p -> !p.equals(source)).toList()) {
+          Files.copy(path, target.resolve(source.relativize(path)));
+        }
+      }
+    }
+    var preview = Conversion.preview(world, "bay");
+    var fingerprint = (JsonString) preview.members().get("fingerprint");
+    assertEquals(
+        new JsonString("converted"),
+        Conversion.convert(world, "bay", fingerprint.value()).members().get("status"));
+    var existing = OpenedWorld.open(world);
+    Files.delete(world.resolve("bay/doorway.ae"));
+    for (var kind : List.of(StoredKind.SNAPSHOT, StoredKind.REGISTRY)) {
+      var directory = Files.createDirectories(world.resolve(kind.directory(existing)));
+      var name = kind.fileName((kind == StoredKind.SNAPSHOT ? snapshot : registry).digits());
+      Files.copy(root.resolve(kind.directory(acting)).resolve(name), directory.resolve(name));
+    }
+    return existing;
+  }
+
+  /// Even an empty import must provide the sealed evidence required by the enabled reader.
+  @Test
+  void activationRequiresInventoryForAnEmptyImport(@TempDir Path world) throws IOException {
+    var existing = converted(world, false);
+    var publication = new ActivationPublication(world, FileDurability.SYSTEM);
+    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var inventory = world.resolve(".ae-world/conversion.json");
+    Files.delete(inventory);
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> publication.preview(existing, addition(), snapshot, registry));
+    Files.writeString(inventory, "{}");
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, preview));
+    assertFalse(Files.exists(world.resolve(OpenedWorld.ACTIVATION)));
+    assertFalse(Files.exists(world.resolve("loft")));
+  }
+
+  /// Recovery must recognize the consumed scope removal and retain the original receipt bytes.
+  @Test
+  void activationRecoversAfterRemovingImportedScope(@TempDir Path world) throws IOException {
+    var existing = converted(world, true);
+    var marker = world.resolve(OpenedWorld.ACTIVATION);
+    var scope = world.resolve(".ae-world/ownership/scope.json");
+    var receipt = world.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
+    var recorded = Files.readAllBytes(receipt);
+    var publication =
+        new ActivationPublication(
+            world,
+            (path, channel) -> {
+              if (Files.exists(marker) && Files.notExists(scope))
+                throw new IOException("Interrupted");
+              FileDurability.SYSTEM.force(path, channel);
+            });
+    var preview = publication.preview(existing, addition(), snapshot, registry);
+    assertTrue(preview.decision().changes().containsKey(ActivationDecision.SCOPE));
+    assertThrows(IOException.class, () -> publication.confirm(existing, preview));
+    assertTrue(Files.exists(marker));
+    assertTrue(Files.notExists(scope));
+    assertTrue(Files.notExists(world.resolve("loft")));
+    assertTrue(new ActivationPublication(world, FileDurability.SYSTEM).recover());
+    var sibling = OpenedWorld.readAssembly(world, "loft");
+    var history =
+        ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(sibling).read()).value();
+    assertInstanceOf(Reading.Accepted.class, IndexReader.whole(sibling, history));
+    assertTrue(PendingOperation.read(sibling).isEmpty());
+    assertArrayEquals(recorded, Files.readAllBytes(receipt));
+  }
+
   /// A failed force before the decision leaves only scratch. A retry checks everything again.
   @Test
   void activationRetriesUncommittedStaging() throws IOException {
@@ -385,6 +508,12 @@ class SharedPlanningTest {
     var pending = Files.createFile(root.resolve(".ae-world/ownership/pending.json"));
     assertThrows(ClaimDesign.Refusal.class, recovery::recover);
     Files.delete(pending);
+    for (var path : List.of("index", "receipts", ".ae-world/history/entries/r-000000000003")) {
+      var directory = Files.createDirectory(root.resolve(path));
+      assertThrows(IOException.class, recovery::recover);
+      assertFalse(Files.exists(shares()));
+      Files.delete(directory);
+    }
     for (var path : List.of(".ae-world/.publish.lock", ".ae-world/ownership/lock")) {
       var lock = root.resolve(path);
       var held = Files.move(lock, root.resolve("saved-lock"));
