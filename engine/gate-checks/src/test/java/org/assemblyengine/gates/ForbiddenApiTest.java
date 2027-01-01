@@ -78,6 +78,12 @@ class ForbiddenApiTest {
             import java.time.Instant;
             import java.time.InstantSource;
             import java.time.ZoneOffset;
+            import java.time.chrono.Chronology;
+            import java.time.chrono.HijrahDate;
+            import java.time.chrono.IsoChronology;
+            import java.time.chrono.JapaneseDate;
+            import java.time.chrono.MinguoDate;
+            import java.time.chrono.ThaiBuddhistDate;
             import java.util.function.Supplier;
 
             class TimeSources {
@@ -92,7 +98,26 @@ class ForbiddenApiTest {
                 Clock d = Clock.tickSeconds(ZoneOffset.UTC);
                 // BUG: Diagnostic contains: wall clock
                 Clock e = Clock.tickMinutes(ZoneOffset.UTC);
+                // BUG: Diagnostic contains: wall clock
+                Clock f = OwnClock.tickMinutes(ZoneOffset.UTC);
               }
+
+              void dates(Chronology calendar) {
+                // BUG: Diagnostic contains: wall clock
+                Object a = HijrahDate.now();
+                // BUG: Diagnostic contains: wall clock
+                Object b = JapaneseDate.now();
+                // BUG: Diagnostic contains: wall clock
+                Object c = MinguoDate.now();
+                // BUG: Diagnostic contains: wall clock
+                Object d = ThaiBuddhistDate.now();
+                // BUG: Diagnostic contains: wall clock
+                Object e = IsoChronology.INSTANCE.dateNow();
+                // BUG: Diagnostic contains: wall clock
+                Object f = calendar.dateNow(ZoneOffset.UTC);
+              }
+
+              abstract static class OwnClock extends Clock {}
 
               Instant given(InstantSource source, Clock clock) {
                 InstantSource fixed = InstantSource.fixed(Instant.EPOCH);

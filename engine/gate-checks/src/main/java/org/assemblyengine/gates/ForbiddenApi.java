@@ -120,13 +120,21 @@ public final class ForbiddenApi extends BugChecker
                     "java.time.ZonedDateTime",
                     "java.time.Year",
                     "java.time.YearMonth",
-                    "java.time.MonthDay")
+                    "java.time.MonthDay",
+                    "java.time.chrono.HijrahDate",
+                    "java.time.chrono.JapaneseDate",
+                    "java.time.chrono.MinguoDate",
+                    "java.time.chrono.ThaiBuddhistDate")
                 .named("now"),
             advice));
     rules.add(
         new Rule(
+            instanceMethod().onDescendantOf("java.time.chrono.Chronology").named("dateNow"),
+            advice));
+    rules.add(
+        new Rule(
             staticMethod()
-                .onClass("java.time.Clock")
+                .onDescendantOf("java.time.Clock")
                 .namedAnyOf(
                     "systemUTC",
                     "systemDefaultZone",
