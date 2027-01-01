@@ -82,7 +82,10 @@ public final class ClaimPlan {
   public ClaimPlan staged(Staging split, List<List<WriteCell>> units, Registry registry)
       throws Refusal {
     try {
-      return new ClaimPlan(this, split, ClaimStages.partition(rows, cells, units, split, registry));
+      return new ClaimPlan(
+          this,
+          split,
+          ClaimStages.partition(rows, cells, units, split, registry, Integer.MAX_VALUE));
     } catch (IllegalArgumentException invalid) {
       throw new Refusal("AE4407 " + invalid.getMessage());
     }

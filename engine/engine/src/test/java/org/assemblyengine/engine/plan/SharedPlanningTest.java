@@ -1114,6 +1114,17 @@ class SharedPlanningTest {
               .map(row -> row.at())
               .toList());
     }
+    var prior =
+        staged.rows().stream()
+            .filter(row -> row.stage() == 0 && row.at().equals(R))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(prior.after().isEmpty());
+    write(
+        "amber/guard.ae",
+        "protection guard { box = { min = [1,2,1] max = [1,2,1] } allows = [amber.b] }");
+    var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    assertEquals(staged.rows(), Planner.readShared(acting, id).rows());
   }
 
   @Test
@@ -1140,6 +1151,32 @@ class SharedPlanningTest {
     }
     assertFalse(Files.exists(root.resolve(".ae-world/history")));
     assertFalse(Files.exists(root.resolve(".ae-world/ownership/manifest.json")));
+  }
+
+  @Test
+  void stopsSupportReadsAtThePreviousChangeInALongChain() throws IOException {
+    write(
+        "amber/top.ae",
+        "cells amber.c { box = { min = [1,2,1] max = [1,15,1] } block = \"minecraft:grass\" }");
+    var comparison = planner.planShared(snapshot, registry, 1);
+    var checked = checked(comparison);
+    assertEquals(15, checked.plan().staging().orElseThrow().stages().size());
+    assertEquals(29, checked.rows().size());
+    for (int stage = 1; stage < 15; stage++) {
+      int index = stage;
+      assertEquals(
+          List.of(new Position(1, stage, 1), new Position(1, stage + 1, 1)),
+          checked.rows().stream()
+              .filter(row -> row.stage() == index)
+              .map(row -> row.at())
+              .toList());
+    }
+    var built = comparison.files();
+    var claims =
+        new String(built.files().get("claims.json"), java.nio.charset.StandardCharsets.UTF_8);
+    int start = claims.indexOf(",{\"after\":", claims.indexOf("\"stage\":0"));
+    int end = claims.indexOf(",{\"after\":", start + 1);
+    refusesChange(built, "claims.json", claims.substring(start, end), "");
   }
 
   @Test

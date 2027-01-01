@@ -422,6 +422,23 @@ class ClaimFilesTest {
             P, 0, List.of(), Optional.empty(), List.of(), Optional.of(legacy), Optional.of(empty));
     var encoded = ClaimFiles.writePlan(WORLD, "amber", ROLES, List.of(row));
     assertEquals(List.of(row), plan(new String(encoded, UTF_8)));
+    var read =
+        new PlanRow(
+            P, 1, List.of(), Optional.empty(), List.of(), Optional.of(empty), Optional.of(empty));
+    var repeated = List.of(row, read);
+    assertEquals(
+        repeated, plan(new String(ClaimFiles.writePlan(WORLD, "amber", ROLES, repeated), UTF_8)));
+    refuses(() -> ClaimFiles.writePlan(WORLD, "amber", ROLES, List.of(read)));
+    var invalid =
+        files
+            .getFirst()
+            .replace("\"stage\":0", "\"stage\":1")
+            .replace(
+                "\"before\":null",
+                "\"before\":{\"claims\":[],\"legacy\":null,\"original\":{\"block\":\"minecraft:air\",\"properties\":{}},"
+                    + "\"refresh\":null,\"result\":{\"co_owners\":[],\"content\":{\"block\":\"minecraft:air\","
+                    + "\"properties\":{}},\"owner\":null}}");
+    refuses(() -> plan(invalid));
     refuses(() -> ClaimFiles.writePlan(WORLD, "blue", ROLES, List.of(row)));
     refuses(() -> ClaimFiles.writeChunk(WORLD, ROLES, List.of(new ChunkRow(P, empty))));
     refuses(() ->

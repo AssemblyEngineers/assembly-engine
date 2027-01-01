@@ -223,15 +223,7 @@ final class ClaimFiles {
       } else if (row.stage() > 0
           && !row.before()
               .equals(Optional.ofNullable(changed.get(row.at())).flatMap(PlanRow::after))) {
-        row.before()
-            .ifPresent(state -> {
-              state.checkRecorded(row.at());
-              if (state.claims().isEmpty()
-                  && state.legacy().isEmpty()
-                  && state.refresh().isEmpty()) {
-                throw new IllegalArgumentException("A pending refresh needs its earlier proposal.");
-              }
-            });
+        row.before().ifPresent(state -> state.checkRecorded(row.at()));
       }
       row.intended().ifPresent(result -> ClaimJson.checkResult(row.design(), result));
       checkRefresh(assembly, row);

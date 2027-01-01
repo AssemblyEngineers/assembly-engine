@@ -201,7 +201,8 @@ public final class SharedCells {
         throw new IllegalArgumentException("Stages differ from the ordered write units.");
       }
       var expected =
-          ClaimStages.partition(comparison, List.copyOf(cells.values()), order, split, registry);
+          ClaimStages.partition(
+              comparison, List.copyOf(cells.values()), order, split, registry, rows.size());
       if (!expected.equals(rows)) {
         throw new IllegalArgumentException("Claim rows differ from the stage requirements.");
       }

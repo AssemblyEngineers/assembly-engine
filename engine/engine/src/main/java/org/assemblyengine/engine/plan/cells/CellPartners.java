@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan.cells;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -46,9 +47,25 @@ final class CellPartners {
     return snapshot.read(at).flatMap(content -> partner(at, content));
   }
 
-  /// A restored original can have a different partner from the current block.
-  Optional<Position> partner(Position at, Content content) {
+  /// A restored original can have a different partner and support from the current block.
+  void originalDependencies(Position at, Content content, Set<Position> next) {
+    partner(at, content).ifPresent(next::add);
+    support(registry, at, content).ifPresent(next::add);
+  }
+
+  private Optional<Position> partner(Position at, Content content) {
     return partnerOf(content).map(direction -> CellPrediction.step(at, direction));
+  }
+
+  /// Resolve the physical support for the actual state, including its chosen properties.
+  static Optional<Position> support(Registry registry, Position at, Content content) {
+    var family = registry.blocks().get(content.block());
+    return family == null
+        ? Optional.empty()
+        : family
+            .traits()
+            .supportOf(content.properties())
+            .map(side -> CellPrediction.step(at, side));
   }
 
   /// The direction from a content to the cell of its other half, if it is a half.

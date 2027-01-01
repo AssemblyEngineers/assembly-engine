@@ -109,7 +109,8 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
     }
     for (var row : rows) {
       var at = Coordinates.toSync(row.at());
-      if (!writes.contains(at)) continue;
+      // A support or unit read can precede a write to the same position.
+      if (!writes.contains(at) || row.before().equals(row.after())) continue;
       var conflicts = conflicts(acting.assembly(), acting.dimension(), at, candidates);
       if (!conflicts.isEmpty()) {
         throw new ClaimDesign.Refusal("AE4407 " + String.join(" ", conflicts));

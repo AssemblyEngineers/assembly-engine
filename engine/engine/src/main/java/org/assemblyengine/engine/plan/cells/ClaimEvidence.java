@@ -189,6 +189,9 @@ public final class ClaimEvidence {
     /// History and initial plan states require a receipt for every contribution.
     void checkRecorded(Position at) {
       checkUnits(at);
+      if (claims.isEmpty() && legacy.isEmpty() && refresh.isEmpty()) {
+        throw new IllegalArgumentException("Expected null for an unclaimed state.");
+      }
       if (claims.stream().anyMatch(claim -> claim.source().isEmpty())) {
         throw new IllegalArgumentException("A recorded contribution needs a receipt.");
       }

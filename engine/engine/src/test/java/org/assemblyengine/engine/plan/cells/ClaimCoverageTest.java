@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan.cells;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -43,8 +44,10 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.SupportCondition;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
@@ -691,6 +694,24 @@ class ClaimCoverageTest {
   }
 
   @Test
+  void includesTheSupportOfARestoredOriginal() throws IOException {
+    capture(PlanData.STONE);
+    var prior = state(List.of(applied("amber.b", R, List.of())));
+    var restoring =
+        new State(
+            PlanData.grass(), prior.claims(), prior.result(), Optional.empty(), Optional.empty());
+    var release = compare(Map.of(R, restoring));
+    assertEquals(List.of(P, R), release.rows().stream().map(row -> row.at()).toList());
+    assertEquals(List.of("amber.b"), release.releases());
+    var write = assertInstanceOf(WriteCell.class, release.cells().getFirst());
+    assertEquals(PlanData.STONE, write.from());
+    assertEquals(PlanData.grass(), write.to());
+    var staged =
+        release.staged(new Staging(1, List.of(1)), List.of(List.of(write)), PlanData.supported());
+    assertEquals(List.of(P, R), staged.rows().stream().map(row -> row.at()).toList());
+  }
+
+  @Test
   void checksRestoredOriginalsAndStrandedSnapshotPartners() throws IOException {
     capture(PlanData.STONE);
     var prior = state(List.of(applied("amber.b", P, List.of())));
@@ -698,7 +719,9 @@ class ClaimCoverageTest {
     var restoring =
         new State(lower, prior.claims(), prior.result(), Optional.empty(), Optional.empty());
     var release = compare(Map.of(P, restoring));
-    assertEquals(List.of(P, R), release.rows().stream().map(row -> row.at()).toList());
+    assertEquals(
+        List.of(new Position(1, 0, 1), P, R),
+        release.rows().stream().map(row -> row.at()).toList());
     assertEquals("AE5001", release.findings().getFirst().code());
     assertEquals("amber.b", release.findings().getFirst().element());
     capture(lower, PlanData.tallGrass("upper"));

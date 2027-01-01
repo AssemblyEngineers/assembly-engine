@@ -244,7 +244,7 @@ public final class ClaimCoverage {
         next.addAll(dependents.getOrDefault(at, List.of()));
         var state = applied.get(at);
         if (state != null) {
-          if (partners != null) partners.partner(at, state.original()).ifPresent(next::add);
+          if (partners != null) partners.originalDependencies(at, state.original(), next);
           for (var claim : state.claims()) extend(next, claim);
         }
         for (var setter : setters.getOrDefault(at, List.of())) {

@@ -7,7 +7,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
@@ -16,7 +15,6 @@ import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.extension.api.space.Position;
-import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
 
 /// Derive the same stage footprint from a locked comparison or a checked directory. Only the
@@ -33,7 +31,8 @@ final class ClaimStages {
       List<PlanCell> cells,
       List<List<WriteCell>> order,
       Staging split,
-      Registry registry) {
+      Registry registry,
+      int maxRows) {
     var stages = new ClaimStages();
     for (var row : rows) {
       stages.rows.put(row.at(), row);
@@ -56,7 +55,7 @@ final class ClaimStages {
       for (var write : unit) stages.visible(write, registry);
     }
     stages.assign();
-    return stages.projections();
+    return stages.projections(maxRows);
   }
 
   /// A changed contribution binds all changes of its unit together. An unchanged contender requires
@@ -104,30 +103,19 @@ final class ClaimStages {
       CellPartners.partnerOf(registry, content)
           .ifPresent(side -> require(at, CellPrediction.step(at, side)));
     }
-    support(registry, at, write.to())
+    CellPartners.support(registry, at, write.to())
         .ifPresent(support -> {
           require(at, support);
           if (anchors.getOrDefault(support, 0) > stage) {
             throw new IllegalArgumentException("Support follows its dependent at " + at);
           }
         });
-    support(registry, at, write.from())
+    CellPartners.support(registry, at, write.from())
         .ifPresent(support -> {
           if (anchors.getOrDefault(support, stage) < stage) {
             throw new IllegalArgumentException("Support removed before its dependent at " + at);
           }
         });
-  }
-
-  /// Use the registry rule for the actual written state, including its chosen properties.
-  private static Optional<Position> support(Registry registry, Position at, Content content) {
-    var family = registry.blocks().get(content.block());
-    return family == null
-        ? Optional.empty()
-        : family
-            .traits()
-            .supportOf(content.properties())
-            .map(side -> CellPrediction.step(at, side));
   }
 
   /// Propagate the fixed boundaries through linked changes before assigning index-only changes.
@@ -151,20 +139,24 @@ final class ClaimStages {
 
   /// Keep dependency reads ordered within each stage. Only an otherwise unused lookup needs a
   /// default stage. The closed footprint can include empty positions that have no contribution.
-  private List<PlanRow> projections() {
+  private List<PlanRow> projections(int maxRows) {
     var stages = new TreeMap<Integer, Set<Position>>();
     anchors.forEach(
         (at, stage) -> stages.computeIfAbsent(stage, _ -> new LinkedHashSet<>()).add(at));
     var covered = new LinkedHashSet<Position>();
-    for (var positions : stages.values()) {
-      extend(positions);
+    int remaining = maxRows;
+    for (var entry : stages.entrySet()) {
+      var positions = entry.getValue();
+      extend(entry.getKey(), positions, remaining);
+      remaining -= positions.size();
       covered.addAll(positions);
     }
     var zero = stages.computeIfAbsent(0, _ -> new LinkedHashSet<>());
+    int prior = zero.size();
     for (var at : rows.keySet()) {
       if (!covered.contains(at)) zero.add(at);
     }
-    extend(zero);
+    extend(0, zero, remaining + prior);
     var result = new ArrayList<PlanRow>();
     stages.forEach((stage, positions) ->
         positions.stream()
@@ -173,11 +165,17 @@ final class ClaimStages {
     return List.copyOf(result);
   }
 
-  /// Follow each dependency once within a stage, including cycles of paired members.
-  private void extend(Set<Position> positions) {
+  /// A read across a stage boundary witnesses the other stage's result. Only that stage needs the
+  /// dependencies of its change. Stop a damaged file before expanding past its row count.
+  private void extend(int stage, Set<Position> positions, int limit) {
     var pending = new ArrayDeque<>(positions);
     while (!pending.isEmpty()) {
-      for (var dependency : Objects.requireNonNull(reads.get(pending.removeFirst()))) {
+      if (positions.size() > limit) {
+        throw new IllegalArgumentException("Missing required claim rows for stage " + stage);
+      }
+      var at = pending.removeFirst();
+      if (anchors.getOrDefault(at, stage) != stage) continue;
+      for (var dependency : Objects.requireNonNull(reads.get(at))) {
         if (positions.add(dependency)) pending.addLast(dependency);
       }
     }

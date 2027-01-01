@@ -74,7 +74,12 @@ final class ClaimJson {
                     pair -> new JsonArray(List.of(string(pair.loser()), string(pair.winner())))),
             "before",
                 row.before()
-                    .map(state -> state(state, beforeSide(row.stage())))
+                    .map(state ->
+                        state(
+                            state,
+                            row.stage() > 0 && row.before().equals(row.after())
+                                ? Side.PROPOSED
+                                : Side.RECORDED))
                     .orElse(JsonNull.NULL),
             "after", row.after().map(state -> state(state, Side.PROPOSED)).orElse(JsonNull.NULL)));
   }
@@ -92,13 +97,14 @@ final class ClaimJson {
             node.member("yields").array().stream().map(ClaimJson::readYield).toList(),
             readOptional(
                 node.member("before"),
-                state -> readState(state, beforeSide(node.member("stage").intValue()))),
+                state ->
+                    readState(
+                        state,
+                        node.member("stage").intValue() > 0
+                                && state.value().equals(node.member("after").value())
+                            ? Side.PROPOSED
+                            : Side.RECORDED)),
             readOptional(node.member("after"), state -> readState(state, Side.PROPOSED))));
-  }
-
-  /// ClaimFiles verifies that any pending state is an exact read of an earlier proposal.
-  private static Side beforeSide(int stage) {
-    return stage > 0 ? Side.PROPOSED : Side.RECORDED;
   }
 
   private static Yield readYield(Tree node) {
