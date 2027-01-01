@@ -24,7 +24,7 @@ import picocli.CommandLine.Parameters;
       "                      [--role <name> --height <number>] [--help]"
     },
     preprocessor = ArgumentOrder.Arguments.class)
-final class KitHeightsCommand implements SiteCommand {
+final class KitHeightsCommand implements SiteCommand, ArgumentOrder.OptionsTogether {
   @Parameters(
       arity = "1",
       paramLabel = "<path>",
@@ -53,6 +53,11 @@ final class KitHeightsCommand implements SiteCommand {
       paramLabel = "<number>",
       description = "The positive height to request with --role.")
   String height;
+
+  @Override
+  public List<String> together() {
+    return List.of("--role", "--height");
+  }
 
   @Override
   public Optional<Refusal> usage(UsageText.Typed line) {

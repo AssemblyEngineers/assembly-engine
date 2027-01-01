@@ -89,6 +89,23 @@ final class ArgumentOrder {
   /// take, where another command that takes nothing reads any word as an argument it does not take.
   interface DashWordIsAnOption {}
 
+  /// A command with a flag that it reads itself, right after its name and nowhere else. Picocli
+  /// does not know the flag, so a line written again has to be told to keep it.
+  interface LeadingFlag {
+    /// The flag, when the line has it anywhere other than as the value of an option.
+    Optional<String> typedFlag();
+
+    /// Whether the flag stood where the command takes it.
+    boolean flagLed();
+  }
+
+  /// A command with options that are given all together or not at all, which no option says of
+  /// itself.
+  interface OptionsTogether {
+    /// The names of those options.
+    List<String> together();
+  }
+
   /// Checks the arguments of `ae` or of a command that groups others: the group's own flags, each
   /// once, then the word of a command it groups, or `--help` in its place, or `help` or `--version`
   /// in the place of the first word after `ae`.
@@ -115,7 +132,7 @@ final class ArgumentOrder {
             command, Refusal.of(UsageCause.UNKNOWN_OPTION, refusedShort(command, flags, words)));
       }
       if (!json && !words.isEmpty()) {
-        if (isHelp(words.getFirst())) {
+        if (isHelp(words.getFirst(), words)) {
           info.put(USAGE_HELP_REQUESTED, true);
           return true;
         }
@@ -152,7 +169,8 @@ final class ArgumentOrder {
     }
 
     /// Reads the words after `ae help` as the words of a command, and leaves picocli the line that
-    /// asks that command for its help.
+    /// asks that command for its help. To every command `help` is no word of `ae`, so a line this
+    /// refuses has an unknown command, whatever stands in it.
     private static void askForHelp(Stack<String> arguments, CommandSpec root, List<String> words) {
       CommandSpec reached = root;
       var path = new ArrayList<String>();
@@ -160,7 +178,11 @@ final class ArgumentOrder {
         String word = words.get(at);
         if (isHelp(word)) continue;
         if (!reached.subcommands().containsKey(word)) {
-          throw new UsageError(reached, notACommand(reached, words.subList(at, words.size())));
+          UsageText.Text text =
+              word.startsWith("-")
+                  ? notWithHelp(root, path, words.subList(at, words.size()))
+                  : UsageText.noCommand(reached, word);
+          throw new UsageError(reached, Refusal.of(UsageCause.UNKNOWN_COMMAND, text));
         }
         path.add(word);
         reached = reached.subcommands().get(word).getCommandSpec();
@@ -171,6 +193,24 @@ final class ArgumentOrder {
       for (String word : path.reversed()) {
         arguments.push(word);
       }
+    }
+
+    /// Why the first of the words left, an option, does not stand after `ae help` and the words of
+    /// `path`. `--json` and `--short` leave the words after them to be meant; another option takes
+    /// them with it, as they may be its value.
+    private static UsageText.Text notWithHelp(
+        CommandSpec root, List<String> path, List<String> left) {
+      String flag = left.getFirst();
+      var written = new ArrayList<>(List.of(Ae.HELP_WORD));
+      written.addAll(path);
+      List<String> renderings = List.of(Ae.JSON, Ae.SHORT);
+      if (renderings.contains(flag)) {
+        left.stream()
+            .filter(word -> !renderings.contains(word))
+            .map(UsageText::shell)
+            .forEach(written::add);
+      }
+      return UsageText.notWithHelp(flag, UsageText.line(root, written.stream()));
     }
 
     /// Whether a word is the option of this command that asks for the version. Only `ae` has one.
@@ -295,7 +335,8 @@ final class ArgumentOrder {
     public boolean preprocess(
         Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
       // No value of a solve starts with `-`, so a word that asks for help never is one.
-      if (!chosenJson(command) && inOrder(arguments).stream().anyMatch(ArgumentOrder::isHelp)) {
+      List<String> ordered = inOrder(arguments);
+      if (!chosenJson(command) && ordered.stream().anyMatch(word -> isHelp(word, ordered))) {
         info.put(USAGE_HELP_REQUESTED, true);
         return true;
       }
@@ -379,7 +420,7 @@ final class ArgumentOrder {
     String placeholder = scoped ? "<element>" : "<assembly>.<element>";
     List<String> items =
         Stream.concat(Stream.of(placeholder), wanted.stream()).map(UsageText::code).toList();
-    var written = withElement(line.words(), placeholder);
+    var written = withElement(line.words().stream().map(UsageText::shell).toList(), placeholder);
     written.addAll(wanted);
     var lines = new ArrayList<String>();
     lines.add(UsageText.line(line.command(), written.stream()));
@@ -397,7 +438,7 @@ final class ArgumentOrder {
     while (place < words.size() && words.get(place).equals(ASSEMBLY)) {
       place = Math.min(place + 2, words.size());
     }
-    var written = new ArrayList<>(words.stream().map(UsageText::shell).toList());
+    var written = new ArrayList<>(words);
     written.add(place, element);
     return written;
   }
@@ -459,6 +500,11 @@ final class ArgumentOrder {
     return word.equals(Ae.HELP) || word.equals(Ae.HELP_LETTER);
   }
 
+  // With `--json` anywhere on the line only `--help` asks for help, so `-h` is refused there.
+  private static boolean isHelp(String word, List<String> line) {
+    return isHelp(word) && (word.equals(Ae.HELP) || !line.contains(Ae.JSON));
+  }
+
   /// The options a command takes. `--help` is an option of every command for picocli, so that its
   /// help lists it, and `--version` is one of `ae`, but the table reads them as options no command
   /// takes.
@@ -478,7 +524,7 @@ final class ArgumentOrder {
     int next = 0;
     while (next < arguments.size()) {
       String argument = arguments.get(next);
-      if (isHelp(argument)) {
+      if (isHelp(argument, arguments)) {
         return true;
       }
       OptionSpec option = taken(command).get(argument);
@@ -510,10 +556,23 @@ final class ArgumentOrder {
         : Refusal.of(UsageCause.UNKNOWN_COMMAND, UsageText.noCommand(group, word));
   }
 
+  /// An option the command does not read where it stands. A leading flag is an option it has, so
+  /// such a word is given twice, or stands too late and the line is written with it in order.
   private static Optional<Refusal> unknown(
       CommandSpec command, String word, List<String> arguments) {
-    return Optional.of(
-        Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.option(command, word, arguments)));
+    UsageText.Text text;
+    if (command.userObject() instanceof LeadingFlag leading
+        && leading.typedFlag().filter(word::equals).isPresent()) {
+      text =
+          leading.flagLed()
+              ? UsageText.twice(word)
+              : idNotFirst(
+                  new UsageText.Typed(command, arguments),
+                  command.positionalParameters().getFirst());
+    } else {
+      text = UsageText.option(command, word, arguments);
+    }
+    return Optional.of(Refusal.of(UsageCause.UNKNOWN_OPTION, text));
   }
 
   private static Optional<Refusal> twice(String option) {
@@ -731,11 +790,19 @@ final class ArgumentOrder {
       return Optional.empty();
     }
 
-    /// The element just read stands after an option it has to stand before.
+    /// The element just read stands after an option it has to stand before. The line to write also
+    /// has what the solve still lacks.
     private UsageText.Text elementLate(String name, String option) {
       var others = new ArrayList<>(arguments);
       others.remove(next - 1);
-      var written = withElement(others, UsageText.shell(name));
+      Rest rest = rest(others, options);
+      var written = withElement(rest.written(), UsageText.shell(name));
+      rest.bare().map(UsageText::shell).ifPresent(written::add);
+      Stream.of(ASSEMBLY, COMPONENT, SOLVER)
+          .filter(wanted -> !rest.given().contains(wanted))
+          .filter(wanted -> !wanted.equals(ASSEMBLY) || !name.contains("."))
+          .map(wanted -> withValue(options, wanted))
+          .forEach(written::add);
       return UsageText.of(
           code(command.qualifiedName())
               + " takes "
@@ -909,43 +976,25 @@ final class ArgumentOrder {
   }
 
   /// What a line needs when no id stands first: the id may stand later, after options, and then
-  /// only has to move.
+  /// only has to move. A leading flag that stands later has to move too, and is said first.
   private static UsageText.Text idNotFirst(UsageText.Typed line, PositionalParamSpec id) {
-    Map<String, OptionSpec> options = taken(line.command());
-    var given = new LinkedHashSet<String>();
-    var others = new ArrayList<String>();
-    Optional<String> found = Optional.empty();
-    // The label of a value the last option still needs.
-    String open = "";
-    int next = 0;
-    while (next < line.words().size()) {
-      String word = line.words().get(next++);
-      OptionSpec option = options.get(word);
-      if (option == null && !word.startsWith("-") && found.isEmpty()) {
-        found = Optional.of(word);
-        continue;
-      }
-      others.add(UsageText.shell(word));
-      if (option == null) continue;
-      given.add(word);
-      if (option.arity().max() > 0) {
-        if (next == line.words().size()) {
-          open = option.paramLabel();
-        } else {
-          others.add(UsageText.shell(line.words().get(next++)));
-        }
-      }
-    }
-    if (!open.isEmpty()) others.add(open);
-    List<String> required = requiredLeftOut(options, given);
+    CommandSpec command = line.command();
+    Map<String, OptionSpec> options = taken(command);
+    Rest rest = rest(line.words(), options);
+    List<String> lacking = lacking(command, options, rest.given());
     var written = new ArrayList<String>();
-    written.add(found.map(UsageText::shell).orElse(id.paramLabel()));
-    written.addAll(others);
-    written.addAll(required);
-    String whole = UsageText.line(line.command(), written.stream());
-    if (found.isPresent()) {
+    written.add(rest.bare().map(UsageText::shell).orElse(id.paramLabel()));
+    written.addAll(rest.written());
+    written.addAll(lacking);
+    String whole = UsageText.line(command, written.stream());
+    if (command.userObject() instanceof LeadingFlag leading
+        && leading.typedFlag().isPresent()
+        && !leading.flagLed()) {
+      return UsageText.flagLate(command, leading.typedFlag().orElseThrow(), whole);
+    }
+    if (rest.bare().isPresent()) {
       return UsageText.of(
-          code(line.command().qualifiedName())
+          code(command.qualifiedName())
               + " needs "
               + code(id.paramLabel())
               + " before "
@@ -954,8 +1003,55 @@ final class ArgumentOrder {
           "Write " + code(whole) + ".");
     }
     List<String> items =
-        Stream.concat(Stream.of(id.paramLabel()), required.stream()).map(UsageText::code).toList();
-    return UsageText.needs(line.command(), items, List.of(whole));
+        Stream.concat(Stream.of(id.paramLabel()), lacking.stream()).map(UsageText::code).toList();
+    return UsageText.needs(command, items, List.of(whole));
+  }
+
+  /// The words of a line apart from its id or element.
+  ///
+  /// @param given the options the command takes that the words have
+  /// @param bare the first word that is neither an option nor the value of one
+  /// @param written every other word as it is written again, and last the label of a value the last
+  ///   option still needs
+  private record Rest(Set<String> given, Optional<String> bare, List<String> written) {}
+
+  /// Reads the words by the options the command takes, without refusing any of them.
+  private static Rest rest(List<String> words, Map<String, OptionSpec> options) {
+    var given = new LinkedHashSet<String>();
+    var written = new ArrayList<String>();
+    Optional<String> bare = Optional.empty();
+    int next = 0;
+    while (next < words.size()) {
+      String word = words.get(next++);
+      OptionSpec option = options.get(word);
+      if (option == null && !word.startsWith("-") && bare.isEmpty()) {
+        bare = Optional.of(word);
+        continue;
+      }
+      written.add(UsageText.shell(word));
+      if (option == null) continue;
+      given.add(word);
+      if (option.arity().max() > 0) {
+        written.add(
+            next == words.size() ? option.paramLabel() : UsageText.shell(words.get(next++)));
+      }
+    }
+    return new Rest(given, bare, written);
+  }
+
+  /// The options a line still has to give, as a line gives them: the required ones, and the others
+  /// of a set of which it has one.
+  private static List<String> lacking(
+      CommandSpec command, Map<String, OptionSpec> options, Set<String> given) {
+    var lacking = new ArrayList<>(requiredLeftOut(options, given));
+    if (command.userObject() instanceof OptionsTogether set
+        && set.together().stream().anyMatch(given::contains)) {
+      set.together().stream()
+          .filter(name -> !given.contains(name))
+          .map(name -> withValue(options, name))
+          .forEach(lacking::add);
+    }
+    return lacking;
   }
 
   /// `missing_option` when required options were not given, naming all of them.

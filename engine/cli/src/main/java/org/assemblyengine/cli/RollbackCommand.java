@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Stack;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.RollbackOutcome;
@@ -9,6 +10,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.IParameterPreprocessor;
 import picocli.CommandLine.Model.ArgSpec;
 import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Model.OptionSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
@@ -28,13 +30,26 @@ import picocli.CommandLine.Parameters;
     // `--stage` is not a picocli option, so the synopsis picocli would write leaves it out.
     customSynopsis = "ae rollback [--stage] <receipt> --servers <file> --server <name> [--help]",
     preprocessor = RollbackCommand.StageFirst.class)
-final class RollbackCommand implements SiteCommand {
+final class RollbackCommand implements SiteCommand, ArgumentOrder.LeadingFlag {
   // Written before the receipt id, and nowhere else.
   private static final String STAGE = "--stage";
 
   // Whether `--stage` led the arguments. StageFirst reads it rather than picocli, which would take
   // an option anywhere on the line.
   boolean stages;
+
+  // Whether `--stage` stands further on, where the command does not take it.
+  private boolean stageLater;
+
+  @Override
+  public Optional<String> typedFlag() {
+    return stages || stageLater ? Optional.of(STAGE) : Optional.empty();
+  }
+
+  @Override
+  public boolean flagLed() {
+    return stages;
+  }
 
   @Parameters(
       index = "0",
@@ -66,13 +81,27 @@ final class RollbackCommand implements SiteCommand {
     @Override
     public boolean preprocess(
         Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
-      if (!arguments.isEmpty()
-          && arguments.peek().equals(STAGE)
-          && command.userObject() instanceof RollbackCommand rollback) {
-        arguments.pop();
-        rollback.stages = true;
+      if (command.userObject() instanceof RollbackCommand rollback) {
+        if (!arguments.isEmpty() && arguments.peek().equals(STAGE)) {
+          arguments.pop();
+          rollback.stages = true;
+        }
+        rollback.stageLater = hasStage(arguments, command);
       }
       return ArgumentOrder.check(arguments, command, info);
+    }
+
+    /// Whether `--stage` is among the arguments other than as the value of an option. Picocli keeps
+    /// the next argument on the top of the stack.
+    private static boolean hasStage(Stack<String> arguments, CommandSpec command) {
+      int next = arguments.size() - 1;
+      while (next >= 0) {
+        String argument = arguments.get(next);
+        if (argument.equals(STAGE)) return true;
+        OptionSpec option = command.findOption(argument);
+        next -= option != null && option.arity().max() > 0 ? 2 : 1;
+      }
+      return false;
     }
   }
 

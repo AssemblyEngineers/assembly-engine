@@ -1,2 +1,2 @@
-error[AE1003]: `ae rollback` has no option `--stage`.
-  = help: Run `ae rollback --help` for its options.
+error[AE1003]: `--stage` goes right after `ae rollback`.
+  = help: Write `ae rollback --stage r-000000000001 --servers servers.json --server sandbox`.

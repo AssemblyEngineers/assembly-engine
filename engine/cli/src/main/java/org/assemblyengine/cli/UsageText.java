@@ -17,8 +17,9 @@ final class UsageText {
   // The columns of a typed word that are shown before it is cut.
   private static final int WORD_COLUMNS = 80;
 
-  // A word a shell reads as it is written.
-  private static final Pattern PLAIN_WORD = Pattern.compile("[A-Za-z0-9_./:,=@%+-]+");
+  // A word a shell reads as it is written. zsh reads one that starts with `=` as the path of a
+  // command.
+  private static final Pattern PLAIN_WORD = Pattern.compile("(?!=)[A-Za-z0-9_./:,=@%+-]+");
 
   /// The commands that take `--short`.
   static final List<String> SHORT_COMMANDS = List.of("fmt", "fix", "plan", "solve");
@@ -38,9 +39,24 @@ final class UsageText {
     }
   }
 
-  /// The line of a command with words that are already written as a shell reads them.
+  /// The line of a command with words that are already written as a shell reads them. A leading
+  /// flag that was typed goes right after the command, wherever it stands among them.
   static String line(CommandSpec command, Stream<String> written) {
-    return String.join(" ", Stream.concat(Stream.of(command.qualifiedName()), written).toList());
+    var line = new ArrayList<String>();
+    line.add(command.qualifiedName());
+    Optional<String> flag =
+        command.userObject() instanceof ArgumentOrder.LeadingFlag leading
+            ? leading.typedFlag()
+            : Optional.empty();
+    flag.ifPresent(line::add);
+    boolean value = false;
+    for (String word : written.toList()) {
+      if (!value && flag.filter(word::equals).isPresent()) continue;
+      OptionSpec option = command.findOption(word);
+      value = !value && option != null && option.arity().max() > 0;
+      line.add(word);
+    }
+    return String.join(" ", line);
   }
 
   /// A typed word as it is shown.
@@ -109,6 +125,11 @@ final class UsageText {
 
   /// An option the command does not take, with the words that were typed after the command.
   static Text option(CommandSpec command, String word, List<String> words) {
+    Optional<String> clashing = besideJson(command, word, words);
+    if (clashing.isPresent()) {
+      String heading = code(clashing.get()) + " does not go with " + code(Ae.JSON) + ".";
+      return of(heading, "Give one of them.");
+    }
     boolean shortElsewhere = word.equals(Ae.SHORT) && !SHORT_COMMANDS.contains(command.name());
     if (word.equals(Ae.JSON) || (word.equals(Ae.SHORT) && !shortElsewhere)) {
       return beforeCommand(command, word, words);
@@ -129,6 +150,36 @@ final class UsageText {
             .map(close -> "Did you mean " + code(close) + "?")
             .orElseGet(() ->
                 "Run " + code(command.qualifiedName() + " " + Ae.HELP) + " for its options."));
+  }
+
+  /// The flag of the line that does not go with `--json`, when the word is that flag or is `--json`
+  /// beside it. Moving `--json` before the command would give a line that is refused too.
+  private static Optional<String> besideJson(CommandSpec command, String word, List<String> words) {
+    boolean shortBefore =
+        command.root().userObject() instanceof Ae ae && ae.rendering() == Rendering.SHORT;
+    boolean json = word.equals(Ae.JSON);
+    boolean jsonBesideShort = json && (shortBefore || words.contains(Ae.SHORT));
+    boolean shortBesideJson = word.equals(Ae.SHORT) && words.contains(Ae.JSON);
+    if (SHORT_COMMANDS.contains(command.name()) && (shortBesideJson || jsonBesideShort)) {
+      return Optional.of(Ae.SHORT);
+    }
+    boolean helpBesideJson = word.equals(Ae.HELP_LETTER) && words.contains(Ae.JSON);
+    boolean jsonBesideHelp = json && words.contains(Ae.HELP_LETTER);
+    return helpBesideJson || jsonBesideHelp ? Optional.of(Ae.HELP_LETTER) : Optional.empty();
+  }
+
+  /// An option among the words after `ae help`, with the line that asks for the help without it.
+  static Text notWithHelp(String option, String line) {
+    return of(
+        code(typed(option)) + " does not go with " + code(Ae.HELP_WORD) + ".",
+        "Write " + code(line) + ".");
+  }
+
+  /// A flag that stands right after its command, written further on, with the line in order.
+  static Text flagLate(CommandSpec command, String flag, String line) {
+    return of(
+        code(flag) + " goes right after " + code(command.qualifiedName()) + ".",
+        "Write " + code(line) + ".");
   }
 
   /// An option, or a word that may be given only once, as it is shown.
@@ -242,16 +293,22 @@ final class UsageText {
         + " have a short form.";
   }
 
-  /// An option of `ae` written after the command, with the line written as it is meant.
+  /// An option of `ae` written after the command, with the line written as it is meant. A group
+  /// with nothing after it still needs one of its commands.
   private static Text beforeCommand(CommandSpec command, String flag, List<String> words) {
-    var line = new ArrayList<String>();
-    line.add(command.root().name());
-    line.add(flag);
-    String path = command.qualifiedName().substring(command.root().name().length()).strip();
-    if (!path.isEmpty()) line.add(path);
-    words.stream().filter(word -> !word.equals(flag)).map(UsageText::shell).forEach(line::add);
-    return of(
-        code(flag) + " goes before the command.", "Write " + code(String.join(" ", line)) + ".");
+    String root = command.root().name();
+    String rest =
+        line(command, words.stream().filter(word -> !word.equals(flag)).map(UsageText::shell))
+            .substring(root.length())
+            .strip();
+    String missing =
+        !command.subcommands().isEmpty() && words.stream().allMatch(flag::equals)
+            ? "<command>"
+            : "";
+    String line =
+        String.join(
+            " ", Stream.of(root, flag, rest, missing).filter(part -> !part.isEmpty()).toList());
+    return of(code(flag) + " goes before the command.", "Write " + code(line) + ".");
   }
 
   /// An option joined to a value with `=`, which no command reads.

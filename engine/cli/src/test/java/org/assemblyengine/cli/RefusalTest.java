@@ -28,6 +28,7 @@ import picocli.CommandLine.Model.OptionSpec;
 /// that cover every command or every value form find them in the command model and in [Form].
 class RefusalTest {
   private static final String PLAN = "p-0123456789abcdef";
+  private static final String RECEIPT = "r-000000000001";
 
   private static final String ADD_BY_ID =
       "Usage: ae component add <id> [<id> ...] --distribution <file> [--version <version>]"
@@ -41,7 +42,7 @@ class RefusalTest {
   private record Result(int status, String out, String err) {}
 
   /// A command, by the words that name it.
-  private record Named(List<String> words, CommandLine command) {}
+  record Named(List<String> words, CommandLine command) {}
 
   private Result run(List<String> line) {
     var out = new ByteArrayOutputStream();
@@ -83,8 +84,13 @@ class RefusalTest {
         line::toString);
   }
 
-  // Before a command with no short form, `--short` is the first thing that is wrong.
+  // Before a command with no short form, `--short` is the first thing that is wrong. Before one
+  // with a short form, a `--json` to be moved would then stand beside it.
   private static String shortHeading(String first, String heading) {
+    if (heading.equals("`--json` goes before the command.")
+        && UsageText.SHORT_COMMANDS.contains(first)) {
+      return "`--short` does not go with `--json`.";
+    }
     boolean command = commands().anyMatch(named -> named.words().equals(List.of(first)));
     if (first.equals("help") || (command && !UsageText.SHORT_COMMANDS.contains(first))) {
       String what = command ? "ae " + first : first;
@@ -426,7 +432,7 @@ class RefusalTest {
     return line;
   }
 
-  private static String sample(ArgSpec argument) {
+  static String sample(ArgSpec argument) {
     return hasForm(argument) ? Invocation.form(argument).example() : "x";
   }
 
@@ -451,7 +457,176 @@ class RefusalTest {
         form.accepts() + " For example, `" + form.example() + "`.");
   }
 
-  private static Stream<Named> commands() {
+  @Test
+  void aSuggestedRollbackKeepsStage() {
+    assertRefused(
+        words("rollback --stage " + RECEIPT + " --servers s.json"),
+        adds("add --server <name>"),
+        "`ae rollback` needs `--server <name>`.",
+        "Write `ae rollback --stage " + RECEIPT + " --servers s.json --server <name>`.");
+    assertRefused(
+        words("rollback --stage " + RECEIPT + " --json --servers s.json --server x"),
+        cause("unknown_option"),
+        "`--json` goes before the command.",
+        "Write `ae --json rollback --stage " + RECEIPT + " --servers s.json --server x`.");
+    assertRefused(
+        words("rollback --stage"),
+        adds("add <receipt>"),
+        "`ae rollback` needs `<receipt>`, `--servers <file>` and `--server <name>`.",
+        "Write `ae rollback --stage <receipt> --servers <file> --server <name>`.");
+    assertRefused(
+        words("rollback --stage --servers s.json --server x " + RECEIPT),
+        adds("put <receipt> before --servers"),
+        "`ae rollback` needs `<receipt>` before `--servers`.",
+        "Write `ae rollback --stage " + RECEIPT + " --servers s.json --server x`.");
+  }
+
+  @Test
+  void stageInAnotherPlaceIsMovedAfterTheCommand() {
+    String heading = "`--stage` goes right after `ae rollback`.";
+    String whole = "Write `ae rollback --stage " + RECEIPT + " --servers s.json --server x`.";
+    assertRefused(
+        words("rollback " + RECEIPT + " --stage --servers s.json --server x"),
+        cause("unknown_option"),
+        heading,
+        whole);
+    assertRefused(
+        words("rollback --servers s.json --stage " + RECEIPT + " --server x"),
+        adds("put <receipt> before --servers"),
+        heading,
+        whole);
+    assertRefused(
+        words("rollback " + RECEIPT + " --stage"),
+        cause("unknown_option"),
+        heading,
+        "Write `ae rollback --stage " + RECEIPT + " --servers <file> --server <name>`.");
+    assertRefused(
+        words("rollback --stage --stage " + RECEIPT),
+        cause("unknown_option"),
+        "`--stage` is given twice.",
+        "Give it once.");
+  }
+
+  @Test
+  void helpHasNoJsonOrShortForm() {
+    for (String flag : List.of("--json", "--short")) {
+      String heading = "error[AE1003]: `" + flag + "` does not go with `help`.\n";
+      assertEquals(
+          new Result(2, "", heading + "  = help: Write `ae help`.\n"), run(words("help " + flag)));
+      assertEquals(
+          new Result(2, "", heading + "  = help: Write `ae help plan`.\n"),
+          run(words("help plan " + flag)));
+    }
+    assertRefused(
+        words("help plan --snapshot x"),
+        cause("unknown_command"),
+        "`--snapshot` does not go with `help`.",
+        "Write `ae help plan`.");
+  }
+
+  // These commands have a `--json` of their own, so a line with it is refused in JSON.
+  @Test
+  void aLineWithACommandsOwnJsonKeepsItsCause() {
+    String refused = "AE1003 " + cause("unknown_command") + ".\n";
+    for (String line :
+        List.of(
+            "help world inspect --json",
+            "help world convert --json",
+            "help world undo-conversion --preview --json",
+            "help world recover --json")) {
+      assertEquals(new Result(2, "", refused), run(words(line)), line);
+    }
+    assertEquals(
+        new Result(2, "", "AE1003 " + cause("unknown_option") + ".\n"),
+        run(words("world inspect -h --json")));
+    assertEquals(0, run(words("world inspect --help --json")).status());
+  }
+
+  // With `--json` anywhere on the line only `--help` asks for help.
+  @Test
+  void aShortHelpFlagBesideALaterJsonIsRefused() {
+    for (String line : List.of("-h --json", "plan -h --json", "world -h --json")) {
+      Result refused = run(words(line));
+      assertEquals(2, refused.status(), line);
+      assertEquals("", refused.out(), line);
+    }
+    // Moving `--json` before the command would give a line that is refused too.
+    String apart = "error[AE1003]: `-h` does not go with `--json`.\n  = help: Give one of them.\n";
+    for (String line : List.of("plan -h --json", "plan --json -h", "world -h --json")) {
+      assertEquals(new Result(2, "", apart), run(words(line)), line);
+    }
+    assertEquals(0, run(words("plan --help --json")).status());
+  }
+
+  @Test
+  void aKitQueryNamesThePathAndTheOtherHalfTogether() {
+    assertRefused(
+        words("kit heights --height 3"),
+        adds("put <path> before --height"),
+        "`ae kit heights` needs `<path>` and `--role <name>`.",
+        "Write `ae kit heights <path> --height 3 --role <name>`.");
+    assertRefused(
+        words("kit heights --role wall"),
+        adds("put <path> before --role"),
+        "`ae kit heights` needs `<path>` and `--height <number>`.",
+        "Write `ae kit heights <path> --role wall --height <number>`.");
+  }
+
+  @Test
+  void aSolveWithALateElementAlsoAddsWhatIsMissing() {
+    assertRefused(
+        words("solve --component acme.a --solver s track"),
+        cause("unexpected_argument"),
+        "`ae solve` takes `track` only before `--component`.",
+        "Write `ae solve track --component acme.a --solver s --assembly <name>`.");
+    assertRefused(
+        words("solve --component acme.a track"),
+        cause("unexpected_argument"),
+        "`ae solve` takes `track` only before `--component`.",
+        "Write `ae solve track --component acme.a --assembly <name> --solver <name>`.");
+    assertRefused(
+        words("solve --assembly house --component acme.a lamps.wire --solver"),
+        cause("unexpected_argument"),
+        "`ae solve` takes `lamps.wire` only before `--component`.",
+        "Write `ae solve --assembly house lamps.wire --component acme.a --solver <name>`.");
+  }
+
+  @Test
+  void shortAndJsonAreNotMovedBesideEachOther() {
+    for (String line : List.of("plan --short --json", "plan --json --short")) {
+      assertEquals(
+          new Result(
+              2,
+              "",
+              "error[AE1003]: `--short` does not go with `--json`.\n  = help: Give one of them.\n"),
+          run(words(line)),
+          line);
+    }
+    assertEquals(
+        new Result(2, "", "error[AE1003]: `--short` does not go with `--json`.\n"),
+        run(words("--short plan --json")));
+  }
+
+  @Test
+  void aGroupsSuggestionLeavesRoomForItsCommand() {
+    assertRefused(
+        words("world --json"),
+        cause("unknown_option"),
+        "`--json` goes before the command.",
+        "Write `ae --json world <command>`.");
+  }
+
+  // zsh reads `=ls` as the path of `ls` unless it is quoted.
+  @Test
+  void aWordStartingWithAnEqualsSignIsQuoted() {
+    assertRefused(
+        words("fmt =ls --json"),
+        cause("unknown_option"),
+        "`--json` goes before the command.",
+        "Write `ae --json fmt '=ls'`.");
+  }
+
+  static Stream<Named> commands() {
     var root = (Invocation.Help) Invocation.parse(List.of("--help"));
     return commands(List.of(), root.command());
   }

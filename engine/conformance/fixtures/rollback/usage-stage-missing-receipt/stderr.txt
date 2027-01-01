@@ -1,2 +1,2 @@
 error[AE1003]: `ae rollback` needs `<receipt>`, `--servers <file>` and `--server <name>`.
-  = help: Write `ae rollback <receipt> --servers <file> --server <name>`.
+  = help: Write `ae rollback --stage <receipt> --servers <file> --server <name>`.
