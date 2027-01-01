@@ -82,6 +82,15 @@ The draft with only peers used a single-component `ToolView` record. The record 
 also carries a settings reader. Update single-component record patterns when compiling
 against this draft. The original constructor and `peers()` accessor remain available.
 
+## Published values
+
+Extension API 0.5.35 and authoring API 0.2.22 add [published values](../contracts/published-values.md).
+Set the component's API levels before using these declarations and solver calls.
+Enable `published_values` in the world's feature list after checking client support.
+A solver can read a declared integer or position set from another element in the
+same assembly. When the producer solves again, a reader can keep its solution
+if the requested values and its other inputs still match.
+
 ## Sequence previews
 
 Authoring API 0.2.20 adds [aspect picks](../contracts/aspect-picks.md). Update the

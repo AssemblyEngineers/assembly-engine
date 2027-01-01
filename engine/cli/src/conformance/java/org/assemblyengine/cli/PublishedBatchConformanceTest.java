@@ -42,8 +42,8 @@ class PublishedBatchConformanceTest {
         store.resolve("format.json"),
         "{\"features\":[\"published_values\"],\"format\":2,\"world\":\"town\"}");
     String descriptor =
-        "{\"id\":\"test.spark\",\"api\":\"0.5.28\",\"requires\":[],\"exports\":[],"
-            + "\"entry\":\"fixture.published.engine.Entry\",\"authoring\":{\"api\":\"0.2.19\","
+        "{\"id\":\"test.spark\",\"api\":\"0.5.35\",\"requires\":[],\"exports\":[],"
+            + "\"entry\":\"fixture.published.engine.Entry\",\"authoring\":{\"api\":\"0.2.22\","
             + "\"entry\":\"fixture.published.authoring.Entry\",\"exports\":[]}}";
     var authoring =
         FixtureZip.write(

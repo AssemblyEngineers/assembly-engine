@@ -1,18 +1,17 @@
 # Published values
 
-Draft for ASS-593. The examples use the invented component `test.spark`.
 The [fixtures](../engine/conformance/fixtures/published-values/) give the
-questions, observable answers and review outcomes. Names, limits and
-scheduling below are proposals for agreement.
+questions, observable answers and review outcomes for the example component
+`test.spark`.
 
 ## Scope
 
-The [world contract](worlds.md) governs stage 2. ASS-593 adds an opt-in
+The [world contract](worlds.md) governs stage 2. Published values are an opt-in
 feature for local reads within one assembly. Use `["published_values"]`
 in `.ae-world/format.json`. The default is `[]`. A declaration, a
 question or a solved file cannot turn the feature on. Reject attempts to
 use it without the declaration. Keep the stage 2 layout and single
-assembly rule. Sibling assemblies and connections require later work.
+assembly rule.
 
 Follow the [Studio handshake](worlds.md#studio-handshake) before enabling
 this feature.
@@ -24,9 +23,10 @@ design, or change the file without changing the fact.
 
 ## One question
 
-The component declares publications on a kind and identifies the solved
-member that supplies them. A reader declares the defining component, name,
-type and exact version it understands. The reader asks a question during a
+The component declares publications on a kind with `ElementKind.withValues`
+and identifies the solved member that supplies them. A reader declares the
+defining component, name, type and exact version it understands. The reader
+asks a question during a
 solve. A declaration alone establishes no dependency. A publication travels
 with its producer's solution and becomes visible with that solution.
 
@@ -54,7 +54,7 @@ versions outside 1 through 2147483647 and missing or invalid size limits.
 A version identifies the meaning and representation. Change it when either
 changes. Never infer it from a component release or a file version.
 
-Start with two types. `integer` is a signed 64-bit integer. `positions` is
+There are two types. `integer` is a signed 64-bit integer. `positions` is
 a set of existing Engine positions. Encode each as `[x,y,z]` and order
 the set by y, then z, then x. Apply the existing coordinate checks. Reject
 duplicates and unsorted stored sets. Copy and sort the input set at publication.
@@ -62,7 +62,7 @@ An empty set is a value. Reject null, fractions, strings in numeric positions,
 coercions and extra fields. No paths, file bytes or untyped objects pass here.
 
 Each declaration sets an inclusive byte limit for the canonical UTF-8 JSON
-value alone. Proposed range 1 through 1048576, with a total declared budget
+value alone. The limit ranges from 1 through 1048576, with a total declared budget
 of 4194304 bytes and at most 64 names per element across its solved members.
 Require at least 2 bytes for a set. Check limits before allocating from untrusted lengths,
 while decoding and before staging. A well-typed value above the limit
@@ -70,9 +70,8 @@ publishes only `["unavailable",size,limit]` with its exact canonical byte
 count. The producer succeeds. Validate the entire output even on overflow.
 For example, `[[1,4,2],[3,4,2]]` needs exactly 17 bytes. A set of n positions
 needs 2 bytes when empty and otherwise 1 plus the sum of each triple's
-canonical byte length plus one per triple. Confirm the practical ceiling
-with a 200-block line during implementation. No fixed count follows from
-the use case. Never clip or sample a set to fit.
+canonical byte length plus one per triple. The 200 consecutive positions
+from `[0,4,2]` through `[199,4,2]` need 1891 bytes. Never clip or sample a set to fit.
 
 For each solved member returned by a successful solve, supply every value
 declared on that member exactly once. Reject omitted, extra, duplicate,
@@ -121,7 +120,8 @@ consuming assembly. A missing library solve cannot be scheduled locally.
 Keep existing peer restrictions on files, kits and dependent digests.
 
 A written reference grants access through its member and zero-based index
-in design order. Use index zero for a single reference. Require a resolved
+in design order. Use index zero for a single reference. The reader asks for
+the value by its defining identity alone. Require a resolved
 reference in this problem and recheck the exact target on replay. Apply the
 same declaration, currency and cycle checks. A member may declare values-only
 access. Its references add no whole-file digest and any attempt to read a file
@@ -196,7 +196,10 @@ record. The mode is `optional` or `required`. The internal binding is the
 full producer/member pair. Store that pair only in Engine evidence. The
 solver sees the typed answer and selected peer. An absent answer has no
 binding. Never store a stale answer as accepted evidence.
-Use a stale reason of `missing`, `pending`, `failed` or `out_of_date`.
+Use `missing` for an absent solved member and `out_of_date` when the
+member's currency cannot be established. An unchecked offer in this run
+blocks its readers transitively until the proposed binding passes review.
+A failed producer ends the run.
 Keep the actual producer in the run's wait graph. Require an exact origin
 row for every value row. For `members` and `near`, require the source in the
 ordered answer. For `reference`, require the exact source. Reject invented origins, duplicate rows, missing selections,
@@ -275,14 +278,14 @@ operation lock before accepting it. Keep existing proposal guards. Reject
 changed membership, changed consumer inputs, changed
 answers, lost authority, newly stale prerequisites or a changed write target.
 If an edit would put a source of the reader out of date, refuse the offer.
-Name the edit, the source and the unsupported change. An edit with no
-reader solution to keep is a separate operation outside this feature.
+Name the edit, the source and the unsupported change. The refusal also
+applies when the solver offers only the edit.
 Check existing captured inputs and publication integrity independently of
 projection equality. An equal fact cannot excuse a conflicting write or
 an altered offer. Publish the whole set or none. Report any other affected
 elements for a later run.
 
-Use the shared acceptance capture from ASS-812. Within one acceptance,
+Use a shared acceptance capture. Within one acceptance,
 hash each unchanged input once and replay each unchanged question once
 against the final proposed binding. Share the results across all jobs
 and members. Match questions by their complete arguments, authority,
@@ -304,10 +307,14 @@ Use world format 2. Check required features before opening a worker,
 reading payloads or writing. Stage 2 proceeds independently without this
 feature.
 Older clients must refuse a required feature before use. A component using
-the new questions declares the capability it needs. Existing components,
-solved payloads, whole-file readers and worlds without these features retain
-their existing behavior.
-No API release number is assigned here.
+`ValueKey`, `ValueDeclarations` or `ElementKind.withValues` declares
+`"api": "0.5.35"` in `component.json`. A solver using `ValueAnswer` or
+the published value operations on `Problem` also declares `"api": "0.2.22"`
+inside `authoring`. An Engine carrying extension API 0.5.34 refuses
+the new level with `AE8006 unsupported_api`. A worker carrying authoring
+API 0.2.21 refuses the new authoring level with `AE8022 unsupported_api`.
+Existing components, solved payloads, whole-file readers and worlds without
+these features retain their existing behavior.
 
 Use one new feature-gated envelope for opted-in solves. Keep the
 `AEJOBDAT` magic, length checks and opaque payload. Use a distinct framing

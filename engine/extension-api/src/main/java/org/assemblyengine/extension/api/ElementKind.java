@@ -22,7 +22,7 @@ import org.assemblyengine.extension.api.read.Read;
 /// @param lowerer the operation that turns an element into forms
 /// @param presentation metadata for writable members and their fields, with ordered display groups
 /// @param aspects explicit claims, in declaration order, requiring extension API 0.5.32
-/// @param values solved value questions and publications
+/// @param values solved value questions and publications, requiring extension API 0.5.35
 public record ElementKind(
     Name name,
     List<Member> members,
@@ -33,6 +33,15 @@ public record ElementKind(
     List<Aspect.Id> aspects,
     ValueDeclarations values) {
   /// Declares a kind with aspect claims and no solved value questions or publications.
+  ///
+  /// @param name the element kind's name
+  /// @param members writable declarations in declaration order
+  /// @param features required declarations for values the lowerer publishes
+  /// @param reads declared reads through the kind's element references
+  /// @param lowerer the operation that turns an element into forms
+  /// @param presentation metadata for the kind's writable members and fields
+  /// @param aspects explicit claims in declaration order
+  /// @since 0.5.32
   public ElementKind(
       Name name,
       List<Member> members,
@@ -73,6 +82,7 @@ public record ElementKind(
   ///
   /// @throws NullPointerException if any argument or list entry is null
   /// @throws IllegalArgumentException if a lowerer from [#noCells] is paired with features
+  /// @since 0.5.35
   public ElementKind {
     Objects.requireNonNull(name, "an element kind needs a name");
     members = List.copyOf(Objects.requireNonNull(members, "an element kind needs its members"));
@@ -141,7 +151,12 @@ public record ElementKind(
         name, members, features, reads, lowerer, presentation, List.of(ids), values);
   }
 
-  /// Declares which values a solver can publish and read on this kind.
+  /// Declares which values a solver can publish and read on this kind. Requires extension API
+  /// 0.5.35.
+  ///
+  /// @param declarations the publications, reads and values-only reference members
+  /// @return the kind with these declarations
+  /// @since 0.5.35
   public ElementKind withValues(ValueDeclarations declarations) {
     return new ElementKind(
         name, members, features, reads, lowerer, presentation, aspects, declarations);

@@ -1,13 +1,14 @@
 # Published value fixtures
 
-These are paper fixtures for the [draft contract](../../../../contracts/published-values.md).
+These cases specify the results for the [published values contract](../../../../contracts/published-values.md).
 Each row starts from the common binding unless it specifies a different start.
 A refused attempt must leave every accepted file, binding, design and
 store byte unchanged.
 
 ## Common binding
 
-Require `["published_values"]` in the world feature list. Use one assembly `east` in
+Require `["published_values"]` in the world feature list. Declare extension API
+0.5.33 and authoring API 0.2.21 for the component. Use one assembly `east` in
 `minecraft:overworld` with bounds
 from `[0,0,0]` through `[15,15,15]`. The component `test.spark` registers
 three kinds. All have one solved member `result`. The kind `source` declares
@@ -54,7 +55,7 @@ set tests y, z, x ordering. No query may return mutable state.
 | Missing limit, limit 0, limit 1048577, 65 names or combined element budget 4194305 | Refuse declaration |
 | Duplicate declaration, conflicting slot, duplicate output, extra or missing output | Refuse, no partial publication |
 | Split 65 names or 4194305 declared bytes across two members of one element | Refuse the element even if each member fits |
-| Expand the bounds through `[199,15,15]`. Publish 200 consecutive positions from `[0,4,2]` through `[199,4,2]` with a 1891-byte limit | Known, exactly 1891 bytes. Unavailable at 1890. Measure the actual envelope and replay cost during implementation |
+| Expand the bounds through `[199,15,15]`. Publish 200 consecutive positions from `[0,4,2]` through `[199,4,2]` with a 1891-byte limit | Known, exactly 1891 bytes. Unavailable at 1890 |
 
 ## Written references
 
@@ -106,10 +107,10 @@ row. Replaying a question never executes its solver.
 | Changed declaration | Bump the producer version to 2 with identical positions | Old consumers refuse, no implicit upgrade |
 
 For the first solve replace each known answer by `["stale","missing"]`.
-For an invalidated producer use `["stale","out_of_date"]`, for an unchecked local
-proposal `["stale","pending"]` and for a producer failure
-`["stale","failed"]`. Keep the question and origin unchanged. These rows
-are evidence of the attempt only.
+For an invalidated producer use `["stale","out_of_date"]`. Keep the question
+and origin unchanged. These rows are evidence of the attempt only. An
+unchecked local proposal blocks its readers transitively. A producer failure
+ends the run.
 
 ## Membership cases
 
@@ -147,7 +148,7 @@ All stages are private until the complete set passes review and acceptance.
 
 ## Acceptance counts
 
-After ASS-812, return two solved members from one reader attempt. Both
+Return two solved members from one reader attempt. Both
 carry the common `near` and `marks` rows. Include a second independent
 job in the same review. Count only the acceptance phase, starting after
 review. Count hashes of the unchanged, committed `east.a` file and
