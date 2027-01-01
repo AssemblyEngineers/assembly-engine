@@ -5,3 +5,9 @@ fetched after the apply.
       --snapshot <hash>   The stored snapshot read after the apply: its digest
                             or a prefix of it.
       --help              Print this help, and run nothing. Not with --json.
+
+Example:
+  ae check r-000000000001 --snapshot 7d01c2aa
+
+Then plan the next change with that snapshot:
+  ae plan --assembly bay --snapshot 7d01c2aa --registry 91cc04d7

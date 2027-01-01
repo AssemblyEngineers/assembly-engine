@@ -1,0 +1,5 @@
+There is no world in this folder.
+
+Create one:       ae world create --help
+All commands:     ae --help
+First steps:      https://assemblyengine.org/

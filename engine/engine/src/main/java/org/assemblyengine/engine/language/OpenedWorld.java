@@ -61,6 +61,12 @@ public final class OpenedWorld extends WorldView {
     return open(found);
   }
 
+  /// Whether discovery would find a root to open. Opening it can still be refused, which is a world
+  /// with something wrong and not a folder without one.
+  public static boolean isEnclosed(Path directory) throws IOException {
+    return enclosing(checkedDirectory(directory)) != null;
+  }
+
   /// Use the same root and conversion boundaries as discovery without opening a world.
   public static Optional<Invalid> conversionRequired(Path directory) throws IOException {
     Path found = enclosing(checkedDirectory(directory));

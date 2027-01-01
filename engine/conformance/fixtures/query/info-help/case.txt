@@ -14,8 +14,5 @@ Before creation, run it in the final world folder. The server must list it.
       --server <name>    The server of servers.json to ask.
       --help             Print this help, and run nothing. Not with --json.
 
-Example with snapshot and registry hashes set after fetching them
-ae info --servers servers.json --server main
-ae world create hall --assembly bay --dimension minecraft:overworld \
-  --min 0,-1,0 --max 15,15,15
-ae plan --assembly bay --snapshot "$snapshot" --registry "$registry"
+Example:
+  ae info --servers servers.json --server main

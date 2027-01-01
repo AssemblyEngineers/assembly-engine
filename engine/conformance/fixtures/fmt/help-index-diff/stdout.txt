@@ -2,3 +2,6 @@ Usage: ae index diff --snapshot <hash> [--help]
 Answers whether the world's ownership index has drift against a snapshot.
       --snapshot <hash>   The stored snapshot: its digest or a prefix of it.
       --help              Print this help, and run nothing. Not with --json.
+
+Example:
+  ae index diff --snapshot 7d01c2aa

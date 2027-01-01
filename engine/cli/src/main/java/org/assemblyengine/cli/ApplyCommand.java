@@ -16,9 +16,12 @@ import picocli.CommandLine.Parameters;
 /// before the plan is sent and leaves none either way. It loads no extension code.
 @Command(
     name = "apply",
-    description =
-        "Applies a plan of the world to a server and keeps a receipt of the transaction in the"
-            + " world.",
+    description = {
+      "Applies a plan of the world to a server and keeps a receipt of the transaction in the"
+          + " world.",
+      "A live apply needs a receipt note of the plan, which ae receipt note writes. A dry run needs"
+          + " none."
+    },
     // The plan comes first; picocli would write it after the options.
     customSynopsis = "ae apply <plan> --servers <file> --server <name> [--dry-run] [--help]",
     preprocessor = ArgumentOrder.Arguments.class)

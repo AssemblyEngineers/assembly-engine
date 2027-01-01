@@ -1733,7 +1733,10 @@ public final class DistributionFixtures {
                 + "      --replace               Allow new pins for the named ids or supplied\n"
                 + "                                jars. Include all components that must move\n"
                 + "                                together.\n"
-                + "      --help                  Print this help, and run nothing. Not with --json.\n");
+                + "      --help                  Print this help, and run nothing. Not with --json.\n"
+                + "\n"
+                + "Example:\n"
+                + "  ae component add sample.chime --distribution distribution.json\n");
     new Case("help-component", "The help of ae component lists add.", "R-DIST-12")
         .run("component", "--help")
         .prints(
@@ -1741,7 +1744,10 @@ public final class DistributionFixtures {
                 + "Adds components to the world's lock from a signed index or from disk.\n"
                 + "      --help   Print this help, and run nothing. Not with --json.\n"
                 + "Commands:\n"
-                + "  add  Adds components and their requirements to the world's lock.\n");
+                + "  add  Adds components and their requirements to the world's lock.\n"
+                + "\n"
+                + "Example:\n"
+                + "  ae component add sample.chime --distribution distribution.json\n");
   }
 
   private static void configCases(String bedrock) {

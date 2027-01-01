@@ -137,6 +137,12 @@ class CommandsTest {
               --snapshot <hash>   The stored snapshot read after the apply: its digest
                                     or a prefix of it.
               --help              Print this help, and run nothing. Not with --json.
+
+        Example:
+          ae check r-000000000001 --snapshot 7d01c2aa
+
+        Then plan the next change with that snapshot:
+          ae plan --assembly bay --snapshot 7d01c2aa --registry 91cc04d7
         """,
         check.getUsageMessage(Ansi.OFF));
   }
@@ -146,7 +152,6 @@ class CommandsTest {
     String plan = "p-e4747f74a8ae269a";
     String iso = ".ae-world/plans/" + plan + "/renders/iso.change.png";
     var lines = new LinkedHashMap<List<String>, UsageCause>();
-    lines.put(List.of(), UsageCause.MISSING_COMMAND);
     lines.put(List.of("fmt", "--frob"), UsageCause.UNKNOWN_OPTION);
     lines.put(List.of("fetch"), UsageCause.MISSING_COMMAND);
     lines.put(List.of("fetch", "registry", "--servers"), UsageCause.MISSING_OPTION);
@@ -437,7 +442,7 @@ class CommandsTest {
   private void assertRefused(List<String> line, UsageCause cause) {
     // The line `--json` prints is the one that states the cause.
     var json = new ArrayList<>(line);
-    if (line.isEmpty() || !line.getFirst().equals("--json")) {
+    if (!line.getFirst().equals("--json")) {
       Printed plain = run(line);
       assertEquals(ExitCode.USAGE.status(), plain.status(), line::toString);
       assertTrue(plain.err().startsWith("error[AE1003]: "), plain::err);

@@ -6,3 +6,6 @@ Writes the world's headers, design files and kits in canonical form.
                       nothing.
       --help        Print this help, and run nothing. Not with --json.
 Use ae --short before the command word for one line per finding.
+
+Example:
+  ae fmt

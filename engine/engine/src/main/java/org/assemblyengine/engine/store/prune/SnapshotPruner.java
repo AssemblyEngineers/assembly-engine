@@ -42,6 +42,7 @@ import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.engine.store.StorePaths;
 import org.assemblyengine.engine.store.StoredFindings;
+import org.assemblyengine.engine.store.StoredKind;
 import org.jspecify.annotations.Nullable;
 
 /// Removes the files of the snapshot store that nothing keeps. What prune keeps is what a root
@@ -56,7 +57,6 @@ import org.jspecify.annotations.Nullable;
 /// journals, and the `manifest.json` of each plan. It reads no tile, and no clock.
 public final class SnapshotPruner {
   private static final String EXTENSION = ".json";
-  private static final Pattern DIGEST_NAME = Pattern.compile("[0-9a-f]{64}\\.json");
   private static final Pattern PLAN_ID = Pattern.compile("p-[0-9a-f]{16}");
   private static final Pattern PLAN_SNAPSHOT = Pattern.compile("sha256:([0-9a-f]{64})");
 
@@ -435,7 +435,7 @@ public final class SnapshotPruner {
       return entries
           .filter(Files::isRegularFile)
           .map(entry -> entry.getFileName().toString())
-          .filter(name -> DIGEST_NAME.matcher(name).matches())
+          .filter(StoredKind::isFileName)
           .sorted(CodePointOrder.INSTANCE)
           .toList();
     } catch (IOException e) {

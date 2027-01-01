@@ -1,0 +1,2 @@
+`ae` with no arguments prints where to start on standard error, here in a folder with no world. It
+prints nothing on standard output and exits with status 2. With `--json` the line is refused.

@@ -244,6 +244,9 @@ class PruneCommandTest {
                                     tiles only they list.
               --dry-run           List what would be removed and remove nothing.
               --help              Print this help, and run nothing. Not with --json.
+
+        Example:
+          ae prune snapshots --dry-run
         """,
         snapshots.getUsageMessage(Ansi.OFF));
     assertEquals(
@@ -254,6 +257,9 @@ class PruneCommandTest {
         Commands:
           snapshots  Removes the manifests and stored snapshots that nothing keeps.
           scene      Removes the scene tiles and design cells files that nothing keeps.
+
+        Example:
+          ae prune snapshots --dry-run
         """,
         prune.getUsageMessage(Ansi.OFF));
   }
@@ -289,6 +295,9 @@ class PruneCommandTest {
                                   Given once for each.
               --dry-run         List what would be removed and remove nothing.
               --help            Print this help, and run nothing. Not with --json.
+
+        Example:
+          ae prune scene --dry-run
         """,
         scene.getUsageMessage(Ansi.OFF));
   }
