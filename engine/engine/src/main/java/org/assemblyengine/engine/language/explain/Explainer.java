@@ -84,7 +84,8 @@ public final class Explainer {
     if (finding.place() instanceof Place.Position point
         && finding.cause() != Cause.INVALID_ENCODING) {
       if (at.document().isPresent()) {
-        draft.primary(primary(finding, at.document().orElseThrow(), at.offset(), at.token()));
+        draft.primary(
+            primary(finding, at.document().orElseThrow(), at.offset(), at.token().orElse(null)));
       } else if (result.kits().containsKey(point.path())) {
         var document =
             kits.computeIfAbsent(
@@ -93,7 +94,8 @@ public final class Explainer {
                     EditorSyntax.read(
                         path, Objects.requireNonNull(result.kits().get(path)).bytes()));
         int offset = EditorQueries.offset(document, point);
-        draft.primary(primary(finding, document, offset, EditorQueries.tokenAt(document, offset)));
+        var token = EditorQueries.tokenAt(document, offset).orElse(null);
+        draft.primary(primary(finding, document, offset, token));
       }
     }
     explainInContext(draft, at);
@@ -105,14 +107,14 @@ public final class Explainer {
   /// Prefer the written value when a value check identifies the whole member. Otherwise keep the
   /// token extent from the reported point, including a zero-width point between tokens.
   private static EditorQuery.Range primary(
-      Finding finding, Document document, int offset, Optional<Token> token) {
-    int end = token.map(Token::end).orElse(offset);
+      Finding finding, Document document, int offset, @Nullable Token token) {
+    int end = token == null ? offset : token.end();
     boolean value =
         finding.code() == Code.VALUE
             || (finding.code() == Code.OWNS && finding.cause() == Cause.NO_ROLES)
             || (finding.code() == Code.PROTECTION && finding.cause() == Cause.NO_NAMES);
-    if (value && token.isPresent()) {
-      String spelling = token.orElseThrow().spelling();
+    if (value && token != null) {
+      String spelling = token.spelling();
       if (spelling.equals("[") || spelling.equals("{")) {
         var tokens = document.tokens();
         int open = EditorSyntax.firstIndex(tokens, item -> item.start() >= offset);
