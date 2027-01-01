@@ -11,6 +11,10 @@
 #
 # The language server and the serve process share workspace scheduling, open buffers,
 # snapshot identity and cell runs. The CLI supplies the language server to serve.
+#
+# Logging depends on no other module, because Assembly Studio compiles a copy of its
+# source without the rest of the engine.
+logging:
 canonical-json:
 extension-api:
 authoring-api: extension-api

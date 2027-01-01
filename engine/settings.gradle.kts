@@ -22,6 +22,7 @@ includeBuild("gate-checks")
 rootProject.name = "assembly-engine"
 
 include(
+    "logging",
     "canonical-json",
     "extension-api",
     "authoring-api",
