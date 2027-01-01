@@ -1,0 +1,1 @@
+fixture.twin requires fixture.kit, and both go in one run, each with its library. Verifies R-DIST-53.

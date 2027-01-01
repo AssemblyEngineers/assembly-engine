@@ -1,0 +1,1 @@
+ae component remove with no id. Verifies R-DIST-10.

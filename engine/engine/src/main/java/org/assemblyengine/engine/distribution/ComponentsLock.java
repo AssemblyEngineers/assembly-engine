@@ -9,9 +9,9 @@ import java.nio.file.StandardOpenOption;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.store.RegistryFiles;
 
-/// The exclusive lock on the site's components that a run of `ae component add` holds from its
-/// first step until `ae.lock` is in place, so that two runs never add to one lock at once. Its file
-/// stays after the run, since removing it would let two runs lock two files of one name.
+/// The exclusive lock on the site's components that a run of an `ae component` command holds from
+/// its first step until `ae.lock` is in place, so that two runs never change one lock at once. Its
+/// file stays after the run, since removing it would let two runs lock two files of one name.
 final class ComponentsLock implements AutoCloseable {
   private final String path;
 

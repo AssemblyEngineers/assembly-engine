@@ -1408,5 +1408,16 @@
     "remedy": "For cycle, change the elements named so that no element reads the digest of an element that reads its own, directly or through others. For no_solver, use a component that registers a solver for the element's kind, or remove the element. For ambiguous_solver, use only one component whose solver lists the element's kind, or follow the finding's steps: run the command of each earlier element in turn and accept its result, and then run one of the commands for the element the finding names.",
     "explanation": "ae solve --stale solves every element the compile reports as pending, each after the elements whose digests it reads, and starts no job when it cannot order or select them. cycle names, in code point order, every element of a loop of digest reads, one finding for each loop. no_solver means no component the world uses registers a solver for the element's kind, and ambiguous_solver that more than one does. The steps of an ambiguous_solver finding are commands that each run one solver on one element alone: first one for each element the run had picked a solver for before it reached this one, in the order of the run, and then one for each solver of this element. An element in a locked library, which no solve writes to, has no steps. The finding has no place.",
     "example": "ae solve --assembly bay --stale\n"
+  },
+  "AE8030": {
+    "name": "distribution.removal",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["built", "library_locked", "lock_changed", "required", "unknown_component", "used"],
+    "message": "The component {name} cannot be removed: {cause}.",
+    "remedy": "For unknown_component, name an id that world.lock has under components. For used, take the component's elements out of the designs, plan and apply, then remove the id from uses in world.ae. For a locked library that uses it, remove that library too. For required, remove the component that requires it in the same command. For built, follow the finding's steps to take the blocks out first. For library_locked, clear the library as the finding says. For lock_changed, repeat the command.",
+    "explanation": "ae component remove takes components and the libraries that came with them out of world.lock. It judges all ids of the command together against the lock that would remain, reports every refusal at once and leaves the lock as it was when anything refuses. unknown_component is an id the lock does not name as a component. used means world.ae or a locked library that stays names the id in uses, and the finding is placed at that file. required means a component that stays lists the id in requires. built means the ownership index still records blocks under a role of the component, in any dimension, and taking them out can need the component. library_locked means the lock has a library under the id that did not come with the component, or that cannot be checked because the world does not hold the component's locked jar. lock_changed means the lock changed while the command ran. The command deletes no file.",
+    "example": "ae component remove example.transport\n"
   }
 }

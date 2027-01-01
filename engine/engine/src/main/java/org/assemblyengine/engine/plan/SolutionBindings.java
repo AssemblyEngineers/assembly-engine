@@ -132,6 +132,34 @@ public final class SolutionBindings {
         : List.of(new Site.ModelFile(path(layout), Fingerprint.of(rows).text()));
   }
 
+  /// The full names of the elements the table binds to each of the solved files. A file is left out
+  /// when the table has no row for it or the row cannot be read, since nothing shows its elements.
+  ///
+  /// @param files the paths of the files, relative to the assembly
+  public static Map<String, Set<String>> elements(WorldView layout, List<String> files)
+      throws EngineIoException {
+    var bound = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
+    read(layout, files)
+        .ifPresent(rows ->
+            rows.members()
+                .forEach((file, row) -> bound(row).ifPresent(names -> bound.put(file, names))));
+    return bound;
+  }
+
+  /// The elements of one row, or nothing when any part of the row has another form.
+  private static Optional<Set<String>> bound(JsonValue row) {
+    if (!(row instanceof JsonObject(var members))
+        || !(members.get("bindings") instanceof JsonArray(var pairs))) return Optional.empty();
+    var names = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (JsonValue pair : pairs) {
+      if (!(pair instanceof JsonArray(var parts))
+          || parts.size() != 2
+          || !(parts.getFirst() instanceof JsonString(var element))) return Optional.empty();
+      names.add(element);
+    }
+    return Optional.of(names);
+  }
+
   /// Read the table once and retain only referenced rows. A missing file supplies no proof.
   private static Optional<JsonObject> read(WorldView layout, java.util.Collection<String> paths)
       throws EngineIoException {

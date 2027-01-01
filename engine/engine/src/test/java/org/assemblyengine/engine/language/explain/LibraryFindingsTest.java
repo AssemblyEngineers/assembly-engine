@@ -175,7 +175,8 @@ class LibraryFindingsTest {
           Code.SOLVE,
           Code.MISPLACED_SOLVER_STORE,
           Code.ORPHAN_SOLVER_STORE,
-          Code.STALE_SOLVE);
+          Code.STALE_SOLVE,
+          Code.COMPONENT_REMOVAL);
 
   @Test
   void everyCodeIsSaidToBeOrNotToBeInALibrarysFile() {

@@ -1,0 +1,4 @@
+--json
+component
+remove
+fixture.kit

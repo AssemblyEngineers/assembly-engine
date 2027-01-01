@@ -19,7 +19,7 @@ import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.store.RegistryFiles;
 
-/// The lock of a site for a command that adds to it: the lock as the registry reads it, and the
+/// The lock of a site for a command that changes it: the lock as the registry reads it, and the
 /// text of a lock the command writes. The registry stays the one reader of the lock.
 public final class SiteLock {
   private static final String INDENT = "  ";
@@ -29,6 +29,12 @@ public final class SiteLock {
   /// Whether a text is a component id: lowercase names joined by `.`.
   public static boolean isComponentId(String text) {
     return Forms.COMPONENT_ID.matcher(text).matches();
+  }
+
+  /// Whether a role is one of a component's: its name starts with the last segment of the id and
+  /// `:`.
+  public static boolean isRoleOf(String role, String id) {
+    return role.startsWith(ComponentArchives.segment(id) + ":");
   }
 
   /// A lock the registry accepts, with the exact bytes it read.

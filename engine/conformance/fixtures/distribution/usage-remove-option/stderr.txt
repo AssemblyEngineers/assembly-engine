@@ -1,0 +1,2 @@
+error[AE1003]: `ae component remove` has no option `--replace`.
+  = help: Run `ae component remove --help` for its options.

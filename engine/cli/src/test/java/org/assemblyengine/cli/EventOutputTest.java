@@ -14,6 +14,9 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.command.ComponentsAdded.LibraryChange;
+import org.assemblyengine.engine.command.ComponentsAdded.LockedJar;
+import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.RollbackOutcome.LeftCause;
@@ -242,6 +245,44 @@ class EventOutputTest {
             Rendering.TEXT,
             List.of(
                 new Event.StaleSolveRefused(List.of(finding), Optional.of(result), List.of()))));
+  }
+
+  @Test
+  void aRemovalNamesItsJarsLibrariesElementsAndWhatItLeaves() {
+    var done =
+        new ComponentsRemoved(
+            List.of(
+                new ComponentsRemoved.Removed(
+                    "sample.chime", new LockedJar(Optional.of("1.2.0"), "sha256:aa")),
+                new ComponentsRemoved.Removed(
+                    "sample.pulse", new LockedJar(Optional.empty(), "sha256:bb"))),
+            List.of(new LibraryChange("sample.chime", "sha256:cc", Optional.empty())),
+            List.of("bell", "tower.clock"),
+            List.of(".ae-world/components/data/sample.chime", "solution/bay.bell.json"));
+    var events = List.<Event>of(new Event.ComponentsGone(done));
+
+    assertEquals(
+        new Output(
+            """
+            removed: sample.chime 1.2.0 sha256:aa
+            removed: sample.pulse sha256:bb
+            library removed: sample.chime sha256:cc
+            the next plan takes out: bell, tower.clock
+            left in place: .ae-world/components/data/sample.chime
+            left in place: solution/bay.bell.json
+            """,
+            ""),
+        emit(Rendering.TEXT, events));
+    assertEquals(
+        new Output(
+            "{\"event\":\"finished\","
+                + "\"left\":[\".ae-world/components/data/sample.chime\",\"solution/bay.bell.json\"],"
+                + "\"libraries\":[{\"from\":\"sha256:cc\",\"id\":\"sample.chime\"}],"
+                + "\"removed\":[{\"fingerprint\":\"sha256:aa\",\"id\":\"sample.chime\"},"
+                + "{\"fingerprint\":\"sha256:bb\",\"id\":\"sample.pulse\"}],"
+                + "\"withdrawn\":[\"bell\",\"tower.clock\"]}\n",
+            ""),
+        emit(Rendering.JSON, events));
   }
 
   private static JsonArray position(long x, long y, long z) {

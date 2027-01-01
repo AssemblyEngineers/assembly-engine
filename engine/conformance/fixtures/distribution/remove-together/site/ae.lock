@@ -1,0 +1,11 @@
+{
+  "components": {
+    "fixture.bedrock": "sha256:b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+    "fixture.kit": "sha256:ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036",
+    "fixture.twin": "sha256:b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19"
+  },
+  "libraries": {
+    "fixture.kit": "sha256:da2d3f7200c0c5205d0afebb0abdb9b1d6dfd49e2b305d93ec3d415c33f549e3",
+    "fixture.twin": "sha256:da2d3f7200c0c5205d0afebb0abdb9b1d6dfd49e2b305d93ec3d415c33f549e3"
+  }
+}

@@ -89,9 +89,24 @@ final class Library {
       RegistryFiles files, Fingerprint fingerprint, Set<String> locked, DescriptorReader reader)
       throws EngineIoException {
     try {
-      return new Reading.Accepted<>(checked(files, fingerprint, locked, reader));
+      Kept kept = checked(files, fingerprint, reader);
+      requireLocked(kept.uses(), locked);
+      return new Reading.Accepted<>(kept);
     } catch (Abort abort) {
       return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// The ids a library uses, whether or not the lock names them, or nothing when the library breaks
+  /// another rule.
+  ///
+  /// @throws EngineIoException when reading the directory fails
+  static Optional<List<String>> uses(RegistryFiles files, Fingerprint fingerprint)
+      throws EngineIoException {
+    try {
+      return Optional.of(checked(files, fingerprint, Files::readAllBytes).uses());
+    } catch (Abort _) {
+      return Optional.empty();
     }
   }
 
@@ -115,7 +130,9 @@ final class Library {
       requireLibrary(manifest, fingerprint);
       byte[] descriptor = ComponentRegistry.known(carried.files(), LIBRARY_FILE);
       String path = files.library(fingerprint) + "/" + LIBRARY_FILE;
-      return new Reading.Accepted<>(declared(manifest, descriptor, locked, path));
+      Kept kept = declared(manifest, descriptor, path);
+      requireLocked(kept.uses(), locked);
+      return new Reading.Accepted<>(kept);
     } catch (Abort abort) {
       return new Reading.Refused<>(abort.refusal());
     }
@@ -133,16 +150,16 @@ final class Library {
         return Optional.empty();
       if (!(CanonicalJson.readValue(descriptor) instanceof ReadResult.Accepted accepted))
         return Optional.empty();
-      return Optional.of(
-          uses(Tree.of(accepted.value(), Cause.INVALID_MEMBERS, LIBRARY_FILE), locked));
+      List<String> uses = uses(Tree.of(accepted.value(), Cause.INVALID_MEMBERS, LIBRARY_FILE));
+      requireLocked(uses, locked);
+      return Optional.of(uses);
     } catch (Abort | IllegalArgumentException invalid) {
       return Optional.empty();
     }
   }
 
   /// Checks the directory and its declaration in their rule order.
-  private static Kept checked(
-      RegistryFiles files, Fingerprint fingerprint, Set<String> locked, DescriptorReader reader)
+  private static Kept checked(RegistryFiles files, Fingerprint fingerprint, DescriptorReader reader)
       throws EngineIoException {
     SortedMap<String, Fingerprint> manifest = files(files, fingerprint);
     requireLibrary(manifest, fingerprint);
@@ -155,7 +172,7 @@ final class Library {
       throw new EngineIoException(path, "reading the library", e);
     }
 
-    return declared(manifest, bytes, locked, path);
+    return declared(manifest, bytes, path);
   }
 
   /// The rules the manifest of a library keeps before its `library.json` is read: it has the
@@ -170,9 +187,8 @@ final class Library {
     }
   }
 
-  /// Checks the bytes of a `library.json` against its manifest, its schema and the lock.
-  private static Kept declared(
-      SortedMap<String, Fingerprint> manifest, byte[] bytes, Set<String> locked, String path) {
+  /// Checks the bytes of a `library.json` against its manifest and its schema.
+  private static Kept declared(SortedMap<String, Fingerprint> manifest, byte[] bytes, String path) {
     if (!Fingerprint.of(bytes).equals(manifest.get(LIBRARY_FILE))) {
       throw Abort.because(Cause.FINGERPRINT_MISMATCH);
     }
@@ -180,14 +196,20 @@ final class Library {
         switch (CanonicalJson.readValue(bytes)) {
           case ReadResult.Refused _ -> throw Abort.because(Cause.NOT_A_VALUE);
           case ReadResult.Accepted accepted ->
-              uses(Tree.of(accepted.value(), Cause.INVALID_MEMBERS, path), locked);
+              uses(Tree.of(accepted.value(), Cause.INVALID_MEMBERS, path));
         };
     return new Kept(uses, manifest, new EditorResult.Source(bytes));
   }
 
-  /// Checks a `library.json` value against `schemas/library.schema.json`, and then each id its
-  /// `uses` lists against the lock.
-  private static List<String> uses(Tree root, Set<String> locked) {
+  /// The last rule of a library: the lock names each id it uses.
+  private static void requireLocked(List<String> uses, Set<String> locked) {
+    if (!locked.containsAll(uses)) {
+      throw Abort.because(Cause.NOT_LOCKED);
+    }
+  }
+
+  /// Checks a `library.json` value against `schemas/library.schema.json` and gives its `uses`.
+  private static List<String> uses(Tree root) {
     var uses = new ArrayList<String>();
     root.object(List.of(USES), List.of());
     for (Tree item : root.member(USES).array()) {
@@ -196,10 +218,6 @@ final class Library {
         throw item.mismatch("must be listed once");
       }
       uses.add(id);
-    }
-
-    if (!locked.containsAll(uses)) {
-      throw Abort.because(Cause.NOT_LOCKED);
     }
     return List.copyOf(uses);
   }

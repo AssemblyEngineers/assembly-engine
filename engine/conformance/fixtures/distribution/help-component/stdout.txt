@@ -1,8 +1,9 @@
 Usage: ae component COMMAND [--help]
-Adds components to the world's lock from a signed index or from disk.
+Adds components to the world's lock or removes them from it.
       --help   Print this help, and run nothing. Not with --json.
 Commands:
-  add  Adds components and their requirements to the world's lock.
+  add     Adds components and their requirements to the world's lock.
+  remove  Removes components from the world's lock and deletes no files.
 
 Example:
   ae component add sample.chime --distribution distribution.json

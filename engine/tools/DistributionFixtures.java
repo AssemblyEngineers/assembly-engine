@@ -881,6 +881,7 @@ public final class DistributionFixtures {
     replacedLibraryCases(dist);
     refusedLibraryCases(dist);
     refusedReplacementCases(dist);
+    removalCases(bedrock);
   }
 
   private static void componentSelectionCases(String bedrock, String dist, String bedrockOnly) {
@@ -1706,16 +1707,15 @@ public final class DistributionFixtures {
         .usage("missing_command")
         .reads(
             "`ae component` needs a command after it.",
-            "Run `ae component add --help` to see how to write it.");
+            "Write `ae component` and then `add` or `remove`.");
     new Case(
             "usage-component-unknown",
-            "ae component followed by a word that is not add.",
+            "ae component followed by a word that is none of its commands.",
             "R-DIST-11")
-        .run("component", "remove", bedrock)
+        .run("component", "take", bedrock)
         .usage("unknown_command")
         .reads(
-            "`ae component` has no command `remove`.",
-            "Run `ae component --help` for the commands.");
+            "`ae component` has no command `take`.", "Run `ae component --help` for the commands.");
   }
 
   private static void helpCases() {
@@ -1742,17 +1742,193 @@ public final class DistributionFixtures {
                 + "\n"
                 + "Example:\n"
                 + "  ae component add sample.chime --distribution distribution.json\n");
-    new Case("help-component", "The help of ae component lists add.", "R-DIST-12")
+    new Case("help-component", "The help of ae component lists its commands.", "R-DIST-12")
         .run("component", "--help")
         .prints(
             "Usage: ae component COMMAND [--help]\n"
-                + "Adds components to the world's lock from a signed index or from disk.\n"
+                + "Adds components to the world's lock or removes them from it.\n"
                 + "      --help   Print this help, and run nothing. Not with --json.\n"
                 + "Commands:\n"
-                + "  add  Adds components and their requirements to the world's lock.\n"
+                + "  add     Adds components and their requirements to the world's lock.\n"
+                + "  remove  Removes components from the world's lock and deletes no files.\n"
                 + "\n"
                 + "Example:\n"
                 + "  ae component add sample.chime --distribution distribution.json\n");
+  }
+
+  private static void removalCases(String bedrock) {
+    String kit = "fixture.kit";
+    String twin = "fixture.twin";
+    new Case(
+            "remove-one",
+            "ae component remove takes one component out of the lock. The jar stays, nothing"
+                + " else is written and no host is asked.",
+            "R-DIST-53")
+        .site("ae.lock", lockOf(bedrock, fp("bedrock"), kit, fp("kit-bare")))
+        .storedJar("bedrock")
+        .storedJar("kit-bare")
+        .run("component", "remove", bedrock)
+        .prints("removed: " + bedrock + " " + fp("bedrock") + "\n")
+        .wrote(lockOf(kit, fp("kit-bare")), "ae.lock");
+    new Case(
+            "remove-together",
+            "fixture.twin requires fixture.kit, and both go in one run, each with its library.",
+            "R-DIST-53")
+        .site("ae.lock", lockWithTwin(bedrock))
+        .storedJar("bedrock")
+        .storedJar("kit")
+        .storedJar("twin")
+        .library(carried("kit"), CARRIED.get("kit"))
+        .run("component", "remove", twin, kit)
+        .prints(
+            "removed: "
+                + kit
+                + " "
+                + fp("kit")
+                + "\nremoved: "
+                + twin
+                + " "
+                + fp("twin")
+                + "\n"
+                + removedLine(kit, "kit")
+                + removedLine(twin, "twin"))
+        .wrote(lockOf(bedrock, fp("bedrock")), "ae.lock");
+    new Case(
+            "remove-json",
+            "The removal of one component with its library as a JSON stream.",
+            "R-DIST-53")
+        .site("ae.lock", lockedWithLibrary(kit, "kit"))
+        .storedJar("kit")
+        .library(carried("kit"), CARRIED.get("kit"))
+        .run("--json", "component", "remove", kit)
+        .prints(
+            startedRemoval(kit)
+                + "{\"event\":\"finished\",\"left\":[],\"libraries\":[{\"from\":\""
+                + libraryEntry("kit")
+                + "\",\"id\":\""
+                + kit
+                + "\"}],\"removed\":["
+                + addedJson(kit, "kit")
+                + "]}\n")
+        .wrote(lockOf(), "ae.lock");
+    refusedRemovalCases(bedrock);
+    removalSyntaxCases();
+  }
+
+  /// A lock of both components that carry a library, and of one that carries none.
+  private static String lockWithTwin(String bedrock) {
+    String kit = "fixture.kit";
+    String twin = "fixture.twin";
+    return lockText(
+        Map.of(kit, fp("kit"), twin, fp("twin"), bedrock, fp("bedrock")),
+        Map.of(kit, libraryEntry("kit"), twin, libraryEntry("twin")));
+  }
+
+  private static void refusedRemovalCases(String bedrock) {
+    String kit = "fixture.kit";
+    String twin = "fixture.twin";
+    new Case(
+            "remove-refused",
+            "One id the lock does not name beside one that a component that stays requires and its"
+                + " library uses: every reason is reported and the lock stays.",
+            "R-DIST-54")
+        .site("ae.lock", lockWithTwin(bedrock))
+        .storedJar("bedrock")
+        .storedJar("kit")
+        .storedJar("twin")
+        .library(carried("kit"), CARRIED.get("kit"))
+        .run("component", "remove", kit, "fixture.absent")
+        .refused(
+            kept("unknown_component", "fixture.absent", null, null),
+            usedBy(twin, "twin", kit),
+            requiredBy(twin, kit));
+    new Case(
+            "remove-refused-json",
+            "A component that a staying one requires, refused as a JSON stream.",
+            "R-DIST-54")
+        .site("ae.lock", lockOf(kit, fp("kit-bare"), twin, fp("twin")))
+        .storedJar("kit-bare")
+        .storedJar("twin")
+        .run("--json", "component", "remove", kit)
+        .refusedJson(startedRemoval(kit), requiredBy(twin, kit));
+  }
+
+  private static void removalSyntaxCases() {
+    String kit = "fixture.kit";
+    new Case("usage-remove-nothing", "ae component remove with no id.", "R-DIST-10")
+        .run("component", "remove")
+        .missing("add a component id")
+        .reads("`ae component remove` needs `<id>`.", "Write `ae component remove <id>`.");
+    new Case("usage-remove-twice", "One id given twice to ae component remove.", "R-DIST-10")
+        .run("component", "remove", kit, kit)
+        .usage("unexpected_argument")
+        .givenTwice(kit);
+    new Case(
+            "usage-remove-option",
+            "An option of ae component add that ae component remove does not take.",
+            "R-DIST-10")
+        .run("component", "remove", kit, "--replace")
+        .usage("unknown_option")
+        .reads(
+            "`ae component remove` has no option `--replace`.",
+            "Run `ae component remove --help` for its options.");
+    new Case("help-remove", "The help of ae component remove.", "R-DIST-12")
+        .run("component", "remove", "--help")
+        .prints(
+            "Usage: ae component remove <id> [<id> ...] [--help]\n"
+                + "Removes components from the world's lock and deletes no files.\n"
+                + "      --help   Print this help, and run nothing. Not with --json.\n"
+                + "\n"
+                + "Example:\n"
+                + "  ae component remove sample.chime\n");
+  }
+
+  private static String startedRemoval(String id) {
+    return "{\"command\":\"component remove\",\"event\":\"started\",\"ids\":[\"" + id + "\"]}\n";
+  }
+
+  /// A component that stays in the lock, with the reason in place of the cause when there is one.
+  private static Found kept(String cause, String id, String place, String reason) {
+    return new Found(
+        "AE8030",
+        cause,
+        place,
+        "The component "
+            + id
+            + " cannot be removed"
+            + (reason == null ? ": " + cause + "." : ". " + reason),
+        id);
+  }
+
+  /// The refusal for the library of a component that stays, which came with this jar.
+  private static Found usedBy(String other, String jar, String id) {
+    return kept(
+        "used",
+        id,
+        LIBRARIES + carried(jar) + "/library.json",
+        "The locked library "
+            + other
+            + " uses "
+            + id
+            + ". Remove "
+            + other
+            + " in the same command, or keep "
+            + id
+            + ".");
+  }
+
+  private static Found requiredBy(String other, String id) {
+    return kept(
+        "required",
+        id,
+        null,
+        "The locked component "
+            + other
+            + " requires "
+            + id
+            + ". Remove both in one command, or keep "
+            + id
+            + ".");
   }
 
   private static void configCases(String bedrock) {
@@ -3168,7 +3344,7 @@ public final class DistributionFixtures {
       """
       # Distribution fixtures
 
-      These conformance fixtures cover `ae component add`. A case gives the command line, the site it runs in, the files a fake host serves, its requests, standard output, standard error, exit status, finding lines and the files it writes. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
+      These conformance fixtures cover `ae component add` and `ae component remove`. A case gives the command line, the site it runs in, the files a fake host serves, its requests, standard output, standard error, exit status, finding lines and the files it writes. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 
       `engine/tools/DistributionFixtures.java` specifies the case files and signatures. The test build materializes the jars from the component jars of `transitive-requires` and the two block packs of `block-packs/shared-family`. Each sound copy has the zip file comment `assembly engine distribution fixture`. The jars of `fixture.kit` and `fixture.twin`, which carry libraries, are built from the files of `engine/conformance/jar-inputs/distribution/libraries/` by the recipes of `engine/conformance/jars.json`, each with that comment followed by its own name. The corruption cases keep the changes their rows specify, including wrong lengths, flipped bytes and bytes that are not a zip file. The index, signatures, locks and expected outputs retain their literal byte assertions.
 
@@ -3233,11 +3409,19 @@ public final class DistributionFixtures {
 
       `R-DIST-49`. A run writes the jars first, then each library in the order its component was met, its files in code point order of their paths, and `ae.lock` last. A library's directory is made whole and durable under a temporary name and then moved into place, so a stop never leaves part of one. Two components that carry the same files share one directory, which is stored once. A refused or failed run may leave a library's directory whose files have the fingerprint of its path, as it may leave a jar.
 
-      `R-DIST-50`. A component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar. A component whose locked jar changed is a line `replaced: <id> <old> -> <new>` instead, each side the release its jar gives, if any, and the fingerprint, and with `--json` it is a member of `added` with its new fingerprint. A run that replaced or removed a locked library also names each such library after the components, in code point order of their ids: a line `library replaced: <id> <old> -> <new>` or `library removed: <id> <old>`, or, with `--json`, a member `libraries` of the finished event holding objects with `id`, `from` and, unless removed, `to`. No other result has the member.
+      `R-DIST-50`. A component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar. A component whose locked jar changed is a line `replaced: <id> <old> -> <new>` instead, each side the release its jar gives, if any, and the fingerprint, and with `--json` it is a member of `added` with its new fingerprint. A run that replaced or removed a locked library also names each such library after the components, in code point order of their ids: a line `library replaced: <id> <old> -> <new>` or `library removed: <id> <old>`, or, with `--json`, a member `libraries` of the finished event holding objects with `id`, `from` and, unless removed, `to`. No other result of the command has the member.
 
       `R-DIST-51`. With `--replace`, a run may change the library locked under an id when the run may replace that component and chooses another jar for it, the site holds the jar the lock names with the locked fingerprint, that jar carries the library the lock names, and either nothing is at the place of the library's directory, not even a link, or the files of the directory there still have that fingerprint. The lock then names the library of the new jar, or none under the id when the new jar carries none, and the old directory stays. The other refusals of `R-DIST-46` give a reason with `--replace` that says which condition failed and what to do. An index search judges each release it considers against the lock it started from, and the first release whose library it may not change ends the search with that refusal alone. With `--replace`, when that release was not pinned with `--version`, the reason ends by naming it if the library did not come with the component. The other reasons say how to clear the way for the same command.
 
       `R-DIST-52`. When only the last of those conditions fails, because the directory's files were edited or because something that is not a directory is at its place, such as a plain file or a link whose target is not there, the run is refused with the `AE8007` finding a load gives there, with a reason, and what is there stays. A run in which any component is refused stores and locks nothing of the others. When the place cannot be looked at, the run ends as an I/O failure, since nothing shows that it is empty. The place is looked at again after the jars and libraries are stored, just before the lock is moved into place, and a change there by then is refused the same. What the run stored may stay, and no `ae.lock` is written.
+
+      ## Removing
+
+      The rules are in [component versions](../../../../contracts/component-versions.md#removing). The engine's own tests hold the refusals that need a built world or an edited library.
+
+      `R-DIST-53`. `ae component remove <id>...` takes the components out of `ae.lock`, each with the library that came with it, writes no other file and sends no request. The result has a line `removed: <id> <jar>` for each component, with the release its jar gives, if any, and the fingerprint, then a line `library removed: <id> <library>` for each library, both in code point order of the ids. With `--json`, the started event has the ids as `ids`, and the finished event has `removed`, `left` and, when a library was removed, `libraries`.
+
+      `R-DIST-54`. All ids of a run are judged together against the lock that would remain. Every refusal is reported in code point order of the ids, and a refused run leaves `ae.lock` as it is.
 
       ## Cases
 

@@ -89,7 +89,7 @@ public sealed interface Finding {
                 .replace("{name}", named.name());
         if (named.reason().isEmpty()) yield message;
         // The reason of a refused component says in full what the cause names.
-        yield named.code() == Code.DISTRIBUTION_COMPONENT
+        yield named.code() == Code.DISTRIBUTION_COMPONENT || named.code() == Code.COMPONENT_REMOVAL
             ? message.replace(": " + named.cause().text() + ".", ". ") + named.reason()
             : message.substring(0, message.length() - 1) + ": " + named.reason();
       }
@@ -183,8 +183,9 @@ public sealed interface Finding {
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
     /// that only a refused element, an unknown read, an unmet requirement, a class scan, a refused
-    /// replacement, an edited library, a span, a shared stretch or a pair with cells taken from a
-    /// solved element has a reason, and that only a lowering dependency was propagated.
+    /// replacement or removal, an edited library, a span, a shared stretch or a pair with cells
+    /// taken from a solved element has a reason, and that only a lowering dependency was
+    /// propagated.
     public Named {
       if (!code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -214,6 +215,7 @@ public sealed interface Finding {
     private static boolean takesReason(Code code, Cause cause) {
       return (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ))
           || updateRefusal(code, cause)
+          || code == Code.COMPONENT_REMOVAL
           || (code == Code.LOCK_COMPONENT && componentCause(cause))
           || (code == Code.REGISTRATION && ASPECT_CAUSES.contains(cause))
           || code == Code.PHYSICAL_UNCARRIED_SPAN
@@ -231,7 +233,8 @@ public sealed interface Finding {
           || releaseCause(cause);
     }
 
-    /// Whether the finding refuses an update of a component, so its reason can say how to go on.
+    /// Whether the finding refuses a change of a locked component or its library, so its reason can
+    /// say how to go on.
     private static boolean updateRefusal(Code code, Cause cause) {
       return (code == Code.DISTRIBUTION_COMPONENT
               && (cause == Cause.LOCKED || cause == Cause.LIBRARY_LOCKED))

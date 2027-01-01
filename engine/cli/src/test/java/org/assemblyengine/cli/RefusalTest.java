@@ -763,7 +763,7 @@ class RefusalTest {
 
   @Test
   void aGroupWithOneCommandPointsToItsHelp() {
-    for (String line : List.of("kit heights", "assets build", "receipt note", "component add")) {
+    for (String line : List.of("kit heights", "assets build", "receipt note")) {
       String group = line.substring(0, line.indexOf(' '));
       assertRefused(
           words(group),

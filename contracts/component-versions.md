@@ -120,6 +120,68 @@ A library the lock no longer names is `library removed: sample.chime sha256:<old
 
 Test with two synthetic components that carry libraries: a replaced library from a file and from an index, both components in one batch, a batch in which one is refused and neither changes, a library locked by hand, a missing locked jar, a stored library with an edited file, a stored library whose directory is gone, a plain file and a dangling link at the directory's place, an index search that meets an edited library, a library edited while another jar downloads and while the run stores, a library place that cannot be looked at, an edited library of a component the run does not replace, a new jar without a library, and the other component's library left as it was.
 
+## Removing
+
+`ae component remove <id>...` takes one or more distinct IDs and removes them from `world.lock`, each with the library that came with it. The lock is the only file it writes. It never edits `world.ae`, a design or a library, and it deletes nothing. Jars and library directories stay in the store. It contacts no host and loads no extension code, so it can remove a component whose jar is missing or broken.
+
+Judge all IDs of a call together against the lock that would remain, so a component and the one that requires it can go in one call. Report every refusal of every ID in one run, in code point order by ID and then in the order below. When anything refuses, the lock stays as it is. Each refusal is AE8030 with one of these causes, unless the text names another code.
+
+`unknown_component`: the lock names no component with that ID.
+
+`used`: the `uses` list of `world.ae`, or of a locked library that stays, names the ID. The finding is placed at that file. An element's kind is available only through `uses`, so this also protects the elements of the design. Once the ID is gone from `uses`, an element of its kinds is already refused with AE2002, and the lock changes nothing for it. A library's own `uses` cannot be edited without changing the library, so its refusal says how to stop locking the library instead. The refusal holds even when the library also uses an ID that the lock does not name. A library that is missing, edited or broken shows no `uses` and does not refuse. A load of the world already reports it.
+
+> The world uses sample.chime. Take its elements out of the designs, plan and apply that change, then remove sample.chime from uses in world.ae and repeat this command.
+
+> The locked library sample.tower uses sample.chime. Remove sample.tower in the same command, or keep sample.chime.
+
+When no component is locked under the library's ID, the second sentence is "Remove sample.tower under libraries in world.lock first, or keep sample.chime."
+
+`required`: a component that stays lists the ID in `requires`. A jar the world does not hold, or whose descriptor cannot be read, shows no requirement and does not refuse. A load of the world already reports that jar.
+
+> The locked component sample.carillon requires sample.chime. Remove both in one command, or keep sample.chime.
+
+`built`: the ownership index of the world records blocks under a role of the component. The prefix of a role's name is the last segment of the ID of the component that registers it, and no two locked components share that segment. Taking such blocks out can need the component, for example to put back the ground, and the finding that protects a built element from being planned away comes from it too. The index covers every dimension of the world. The finding names the elements in code point order.
+
+> The world still has blocks of sample.chime, built by the elements bell and tower. Add sample.chime to uses in world.ae again. If these elements are still in a design, take them out. Plan and apply, then remove sample.chime from uses and repeat this command.
+
+With one element the text says "the element bell" and "If this element is still in a design, take it out." While `uses` in `world.ae` still names the ID, the sentence that adds it again is left out.
+
+An element that a library declares is in the design as long as the lock names the library, and nobody can take it out of a design file. When a library that would leave with the components declares some of the elements, the text says so before the sentence on the designs:
+
+> Remove sample.chime under libraries in world.lock, because that library declares the element arch.
+
+The sentence on the designs then names the other elements, as in "If the element bell is still in a design, take it out.", and is left out when there are none. When a design file of the library cannot be read, the text does not mention the library.
+
+An index or a receipt that cannot be read, or a change that is still pending, refuses with its own finding, because nothing then shows that no blocks are left.
+
+`library_locked`: the lock names a library under the ID that did not come with the component. The four conditions of the section above decide this, with the removal in place of the new jar. An edited library, or something else at the place of its directory, is refused with AE8007 as in that section.
+
+> The world locks a library under sample.chime that did not come with the locked sample.chime. To keep that library, lock it under another ID. Then remove sample.chime under libraries in world.lock and repeat this command.
+
+> The world does not hold the locked jar of sample.chime, so its library cannot be checked. Add the locked release of sample.chime again with --replace, or remove sample.chime under libraries in world.lock. Then repeat this command.
+
+`lock_changed`: the lock changed while the command ran.
+
+The elements a library declares leave the design with the library. Their blocks stay in the world until the next plan takes them out, as for elements deleted from a design file. This does not refuse, because the plan shows the change before anything happens. The result names the library, and each element the library declares that the ownership index still records blocks of, in code point order. Those blocks belong to components that stay, since `built` refuses the others. When a design file of the library cannot be read, the result names the library alone.
+
+The command takes the lock that `ae component add` takes, and looks at the library's place and the lock's bytes again just before it writes. The new lock must also load at least as well as the old one: a finding that a load of the world gives with the new lock and not with the old one refuses the run. A finding on two releases that do not fit is the same finding when it has the same cause, consumer and provider. Its suggested command lists all components with such findings, so it changes when one of them leaves.
+
+Solved data of the component's elements under `data/solved/` and its private stores under `data/stores/<id>/` stay, in every assembly. The result names them, so the person can delete what they no longer need. A solved file counts when its header names the component and the table of solved bindings ties it only to elements that no design of the assembly declares. A header can name a component only because the world used it during the solve, so the header alone does not show that the file is no longer needed. A file is left out when a design of the assembly still contains its path as a design writes it, without `data/`, since a member that was not solved can read it too. It is also left out when it, its row in the table or a design of the assembly cannot be read. A compile reports it if nothing uses it.
+
+```text
+removed: sample.chime 2.0.0 sha256:<jar>
+library removed: sample.chime sha256:<library>
+the next plan takes out: arch, pier
+left in place: bay/data/solved/bell.dat
+left in place: bay/data/stores/sample.chime/
+```
+
+With `--json`, the started event has `ids`, the IDs as the command line gave them. The finished event has `removed`, an array of objects with `id` and `fingerprint`, and `left`, an array of paths relative to the world. It has `libraries`, with the members of a library removed by `ae component add`, only when one was removed, and `withdrawn`, an array of the names of the built elements that left the design with a library, only when there are any. Components and libraries are in code point order by ID, and paths in code point order.
+
+Checking, applying and rolling back a plan made before the removal work as before, because they never load extension code. Editing a design or `world.ae` for the removal is an edit like any other, so `ae check` answers that such a plan was not checked until the designs match it again.
+
+Test with synthetic components: one removed alone, one removed with its library, two that require each other, an ID the lock does not name beside one it does, an ID in `uses` of the world and of a locked library, a component that stays and requires the ID, blocks in a dimension other than the first, blocks of another component only, blocks of a component that only shares the start of a segment, a pending change, an unreadable index, a library locked by hand, an edited library, a missing jar with and without a library, a removed library with built elements, with none built and with a design file that cannot be read, a lock changed during the run, a release finding that stays while its suggested command gets shorter, a finding that only the new lock gives, a library that uses an ID the lock does not name, solved data and stores that stay, a solved file whose path a design still contains, and both output forms. Check that a refused run keeps the bytes of the lock. Follow the steps of the `built` refusal to the end, once for an element of a design and once for an element of a library. Check, apply and roll back a plan from before the removal with the component's jar deleted.
+
 ## Compatibility and proof
 
 After 0.6.0 and before implementation, run a synthetic pair on the release Engine. Compile the consumer against a provider with a new exported class and install the provider without that class. Exercise the call and record the actual failure and stage. Separately try each new descriptor field on the release Engine. The current reader rejects extra members as AE8006 `invalid_members`. Its advice lists allowed fields and asks the reader to fix the descriptor. Verify the terminal and JSON behavior on the release binary.

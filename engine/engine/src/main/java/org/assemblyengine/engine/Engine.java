@@ -41,6 +41,7 @@ import org.assemblyengine.engine.command.AssetsRequest;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.DriftAccepted;
@@ -73,6 +74,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.distribution.ComponentAdder;
+import org.assemblyengine.engine.distribution.ComponentRemover;
 import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.editor.EditorCapture;
@@ -842,7 +844,15 @@ public final class Engine {
         .add(source);
   }
 
-  /// Whether a text may be a component id on the command line of `ae component add`.
+  /// Removes components from the world's lock, each with the library that came with it, or refuses
+  /// and changes nothing. A run holds the lock of the world's components while it works, writes
+  /// only the lock file, deletes nothing, and loads no class of a component.
+  public static Outcome<ComponentsRemoved> removeComponents(WorldLayout layout, List<String> ids)
+      throws EngineIoException {
+    return new ComponentRemover(layout).remove(ids);
+  }
+
+  /// Whether a text may be a component id on the command line of `ae component`.
   public static boolean isComponentId(String text) {
     return SiteLock.isComponentId(text);
   }

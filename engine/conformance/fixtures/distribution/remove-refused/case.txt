@@ -1,0 +1,1 @@
+One id the lock does not name beside one that a component that stays requires and its library uses: every reason is reported and the lock stays. Verifies R-DIST-54.

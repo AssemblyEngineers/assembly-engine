@@ -1,0 +1,3 @@
+AE8030 unknown_component: The component fixture.absent cannot be removed: unknown_component.
+AE8030 used at .ae/libraries/da2d3f7200c0c5205d0afebb0abdb9b1d6dfd49e2b305d93ec3d415c33f549e3/library.json: The component fixture.kit cannot be removed. The locked library fixture.twin uses fixture.kit. Remove fixture.twin in the same command, or keep fixture.kit.
+AE8030 required: The component fixture.kit cannot be removed. The locked component fixture.twin requires fixture.kit. Remove both in one command, or keep fixture.kit.
