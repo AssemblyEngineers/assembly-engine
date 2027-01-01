@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -312,9 +311,7 @@ public final class ComponentRemover {
 
   /// The elements of a selection that a library declares, or none when it cannot be read.
   private SortedSet<String> declaredBy(Fingerprint library, SortedSet<String> elements) {
-    var declared = new TreeSet<>(elements);
-    declared.retainAll(DeclaredElements.in(layout, files.library(library)).orElse(Set.of()));
-    return declared;
+    return DeclaredElements.library(layout, files.library(library), elements);
   }
 
   /// Shared worlds need full names even when the selected assembly owns every listed claim.

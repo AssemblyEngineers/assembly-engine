@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -15,6 +17,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -25,6 +29,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.SharedFindingExamples;
 import org.assemblyengine.engine.apply.DriftJudge;
+import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
@@ -57,6 +62,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
@@ -482,6 +488,106 @@ class ClaimHistoryTest {
     var findings = ((Outcome.Refused<?>) outcome).findings();
     assertEquals(1, findings.size());
     return findings.getFirst();
+  }
+
+  @Test
+  void eachCoOwnerUsesItsOwnRoleForComponentRemoval() throws IOException {
+    var overlay = new Role(BODY.name(), "overlay", false);
+    var surface = new Role("other:ground", "surface", false);
+    declarations = Map.of(overlay.name(), overlay, surface.name(), surface);
+    var owner = new Owner("gone.b", overlay);
+    var primary =
+        new Setter(owner.element(), PlanData.STONE, Optional.of(owner), Standing.STRUCTURE);
+    var first =
+        new Contribution(primary, List.of(P), List.of(), Optional.of(FIRST), Optional.empty());
+    var initial =
+        new State(
+            PlanData.STONE,
+            List.of(first),
+            new Result(PlanData.STONE, Optional.of(owner), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    var share = new Owner("amber.a", surface);
+    var setter = new Setter(share.element(), PlanData.DIRT, Optional.of(share), Standing.STRUCTURE);
+    var second =
+        new Contribution(setter, List.of(P), List.of(), Optional.of(SECOND), Optional.empty());
+    var shared =
+        new State(
+            PlanData.STONE,
+            List.of(second, first),
+            new Result(PlanData.STONE, Optional.of(owner), List.of(share.element())),
+            Optional.empty(),
+            Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(initial)));
+    receipt(SECOND, "amber", "done", new HistoryRow(P, Optional.of(initial), Optional.of(shared)));
+    var prior = IndexRecord.live(Coordinates.toSync(P), 1, 1, 1);
+    var current = IndexRecord.live(Coordinates.toSync(P), 1, 1, 2, List.of(2));
+    install(SECOND, shared, List.of(prior.withUntil(2), current));
+    assertEquals(Map.of(P, shared), read());
+
+    var primaryFinding = removalRefusal("fixture.test");
+    assertEquals(Cause.BUILT, primaryFinding.cause());
+    assertTrue(primaryFinding.message().contains("element gone.b"));
+    assertFalse(primaryFinding.message().contains("amber.a"));
+    var shareFinding = removalRefusal("fixture.other");
+    assertEquals(Cause.BUILT, shareFinding.cause());
+    assertTrue(shareFinding.message().contains("element amber.a"));
+    assertFalse(shareFinding.message().contains("gone.b"));
+  }
+
+  @Test
+  void withdrawingACarriedLibraryMatchesLocalNamesInSiblingAssemblies() throws IOException {
+    var bay = Files.createDirectories(root.resolve("bay"));
+    Files.writeString(
+        bay.resolve("assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [15,15,15] } }");
+    world = OpenedWorld.readAssembly(root, "amber");
+    var clear = new Setter("bay.arch", PlanData.AIR, Optional.empty(), Standing.AIR);
+    var air = new Contribution(clear, List.of(P), List.of(), Optional.of(SECOND), Optional.empty());
+    var state =
+        new State(
+            PlanData.STONE,
+            List.of(air, visible.claims().getFirst()),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(SECOND, "bay", "done", new HistoryRow(P, Optional.of(visible), Optional.of(state)));
+    install(SECOND, state, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    assertEquals(Map.of(P, state), read());
+    lockLibrary("post arch {}\npost amber.b {}\n");
+
+    var outcome = new ComponentRemover(world).remove(List.of("fixture.kit"));
+    var removed = ((Outcome.Done<ComponentsRemoved>) outcome).value();
+    assertEquals(List.of("bay.arch"), removed.withdrawn());
+  }
+
+  /// Store the same library bytes under the jar and library fingerprints named by the lock.
+  private void lockLibrary(String design) throws IOException {
+    var bytes = new ByteArrayOutputStream();
+    try (var zip = new ZipOutputStream(bytes)) {
+      zip.putNextEntry(new ZipEntry("META-INF/assembly/library/library.json"));
+      zip.write("{\"uses\":[\"fixture.kit\"]}".getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+      zip.putNextEntry(new ZipEntry("META-INF/assembly/library/posts.ae"));
+      zip.write(design.getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    var jar = Fingerprint.of(bytes.toByteArray());
+    var library = CarriedLibrary.of(bytes.toByteArray()).orElseThrow();
+    Files.write(
+        Files.createDirectories(world.store().resolve("components")).resolve(jar.digits() + ".jar"),
+        bytes.toByteArray());
+    var directory =
+        Files.createDirectories(
+            world.store().resolve("libraries").resolve(library.fingerprint().digits()));
+    for (var file : library.files().entrySet()) {
+      Files.write(directory.resolve(file.getKey()), file.getValue());
+    }
+    Files.write(
+        world.lock(),
+        SiteLock.text(
+            new TreeMap<>(Map.of("fixture.kit", jar)),
+            new TreeMap<>(Map.of("fixture.kit", library.fingerprint()))));
   }
 
   @Test

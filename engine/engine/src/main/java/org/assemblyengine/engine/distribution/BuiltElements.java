@@ -60,12 +60,13 @@ final class BuiltElements {
     };
   }
 
-  /// Keep visible owners and shares, including incomplete earlier records. A hidden contribution
-  /// can use a different role from the visible block and can survive without any numerical span.
+  /// Complete shared states record each contributor's own role. A numerical span stores only the
+  /// primary role, even when a surface and an overlay share the same block.
   private static Outcome<BuiltElements> checked(
       WorldView layout, IndexView index, List<StoredReceipt> receipts) throws EngineIoException {
-    var built = of(index);
-    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) return new Outcome.Done<>(built);
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
+      return new Outcome.Done<>(of(index));
+    var built = new BuiltElements(new TreeMap<>(CodePointOrder.INSTANCE));
     try {
       ClaimHistory.applied((OpenedWorld) layout, index, receipts).forEach(built::include);
       return new Outcome.Done<>(built);
@@ -89,19 +90,31 @@ final class BuiltElements {
     }
   }
 
-  /// A clear has no role prefix but still keeps its element in the library withdrawal report.
+  /// Earlier incomplete states retain only the checked numerical owner and shares. A clear has no
+  /// role prefix but still keeps its element in the library withdrawal report.
   private void include(State state) {
+    if (state.legacy().isPresent()) {
+      var result = state.result();
+      var owner = result.owner().orElseThrow();
+      var elements = elements(owner.role().name());
+      elements.add(owner.element());
+      elements.addAll(result.coOwners());
+      return;
+    }
     for (var claim : state.claims()) {
       var setter = claim.setter();
       if (setter.owner().isEmpty()) {
         ownerless.add(setter.name());
       } else {
         String role = setter.owner().orElseThrow().role().name();
-        byRole
-            .computeIfAbsent(role, _ -> new TreeSet<>(CodePointOrder.INSTANCE))
-            .add(setter.name());
+        elements(role).add(setter.name());
       }
     }
+  }
+
+  /// Collect distinct full names for a role across all dimensions.
+  private SortedSet<String> elements(String role) {
+    return byRole.computeIfAbsent(role, _ -> new TreeSet<>(CodePointOrder.INSTANCE));
   }
 
   /// Collects the elements of every live record, whose role and elements are numbers that the
