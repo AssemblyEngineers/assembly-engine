@@ -44,11 +44,14 @@ final class LspFixtures {
   private static final Pattern CITATION = Pattern.compile("R-LSP-[1-9][0-9]*");
   private static final Pattern SELECTOR = Pattern.compile("[0-9a-f]{1,64}");
   private static final Pattern CAUSE_WORD = Pattern.compile("\\b[a-z]+(?:_[a-z]+)+\\b");
+  private static final String NON_ASCII =
+      "\\x{A0}-\\x{D7FF}\\x{E000}-\\x{FFFD}\\x{10000}-\\x{10FFFF}";
   private static final Pattern TOKEN =
       Pattern.compile(
-          "#[^\\r\\n]*|\"(?:\\\\[\"\\\\]|[^\"\\\\\\r\\n])*\"?"
+          "#[\\t\\x20-\\x7E" + NON_ASCII + "]*"
+              + "|\"(?:\\\\[\"\\\\]|[\\x20-\\x21\\x23-\\x5B\\x5D-\\x7E" + NON_ASCII + "])*+\"?"
               + "|[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)?"
-              + "|-?[0-9]+(?:[./][0-9]+)?|[^\\s]");
+              + "|-?[0-9]+(?:[./][0-9]+)?|[^ \\t\\r\\n]");
   private static final Comparator<String> ORDER = ReferenceJson::compareCodePoints;
 
   /// The external planning boundary, independent of the server whose examples are checked.
