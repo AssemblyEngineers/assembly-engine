@@ -711,9 +711,9 @@ final class ArgumentOrder {
     var remaining = new OptionSequence(command, arguments, ids.isEmpty() ? 0 : 1);
     while (remaining.hasNext()) {
       Optional<Refusal> refusal = remaining.readOption(values);
-      if (refusal.isPresent()) return refusal.map(remaining::inWords);
+      if (refusal.isPresent()) return refusal.map(remaining.leftOut::inWords);
     }
-    return together.cause(line, remaining.given).map(remaining::inWords);
+    return together.cause(line, remaining.given).map(remaining.leftOut::inWords);
   }
 
   /// Commands without operands differ only in how they classify an unexpected dash word.
@@ -728,6 +728,30 @@ final class ArgumentOrder {
     return Optional.of(Refusal.of(cause, UsageText.option(command, first, arguments)));
   }
 
+  /// Finds the first option of a line that took another option as its value. In `--assembly
+  /// --snapshot 0a1b2c3d` the table refuses the hash, as a word no option takes, but the value left
+  /// out before it is what went wrong, so a person is told that. The cause stays that of the table.
+  private static final class ValueLeftOut {
+    private final Map<String, OptionSpec> options;
+    private @Nullable OptionSpec found;
+
+    private ValueLeftOut(Map<String, OptionSpec> options) {
+      this.options = options;
+    }
+
+    /// Notes what an option took. An option may be joined to its own value, as in `--name=value`.
+    private void read(OptionSpec option, String value) {
+      int joined = value.indexOf('=');
+      String name = joined < 0 ? value : value.substring(0, joined);
+      if (found == null && options.containsKey(name)) found = option;
+    }
+
+    /// The refusal as a person should read it, given everything read so far.
+    private Refusal inWords(Refusal refusal) {
+      return found == null ? refusal : refusal.saying(UsageText.needsValue(found));
+    }
+  }
+
   /// Tracks consumed words and options in line order. Each grammar decides whether the word after
   /// an option belongs to it, and when to check its form.
   private static final class OptionSequence {
@@ -738,8 +762,7 @@ final class ArgumentOrder {
     private SolveSubject subject = SolveSubject.UNSPECIFIED;
     // The element of a solve as it was typed, once it is read.
     private String element = "";
-    // The first option that took another option of the command as its value, if one did.
-    private @Nullable OptionSpec tookAnOption;
+    private final ValueLeftOut leftOut;
     private int next;
 
     /// Starts after the positional operand when the command's grammar has already checked it.
@@ -747,6 +770,7 @@ final class ArgumentOrder {
       this.command = command;
       this.arguments = arguments;
       this.options = taken(command);
+      this.leftOut = new ValueLeftOut(options);
       this.next = next;
     }
 
@@ -764,17 +788,10 @@ final class ArgumentOrder {
       if (option.arity().max() == 0) return Optional.empty();
       if (!hasNext()) return noValue(option);
       String value = arguments.get(next++);
-      if (tookAnOption == null && options.containsKey(value)) tookAnOption = option;
+      leftOut.read(option, value);
       return values == Values.AS_READ && !inForm(option, value)
           ? notAccepted(value, name, form(option))
           : Optional.empty();
-    }
-
-    /// A refusal as a person should read it. In `--assembly --snapshot 0a1b2c3d` the snapshot is
-    /// what the table refuses, as a word no option takes, but the value left out before it is what
-    /// went wrong. The cause stays that of the table.
-    private Refusal inWords(Refusal refusal) {
-      return tookAnOption == null ? refusal : refusal.saying(UsageText.needsValue(tookAnOption));
     }
 
     /// Mode conflicts and repeats take precedence over the value, even when it is missing.
@@ -855,6 +872,16 @@ final class ArgumentOrder {
   /// options that go together judged.
   private static Optional<Refusal> afterAdd(List<String> arguments, CommandSpec command) {
     Map<String, OptionSpec> options = taken(command);
+    var leftOut = new ValueLeftOut(options);
+    return readAdd(arguments, command, options, leftOut).map(leftOut::inWords);
+  }
+
+  /// Reads the line in the order [#afterAdd] gives, and notes what each option took.
+  private static Optional<Refusal> readAdd(
+      List<String> arguments,
+      CommandSpec command,
+      Map<String, OptionSpec> options,
+      ValueLeftOut leftOut) {
     // The options given, and the id once it is given.
     var given = new LinkedHashSet<String>();
     var ids = new LinkedHashSet<String>();
@@ -890,6 +917,7 @@ final class ArgumentOrder {
         return noValue(option);
       }
       // The argument after an option that takes a value is that value whatever it starts with.
+      leftOut.read(option, arguments.get(next + 1));
       var version = new Form.ComponentVersion();
       if (word.equals(VERSION) && version.read(arguments.get(next + 1)).isEmpty()) {
         return notAccepted(arguments.get(next + 1), VERSION, version);

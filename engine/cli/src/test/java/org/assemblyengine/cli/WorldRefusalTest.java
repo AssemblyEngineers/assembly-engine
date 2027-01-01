@@ -34,8 +34,9 @@ class WorldRefusalTest {
             + " header.\",\"path\":\"world.ae\"}}\n";
 
     assertRefused(stored("plan --assembly bay"), text, event);
-    assertRefused(stored("solve e1 --component a.b --solver s"), text, event);
-    assertRefused(words("fmt"), text, event);
+    assertRefused(stored("solve e1 --assembly bay --component a.b --solver s"), text, event);
+    String started = "{\"command\":\"fmt\",\"event\":\"started\",\"mode\":\"rewrite\"}\n";
+    assertRefused(words("fmt"), text, started + event);
   }
 
   @Test
