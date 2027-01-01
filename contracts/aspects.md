@@ -56,6 +56,13 @@ and replayed registrations. Preserve the existing all-or-nothing load rule.
 
 Refuse a repeated definition, an incorrect owner, an empty or repeated need,
 a repeated claim, an unknown aspect or a claim outside the allowed requirements.
+For an unknown aspect, distinguish an owner missing from the claimant's
+`requires` from an owner in scope that defines no such aspect. In the first
+case name the missing direct requirement. In the second name the owner's
+release from the verified jar manifest and list its defined aspects in code
+point order, or say it defines none. Say the release is unavailable when
+the manifest gives no valid release. Apply the same definition check to
+the claimant's own aspects.
 For every claim, compare each need with the kind's top-level writable members by
 name and exact `Member.Type`. A feature or a field inside a record cannot stand
 in for a member. An optional declaration counts. The promise concerns the
@@ -91,7 +98,10 @@ names alone. An unrestricted field continues to accept the same references.
 
 Raise the extension API to 0.5.32 in the same change, including the build,
 level checks, bundled pack, API documentation and publication inventory.
-Document the required level on each new public operation. Components defining
+Document the required level on each new public operation. The public API
+documentation must explain that a claim guarantees declarations and types,
+leaving actual presence, validity of values and relationships to the reader.
+Components defining
 or claiming aspects declare `"api": "0.5.32"` in `component.json`. A level
 0.5.31 Engine refuses that declaration with `AE8006 unsupported_api` before
 loading any component class. Verify this with the older Engine and a new jar,
