@@ -228,6 +228,11 @@ class ConversionTest {
 
   private WorldLayout convertedDoorway(Path world) throws IOException {
     doorway();
+    return projectDoorway(world);
+  }
+
+  /// Read the projected history independently of the ownership comparison at conversion.
+  private WorldLayout projectDoorway(Path world) throws IOException {
     var proposal = Conversion.prepare(root, "bay");
     var target = proposal.target();
     for (String path : target.directories()) Files.createDirectories(world.resolve(path));
@@ -261,6 +266,19 @@ class ConversionTest {
       Files.writeString(format, enabled.replace("\"receipts\":1", "\"receipts\":0"));
       assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
       Files.writeString(format, enabled);
+      var review = Conversion.undoReview(world);
+      assertEquals(0, review.createdFiles());
+      assertEquals(0, review.stagingBytes());
+      var preview = (JsonObject) review.result().members().get("preview");
+      var refusals = (JsonArray) preview.members().get("refusals");
+      var issue = (JsonObject) refusals.elements().getFirst();
+      assertEquals(new JsonString(".ae-world/format.json"), issue.members().get("path"));
+      assertEquals(
+          new JsonString(
+              "Cannot undo conversion with "
+                  + feature
+                  + " enabled. Later work in this world depends on these features."),
+          issue.members().get("reason"));
       var refusal = Conversion.undo(world, "stale").members();
       assertEquals(new JsonString("refused"), refusal.get("status"));
       assertTrue(refusal.toString().contains(feature));
@@ -296,7 +314,33 @@ class ConversionTest {
     }
     var receipt = world.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
     Files.writeString(receipt, Files.readString(receipt).replace("done", "failed"));
-    assertEquals(new JsonString("invalid"), WorldInspection.inspect(world).members().get("kind"));
+    var invalid = WorldInspection.inspect(world).members();
+    assertEquals(new JsonString("invalid"), invalid.get("kind"));
+    assertEquals(new JsonString(world.relativize(receipt).toString()), invalid.get("path"));
+  }
+
+  /// A surviving second receipt must not be mistaken for a complete first entry.
+  @Test
+  void identifiesTheFirstMissingImportedReceipt(@TempDir Path world) throws IOException {
+    doorway();
+    String second = "receipts/r-000000000002";
+    Path fixture = Path.of(System.getProperty("assembly.fixtureRoot"), "receipt/doorway-twice");
+    Files.createDirectory(root.resolve(second));
+    for (String file : List.of("receipt.json", "request.json")) {
+      Files.copy(fixture.resolve(second).resolve(file), root.resolve(second).resolve(file));
+    }
+    projectDoorway(world);
+    var format = world.resolve(".ae-world/format.json");
+    Files.writeString(
+        format,
+        Files.readString(format).replace("\"features\":[]", "\"features\":[\"shared_claims\"]"));
+    assertEquals(new JsonString("world"), WorldInspection.inspect(world).members().get("kind"));
+    String first = ".ae-world/history/entries/r-000000000001";
+    Files.move(world.resolve(first), world.resolve("saved"));
+    var invalid = WorldInspection.inspect(world).members();
+    assertEquals(new JsonString("invalid"), invalid.get("kind"));
+    assertEquals(new JsonString(first), invalid.get("path"));
+    assertEquals(new JsonString(first + " is missing"), invalid.get("reason"));
   }
 
   /// An ordinary acceptance replaces the sealed manifest while keeping the imported pointer.

@@ -501,6 +501,14 @@ class SharedPlanningTest {
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertThrows(ClaimDesign.Refusal.class, this::publish);
     Files.write(claims, original);
+    var saved = Files.move(claims, root.resolve("saved-claims"));
+    Files.createSymbolicLink(claims, saved);
+    var linked = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
+    assertEquals(
+        "AE4407 " + root.relativize(claims) + " checking the file failed: IOException",
+        linked.getMessage());
+    Files.delete(claims);
+    Files.move(saved, claims);
     Files.createSymbolicLink(directory.resolve("extra"), root.resolve("missing"));
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertThrows(ClaimDesign.Refusal.class, this::publish);

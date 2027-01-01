@@ -10,7 +10,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
@@ -62,8 +64,12 @@ public final class SharedCells {
       OpenedWorld world, String id, PlanReader.Location location) throws ClaimDesign.Refusal {
     try {
       return PlanReader.sharedFiles(world, id, location);
+    } catch (EngineIoException failure) {
+      throw new ClaimDesign.Refusal("AE4407 " + failure.path() + " " + failure.getMessage());
+    } catch (WorldView.Invalid failure) {
+      throw new ClaimDesign.Refusal("AE4407 " + failure.path() + " " + failure.getMessage());
     } catch (IOException failure) {
-      throw new ClaimDesign.Refusal("AE4407 " + id + " " + failure.getMessage());
+      throw new ClaimDesign.Refusal("AE4407 " + failure.getMessage());
     }
   }
 

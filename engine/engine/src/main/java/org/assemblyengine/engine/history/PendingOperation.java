@@ -138,7 +138,7 @@ public record PendingOperation(String operation, String path) {
     int count = 0;
     try (var files = Files.list(entries)) {
       var directories = files.sorted().toList();
-      if (imported != null) checkImported(base, directories.size(), last);
+      if (imported != null) checkPrefix(base, directories, last);
       for (Path directory : directories) {
         String id = directory.getFileName().toString();
         if (!ReceiptStore.isReceiptId(id)
@@ -158,6 +158,19 @@ public record PendingOperation(String operation, String path) {
     }
     checkImported(base, count, last);
     return Optional.empty();
+  }
+
+  /// A surviving later receipt cannot stand in for a missing earlier one. Check the whole imported
+  /// prefix before a pending operation can interrupt the scan.
+  private static void checkPrefix(String base, List<Path> directories, long last)
+      throws InvalidReceipt {
+    int count = 0;
+    for (Path directory : directories) {
+      if (count == last) break;
+      if (!directory.getFileName().toString().equals(ReceiptStore.idOf(count + 1))) break;
+      count++;
+    }
+    checkImported(base, count, last);
   }
 
   /// The conversion record also detects a missing final entry with no later ID to expose the gap.
@@ -189,7 +202,7 @@ public record PendingOperation(String operation, String path) {
     if (Long.parseLong(id.substring(2)) > last) return;
     String path = ReceiptStore.directory(layout) + "/" + id + "/receipt.json";
     if (!Fingerprint.of(bytes).text().equals(inventory.files().get(path))) {
-      throw new IOException("Changed imported receipt at " + path);
+      throw new InvalidReceipt(path, Cause.WRONG_FILES, "differs from the imported receipt");
     }
   }
 
