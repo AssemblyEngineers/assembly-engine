@@ -17,6 +17,7 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.reader.Reading;
@@ -129,6 +130,7 @@ public final class SharedRollback {
   private final StoredReceipt target;
   private final String dimension;
   private final Set<Position> affected = new TreeSet<>();
+  private final Map<Position, List<Dependent>> restored = new TreeMap<>();
   private final Map<String, Change> changes = new TreeMap<>();
   private final Map<String, Set<Position>> retained = new TreeMap<>();
   private final Map<String, Set<Position>> refreshes = new TreeMap<>();
@@ -214,11 +216,29 @@ public final class SharedRollback {
     }
     changes.put(receipt.id(), new Change(receipt, claims, Set.copyOf(writes)));
     for (var row : claims.rows()) {
-      if (receipt.id().equals(target.id())) affected.add(row.at());
+      if (receipt.id().equals(target.id())) affected(row);
       if (row.before().flatMap(State::legacy).isPresent()
           && row.after().flatMap(State::refresh).equals(Optional.of(receipt.id()))) {
         refreshes.computeIfAbsent(receipt.id(), _ -> new TreeSet<>()).add(row.at());
       }
+    }
+  }
+
+  /// An inverse can bring a dependent back at a cell the target released. Its support can be
+  /// outside the entire target footprint.
+  private record Dependent(Position at, Contribution claim) {}
+
+  /// Remember the original contribution, including a share's own conditions and provenance.
+  private void affected(HistoryRow row) {
+    affected.add(row.at());
+    if (row.before().isEmpty()) return;
+    var before = row.before().orElseThrow();
+    for (var claim : before.claims()) {
+      if (!before.visible(claim)) continue;
+      for (var support : claim.supports())
+        restored
+            .computeIfAbsent(support, _ -> new ArrayList<>())
+            .add(new Dependent(row.at(), claim));
     }
   }
 
@@ -283,6 +303,9 @@ public final class SharedRollback {
     for (var row : surviving(change)) {
       if (affected.contains(row.at()))
         add(causes, row.at(), change.writes().contains(row.at()) ? Cause.WRITE : Cause.CLAIM);
+      for (var dependent : restored.getOrDefault(row.at(), List.of())) {
+        if (!row.supports(dependent.at(), dependent.claim())) add(causes, row.at(), Cause.SUPPORT);
+      }
       dependencies(receipt, row, causes);
     }
     if (!retained.containsKey(receipt.id()) || !retained.get(receipt.id()).isEmpty()) {
@@ -299,11 +322,16 @@ public final class SharedRollback {
     return causes;
   }
 
-  /// Attribute a contribution to its own source, not to every later row that carried it.
+  /// A handover can expose an older hidden claim without a write or a new contribution source.
+  /// Attribute the new dependency to the handover, keeping the original source intact.
   private void dependencies(
       StoredReceipt receipt, HistoryRow row, Map<Position, Set<Cause>> causes) {
     for (var claim : row.after().map(State::claims).orElse(List.of())) {
-      if (!claim.source().equals(Optional.of(receipt.id()))) continue;
+      boolean introduced = claim.source().equals(Optional.of(receipt.id()));
+      boolean exposed =
+          row.after().orElseThrow().visible(claim)
+              && row.before().filter(state -> state.visible(claim)).isEmpty();
+      if (!introduced && !exposed) continue;
       for (var at : claim.supports()) if (affected.contains(at)) add(causes, at, Cause.SUPPORT);
       for (var at : claim.unit()) {
         if (!at.equals(row.at()) && affected.contains(at)) add(causes, at, Cause.UNIT);

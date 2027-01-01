@@ -296,6 +296,122 @@ class ClaimHistoryTest {
     assertThrows(ClaimDesign.Refusal.class, () -> rollback(FIRST));
   }
 
+  /// A visible placement can rely on a block outside every changed row of its own receipt.
+  private static State supported(Position at, String id) {
+    var owner = new Owner("amber.a", BODY);
+    var setter =
+        new Setter(owner.element(), PlanData.STONE, Optional.of(owner), Standing.STRUCTURE);
+    var condition =
+        new ClaimEvidence.SupportCondition(
+            org.assemblyengine.sync.protocol.Registry.Direction.DOWN,
+            false,
+            List.of("minecraft:stone"),
+            false,
+            false);
+    var claim =
+        new Contribution(
+            setter, List.of(at), List.of(P), Optional.of(id), Optional.empty(), List.of(condition));
+    return new State(
+        PlanData.STONE,
+        List.of(claim),
+        new Result(PlanData.STONE, Optional.of(owner), List.of()),
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  /// Restoring a released dependent would require the support removed by a later write.
+  @Test
+  void refusesToRestoreAReleasedDependentWithoutItsSupport() throws IOException {
+    var q = new Position(1, 2, 1);
+    var prior = supported(q, FIRST);
+    receipt(FIRST, "amber", "done", new HistoryRow(q, Optional.empty(), Optional.of(prior)));
+    receipt(SECOND, "amber", "done", new HistoryRow(q, Optional.of(prior), Optional.empty()));
+    var clear = new Setter("gone.a", PlanData.AIR, Optional.empty(), Standing.AIR);
+    var removed =
+        new State(
+            PlanData.STONE,
+            List.of(
+                new Contribution(
+                    clear, List.of(P), List.of(), Optional.of(THIRD), Optional.empty())),
+            new Result(PlanData.AIR, Optional.empty(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    receipt(THIRD, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(removed)));
+    sent(THIRD, PlanData.STONE, PlanData.AIR);
+    install(THIRD, removed, List.of(IndexRecord.live(Coordinates.toSync(q), 1, 2, 1).withUntil(2)));
+    var blocked = (SharedRollback.Blocked) rollback(SECOND);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                THIRD, "gone", DIMENSION, P, SharedRollback.Cause.SUPPORT, false)),
+        blocked.blockers());
+    assertEquals(Optional.of(THIRD), blocked.firstToUndo());
+  }
+
+  /// The handover, rather than the earlier hidden contribution, introduced the live dependency.
+  @Test
+  void detectsTheOlderDependentExposedByAnOwnershipOnlyHandover() throws IOException {
+    var q = new Position(1, 2, 1);
+    var priorClaim =
+        new Contribution(
+            visible.claims().getFirst().setter(),
+            List.of(q),
+            List.of(),
+            Optional.of(FIRST),
+            Optional.empty());
+    var prior =
+        new State(
+            PlanData.STONE,
+            List.of(priorClaim),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    var dependent = supported(q, SECOND);
+    var covered =
+        new State(
+            PlanData.STONE,
+            List.of(dependent.claims().getFirst(), priorClaim),
+            prior.result(),
+            Optional.empty(),
+            Optional.empty());
+    var support =
+        new State(
+            PlanData.AIR,
+            List.of(
+                new Contribution(
+                    priorClaim.setter(),
+                    List.of(P),
+                    List.of(),
+                    Optional.of(THIRD),
+                    Optional.empty())),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(q, Optional.empty(), Optional.of(prior)));
+    receipt(SECOND, "amber", "done", new HistoryRow(q, Optional.of(prior), Optional.of(covered)));
+    receipt(THIRD, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(support)));
+    sent(THIRD, PlanData.AIR, PlanData.STONE);
+    receipt(
+        FOURTH, "gone", "done", new HistoryRow(q, Optional.of(covered), Optional.of(dependent)));
+    install(
+        FOURTH,
+        List.of(new ChunkRow(P, support), new ChunkRow(q, dependent)),
+        List.of(
+            IndexRecord.live(Coordinates.toSync(P), 1, 1, 3),
+            IndexRecord.live(Coordinates.toSync(q), 1, 1, 1).withUntil(4),
+            IndexRecord.live(Coordinates.toSync(q), 1, 2, 4)));
+    var blocked = (SharedRollback.Blocked) rollback(THIRD);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                FOURTH, "gone", DIMENSION, P, SharedRollback.Cause.SUPPORT, false)),
+        blocked.blockers());
+    var ready = (SharedRollback.Ready) rollback(FOURTH);
+    assertEquals(
+        List.of(new HistoryRow(q, Optional.of(dependent), Optional.of(covered))),
+        ClaimFiles.readReceipt(IDENTITY, "gone", ROLES, ready.inverse(Set.of())));
+  }
+
   /// Observe only the commits retained after checking both the history and the index.
   private ClaimHistory.Verified verify(String plan) throws IOException {
     var history = new ReceiptStore(world).read();
@@ -764,23 +880,11 @@ class ClaimHistoryTest {
     Files.write(file, CanonicalJson.write(new JsonObject(fields)));
   }
 
-  /// A partial inverse leaves only the explicitly skipped unit in the surviving companion.
-  @Test
-  void retainsTheSkippedUnitOfAPartialInverse() throws IOException {
-    var q = new Position(2, 1, 1);
-    var setter = visible.claims().getFirst().setter();
+  /// The support and dependent occupy independent request units.
+  private SharedRollback.Ready twoUnits(Position q, State atQ) throws IOException {
     var atP =
         new State(
             PlanData.AIR, visible.claims(), visible.result(), Optional.empty(), Optional.empty());
-    var atQ =
-        new State(
-            PlanData.AIR,
-            List.of(
-                new Contribution(
-                    setter, List.of(q), List.of(), Optional.of(FIRST), Optional.empty())),
-            visible.result(),
-            Optional.empty(),
-            Optional.empty());
     var first = entries.resolve(FIRST);
     var rows =
         List.of(
@@ -805,13 +909,62 @@ class ClaimHistoryTest {
         List.of(
             IndexRecord.live(Coordinates.toSync(P), 1, 1, 1),
             IndexRecord.live(Coordinates.toSync(q), 1, 1, 1)));
-    var ready = (SharedRollback.Ready) rollback(FIRST);
+    return (SharedRollback.Ready) rollback(FIRST);
+  }
+
+  /// A partial inverse leaves only the explicitly skipped unit in the surviving companion.
+  @Test
+  void retainsTheSkippedUnitOfAPartialInverse() throws IOException {
+    var q = new Position(2, 1, 1);
+    var setter = visible.claims().getFirst().setter();
+    var atQ =
+        new State(
+            PlanData.AIR,
+            List.of(
+                new Contribution(
+                    setter, List.of(q), List.of(), Optional.of(FIRST), Optional.empty())),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    var ready = twoUnits(q, atQ);
     var reversed = new HistoryRow(q, Optional.of(atQ), Optional.empty());
     assertEquals(
         List.of(reversed),
         ClaimFiles.readReceipt(IDENTITY, "gone", ROLES, ready.inverse(Set.of(P))));
     assertEquals(
         List.of(), ClaimFiles.readReceipt(IDENTITY, "gone", ROLES, ready.inverse(Set.of(P, q))));
+    var atP = read().get(P);
+    partialInverse(reversed, P, atP);
+    assertEquals(Map.of(P, atP), read());
+  }
+
+  /// A recorded rollback cannot strand a skipped dependent by restoring its support to air.
+  @Test
+  void rejectsAnUnsafePartialInverseDuringPreparationAndReplay() throws IOException {
+    var q = new Position(1, 2, 1);
+    var setter = visible.claims().getFirst().setter();
+    var atQ =
+        new State(
+            PlanData.AIR,
+            List.of(
+                new Contribution(
+                    setter, List.of(q), List.of(P), Optional.of(FIRST), Optional.empty())),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    var ready = twoUnits(q, atQ);
+    var error = assertThrows(ClaimDesign.Refusal.class, () -> ready.inverse(Set.of(q)));
+    assertTrue(error.getMessage().contains("Unproved support"));
+    var atP = read().get(P);
+    partialInverse(new HistoryRow(P, Optional.of(atP), Optional.empty()), q, atQ);
+    var refused = assertThrows(ClaimDesign.Refusal.class, this::read);
+    assertTrue(refused.getMessage().contains("Unproved support"));
+  }
+
+  /// Supply a complete, fingerprinted inverse with one skipped position.
+  private void partialInverse(HistoryRow reversed, Position left, State retained)
+      throws IOException {
+    var first = entries.resolve(FIRST);
     var metadata = fields(Files.readAllBytes(first.resolve("receipt.json")));
     metadata.put("state", new JsonString("rolled_back"));
     Files.write(first.resolve("receipt.json"), CanonicalJson.write(new JsonObject(metadata)));
@@ -830,12 +983,19 @@ class ClaimHistoryTest {
                         "at",
                             new JsonArray(
                                 List.of(
-                                    new JsonInteger(1), new JsonInteger(1), new JsonInteger(1))),
+                                    new JsonInteger(left.x()),
+                                    new JsonInteger(left.y()),
+                                    new JsonInteger(left.z()))),
                         "cause", new JsonString("changed"))))));
     Files.write(second, CanonicalJson.write(new JsonObject(inverse)));
-    sent(SECOND, List.of(List.of(new Cell(Coordinates.toSync(q), PlanData.STONE, PlanData.AIR))));
-    install(SECOND, atP, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
-    assertEquals(Map.of(P, atP), read());
+    sent(
+        SECOND,
+        List.of(
+            List.of(new Cell(Coordinates.toSync(reversed.at()), PlanData.STONE, PlanData.AIR))));
+    install(
+        SECOND,
+        List.of(new ChunkRow(left, retained)),
+        List.of(IndexRecord.live(Coordinates.toSync(left), 1, 1, 1)));
   }
 
   /// Changing a claim file and updating its digest cannot change its enclosing identity or role.

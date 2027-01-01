@@ -240,6 +240,16 @@ another undo. Use the recorded assembly and dimension even if the header is
 gone. A partial reversal retains only its skipped changes. Keep receipt-wide
 supports when their assignment to individual surviving units is unknown.
 
+Include support requirements of owners and shares that the inverse would
+restore, even if the target released the dependent without writing. A later
+handover can expose a hidden dependent while retaining its original source.
+Attribute that dependency to the handover. For a partial reversal, check
+the combined retained and restored cells in both directions. Require proof
+for each changed support input, including the primary owner. An unchanged
+input preserves the previous evidence. Without checked physics, only a
+recorded block or same-owner alternative can prove a changed input. Refuse
+unproved selections before preparing the inverse and when replaying it.
+
 Keep existing settlement, reversal order and partial reversal rules. Require
 complete evidence for the affected units. A later failed or fully undone
 apply does not block. A rollback never recompiles or edits either design.

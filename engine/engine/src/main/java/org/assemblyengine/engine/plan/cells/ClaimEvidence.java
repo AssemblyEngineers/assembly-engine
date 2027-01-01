@@ -186,6 +186,13 @@ public final class ClaimEvidence {
       claims.forEach(claim -> claim.checkAt(at));
     }
 
+    /// A share needs its own supports even when the primary owner needs none.
+    boolean visible(Contribution claim) {
+      var name = claim.setter().name();
+      return result.coOwners().contains(name)
+          || result.owner().filter(owner -> owner.element().equals(name)).isPresent();
+    }
+
     /// History and initial plan states require a receipt for every contribution.
     void checkRecorded(Position at) {
       checkUnits(at);
@@ -269,11 +276,34 @@ public final class ClaimEvidence {
       after.ifPresent(state -> state.checkRecorded(at));
     }
 
+    /// Preserve the recorded states and sources in the opposite direction.
+    HistoryRow reversed() {
+      return new HistoryRow(at, /* before= */ after, /* after= */ before);
+    }
+
     /// A hidden change leaves the existing numerical span intact.
     boolean changesOwnership() {
       return !before.map(State::result).equals(after.map(State::result))
           && (before.flatMap(state -> state.result().owner()).isPresent()
               || after.flatMap(state -> state.result().owner()).isPresent());
+    }
+
+    /// An unchanged block and primary owner preserve the input of a previously visible claim. For a
+    /// changed input, only recorded alternatives that can be proved from the row suffice.
+    boolean supports(Position dependent, Contribution claim) {
+      var original = before.or(() -> after).orElseThrow().original();
+      var prior = before.map(state -> state.result().content()).orElse(original);
+      var next = after.map(state -> state.result().content()).orElse(original);
+      var priorOwner = before.flatMap(state -> state.result().owner()).map(PlanCell.Owner::element);
+      var nextOwner = after.flatMap(state -> state.result().owner()).map(PlanCell.Owner::element);
+      if (prior.equals(next) && priorOwner.equals(nextOwner)) return true;
+      if (claim.conditions().isEmpty()) return false;
+      for (var condition : claim.conditions()) {
+        if (!CellPrediction.step(dependent, condition.side()).equals(at)) continue;
+        if (condition.sameOwner() && nextOwner.equals(Optional.of(claim.setter().name()))) continue;
+        if (!condition.blocks().contains(next.block())) return false;
+      }
+      return true;
     }
   }
 

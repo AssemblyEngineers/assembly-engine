@@ -126,15 +126,35 @@ final class ClaimFiles {
     /// Exchange whole states. A partial undo retains only declarations cited by reversed rows.
     Receipt inverse(Set<Position> left) {
       var reversed =
-          rows.stream()
-              .filter(row -> !left.contains(row.at()))
-              .map(row -> new HistoryRow(row.at(), row.after(), row.before()))
-              .toList();
+          rows.stream().filter(row -> !left.contains(row.at())).map(HistoryRow::reversed).toList();
       if (left.isEmpty()) return new Receipt(roles, reversed);
       checkUnits(left);
+      checkSupports(left);
       var json = new ClaimJson(roles);
       reversed.forEach(json::history);
       return new Receipt(json.usedRoles(), reversed);
+    }
+
+    /// The resulting state combines retained dependents with restored supports and vice versa. Even
+    /// separate request units cannot be split when the mixed state loses a required input.
+    private void checkSupports(Set<Position> left) {
+      var changed = new LinkedHashMap<Position, HistoryRow>();
+      for (var row : rows) changed.put(row.at(), row);
+      for (var row : rows) {
+        boolean retained = left.contains(row.at());
+        var state = retained ? row.after() : row.before();
+        if (state.isEmpty()) continue;
+        for (var claim : state.orElseThrow().claims()) {
+          if (!state.orElseThrow().visible(claim)) continue;
+          for (var at : claim.supports()) {
+            var support = changed.get(at);
+            if (support == null || retained == left.contains(at)) continue;
+            var transition = retained ? support.reversed() : support;
+            if (!transition.supports(row.at(), claim))
+              throw new IllegalArgumentException("Unproved support at " + at + " for " + row.at());
+          }
+        }
+      }
     }
 
     /// An unchanged contender need not be reversed with the cells that displaced it.
