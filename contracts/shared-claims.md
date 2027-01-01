@@ -45,6 +45,12 @@ protection separately. Count all boxes for planning. Require confirmation
 by that name against the same record and check that the assembly is
 still absent.
 
+Preview and confirm under the world lock followed by the publication
+lock. Reopen the assembly inventory and check the complete record and
+server list each time. Refuse pending work. Confirmation must match both
+sets of boxes as well as the name and fingerprint. A removed assembly's
+share can be dropped even when both sets are empty.
+
 For a foreign write check all published boxes and the current design of
 each candidate. Either can block the write. Name both assemblies.
 Only local elements can use `allows`. Send the server only unconditional
@@ -72,6 +78,16 @@ in the decision. For an older decision without that evidence, refuse to
 replace a surviving coverage file. Refuse conflicting pending operations
 or contradictory evidence and leave the decision in place. Retry from
 the same decision until the files are durable, then remove it.
+
+For confirmed removal use the same marker and canonical fingerprint
+envelope. The payload contains only `remove` (the assembly name),
+`before` and `after` (the share record fingerprints) and
+`server_before` (the previous server list fingerprint). Install only
+the shares and server list in that order. While the old record remains,
+check that deleting exactly the named share produces the staged record.
+Once installed, require that the new record omits the named share.
+Settlement completes the recorded decision even if the assembly has
+since returned. Leave all plans and coverage intact.
 
 ## Planning
 

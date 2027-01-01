@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -48,10 +49,7 @@ public final class SharedPublication {
   public static Outcome<Boolean> settle(OpenedWorld opened) throws EngineIoException {
     OpenedWorld.requireSharedPublication(opened);
     try (var _ = IndexFiles.planningLock(opened)) {
-      var world = OpenedWorld.readAll(opened.root()).getFirst();
-      if (!world.world().equals(opened.world()) || !world.features().equals(opened.features())) {
-        throw new Refusal(OpenedWorld.WORLD, "The world changed. Reopen it before settlement.");
-      }
+      var world = reopen(opened).getFirst();
       var publication = new SharedPublication(world, FileDurability.SYSTEM);
       var competing = PendingOperation.competingWithPublication(world);
       if (competing.isPresent()) {
@@ -74,6 +72,63 @@ public final class SharedPublication {
     } catch (IOException failure) {
       throw new EngineIoException(PENDING, "recovering the shared publication", failure);
     }
+  }
+
+  /// Revalidate the world identity and feature declaration after waiting for the lock.
+  private static List<OpenedWorld> reopen(OpenedWorld opened) throws IOException {
+    var views = OpenedWorld.readAll(opened.root());
+    var world = views.getFirst();
+    if (!world.world().equals(opened.world()) || !world.features().equals(opened.features())) {
+      throw new Refusal(OpenedWorld.WORLD, "The world changed. Reopen it before publication.");
+    }
+    return views;
+  }
+
+  /// Preview and confirmation share the same checked inputs. Neither trusts an inventory from
+  /// before the lock wait, including the assembly that originally opened the world.
+  private interface RemovalWork<T> {
+    /// Use only the checked record and current inventory.
+    Reading<T> run(ProtectionShares record, Set<String> present) throws IOException;
+  }
+
+  /// Reject competing operations before examining or staging a removal.
+  private <T> Reading<T> withRemovalLocks(RemovalWork<T> work) throws IOException {
+    OpenedWorld.requireSharedPublication(world);
+    try (var _ = IndexFiles.planningLock(world);
+        var _ = StoreLocks.sharedPublication(world)) {
+      var views = reopen(world);
+      var pending = PendingOperation.readAll(views);
+      if (pending.isPresent()) {
+        throw new Refusal(pending.get().path(), "Settle the world before removing a share.");
+      }
+      var present = Set.copyOf(views.stream().map(OpenedWorld::assembly).toList());
+      return work.run(read(), present);
+    }
+  }
+
+  /// Report the uncovered boxes for this assembly without changing either protection file.
+  Reading<ProtectionShares.Removal> previewRemoval(String assembly) throws IOException {
+    return withRemovalLocks((record, present) -> record.previewRemoval(assembly, present));
+  }
+
+  /// Repeat the preview under both locks before staging the named change.
+  Reading<ProtectionShares> confirmRemoval(ProtectionShares.Removal preview, String confirmed)
+      throws IOException {
+    return withRemovalLocks((before, present) -> {
+      var result = before.remove(preview, confirmed, present);
+      if (result instanceof Reading.Accepted<ProtectionShares> accepted) {
+        var after = accepted.value();
+        prepare();
+        var record = stageProtections(after);
+        commit(
+            new SharedDecision.Removal(
+                confirmed,
+                preview.record(),
+                Fingerprint.of(ProtectionShareFile.serverBytes(before)),
+                record));
+      }
+      return result;
+    });
   }
 
   /// Place the finding at the evidence that failed its check, even when it is a staged file.
@@ -165,6 +220,24 @@ public final class SharedPublication {
     var coverage = coverage(plan.planId());
     var previousProof = previousProof(coverage);
     if (operation == Operation.INSTALL && previousProof.isPresent()) throw damaged(coverage);
+    prepare();
+    if (operation == Operation.INSTALL) publication.stagePlan(plan);
+    var record = stageProtections(after);
+    stage(nextProof, proof);
+    commit(
+        new SharedCommit(
+            plan.planId(),
+            operation == Operation.INSTALL,
+            Fingerprint.of(ProtectionShareFile.write(before)),
+            Fingerprint.of(ProtectionShareFile.serverBytes(before)),
+            record,
+            previousProof,
+            Fingerprint.of(proof),
+            SharedCommit.fingerprint(files)));
+  }
+
+  /// Only uncommitted scratch can be discarded.
+  private void prepare() throws IOException {
     Files.createDirectories(plans);
     WorldView.checkManagedParent(world.root(), publication.stagedPlan());
     publication.clearStagedPlan();
@@ -174,21 +247,18 @@ public final class SharedPublication {
         Files.delete(path);
       }
     }
-    if (operation == Operation.INSTALL) publication.stagePlan(plan);
+  }
+
+  /// Derive the server list from the same record as the staged shares.
+  private Fingerprint stageProtections(ProtectionShares after) throws IOException {
     var record = ProtectionShareFile.write(after);
     stage(nextShares, record);
     stage(nextServer, ProtectionShareFile.serverBytes(after));
-    stage(nextProof, proof);
-    var decision =
-        new SharedCommit(
-            plan.planId(),
-            operation == Operation.INSTALL,
-            Fingerprint.of(ProtectionShareFile.write(before)),
-            Fingerprint.of(ProtectionShareFile.serverBytes(before)),
-            Fingerprint.of(record),
-            previousProof,
-            Fingerprint.of(proof),
-            SharedCommit.fingerprint(files));
+    return Fingerprint.of(record);
+  }
+
+  /// Force the sources and their parents before making the decision visible.
+  private void commit(SharedDecision decision) throws IOException {
     stage(nextMarker, decision.bytes());
     durability.force(plans);
     durability.force(store);
@@ -212,11 +282,14 @@ public final class SharedPublication {
     if (present(nextMarker)) throw damaged(nextMarker);
     var ordinary = world.root().resolve(PlanPaths.pending(world));
     if (present(ordinary)) throw damaged(ordinary);
-    var decision = SharedCommit.read(bytes(marker));
-    var target = plans.resolve(decision.id());
-    var coverage = coverage(decision.id());
-    checkPlan(decision, target);
-    checkProof(decision, coverage);
+    var decision = SharedDecision.read(bytes(marker));
+    if (decision instanceof SharedCommit plan) {
+      checkPlan(plan, plans.resolve(plan.id()));
+      checkProof(plan, coverage(plan.id()));
+    } else {
+      if (present(nextProof)) throw damaged(nextProof);
+      if (present(publication.stagedPlan())) throw damaged(publication.stagedPlan());
+    }
     checkProtections(decision);
     durability.force(store);
     install(nextShares, shares);
@@ -224,12 +297,15 @@ public final class SharedPublication {
     durability.force(store);
     install(nextServer, server);
     durability.force(store);
-    install(nextProof, coverage);
-    durability.force(plans);
-    if (present(publication.stagedPlan())) {
-      Files.move(publication.stagedPlan(), target, StandardCopyOption.ATOMIC_MOVE);
+    if (decision instanceof SharedCommit plan) {
+      install(nextProof, coverage(plan.id()));
+      durability.force(plans);
+      if (present(publication.stagedPlan())) {
+        Files.move(
+            publication.stagedPlan(), plans.resolve(plan.id()), StandardCopyOption.ATOMIC_MOVE);
+      }
+      durability.force(plans);
     }
-    durability.force(plans);
     Files.delete(marker);
     durability.force(store);
   }
@@ -274,7 +350,7 @@ public final class SharedPublication {
 
   /// Both live files must still exist. A consumed share source requires the exact new record. Until
   /// the server rename, the old list is valid only beside the old or just installed share.
-  private void checkProtections(SharedCommit decision) throws IOException {
+  private void checkProtections(SharedDecision decision) throws IOException {
     var current = bytes(shares);
     var previous = checked(shares, current);
     var live = Fingerprint.of(current);
@@ -282,16 +358,36 @@ public final class SharedPublication {
     if (!live.equals(staged ? decision.before() : decision.after())) throw damaged(shares);
     var next = staged ? bytes(nextShares) : current;
     if (!Fingerprint.of(next).equals(decision.after())) throw damaged(nextShares);
-    var expected = ProtectionShareFile.serverBytes(checked(staged ? nextShares : shares, next));
+    var after = checked(staged ? nextShares : shares, next);
+    if (decision instanceof SharedDecision.Removal removal) {
+      if (after.shares().containsKey(removal.assembly())) throw damaged(marker);
+      if (staged) checkRemoval(removal.assembly(), previous, after);
+    }
+    var expected = ProtectionShareFile.serverBytes(after);
     var list = bytes(server);
     if (present(nextServer)) {
-      if (!Arrays.equals(bytes(nextServer), expected)) throw damaged(nextServer);
-      if (!Fingerprint.of(list).equals(decision.serverBefore())
-          || (staged && !Arrays.equals(list, ProtectionShareFile.serverBytes(previous)))) {
+      checkServerSource(decision, expected, list);
+      if (staged && !Arrays.equals(list, ProtectionShareFile.serverBytes(previous))) {
         throw damaged(server);
       }
     } else if (staged || !Arrays.equals(list, expected)) {
       throw damaged(server);
+    }
+  }
+
+  /// A staged list may replace only the server bytes bound by the decision.
+  private void checkServerSource(SharedDecision decision, byte[] expected, byte[] list)
+      throws IOException {
+    if (!Arrays.equals(bytes(nextServer), expected)) throw damaged(nextServer);
+    if (!Fingerprint.of(list).equals(decision.serverBefore())) throw damaged(server);
+  }
+
+  /// While both records survive, prove that only the named share was removed. Once the source is
+  /// consumed, the decision binds the installed bytes.
+  private void checkRemoval(String name, ProtectionShares before, ProtectionShares after)
+      throws Refusal {
+    if (!before.shares().containsKey(name) || !before.without(name).equals(after)) {
+      throw damaged(marker);
     }
   }
 

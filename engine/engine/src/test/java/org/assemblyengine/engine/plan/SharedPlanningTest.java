@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -58,6 +59,7 @@ import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Failure;
@@ -250,6 +252,137 @@ class SharedPlanningTest {
     var blocked = assertThrows(ClaimDesign.Refusal.class, this::publish);
     assertTrue(blocked.getMessage().contains("blue"));
     assertTrue(blocked.getMessage().contains("amber"));
+  }
+
+  /// Keep the overlap and the old plan even when the original opening assembly disappears.
+  private String removedAmber() throws IOException {
+    write("amber/guard.ae", "protection guard { box = { min = [4,1,1] max = [5,1,1] } }");
+    var id = publish();
+    header("blue", 256, 0);
+    protect("blue", 4, "");
+    var blue = OpenedWorld.readAssembly(root, "blue");
+    new Planner(blue, BUILD, new ComponentRegistry.Session(), new SnapshotCache())
+        .publishShared(snapshot, registry, FileDurability.SYSTEM);
+    Files.move(root.resolve("amber"), root.resolve("removed"));
+    Files.delete(root.resolve("removed/assembly.ae"));
+    return id;
+  }
+
+  private ProtectionShares.Removal preview(SharedPublication publication) throws IOException {
+    return ((Reading.Accepted<ProtectionShares.Removal>) publication.previewRemoval("amber"))
+        .value();
+  }
+
+  @Test
+  void confirmsOnlyTheExactPreviewForAnAbsentAssembly() throws IOException {
+    removedAmber();
+    var publication = new SharedPublication(acting, FileDurability.SYSTEM);
+    var preview = preview(publication);
+    var at = Coordinates.toSync(new Position(5, 1, 1));
+    assertEquals("amber", preview.assembly());
+    assertEquals(List.of(new Box(acting.dimension(), at, at)), preview.lostServer());
+    assertEquals(preview.lostServer(), preview.lostPlanning());
+    assertInstanceOf(Reading.Refused.class, publication.confirmRemoval(preview, "blue"));
+    var incomplete =
+        new ProtectionShares.Removal("amber", preview.record(), List.of(), preview.lostPlanning());
+    assertInstanceOf(Reading.Refused.class, publication.confirmRemoval(incomplete, "amber"));
+    header("amber", 0, 0);
+    assertInstanceOf(Reading.Refused.class, publication.previewRemoval("amber"));
+    assertInstanceOf(Reading.Refused.class, publication.confirmRemoval(preview, "amber"));
+    Files.delete(root.resolve("amber/assembly.ae"));
+    var before = publication.readCommitted();
+    var changed =
+        new ProtectionShares(
+            "hall",
+            Map.of(
+                "amber",
+                before.shares().get("amber"),
+                "blue",
+                new ProtectionShare(
+                    "blue",
+                    acting.dimension(),
+                    List.of(
+                        new ProtectionShare.Guard(
+                            "renamed",
+                            before.shares().get("blue").protections().getFirst().box(),
+                            List.of())))));
+    Files.write(shares(), ProtectionShareFile.write(changed));
+    Files.write(server(), ProtectionShareFile.serverBytes(changed));
+    assertEquals(preview.lostServer(), preview(publication).lostServer());
+    assertInstanceOf(Reading.Refused.class, publication.confirmRemoval(preview, "amber"));
+    assertEquals(changed, publication.readCommitted());
+    assertFalse(Files.exists(root.resolve(SharedPublication.PENDING)));
+    Files.write(shares(), ProtectionShareFile.write(before));
+    Files.write(server(), ProtectionShareFile.serverBytes(before));
+    assertEquals(
+        new Reading.Accepted<>(before.without("amber")),
+        publication.confirmRemoval(preview, "amber"));
+    assertEquals(before.without("amber"), publication.readCommitted());
+    assertInstanceOf(Reading.Refused.class, publication.confirmRemoval(preview, "amber"));
+  }
+
+  @Test
+  void refusesRemovalWithoutSharedClaimsOrWithDamagedServerList() throws IOException {
+    removedAmber();
+    var publication = new SharedPublication(acting, FileDurability.SYSTEM);
+    var preview = preview(publication);
+    var original = Files.readAllBytes(shares());
+    Files.writeString(server(), "{}");
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.confirmRemoval(preview, "amber"));
+    write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    assertThrows(EngineIoException.class, () -> publication.previewRemoval("amber"));
+    assertThrows(EngineIoException.class, () -> publication.confirmRemoval(preview, "amber"));
+    assertArrayEquals(original, Files.readAllBytes(shares()));
+    assertFalse(Files.exists(root.resolve(SharedPublication.PENDING)));
+  }
+
+  @Test
+  void settlesEachRemovalPrefixWithoutChangingPlans() throws IOException {
+    var pending = root.resolve(SharedPublication.PENDING);
+    var id = removedAmber();
+    var publication = new SharedPublication(acting, FileDurability.SYSTEM);
+    var before = publication.readCommitted();
+    var after = before.without("amber");
+    var proof = Files.readAllBytes(coverage(id));
+    var manifest = root.resolve(PlanPaths.directory(acting, id)).resolve("manifest.json");
+    var plan = Files.readAllBytes(manifest);
+    for (int cut = 1; cut <= 3; cut++) {
+      Files.write(shares(), ProtectionShareFile.write(before));
+      Files.write(server(), ProtectionShareFile.serverBytes(before));
+      int boundary = cut;
+      int[] forces = {0};
+      var interrupted =
+          new SharedPublication(
+              acting,
+              (file, channel) -> {
+                if (Files.exists(pending) && ++forces[0] == boundary)
+                  throw new IOException("Interrupted");
+                FileDurability.SYSTEM.force(file, channel);
+              });
+      var preview = preview(interrupted);
+      assertThrows(IOException.class, () -> interrupted.confirmRemoval(preview, "amber"));
+      assertTrue(Files.exists(pending));
+      assertArrayEquals(
+          ProtectionShareFile.write(cut == 1 ? before : after), Files.readAllBytes(shares()));
+      assertArrayEquals(
+          ProtectionShareFile.serverBytes(cut <= 2 ? before : after), Files.readAllBytes(server()));
+      assertThrows(ClaimDesign.Refusal.class, () -> publication.previewRemoval("amber"));
+      if (cut == 1) {
+        var staged = root.resolve(".ae-world/.protections-next");
+        Files.writeString(staged, "{}");
+        assertTrue(
+            Engine.settle(WorldLayout.discoverForSettlement(root), "missing.json")
+                instanceof Outcome.Refused<?>);
+        assertArrayEquals(ProtectionShareFile.write(before), Files.readAllBytes(shares()));
+        Files.write(staged, ProtectionShareFile.serverBytes(after));
+      }
+      settle(root);
+      settle(root);
+      assertFalse(Files.exists(pending));
+      assertEquals(after, publication.readCommitted());
+      assertArrayEquals(proof, Files.readAllBytes(coverage(id)));
+      assertArrayEquals(plan, Files.readAllBytes(manifest));
+    }
   }
 
   /// A local exception in blue cannot admit amber.b. An unplanned design is checked only within the
@@ -531,7 +664,7 @@ class SharedPlanningTest {
     Files.writeString(coverage(id), "{}");
     assertTrue(Engine.settle(acting, "missing.json") instanceof Outcome.Refused<?>);
     Files.write(coverage(id), prior);
-    var current = SharedCommit.read(decision);
+    var current = (SharedCommit) SharedDecision.read(decision);
     var legacy =
         new SharedCommit(
             current.id(),

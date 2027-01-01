@@ -199,8 +199,13 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
       return new Reading.Refused<>(
           new Refusal(Cause.FINGERPRINT_MISMATCH, "Preview removal of " + confirmed + " again."));
     }
+    return new Reading.Accepted<>(without(confirmed));
+  }
+
+  /// Recovery checks the exact change against the surviving old record.
+  ProtectionShares without(String assembly) {
     var updated = new TreeMap<>(shares);
-    updated.remove(confirmed);
-    return new Reading.Accepted<>(new ProtectionShares(world, updated));
+    updated.remove(assembly);
+    return new ProtectionShares(world, updated);
   }
 }

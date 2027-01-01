@@ -14,6 +14,16 @@ Compare the exact plan, coverage and combined protections with an
 uninterrupted publication. Retry settlement. Repeat with a conflicting
 pending index or an altered source and expect refusal before any move.
 
+## Removing a published share
+
+Publish amber with an unconditional box from [4,1,1] to [5,1,1] and
+blue with an unconditional box at [4,1,1] in the same dimension.
+Remove amber's folder. Preview amber and expect only [5,1,1] to lose
+protection in both lists. Refuse a different confirmation name, a
+restored amber header or a changed share record. Confirm the fresh
+preview. Keep blue's box and all existing plan and coverage bytes.
+Interrupt at each prefix of the two renames and settle as above.
+
 ## Inputs
 
 Use this `world.ae` and `.ae-world/format.json` (canonical JSON without a
