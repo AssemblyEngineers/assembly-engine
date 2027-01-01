@@ -1,6 +1,7 @@
 version 0.2.20
 module org.assemblyengine.authoring.api: Java 25
 module org.assemblyengine.authoring.api: exports org.assemblyengine.authoring.api
+module org.assemblyengine.authoring.api: requires java.base
 module org.assemblyengine.authoring.api: requires transitive org.assemblyengine.extension.api
 org.assemblyengine.authoring.api.Authoring: public abstract void register(org.assemblyengine.authoring.api.AuthoringRegistry)
 org.assemblyengine.authoring.api.Authoring: public interface extends java.lang.Object
@@ -75,7 +76,7 @@ org.assemblyengine.authoring.api.DesignEdit$RemoveGuard: public java.lang.String
 org.assemblyengine.authoring.api.DesignEdit$RemoveGuard: public org.assemblyengine.extension.api.Name name()
 org.assemblyengine.authoring.api.DesignEdit$RemoveGuard: public static final record(org.assemblyengine.extension.api.Name name) extends java.lang.Record implements org.assemblyengine.authoring.api.DesignEdit
 org.assemblyengine.authoring.api.DesignEdit$RemoveGuard: public void <init>(org.assemblyengine.extension.api.Name)
-org.assemblyengine.authoring.api.DesignEdit: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.DesignEdit$Members, org.assemblyengine.authoring.api.DesignEdit$NewElement, org.assemblyengine.authoring.api.DesignEdit$GuardBox, org.assemblyengine.authoring.api.DesignEdit$RemoveGuard
+org.assemblyengine.authoring.api.DesignEdit: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.DesignEdit$GuardBox, org.assemblyengine.authoring.api.DesignEdit$Members, org.assemblyengine.authoring.api.DesignEdit$NewElement, org.assemblyengine.authoring.api.DesignEdit$RemoveGuard
 org.assemblyengine.authoring.api.DesignKey: public boolean equals(java.lang.Object)
 org.assemblyengine.authoring.api.DesignKey: public final record(org.assemblyengine.extension.api.Name member, org.assemblyengine.authoring.api.DesignValue value) extends java.lang.Record
 org.assemblyengine.authoring.api.DesignKey: public int hashCode()
@@ -159,7 +160,7 @@ org.assemblyengine.authoring.api.DesignValue$Words: public java.lang.String toSt
 org.assemblyengine.authoring.api.DesignValue$Words: public java.util.List<org.assemblyengine.extension.api.Name> values()
 org.assemblyengine.authoring.api.DesignValue$Words: public static final record(java.util.List<org.assemblyengine.extension.api.Name> values) extends java.lang.Record implements org.assemblyengine.authoring.api.DesignValue
 org.assemblyengine.authoring.api.DesignValue$Words: public void <init>(java.util.List<org.assemblyengine.extension.api.Name>)
-org.assemblyengine.authoring.api.DesignValue: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.DesignValue$IntegerValue, org.assemblyengine.authoring.api.DesignValue$NumberValue, org.assemblyengine.authoring.api.DesignValue$Word, org.assemblyengine.authoring.api.DesignValue$Words, org.assemblyengine.authoring.api.DesignValue$Integers, org.assemblyengine.authoring.api.DesignValue$Positions, org.assemblyengine.authoring.api.DesignValue$BoxValue, org.assemblyengine.authoring.api.DesignValue$ResourceId, org.assemblyengine.authoring.api.DesignValue$Records
+org.assemblyengine.authoring.api.DesignValue: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.DesignValue$BoxValue, org.assemblyengine.authoring.api.DesignValue$IntegerValue, org.assemblyengine.authoring.api.DesignValue$Integers, org.assemblyengine.authoring.api.DesignValue$NumberValue, org.assemblyengine.authoring.api.DesignValue$Positions, org.assemblyengine.authoring.api.DesignValue$Records, org.assemblyengine.authoring.api.DesignValue$ResourceId, org.assemblyengine.authoring.api.DesignValue$Word, org.assemblyengine.authoring.api.DesignValue$Words
 org.assemblyengine.authoring.api.Edit: public boolean equals(java.lang.Object)
 org.assemblyengine.authoring.api.Edit: public final record(org.assemblyengine.extension.api.Name member, java.lang.String text) extends java.lang.Record
 org.assemblyengine.authoring.api.Edit: public int hashCode()
@@ -254,7 +255,7 @@ org.assemblyengine.authoring.api.OverlayLine: public java.lang.String toString()
 org.assemblyengine.authoring.api.OverlayLine: public java.util.List<org.assemblyengine.extension.api.space.Position> points()
 org.assemblyengine.authoring.api.OverlayLine: public org.assemblyengine.authoring.api.OverlayStyle style()
 org.assemblyengine.authoring.api.OverlayLine: public void <init>(java.util.List<org.assemblyengine.extension.api.space.Position>, org.assemblyengine.authoring.api.OverlayStyle)
-org.assemblyengine.authoring.api.OverlayMark: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.OverlayLine, org.assemblyengine.authoring.api.OverlayOutline, org.assemblyengine.authoring.api.OverlayColumn
+org.assemblyengine.authoring.api.OverlayMark: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.OverlayColumn, org.assemblyengine.authoring.api.OverlayLine, org.assemblyengine.authoring.api.OverlayOutline
 org.assemblyengine.authoring.api.OverlayOutline: public boolean closed()
 org.assemblyengine.authoring.api.OverlayOutline: public boolean equals(java.lang.Object)
 org.assemblyengine.authoring.api.OverlayOutline: public final record(java.util.List<org.assemblyengine.extension.api.space.Position> points, boolean closed, org.assemblyengine.authoring.api.OverlayStyle style) extends java.lang.Record implements org.assemblyengine.authoring.api.OverlayMark
@@ -514,7 +515,7 @@ org.assemblyengine.authoring.api.SurveyDeclaration: public org.assemblyengine.au
 org.assemblyengine.authoring.api.SurveyDeclaration: public org.assemblyengine.extension.api.Name name()
 org.assemblyengine.authoring.api.SurveyDeclaration: public void <init>(org.assemblyengine.extension.api.Name, java.util.List<org.assemblyengine.extension.api.Member>, java.util.List<org.assemblyengine.extension.api.MemberPresentation$Declaration>, org.assemblyengine.authoring.api.Surveyor)
 org.assemblyengine.authoring.api.SurveyDeclaration: public void <init>(org.assemblyengine.extension.api.Name, java.util.List<org.assemblyengine.extension.api.Member>, org.assemblyengine.authoring.api.Surveyor)
-org.assemblyengine.authoring.api.SurveyOutcome: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.SurveyProposal, org.assemblyengine.authoring.api.Stopped
+org.assemblyengine.authoring.api.SurveyOutcome: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.Stopped, org.assemblyengine.authoring.api.SurveyProposal
 org.assemblyengine.authoring.api.SurveyProblem: public abstract boolean hasDataFile(java.lang.String)
 org.assemblyengine.authoring.api.SurveyProblem: public abstract boolean hasElement(org.assemblyengine.extension.api.Name)
 org.assemblyengine.authoring.api.SurveyProblem: public abstract boolean kitTakes(org.assemblyengine.extension.api.space.BlockState)

@@ -7,6 +7,7 @@ module org.assemblyengine.extension.api: exports org.assemblyengine.extension.ap
 module org.assemblyengine.extension.api: exports org.assemblyengine.extension.api.report
 module org.assemblyengine.extension.api: exports org.assemblyengine.extension.api.rule
 module org.assemblyengine.extension.api: exports org.assemblyengine.extension.api.space
+module org.assemblyengine.extension.api: requires java.base
 org.assemblyengine.extension.api.Aspect$Id: public boolean equals(java.lang.Object)
 org.assemblyengine.extension.api.Aspect$Id: public int hashCode()
 org.assemblyengine.extension.api.Aspect$Id: public java.lang.String component()
@@ -269,7 +270,7 @@ org.assemblyengine.extension.api.MemberPresentation$NumberValue: public java.lan
 org.assemblyengine.extension.api.MemberPresentation$NumberValue: public org.assemblyengine.extension.api.Rational value()
 org.assemblyengine.extension.api.MemberPresentation$NumberValue: public static final record(org.assemblyengine.extension.api.Rational value) extends java.lang.Record implements org.assemblyengine.extension.api.MemberPresentation$Scalar
 org.assemblyengine.extension.api.MemberPresentation$NumberValue: public void <init>(org.assemblyengine.extension.api.Rational)
-org.assemblyengine.extension.api.MemberPresentation$Scalar: public static interface extends java.lang.Object permits org.assemblyengine.extension.api.MemberPresentation$IntegerValue, org.assemblyengine.extension.api.MemberPresentation$NumberValue, org.assemblyengine.extension.api.MemberPresentation$ChoiceValue, org.assemblyengine.extension.api.MemberPresentation$ElementValue, org.assemblyengine.extension.api.MemberPresentation$DataFileValue
+org.assemblyengine.extension.api.MemberPresentation$Scalar: public static interface extends java.lang.Object permits org.assemblyengine.extension.api.MemberPresentation$ChoiceValue, org.assemblyengine.extension.api.MemberPresentation$DataFileValue, org.assemblyengine.extension.api.MemberPresentation$ElementValue, org.assemblyengine.extension.api.MemberPresentation$IntegerValue, org.assemblyengine.extension.api.MemberPresentation$NumberValue
 org.assemblyengine.extension.api.MemberPresentation: public boolean equals(java.lang.Object)
 org.assemblyengine.extension.api.MemberPresentation: public boolean footprint()
 org.assemblyengine.extension.api.MemberPresentation: public final record(java.util.Optional<java.lang.String> label, java.util.Optional<java.lang.String> singular, java.util.Optional<java.lang.String> description, java.util.Optional<java.lang.String> unit, java.util.Optional<org.assemblyengine.extension.api.MemberPresentation$Scalar> defaultValue, java.util.Optional<org.assemblyengine.extension.api.Name> group, java.util.Optional<org.assemblyengine.extension.api.MemberPresentation$Scalar> minimum, java.util.Optional<org.assemblyengine.extension.api.MemberPresentation$Scalar> maximum, java.util.List<org.assemblyengine.extension.api.MemberPresentation$Choice> choices, java.util.Optional<org.assemblyengine.extension.api.MemberPresentation$Condition> appliesWhen, java.util.Optional<org.assemblyengine.extension.api.MemberPresentation$Condition> closedWhen, boolean footprint, java.util.Optional<org.assemblyengine.extension.api.MemberPresentation$Coordinate> coordinate, java.util.Optional<org.assemblyengine.extension.api.Name> inherits) extends java.lang.Record
@@ -652,7 +653,7 @@ org.assemblyengine.extension.api.lowering.Anchor$Named: public org.assemblyengin
 org.assemblyengine.extension.api.lowering.Anchor$Named: public org.assemblyengine.extension.api.Name mark()
 org.assemblyengine.extension.api.lowering.Anchor$Named: public static final record(org.assemblyengine.extension.api.Name element, org.assemblyengine.extension.api.Name mark) extends java.lang.Record implements org.assemblyengine.extension.api.lowering.Anchor
 org.assemblyengine.extension.api.lowering.Anchor$Named: public void <init>(org.assemblyengine.extension.api.Name, org.assemblyengine.extension.api.Name)
-org.assemblyengine.extension.api.lowering.Anchor: public interface extends java.lang.Object permits org.assemblyengine.extension.api.lowering.Anchor$At, org.assemblyengine.extension.api.lowering.Anchor$Named, org.assemblyengine.extension.api.lowering.Anchor$GroundBelow
+org.assemblyengine.extension.api.lowering.Anchor: public interface extends java.lang.Object permits org.assemblyengine.extension.api.lowering.Anchor$At, org.assemblyengine.extension.api.lowering.Anchor$GroundBelow, org.assemblyengine.extension.api.lowering.Anchor$Named
 org.assemblyengine.extension.api.lowering.Brace$End: public boolean equals(java.lang.Object)
 org.assemblyengine.extension.api.lowering.Brace$End: public int hashCode()
 org.assemblyengine.extension.api.lowering.Brace$End: public java.lang.String toString()
@@ -792,7 +793,7 @@ org.assemblyengine.extension.api.lowering.Form$Terminal: public org.assemblyengi
 org.assemblyengine.extension.api.lowering.Form$Terminal: public org.assemblyengine.extension.api.space.Side facing()
 org.assemblyengine.extension.api.lowering.Form$Terminal: public static final record(org.assemblyengine.extension.api.space.Position at, org.assemblyengine.extension.api.space.Side facing) extends java.lang.Record implements org.assemblyengine.extension.api.lowering.Form
 org.assemblyengine.extension.api.lowering.Form$Terminal: public void <init>(org.assemblyengine.extension.api.space.Position, org.assemblyengine.extension.api.space.Side)
-org.assemblyengine.extension.api.lowering.Form: public interface extends java.lang.Object permits org.assemblyengine.extension.api.lowering.Form$Solid, org.assemblyengine.extension.api.lowering.Form$GuardedSolid, org.assemblyengine.extension.api.lowering.Form$Clear, org.assemblyengine.extension.api.lowering.Form$Cells, org.assemblyengine.extension.api.lowering.Form$Mark, org.assemblyengine.extension.api.lowering.Form$Stamp, org.assemblyengine.extension.api.lowering.Form$Sweep, org.assemblyengine.extension.api.lowering.Form$Columns, org.assemblyengine.extension.api.lowering.Form$Removal, org.assemblyengine.extension.api.lowering.Form$Terminal, org.assemblyengine.extension.api.lowering.Form$Feature, org.assemblyengine.extension.api.lowering.Form$Span, org.assemblyengine.extension.api.lowering.Form$Carrier
+org.assemblyengine.extension.api.lowering.Form: public interface extends java.lang.Object permits org.assemblyengine.extension.api.lowering.Form$Carrier, org.assemblyengine.extension.api.lowering.Form$Cells, org.assemblyengine.extension.api.lowering.Form$Clear, org.assemblyengine.extension.api.lowering.Form$Columns, org.assemblyengine.extension.api.lowering.Form$Feature, org.assemblyengine.extension.api.lowering.Form$GuardedSolid, org.assemblyengine.extension.api.lowering.Form$Mark, org.assemblyengine.extension.api.lowering.Form$Removal, org.assemblyengine.extension.api.lowering.Form$Solid, org.assemblyengine.extension.api.lowering.Form$Span, org.assemblyengine.extension.api.lowering.Form$Stamp, org.assemblyengine.extension.api.lowering.Form$Sweep, org.assemblyengine.extension.api.lowering.Form$Terminal
 org.assemblyengine.extension.api.lowering.Key: public boolean equals(java.lang.Object)
 org.assemblyengine.extension.api.lowering.Key: public final record(org.assemblyengine.extension.api.lowering.Place at, java.util.List<org.assemblyengine.extension.api.lowering.Section> sections) extends java.lang.Record
 org.assemblyengine.extension.api.lowering.Key: public int hashCode()
@@ -835,7 +836,7 @@ org.assemblyengine.extension.api.lowering.Place$Station: public java.lang.String
 org.assemblyengine.extension.api.lowering.Place$Station: public long index()
 org.assemblyengine.extension.api.lowering.Place$Station: public static final record(long index) extends java.lang.Record implements org.assemblyengine.extension.api.lowering.Place
 org.assemblyengine.extension.api.lowering.Place$Station: public void <init>(long)
-org.assemblyengine.extension.api.lowering.Place: public interface extends java.lang.Object permits org.assemblyengine.extension.api.lowering.Place$Station, org.assemblyengine.extension.api.lowering.Place$Fraction
+org.assemblyengine.extension.api.lowering.Place: public interface extends java.lang.Object permits org.assemblyengine.extension.api.lowering.Place$Fraction, org.assemblyengine.extension.api.lowering.Place$Station
 org.assemblyengine.extension.api.lowering.Section: public boolean equals(java.lang.Object)
 org.assemblyengine.extension.api.lowering.Section: public final record(long across, long up, long toUp, org.assemblyengine.extension.api.lowering.Part part, java.util.Optional<org.assemblyengine.extension.api.Name> name) extends java.lang.Record
 org.assemblyengine.extension.api.lowering.Section: public int hashCode()
@@ -895,7 +896,7 @@ org.assemblyengine.extension.api.read.Read$OfFeature: public org.assemblyengine.
 org.assemblyengine.extension.api.read.Read$OfFeature: public static final record(org.assemblyengine.extension.api.Name member, org.assemblyengine.extension.api.Name feature) extends java.lang.Record implements org.assemblyengine.extension.api.read.Read
 org.assemblyengine.extension.api.read.Read$OfFeature: public void <init>(org.assemblyengine.extension.api.Name, org.assemblyengine.extension.api.Name)
 org.assemblyengine.extension.api.read.Read: public abstract org.assemblyengine.extension.api.Name member()
-org.assemblyengine.extension.api.read.Read: public interface extends java.lang.Object permits org.assemblyengine.extension.api.read.Read$OfFeature, org.assemblyengine.extension.api.read.Read$OfFacet, org.assemblyengine.extension.api.read.Read$OfComposedFacet, org.assemblyengine.extension.api.read.Read$OfDigest
+org.assemblyengine.extension.api.read.Read: public interface extends java.lang.Object permits org.assemblyengine.extension.api.read.Read$OfComposedFacet, org.assemblyengine.extension.api.read.Read$OfDigest, org.assemblyengine.extension.api.read.Read$OfFacet, org.assemblyengine.extension.api.read.Read$OfFeature
 org.assemblyengine.extension.api.read.Value$OfBox: public boolean equals(java.lang.Object)
 org.assemblyengine.extension.api.read.Value$OfBox: public int hashCode()
 org.assemblyengine.extension.api.read.Value$OfBox: public java.lang.String toString()
@@ -945,7 +946,7 @@ org.assemblyengine.extension.api.report.Report$Str: public java.lang.String text
 org.assemblyengine.extension.api.report.Report$Str: public java.lang.String toString()
 org.assemblyengine.extension.api.report.Report$Str: public static final record(java.lang.String text) extends java.lang.Record implements org.assemblyengine.extension.api.report.Report
 org.assemblyengine.extension.api.report.Report$Str: public void <init>(java.lang.String)
-org.assemblyengine.extension.api.report.Report: public interface extends java.lang.Object permits org.assemblyengine.extension.api.report.Report$Obj, org.assemblyengine.extension.api.report.Report$Arr, org.assemblyengine.extension.api.report.Report$Str, org.assemblyengine.extension.api.report.Report$Int, org.assemblyengine.extension.api.report.Report$Bool
+org.assemblyengine.extension.api.report.Report: public interface extends java.lang.Object permits org.assemblyengine.extension.api.report.Report$Arr, org.assemblyengine.extension.api.report.Report$Bool, org.assemblyengine.extension.api.report.Report$Int, org.assemblyengine.extension.api.report.Report$Obj, org.assemblyengine.extension.api.report.Report$Str
 org.assemblyengine.extension.api.report.ReportContributor has @java.lang.FunctionalInterface
 org.assemblyengine.extension.api.report.ReportContributor: public abstract org.assemblyengine.extension.api.report.Report contribute(org.assemblyengine.extension.api.Element, org.assemblyengine.extension.api.read.Facet)
 org.assemblyengine.extension.api.report.ReportContributor: public default org.assemblyengine.extension.api.report.Report contribute(org.assemblyengine.extension.api.Element, org.assemblyengine.extension.api.read.Facet, org.assemblyengine.extension.api.read.Facet)

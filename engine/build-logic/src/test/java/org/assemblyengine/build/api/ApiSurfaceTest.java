@@ -40,6 +40,7 @@ class ApiSurfaceTest {
         List.of(
             "module sample: Java " + Runtime.version().feature(),
             "module sample: exports sample.open",
+            "module sample: requires java.base",
             "sample.open.Shape: public abstract T size(java.util.List<? super T>)"
                 + " throws java.io.IOException",
             "sample.open.Shape: public default int count(int...)",
@@ -75,6 +76,12 @@ class ApiSurfaceTest {
           annotation value     | @Deprecated public class A {}              | @Deprecated(since = "2") public class A {}
           annotation default   | public @interface A { int b() default 1; } | public @interface A { int b() default 2; }
           inherited member     | public class A extends B {} class B {}     | public class A extends B {} class B { public void c() {} }
+          inherited type       | public class A extends B {} class B { public static class C {} } | public class A extends B {} class B { public static class C { public void d() {} } }
+          hidden abstract      | public abstract class A {}                 | public abstract class A { abstract void b(); }
+          hidden result        | public class A { public B b() { return null; } } class B {} | public class A { public B b() { return null; } } class B implements Runnable { public void run() {} }
+          hidden argument      | public class A { public java.util.List<? extends B[]> b; } class B {} | public class A { public java.util.List<? extends B[]> b; } class B { public void c() {} }
+          hidden bound         | public class A { public <T extends B> void b(T c) {} } class B {} | public class A { public <T extends B> void b(T c) {} } class B { public void c() {} }
+          hidden exception     | public class A { public void b() throws B {} } class B extends Exception {} | public class A { public void b() throws B {} } class B extends Exception { public void c() {} }
           """)
   void aChangeThatCallersCanSeeChangesTheLines(String name, String before, String after)
       throws IOException {
@@ -95,10 +102,55 @@ class ApiSurfaceTest {
           enum body        | public enum A { B; public int c() { return 1; } } | public enum A { B { @Override public int c() { return 2; } }; public int c() { return 1; } }
           written accessor | public record A(int b) {}                 | public record A(int b) { public int b() { return b; } }
           lambda           | public class A { public void b() {} }     | public class A { public void b() { Runnable c = () -> {}; c.run(); } }
+          order of subtypes | public sealed interface A { record B() implements A {} record C() implements A {} } | public sealed interface A { record C() implements A {} record B() implements A {} }
+          order of throws  | public class A { public void b() throws java.io.IOException, InterruptedException {} } | public class A { public void b() throws InterruptedException, java.io.IOException {} }
+          final enum method | public enum A { B; public final int c() { return 1; } } | public enum A { B {}; public final int c() { return 1; } }
+          enum method      | public enum A { B { @Override public int c() { return 1; } }; public abstract int c(); } | public enum A { B; public int c() { return 1; } }
+          hidden enum method | public enum A { B }                     | public enum A { B { @Override int c() { return 1; } }; abstract int c(); }
           """)
   void aChangeThatCallersCannotSeeKeepsTheLines(String name, String before, String after)
       throws IOException {
     assertEquals(surface(before), surface(after), name);
+  }
+
+  @Test
+  void whatTheModuleSaysAboutItselfCounts() throws IOException {
+    String module =
+        """
+        @Deprecated module sample {
+          exports sample.open;
+          requires java.logging;
+          requires transitive java.xml;
+          requires static java.sql;
+          requires static transitive java.desktop;
+        }
+        """;
+    List<String> surface = surface(module, "@Deprecated package sample.open;", "public class A {}");
+
+    assertEquals(
+        List.of(
+            "module sample has @java.lang.Deprecated",
+            "module sample: Java " + Runtime.version().feature(),
+            "module sample: exports sample.open",
+            "module sample: requires java.base",
+            "module sample: requires java.logging",
+            "module sample: requires static transitive java.desktop",
+            "module sample: requires transitive java.xml",
+            "package sample.open has @java.lang.Deprecated"),
+        surface.stream().filter(line -> !line.startsWith("sample.")).toList());
+  }
+
+  @Test
+  void aCharacterStaysOnItsLine() throws IOException {
+    List<String> surface =
+        surface("public @interface A { char b() default '\\n'; char c() default '\\''; }");
+
+    assertTrue(
+        surface.contains("sample.open.A: public abstract char b() default '\\u000a'"),
+        surface::toString);
+    assertTrue(
+        surface.contains("sample.open.A: public abstract char c() default '\\''"),
+        surface::toString);
   }
 
   @Test
@@ -115,9 +167,14 @@ class ApiSurfaceTest {
 
   /// The surface of a module whose exported package has these types in one file.
   private List<String> surface(String types) throws IOException {
+    return surface(MODULE, "package sample.open;", types);
+  }
+
+  private List<String> surface(String module, String described, String types) throws IOException {
     Path root = Files.createTempDirectory(temp, "module");
     var sources = new ArrayList<String>();
-    sources.add(source(root, "module-info.java", MODULE));
+    sources.add(source(root, "module-info.java", module));
+    sources.add(source(root, "sample/open/package-info.java", described));
     sources.add(source(root, "sample/friends/Friend.java", friend()));
     // The file is named for its public type, which every case declares first.
     String name = types.contains("interface Shape") ? "Shape" : "A";

@@ -42,15 +42,21 @@ final class ApiText {
 
   /// A constant's value. Text is quoted, with every character outside printable ASCII escaped.
   static String constant(Object value) {
-    if (!(value instanceof String text)) return value.toString();
+    return switch (value) {
+      case String text -> quoted(text, '"');
+      case Character character -> quoted(character.toString(), '\'');
+      default -> value.toString();
+    };
+  }
 
-    var quoted = new StringBuilder("\"");
+  private static String quoted(String text, char quote) {
+    var quoted = new StringBuilder().append(quote);
     for (char unit : text.toCharArray()) {
-      if (unit == '"' || unit == '\\') quoted.append('\\').append(unit);
+      if (unit == quote || unit == '\\') quoted.append('\\').append(unit);
       else if (unit >= ' ' && unit <= '~') quoted.append(unit);
       else quoted.append("\\u").append(Integer.toHexString(0x10000 | unit).substring(1));
     }
-    return quoted.append('"').toString();
+    return quoted.append(quote).toString();
   }
 
   /// An annotation with the values its source gives.

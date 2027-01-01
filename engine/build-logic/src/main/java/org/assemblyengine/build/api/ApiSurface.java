@@ -11,10 +11,8 @@ import java.lang.classfile.ClassSignature;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.MethodSignature;
-import java.lang.classfile.Signature;
 import java.lang.classfile.attribute.InnerClassInfo;
 import java.lang.classfile.attribute.ModuleAttribute;
-import java.lang.classfile.attribute.RecordComponentInfo;
 import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.reflect.AccessFlag;
 import java.nio.file.Files;
@@ -34,7 +32,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /// What a compiled module offers to the modules that use it, as sorted lines of text: one for each
-/// type and member that code outside the module can name.
+/// type and member that code outside the module can use.
 ///
 /// The lines come from the class files without loading them, so method bodies, comments and
 /// whatever else a caller cannot see leave them as they are.
@@ -82,50 +80,74 @@ public final class ApiSurface {
 
     var surface = new ApiSurface(classes, exported);
     surface.addModule(descriptor, module);
-    surface.visibleClasses().forEach(name -> surface.addClass(classes.get(name)));
+    surface.addPackages();
+    surface.reachableClasses().forEach(name -> surface.addClass(classes.get(name)));
     return List.copyOf(surface.lines);
   }
 
   private void addModule(ClassModel descriptor, ModuleAttribute module) {
-    String name = "module " + module.moduleName().asSymbol().name() + ": ";
+    String declared = "module " + module.moduleName().asSymbol().name();
+    String name = declared + ": ";
     lines.add(name + "Java " + (descriptor.majorVersion() - VERSION_BEFORE_JAVA_1));
     exported.forEach(opened -> lines.add(name + "exports " + opened));
+    addAnnotations(declared, descriptor);
 
     for (var required : module.requires()) {
-      if (required.requiresFlags().contains(AccessFlag.TRANSITIVE)) {
-        lines.add(name + "requires transitive " + required.requires().asSymbol().name());
-      }
+      boolean optional = required.requiresFlags().contains(AccessFlag.STATIC_PHASE);
+      boolean passedOn = required.requiresFlags().contains(AccessFlag.TRANSITIVE);
+      // Modules that use this one neither read such a module nor need it to run.
+      if (optional && !passedOn) continue;
+
+      lines.add(
+          name
+              + "requires "
+              + (optional ? "static " : "")
+              + (passedOn ? "transitive " : "")
+              + required.requires().asSymbol().name());
     }
   }
 
-  // A type outside the module can inherit members from a supertype it cannot name, so the
-  // supertypes of a visible type count as well.
-  private Set<String> visibleClasses() {
+  private void addPackages() {
+    for (String opened : exported) {
+      ClassModel described = classes.get(opened.replace('.', '/') + "/package-info");
+      if (described != null) addAnnotations("package " + opened, described);
+    }
+  }
+
+  // Code outside the module can inherit from a type it cannot name, and call methods on a value of
+  // such a type. So a hidden type counts as soon as the declaration of a reachable one names it.
+  private Set<String> reachableClasses() {
     var found = new TreeSet<String>();
     var waiting = new ArrayDeque<String>();
-    classes.keySet().stream().filter(this::visible).forEach(waiting::add);
+    var nested = new TreeMap<String, List<String>>();
+    classes.forEach((name, model) -> {
+      Optional<InnerClassInfo> nesting = nesting(model);
+      if (nesting.isEmpty()) {
+        boolean open = model.flags().has(AccessFlag.PUBLIC) && exported.contains(packageOf(name));
+        if (open) waiting.add(name);
+      } else if (offered(nesting.get().flags())) {
+        nesting
+            .get()
+            .outerClass()
+            .ifPresent(outer ->
+                nested.computeIfAbsent(outer.asInternalName(), _ -> new ArrayList<>()).add(name));
+      }
+    });
 
     while (!waiting.isEmpty()) {
       String name = waiting.remove();
       ClassModel model = classes.get(name);
       if (model == null || !found.add(name)) continue;
 
-      model.superclass().ifPresent(parent -> waiting.add(parent.asInternalName()));
-      model.interfaces().forEach(parent -> waiting.add(parent.asInternalName()));
+      waiting.addAll(nested.getOrDefault(name, List.of()));
+      ApiSignatures.classes(model).forEach(waiting::add);
+      model.fields().stream()
+          .filter(field -> offered(field.flags()))
+          .flatMap(field -> ApiSignatures.classes(ApiSignatures.of(field)))
+          .forEach(waiting::add);
+      offeredMethods(model).stream().flatMap(ApiSignatures::classes).forEach(waiting::add);
     }
     return found;
-  }
-
-  private boolean visible(String name) {
-    ClassModel model = classes.get(name);
-    if (model == null) return false;
-
-    Optional<InnerClassInfo> nested = nesting(model);
-    if (nested.isEmpty()) {
-      return model.flags().has(AccessFlag.PUBLIC) && exported.contains(packageOf(name));
-    }
-    return offered(nested.get().flags())
-        && nested.get().outerClass().filter(outer -> visible(outer.asInternalName())).isPresent();
   }
 
   // The access of a nested class is in this entry. Its own flags know only public and package.
@@ -153,17 +175,24 @@ public final class ApiSurface {
       if (offered(field.flags())) addField(owner, field);
     }
 
-    for (MethodModel method : model.methods()) {
-      if (offered(method.flags())) addMethod(owner, method, methodModifiers(method, flags));
+    for (MethodModel method : offeredMethods(model)) {
+      addMethod(owner, method, methodModifiers(method, flags));
     }
   }
 
   private static String methodModifiers(MethodModel method, Set<AccessFlag> owner) {
     Set<AccessFlag> flags = method.flags().flags();
-    // No type can extend a final one, so `final` on its methods says nothing. The compiler sets it
-    // on the methods it writes for a record, and a method written by hand may leave it out.
-    boolean extendable = !owner.contains(AccessFlag.FINAL);
-    String shown = modifiers(flags, flag -> extendable || flag != AccessFlag.FINAL);
+    // Nobody else can extend a final type or an enum, so `final` on their methods says nothing. The
+    // compiler sets it on the methods it writes for a record, and a method written by hand may
+    // leave it out. Whether an enum's constants share a method's body is not visible either.
+    boolean constants = owner.contains(AccessFlag.ENUM);
+    boolean extendable = !constants && !owner.contains(AccessFlag.FINAL);
+    String shown =
+        modifiers(
+            flags,
+            flag ->
+                (extendable || flag != AccessFlag.FINAL)
+                    && !(constants && flag == AccessFlag.ABSTRACT));
 
     // Class files have no flag for it: a method with a body that belongs to an interface's objects.
     boolean inherited =
@@ -191,18 +220,14 @@ public final class ApiSurface {
                 !(derived && (flag == AccessFlag.FINAL || flag == AccessFlag.ABSTRACT))
                     && !(flag == AccessFlag.ABSTRACT && flags.contains(AccessFlag.INTERFACE)));
 
-    ClassSignature signature =
-        model
-            .findAttribute(Attributes.signature())
-            .map(attribute -> attribute.asClassSignature())
-            .orElseGet(() -> plainSignature(model));
+    ClassSignature signature = ApiSignatures.of(model);
 
     var text = new StringBuilder(owner).append(": ").append(modifiers).append(kind);
     text.append(ApiText.parameters(signature.typeParameters()));
     record.ifPresent(components -> {
       text.append(
           components.components().stream()
-              .map(part -> component(part) + " " + part.name().stringValue())
+              .map(part -> ApiText.type(ApiSignatures.of(part)) + " " + part.name().stringValue())
               .collect(Collectors.joining(", ", "(", ")")));
       components
           .components()
@@ -222,21 +247,6 @@ public final class ApiSurface {
     lines.add(text.toString());
   }
 
-  private static ClassSignature plainSignature(ClassModel model) {
-    return ClassSignature.of(
-        (Signature.ClassTypeSig) Signature.of(model.superclass().orElseThrow().asSymbol()),
-        model.interfaces().stream()
-            .map(parent -> (Signature.ClassTypeSig) Signature.of(parent.asSymbol()))
-            .toArray(Signature.ClassTypeSig[]::new));
-  }
-
-  private static String component(RecordComponentInfo part) {
-    return ApiText.type(
-        part.findAttribute(Attributes.signature())
-            .map(attribute -> attribute.asTypeSignature())
-            .orElseGet(() -> Signature.of(part.descriptorSymbol())));
-  }
-
   // Comparing and iterating follow the order of the constants, which the sorted lines do not show.
   private void addEnumConstants(String owner, ClassModel model) {
     List<String> constants =
@@ -248,11 +258,6 @@ public final class ApiSurface {
   }
 
   private void addField(String owner, FieldModel field) {
-    Signature type =
-        field
-            .findAttribute(Attributes.signature())
-            .map(attribute -> attribute.asTypeSignature())
-            .orElseGet(() -> Signature.of(field.fieldTypeSymbol()));
     String value =
         field
             .findAttribute(Attributes.constantValue())
@@ -263,7 +268,7 @@ public final class ApiSurface {
         owner
             + ": "
             + modifiers(field.flags().flags(), _ -> true)
-            + ApiText.type(type)
+            + ApiText.type(ApiSignatures.of(field))
             + " "
             + field.fieldName().stringValue();
     lines.add(declared + value);
@@ -271,11 +276,7 @@ public final class ApiSurface {
   }
 
   private void addMethod(String owner, MethodModel method, String modifiers) {
-    MethodSignature signature =
-        method
-            .findAttribute(Attributes.signature())
-            .map(attribute -> attribute.asMethodSignature())
-            .orElseGet(() -> MethodSignature.of(method.methodTypeSymbol()));
+    MethodSignature signature = ApiSignatures.of(method);
 
     String parameters =
         signature.arguments().stream().map(ApiText::type).collect(Collectors.joining(", "));
@@ -297,14 +298,7 @@ public final class ApiSurface {
             .append(parameters)
             .append(")");
 
-    // A signature names the exceptions only when one of them is a type variable.
-    Stream<String> thrown =
-        signature.throwableSignatures().isEmpty()
-            ? method.findAttribute(Attributes.exceptions()).stream()
-                .flatMap(attribute -> attribute.exceptions().stream())
-                .map(ApiSurface::name)
-            : signature.throwableSignatures().stream().map(ApiText::type);
-    append(text, " throws ", thrown);
+    append(text, " throws ", ApiSignatures.thrown(method).map(ApiText::type));
     String declared = text.toString();
 
     method
@@ -346,6 +340,16 @@ public final class ApiSurface {
     }
   }
 
+  // A hidden abstract method counts because a class in another package cannot implement it, and so
+  // cannot extend the type. Nobody can extend an enum anyway.
+  private static List<MethodModel> offeredMethods(ClassModel model) {
+    boolean extendable = !model.flags().has(AccessFlag.ENUM);
+    return model.methods().stream()
+        .filter(method ->
+            offered(method.flags()) || (extendable && method.flags().has(AccessFlag.ABSTRACT)))
+        .toList();
+  }
+
   private static boolean offered(AccessFlags flags) {
     return offered(flags.flags());
   }
@@ -367,8 +371,11 @@ public final class ApiSurface {
     return entry.asInternalName().replace('/', '.');
   }
 
+  // The order of these names means nothing to a caller. For permitted subtypes it can be the order
+  // of
+  // the declarations in a source file.
   private static void append(StringBuilder text, String label, Stream<String> names) {
-    String joined = names.collect(Collectors.joining(", "));
+    String joined = names.sorted().collect(Collectors.joining(", "));
     if (!joined.isEmpty()) text.append(label).append(joined);
   }
 }

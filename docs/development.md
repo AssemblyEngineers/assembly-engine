@@ -64,10 +64,11 @@ for the client of the test host.
 `build.gradle.kts`. A published version never changes, so a change to what the library offers needs
 a new number, also when it only adds something.
 
-`published-api.txt` in each of these modules holds the last published version and everything that
-version offers: the exported packages and, in them, the public and protected types and members with
-their generic types, annotations and the values of constants. Record components, enum constants,
-permitted subtypes and whether an interface method has a default body count too.
+`published-api.txt` in each of these modules holds the last published version and what that version
+offers: the modules it requires, the exported packages and, in them, the public and protected types
+and members with their generic types, annotations and the values of constants. Record components,
+enum constants, permitted subtypes and whether an interface method has a default body count too. So
+does a hidden type that a public declaration names, since callers can use what it offers.
 `publishedApiCheck`, which is part of `check`, compares the record with the compiled classes. While
 the module has the recorded version, any difference fails the build and is listed. Raise the version
 in `build.gradle.kts` to go on. Method bodies and comments do not count, and neither do packages
