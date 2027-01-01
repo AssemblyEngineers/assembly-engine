@@ -599,8 +599,8 @@ public final class ComponentAdder {
   /// holds it, carries that library, and nothing of the author's is where it is stored. A component
   /// the run would add whose jar carries none is refused too when the lock has a library under its
   /// id. Only a requested component gets another jar, since an index search never revisits a locked
-  /// dependency. With --replace, the reason ends with `after` when the library did not come with the
-  /// component. The other reasons say how to clear the way, and the same command then goes on.
+  /// dependency. With --replace, the reason ends with `after` when the library did not come with
+  /// the component. The other reasons say how to clear the way, and the same command then goes on.
   private Optional<CarriedLibrary> carried(
       String id, byte[] jar, Additions additions, ComponentSource source, String after)
       throws EngineIoException {

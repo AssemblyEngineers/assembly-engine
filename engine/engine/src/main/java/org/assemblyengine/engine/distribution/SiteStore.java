@@ -89,7 +89,7 @@ final class SiteStore {
   /// What is at the place of the library at this path, a link as itself, or empty when nothing is.
   ///
   /// @throws EngineIoException when the place cannot be looked at, since that does not show that
-  ///     nothing is there
+  ///   nothing is there
   static Optional<BasicFileAttributes> at(RegistryFiles files, String library)
       throws EngineIoException {
     try {

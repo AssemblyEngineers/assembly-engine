@@ -2778,8 +2778,8 @@ public final class DistributionFixtures {
     }
   }
 
-  // The refusals a replacement chosen from the index gets. Only a library that did not come with the
-  // component names the release the search stopped at.
+  // The refusals a replacement chosen from the index gets. Only a library that did not come with
+  // the component names the release the search stopped at.
   private static void searchedReplacementCases(String dist) throws Exception {
     String kit = "fixture.kit";
     String handDigest = libraryDigest(handLibrary());

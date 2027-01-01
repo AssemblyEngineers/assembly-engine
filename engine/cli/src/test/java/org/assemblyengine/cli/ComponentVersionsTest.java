@@ -806,8 +806,7 @@ class ComponentVersionsTest {
   void anIndexSearchOffersNoOlderReleaseForWhatTheUserCanClear() throws Exception {
     Path old = carrying(jar("pulse", "1.0.0", "", null, false), "first");
     var index = new Index();
-    index.add(
-        "sample.pulse", "2.0.0", carrying(jar("pulse", "2.0.0", "", null, false), "second"));
+    index.add("sample.pulse", "2.0.0", carrying(jar("pulse", "2.0.0", "", null, false), "second"));
     var server = index.serve(work);
     try {
       Path jarless = site("jarless");
