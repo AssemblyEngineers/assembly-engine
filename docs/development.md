@@ -109,12 +109,6 @@ braces as a placeholder. Remove any instruction on the page about filling it in.
 Release workflow by hand on `main`. It stops if a placeholder is left. It packages every system and
 drafts a release tagged `ae-<version>`, which a maintainer reads and publishes.
 
-When the release is public, name its version in `releases.json` on the website. This comes last,
-because `ae update` offers a version as soon as the file names it. Then install the released version
-with its install script and run `ae update`. It must say that this version is the newest one. That
-also shows that `ae` can read the public file, whose rules are in
-[New versions of `ae`](../contracts/new-versions.md).
-
 Before the draft it starts a new Minecraft server with the sync mod, on the oldest Fabric Loader the
 mod names, and plans, applies and rolls back on it. The same check runs by hand with Java 17 or 21
 as `java`, since that loader does not start on the Java 25 that the build needs. It downloads the
@@ -124,4 +118,13 @@ server and accepts the Minecraft EULA for it. Give it one package and one mod.
 ./gradlew :cli:packageAe :sync-mod-1.20.1:remapJar
 sh sync-mod-1.20.1/src/package/check.sh cli/build/release/ae-*.tar.gz \
   sync-mod-1.20.1/build/libs/assembly-sync-mc1.20.1-*.jar
+```
+
+When the release is public, name its version in `releases.json` on the website. This comes last,
+because `ae update` offers a version as soon as the file names it. Then install the released version
+with its install script and let it read the public file. It must say that this version is the newest
+one. The rules for the file are in [New versions of `ae`](../contracts/new-versions.md).
+
+```sh
+AE_RELEASES=https://assemblyengine.org/releases.json ae update
 ```
