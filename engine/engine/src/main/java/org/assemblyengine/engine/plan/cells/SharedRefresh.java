@@ -62,7 +62,8 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     var touched = new TreeSet<String>();
     for (var row : ClaimPreflight.resolve(changes, prepared.id())) {
       touched.add(path(world.dimension(), row.at()));
-      current.put(row.at(), row.after().orElseThrow());
+      if (row.after().isPresent()) current.put(row.at(), row.after().orElseThrow());
+      else current.remove(row.at());
     }
     var allRoles = new TreeMap<>(roles);
     index
@@ -87,8 +88,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
       Map<String, Role> used) {
     var rows = ClaimPreflight.resolve(changes, id);
     for (var row : rows) {
-      if (!row.before().map(State::result).equals(row.after().map(State::result))
-          || row.after().isEmpty()) {
+      if (!row.preservesResult()) {
         throw new IllegalArgumentException("Expected unchanged ownership at " + row.at());
       }
     }
@@ -166,7 +166,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     }
     var touched = new TreeSet<String>();
     for (var row : commits.getLast().claims().rows()) {
-      if (!row.before().map(State::result).equals(row.after().map(State::result))) {
+      if (!row.preservesResult()) {
         throw new Refusal(receipt.id(), "Changed ownership at " + row.at());
       }
       touched.add(path(((StoredReceipt.Request.Unsent) receipt.request()).dimension(), row.at()));

@@ -39,6 +39,7 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -509,6 +510,12 @@ public final class IndexFiles {
   /// must be completed from its companion without reopening the plan.
   private void recoverRefresh(OpenedWorld world, SharedHistory history) throws IOException {
     var site = world.root();
+    // Neither side of the index decision can safely settle beside a plan publication.
+    for (var publication : List.of(PlanPaths.pending(world), PlanPaths.SHARED_PENDING)) {
+      if (!Files.notExists(site.resolve(publication), LinkOption.NOFOLLOW_LINKS)) {
+        throw new Refusal(publication, "Another publication is pending beside the refresh.");
+      }
+    }
     var store = new ReceiptStore(world);
     var receipts = checkedReceipts(store);
     var marker = site.resolve(pendingPath);

@@ -1714,6 +1714,126 @@ class SharedPlanningTest {
     assertFalse(Files.exists(root.resolve(IndexReader.pending(acting))));
   }
 
+  /// A clear of already empty space adds a claim without changing the effective owner or content.
+  @ParameterizedTest
+  @ValueSource(strings = {"direct", "prepared", "chunk"})
+  void refreshesLegacyOwnersAndAnOwnerlessClear(String boundary) throws IOException {
+    installUnchangedDesign();
+    var clear = new Position(15, 15, 15);
+    installFixtureComponent(
+        Path.of(System.getProperty("assembly.fixtureRoot"), "lowering", "base", "site"),
+        "fixture.shapes");
+    write(
+        "amber/clear.ae",
+        "piece amber.cut { at = { min = [15,15,15] max = [15,15,15] } block = \"minecraft:air\" role = 4 }");
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0),
+            List.of(PlanData.STONE, PlanData.AIR),
+            List.of(new SnapshotChunk.Run(0, 4095), new SnapshotChunk.Run(1, 1)));
+    var captured =
+        new Snapshot(
+            "minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
+    var id = publish();
+    var checked = Planner.preflightShared(acting, id, 0);
+    assertTrue(checked.plan().cells().units().isEmpty());
+    assertTrue(checked.plan().cells().confirms().isEmpty());
+    assertTrue(checked.plan().releases().names().isEmpty());
+    var row =
+        checked.rows().stream().filter(each -> each.at().equals(clear)).findFirst().orElseThrow();
+    assertTrue(row.before().isEmpty());
+    assertTrue(row.after().orElseThrow().result().owner().isEmpty());
+    assertEquals(PlanData.AIR, row.after().orElseThrow().original());
+    var ownership =
+        root.resolve(IndexReader.directory(acting))
+            .resolve(Chunk.of(acting.dimension(), Coordinates.toSync(R)).path());
+    var visible = Files.readAllBytes(ownership);
+    if (boundary.equals("direct")) {
+      assertTrue(Planner.refreshShared(acting, id, "sandbox", FileDurability.SYSTEM).isPresent());
+    } else {
+      interruptRefresh(id, boundary);
+      Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
+      Planner.recoverSharedRefresh(acting);
+    }
+    assertArrayEquals(visible, Files.readAllBytes(ownership));
+    var receipt = receipts().getLast();
+    assertTrue(receipt.indexOnly());
+    assertTrue(receipt.indexAfter().isPresent());
+    var repeated = publish();
+    var rows = Planner.preflightShared(acting, repeated, 0).rows();
+    assertTrue(rows.stream().allMatch(each -> each.before().equals(each.after())));
+    var state =
+        rows.stream()
+            .filter(each -> each.at().equals(clear))
+            .findFirst()
+            .orElseThrow()
+            .before()
+            .orElseThrow();
+    assertEquals(Optional.of(receipt.id()), state.claims().getFirst().source());
+    assertTrue(state.result().owner().isEmpty());
+    assertEquals(
+        Optional.empty(),
+        Planner.refreshShared(acting, repeated, "sandbox", FileDurability.SYSTEM));
+    assertEquals(3, receipts().size());
+  }
+
+  /// Competing publications block both cancellation and completion before either can mutate data.
+  @ParameterizedTest
+  @CsvSource({"staged,ordinary", "staged,shared", "prepared,ordinary", "prepared,shared"})
+  void refusesCompetingPublicationBeforeRecovery(String boundary, String publication)
+      throws IOException {
+    interruptRefresh(boundary);
+    var path =
+        publication.equals("ordinary") ? PlanPaths.pending(acting) : PlanPaths.SHARED_PENDING;
+    write(path, "{}");
+    var marker = root.resolve(IndexReader.pending(acting));
+    var entry = root.resolve(new ReceiptStore(acting).directory()).resolve("r-000000000003");
+    var receipt = entry.resolve("receipt.json");
+    var before = Files.readAllBytes(receipt);
+    var manifest = marker.resolveSibling("manifest.json");
+    var ownership = Files.readAllBytes(manifest);
+    var staged = marker.resolveSibling("staged");
+    List<Path> files;
+    try (var listing = Files.list(staged)) {
+      files = listing.toList();
+    }
+    var refusal = assertThrows(IOException.class, () -> Planner.recoverSharedRefresh(acting));
+    assertTrue(refusal.getMessage().contains(path));
+    assertArrayEquals(before, Files.readAllBytes(receipt));
+    assertArrayEquals(ownership, Files.readAllBytes(manifest));
+    assertEquals(boundary.equals("prepared"), Files.exists(marker));
+    assertTrue(files.stream().allMatch(Files::exists));
+    assertEquals("{}", Files.readString(root.resolve(path)));
+    Files.delete(root.resolve(path));
+    Planner.recoverSharedRefresh(acting);
+    assertEquals(boundary.equals("prepared"), receipts().getLast().indexAfter().isPresent());
+  }
+
+  /// An informational change must survive settlement without altering the pending identity.
+  @ParameterizedTest
+  @ValueSource(strings = {"prepared", "indexed"})
+  void preservesInformationalVersionAcrossRecovery(String boundary) throws IOException {
+    interruptRefresh(boundary);
+    var marker = root.resolve(IndexReader.pending(acting));
+    var receipt =
+        root.resolve(new ReceiptStore(acting).directory()).resolve("r-000000000003/receipt.json");
+    var metadata = fields(receipt);
+    var label = new JsonString("fixture-release");
+    metadata.put("ae_version", label);
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
+    metadata.remove("index");
+    metadata.remove("ae_version");
+    metadata.put("state", new JsonString("prepared"));
+    assertEquals(
+        new JsonString(Fingerprint.of(CanonicalJson.write(new JsonObject(metadata))).text()),
+        fields(marker).get("prepared"));
+    Planner.recoverSharedRefresh(acting);
+    assertFalse(Files.exists(marker));
+    assertEquals(label, fields(receipt).get("ae_version"));
+    assertTrue(receipts().getLast().indexAfter().isPresent());
+  }
+
   /// Interrupt the decision and each publication boundary, then settle without the plan.
   @ParameterizedTest
   @ValueSource(strings = {"staged", "prepared", "chunk", "manifest", "indexed"})
@@ -1828,6 +1948,12 @@ class SharedPlanningTest {
   private String interruptRefresh(String boundary) throws IOException {
     installUnchangedDesign();
     var id = publish();
+    interruptRefresh(id, boundary);
+    return id;
+  }
+
+  /// Stop after the requested durable file or directory has been forced.
+  private void interruptRefresh(String id, String boundary) throws IOException {
     var marker = root.resolve(IndexReader.pending(acting));
     var entry = root.resolve(new ReceiptStore(acting).directory()).resolve("r-000000000003");
     var chunk =
@@ -1851,7 +1977,6 @@ class SharedPlanningTest {
         };
     assertThrows(EngineIoException.class, () -> Planner.refreshShared(acting, id, "sandbox", stop));
     if (boundary.equals("chunk")) assertArrayEquals(before, Files.readAllBytes(manifest));
-    return id;
   }
 
   /// Inspect the complete receipt sequence after recovery.
@@ -2295,17 +2420,22 @@ class SharedPlanningTest {
     assertEquals(List.of("amber", "blue", "cyan"), List.copyOf(coverage.candidates().keySet()));
   }
 
-  /// Install a fixture whose saved result lacks a current binding.
-  private void installStaleNeighbor() throws IOException {
-    var fixture =
-        Path.of(
-            System.getProperty("assembly.fixtureRoot"), "plan", "planned-solved-over-file", "site");
+  /// Supply the fixture's registered kinds to the shared world.
+  private void installFixtureComponent(Path fixture, String name) throws IOException {
     Files.copy(fixture.resolve("ae.lock"), root.resolve("world.lock"));
     var components = Files.createDirectory(root.resolve(".ae-world/components"));
     try (var files = Files.list(fixture.resolve(".ae/components"))) {
       for (var file : files.toList()) Files.copy(file, components.resolve(file.getFileName()));
     }
-    write("world.ae", "world hall { format = 2 language = 1 uses = [\"fixture.looks\"] }");
+    write("world.ae", "world hall { format = 2 language = 1 uses = [\"" + name + "\"] }");
+  }
+
+  /// Install a fixture whose saved result lacks a current binding.
+  private void installStaleNeighbor() throws IOException {
+    var fixture =
+        Path.of(
+            System.getProperty("assembly.fixtureRoot"), "plan", "planned-solved-over-file", "site");
+    installFixtureComponent(fixture, "fixture.looks");
     header("blue", 256, 0);
     write(
         "blue/pane.ae",

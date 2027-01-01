@@ -254,6 +254,16 @@ public final class ClaimEvidence {
       before.ifPresent(state -> state.checkRecorded(at));
       after.ifPresent(state -> state.checkRecorded(at));
     }
+
+    /// Absent evidence leaves the saved original in place, without an owner or shares.
+    boolean preservesResult() {
+      var original = before.or(() -> after).orElseThrow().original();
+      var unclaimed = new Result(original, Optional.empty(), List.of());
+      return before
+          .map(State::result)
+          .orElse(unclaimed)
+          .equals(after.map(State::result).orElse(unclaimed));
+    }
   }
 
   /// A companion row carries an existing state, including an empty refresh boundary.

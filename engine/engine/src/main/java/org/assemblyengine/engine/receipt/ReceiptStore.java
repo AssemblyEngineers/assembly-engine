@@ -692,7 +692,7 @@ public final class ReceiptStore {
         claims);
   }
 
-  /// Bind immutable metadata across the prepared, done and indexed forms of the same receipt.
+  /// Bind the decision across receipt states, excluding the informational release label.
   public String preparedFingerprint(StoredReceipt receipt) throws EngineIoException {
     var read = CanonicalJson.read(receiptBytes(receipt));
     if (!(read instanceof ReadResult.Accepted(var value))
@@ -701,6 +701,7 @@ public final class ReceiptStore {
     }
     var fields = new LinkedHashMap<>(object.members());
     fields.remove("index");
+    fields.remove(ReceiptFiles.VERSION);
     fields.put("state", new JsonString("prepared"));
     return Fingerprint.of(CanonicalJson.write(new JsonObject(fields))).text();
   }

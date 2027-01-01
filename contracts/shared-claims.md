@@ -504,10 +504,11 @@ the durable pending marker commits the change. Before that point discard
 uncommitted staging and settle the prepared receipt as failed.
 
 For an offline shared refresh, the marker also carries `prepared`, the
-fingerprint of the canonical prepared `receipt.json` bytes. On recovery
+fingerprint of the canonical prepared `receipt.json` without the
+informational `ae_version` label. Preserve the label on disk. On recovery
 reconstruct that form from the checked receipt by setting `state` to
-`prepared` and removing `index`. Verify its fingerprint even if the
-receipt has already been indexed. This binds the recorded assembly,
+`prepared` and removing `index` and `ae_version`. Verify its fingerprint
+even if the receipt has already been indexed. This binds the recorded assembly,
 dimension, plan, server and claims to the decision. The receipt omits
 `stage` because it sends no request, even if the plan used `--stage`.
 
