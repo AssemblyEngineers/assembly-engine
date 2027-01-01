@@ -57,7 +57,7 @@ public final class Prose {
           Map.entry(Cause.BLOCK_NOT_LISTED, "the existing block is outside the list"),
           Map.entry(Cause.NOTHING_WRITTEN, "all the cells are already in place"),
           Map.entry(Cause.HOMEBREW, "Homebrew installed this copy"),
-          Map.entry(Cause.OTHER_COPY, "this copy was not installed by the install script"),
+          Map.entry(Cause.OTHER_COPY, "this is not the copy the install script put in use"),
           Map.entry(Cause.NO_ANSWER, "the newest version is not known"),
           Map.entry(Cause.NO_TERMINAL, "there is nobody to ask"),
           Map.entry(Cause.NOT_INSTALLED, "the install script failed"));

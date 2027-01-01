@@ -54,7 +54,7 @@ final class EventSink {
     world = root;
   }
 
-  /// The four commands that explain findings share one context for their operation.
+  /// Has the findings of this command explained, all with one context for its operation.
   void explainFindings() {
     explanations = new TerminalFindings();
   }

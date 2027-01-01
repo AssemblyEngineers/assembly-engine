@@ -81,7 +81,7 @@ class UpdateCommandTest {
 
   @Test
   void withoutATerminalItInstallsOnlyWithYes() throws IOException {
-    assertRefused("no_terminal", run("0.7.0", false, "y\n"));
+    assertRefused("Run `ae update --yes`.", run("0.7.0", false, "y\n"));
 
     var command = new UpdateCommand();
     command.yes = true;
@@ -105,7 +105,7 @@ class UpdateCommandTest {
 
   @Test
   void noAnswerIsRefused() throws IOException {
-    assertRefused("no_answer", run("nonsense", true, "y\n"));
+    assertRefused("Check the connection and try again.", run("nonsense", true, "y\n"));
   }
 
   @Test
@@ -114,8 +114,7 @@ class UpdateCommandTest {
 
     Result result = run("0.7.0", true, "y\n");
 
-    assertEquals(ExitCode.REFUSED, result.status());
-    assertTrue(result.out().contains("AE8031 not_installed: "), result.out());
+    assertRefused("The old version is still in use.", result);
     assertFalse(result.out().contains("To go back"), result.out());
   }
 
@@ -123,9 +122,9 @@ class UpdateCommandTest {
   void aCopyOfHomebrewOrOfAnyoneElseIsRefusedBeforeAnyRequest() throws IOException {
     for (var copy :
         Map.of(
-                "homebrew",
+                "Run `brew upgrade ae`.",
                 new InstalledCopy.FromHomebrew(),
-                "other_copy",
+                "Update it the way it was installed, or use the version that replaced it.",
                 new InstalledCopy.Other())
             .entrySet()) {
       Result result = run(new UpdateCommand(), copy.getValue(), "0.7.0", true, "y\n");
@@ -205,9 +204,11 @@ class UpdateCommandTest {
             + "\n");
   }
 
-  private static void assertRefused(String cause, Result result) {
+  /// Every refusal tells the person what to do next.
+  private static void assertRefused(String help, Result result) {
     assertEquals(ExitCode.REFUSED, result.status());
-    assertTrue(result.out().startsWith("AE8031 " + cause + ": "), result.out());
+    assertTrue(result.out().contains("AE8031"), result.out());
+    assertTrue(result.out().contains("= help: " + help + "\n"), result.out());
   }
 
   /// What a run wrote and how often it asked for the newest version.

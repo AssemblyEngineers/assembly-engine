@@ -74,6 +74,7 @@ final class UpdateCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
+    events.explainFindings();
     Surroundings around = surroundings == null ? Surroundings.ofProcess() : surroundings;
     return SiteCommand.reportingFailure(
         events,
@@ -138,7 +139,7 @@ final class UpdateCommand implements SiteCommand {
   }
 
   /// Runs the install script for the version and the folders of this copy, and returns its exit
-  /// status. An interrupt from the keyboard reaches the script too, which then cleans up.
+  /// status.
   private static int install(InstalledCopy.FromScript copy, ReleaseNumber version)
       throws EngineIoException {
     String script = copy.script().toString();
@@ -149,7 +150,7 @@ final class UpdateCommand implements SiteCommand {
     try {
       Process process = builder.start();
       try {
-        return process.waitFor();
+        return ended(process);
       } catch (InterruptedException _) {
         process.destroy();
         Thread.currentThread().interrupt();
@@ -158,6 +159,19 @@ final class UpdateCommand implements SiteCommand {
     } catch (IOException failure) {
       throw new EngineIoException(script, "running the install script", failure);
     }
+  }
+
+  /// Waits for the script. When this process is told to end first, the script is told too, so that
+  /// it installs nothing after the person saw the update end. Only an interrupt from the keyboard
+  /// reaches the script without that. The hook stays, since it does nothing to a script that ended.
+  private static int ended(Process script) throws InterruptedException {
+    try {
+      Runtime.getRuntime().addShutdownHook(new Thread(script::destroy));
+    } catch (IllegalStateException _) {
+      // This process is ending already, and it runs no hook that comes now.
+      script.destroy();
+    }
+    return script.waitFor();
   }
 
   private static ExitCode refused(EventSink events, Cause cause) {

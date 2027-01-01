@@ -71,10 +71,17 @@ main() {
     /*) ;;
     *) fail "AE_HOME must be a full path, not $home" ;;
   esac
+  case $bin in
+    /*) ;;
+    *) fail "AE_BIN must be a full path, not $bin" ;;
+  esac
 
   # An ae that some other tool or a checkout put there is not this script's to replace.
   link=$bin/ae
-  if [ -L "$link" ]; then
+  if [ -d "$link" ]; then
+    # A rename would put the new link inside the folder.
+    fail "$link is a folder. Remove it, or set AE_BIN to another folder."
+  elif [ -L "$link" ]; then
     case $(readlink "$link") in
       "$home"/*) ;;
       *) fail "$link leads to $(readlink "$link"). Remove it, or set AE_BIN to another folder." ;;
@@ -107,12 +114,21 @@ main() {
     mv "$home/$package" "$work/previous"
   fi
   mv "$work/$package" "$home/$package"
-  # ae update finds the link here, and so knows that this script installed the copy.
-  printf '%s\n' "$link" >"$home/command-link"
-  # A rename replaces the link in one step, so ae is there at every moment.
+  # The link and the record of it are made ready first, so that a folder that cannot be written
+  # leaves both as they were.
   ln -s "$home/$package/ae" "$next"
+  printf '%s\n' "$link" >"$work/command-link"
+  # An install that has switched is done, and nothing after that may make it look failed.
+  trap '' HUP INT TERM PIPE
+  # ae update finds the link here, and so knows that this script installed the copy.
+  mv -f "$work/command-link" "$home/command-link"
+  # A rename replaces the link in one step, so ae is there at every moment.
   mv -f "$next" "$link"
 
+  installed_at 2>/dev/null || true
+}
+
+installed_at() {
   printf 'Installed ae %s at %s\n' "$version" "$link"
   case :$PATH: in
     *:"$bin":*) ;;

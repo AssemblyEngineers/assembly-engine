@@ -201,7 +201,7 @@ public final class Explainer {
     if (cause == Cause.HOMEBREW) {
       draft.step("Run `brew upgrade ae`.");
     } else if (cause == Cause.OTHER_COPY) {
-      draft.step("Update it the way it was installed.");
+      draft.step("Update it the way it was installed, or use the version that replaced it.");
     } else if (cause == Cause.NO_ANSWER) {
       draft.step("Check the connection and try again.");
     } else if (cause == Cause.NO_TERMINAL) {

@@ -11,11 +11,11 @@ One static JSON file names the newest version of each product:
 ```
 
 - The address is `https://assemblyengine.org/releases.json`. The variable `AE_RELEASES` names another one, for a mirror or a test. Only an https address is accepted, or an http address whose host is `localhost`, `127.0.0.1` or `[::1]`. Any other value gives no answer, and `ae` contacts nobody. The fixed address enters the code only when the file is public. Until then `ae update` without the variable makes no request and gets no answer.
-- `ae` reads the entry `ae` and ignores every other entry and field.
+- `ae` reads the entry `ae` and ignores every other entry and field. The whole file still has to be JSON that the engine reads: UTF-8 without a byte order mark, no key twice in an object, and only whole numbers that fit in 64 bits. A file that breaks this gives no answer to any installed version, so the check of a release reads the public file with `ae` itself.
 - A version is three numbers separated by periods, such as `0.7.0`. Each number has one to six digits and no leading zero. Versions are compared number by number.
 - The file changes as the last step of a release, when the downloads are public. While the file is behind, `ae update` finds nothing newer.
 
-The request is one `GET` with the headers `Host` and `User-Agent: ae`. It has no query, no cookie, and nothing about the version, the system, the person or the world. The host sees the network address, as with any request.
+The request is one `GET` with the headers `Host` and `User-Agent: ae`. `ae` adds no query to the address and sends no cookie, and nothing about the version, the system, the person or the world. The host sees the network address, as with any request.
 
 Only status 200 with at most 4,096 bytes of JSON in this format and a valid `ae` version counts as an answer. Everything else is no answer, including a redirect. The time limit covers the whole request, from looking up the host to the last byte.
 
@@ -40,20 +40,22 @@ Installing runs the install script that came with the running copy, for the new 
 3. runs the new `ae --version`, which must print the new version;
 4. moves the new version beside the old one, and switches the `ae` link in one step.
 
-A failure or an interruption before the switch leaves the old version in use. The old version stays installed after the switch, and `ae update` ends with the command that goes back to it. It deletes no version.
+The script's variable `AE_DOWNLOADS` names another folder to download from, for a mirror or a test. The package and `SHA256SUMS` then come from that address, which need not be https, and whoever sets the variable answers for it.
+
+A failure or an interruption before the switch leaves the old version in use. Ending `ae update` ends the script too. Once the switch has begun, a signal or an output nobody reads any more does not stop it or make it a failure. The old version stays installed after the switch, and `ae update` ends with the command that goes back to it. It deletes no version.
 
 `ae update` takes no `--json`. Such a line is refused like `ae --json --version`.
 
 ### Which copies it updates
 
-The install script writes the path of the link it made to the file `command-link` in the folder of versions. A copy is the script's when the file `command-link` beside it names a link that leads to this copy. A copy is Homebrew's when its real path has a folder `Cellar` above it.
+The install script writes the path of the link it made to the file `command-link` in the folder of versions. A copy is the script's when the file `command-link` beside it names a link that leads to this copy. A folder of versions has one such link, the one of the last install. Another link that an earlier install made into the same folder keeps its version. The folder of versions and the folder of the link are given to the script as full paths. A copy is Homebrew's when its real path has a folder `Cellar` above it.
 
-`ae update` refuses in these cases with the finding AE8031, changes nothing and exits with the status of a refusal:
+`ae update` refuses in these cases with the finding AE8031, changes nothing and exits with the status of a refusal. It prints the help with the finding:
 
 | Cause | When | Help |
 | --- | --- | --- |
 | `homebrew` | Homebrew installed this copy. | Run `brew upgrade ae`. |
-| `other_copy` | Neither the script nor Homebrew installed this copy. | Update it the way it was installed. |
+| `other_copy` | Neither the script nor Homebrew installed this copy, or another version is in use by now. | Update it the way it was installed, or use the version that replaced it. |
 | `no_answer` | The releases file gave no answer. | Check the connection and try again. |
 | `no_terminal` | Nobody can be asked, and `--yes` is missing. | Run `ae update --yes`. |
 | `not_installed` | The script failed. Its own message is printed before. | The old version is still in use. |

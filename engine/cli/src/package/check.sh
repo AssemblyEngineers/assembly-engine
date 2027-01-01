@@ -74,6 +74,21 @@ same "the version" "$(clean ae --version)" "ae $version"
 same "what the installs left" "$(ls -A "$versions")" "$(basename "$name" .tar.gz)
 command-link"
 
+# Without an address of someone's choice, curl may use nothing but https. This one only notes what
+# it was asked.
+mkdir "$work/tools"
+cat >"$work/tools/curl" <<'END'
+#!/bin/sh
+printf '%s\n' "$*" >"$(dirname "$0")/asked.txt"
+exit 1
+END
+chmod +x "$work/tools/curl"
+refused env AE_DOWNLOADS= PATH="$work/tools:/usr/bin:/bin" sh "$installer"
+case $(cat "$work/tools/asked.txt") in
+  *"--proto =https --proto-redir =https "*" https://github.com/"*) ;;
+  *) fail "the download may use more than https: $(cat "$work/tools/asked.txt")" ;;
+esac
+
 # Another program called ae stays.
 mkdir "$work/other"
 printf 'other\n' >"$work/other/ae"
@@ -122,8 +137,15 @@ release_newer() {
   list_checksums
 }
 
-# The update ends with the finding, and the old version is the one in use.
+# The update ends with the finding and its help, and the old version is the one in use.
 not_updated() {
+  # The help names a command, which is not one to run here.
+  # shellcheck disable=SC2016
+  case $1 in
+    no_answer) help='Check the connection and try again.' ;;
+    no_terminal) help='Run `ae update --yes`.' ;;
+    not_installed) help='The old version is still in use.' ;;
+  esac
   cause=$1
   shift
   printf '$ %s (%s)\n' "$*" "$cause" >>"$report"
@@ -131,7 +153,8 @@ not_updated() {
     fail "$* must fail"
   fi
   cat "$work/update.txt" >>"$report"
-  grep -q "AE8031 $cause" "$work/update.txt" || fail "$* must end with $cause"
+  grep -q AE8031 "$work/update.txt" || fail "$* must end with the finding"
+  grep -qF "= help: $help" "$work/update.txt" || fail "$* must give the help of $cause"
   same "the version after $cause" "$(clean ae --version)" "ae $version"
 }
 
@@ -175,6 +198,46 @@ refused env AE_VERSION="$newer" sh -c 'echo $$ >"$1"; . "$2"' sh "$work/script.p
 same "the version after an interruption" "$(clean ae --version)" "ae $version"
 same "what the interruption left" "$(ls -A "$versions")" "$(basename "$name" .tar.gz)
 command-link"
+
+# A signal to ae update alone stops the script too. The new ae answers only after the update ended.
+release_newer "read -r update <'$work/update.pid'
+kill -TERM \"\$update\"
+while kill -0 \"\$update\" 2>/dev/null; do sleep 0.1; done
+echo ae $newer"
+refused env "$releases" sh -c 'echo $$ >"$1"; exec ae update --yes' sh "$work/update.pid"
+tries=0
+while [ -n "$(find "$versions" -maxdepth 1 -name '.install*')" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -le 300 ] || fail "the script goes on after the update ended"
+  sleep 0.1
+done
+same "the version after the update was ended" "$(clean ae --version)" "ae $version"
+same "what the ended update left" "$(ls -A "$versions")" "$(basename "$name" .tar.gz)
+command-link"
+
+# An install that cannot make its link leaves the one in use and the record of it.
+mkdir "$work/locked"
+chmod 555 "$work/locked"
+if [ ! -w "$work/locked" ]; then
+  refused env AE_BIN="$work/locked" sh "$installer"
+  same "the recorded link" "$(cat "$versions/command-link")" "$command"
+fi
+refused env AE_BIN=bin sh "$installer"
+# A link that leads to a folder is not one a rename can replace.
+mkdir "$work/folder"
+ln -s "$versions" "$work/folder/ae"
+refused env AE_BIN="$work/folder" sh "$installer"
+same "what is in the folder of versions" "$(ls -A "$versions")" "$(basename "$name" .tar.gz)
+command-link"
+
+# The reader of the output goes away before the script has written its last line.
+release_newer "sleep 2; echo ae $newer"
+# shellcheck disable=SC2016
+clean env "$releases" sh -c '{ ae update --yes 2>&1; echo $? >"$1"; } | head -n 3' \
+  sh "$work/status" >>"$report"
+same "the status without a reader" "$(cat "$work/status")" 0
+same "the version after an update without a reader" "$(clean ae --version)" "ae $newer"
+clean ln -sf "$versions/$(basename "$name" .tar.gz)/ae" "$command"
 
 release_newer "echo ae $newer"
 run env "$releases" ae update --yes
