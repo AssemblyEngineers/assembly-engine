@@ -1,5 +1,6 @@
 package org.assemblyengine.engine;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -71,6 +72,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.distribution.ComponentAdder;
+import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.editor.EditorCapture;
 import org.assemblyengine.engine.editor.EditorInputs;
@@ -100,6 +102,7 @@ import org.assemblyengine.engine.language.explain.EditorTokenRanges;
 import org.assemblyengine.engine.language.explain.Explainer;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.Parser;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.CapturedPhysics;
 import org.assemblyengine.engine.plan.CapturedRegistration;
 import org.assemblyengine.engine.plan.DesignCheck;
@@ -230,6 +233,25 @@ public final class Engine {
   /// The directory relative to which the engine reports editor inputs.
   public Path root() {
     return site;
+  }
+
+  /// Inspect the selected world's current archive set independently of any editor compile.
+  public ComponentCompatibility componentCompatibility(Fingerprint expected) {
+    var selected = layout;
+    try {
+      var current = WorldLayout.open(site);
+      if (selected != null
+          && selected.world().equals(current.world())
+          && selected.assembly().equals(current.assembly())) {
+        return ComponentRegistry.compatibility(current, expected);
+      }
+    } catch (WorldView.Invalid invalid) {
+      return new ComponentCompatibility.Unavailable(invalid.finding());
+    } catch (IOException _) {
+      // No finding was established. An unreadable input cannot establish compatibility.
+      return new ComponentCompatibility.Unavailable(Optional.empty());
+    }
+    return new ComponentCompatibility.Unavailable(Optional.empty());
   }
 
   /// Resolve a logical design filename through the selected assembly's relocation table.

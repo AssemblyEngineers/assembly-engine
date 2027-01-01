@@ -4,7 +4,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.UndeclaredThrowableException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +30,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.Conditions;
@@ -116,6 +120,83 @@ public final class ComponentRegistry {
   /// Load the components named by the world's lock only after all archives and libraries agree.
   public static Outcome<Loaded> load(WorldView layout) throws EngineIoException {
     return load(RegistryFiles.of(layout), CaptureMode.PLAN, new Session()).outcome();
+  }
+
+  /// Check the world lock's archives and release constraints without loading classes or libraries.
+  public static ComponentCompatibility compatibility(WorldView layout, Fingerprint expected)
+      throws EngineIoException {
+    return compatibility(RegistryFiles.of(layout), expected);
+  }
+
+  /// Bind the registry checks to the bytes the client saw, even when the lock changes mid-read.
+  static ComponentCompatibility compatibility(RegistryFiles files, Fingerprint expected)
+      throws EngineIoException {
+    var captured = Lock.inspect(files);
+    var mismatch = mismatch(files, captured, expected);
+    if (mismatch.isPresent()) return mismatch.orElseThrow();
+    Lock lock = ((Reading.Accepted<Lock>) captured.result()).value();
+    var findings = new ArrayList<Finding>();
+    var archives = ComponentArchives.check(files, lock, Map.of(), findings, CaptureMode.PLAN);
+    latch.captured();
+    var changed = mismatch(files, Lock.inspect(files), expected);
+    if (changed.isPresent()) return changed.orElseThrow();
+    var refusals =
+        findings.stream()
+            .filter(finding -> finding instanceof Finding.Named named && named.releaseRefusal())
+            .sorted(ORDER)
+            .toList();
+    if (!refusals.isEmpty()) return new ComponentCompatibility.Refused(refusals);
+    return new ComponentCompatibility.Compatible(blocked(archives, findings));
+  }
+
+  /// An absent file differs from a lock that could not be read or was not a regular file.
+  private static Optional<ComponentCompatibility> mismatch(
+      RegistryFiles files, Lock.Inspection captured, Fingerprint expected) {
+    var bytes = captured.bytes();
+    if (bytes.isPresent() && !Fingerprint.of(bytes.orElseThrow()).equals(expected)) {
+      return Optional.of(new ComponentCompatibility.Changed());
+    }
+    if (captured.result() instanceof Reading.Refused<Lock> refused) {
+      return Optional.of(
+          new ComponentCompatibility.Unavailable(Optional.of(lockRefusal(files, refused))));
+    }
+    if (bytes.isEmpty()) {
+      return Optional.of(
+          Files.notExists(files.root().resolve(files.lock()), LinkOption.NOFOLLOW_LINKS)
+              ? new ComponentCompatibility.Changed()
+              : new ComponentCompatibility.Unavailable(Optional.empty()));
+    }
+    return Optional.empty();
+  }
+
+  /// Walk reverse edges once. Each dependent keeps its immediate requirement and the original
+  /// archive finding, including the action that can unblock the whole chain.
+  private static List<ComponentCompatibility.Blocked> blocked(
+      ComponentArchives.Checked archives, List<Finding> findings) {
+    var blocked = new TreeMap<String, ComponentCompatibility.Blocked>(CodePointOrder.INSTANCE);
+    for (var finding : findings) {
+      String id = named(finding);
+      blocked.put(id, new ComponentCompatibility.Blocked(id, Optional.empty(), finding));
+    }
+    var dependents = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
+    archives
+        .held()
+        .forEach((id, jar) -> {
+          for (String required : jar.descriptor().requires()) {
+            dependents.computeIfAbsent(required, key -> new ArrayList<>()).add(id);
+          }
+        });
+    var pending = new ArrayDeque<>(blocked.keySet());
+    while (!pending.isEmpty()) {
+      String required = pending.removeFirst();
+      var finding = known(blocked, required).finding();
+      for (String id : dependents.getOrDefault(required, List.of())) {
+        if (blocked.containsKey(id)) continue;
+        blocked.put(id, new ComponentCompatibility.Blocked(id, Optional.of(required), finding));
+        pending.addLast(id);
+      }
+    }
+    return List.copyOf(blocked.values());
   }
 
   /// Loads components while retaining the checked lock and jar bytes, including refusals.
@@ -645,9 +726,7 @@ public final class ComponentRegistry {
     Lock lock;
     switch (captured.result()) {
       case Reading.Refused<Lock> refused -> {
-        findings.add(
-            new Finding.Plain(
-                Code.LOCK_FILE, refused.refusal().cause(), new Place.WholeFile(files.lock())));
+        findings.add(lockRefusal(files, refused));
         return new Checked(
             new TreeMap<>(CodePointOrder.INSTANCE), captured.bytes(), Map.of(), Set.of(), Map.of());
       }
@@ -689,6 +768,12 @@ public final class ComponentRegistry {
         components.bytes(),
         components.absent(),
         lock.components());
+  }
+
+  /// A bad lock is a whole-file finding for both registration and the saved-input request.
+  private static Finding lockRefusal(RegistryFiles files, Reading.Refused<Lock> refused) {
+    return new Finding.Plain(
+        Code.LOCK_FILE, refused.refusal().cause(), new Place.WholeFile(files.lock()));
   }
 
   /// Gives each component its class loader, checks each entry class, and constructs and registers

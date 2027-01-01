@@ -3,7 +3,7 @@ package org.assemblyengine.cli;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.assemblyengine.engine.FindingContext;
-import org.assemblyengine.engine.core.FindingCatalog;
+import org.assemblyengine.engine.FindingText;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.Explanation;
 import org.jspecify.annotations.Nullable;
@@ -18,6 +18,7 @@ final class TerminalText {
   String render(TerminalFindings.Explained finding, Rendering rendering) {
     boolean shortForm = rendering == Rendering.SHORT;
     var explanation = finding.explanation();
+    var heading = FindingText.of(explanation);
     var place = explanation.finding().place();
     String location =
         switch (place) {
@@ -25,13 +26,9 @@ final class TerminalText {
           case Place.WholeFile file -> Lines.printable(file.path());
           case Place.Position point -> location(point.path(), point.line(), point.column());
         };
-    var text =
-        new StringBuilder(finding.standing())
-            .append('[')
-            .append(explanation.finding().code().text())
-            .append(']');
+    var text = new StringBuilder(finding.standing()).append('[').append(heading.code()).append(']');
     if (shortForm && !location.isEmpty()) text.append(" at ").append(location);
-    text.append(": ").append(Lines.printable(explanation.summary())).append('\n');
+    text.append(": ").append(heading.message()).append('\n');
     if (shortForm) return text.toString();
 
     int gutter = gutter(finding.context(), explanation);
@@ -58,7 +55,7 @@ final class TerminalText {
           .append(Lines.printable(fact.value()))
           .append('\n');
     }
-    String instruction = help(explanation);
+    String instruction = heading.help();
     if (!instruction.isEmpty() && shown.add(instruction)) {
       text.append("  = help: ").append(instruction).append('\n');
     }
@@ -125,19 +122,5 @@ final class TerminalText {
         .append(" ".repeat(window.offset()))
         .append(mark.repeat(window.width()))
         .append('\n');
-  }
-
-  /// Prefer the editor's first step and its example to the title of a suggested edit.
-  private static String help(Explanation explanation) {
-    String instruction;
-    if (!explanation.steps().isEmpty()) {
-      var step = explanation.steps().getFirst();
-      instruction = step.text() + step.example().map(example -> " " + example).orElse("");
-    } else if (!explanation.fixes().isEmpty()) {
-      instruction = explanation.fixes().getFirst().title();
-    } else {
-      return "";
-    }
-    return FindingCatalog.boundedStep(explanation.finding().code(), Lines.printable(instruction));
   }
 }

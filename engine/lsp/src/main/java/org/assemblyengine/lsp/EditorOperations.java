@@ -203,6 +203,11 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
   public Optional<CompletableFuture<Reply>> request(Call call) throws IOException {
     Active active = (Active) state;
     EditorWorkspace workspace = active.workspace();
+    if (mode == Mode.WORLD && call.method().equals(ComponentRequests.METHOD)) {
+      return Optional.of(
+          ComponentRequests.start(
+              call.params().orElse(JsonNull.NULL), threads.workers(), workspace.engine()));
+    }
     if (served() && call.method().equals(RollbackComparisonRequests.METHOD)) {
       return Optional.of(
           RollbackComparisonRequests.start(

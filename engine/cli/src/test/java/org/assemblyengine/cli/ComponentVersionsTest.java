@@ -20,6 +20,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -44,9 +45,9 @@ class ComponentVersionsTest {
   private static final String BOTH =
       "ae component add sample.chime sample.pulse --distribution <file> --replace";
 
-  @TempDir Path work;
-
   private static final String COMPATIBILITY = "ae/components/compatibility";
+
+  @TempDir Path work;
 
   @Test
   void serveChecksTheRequestedLockBeforeAndAfterAnUnrelatedDesignError() throws Exception {
@@ -86,6 +87,9 @@ class ComponentVersionsTest {
       assertEquals(new JsonString("AE8005"), finding(badLock).members().get("code"));
       Files.delete(site.resolve("world.lock"));
       assertEquals(state("changed"), query(session, current));
+      Files.createDirectory(site.resolve("world.lock"));
+      assertEquals(
+          new JsonString("AE8005"), finding(query(session, current)).members().get("code"));
       session.shutdown();
     }
   }
@@ -115,6 +119,24 @@ class ComponentVersionsTest {
       assertRefusal(session, site, "compatibleSince");
       lock(site, fresh, current);
       assertCompatible(session, digest(site), List.of());
+      Path two =
+          jar(
+              "chime",
+              "2.0.0",
+              ",\"minimumVersions\":{\"sample.pulse\":\"2.0.0\",\"sample.clock\":\"2.0.0\"}",
+              fresh,
+              false,
+              "[\"sample.pulse\",\"sample.clock\"]");
+      lock(site, old, two, jar("clock", "1.0.0", "", null, false));
+      var refused = query(session, digest(site));
+      var edges = ((JsonArray) refused.members().get("findings")).elements();
+      assertEquals(2, edges.size());
+      assertTrue(edges.getFirst().toString().contains("sample.chime requires sample.clock"));
+      assertTrue(edges.getLast().toString().contains("sample.chime requires sample.pulse"));
+      for (var edge : edges) {
+        var help = (JsonString) ((JsonObject) edge).members().get("help");
+        assertFalse(help.value().isBlank());
+      }
       session.shutdown();
     }
   }
@@ -185,13 +207,14 @@ class ComponentVersionsTest {
 
   private static JsonObject finding(JsonObject item) {
     var finding = (JsonObject) item.members().get("finding");
-    assertEquals(java.util.Set.of("code", "message", "help"), finding.members().keySet());
+    assertEquals(Set.of("code", "message", "help"), finding.members().keySet());
     return finding;
   }
 
   private static List<JsonObject> assertCompatible(Session session, String digest, List<String> ids)
       throws Exception {
     var result = query(session, digest);
+    assertEquals(Set.of("state", "lock", "blocked"), result.members().keySet());
     assertEquals(new JsonString("compatible"), result.members().get("state"));
     assertEquals(new JsonString(digest), result.members().get("lock"));
     var entries =
@@ -206,11 +229,13 @@ class ComponentVersionsTest {
   private static void assertRefusal(Session session, Path site, String reason) throws Exception {
     String digest = digest(site);
     var result = query(session, digest);
+    assertEquals(Set.of("state", "lock", "findings"), result.members().keySet());
     assertEquals(new JsonString("refused"), result.members().get("state"));
     assertEquals(new JsonString(digest), result.members().get("lock"));
     var items = ((JsonArray) result.members().get("findings")).elements();
     assertEquals(1, items.size(), items.toString());
     var finding = (JsonObject) items.getFirst();
+    assertEquals(Set.of("code", "message", "help"), finding.members().keySet());
     assertEquals(new JsonString("AE8006"), finding.members().get("code"));
     String message = ((JsonString) finding.members().get("message")).value();
     String help = ((JsonString) finding.members().get("help")).value();
