@@ -590,6 +590,11 @@ class RefusalTest {
         cause("unexpected_argument"),
         "`ae solve` takes `lamps.wire` only before `--component`.",
         "Write `ae solve --assembly house lamps.wire --component acme.a --solver <name>`.");
+    assertRefused(
+        words("solve --component --solver s track"),
+        cause("unexpected_argument"),
+        "`ae solve` takes `track` only before `--component`.",
+        "Write `ae solve track --component <id> --solver s --assembly <name>`.");
   }
 
   @Test
@@ -743,6 +748,11 @@ class RefusalTest {
   void onlyTheFlagItselfIsMovedBeforeTheCommand() {
     assertRefused(
         words("component add acme.lamps --distribution --json --json"),
+        cause("unknown_option"),
+        "`--json` goes before the command.",
+        "Write `ae --json component add acme.lamps --distribution --json`.");
+    assertRefused(
+        words("component --json add acme.lamps --distribution --json"),
         cause("unknown_option"),
         "`--json` goes before the command.",
         "Write `ae --json component add acme.lamps --distribution --json`.");

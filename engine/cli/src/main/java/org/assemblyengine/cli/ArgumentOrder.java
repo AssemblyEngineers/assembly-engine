@@ -803,7 +803,7 @@ final class ArgumentOrder {
     private UsageText.Text elementLate(String name, String option) {
       var others = new ArrayList<>(arguments);
       others.remove(next - 1);
-      Rest rest = rest(others, options);
+      Rest rest = rest(command, others, options);
       var written = withElement(rest.written(), UsageText.shell(name));
       rest.bare().map(UsageText::shell).ifPresent(written::add);
       Stream.of(ASSEMBLY, COMPONENT, SOLVER)
@@ -988,7 +988,7 @@ final class ArgumentOrder {
   private static UsageText.Text idNotFirst(UsageText.Typed line, PositionalParamSpec id) {
     CommandSpec command = line.command();
     Map<String, OptionSpec> options = taken(command);
-    Rest rest = rest(line.words(), options);
+    Rest rest = rest(command, line.words(), options);
     List<String> lacking = lacking(command, options, rest.given());
     var written = new ArrayList<String>();
     written.add(rest.bare().map(UsageText::shell).orElse(id.paramLabel()));
@@ -1024,7 +1024,8 @@ final class ArgumentOrder {
   private record Rest(Set<String> given, Optional<String> bare, List<String> written) {}
 
   /// Reads the words by the options the command takes, without refusing any of them.
-  private static Rest rest(List<String> words, Map<String, OptionSpec> options) {
+  private static Rest rest(
+      CommandSpec command, List<String> words, Map<String, OptionSpec> options) {
     var given = new LinkedHashSet<String>();
     var written = new ArrayList<String>();
     Optional<String> bare = Optional.empty();
@@ -1040,8 +1041,8 @@ final class ArgumentOrder {
       if (option == null) continue;
       given.add(word);
       if (option.arity().max() > 0) {
-        written.add(
-            next == words.size() ? option.paramLabel() : UsageText.shell(words.get(next++)));
+        boolean hasValue = next < words.size() && UsageText.canBeValue(command, words.get(next));
+        written.add(hasValue ? UsageText.shell(words.get(next++)) : option.paramLabel());
       }
     }
     return new Rest(given, bare, written);

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.Engine;
+import picocli.CommandLine;
 import picocli.CommandLine.Help.Ansi;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Model.OptionSpec;
@@ -331,20 +332,28 @@ final class UsageText {
     return of(code(flag) + " goes before the command.", "Write " + code(line) + ".");
   }
 
-  /// The words without `flag` where it stands as itself. As the value of an option it stays.
+  /// The words without `flag` where it stands as itself. As the value of an option it stays. After
+  /// a group, the words can name one of its commands, whose options then count.
   private static List<String> without(CommandSpec command, String flag, List<String> words) {
-    // No value of a solve starts with `-`.
-    boolean plainValues = command.userObject() instanceof SolveCommand;
     var kept = new ArrayList<String>();
+    CommandSpec named = command;
     boolean value = false;
     for (String word : words) {
-      if (plainValues && word.startsWith("-")) value = false;
+      if (!canBeValue(named, word)) value = false;
       if (!value && word.equals(flag)) continue;
-      OptionSpec option = command.findOption(word);
+      OptionSpec option = named.findOption(word);
+      CommandLine below = value ? null : named.subcommands().get(word);
       value = !value && option != null && option.arity().max() > 0;
+      if (below != null) named = below.getCommandSpec();
       kept.add(word);
     }
     return kept;
+  }
+
+  /// Whether the command reads the word as a value after an option that takes one. No value of a
+  /// solve starts with `-`.
+  static boolean canBeValue(CommandSpec command, String word) {
+    return !(command.userObject() instanceof SolveCommand && word.startsWith("-"));
   }
 
   private static Text noValue(String name) {
