@@ -96,6 +96,7 @@ import org.assemblyengine.engine.language.CapturedConstraints;
 import org.assemblyengine.engine.language.DesignPrinter;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.MemberPrinter;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.explain.EditorQueries;
 import org.assemblyengine.engine.language.explain.EditorTokenRanges;
@@ -238,20 +239,16 @@ public final class Engine {
   /// Inspect the selected world's current archive set independently of any editor compile.
   public ComponentCompatibility componentCompatibility(Fingerprint expected) {
     var selected = layout;
+    if (selected == null) return new ComponentCompatibility.Unavailable(Optional.empty());
     try {
-      var current = WorldLayout.open(site);
-      if (selected != null
-          && selected.world().equals(current.world())
-          && selected.assembly().equals(current.assembly())) {
-        return ComponentRegistry.compatibility(current, expected);
-      }
+      OpenedWorld.checkComponentInputs(selected);
+      return ComponentRegistry.compatibility(selected, expected);
     } catch (WorldView.Invalid invalid) {
       return new ComponentCompatibility.Unavailable(invalid.finding());
     } catch (IOException _) {
       // No finding was established. An unreadable input cannot establish compatibility.
       return new ComponentCompatibility.Unavailable(Optional.empty());
     }
-    return new ComponentCompatibility.Unavailable(Optional.empty());
   }
 
   /// Resolve a logical design filename through the selected assembly's relocation table.

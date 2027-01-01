@@ -27,9 +27,10 @@ final class ComponentArchives {
   // The owner of a kernel finding and the segment of the kernel's role `core:base`.
   private static final Set<String> RESERVED = Set.of("kernel", "core");
 
-  /// Whether to retain refused and absent archives for editor checkpoints.
+  /// Editor checkpoints retain refused inputs. Compatibility needs a definite read outcome.
   enum CaptureMode {
     PLAN,
+    COMPATIBILITY,
     EDITOR
   }
 
@@ -109,7 +110,7 @@ final class ComponentArchives {
       throws EngineIoException {
     Optional<Cause> idRefusal = segmentRefusal(id, segments);
     Optional<Jar.Inspection> inspection =
-        mode == CaptureMode.PLAN && idRefusal.isPresent()
+        mode != CaptureMode.EDITOR && idRefusal.isPresent()
             ? Optional.empty()
             : Optional.of(inspect(id, fingerprint));
     return new Archive(id, files.jar(fingerprint), idRefusal, inspection);
@@ -117,6 +118,11 @@ final class ComponentArchives {
 
   /// One editor capture reads a fingerprint once, but checks the descriptor against each id.
   private Jar.Inspection inspect(String id, Fingerprint fingerprint) throws EngineIoException {
+    if (mode == CaptureMode.COMPATIBILITY) {
+      String path = files.jar(fingerprint);
+      var source = ArchiveSource.readForCompatibility(files.root(), path);
+      return Jar.inspect(source, id, fingerprint, locked, path);
+    }
     Jar.Inspection previous = captured.get(fingerprint);
     if (previous != null)
       return Jar.recheck(previous, id, fingerprint, locked, files.jar(fingerprint));

@@ -147,6 +147,23 @@ public final class OpenedWorld extends WorldView {
     return readLayout(root);
   }
 
+  /// Revalidate the selected identities and archive location without discovering assemblies or
+  /// reading any designs. The session has already selected its assembly.
+  public static void checkComponentInputs(WorldView selected) throws IOException {
+    requireValidated(selected);
+    Path root = checkedDirectory(selected.root());
+    checkFence(root);
+    var world = checkedWorld(root);
+    if (!world.name().equals(selected.world())) throw new Invalid(WORLD, "World changed.");
+    String path = selected.assembly() + "/" + ASSEMBLY;
+    if (!Files.isDirectory(selected.assemblyRoot(), LinkOption.NOFOLLOW_LINKS)) {
+      throw new Invalid(path, "Missing assembly or unsafe directory.");
+    }
+    var assembly = assembly(root, path);
+    checkManagedParent(root, root.resolve(STORE).resolve("components"));
+    format(root, world.name(), assembly.name());
+  }
+
   /// Only a locked conversion can check its own private staged projection before publication.
   public static OpenedWorld openStaged(ConversionPermit permit) throws IOException {
     return readLayout(checkedDirectory(permit.checkedStage()));
@@ -162,12 +179,17 @@ public final class OpenedWorld extends WorldView {
     return Optional.of(new Invalid("site.ae", CONVERSION_MESSAGE));
   }
 
-  /// Verify all identities and competing evidence even during a private comparison.
-  private static OpenedWorld readLayout(Path root) throws IOException {
+  /// Check the root header and competing evidence before accepting the world identity.
+  private static Headers.World checkedWorld(Path root) throws IOException {
     var original = originalSite(root);
     if (original.isPresent()) throw original.orElseThrow();
     checkCompeting(root);
-    Headers.World world = worldHeader(root);
+    return worldHeader(root);
+  }
+
+  /// Verify all identities and competing evidence even during a private comparison.
+  private static OpenedWorld readLayout(Path root) throws IOException {
+    Headers.World world = checkedWorld(root);
     String path = findAssembly(root, Scan.OPEN);
     if (path == null) throw new Invalid(ASSEMBLY, "Missing assembly header.");
     Headers.Assembly assembly = assembly(root, path);

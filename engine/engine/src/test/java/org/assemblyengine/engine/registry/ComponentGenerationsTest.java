@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.ComponentCompatibility;
@@ -71,6 +72,56 @@ class ComponentGenerationsTest {
     assertEquals(
         new ComponentCompatibility.Compatible(List.of()),
         ComponentRegistry.compatibility(files, Fingerprint.of(Files.readAllBytes(lock))));
+  }
+
+  @Test
+  void disappearingArchiveBlocksOnlyItsComponentAndStillChecksTheLock() throws Exception {
+    Path jar = lay();
+    var files = RegistryFiles.original(site);
+    Path lock = site.resolve(files.lock());
+    var expected = Fingerprint.of(Files.readAllBytes(lock));
+    byte[] bytes = Files.readAllBytes(jar);
+    var original = ComponentRegistry.latch;
+    try {
+      ComponentRegistry.latch = removeArchive(lock, false);
+      var missing =
+          (ComponentCompatibility.Compatible) ComponentRegistry.compatibility(files, expected);
+      assertEquals(1, missing.blocked().size());
+      assertEquals(Cause.MISSING, missing.blocked().getFirst().finding().cause());
+      Files.write(jar, bytes);
+      ComponentRegistry.latch = removeArchive(lock, true);
+      assertEquals(
+          new ComponentCompatibility.Changed(), ComponentRegistry.compatibility(files, expected));
+    } finally {
+      ComponentRegistry.latch = original;
+    }
+  }
+
+  /// Remove the file only once the read has passed its regular file check.
+  private static ComponentRegistry.Latch removeArchive(Path lock, boolean changeLock) {
+    return new ComponentRegistry.Latch() {
+      @Override
+      public void readingArchive(Path path) {
+        try {
+          Files.delete(path);
+          if (changeLock) {
+            Files.writeString(lock, " ", StandardOpenOption.APPEND);
+          }
+        } catch (IOException failure) {
+          throw new AssertionError(failure);
+        }
+      }
+    };
+  }
+
+  @Test
+  void anArchiveLookupFailureIsNotEvidenceOfAbsence() throws Exception {
+    Path jar = lay();
+    var files = RegistryFiles.original(site);
+    var expected = Fingerprint.of(Files.readAllBytes(site.resolve(files.lock())));
+    Files.delete(jar);
+    Files.createSymbolicLink(jar, jar.getFileName());
+    assertThrows(EngineIoException.class, () -> ComponentRegistry.compatibility(files, expected));
   }
 
   @Test

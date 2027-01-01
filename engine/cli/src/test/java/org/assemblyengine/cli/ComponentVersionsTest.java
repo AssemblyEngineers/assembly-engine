@@ -50,6 +50,32 @@ class ComponentVersionsTest {
   @TempDir Path work;
 
   @Test
+  void serveRechecksOnlyTheSelectedWorldAndItsComponentInputs() throws Exception {
+    Path site = site("selected");
+    lock(site, jar("pulse", null, "", null, false));
+    String digest = digest(site);
+    try (var session = serve(site)) {
+      assertCompatible(session, digest, List.of());
+      // A fresh open would inspect this design and reject the misplaced world declaration.
+      Files.writeString(site.resolve("bay/world.ae"), "world nested { format = 2 language = 1 }");
+      assertCompatible(session, digest, List.of());
+      Path header = site.resolve("world.ae");
+      String original = Files.readString(header);
+      Files.writeString(header, original.replace("hall", "other"));
+      assertEquals(new JsonString("unavailable"), query(session, digest).members().get("state"));
+      Files.writeString(header, original);
+      Path marker = Files.createFile(site.resolve(".ae-conversion"));
+      assertEquals(new JsonString("unavailable"), query(session, digest).members().get("state"));
+      Files.delete(marker);
+      Path store = site.resolve(".ae-world/components");
+      Path moved = Files.move(store, work.resolve("moved"));
+      Files.createSymbolicLink(store, moved);
+      assertEquals(new JsonString("unavailable"), query(session, digest).members().get("state"));
+      session.shutdown();
+    }
+  }
+
+  @Test
   void serveChecksTheRequestedLockBeforeAndAfterAnUnrelatedDesignError() throws Exception {
     Path site = site("editor");
     Path legacy = jar("pulse", null, "", null, false);

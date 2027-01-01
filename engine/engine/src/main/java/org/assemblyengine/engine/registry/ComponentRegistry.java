@@ -93,6 +93,9 @@ public final class ComponentRegistry {
 
   /// Points of a load where a test can hold it, called on the thread that loads.
   interface Latch {
+    /// Called after resolving a compatibility input and before reading its bytes.
+    default void readingArchive(Path path) {}
+
     /// Called before verifying retained inputs.
     default void verifying() {}
 
@@ -136,7 +139,15 @@ public final class ComponentRegistry {
     if (mismatch.isPresent()) return mismatch.orElseThrow();
     Lock lock = ((Reading.Accepted<Lock>) captured.result()).value();
     var findings = new ArrayList<Finding>();
-    var archives = ComponentArchives.check(files, lock, Map.of(), findings, CaptureMode.PLAN);
+    ComponentArchives.Checked archives;
+    try {
+      archives =
+          ComponentArchives.check(files, lock, Map.of(), findings, CaptureMode.COMPATIBILITY);
+    } catch (EngineIoException failure) {
+      var changed = mismatch(files, Lock.inspect(files), expected);
+      if (changed.isPresent()) return changed.orElseThrow();
+      throw failure;
+    }
     latch.captured();
     var changed = mismatch(files, Lock.inspect(files), expected);
     if (changed.isPresent()) return changed.orElseThrow();

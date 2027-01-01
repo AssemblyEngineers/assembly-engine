@@ -198,6 +198,12 @@ final class Jar {
       throws EngineIoException {
     String path = files.jar(fingerprint);
     ArchiveSource source = ArchiveSource.read(files.root(), path);
+    return inspect(source, id, fingerprint, locked, path);
+  }
+
+  /// Apply the same descriptor checks to the bytes captured for a compatibility verdict.
+  static Inspection inspect(
+      ArchiveSource source, String id, Fingerprint fingerprint, Set<String> locked, String path) {
     Optional<byte[]> bytes = source.bytes();
     if (bytes.isPresent()) {
       return inspected(id, fingerprint, locked, path, source.inputPath(), bytes.orElseThrow());
