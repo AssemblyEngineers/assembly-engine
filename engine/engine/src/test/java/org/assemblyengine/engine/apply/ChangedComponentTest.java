@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -30,9 +31,13 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.plan.PlanData;
+import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
@@ -40,9 +45,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Removes a component around the plans that used it: a plan from before the removal still works
-/// without the component's jar, and the steps a refused removal names lead to a removal.
-class RemovedComponentTest {
+/// Removes or replaces a component around the plans that used it. A plan from before the removal
+/// still works without the component's jar, and the steps a refused removal names lead to a
+/// removal. After a replacement, what is built can still be rolled back, and the next plan writes
+/// what the new release gives and leaves the old blocks where they are.
+class ChangedComponentTest {
   private static final String SHAPES = "fixture.shapes";
   private static final Path JARS =
       Path.of(
@@ -55,6 +62,8 @@ class RemovedComponentTest {
   // Two cells of stone. fixture.shapes lowers only elements with names it lists, `tile` among them.
   private static final String TILE =
       "piece tile { at = { min = [0,0,0] max = [1,0,0] } block = \"minecraft:stone\" role = 0 }\n";
+  private static final String RAISED_TILE =
+      "piece tile { at = { min = [0,1,0] max = [1,1,0] } block = \"minecraft:stone\" role = 0 }\n";
 
   @TempDir Path root;
 
@@ -99,12 +108,7 @@ class RemovedComponentTest {
     var landed = new Verifier(layout()).verify(ApplyReplies.id(1), after);
     assertInstanceOf(Verification.Landed.class, landed, landed.toString());
 
-    try (var sandbox = new ScriptedMod();
-        var live = new ScriptedMod()) {
-      serve(sandbox, live, plan, 2);
-      var rolled = new Rollbacker(layout()).rollBack(ApplyReplies.id(1), "servers.json", "sandbox");
-      assertInstanceOf(RollbackOutcome.RolledBack.class, rolled, rolled.toString());
-    }
+    rollBack(plan);
   }
 
   @Test
@@ -125,7 +129,7 @@ class RemovedComponentTest {
 
   @Test
   void theStepsForABuiltElementOfTheLibraryLeadToTheRemoval() throws IOException {
-    add(Map.of("library.json", "{\"uses\": [\"fixture.shapes\"]}\n", "tile.ae", TILE));
+    add(library(TILE));
     apply(plan(ApplySnapshots.AIR), 1);
     uses("");
     assertBuilt("Remove fixture.shapes under libraries in world.lock");
@@ -139,6 +143,66 @@ class RemovedComponentTest {
     assertEquals(SHAPES, removed().removed().getFirst().id());
   }
 
+  @Test
+  void thePlanAfterAReplacementWritesTheNewCellsAndLeavesTheOldBlocks() throws IOException {
+    add(library(TILE));
+    apply(plan(ApplySnapshots.AIR), 1);
+
+    replace(library(RAISED_TILE));
+
+    assertEquals(
+        Map.of(
+            new Position(0, 1, 0), PlanData.STONE,
+            new Position(1, 1, 0), PlanData.STONE),
+        written(plan(PlanData.STONE)));
+  }
+
+  @Test
+  void thePlanAfterAReplacementWithoutTheLibraryWritesNothing() throws IOException {
+    add(library(TILE));
+    apply(plan(ApplySnapshots.AIR), 1);
+
+    replace(Map.of());
+
+    assertEquals(Map.of(), written(plan(PlanData.STONE)));
+  }
+
+  @Test
+  void blocksOfALibraryThatIsGoneCanBeRolledBack() throws IOException {
+    add(library(TILE));
+    String plan = plan(ApplySnapshots.AIR);
+    apply(plan, 1);
+
+    replace(Map.of());
+
+    rollBack(plan);
+  }
+
+  @Test
+  void whatTheOldReleaseBuiltCanBeRolledBackAfterAReplacement() throws IOException {
+    add(library(TILE));
+    String plan = plan(ApplySnapshots.AIR);
+    apply(plan, 1);
+
+    replace(library(RAISED_TILE));
+
+    rollBack(plan);
+  }
+
+  /// What the plan writes, by position.
+  private Map<Position, Content> written(String plan) throws IOException {
+    var written = new HashMap<Position, Content>();
+    var read = assertInstanceOf(Reading.Accepted.class, PlanReader.read(layout(), plan));
+    for (var unit : ((PlanReading.Accepted) read.value()).cells().units()) {
+      unit.forEach(cell -> written.put(cell.at(), cell.write()));
+    }
+    return written;
+  }
+
+  private static Map<String, String> library(String design) {
+    return Map.of("library.json", "{\"uses\": [\"fixture.shapes\"]}\n", "tile.ae", design);
+  }
+
   private WorldLayout layout() throws IOException {
     return WorldLayout.open(root);
   }
@@ -150,6 +214,15 @@ class RemovedComponentTest {
 
   /// Adds the component with these files as its library, or with none.
   private void add(Map<String, String> library) throws IOException {
+    add(library, false);
+  }
+
+  /// Puts the component with these files as its library in the place of the locked one.
+  private void replace(Map<String, String> library) throws IOException {
+    add(library, true);
+  }
+
+  private void add(Map<String, String> library, boolean replace) throws IOException {
     var bytes = new ByteArrayOutputStream();
     try (var jars = Files.list(JARS);
         var in = new ZipInputStream(Files.newInputStream(jars.findFirst().orElseThrow()));
@@ -169,7 +242,8 @@ class RemovedComponentTest {
     var outcome =
         new Engine(layout())
             .addComponents(
-                new ComponentSource.Files(List.of(file.toString())), Engine.COMPONENT_READ_TIMEOUT);
+                new ComponentSource.Files(List.of(file.toString()), replace),
+                Engine.COMPONENT_READ_TIMEOUT);
     assertInstanceOf(Outcome.Done.class, outcome, outcome.toString());
   }
 
@@ -207,6 +281,16 @@ class RemovedComponentTest {
                   ApplyMode.APPLY,
                   _ -> {});
       assertInstanceOf(ApplyOutcome.Applied.class, applied, applied.toString());
+    }
+  }
+
+  /// Rolls back the first receipt, which applied this plan.
+  private void rollBack(String plan) throws IOException {
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      serve(sandbox, live, plan, 2);
+      var rolled = new Rollbacker(layout()).rollBack(ApplyReplies.id(1), "servers.json", "sandbox");
+      assertInstanceOf(RollbackOutcome.RolledBack.class, rolled, rolled.toString());
     }
   }
 

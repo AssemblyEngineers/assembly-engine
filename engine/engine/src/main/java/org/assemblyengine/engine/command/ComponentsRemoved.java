@@ -6,7 +6,7 @@ import java.util.List;
 ///
 /// @param removed the components the lock no longer names, in code point order of their ids
 /// @param libraries the libraries that left the lock with them, in code point order of their ids
-/// @param withdrawn the built elements those libraries declare, which the next plan takes out, by
+/// @param withdrawn the built elements those libraries declare, whose blocks stay in the world, by
 ///   their names in the assembly and in code point order
 /// @param left the solved files and private stores of the components that stay, as paths relative
 ///   to the world, in code point order
