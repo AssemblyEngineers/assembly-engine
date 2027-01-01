@@ -266,6 +266,22 @@ class AeInvocationTest {
   }
 
   @Test
+  void aReceiptIsNamedByItsIdOrByThePathApplyPrints() {
+    var form = new Form.ReceiptId();
+    for (String folder : List.of("", "receipts/", ".ae-world/history/entries/")) {
+      assertEquals(Optional.of("r-000000000001"), form.read(folder + "r-000000000001"), folder);
+    }
+    for (String named :
+        List.of(
+            "history/entries/r-000000000001",
+            "xae-world/history/entries/r-000000000001",
+            ".ae-world/history/entries/r-1",
+            ".ae-world/history/entries/r-000000000001/receipt.json")) {
+      assertEquals(Optional.empty(), form.read(named), named);
+    }
+  }
+
+  @Test
   void rollbackStageIsTheFirstArgumentAndTakesNoValue() {
     // `--stage` starts the arguments after `rollback` and takes no value.
     assertEquals(

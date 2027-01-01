@@ -227,7 +227,7 @@ a file the plan leaves unlisted.
 | `check-without-jar` | `R-CHECK-36`, `R-CHECK-35` | An `ae.lock` naming `fixture.rules`, a component with extension rules, with no jar in `.ae/components/`: the check loads no component and runs no rule, so it lands as `landed-text` does |
 | `failed-snapshot-unreadable` | `R-CHECK-40`, `R-CHECK-23` | The stored snapshot the prefix names is a directory, so reading it fails: an I/O failure at its path, exit status 4 |
 | `usage-missing-receipt` | `R-CHECK-24`, `R-CHECK-27` | No arguments after `check` is `missing_option` |
-| `usage-invalid-receipt` | `R-CHECK-2`, `R-CHECK-27` | A receipt id that is not `r-` and 12 digits is `invalid_value` |
+| `usage-invalid-receipt` | `R-CHECK-2`, `R-CHECK-27` | A receipt that is not `r-` and 12 digits, alone or after the folder `ae apply` prints, is `invalid_value` |
 | `usage-servers-option` | `R-CHECK-26`, `R-CHECK-27` | `--servers` is `unknown_option` |
 | `usage-registry-option` | `R-CHECK-26`, `R-CHECK-27` | `--registry` is `unknown_option` |
 | `usage-repeated-option` | `R-CHECK-24`, `R-CHECK-27` | `--snapshot` given twice is `unexpected_argument` |

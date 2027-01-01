@@ -373,7 +373,8 @@ record BuilderSite(Path root, String registry) {
     }
   }
 
-  private String planned(String snapshot) throws IOException {
+  /// Plans on the snapshot. Returns the plan's name.
+  String planned(String snapshot) throws IOException {
     var command = stored(snapshot, "--json", "plan");
     var run = CaseFiles.run(command, root);
     assertEquals(0, run.status(), run::printed);

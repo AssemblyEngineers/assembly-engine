@@ -1,2 +1,2 @@
 error[AE1003]: `r-1` is not accepted for `<receipt>`.
-  = help: A receipt id is `r-` and 12 digits. For example, `r-000000000001`.
+  = help: A receipt is named by its id, `r-` and 12 digits, or by the path `ae apply` prints. For example, `r-000000000001`.
