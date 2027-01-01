@@ -98,6 +98,16 @@ public record WorldFormat(
     return Map.copyOf(formats);
   }
 
+  /// Preserve all fields other than the feature list, including the original conversion identity.
+  public static byte[] withFeatures(byte[] bytes, List<String> features) {
+    if (!SUPPORTED.contains(features))
+      throw new IllegalArgumentException("Unsupported world features.");
+    var fields = new LinkedHashMap<>(declaration(bytes));
+    fields.put(
+        "features", new JsonArray(features.stream().<JsonValue>map(JsonString::new).toList()));
+    return CanonicalJson.write(new JsonObject(fields));
+  }
+
   /// Distinguish a trailing line break from other failures of canonical encoding.
   private static Map<String, JsonValue> declaration(byte[] bytes) {
     if (CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted

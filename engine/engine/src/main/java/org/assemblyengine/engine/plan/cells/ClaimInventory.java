@@ -45,11 +45,7 @@ final class ClaimInventory {
       }
       previous = entry.path();
     }
-    var inventory =
-        new JsonObject(
-            Map.of(
-                "files", RecipeJson.array(files, ClaimInventory::file),
-                "reserved", RecipeJson.array(reserved, ClaimInventory::reserved)));
+    var inventory = inventory(files, reserved);
     var missing =
         files.stream()
             .filter(input -> input.kind().equals("data") && input.digest().isEmpty())
@@ -59,6 +55,24 @@ final class ClaimInventory {
         Map.of(
             "fingerprint", RecipeJson.string(Fingerprint.of(inventory).text()),
             "absent_data", RecipeJson.array(missing, RecipeJson::string)));
+  }
+
+  /// Activation uses the same complete inventory, including the exact stored inputs.
+  static Fingerprint fingerprint(Inputs inputs) {
+    var files = inputs.files().stream().sorted(ORDER).toList();
+    var reserved =
+        inputs.reserved().stream()
+            .sorted(Comparator.comparing(Entry::path, CodePointOrder.INSTANCE))
+            .toList();
+    return Fingerprint.of(inventory(files, reserved));
+  }
+
+  /// Use the same representation for coverage and activation.
+  private static JsonObject inventory(List<Input> files, List<Entry> reserved) {
+    return new JsonObject(
+        Map.of(
+            "files", RecipeJson.array(files, ClaimInventory::file),
+            "reserved", RecipeJson.array(reserved, ClaimInventory::reserved)));
   }
 
   /// Require the observations common to every complete capture, even when all designs are empty.

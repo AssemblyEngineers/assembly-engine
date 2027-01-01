@@ -52,6 +52,8 @@ import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.HeaderWriter;
+import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
 import org.assemblyengine.engine.layout.WorldView;
@@ -211,6 +213,194 @@ class SharedPlanningTest {
     write(
         assembly + "/guard.ae",
         "protection guard { box = { min = " + at + " max = " + at + " } " + exception + " }");
+  }
+
+  /// The second assembly starts above the first.
+  private Headers.Assembly addition() {
+    return new Headers.Assembly(
+        "loft",
+        acting.dimension(),
+        new org.assemblyengine.extension.api.space.Box(
+            new Position(0, 16, 0), new Position(15, 31, 15)));
+  }
+
+  /// Retain an unrelated feature across activation.
+  private OpenedWorld ordinary() throws IOException {
+    Files.delete(shares());
+    write(
+        ".ae-world/format.json",
+        "{\"features\":[\"published_values\"],\"format\":2,\"world\":\"hall\"}");
+    return OpenedWorld.open(root);
+  }
+
+  /// An edit outside the protection boxes still changes the checked inputs.
+  @Test
+  void activationChecksInputsAndRequiresAnAbsentDirectory() throws IOException {
+    var existing = ordinary();
+    Files.delete(server());
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var preview = publication.preview(existing, addition(), snapshot, registry);
+    dab("amber", 2, 1, "stone");
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, preview));
+    var fresh = publication.preview(existing, addition(), snapshot, registry);
+    var directory = Files.createDirectory(root.resolve("loft"));
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, fresh));
+    assertFalse(Files.exists(shares()));
+    assertFalse(Files.exists(server()));
+    assertFalse(Files.exists(root.resolve(OpenedWorld.ACTIVATION)));
+    Files.delete(directory);
+    publication.confirm(existing, fresh);
+    var sibling = OpenedWorld.readAssembly(root, "loft");
+    assertEquals(List.of("published_values", "shared_claims"), sibling.features());
+    assertEquals(addition().bounds(), sibling.bounds());
+    assertArrayEquals(
+        HeaderWriter.canonical(
+            "loft/assembly.ae",
+            HeaderWriter.assembly("loft", sibling.dimension(), sibling.bounds())),
+        Files.readAllBytes(directory.resolve("assembly.ae")));
+    assertEquals(
+        Set.of("amber"),
+        new SharedPublication(sibling, FileDurability.SYSTEM).readCommitted().shares().keySet());
+    assertFalse(Files.exists(root.resolve(".ae-world/ownership/manifest.json")));
+    assertFalse(publication.recover());
+  }
+
+  /// A failed force before the decision leaves only scratch. A retry checks everything again.
+  @Test
+  void activationRetriesUncommittedStaging() throws IOException {
+    var existing = ordinary();
+    var publication =
+        new ActivationPublication(
+            root,
+            (path, channel) -> {
+              if (path.endsWith("assembly.ae")) throw new IOException("Interrupted");
+              FileDurability.SYSTEM.force(path, channel);
+            });
+    var preview = publication.preview(existing, addition(), snapshot, registry);
+    assertThrows(IOException.class, () -> publication.confirm(existing, preview));
+    assertFalse(publication.recover());
+    assertEquals(existing.features(), OpenedWorld.open(root).features());
+    assertFalse(Files.exists(shares()));
+    new ActivationPublication(root, FileDurability.SYSTEM).confirm(existing, preview);
+    assertEquals(2, OpenedWorld.readAll(root).size());
+  }
+
+  /// Prepare one live companion, a retired span and an updated server list.
+  private OpenedWorld earlierWorld() throws IOException {
+    Files.delete(shares());
+    buildEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.LOWER_ONLY);
+    header("amber", 0, 0);
+    dab("amber", 5, 1, "dirt");
+    protect("amber", 3, "");
+    return OpenedWorld.open(root);
+  }
+
+  /// Stop before the first move and again after each installed target, including the final format.
+  @Test
+  void activationRecoversEveryPrefixWithoutRecompiling() throws IOException {
+    var existing = earlierWorld();
+    var receipt = root.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
+    var recorded = Files.readAllBytes(receipt);
+    var marker = root.resolve(OpenedWorld.ACTIVATION);
+    var stage = root.resolve(".ae-world/.activation-next");
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var order = preview.decision().order();
+    for (int cut = 0; cut <= order.size(); cut++) {
+      int count = order.size() - cut;
+      var interrupted =
+          new ActivationPublication(
+              root,
+              (file, channel) -> {
+                if (Files.exists(marker) && Files.exists(stage)) {
+                  try (var sources = Files.list(stage)) {
+                    if (sources.count() == count) throw new IOException("Interrupted");
+                  }
+                }
+                FileDurability.SYSTEM.force(file, channel);
+              });
+      if (cut == 0) {
+        assertThrows(IOException.class, () -> interrupted.confirm(existing, preview));
+        write("amber/guard.ae", "broken");
+      } else {
+        assertThrows(IOException.class, interrupted::recover);
+      }
+      assertTrue(Files.exists(marker));
+      assertThrows(WorldView.Invalid.class, () -> OpenedWorld.readAll(root));
+      assertThrows(EngineIoException.class, () -> OpenedWorld.requireWritable(existing));
+      assertArrayEquals(recorded, Files.readAllBytes(receipt));
+      for (var path : order.subList(0, cut)) {
+        assertEquals(
+            preview.decision().change(path).after().orElseThrow(),
+            Fingerprint.of(Files.readAllBytes(root.resolve(path))));
+      }
+    }
+    assertTrue(publication.recover());
+    assertFalse(publication.recover());
+    assertFalse(Files.exists(stage));
+    var sibling = OpenedWorld.readAssembly(root, "loft");
+    var history =
+        ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(sibling).read()).value();
+    assertInstanceOf(Reading.Accepted.class, IndexReader.whole(sibling, history));
+    assertArrayEquals(recorded, Files.readAllBytes(receipt));
+    assertEquals(
+        1,
+        new SharedPublication(sibling, FileDurability.SYSTEM)
+            .readCommitted()
+            .serverList()
+            .boxes()
+            .size());
+  }
+
+  /// A changed late target must block even the first move.
+  @Test
+  void activationRefusesInterferenceBeforeMovingAnySource() throws IOException {
+    var existing = earlierWorld();
+    var marker = root.resolve(OpenedWorld.ACTIVATION);
+    var publication =
+        new ActivationPublication(
+            root,
+            (path, channel) -> {
+              if (Files.exists(marker)) throw new IOException("Interrupted");
+              FileDurability.SYSTEM.force(path, channel);
+            });
+    var preview = publication.preview(existing, addition(), snapshot, registry);
+    assertThrows(IOException.class, () -> publication.confirm(existing, preview));
+    var recovery = new ActivationPublication(root, FileDurability.SYSTEM);
+    var stage = root.resolve(".ae-world/.activation-next");
+    var receipt = root.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
+    for (var file :
+        List.of(
+            marker,
+            stage.resolve("header/assembly.ae"),
+            server(),
+            receipt,
+            root.resolve(".ae-world/ownership/manifest.json"))) {
+      var bytes = Files.readAllBytes(file);
+      Files.writeString(file, "changed");
+      assertThrows(ClaimDesign.Refusal.class, recovery::recover);
+      assertFalse(Files.exists(shares()));
+      Files.write(file, bytes);
+    }
+    var pending = Files.createFile(root.resolve(".ae-world/ownership/pending.json"));
+    assertThrows(ClaimDesign.Refusal.class, recovery::recover);
+    Files.delete(pending);
+    for (var path : List.of(".ae-world/.publish.lock", ".ae-world/ownership/lock")) {
+      var lock = root.resolve(path);
+      var held = Files.move(lock, root.resolve("saved-lock"));
+      assertThrows(EngineIoException.class, recovery::recover);
+      assertTrue(Files.notExists(lock));
+      Files.move(held, lock);
+    }
+    var installed =
+        Files.move(
+            stage.resolve(Fingerprint.of(new JsonString(ActivationDecision.SERVER)).digits()),
+            server(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    assertThrows(ClaimDesign.Refusal.class, recovery::recover);
+    assertFalse(Files.exists(shares()));
+    assertTrue(Files.exists(installed));
+    assertTrue(Files.exists(marker));
   }
 
   /// A preview checks the live design each time, including guards the legacy list cannot express.

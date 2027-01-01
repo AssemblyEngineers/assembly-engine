@@ -45,7 +45,11 @@ sealed interface SharedDecision permits SharedCommit, SharedDecision.Removal {
 
   /// Use the same checked envelope for each operation.
   default byte[] bytes() {
-    var payload = payload();
+    return envelope(payload());
+  }
+
+  /// Cover the entire operation, including its checked inputs and previous fingerprints.
+  static byte[] envelope(JsonObject payload) {
     return CanonicalJson.write(
         new JsonObject(
             Map.of(
@@ -57,16 +61,8 @@ sealed interface SharedDecision permits SharedCommit, SharedDecision.Removal {
 
   /// Check the envelope and the exact operation shape before authorizing any move.
   static SharedDecision read(byte[] bytes) throws Refusal {
-    if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)) {
-      throw new Refusal(SharedPublication.PENDING, "Invalid shared publication marker.");
-    }
-    var root = Tree.of(accepted.value(), Cause.INVALID_RECORD, SharedPublication.PENDING);
     try {
-      root.object(List.of("payload", "fingerprint"), List.of());
-      var payload = root.member("payload");
-      if (!Fingerprint.of(payload.value()).equals(digest(root.member("fingerprint")))) {
-        throw root.mismatch("has an altered publication decision");
-      }
+      var payload = payload(bytes, SharedPublication.PENDING);
       if (!payload.has("remove")) return SharedCommit.parse(payload);
       payload.object(List.of("remove", "before", "server_before", "after"), List.of());
       var name = payload.member("remove");
@@ -78,6 +74,20 @@ sealed interface SharedDecision permits SharedCommit, SharedDecision.Removal {
     } catch (Abort invalid) {
       throw new Refusal(SharedPublication.PENDING, invalid.refusal().reason());
     }
+  }
+
+  /// Verify the canonical envelope before identifying the operation.
+  static Tree payload(byte[] bytes, String path) throws Refusal {
+    if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)) {
+      throw new Refusal(path, "Invalid publication marker.");
+    }
+    var root = Tree.of(accepted.value(), Cause.INVALID_RECORD, path);
+    root.object(List.of("payload", "fingerprint"), List.of());
+    var payload = root.member("payload");
+    if (!Fingerprint.of(payload.value()).equals(digest(root.member("fingerprint")))) {
+      throw root.mismatch("has an altered publication decision");
+    }
+    return payload;
   }
 
   /// Reject noncanonical fingerprints before testing evidence.

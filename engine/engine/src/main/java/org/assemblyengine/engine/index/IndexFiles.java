@@ -137,7 +137,8 @@ public final class IndexFiles {
   /// The two paths share exclusivity but only a writer can acquire a journal handle.
   private enum Access {
     WRITE,
-    PLAN
+    PLAN,
+    RECOVER
   }
 
   /// A shared plan needs the same exclusive lock as apply. Its handle cannot authorize recovery or
@@ -164,6 +165,18 @@ public final class IndexFiles {
     String directory = IndexReader.directory(layout);
     WorldView.checkPublication(layout.root(), layout.root().resolve(directory));
     return new PlanningLock(worldLock(layout, FileDurability.SYSTEM, Access.PLAN));
+  }
+
+  /// An interrupted activation cannot issue a layout. Take only the existing world lock, without
+  /// exposing an index writer or creating a replacement lock.
+  public static PlanningLock recoverActivation(Path root) throws EngineIoException {
+    String path = ".ae-world/ownership/lock";
+    WorldView.checkPublication(root, root.resolve(path));
+    if (!Files.isRegularFile(root.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+      throw new EngineIoException(path, "recovering activation", new IOException("Missing lock"));
+    }
+    return new PlanningLock(
+        lock(root, path, new IndexFiles(FileDurability.SYSTEM, null), Access.RECOVER));
   }
 
   /// The index owns durability. The claim reader supplies its evidence checks without introducing a
@@ -308,8 +321,8 @@ public final class IndexFiles {
       throws EngineIoException {
     Path file = site.resolve(path);
     try {
-      Files.createDirectories(file.getParent());
-      var reservation = reserve(file);
+      if (access != Access.RECOVER) Files.createDirectories(file.getParent());
+      var reservation = reserve(file, access);
       @Nullable Lock acquired = null;
       try {
         acquired = acquire(file, path, files, access, reservation);
@@ -324,17 +337,19 @@ public final class IndexFiles {
 
   /// Closing any channel on a locked file can release the process's lock. Reject overlapping
   /// attempts before opening another channel, including waits and aliases of the same file.
-  private static Path reserve(Path file) throws IOException {
+  private static Path reserve(Path file, Access access) throws IOException {
     Path key = Objects.requireNonNull(file.getParent()).toRealPath().resolve(file.getFileName());
     synchronized (RESERVED) {
       if (RESERVED.contains(key)) throw new OverlappingFileLockException();
       try {
-        Files.createFile(key);
+        if (access != Access.RECOVER) Files.createFile(key);
       } catch (FileAlreadyExistsException present) {
-        for (var held : RESERVED) {
-          if (Files.exists(held) && Files.isSameFile(held, key))
-            throw new OverlappingFileLockException();
-        }
+        if (!Files.isRegularFile(key, LinkOption.NOFOLLOW_LINKS)) throw present;
+      }
+      // Both a new waiter and a recovery must check for aliases of the same inode.
+      for (var held : RESERVED) {
+        if (Files.exists(held) && Files.isSameFile(held, key))
+          throw new OverlappingFileLockException();
       }
       RESERVED.add(key);
       return key;

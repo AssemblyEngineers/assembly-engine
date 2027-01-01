@@ -331,7 +331,10 @@ public final class Planner {
   }
 
   /// The protection share comes from today's design. Only history can establish earlier ownership.
-  record Activation(ProtectionShares protections, SharedRefresh.Activation ownership) {}
+  record Activation(
+      ProtectionShares protections,
+      SharedRefresh.Activation ownership,
+      ClaimDesign.Inputs inputs) {}
 
   /// A preview holds the ordinary writer locks throughout. Publication must repeat the check.
   static Activation prepareActivation(
@@ -339,35 +342,41 @@ public final class Planner {
     try (var _ = IndexFiles.lock(opened);
         var _ = StoreLocks.plan(opened);
         var _ = StoreLocks.publish(opened)) {
-      var views = OpenedWorld.readAll(opened.root());
-      if (views.size() != 1 || !views.getFirst().assembly().equals(opened.assembly())) {
-        throw new ClaimDesign.Refusal("AE4407 Expected one existing assembly for activation.");
-      }
-      var acting = views.getFirst();
-      OpenedWorld.requireWritable(acting);
-      if (PendingOperation.readAll(views).isPresent()
-          || !Files.notExists(acting.root().resolve(PlanPaths.pending(acting)))
-          || !Files.notExists(acting.root().resolve(SharedPublication.PENDING))
-          || !Files.notExists(acting.root().resolve(ProtectionShareFile.PATH))) {
-        throw new ClaimDesign.Refusal("AE4407 Settle the world before preparing activation.");
-      }
-      return HistoryReads.sharing(
-          acting,
-          () -> {
-            var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
-            var history = checkedHistory(acting, reads);
-            var index = checkedIndex(acting, reads, history);
-            var ownership = SharedRefresh.prepareActivation(acting, index, history);
-            var design = readClaimDesign(acting, snapshot, registry);
-            var protections =
-                new ProtectionShares(
-                    acting.world(),
-                    Map.of(
-                        acting.assembly(),
-                        ProtectionShare.from(acting.assembly(), design.input().site())));
-            return new Activation(protections, ownership);
-          });
+      return checkedActivation(opened, snapshot, registry);
     }
+  }
+
+  /// Both preview and confirmation use the same check while holding the writer locks.
+  static Activation checkedActivation(
+      OpenedWorld opened, DigestPrefix snapshot, DigestPrefix registry) throws IOException {
+    var views = OpenedWorld.readAll(opened.root());
+    if (views.size() != 1 || !views.getFirst().assembly().equals(opened.assembly())) {
+      throw new ClaimDesign.Refusal("AE4407 Expected one existing assembly for activation.");
+    }
+    var acting = views.getFirst();
+    OpenedWorld.requireWritable(acting);
+    if (PendingOperation.readAll(views).isPresent()
+        || !Files.notExists(acting.root().resolve(PlanPaths.pending(acting)))
+        || !Files.notExists(acting.root().resolve(SharedPublication.PENDING))
+        || !Files.notExists(acting.root().resolve(ProtectionShareFile.PATH))) {
+      throw new ClaimDesign.Refusal("AE4407 Settle the world before preparing activation.");
+    }
+    return HistoryReads.sharing(
+        acting,
+        () -> {
+          var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+          var history = checkedHistory(acting, reads);
+          var index = checkedIndex(acting, reads, history);
+          var ownership = SharedRefresh.prepareActivation(acting, index, history);
+          var design = readClaimDesign(acting, snapshot, registry);
+          var protections =
+              new ProtectionShares(
+                  acting.world(),
+                  Map.of(
+                      acting.assembly(),
+                      ProtectionShare.from(acting.assembly(), design.input().site())));
+          return new Activation(protections, ownership, design.inputs());
+        });
   }
 
   /// Keep the local placement, closed footprint and checked comparison together for review. No plan

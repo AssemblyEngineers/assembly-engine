@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
@@ -30,6 +31,11 @@ public record ClaimDesign(
     public Inputs {
       files = List.copyOf(files);
       reserved = List.copyOf(reserved);
+    }
+
+    /// Bind the inputs even when an edit leaves all protection boxes unchanged.
+    public Fingerprint fingerprint() {
+      return ClaimInventory.fingerprint(this);
     }
   }
 

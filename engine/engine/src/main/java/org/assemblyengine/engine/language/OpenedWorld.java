@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 /// Validate both headers and the format before exposing any world paths.
 public final class OpenedWorld extends WorldView {
   public static final String WORLD = "world.ae";
+  public static final String ACTIVATION = ".ae-world/.activation-pending";
   public static final String CONVERSION_MESSAGE =
       "This folder is a site from ae 0.5. This version works with worlds. "
           + "Run ae world convert --assembly <name> --preview to see what would change; "
@@ -119,7 +120,9 @@ public final class OpenedWorld extends WorldView {
     requireValidated(view);
     try {
       checkManagedParent(view.root(), view.store());
+      checkActivation(view.root());
       var current = WorldFormat.read(read(view.root(), FORMAT), view.world(), view.assembly());
+      checkActivation(view.root());
       if (current.features().contains(WorldFormat.SHARED_CLAIMS)
               != (access == Publication.SHARED_PLAN)
           || !current.features().equals(view.features())
@@ -238,7 +241,9 @@ public final class OpenedWorld extends WorldView {
   public static List<OpenedWorld> readAll(Path directory) throws IOException {
     Path root = checkedDirectory(directory);
     checkFence(root);
-    return readLayouts(root);
+    var layouts = readLayouts(root);
+    checkFence(root);
+    return layouts;
   }
 
   /// A scoped read must never choose an assembly by directory order or element name.
@@ -272,7 +277,7 @@ public final class OpenedWorld extends WorldView {
     }
     var assembly = assembly(path, read(root, path));
     checkManagedParent(root, root.resolve(STORE).resolve("components"));
-    formats(root, world.name(), List.of(assembly));
+    formats(root, world.name(), List.of(assembly), read(root, FORMAT));
   }
 
   /// Only a locked conversion can check its own private staged projection before publication.
@@ -302,6 +307,7 @@ public final class OpenedWorld extends WorldView {
   private static List<OpenedWorld> readLayouts(Path root) throws IOException {
     byte[] worldBytes = checkedWorldBytes(root);
     Headers.World world = worldHeader(worldBytes);
+    var initialFormat = initialFormat(root);
     var paths = assemblyHeaders(root, Scan.OPEN);
     var assemblies = new ArrayList<Headers.Assembly>();
     var headers = new java.util.LinkedHashMap<String, byte[]>();
@@ -310,12 +316,6 @@ public final class OpenedWorld extends WorldView {
       var header = assembly(path, bytes);
       assemblies.add(header);
       headers.put(header.name(), bytes);
-    }
-
-    if (Files.notExists(root.resolve(FORMAT), LinkOption.NOFOLLOW_LINKS) && emptyStore(root)) {
-      throw new Invalid(
-          FORMAT,
-          "Missing world format. To start a new world, run ae world create in a fresh directory.");
     }
 
     if (!Files.isDirectory(root.resolve(STORE), LinkOption.NOFOLLOW_LINKS)) {
@@ -339,7 +339,7 @@ public final class OpenedWorld extends WorldView {
             "registry")) {
       checkManagedParent(root, root.resolve(STORE).resolve(directory));
     }
-    var formats = formats(root, world.name(), assemblies);
+    var formats = formats(root, world.name(), assemblies, initialFormat);
     var names = Set.copyOf(assemblies.stream().map(Headers.Assembly::name).toList());
     if (!world.yields().isEmpty()) {
       if (!formats.values().iterator().next().features().contains(WorldFormat.SHARED_CLAIMS)) {
@@ -434,6 +434,18 @@ public final class OpenedWorld extends WorldView {
 
   /// The sibling can survive a crash before marker publication or after marker removal.
   public static void checkFence(Path root) throws Invalid {
+    checkActivation(root);
+    checkConversionFence(root);
+  }
+
+  private static void checkActivation(Path root) throws Invalid {
+    if (!Files.notExists(root.resolve(ACTIVATION), LinkOption.NOFOLLOW_LINKS)) {
+      throw new Invalid(ACTIVATION, "Interrupted activation. Run ae world settle.");
+    }
+  }
+
+  /// Recovery checks the other fences without admitting the interrupted layout as a world.
+  public static void checkConversionFence(Path root) throws Invalid {
     String receipts = "receipts/" + MARKER;
     if (exists(root.resolve(receipts))) {
       throw new Invalid(receipts, "Interrupted operation. Run ae world recover.");
@@ -511,6 +523,14 @@ public final class OpenedWorld extends WorldView {
     return found;
   }
 
+  /// Check the exact inventory without issuing a view while the activation marker is present.
+  public static void checkActivationHeaders(Path root, List<String> names) throws IOException {
+    var expected = names.stream().map(name -> name + "/" + ASSEMBLY).sorted().toList();
+    if (!assemblyHeaders(root, Scan.OPEN).equals(expected)) {
+      throw new Invalid(ASSEMBLY, "Assembly inventory changed during activation.");
+    }
+  }
+
   /// Reject another world while allowing designs with the same filename.
   private static void checkNestedWorlds(Path root, Path directory, Scan scan) throws IOException {
     try (var paths = Files.walk(directory)) {
@@ -548,12 +568,26 @@ public final class OpenedWorld extends WorldView {
     }
   }
 
-  /// Compare the stored identities with both headers.
+  /// Preserve the empty store diagnosis when sampling the format before the header scan.
+  private static byte[] initialFormat(Path root) throws IOException {
+    if (Files.notExists(root.resolve(FORMAT), LinkOption.NOFOLLOW_LINKS) && emptyStore(root)) {
+      throw new Invalid(
+          FORMAT,
+          "Missing world format. To start a new world, run ae world create in a fresh directory.");
+    }
+    return read(root, FORMAT);
+  }
+
+  /// A complete activation may have crossed the header scan and removed its marker.
   private static Map<String, WorldFormat> formats(
-      Path root, String world, List<Headers.Assembly> assemblies) throws IOException {
+      Path root, String world, List<Headers.Assembly> assemblies, byte[] initial)
+      throws IOException {
+    if (!java.util.Arrays.equals(initial, read(root, FORMAT))) {
+      throw new Invalid(FORMAT, "The world declaration changed. Reopen the world.");
+    }
     try {
       return WorldFormat.readAssemblies(
-          read(root, FORMAT), world, assemblies.stream().map(Headers.Assembly::name).toList());
+          initial, world, assemblies.stream().map(Headers.Assembly::name).toList());
     } catch (IllegalArgumentException invalid) {
       throw new Invalid(FORMAT, Objects.requireNonNull(invalid.getMessage()));
     }

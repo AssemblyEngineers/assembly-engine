@@ -182,6 +182,12 @@ public final class StoreLocks {
     return sharedPublication(layout, PublicationAccess.RECOVER);
   }
 
+  /// Recovery takes the existing lock before any layout can be issued.
+  public static Publication recoverActivation(Path root) throws EngineIoException {
+    WorldView.checkPublication(root, root.resolve(".ae-world"));
+    return publication(root, ".ae-world/.publish.lock", PublicationAccess.RECOVER);
+  }
+
   /// A waiting publisher or recovery must still have authority when the lock becomes available.
   private static Publication sharedPublication(OpenedWorld layout, PublicationAccess access)
       throws EngineIoException {

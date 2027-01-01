@@ -130,10 +130,7 @@ public final class ConversionInventory {
     var current = WorldFormat.read(bytes, layout.world(), origin.scope().assembly());
     if (!current.equals(origin.declaration()))
       throw new IllegalArgumentException("Changed declaration.");
-    var object = (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(bytes)).value();
-    var fields = new TreeMap<>(object.members());
-    fields.put("features", new JsonArray(List.of()));
-    return Fingerprint.of(new JsonObject(fields)).text();
+    return Fingerprint.of(WorldFormat.withFeatures(bytes, List.of())).text();
   }
 
   /// Match the original declarations independently of any later design or ownership changes.

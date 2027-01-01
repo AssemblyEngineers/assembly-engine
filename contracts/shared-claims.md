@@ -590,6 +590,32 @@ scope sidecar in the same publication. A preview only prepares these bytes
 and the checked protection share. Recheck the inputs under the lock before
 publication.
 
+### Interrupted activation
+
+Use the world lock and then the publication lock for both checks and
+confirmation. Bind the checked design inputs, the new header, the earlier
+history and the exact file changes. Refuse changes even if the resulting
+protections would be identical. The new assembly has no published share.
+
+Stage the new files under `.ae-world/.activation-next`. The durable
+decision at `.ae-world/.activation-pending` uses the same canonical
+fingerprint envelope as protection publication. Its payload names the
+world, both assemblies, the checked inputs, the retained history and
+the before and after fingerprints of each target. Absence is explicit.
+While that marker exists, refuse ordinary opening and writing, including
+through a retained view. Recovery takes the same existing locks from the
+world root, without opening a partial world or compiling a design.
+
+Check all remaining sources, destinations and retained evidence before
+moving anything. Accept only a prefix of this order: shares, server list,
+companions in path order, manifest, removal of the imported scope if
+present, new assembly directory containing only its header, format.
+Refuse competing pending work, missing locks, extra files or inconsistent
+evidence. Force each change and its parents before advancing. Remove the
+marker only after the whole result is durable. A retry completes the same
+decision, or finds it already complete. Uncommitted staging alone changes
+no world data.
+
 Durably publish the receipt evidence with the prepared receipt before
 sending any request. Under the world lock use the existing pending index
 protocol for both chunk types and the manifest. Cover every companion put
