@@ -233,6 +233,22 @@ class LspFixturesTest {
     mutate(
         fixture,
         "textDocument/publishDiagnostics",
+        node ->
+            ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data"))
+                .put("primaryLabel", "Wrong label"));
+    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "primary label");
+    restore(fixture, "token-range");
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node ->
+            ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data"))
+                .remove("primaryLabel"));
+    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "primary label");
+    restore(fixture, "token-range");
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
         node -> ((ObjectNode) node.path("params").path("diagnostics").get(0)).put("code", "wrong"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "same-byte ae plan");
     restore(fixture, "token-range");
@@ -593,6 +609,24 @@ class LspFixturesTest {
     mutate(fixture, "2", node -> ((ObjectNode) node.path("result").get(0)).put("newText", ""));
     assertReported(
         LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()), "canonical formatting");
+  }
+
+  @Test
+  void rangesFollowWrittenValuesAndKeepOtherFindingsOnTheirToken() throws IOException {
+    String text = "items = [{ note = \"]\" # ]\r\n count = 1 }, { count = 2 }] next = 3";
+    int start = text.indexOf('[');
+    var value = JSON.readTree("{\"code\":\"AE2004\",\"cause\":\"wrong_type\"}");
+    assertEquals(text.indexOf(" next"), LspFixtures.tokenEnd(text, start, value));
+    var syntax = JSON.readTree("{\"code\":\"AE1001\",\"cause\":\"unexpected_character\"}");
+    assertEquals(start + 1, LspFixtures.tokenEnd(text, start, syntax));
+    assertEquals(1, LspFixtures.tokenEnd("[{ count = 2 }", 0, value));
+    assertEquals(9, LspFixtures.tokenEnd("bay.amber {}", 0, syntax));
+    assertEquals(4, LspFixtures.tokenEnd("6.25", 0, syntax));
+    assertEquals(3, LspFixtures.tokenEnd("3/4", 0, syntax));
+    var roles = JSON.readTree("{\"code\":\"AE2320\",\"cause\":\"no_roles\"}");
+    var names = JSON.readTree("{\"code\":\"AE2490\",\"cause\":\"no_names\"}");
+    assertEquals(2, LspFixtures.tokenEnd("[]", 0, roles));
+    assertEquals(2, LspFixtures.tokenEnd("[]", 0, names));
   }
 
   /// Gives the oracle's independent per-cell output for the isolated extension and adopted row.
