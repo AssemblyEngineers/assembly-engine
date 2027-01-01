@@ -103,7 +103,7 @@
       "uniqueItems": true
     },
     "rollback_order": {
-      "description": "Every position in the request's units, counted from 0, once each, in the order a rollback sends their undos. A receipt written before that rule has none.",
+      "description": "Every position in the request's units, counted from 0, once each, in the order a rollback sends their undos. Required for shared applies with a request. A receipt written before that rule has none.",
       "type": "array",
       "items": {
         "type": "integer",
@@ -158,6 +158,10 @@
     {
       "if": {"anyOf": [{"required": ["features"]}, {"required": ["claims"]}]},
       "then": {"required": ["format", "features", "claims"]}
+    },
+    {
+      "if": {"required": ["claims", "request"], "properties": {"kind": {"const": "apply"}}},
+      "then": {"required": ["rollback_order"]}
     },
     {
       "if": {

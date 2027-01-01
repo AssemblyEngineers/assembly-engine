@@ -31,6 +31,7 @@ import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.Purpose;
 import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
@@ -416,6 +417,12 @@ final class ReceiptFiles {
       throw root.member("plan_id").mismatch("must not apply an imported plan");
     }
     if (requestFile != null) {
+      if (kind instanceof StoredReceipt.Kind.Apply && root.has("claims")) {
+        if (requestFile.outline().purpose() != Purpose.PLAN)
+          throw context.abort(Cause.INCONSISTENT, "A shared apply needs a plan transaction");
+        if (!root.has(ROLLBACK_ORDER))
+          throw context.abort(Cause.INCONSISTENT, "A shared apply needs " + ROLLBACK_ORDER);
+      }
       checkRollbackOrder(root, requestFile.outline(), context);
     }
 

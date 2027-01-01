@@ -212,6 +212,18 @@ public final class ClaimEvidence {
     }
   }
 
+  /// A proposed change and its recorded counterpart have the same visible transition.
+  interface Transition {
+    /// The cell whose content can change.
+    Position at();
+
+    /// The applied state, absent when the original is visible.
+    Optional<State> before();
+
+    /// The resulting state, absent when the original is restored.
+    Optional<State> after();
+  }
+
   /// A design winner can differ from the built result. A conflict leaves the built state intact.
   public record PlanRow(
       Position at,
@@ -220,7 +232,8 @@ public final class ClaimEvidence {
       Optional<Result> intended,
       List<Yield> yields,
       Optional<State> before,
-      Optional<State> after) {
+      Optional<State> after)
+      implements Transition {
     /// Do not substitute applied claims for finished design contributions.
     public PlanRow {
       if (stage < 0) throw new IllegalArgumentException("Expected a nonnegative stage.");
@@ -248,7 +261,8 @@ public final class ClaimEvidence {
   }
 
   /// Receipt and acceptance changes retain both sides for recovery and reversal.
-  record HistoryRow(Position at, Optional<State> before, Optional<State> after) {
+  record HistoryRow(Position at, Optional<State> before, Optional<State> after)
+      implements Transition {
     /// Each recorded claim must cover its own row.
     HistoryRow {
       before.ifPresent(state -> state.checkRecorded(at));

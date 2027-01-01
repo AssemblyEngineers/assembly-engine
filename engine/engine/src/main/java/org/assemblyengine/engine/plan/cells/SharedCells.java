@@ -82,6 +82,15 @@ public final class SharedCells {
     int number = stage.orElse(0);
     current(acting, checked, index, history, number);
     var changes = ClaimPreflight.changes(checked, number);
+    var writes = new TreeMap<Position, org.assemblyengine.sync.protocol.Cell>();
+    for (var unit : request.orElseThrow().cells().units()) {
+      for (var cell : unit) {
+        var at = Coordinates.fromSync(cell.at());
+        if (writes.put(at, cell) != null)
+          throw new ClaimDesign.Refusal("AE4407 " + plan.planId() + " Repeated write at " + at);
+      }
+    }
+    ClaimReplay.checkWrites(plan.planId(), changes, writes);
     return id -> ClaimPreflight.evidence(acting, checked, changes, id);
   }
 

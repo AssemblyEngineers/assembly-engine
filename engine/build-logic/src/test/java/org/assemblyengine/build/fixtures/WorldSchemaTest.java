@@ -102,6 +102,28 @@ class WorldSchemaTest {
   }
 
   @Test
+  void sharedWritesRequireRollbackOrderEvenWhenTheTransactionFailed() throws Exception {
+    var schema = schema("receipt");
+    var receipt =
+        JSON.createObjectNode()
+            .put("format", 2)
+            .put("world", "hall")
+            .put("assembly", "bay")
+            .put("kind", "apply")
+            .put("plan_id", "p-0123456789abcdef")
+            .put("receipt_id", "r-000000000001")
+            .put("server", "sandbox")
+            .put("state", "failed")
+            .put("request", HASH);
+    assertTrue(schema.validate(receipt).isEmpty());
+    receipt.putArray("features").add("shared_claims");
+    receipt.put("claims", HASH);
+    assertFalse(schema.validate(receipt).isEmpty());
+    receipt.putArray("rollback_order").add(0);
+    assertTrue(schema.validate(receipt).isEmpty());
+  }
+
+  @Test
   void inspectionPathsShareOneNamespace() throws Exception {
     var schema = schema("inspection-record");
     String id = "p-0123456789abcdef";

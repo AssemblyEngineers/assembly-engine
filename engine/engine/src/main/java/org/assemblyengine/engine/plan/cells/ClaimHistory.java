@@ -180,6 +180,8 @@ final class ClaimHistory {
     byte[] bytes = checked(path, entry.fingerprint().orElseThrow());
     var writes = new LinkedHashMap<Position, Cell>();
     var request = store.walk(receipt, cell -> writes.put(Coordinates.fromSync(cell.at()), cell));
+    if (writes.size() != receipt.request().cellCount())
+      throw refusal(path, "repeated position in request");
     try {
       var claims =
           ClaimFiles.readForRecovery(identity(request.dimension()), entry.assembly(), roles, bytes);

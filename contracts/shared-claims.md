@@ -511,6 +511,10 @@ their boundaries, the selected changes and their role declarations, and
 the chunks against the ownership before this request. Check failed
 proposals too. Without the plan, match each write to a change of visible
 content and each confirmation to an unwritten change of ownership.
+Require a plan transaction with distinct positions and a complete rollback
+order. Check the transaction's expectations against the visible before
+states before preparing it. Stage zero records every live release chunk,
+including those with writes in later stages.
 
 For an offline shared change, the marker also carries `prepared`, the
 fingerprint of the canonical prepared `receipt.json` without the

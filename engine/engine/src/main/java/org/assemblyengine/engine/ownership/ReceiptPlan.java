@@ -18,6 +18,7 @@ import org.assemblyengine.engine.receipt.WaterWrites;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Mask;
+import org.assemblyengine.sync.protocol.Purpose;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
 /// A selected plan request bound to the receipt's durable writes and confirmation chunks.
@@ -92,6 +93,7 @@ public record ReceiptPlan(PlanReading.Request request, Equality equality) {
     var cells = new OrderedCells(units.stream().flatMap(List::stream).iterator());
     TransactionRequest.Outline request = store.cells(receipt).walk(cells::accept);
     return dimension.equals(request.dimension())
+            && request.purpose() == Purpose.PLAN
             && cells.matched()
             && sameUnitSizes(units, request.unitSizes())
         ? Optional.of(request.masks())

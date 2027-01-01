@@ -582,6 +582,11 @@ class ClaimHistoryTest {
             new Progress.Done(3));
     fields.remove("dimension");
     fields.remove("confirm_chunks");
+    if (fields.get("kind").equals(new JsonString("apply"))) {
+      var order = new ArrayList<JsonValue>();
+      for (int i = units.size() - 1; i >= 0; i--) order.add(new JsonInteger(i));
+      fields.put("rollback_order", new JsonArray(order));
+    }
     fields.put("request", new JsonString(print));
     fields.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
     Files.write(file, CanonicalJson.write(new JsonObject(fields)));

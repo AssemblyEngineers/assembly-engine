@@ -73,6 +73,7 @@ import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.Purpose;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
@@ -1273,6 +1274,151 @@ class SharedPlanningTest {
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
   }
 
+  /// Stage zero releases every live chunk even when only one of the writes has landed.
+  @Test
+  void retriesAndAdvancesAReleaseAcrossTwoChunks() throws IOException {
+    write(
+        "amber/assembly.ae",
+        Files.readString(root.resolve("amber/assembly.ae")).replace("15,15,15", "31,15,15"));
+    write(
+        "amber/dabs.ae",
+        "cells amber.b { box = { min = [15,1,1] max = [16,1,1] } block = \"minecraft:stone\" }");
+    var air =
+        new Snapshot(
+            acting.dimension(),
+            0,
+            0,
+            16,
+            new Snapshot.Area(0, 0, 2, 1),
+            List.of(PlanData.air(0, 0, 16), PlanData.air(1, 0, 16)));
+    snapshot = store(StoredKind.SNAPSHOT, air.toBytes());
+    var store = new ReceiptStore(acting);
+    var initial = Planner.prepareSharedWrite(acting, publish(), OptionalInt.empty(), target());
+    var stone = new ArrayList<SnapshotChunk>();
+    for (int x : List.of(0, 1)) {
+      stone.add(
+          new SnapshotChunk.Ok(
+              new ChunkPos(x, 0),
+              List.of(PlanData.STONE),
+              List.of(new SnapshotChunk.Run(0, 4096))));
+    }
+    var built = new Snapshot(acting.dimension(), 0, 0, 16, new Snapshot.Area(0, 0, 2, 1), stone);
+    snapshot = store(StoredKind.SNAPSHOT, built.toBytes());
+    installTwoChunkResult(store, initial);
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    var stage = OptionalInt.of(0);
+    var first = Planner.prepareSharedWrite(acting, id, stage, target());
+    var chunks =
+        List.of(new StoredReceipt.ConfirmChunk(0, 0), new StoredReceipt.ConfirmChunk(1, 0));
+    assertEquals(chunks, ((StoredReceipt.Kind.Apply) first.kind()).releaseChunks());
+    assertEquals(1, first.sentRequest().cellCount());
+    store.complete(first, new StoredReceipt.Status.FailedUnanswered());
+    var retry = Planner.prepareSharedWrite(acting, id, stage, target());
+    assertEquals(first.kind(), retry.kind());
+    installTwoChunkResult(store, retry);
+    var next = Planner.prepareSharedWrite(acting, id, OptionalInt.of(1), target());
+    assertEquals(List.of(), ((StoredReceipt.Kind.Apply) next.kind()).releaseChunks());
+    assertEquals(1, next.sentRequest().cellCount());
+  }
+
+  /// Install the successful receipt's exact changes as a fixture for the next locked read.
+  private void installTwoChunkResult(ReceiptStore store, StoredReceipt receipt) throws IOException {
+    var directory = root.resolve(IndexReader.directory(acting));
+    var evidence =
+        fields(root.resolve(store.directory()).resolve(receipt.id()).resolve("claims.json"));
+    var rows = ((JsonArray) evidence.remove("rows")).elements();
+    evidence.remove("assembly");
+    evidence.remove("roles");
+    var manifest = directory.resolve("manifest.json");
+    var files = new TreeMap<String, String>();
+    var companions = new TreeMap<String, String>();
+    if (Files.exists(manifest)) {
+      var previous = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+      files.putAll(previous.manifest().files());
+      companions.putAll(previous.manifest().claims().orElseThrow());
+    }
+    for (var value : rows) {
+      var row = ((JsonObject) value).members();
+      var at = ((JsonArray) row.get("at")).elements();
+      var position = Coordinates.toSync(new Position(((JsonInteger) at.getFirst()).value(), 1, 1));
+      var chunk = Chunk.of(acting.dimension(), position);
+      var file = directory.resolve(chunk.path());
+      var companion = directory.resolve(chunk.claimsPath());
+      Files.createDirectories(file.getParent());
+      var live = IndexRecord.live(position, 1, 1, 1);
+      if (receipt.number() == 1) {
+        evidence.put(
+            "rows",
+            new JsonArray(
+                List.of(new JsonObject(Map.of("at", row.get("at"), "state", row.get("after"))))));
+        Files.write(companion, CanonicalJson.write(new JsonObject(evidence)));
+        companions.put(chunk.claimsPath(), fingerprint(companion).value());
+      } else {
+        live = live.withUntil(receipt.number());
+        Files.delete(companion);
+        companions.remove(chunk.claimsPath());
+      }
+      Files.write(file, ChunkFile.write(List.of(live)));
+      files.put(chunk.path(), fingerprint(file).value());
+    }
+    var index =
+        new IndexManifest(
+            new TreeMap<>(Map.of("amber.b", 1)),
+            new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
+            2,
+            2,
+            files,
+            Optional.of(receipt.id()),
+            Optional.of(companions));
+    Files.write(manifest, index.bytes(acting));
+    var result =
+        new TransactionState(
+            receipt.sentRequest().key(),
+            new TransactionState.Request.Recorded(receipt.requestFingerprint()),
+            receipt.sentRequest().cellCount(),
+            receipt.sentRequest().cellCount(),
+            new Progress.Done(3));
+    var done = store.complete(receipt, new StoredReceipt.Status.Done(result));
+    store.markIndexed(done, fingerprint(manifest).value());
+  }
+
+  /// A failed proposal still needs one plan write per position and the complete rollback order.
+  @ParameterizedTest
+  @ValueSource(strings = {"duplicate", "fidelity", "missing order", "wrong order"})
+  void refusesInvalidFailedRequests(String damage) throws IOException {
+    var id = publish();
+    var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
+    var store = new ReceiptStore(acting);
+    store.complete(receipt, new StoredReceipt.Status.FailedUnanswered());
+    var directory = root.resolve(store.directory()).resolve(receipt.id());
+    var metadata = directory.resolve("receipt.json");
+    var fields = fields(metadata);
+    var cell = store.request(receipt).units().getFirst().getFirst();
+    var cells = damage.equals("duplicate") ? List.of(cell, cell) : List.of(cell);
+    var purpose = damage.equals("fidelity") ? Purpose.FIDELITY : Purpose.PLAN;
+    var request =
+        new TransactionRequest(
+            receipt.sentRequest().key(),
+            acting.dimension(),
+            610,
+            Map.of(),
+            List.of(cells),
+            purpose);
+    var file = directory.resolve("request.json");
+    Files.write(file, request.toBytes());
+    fields.put("request", fingerprint(file));
+    if (damage.equals("missing order")) fields.remove("rollback_order");
+    if (damage.equals("wrong order"))
+      fields.put("rollback_order", new JsonArray(List.of(new JsonInteger(1))));
+    Files.write(metadata, CanonicalJson.write(new JsonObject(fields)));
+    assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target()));
+    assertFalse(Files.exists(directory.resolveSibling("r-000000000002")));
+  }
+
   /// A matching request fingerprint cannot excuse a different write, even without a plan.
   @Test
   void checksFailedWritesAgainstTheCompanionDuringHistoryReplay() throws IOException {
@@ -1346,6 +1492,22 @@ class SharedPlanningTest {
     assertTrue(receipts().isEmpty());
   }
 
+  /// A snapshot can differ from the recorded visible block even when the design and proof agree.
+  @Test
+  void refusesDriftBeforePreparingAnyWrite() throws IOException {
+    var comparison = planner.planShared(snapshot, registry, 1);
+    var first = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    installFirstStage(comparison, first, 0);
+    dab("amber", 1, 1, "dirt");
+    var id = publish();
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target()));
+    assertTrue(refusal.getMessage().contains("request disagrees with claim contents"));
+    assertEquals(1, receipts().size());
+  }
+
   /// Install canonical history evidence for the single support write without running an apply.
   private void installFirstStage(Planner.SharedPlan comparison, String plan, int stage)
       throws IOException {
@@ -1355,6 +1517,7 @@ class SharedPlanningTest {
     var metadata = new TreeMap<String, JsonValue>();
     metadata.put("kind", new JsonString("apply"));
     metadata.put("stage", new JsonInteger(stage));
+    metadata.put("rollback_order", new JsonArray(List.of(new JsonInteger(0))));
     var cell = checked(comparison).plan().stageUnits(0).getFirst().getFirst();
     writeStageReceipt(plan, id, cell, metadata, evidence, manifest);
   }

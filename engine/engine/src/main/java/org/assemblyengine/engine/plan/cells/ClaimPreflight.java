@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan.cells;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -106,7 +107,7 @@ final class ClaimPreflight {
       throw new Refusal("AE4407 " + receipt.id() + " Request differs from the checked plan.");
     }
     var request = matched.orElseThrow().request();
-    var supports = new ArrayList<org.assemblyengine.sync.protocol.Position>();
+    var supports = new LinkedHashSet<org.assemblyengine.sync.protocol.Position>();
     store.supports(receipt, supports::add);
     if (!supports.containsAll(request.supports())
         || !apply

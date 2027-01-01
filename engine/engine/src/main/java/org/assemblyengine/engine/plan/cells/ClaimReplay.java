@@ -15,6 +15,7 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Transition;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -66,8 +67,9 @@ final class ClaimReplay {
     var change = new Change(assembly, dimension, claims);
     if (claims.rows().isEmpty()) throw refusal(path, "missing changed rows");
     boolean inverse = receipt.kind() instanceof StoredReceipt.Kind.Rollback;
+    var cells = current.computeIfAbsent(dimension, _ -> new TreeMap<>());
     if (!inverse) {
-      SharedOwnership.checkChunks(dimension, receipt, claims.rows(), writes.keySet());
+      SharedOwnership.checkChunks(dimension, receipt, claims.rows(), writes.keySet(), cells);
       if (!receipt.indexOnly()) checkWater(path, receipt, claims.rows(), writes);
     }
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
@@ -75,21 +77,19 @@ final class ClaimReplay {
     } else if (targets.contains(receipt.id())) {
       reversible.put(receipt.id(), change);
     }
-    var cells = current.computeIfAbsent(dimension, _ -> new TreeMap<>());
     for (var row : claims.rows()) {
       if (!row.before().equals(Optional.ofNullable(cells.get(row.at())))) {
         throw refusal(path, "broken claim chain at " + row.at());
       }
       if (!inverse) checkApply(path, receipt.id(), assembly, row);
-      checkWrite(path, row, writes.remove(row.at()));
-      if (receipt.indexAfter().isPresent()) {
-        ownership.advance(dimension, receipt, row, targets);
-        if (row.after().isPresent()) cells.put(row.at(), row.after().orElseThrow());
-        else cells.remove(row.at());
-      }
     }
-    if (!writes.isEmpty())
-      throw refusal(path, "missing row for request cell " + writes.keySet().iterator().next());
+    checkWrites(path, claims.rows(), writes);
+    if (receipt.indexAfter().isEmpty()) return;
+    for (var row : claims.rows()) {
+      ownership.advance(dimension, receipt, row, targets);
+      if (row.after().isPresent()) cells.put(row.at(), row.after().orElseThrow());
+      else cells.remove(row.at());
+    }
   }
 
   /// The ordinal is in transaction order. The permission belongs to the resulting owner.
@@ -172,9 +172,17 @@ final class ClaimReplay {
     }
   }
 
+  /// Check the full request before publishing a proposal or advancing the chain.
+  static void checkWrites(String path, List<? extends Transition> rows, Map<Position, Cell> writes)
+      throws Refusal {
+    for (var row : rows) checkWrite(path, row, writes.remove(row.at()));
+    if (!writes.isEmpty())
+      throw refusal(path, "missing row for request cell " + writes.keySet().iterator().next());
+  }
+
   /// A missing state means the saved original. An ownership-only change must leave the visible
   /// content unchanged, including on the first claim and on release of the last claim.
-  private static void checkWrite(String path, HistoryRow row, @Nullable Cell write) throws Refusal {
+  private static void checkWrite(String path, Transition row, @Nullable Cell write) throws Refusal {
     var original = row.before().or(() -> row.after()).orElseThrow().original();
     if (row.after().isPresent() && !original.equals(row.after().orElseThrow().original())) {
       throw refusal(path, "changed original at " + row.at());

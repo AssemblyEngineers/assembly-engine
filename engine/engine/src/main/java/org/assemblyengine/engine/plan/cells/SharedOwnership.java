@@ -150,10 +150,14 @@ final class SharedOwnership {
     if (!opened.isEmpty()) throw new Refusal(receipt.id(), "Unexpected ownership spans.");
   }
 
-  /// An apply confirms each new visible result outside its writes. Only an earlier local owner or
-  /// share that has left the contribution set can supply a release chunk.
+  /// An apply confirms each new visible result outside its writes. A staged release can cover
+  /// earlier local ownership even when the change to that cell belongs to a later stage.
   static void checkChunks(
-      String dimension, StoredReceipt receipt, List<HistoryRow> rows, Set<Position> writes)
+      String dimension,
+      StoredReceipt receipt,
+      List<HistoryRow> rows,
+      Set<Position> writes,
+      Map<Position, State> before)
       throws Refusal {
     var confirms =
         new TreeSet<ConfirmChunk>(
@@ -176,6 +180,17 @@ final class SharedOwnership {
       if (names.stream().anyMatch(name -> name.startsWith(prefix))) releases.add(coordinate);
     }
     var apply = (StoredReceipt.Kind.Apply) receipt.kind();
+    if (apply.stage().orElse(-1) == 0 && !apply.releaseChunks().isEmpty()) {
+      // Later writes can retire owners in other chunks. The checked plan supplies the exact names.
+      before.forEach((at, state) -> {
+        var result = state.result();
+        if (result.owner().filter(owner -> owner.element().startsWith(prefix)).isPresent()
+            || result.coOwners().stream().anyMatch(name -> name.startsWith(prefix))) {
+          var chunk = Chunk.of(dimension, Coordinates.toSync(at));
+          releases.add(new ConfirmChunk(chunk.cx(), chunk.cz()));
+        }
+      });
+    }
     if (!List.copyOf(confirms).equals(apply.confirmChunks())
         || (apply.stage().orElse(0) > 0 && !apply.releaseChunks().isEmpty())
         || !releases.containsAll(apply.releaseChunks())) {
