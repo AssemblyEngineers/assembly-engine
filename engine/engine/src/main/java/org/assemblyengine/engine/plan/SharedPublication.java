@@ -237,7 +237,12 @@ public final class SharedPublication {
   /// A renewal requires the original directory. An installation has exactly one source or target.
   private void checkPlan(SharedCommit decision, Path target) throws IOException {
     boolean staged = present(publication.stagedPlan());
-    if (staged && (!decision.installing() || present(target))) throw damaged(target);
+    if (staged && !decision.installing()) {
+      throw new Refusal(
+          world.root().relativize(publication.stagedPlan()).toString(),
+          "A renewal retains the published plan and cannot have a staged directory.");
+    }
+    if (staged && present(target)) throw damaged(target);
     if (decision.installing() && !staged && present(nextProof)) throw damaged(target);
     var location = staged ? PlanReader.Location.STAGED : PlanReader.Location.PUBLISHED;
     var directory = staged ? publication.stagedPlan() : target;

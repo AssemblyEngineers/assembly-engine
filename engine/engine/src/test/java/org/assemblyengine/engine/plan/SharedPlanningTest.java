@@ -501,6 +501,27 @@ class SharedPlanningTest {
   }
 
   @Test
+  void reportsTheUnexpectedStagedDirectoryDuringRenewal() throws IOException {
+    var id = publish();
+    var manifest = root.resolve(PlanPaths.directory(acting, id)).resolve(PlanPaths.MANIFEST);
+    var retained = Files.readAllBytes(manifest);
+    interruptPublication();
+    var marker = root.resolve(SharedPublication.PENDING);
+    var decision = Files.readAllBytes(marker);
+    var staged = ".ae-world/plans/.publish";
+    Files.createDirectory(root.resolve(staged));
+    var refused = (Outcome.Refused<?>) Engine.settle(acting, "missing.json");
+    var finding = refused.findings().getFirst();
+    assertEquals("AE4407", finding.code().text());
+    assertEquals(new Place.WholeFile(staged), finding.place());
+    assertTrue(finding.message().contains("renewal"));
+    assertArrayEquals(retained, Files.readAllBytes(manifest));
+    assertArrayEquals(decision, Files.readAllBytes(marker));
+    Files.delete(root.resolve(staged));
+    settle(root);
+  }
+
+  @Test
   void checksTheOldProofOnRenewalAndRefusesAmbiguousOlderDecisions() throws IOException {
     var id = publish();
     var prior = Files.readAllBytes(coverage(id));
