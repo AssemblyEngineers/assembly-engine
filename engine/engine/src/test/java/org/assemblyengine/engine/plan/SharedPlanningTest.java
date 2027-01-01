@@ -51,6 +51,7 @@ import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -1174,14 +1175,85 @@ class SharedPlanningTest {
   private void installFirstStage(Planner.SharedPlan comparison, String plan, int stage)
       throws IOException {
     var id = "r-000000000001";
+    var evidence = firstStageEvidence(comparison, id);
+    var manifest = installFirstStageIndex(id, evidence);
+    var metadata = new TreeMap<String, JsonValue>();
+    metadata.put("kind", new JsonString("apply"));
+    metadata.put("stage", new JsonInteger(stage));
+    var cell = checked(comparison).plan().stageUnits(0).getFirst().getFirst();
+    writeStageReceipt(plan, id, cell, metadata, evidence, manifest);
+  }
+
+  /// A committed rollback can be durable while its target still says done.
+  @Test
+  void retriesStageZeroAfterAnIndexedInverseWithADoneTarget() throws IOException {
+    write(
+        "amber/top.ae",
+        "cells amber.c { box = { min = [1,2,1] max = [1,2,1] } block = \"minecraft:grass\" }");
+    var comparison = planner.planShared(snapshot, registry, 1);
+    var plan = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    installFirstStage(comparison, plan, 0);
+    Planner.preflightShared(acting, plan, 1);
+    var first = "r-000000000001";
+    var inverse = "r-000000000002";
+    var evidence = firstStageEvidence(comparison, first);
+    var row = ((JsonObject) ((JsonArray) evidence.get("rows")).elements().getFirst()).members();
+    evidence.put(
+        "rows",
+        new JsonArray(
+            List.of(
+                new JsonObject(
+                    Map.of(
+                        "at",
+                        row.get("at"),
+                        "before",
+                        row.get("after"),
+                        "after",
+                        row.get("before"))))));
+    var metadata = new TreeMap<String, JsonValue>();
+    metadata.put("kind", new JsonString("rollback"));
+    metadata.put("rolls_back", new JsonString(first));
+    writeStageReceipt(
+        plan,
+        inverse,
+        new Cell(Coordinates.toSync(P), PlanData.STONE, PlanData.AIR),
+        metadata,
+        evidence,
+        undoFirstStageIndex(inverse));
+    var target = root.resolve(".ae-world/history/entries/" + first + "/receipt.json");
+    assertEquals(new JsonString("done"), fields(target).get("state"));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, plan, 1));
+    assertEquals(checked(comparison).rows(), Planner.preflightShared(acting, plan, 0).rows());
+  }
+
+  /// The inverse removes the original span and its now empty companion, preserving the tables.
+  private Path undoFirstStageIndex(String id) throws IOException {
+    var directory = root.resolve(".ae-world/ownership");
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    Files.delete(directory.resolve(chunk.path()));
+    Files.delete(directory.resolve(chunk.claimsPath()));
+    var manifest = directory.resolve("manifest.json");
+    var fields = fields(manifest);
+    fields.put("receipt", new JsonString(id));
+    fields.put("files", new JsonObject(Map.of()));
+    fields.put("claims", new JsonObject(Map.of()));
+    Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
+    return manifest;
+  }
+
+  /// Give both sides of the fixture the same receipt, request and index checks.
+  private void writeStageReceipt(
+      String plan,
+      String id,
+      Cell cell,
+      Map<String, JsonValue> metadata,
+      Map<String, JsonValue> evidence,
+      Path manifest)
+      throws IOException {
     var directory = Files.createDirectories(root.resolve(".ae-world/history/entries/" + id));
     var request =
         new TransactionRequest(
-            plan + ":" + id,
-            acting.dimension(),
-            10,
-            Map.of(),
-            checked(comparison).plan().stageUnits(0));
+            plan + ":" + id, acting.dimension(), 10, Map.of(), List.of(List.of(cell)));
     var file = directory.resolve("request.json");
     Files.write(file, request.toBytes());
     var answer =
@@ -1191,24 +1263,19 @@ class SharedPlanningTest {
             1,
             1,
             new Progress.Done(3));
-    var metadata = new TreeMap<String, JsonValue>();
     metadata.put("format", new JsonInteger(2));
     metadata.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
     metadata.put("world", new JsonString("hall"));
     metadata.put("assembly", new JsonString("amber"));
-    metadata.put("kind", new JsonString("apply"));
     metadata.put("plan_id", new JsonString(plan));
     metadata.put("receipt_id", new JsonString(id));
     metadata.put("server", new JsonString("sandbox"));
     metadata.put("state", new JsonString("done"));
-    metadata.put("stage", new JsonInteger(stage));
     metadata.put("request", fingerprint(file));
     metadata.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
     var claims = directory.resolve("claims.json");
-    var evidence = firstStageEvidence(comparison, id);
     Files.write(claims, CanonicalJson.write(new JsonObject(evidence)));
     metadata.put("claims", fingerprint(claims));
-    var manifest = installFirstStageIndex(id, evidence);
     metadata.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
     Files.write(directory.resolve("receipt.json"), CanonicalJson.write(new JsonObject(metadata)));
   }
@@ -1457,6 +1524,19 @@ class SharedPlanningTest {
 
   /// Two units share one earlier receipt. Only the near unit survives the later release.
   private void installEarlierUnit(IndexManifest.Role role) throws IOException {
+    installEarlierUnit(role, EarlierMembers.LOWER_ONLY);
+  }
+
+  /// The earlier unit can include an unowned upper member.
+  private enum EarlierMembers {
+    LOWER_ONLY,
+    BOTH
+  }
+
+  /// The unchanged design can own both members, or the upper member can be unowned.
+  private void installEarlierUnit(IndexManifest.Role role, EarlierMembers members)
+      throws IOException {
+    boolean both = members == EarlierMembers.BOTH;
     write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
     header("amber", 0, 2);
     write(
@@ -1466,7 +1546,6 @@ class SharedPlanningTest {
     var store = new ReceiptStore(world);
     var distant = new Position(256, 2, 1);
     var done = applyUnits(store, world.dimension(), distant);
-    // Only the lower cell has an ownership record. The upper cell must come from the unit.
     var manifest =
         new IndexManifest(
             new TreeMap<>(Map.of("amber.b", 1, "amber.c", 2, "amber.d", 3)),
@@ -1475,14 +1554,16 @@ class SharedPlanningTest {
             2,
             new TreeMap<>(),
             done.id());
-    var live = IndexRecord.live(Coordinates.toSync(R), 1, 1, done.number(), List.of(2));
+    var live =
+        IndexRecord.live(Coordinates.toSync(R), 1, 1, done.number(), both ? List.of() : List.of(2));
+    var near = new ArrayList<>(List.of(live));
+    if (both) near.add(IndexRecord.live(Coordinates.toSync(UPPER), 1, 1, done.number()));
     var chunk = Chunk.of(world.dimension(), live.position());
     var old = IndexRecord.live(Coordinates.toSync(distant), 1, 3, done.number());
     var farChunk = Chunk.of(world.dimension(), old.position());
     var change =
         IndexChange.of(
-            manifest,
-            new TreeMap<>(Map.of(chunk.path(), List.of(live), farChunk.path(), List.of(old))));
+            manifest, new TreeMap<>(Map.of(chunk.path(), near, farChunk.path(), List.of(old))));
     try (var lock = IndexFiles.lock(world)) {
       var committed = IndexFiles.commit(lock, root, store, List.of(done), change);
       var release =
@@ -1506,7 +1587,7 @@ class SharedPlanningTest {
       var second = entries.resolve(retired.id()).resolve("receipt.json");
       var firstBytes = Files.readAllBytes(first);
       var secondBytes = Files.readAllBytes(second);
-      seedEarlierCompanion(chunk);
+      seedEarlierCompanion(chunk, members);
       assertArrayEquals(firstBytes, Files.readAllBytes(first));
       assertArrayEquals(secondBytes, Files.readAllBytes(second));
     }
@@ -1516,16 +1597,23 @@ class SharedPlanningTest {
   }
 
   /// Model the feature boundary with an incomplete state and an unchanged earlier apply.
-  private void seedEarlierCompanion(Chunk chunk) throws IOException {
+  private void seedEarlierCompanion(Chunk chunk, EarlierMembers members) throws IOException {
     var directory = root.resolve(".ae-world/ownership");
     var companion = directory.resolve(chunk.claimsPath());
+    var row =
+        "{\"at\":[1,2,1],\"state\":{\"claims\":[],\"legacy\":\"r-000000000001\","
+            + "\"original\":{\"block\":\"minecraft:air\",\"properties\":{}},\"refresh\":null,"
+            + "\"result\":{\"co_owners\":[\"amber.c\"],\"content\":{\"block\":\"minecraft:stone\",\"properties\":{}},"
+            + "\"owner\":{\"element\":\"amber.b\",\"role\":\"core:base\"}}}}";
+    if (members == EarlierMembers.BOTH) {
+      row = row.replace("\"amber.c\"", "");
+      row += "," + row.replace("[1,2,1]", "[1,3,1]");
+    }
     Files.writeString(
         companion,
         "{\"dimension\":\"minecraft:overworld\",\"features\":[\"shared_claims\"],\"format\":2,\"rows\":["
-            + "{\"at\":[1,2,1],\"state\":{\"claims\":[],\"legacy\":\"r-000000000001\","
-            + "\"original\":{\"block\":\"minecraft:air\",\"properties\":{}},\"refresh\":null,"
-            + "\"result\":{\"co_owners\":[\"amber.c\"],\"content\":{\"block\":\"minecraft:stone\",\"properties\":{}},"
-            + "\"owner\":{\"element\":\"amber.b\",\"role\":\"core:base\"}}}}],\"world\":\"hall\"}");
+            + row
+            + "],\"world\":\"hall\"}");
     var manifest = directory.resolve("manifest.json");
     var fields = fields(manifest);
     fields.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
@@ -1549,13 +1637,7 @@ class SharedPlanningTest {
     installEarlierUnit();
     header("amber", 256, 0);
     // The surviving lower cell still holds the earlier receipt's stone.
-    var chunk =
-        new SnapshotChunk.Ok(
-            new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
-    var captured =
-        new Snapshot(
-            "minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
-    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
+    captureStone();
     var first = plan();
     assertEquals(List.of(P, R, UPPER, ABOVE), first.coverage().footprint());
     assertEquals(List.of("amber.b", "amber.c"), first.claims().releases());
@@ -1573,6 +1655,90 @@ class SharedPlanningTest {
         "blue/assembly.ae",
         Files.readString(root.resolve("blue/assembly.ae")).replace("15,15,15", "15,0,15"));
     assertEquals(List.of("amber", "blue"), List.copyOf(plan().coverage().candidates().keySet()));
+  }
+
+  /// A refresh of the last built design can exceed both transaction limits in its claim rows.
+  @Test
+  void unchangedEarlierDesignRefreshesWithoutWriteUnits() throws IOException {
+    installEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.BOTH);
+    header("amber", 0, 0);
+    write(
+        "amber/dabs.ae",
+        "cells amber.b { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:stone\" }");
+    captureStone();
+    var comparison = planner.planShared(snapshot, registry, 1);
+    var checked = checked(comparison);
+    assertFalse(checked.plan().blocking());
+    assertTrue(checked.plan().releases().names().isEmpty());
+    assertTrue(comparison.units().isEmpty());
+    assertEquals(
+        new Outcome.Done<>(new Staging(1, List.of())), Staging.split(1, 1, comparison.units()));
+    assertTrue(comparison.files().files().get("claims.json").length > 1);
+    assertEquals(
+        List.of(R, UPPER),
+        checked.rows().stream()
+            .filter(row -> row.before().flatMap(state -> state.legacy()).isPresent())
+            .map(row -> row.at())
+            .toList());
+    assertEquals(checked(plan()).rows(), checked.rows());
+    var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    assertEquals(checked.rows(), Planner.preflightShared(acting, id, 0).rows());
+  }
+
+  /// A later refresh cannot omit the unowned member and the support outside its visible unit.
+  @Test
+  void refusesARefreshSplitAcrossWriteStagesBeforePublishing() throws IOException {
+    installEarlierUnit();
+    header("amber", 0, 0);
+    write(
+        "amber/dabs.ae",
+        "cells amber.b { box = { min = [1,1,1] max = [1,2,1] } block = \"minecraft:dirt\" }");
+    captureStone();
+    var whole = checked(plan());
+    assertEquals(List.of(P, R, UPPER, ABOVE), whole.rows().stream().map(row -> row.at()).toList());
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM));
+    assertTrue(refusal.getMessage().contains("Apply the last built design of amber"));
+    assertTrue(refusal.getMessage().contains("split the change"));
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+    var id = planner.publishShared(snapshot, registry, 2, FileDurability.SYSTEM);
+    assertEquals(whole.rows(), Planner.preflightShared(acting, id, 0).rows());
+  }
+
+  /// A write to the unowned member still reaches the other assembly's incomplete record.
+  @Test
+  void refusesStagedForeignLegacyDependenciesOnlyWhenThereAreWrites() throws IOException {
+    installEarlierUnit();
+    header("amber", 0, 0);
+    dab("amber", 1, 2, "stone");
+    header("blue", 0, 0);
+    dab("blue", 1, 3, "dirt");
+    captureStone();
+    var blue = OpenedWorld.readAssembly(root, "blue");
+    planner = new Planner(blue, BUILD, new ComponentRegistry.Session(), new SnapshotCache());
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM));
+    assertTrue(refusal.getMessage().contains("Apply amber again before staging this plan"));
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+    dab("blue", 1, 3, "stone");
+    var noWrites = checked(planner.planShared(snapshot, registry, 1));
+    assertTrue(noWrites.plan().staging().orElseThrow().stages().isEmpty());
+    assertEquals(checked(plan()).rows(), noWrites.rows());
+  }
+
+  /// The earlier receipt's two members still have their recorded content.
+  private void captureStone() throws IOException {
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
+    var captured =
+        new Snapshot(
+            "minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
   }
 
   @Test

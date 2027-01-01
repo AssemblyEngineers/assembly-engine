@@ -202,7 +202,13 @@ public final class SharedCells {
       }
       var expected =
           ClaimStages.partition(
-              comparison, List.copyOf(cells.values()), order, split, registry, rows.size());
+              world.assembly(),
+              comparison,
+              List.copyOf(cells.values()),
+              order,
+              split,
+              registry,
+              rows.size());
       if (!expected.equals(rows)) {
         throw new IllegalArgumentException("Claim rows differ from the stage requirements.");
       }

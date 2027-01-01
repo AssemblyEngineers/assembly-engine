@@ -78,7 +78,7 @@ final class ClaimReplay {
       if (!inverse) checkApply(path, receipt.id(), assembly, row);
       checkWrite(path, row, writes.remove(row.at()));
       if (receipt.indexAfter().isPresent()) {
-        ownership.advance(dimension, receipt, row);
+        ownership.advance(dimension, receipt, row, targets);
         if (row.after().isPresent()) cells.put(row.at(), row.after().orElseThrow());
         else cells.remove(row.at());
       }

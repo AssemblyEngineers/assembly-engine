@@ -85,7 +85,8 @@ public final class ClaimPlan {
       return new ClaimPlan(
           this,
           split,
-          ClaimStages.partition(rows, cells, units, split, registry, Integer.MAX_VALUE));
+          ClaimStages.partition(
+              acting.assembly(), rows, cells, units, split, registry, Integer.MAX_VALUE));
     } catch (IllegalArgumentException invalid) {
       throw new Refusal("AE4407 " + invalid.getMessage());
     }

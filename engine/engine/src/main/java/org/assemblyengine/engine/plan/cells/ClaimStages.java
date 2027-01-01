@@ -27,12 +27,14 @@ final class ClaimStages {
 
   /// A row's stage is an output, never an input to the partition.
   static List<PlanRow> partition(
+      String assembly,
       List<PlanRow> rows,
       List<PlanCell> cells,
       List<List<WriteCell>> order,
       Staging split,
       Registry registry,
       int maxRows) {
+    checkEarlier(assembly, rows, split);
     var stages = new ClaimStages();
     for (var row : rows) {
       stages.rows.put(row.at(), row);
@@ -56,6 +58,35 @@ final class ClaimStages {
     }
     stages.assign();
     return stages.projections(maxRows);
+  }
+
+  /// A legacy unit can link an unowned position to a later write. Its dependencies cannot be
+  /// partitioned from the plan rows alone. A single request still checks the full footprint.
+  private static void checkEarlier(String assembly, List<PlanRow> rows, Staging split) {
+    if (split.stages().isEmpty()) return;
+    for (var row : rows) {
+      if (row.before().flatMap(State::legacy).isEmpty()) continue;
+      var owner = row.before().orElseThrow().result().owner().orElseThrow();
+      var older = ClaimComposition.assembly(owner.element());
+      if (!older.equals(assembly)) {
+        throw new IllegalArgumentException(
+            "Apply "
+                + older
+                + " again before staging this plan. "
+                + "Its earlier records at "
+                + row.at()
+                + " lack unit and support details.");
+      }
+      if (split.stages().size() > 1) {
+        throw new IllegalArgumentException(
+            "Apply the last built design of "
+                + assembly
+                + " again before staging this change, or split the change into separate plans. "
+                + "Its earlier records at "
+                + row.at()
+                + " lack unit and support details.");
+      }
+    }
   }
 
   /// A changed contribution binds all changes of its unit together. An unchanged contender requires

@@ -3,7 +3,6 @@ package org.assemblyengine.engine.plan.cells;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -67,19 +66,22 @@ final class ClaimHistory {
     history.readChunks();
     var shared = receipts.subList(prefix.size(), receipts.size());
     var replay = new ClaimReplay(world, index, history.store, history.roles, prefix, shared);
-    var commits = new ArrayList<Commit>();
+    var commits = new TreeMap<String, Commit>();
     for (var receipt : shared) {
       var claims = history.readReceipt(replay, receipt);
-      if (receipt.kind() instanceof StoredReceipt.Kind.Apply
-          && receipt.status() instanceof StoredReceipt.Status.Done
-          && receipt.indexAfter().isPresent()
-          && planId.equals(receipt.planId())
+      if (!(receipt.status() instanceof StoredReceipt.Status.Done)
+          || receipt.indexAfter().isEmpty()) continue;
+      // A committed inverse can precede the update to its target's status.
+      if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
+        commits.remove(rollback.rollsBack());
+      } else if (planId.equals(receipt.planId())
           && receipt.claimEntry().orElseThrow().assembly().equals(world.assembly())) {
-        commits.add(new Commit(receipt, claims));
+        commits.put(receipt.id(), new Commit(receipt, claims));
       }
     }
     replay.check(history.states);
-    return new Verified(history.states.getOrDefault(world.dimension(), Map.of()), commits);
+    return new Verified(
+        history.states.getOrDefault(world.dimension(), Map.of()), List.copyOf(commits.values()));
   }
 
   /// Only the initial single-assembly history can predate the feature. A missing declaration inside

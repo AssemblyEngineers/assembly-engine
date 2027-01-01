@@ -177,7 +177,8 @@ final class ClaimOwnership {
 
   /// A hidden change does not advance the visible span. A rollback restores the exact old span,
   /// including a predecessor whose original apply has since been superseded.
-  void advance(String dimension, StoredReceipt receipt, ClaimEvidence.HistoryRow row) {
+  void advance(
+      String dimension, StoredReceipt receipt, ClaimEvidence.HistoryRow row, Set<String> targets) {
     var current = spans.computeIfAbsent(dimension, _ -> new TreeMap<>());
     var at = row.at();
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
@@ -186,7 +187,7 @@ final class ClaimOwnership {
       else current.put(at, old);
       return;
     }
-    if (receipt.status() instanceof StoredReceipt.Status.RolledBack && current.containsKey(at)) {
+    if (targets.contains(receipt.id()) && current.containsKey(at)) {
       reversed.computeIfAbsent(receipt.id(), _ -> new TreeMap<>()).put(at, current.get(at));
     }
     var before = row.before().map(State::result);

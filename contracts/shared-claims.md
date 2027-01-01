@@ -407,6 +407,15 @@ zero-based stage index, 0 for an unstaged plan. Repeat a read in each
 stage that needs it. Sort by stage then position. A change belongs to
 one stage, together with its entire unit. An index-only plan uses stage 0.
 
+Earlier records can lack the unit and support details needed to divide
+reads between stages. If a plan with write stages touches such a record
+of another assembly, require that assembly to apply again first. If the
+acting assembly's refresh needs multiple stages, refuse the plan before
+publication. Ask the person to apply the last built design again, or split
+the change into separate plans. A refresh of an unchanged design records
+the claims without sending a transaction. A plan with no write stages
+uses the same checks as an unstaged plan, even with `--stage`.
+
 Design lists the finished contributions. Intended is their composed result,
 null for no design or a blocking conflict. Yields lists the applicable
 direct pairs of assembly names, each `[loser,winner]`, for assemblies
