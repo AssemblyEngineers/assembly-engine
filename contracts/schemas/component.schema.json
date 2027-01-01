@@ -23,6 +23,16 @@
         "$ref": "#/$defs/ComponentId"
       }
     },
+    "minimumVersions": {
+      "description": "Minimum releases of direct requirements. Each key must also be in requires.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/ComponentId"},
+      "additionalProperties": {"$ref": "#/$defs/Release"}
+    },
+    "compatibleSince": {
+      "description": "The minimum release every direct consumer must declare for this component.",
+      "$ref": "#/$defs/Release"
+    },
     "exports": {
       "description": "The packages this component offers to every component that has it in its closure.",
       "type": "array",
@@ -74,6 +84,10 @@
     }
   },
   "$defs": {
+    "Release": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
     "ComponentId": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"

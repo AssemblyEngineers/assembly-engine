@@ -96,7 +96,7 @@ A component can carry one library: the kits, defaults and other design files tha
 | `usage-before-lock` | `R-DIST-10`, `R-DIST-13` | A usage error with a lock the registry refuses: the usage error comes first. |
 | `usage-component-alone` | `R-DIST-11` | ae component with no word after it. |
 | `usage-component-unknown` | `R-DIST-11` | ae component followed by a word that is not add. |
-| `help-add` | `R-DIST-12` | The help of ae component add: both usage lines, then the three options. |
+| `help-add` | `R-DIST-12` | The help of ae component add: both usage lines, then the options. |
 | `help-component` | `R-DIST-12` | The help of ae component lists add. |
 | `config-not-a-value` | `R-DIST-1`, `R-DIST-39` | A distribution file that is not a JSON text: refused, named and placed by the file as written, and no request is sent. |
 | `config-invalid-members` | `R-DIST-2` | A distribution file with no key does not match its schema. |

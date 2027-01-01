@@ -50,8 +50,8 @@ class CommandReferenceTest {
   void eachUsageFormIsOneLine() {
     assertEquals(
         strings(
-            "ae component add <id> --distribution <file> [--version <version>] [--help]",
-            "ae component add --file <jar> [--file <jar> ...] [--help]"),
+            "ae component add <id> [<id> ...] --distribution <file> [--version <version>] [--replace] [--help]",
+            "ae component add --file <jar> [--file <jar> ...] [--replace] [--help]"),
         command("ae component add").members().get("usage"));
     // A command with no synopsis of its own, which picocli wraps at the width of the help.
     assertEquals(
@@ -73,7 +73,7 @@ class CommandReferenceTest {
 
     assertEquals("<id>", string(id, "name"));
     assertEquals(NO, id.members().get("required"));
-    assertEquals(NO, id.members().get("repeatable"));
+    assertEquals(YES, id.members().get("repeatable"));
     assertEquals(YES, file.members().get("repeatable"));
     assertEquals(
         YES, objects(command("ae check"), "arguments").getFirst().members().get("required"));

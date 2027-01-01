@@ -1,11 +1,14 @@
-Usage: ae component add <id> --distribution <file> [--version <version>]
-                        [--help]
-       ae component add --file <jar> [--file <jar> ...] [--help]
-Adds a component, and the components it requires, to the world's lock.
+Usage: ae component add <id> [<id> ...] --distribution <file>
+                        [--version <version>] [--replace] [--help]
+       ae component add --file <jar> [--file <jar> ...] [--replace] [--help]
+Adds components and their requirements to the world's lock.
       --distribution <file>   The distribution file: where the index is hosted
                                 and the public keys that sign it.
-      --version <version>     The version to add: MAJOR.MINOR.PATCH. The
-                                highest the index lists when left out.
+      --version <version>     Pin one id to MAJOR.MINOR.PATCH. Otherwise
+                                prefer the highest compatible releases.
       --file <jar>            Add this jar from disk, with no index and no
                                 signature. Given once for each jar.
+      --replace               Allow new pins for the named ids or supplied
+                                jars. Include all components that must move
+                                together.
       --help                  Print this help, and run nothing. Not with --json.
