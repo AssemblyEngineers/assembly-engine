@@ -2,10 +2,9 @@ package org.assemblyengine.logging;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -16,6 +15,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /// What must not be in a log file is taken out, and what explains a fault stays.
 final class MaskingTest {
+  // How many characters all patterns together may read for each character of a line. Hyphens take
+  // the most, about 870, however long the line is.
+  private static final long MOST_READS = 2000;
+
   @TempDir Path temp;
 
   @Test
@@ -373,11 +376,60 @@ final class MaskingTest {
             "-----BEGIN PRIVATE" + " KEY-----",
             "password=\"")) {
       String line = part.repeat(LogLine.LONGEST_TEXT / part.length());
-      assertTimeoutPreemptively(Duration.ofSeconds(5), () -> mask(line), part);
+      var reads = new Reads(part, MOST_READS * line.length());
+      String masked = line;
+      for (Masking.Rule rule : new Masking(temp.resolve("nobody")).rules()) {
+        masked = rule.apply(new CountedText(masked, reads));
+      }
+      assertEquals(mask(line), masked);
     }
   }
 
   private String mask(String line) {
     return new Masking(temp.resolve("nobody")).mask(line);
+  }
+
+  /// Counts the characters that the patterns read. Unlike the time, this is the same on a busy
+  /// machine. It fails at the limit, because a pattern that reads far too much may not end.
+  private static final class Reads {
+    private final String part;
+    private final long limit;
+    private long count;
+
+    Reads(String part, long limit) {
+      this.part = part;
+      this.limit = limit;
+    }
+
+    void add() {
+      count++;
+      if (count > limit) {
+        fail("more than " + limit + " characters read in a line of: " + part);
+      }
+    }
+  }
+
+  /// A text that counts each character a pattern reads from it.
+  private record CountedText(String text, Reads reads) implements CharSequence {
+    @Override
+    public int length() {
+      return text.length();
+    }
+
+    @Override
+    public char charAt(int index) {
+      reads.add();
+      return text.charAt(index);
+    }
+
+    @Override
+    public CharSequence subSequence(int start, int end) {
+      return text.subSequence(start, end);
+    }
+
+    @Override
+    public String toString() {
+      return text;
+    }
   }
 }
