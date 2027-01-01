@@ -143,6 +143,24 @@ class PublishedBatchConformanceTest {
   }
 
   @Test
+  void verifiesTheLiveRegistryOncePerOfferAndAcceptanceEvenWithCachedHashes() throws Exception {
+    var library = installLibrary();
+    Files.writeString(site.resolve("bay/units.ae"), "unit a { revision = 1 }\n");
+    var checks = new AtomicInteger();
+    var observed = ScopedValue.where(SolveAcceptance.COMPONENT_CHECK, checks::incrementAndGet);
+    var offers = observed.call(() -> review("a"));
+    assertEquals(1, checks.get());
+
+    var jobs = JobPaths.world(WorldLayout.open(site));
+    var hashes = new ArrayList<byte[]>();
+    observed.call(() ->
+        HashCounts.observe(
+            hashes::add, () -> SolveAcceptance.check(jobs, StaleRun.inputs(site), offers)));
+    assertEquals(2, checks.get());
+    assertEquals(1, hashes.stream().filter(bytes -> Arrays.equals(bytes, library)).count());
+  }
+
+  @Test
   void hashesEachInputAndAnswersEachMatchingQuestionOncePerAcceptance() throws Exception {
     var library = installLibrary();
     var store = Files.createDirectories(site.resolve("bay/data/stores/test.spark"));

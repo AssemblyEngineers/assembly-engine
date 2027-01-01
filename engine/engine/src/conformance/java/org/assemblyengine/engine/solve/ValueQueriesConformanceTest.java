@@ -113,6 +113,7 @@ class ValueQueriesConformanceTest {
         Set.of(),
         Optional.empty(),
         Optional.empty(),
+        List.of(),
         values);
   }
 

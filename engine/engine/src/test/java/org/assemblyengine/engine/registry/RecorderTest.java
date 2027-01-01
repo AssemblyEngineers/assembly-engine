@@ -87,6 +87,7 @@ class RecorderTest {
             accepted.presentation(),
             accepted.place(),
             accepted.referencePlace(),
+            List.of(),
             accepted.values());
     assertTrue(ComponentRegistry.valueReach(registration, Set.of("test.spark", "test.glow")));
     assertEquals(false, ComponentRegistry.valueReach(registration, Set.of("test.glow")));

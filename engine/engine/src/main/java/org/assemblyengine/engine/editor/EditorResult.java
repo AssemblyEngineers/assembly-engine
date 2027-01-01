@@ -583,6 +583,7 @@ public record EditorResult(
   /// @param kits the names of the data file members that name a kit
   /// @param peerPlace the conservative bound for nearby peer questions, if given
   /// @param nestedBlocks the alternate spellings of records members
+  /// @param values the kind's published values and permitted value reads
   public record Kind(
       String component,
       String name,

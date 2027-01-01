@@ -142,8 +142,9 @@ public final class SolvedData {
 
     /// Version 2 runs already refer to a private copy of the nested context.
     private Checked onCopy(byte[] copy) {
-      if (runs == null || values != null) return this;
-      return new Checked(header, end, runs.onCopy(copy), null, snapshot, cells);
+      var retained = runs;
+      if (retained == null || values != null) return this;
+      return new Checked(header, end, retained.onCopy(copy), null, snapshot, cells);
     }
 
     /// Each envelope still exposes the current bytes, even when an earlier read checked the header.

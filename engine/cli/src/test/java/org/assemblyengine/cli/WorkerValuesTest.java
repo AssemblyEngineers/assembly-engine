@@ -73,27 +73,31 @@ class WorkerValuesTest {
   }
 
   /// The second element has no publication, so its optional lookup needs no file.
+  private static EditorResult.Kind reader(ValueDeclarations declarations) {
+    return new EditorResult.Kind(
+        "test.spark",
+        "reader",
+        Map.of("source", "ELEMENT", "result", "DATA_FILE"),
+        List.of(),
+        List.of(),
+        Optional.empty(),
+        Set.of("result"),
+        Map.of(),
+        Map.of(),
+        Optional.of(Set.of("result")),
+        Map.of(),
+        EditorResult.Presentation.EMPTY,
+        Map.of(),
+        Set.of(),
+        Optional.empty(),
+        Optional.empty(),
+        List.of(),
+        declarations);
+  }
+
   private static WorkerValues worker(@Nullable WorldLayout world, ValueDeclarations declarations) {
     var at = new Place.Position("east/design.ae", 1, 1);
-    var reader =
-        new EditorResult.Kind(
-            "test.spark",
-            "reader",
-            Map.of("source", "ELEMENT", "result", "DATA_FILE"),
-            List.of(),
-            List.of(),
-            Optional.empty(),
-            Set.of("result"),
-            Map.of(),
-            Map.of(),
-            Optional.of(Set.of("result")),
-            Map.of(),
-            EditorResult.Presentation.EMPTY,
-            Map.of(),
-            Set.of(),
-            Optional.empty(),
-            Optional.empty(),
-            declarations);
+    var reader = reader(declarations);
     var plain =
         new EditorResult.Kind(
             "test.spark",

@@ -28,6 +28,7 @@ import org.assemblyengine.serve.JobLedger;
 /// the exclusion that keeps its checked site and buffers in place through commit.
 final class SolveAcceptance {
   static final ScopedValue<Runnable> BEFORE_FINAL_CHECK = ScopedValue.newInstance();
+  static final ScopedValue<Runnable> COMPONENT_CHECK = ScopedValue.newInstance();
 
   private SolveAcceptance() {}
 
@@ -67,10 +68,8 @@ final class SolveAcceptance {
           throw new IllegalArgumentException("changed solve review during acceptance");
         }
       }
-      Engine.verifyGuardedComponents(layout, result);
-    } else {
-      Engine.verifyGuardedComponents(jobs.root(), result);
     }
+    verifyComponents(jobs, result);
     return SolveGuard.claimed(request.offers().getFirst());
   }
 
@@ -101,9 +100,14 @@ final class SolveAcceptance {
     }
     if (!guarded && jobs.layout() == null)
       throw new IllegalArgumentException("no guarded condition in the review");
-    if (jobs.layout() == null) Engine.verifyGuardedComponents(jobs.root(), current);
-    else Engine.verifyGuardedComponents(jobs.layout(), current);
     return current;
+  }
+
+  /// Count the live check even when the review already holds the matching fingerprints.
+  private static void verifyComponents(JobPaths jobs, EditorResult result) throws IOException {
+    if (COMPONENT_CHECK.isBound()) COMPONENT_CHECK.get().run();
+    if (jobs.layout() == null) Engine.verifyGuardedComponents(jobs.root(), result);
+    else Engine.verifyGuardedComponents(jobs.layout(), result);
   }
 
   /// Facts identify the element in the world, while the extension's saved answers use local names.
@@ -280,6 +284,7 @@ final class SolveAcceptance {
       JobPaths jobs, EditorInputs inputs, SolveReviewRequest request) throws IOException {
     var entries = SolveReview.read(jobs, request.offers());
     var result = replay(jobs, new SolveChanges(jobs, inputs, request.open()), entries);
+    verifyComponents(jobs, result);
     if (jobs.layout() == null) return request.offers();
     var binding = BindingOffer.of(jobs, result, entries);
     return SolveReview.withBindings(request.offers(), entries, binding);

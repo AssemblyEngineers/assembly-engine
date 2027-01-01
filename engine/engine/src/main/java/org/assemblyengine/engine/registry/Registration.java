@@ -41,7 +41,7 @@ import org.assemblyengine.world.Coordinates;
 /// @param peerPlace the conservative bound for nearby peer questions, if given
 /// @param nestedBlocks alternate spellings declared for this kind's records members
 /// @param aspects checked claims, in declaration order
-/// @param values solved value questions and publications
+/// @param values the kind's published values and permitted value reads
 public record Registration(
     String name,
     String component,
