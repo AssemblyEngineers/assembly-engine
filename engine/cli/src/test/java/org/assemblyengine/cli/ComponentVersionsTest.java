@@ -121,7 +121,14 @@ class ComponentVersionsTest {
         "compatibleSince",
         "1.9.0",
         "2.0.0");
-    assertTrue(add(site("missing"), true, 1, consumer).output().contains("unknown_requirement"));
+    for (boolean json : List.of(false, true)) {
+      check(
+          add(site("missing" + json), json, 1, consumer),
+          "unknown_requirement",
+          "1.10.0",
+          BOTH,
+          "--file <sample.chime.jar> --file <sample.pulse.jar> --replace");
+    }
   }
 
   @Test
@@ -236,6 +243,68 @@ class ComponentVersionsTest {
   }
 
   @Test
+  void requestedEdgesMustImproveEvenWhenAlreadyBroken() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path legacy = jar("chime", "1.0.0", "", old, false);
+    Path broken = site("broken");
+    lock(broken, fresh, legacy);
+    var index = new Index();
+    index.add("sample.pulse", "1.9.0", old);
+    index.add("sample.pulse", "2.0.0", fresh);
+    var server = index.serve(work);
+    try {
+      assertEquals(0, indexAdd(broken, "sample.pulse").exit());
+      assertTrue(
+          Files.readString(broken.resolve("world.lock"))
+              .contains(Fingerprint.of(Files.readAllBytes(old)).text()));
+    } finally {
+      server.stop(0);
+    }
+    Path missing = site("missingEvidence");
+    Path noRelease = jar("pulse", null, "", null, false);
+    Path first = jar("chime", "2.0.0", MINIMUM, fresh, false);
+    Path second = jar("echo", "2.0.0", MINIMUM, fresh, false);
+    lock(missing, noRelease, first);
+    check(add(missing, true, 1, second), "sample.echo", "sample.pulse", "Implementation-Version");
+    add(missing, false, 0, jar("clock", "1.0.0", "", null, false));
+  }
+
+  @Test
+  void constraintsDiscoveredInDependenciesReorderTheFrontier() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
+    Path a2 = jar("alpha", "2.0.0", MINIMUM, fresh, false);
+    Path z1 = jar("zeta", "1.0.0", MINIMUM, fresh, false);
+    var index = new Index();
+    index.add("sample.pulse", "1.9.0", old);
+    index.add("sample.pulse", "2.0.0", fresh);
+    index.add("sample.alpha", "1.0.0", jar("alpha", "1.0.0", "", old, false));
+    index.add("sample.alpha", "2.0.0", a2);
+    index.add("sample.zeta", "1.0.0", z1);
+    index.add("sample.zeta", "2.0.0", jar("zeta", "2.0.0", "", old, false));
+    index.add(
+        "sample.root",
+        "1.0.0",
+        jar("root", "1.0.0", "", null, false, "[\"sample.zeta\",\"sample.alpha\"]"));
+    index.add(
+        "sample.early", "2.0.0", jar("early", "2.0.0", "", null, false, "[\"sample.missing\"]"));
+    index.add("sample.early", "1.0.0", jar("early", "1.0.0", "", null, false));
+    var server = index.serve(work);
+    try {
+      Path site = site("order");
+      assertEquals(0, indexAdd(site, "sample.root").exit());
+      String lock = Files.readString(site.resolve("world.lock"));
+      for (Path expected : List.of(a2, z1, fresh)) {
+        assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(expected)).text()), lock);
+      }
+      assertEquals(0, indexAdd(site("later"), "sample.early", "sample.alpha").exit());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
   void signedBatchReconsidersEarlierChoicesAndRespectsPins() throws Exception {
     Path old = jar("pulse", "1.9.0", "", null, false);
     Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
@@ -260,6 +329,22 @@ class ComponentVersionsTest {
     add(other, false, 0, old, legacy, second);
     var server = index.serve(work);
     try {
+      for (boolean json : List.of(false, true)) {
+        Result pin =
+            run(
+                first,
+                json,
+                List.of(
+                    "component",
+                    "add",
+                    "sample.pulse",
+                    "--distribution",
+                    work.resolve("distribution.json").toString()));
+        assertEquals(1, pin.exit(), pin.output());
+        for (String part : List.of("1.9.0", "2.0.0", "sample.chime", "sample.echo", "--replace")) {
+          assertTrue(pin.output().contains(part), pin.output());
+        }
+      }
       Result pinned = indexAdd(first, "sample.pulse", "--version", "2.0.0");
       check(pinned, "2.0.0", "sample.chime", "sample.echo", "sample.pulse");
       assertArrayEquals(before, Files.readAllBytes(first.resolve("world.lock")));

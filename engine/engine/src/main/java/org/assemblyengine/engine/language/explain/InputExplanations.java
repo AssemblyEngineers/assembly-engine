@@ -137,7 +137,7 @@ final class InputExplanations {
         draft.finding() instanceof Finding.Named named && named.hasClassScanReason();
 
     boolean componentManifest = code == Code.LOCK_COMPONENT && cause == Cause.INVALID_MEMBERS;
-    if (draft.finding() instanceof Finding.Named named && named.releaseRefusal()) {
+    if (draft.finding() instanceof Finding.Named named && named.batchAdvice()) {
       draft.category(Category.COMPONENT).reference("contracts/component-versions.md");
       draft.summary(named.reason());
       return;

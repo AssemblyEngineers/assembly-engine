@@ -35,6 +35,20 @@ public record JarDeclaration(
 
   private static final String COMPONENT_FILE = "component.json";
 
+  /// The outer manifest release, when the archive supplies a valid one.
+  public static Optional<String> release(byte[] jar) {
+    if (!(Zip.steps(jar) instanceof Reading.Accepted<Zip.Entries> entries)) {
+      return Optional.empty();
+    }
+    try {
+      return Jar.archive(entries.value().names(), entries.value().data())
+          .release()
+          .filter(value -> ComponentVersion.parse(value).isPresent());
+    } catch (Abort ignored) {
+      return Optional.empty();
+    }
+  }
+
   /// The declaration of a jar, or nothing when the bytes are no zip file, the zip file has no
   /// `component.json`, or its value is not an object with a string `id`.
   public static Optional<JarDeclaration> read(byte[] jar) {

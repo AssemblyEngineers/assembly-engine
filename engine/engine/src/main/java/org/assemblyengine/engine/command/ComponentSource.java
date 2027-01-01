@@ -18,6 +18,12 @@ public sealed interface ComponentSource {
   /// @param replace allow the requested ids to change their pins
   record Index(List<String> ids, Optional<String> version, String distribution, boolean replace)
       implements ComponentSource {
+    /// The original single-id request preserves existing pins.
+    @SuppressWarnings("OptionalPosition")
+    public Index(String id, Optional<String> version, String distribution) {
+      this(List.of(id), version, distribution, false);
+    }
+
     /// Keep the request immutable and unambiguous.
     public Index {
       ids = List.copyOf(ids);
