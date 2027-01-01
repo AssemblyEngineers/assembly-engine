@@ -1,0 +1,1 @@
+A component that a staying one requires, refused as a JSON stream. Verifies R-DIST-54.

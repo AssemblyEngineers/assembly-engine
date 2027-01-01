@@ -1,0 +1,2 @@
+error[AE1003]: `fixture.kit` is given twice.
+  = help: Give it once.

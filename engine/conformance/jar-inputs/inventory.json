@@ -2408,6 +2408,72 @@
       "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
     },
     {
+      "path": "engine/conformance/fixtures/distribution/remove-json/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "classification": "generated",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-one/site/.ae/components/587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc.jar",
+      "classification": "generated",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-one/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-refused-json/site/.ae/components/587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc.jar",
+      "classification": "generated",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-refused-json/site/.ae/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
+      "classification": "generated",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-refused/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "classification": "generated",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-refused/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-refused/site/.ae/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
+      "classification": "generated",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-together/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "classification": "generated",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-together/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/remove-together/site/.ae/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
+      "classification": "generated",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
       "path": "engine/conformance/fixtures/distribution/restore-mismatched-jar/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
       "classification": "generated",
       "sha256": "3a52df9076b013a41a9202093f90029fa22a347be06bc1112b7c8db4e9463cd9",

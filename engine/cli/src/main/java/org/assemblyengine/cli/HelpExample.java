@@ -53,6 +53,7 @@ record HelpExample(String line, Optional<Next> next) {
           alone("ae world undo-conversion", " --preview"),
           alone("ae world recover", ""),
           alone("ae component add", " sample.chime --distribution distribution.json"),
+          alone("ae component remove", " sample.chime"),
           alone("ae info", SERVER),
           alone("ae fetch registry", SERVER),
           alone(

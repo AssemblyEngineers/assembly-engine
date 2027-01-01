@@ -748,6 +748,15 @@ final class CodeCauses {
         Cause.UNKNOWN_COMPONENT,
         Cause.UNKNOWN_VERSION,
         Cause.WRONG_SIZE);
+    define(
+        definitions,
+        Code.COMPONENT_REMOVAL,
+        Cause.BUILT,
+        Cause.LIBRARY_LOCKED,
+        Cause.LOCK_CHANGED,
+        Cause.REQUIRED,
+        Cause.UNKNOWN_COMPONENT,
+        Cause.USED);
   }
 
   /// Solver findings cover admission, execution and retained solver data.

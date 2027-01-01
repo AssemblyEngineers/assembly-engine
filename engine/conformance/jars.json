@@ -31946,6 +31946,72 @@
       "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8"
     },
     {
+      "path": "distribution/remove-json/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/remove-json",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/remove-one/site/.ae/components/587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc.jar",
+      "case": "distribution/remove-one",
+      "archive": "distribution/kit-bare",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc"
+    },
+    {
+      "path": "distribution/remove-one/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "case": "distribution/remove-one",
+      "archive": "distribution/bedrock",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8"
+    },
+    {
+      "path": "distribution/remove-refused-json/site/.ae/components/587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc.jar",
+      "case": "distribution/remove-refused-json",
+      "archive": "distribution/kit-bare",
+      "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc"
+    },
+    {
+      "path": "distribution/remove-refused-json/site/.ae/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
+      "case": "distribution/remove-refused-json",
+      "archive": "distribution/twin",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19"
+    },
+    {
+      "path": "distribution/remove-refused/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/remove-refused",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/remove-refused/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "case": "distribution/remove-refused",
+      "archive": "distribution/bedrock",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8"
+    },
+    {
+      "path": "distribution/remove-refused/site/.ae/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
+      "case": "distribution/remove-refused",
+      "archive": "distribution/twin",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19"
+    },
+    {
+      "path": "distribution/remove-together/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/remove-together",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/remove-together/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "case": "distribution/remove-together",
+      "archive": "distribution/bedrock",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8"
+    },
+    {
+      "path": "distribution/remove-together/site/.ae/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
+      "case": "distribution/remove-together",
+      "archive": "distribution/twin",
+      "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19"
+    },
+    {
       "path": "distribution/restore-mismatched-jar/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
       "case": "distribution/restore-mismatched-jar",
       "archive": "distribution/damaged",

@@ -123,6 +123,10 @@ class CommandsTest {
               synopsis.strip().replaceAll("\\s+", " "));
           continue;
         }
+        if (command.getCommand() instanceof ComponentRemoveCommand) {
+          assertEquals("ae component remove <id> [<id> ...] [--help]", synopsis.strip());
+          continue;
+        }
         if (id.isMultiValue()) {
           assertTrue(synopsis.strip().endsWith(" [" + id.paramLabel() + "...]"), synopsis);
           continue;

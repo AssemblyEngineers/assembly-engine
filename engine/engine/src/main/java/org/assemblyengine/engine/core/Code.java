@@ -179,7 +179,8 @@ public enum Code {
       "AE8028",
       "No element owns the solver store {name}. If the element may already be built, put the"
           + " declaration back before you delete anything."),
-  STALE_SOLVE("AE8029", "The pending solves cannot run: {cause} for {name}.");
+  STALE_SOLVE("AE8029", "The pending solves cannot run: {cause} for {name}."),
+  COMPONENT_REMOVAL("AE8030", "The component {name} cannot be removed: {cause}.");
 
   private final String text;
   private final String template;

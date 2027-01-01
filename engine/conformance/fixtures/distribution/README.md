@@ -1,6 +1,6 @@
 # Distribution fixtures
 
-These conformance fixtures cover `ae component add`. A case gives the command line, the site it runs in, the files a fake host serves, its requests, standard output, standard error, exit status, finding lines and the files it writes. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
+These conformance fixtures cover `ae component add` and `ae component remove`. A case gives the command line, the site it runs in, the files a fake host serves, its requests, standard output, standard error, exit status, finding lines and the files it writes. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 
 `engine/tools/DistributionFixtures.java` specifies the case files and signatures. The test build materializes the jars from the component jars of `transitive-requires` and the two block packs of `block-packs/shared-family`. Each sound copy has the zip file comment `assembly engine distribution fixture`. The jars of `fixture.kit` and `fixture.twin`, which carry libraries, are built from the files of `engine/conformance/jar-inputs/distribution/libraries/` by the recipes of `engine/conformance/jars.json`, each with that comment followed by its own name. The corruption cases keep the changes their rows specify, including wrong lengths, flipped bytes and bytes that are not a zip file. The index, signatures, locks and expected outputs retain their literal byte assertions.
 
@@ -65,11 +65,19 @@ A component can carry one library: the kits, defaults and other design files tha
 
 `R-DIST-49`. A run writes the jars first, then each library in the order its component was met, its files in code point order of their paths, and `ae.lock` last. A library's directory is made whole and durable under a temporary name and then moved into place, so a stop never leaves part of one. Two components that carry the same files share one directory, which is stored once. A refused or failed run may leave a library's directory whose files have the fingerprint of its path, as it may leave a jar.
 
-`R-DIST-50`. A component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar. A component whose locked jar changed is a line `replaced: <id> <old> -> <new>` instead, each side the release its jar gives, if any, and the fingerprint, and with `--json` it is a member of `added` with its new fingerprint. A run that replaced or removed a locked library also names each such library after the components, in code point order of their ids: a line `library replaced: <id> <old> -> <new>` or `library removed: <id> <old>`, or, with `--json`, a member `libraries` of the finished event holding objects with `id`, `from` and, unless removed, `to`. No other result has the member.
+`R-DIST-50`. A component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar. A component whose locked jar changed is a line `replaced: <id> <old> -> <new>` instead, each side the release its jar gives, if any, and the fingerprint, and with `--json` it is a member of `added` with its new fingerprint. A run that replaced or removed a locked library also names each such library after the components, in code point order of their ids: a line `library replaced: <id> <old> -> <new>` or `library removed: <id> <old>`, or, with `--json`, a member `libraries` of the finished event holding objects with `id`, `from` and, unless removed, `to`. No other result of the command has the member.
 
 `R-DIST-51`. With `--replace`, a run may change the library locked under an id when the run may replace that component and chooses another jar for it, the site holds the jar the lock names with the locked fingerprint, that jar carries the library the lock names, and either nothing is at the place of the library's directory, not even a link, or the files of the directory there still have that fingerprint. The lock then names the library of the new jar, or none under the id when the new jar carries none, and the old directory stays. The other refusals of `R-DIST-46` give a reason with `--replace` that says which condition failed and what to do. An index search judges each release it considers against the lock it started from, and the first release whose library it may not change ends the search with that refusal alone. With `--replace`, when that release was not pinned with `--version`, the reason ends by naming it if the library did not come with the component. The other reasons say how to clear the way for the same command.
 
 `R-DIST-52`. When only the last of those conditions fails, because the directory's files were edited or because something that is not a directory is at its place, such as a plain file or a link whose target is not there, the run is refused with the `AE8007` finding a load gives there, with a reason, and what is there stays. A run in which any component is refused stores and locks nothing of the others. When the place cannot be looked at, the run ends as an I/O failure, since nothing shows that it is empty. The place is looked at again after the jars and libraries are stored, just before the lock is moved into place, and a change there by then is refused the same. What the run stored may stay, and no `ae.lock` is written.
+
+## Removing
+
+The rules are in [component versions](../../../../contracts/component-versions.md#removing). The engine's own tests hold the refusals that need a built world or an edited library.
+
+`R-DIST-53`. `ae component remove <id>...` takes the components out of `ae.lock`, each with the library that came with it, writes no other file and sends no request. The result has a line `removed: <id> <jar>` for each component, with the release its jar gives, if any, and the fingerprint, then a line `library removed: <id> <library>` for each library, both in code point order of the ids. With `--json`, the started event has the ids as `ids`, and the finished event has `removed`, `left` and, when a library was removed, `libraries`.
+
+`R-DIST-54`. All ids of a run are judged together against the lock that would remain. Every refusal is reported in code point order of the ids, and a refused run leaves `ae.lock` as it is.
 
 ## Cases
 
@@ -99,9 +107,9 @@ A component can carry one library: the kits, defaults and other design files tha
 | `usage-json` | `R-DIST-10` | A usage error with --json prints the line on standard error and no event. |
 | `usage-before-lock` | `R-DIST-10`, `R-DIST-13` | A usage error with a lock the registry refuses: the usage error comes first. |
 | `usage-component-alone` | `R-DIST-11` | ae component with no word after it. |
-| `usage-component-unknown` | `R-DIST-11` | ae component followed by a word that is not add. |
+| `usage-component-unknown` | `R-DIST-11` | ae component followed by a word that is none of its commands. |
 | `help-add` | `R-DIST-12` | The help of ae component add: both usage lines, then the options. |
-| `help-component` | `R-DIST-12` | The help of ae component lists add. |
+| `help-component` | `R-DIST-12` | The help of ae component lists its commands. |
 | `config-not-a-value` | `R-DIST-1`, `R-DIST-39` | A distribution file that is not a JSON text: refused, named and placed by the file as written, and no request is sent. |
 | `config-invalid-members` | `R-DIST-2` | A distribution file with no key does not match its schema. |
 | `config-small-order-key` | `R-DIST-2` | A distribution file that lists the all-zero key, an encoding of a point of small order, does not match its schema: refused before any request, since a signature under that key needs no private key. |
@@ -235,3 +243,12 @@ A component can carry one library: the kits, defaults and other design files tha
 | `library-replaced-edited-during` | `R-DIST-52` | The author edits the library after the run judged it, while the jar of another component is downloading. It is judged again, and nothing is stored. |
 | `library-replaced-index-hand-locked` | `R-DIST-51` | The same search meets a library the author locked by hand, and names the release it stopped at. It goes back to no older release. |
 | `library-replaced-index-pinned` | `R-DIST-51` | The library locked by hand again, with the release pinned by --version: there is no search, so the refusal names no release. |
+| `remove-one` | `R-DIST-53` | ae component remove takes one component out of the lock. The jar stays, nothing else is written and no host is asked. |
+| `remove-together` | `R-DIST-53` | fixture.twin requires fixture.kit, and both go in one run, each with its library. |
+| `remove-json` | `R-DIST-53` | The removal of one component with its library as a JSON stream. |
+| `remove-refused` | `R-DIST-54` | One id the lock does not name beside one that a component that stays requires and its library uses: every reason is reported and the lock stays. |
+| `remove-refused-json` | `R-DIST-54` | A component that a staying one requires, refused as a JSON stream. |
+| `usage-remove-nothing` | `R-DIST-10` | ae component remove with no id. |
+| `usage-remove-twice` | `R-DIST-10` | One id given twice to ae component remove. |
+| `usage-remove-option` | `R-DIST-10` | An option of ae component add that ae component remove does not take. |
+| `help-remove` | `R-DIST-12` | The help of ae component remove. |

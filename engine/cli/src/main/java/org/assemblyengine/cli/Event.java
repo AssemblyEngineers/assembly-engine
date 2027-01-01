@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.DiffOutcome;
@@ -39,8 +40,8 @@ import org.assemblyengine.engine.layout.WorldView;
 /// The records are grouped by the command that emits them, in the order the commands appear in
 /// [EventJson]: `ae fmt`, `fix`, `fetch`, `prune snapshots`, `prune scene`, `plan`, `apply`,
 /// `rollback`, `check`, `index`, `render`, `assets build`, `info`, `query`, `receipt note`,
-/// `explain` and `component add`, then the view of `ae render` that finished without an image, the
-/// refusal and the failure.
+/// `explain`, `component add` and `component remove`, then the view of `ae render` that finished
+/// without an image, the refusal and the failure.
 sealed interface Event {
   /// A conversion preview, confirmation or recovery returns one complete canonical object.
   ///
@@ -335,6 +336,18 @@ sealed interface Event {
 
   /// `ae component add` succeeded: what it did with each component and library.
   record ComponentsMet(ComponentsAdded done) implements Event {}
+
+  /// `ae component remove` began, before it read anything, with the ids as the command line gave
+  /// them. It fires no progress.
+  record ComponentRemovalStarted(List<String> ids) implements Event {
+    /// Copies the ids.
+    public ComponentRemovalStarted {
+      ids = List.copyOf(ids);
+    }
+  }
+
+  /// `ae component remove` succeeded: what left the lock and what stays in the world.
+  record ComponentsGone(ComponentsRemoved done) implements Event {}
 
   /// A standalone solve began with the requested element and solver.
   record SolveStarted(String element, String component, String solver) implements Event {}

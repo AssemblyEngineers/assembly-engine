@@ -333,6 +333,15 @@ final class ArgumentOrder {
     }
   }
 
+  /// Checks the arguments of `ae component remove`, which takes one or more distinct ids.
+  static final class RemoveArguments implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      return check(arguments, command, info, ArgumentOrder::removed);
+    }
+  }
+
   /// Checks the arguments of `ae component add`, which takes ids among its options in any place, by
   /// reading them from the left in the order [#afterAdd] gives.
   static final class AddArguments implements IParameterPreprocessor {
@@ -957,6 +966,24 @@ final class ArgumentOrder {
     }
     var line = new UsageText.Typed(command, arguments);
     return addTogether(line, given, ids.stream().findFirst().orElse(""));
+  }
+
+  /// The cause for the arguments of `ae component remove`, which are read from the left: an option,
+  /// since it takes none, a repeated id, an id outside its form, and at the end no id at all.
+  private static Optional<Refusal> removed(List<String> arguments, CommandSpec command) {
+    var ids = new LinkedHashSet<String>();
+    var form = new Form.ComponentId();
+    for (String word : arguments) {
+      if (word.startsWith("-")) return unknown(command, word, arguments);
+      if (!ids.add(word)) return twice(UsageText.typed(word));
+      if (form.read(word).isEmpty()) return notAccepted(word, ID, form);
+    }
+    return ids.isEmpty()
+        ? Optional.of(
+            Refusal.missing(
+                "add a component id",
+                needsAll(new UsageText.Typed(command, arguments), List.of(ID))))
+        : Optional.empty();
   }
 
   /// The cause when the options of `ae component add` that were read do not go together: files with

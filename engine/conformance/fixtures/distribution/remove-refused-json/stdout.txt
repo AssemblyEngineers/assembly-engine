@@ -1,0 +1,2 @@
+{"command":"component remove","event":"started","ids":["fixture.kit"]}
+{"event":"refused","findings":[{"cause":"required","code":"AE8030","message":"The component fixture.kit cannot be removed. The locked component fixture.twin requires fixture.kit. Remove both in one command, or keep fixture.kit.","name":"fixture.kit"}]}

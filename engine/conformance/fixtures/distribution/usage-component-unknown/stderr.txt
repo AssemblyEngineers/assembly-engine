@@ -1,2 +1,2 @@
-error[AE1003]: `ae component` has no command `remove`.
+error[AE1003]: `ae component` has no command `take`.
   = help: Run `ae component --help` for the commands.

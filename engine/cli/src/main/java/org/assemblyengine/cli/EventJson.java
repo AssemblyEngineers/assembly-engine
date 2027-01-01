@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.PruneRequest;
 import org.assemblyengine.engine.command.Pruned;
@@ -99,6 +100,8 @@ final class EventJson {
       case Event.ComponentFilesStarted started ->
           started("component add", "files", strings(started.files()));
       case Event.ComponentsMet met -> componentsMet(met.done());
+      case Event.ComponentRemovalStarted started -> removing(started);
+      case Event.ComponentsGone gone -> componentsGone(gone.done());
       case Event.SolveStarted started -> solving(started);
       case Event.SolveProgress progress -> solveProgress(progress);
       case Event.SolveFinished finished -> finished(finished.result());
@@ -505,9 +508,9 @@ final class EventJson {
     for (ComponentsAdded.Met component : done.met()) {
       switch (component) {
         case ComponentsAdded.Met.Added(var id, var fingerprint) ->
-            added.add(addedComponent(id, fingerprint));
+            added.add(component(id, fingerprint));
         case ComponentsAdded.Met.Replaced(var id, _, var to) ->
-            added.add(addedComponent(id, to.fingerprint()));
+            added.add(component(id, to.fingerprint()));
         case ComponentsAdded.Met.Unchanged(var id) -> unchanged.add(text(id));
       }
     }
@@ -522,7 +525,32 @@ final class EventJson {
     return object(members);
   }
 
-  private static JsonValue addedComponent(String id, String fingerprint) {
+  private static JsonValue removing(Event.ComponentRemovalStarted started) {
+    return started("component remove", "ids", strings(started.ids()));
+  }
+
+  /// The finished event of `ae component remove`:the components that left the lock, as their id and
+  /// fingerprint, and the paths that stay. The libraries and the elements that left with them are
+  /// members only when there are any.
+  private static JsonValue componentsGone(ComponentsRemoved done) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("event", text("finished"));
+    members.put("left", strings(done.left()));
+    members.put(
+        "removed",
+        new JsonArray(
+            done.removed().stream()
+                .map(removed -> component(removed.id(), removed.jar().fingerprint()))
+                .toList()));
+    if (!done.libraries().isEmpty()) {
+      members.put(
+          "libraries", new JsonArray(done.libraries().stream().map(EventJson::library).toList()));
+    }
+    if (!done.withdrawn().isEmpty()) members.put("withdrawn", strings(done.withdrawn()));
+    return object(members);
+  }
+
+  private static JsonValue component(String id, String fingerprint) {
     return object(Map.of("fingerprint", text(fingerprint), "id", text(id)));
   }
 

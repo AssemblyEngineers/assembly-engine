@@ -1,1 +1,1 @@
-ae component followed by a word that is not add. Verifies R-DIST-11.
+ae component followed by a word that is none of its commands. Verifies R-DIST-11.

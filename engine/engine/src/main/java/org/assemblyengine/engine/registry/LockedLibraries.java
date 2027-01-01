@@ -3,6 +3,7 @@ package org.assemblyengine.engine.registry;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -43,6 +44,24 @@ public final class LockedLibraries {
                   .sorted(CodePointOrder.INSTANCE)
                   .toList());
     };
+  }
+
+  /// The component ids a locked library uses, read without loading a component, or nothing when the
+  /// library is missing, edited or broken.
+  ///
+  /// @param locked the ids of the locked components, which a library's uses must be among
+  /// @throws EngineIoException when reading the library fails
+  public static Optional<List<String>> uses(
+      WorldView layout, Fingerprint library, Set<String> locked) throws EngineIoException {
+    return switch (Library.check(RegistryFiles.of(layout), library, locked)) {
+      case Reading.Refused<Library.Kept> _ -> Optional.empty();
+      case Reading.Accepted<Library.Kept> kept -> Optional.of(kept.value().uses());
+    };
+  }
+
+  /// The path of the file in which a locked library names what it uses, relative to the world.
+  public static String descriptor(WorldView layout, Fingerprint library) {
+    return RegistryFiles.of(layout).library(library) + "/library.json";
   }
 
   /// The path of a library's directory, relative to the site directory: `.ae/libraries/` and the

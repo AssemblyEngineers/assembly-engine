@@ -182,7 +182,7 @@ interface Form<T> extends ITypeConverter<T> {
     }
   }
 
-  /// The component id of `ae component add`: lowercase names joined by `.`.
+  /// The component id of an `ae component` command: lowercase names joined by `.`.
   final class ComponentId implements Form<String> {
     @Override
     public Optional<String> read(String text) {

@@ -1,0 +1,1 @@
+ae component remove takes one component out of the lock. The jar stays, nothing else is written and no host is asked. Verifies R-DIST-53.

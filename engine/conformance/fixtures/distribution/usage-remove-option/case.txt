@@ -1,0 +1,1 @@
+An option of ae component add that ae component remove does not take. Verifies R-DIST-10.

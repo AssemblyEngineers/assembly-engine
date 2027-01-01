@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.Pruned;
 import org.assemblyengine.engine.command.Queried;
@@ -232,16 +233,15 @@ final class EventSink {
           Event.ExplainStarted _,
           Event.ComponentStarted _,
           Event.ComponentFilesStarted _,
+          Event.ComponentRemovalStarted _,
           Event.SolveStarted _,
           Event.StaleSolveStarted _,
           Event.StaleSolveJob _,
           Event.SolveProgress _,
           Event.StagesApplied _,
           Event.StagesRolledBack _ -> {}
-      case Event.ComponentsMet met -> {
-        met.done().met().forEach(component -> out.print(componentLine(component) + "\n"));
-        met.done().libraries().forEach(library -> out.print(libraryLine(library) + "\n"));
-      }
+      case Event.ComponentsMet met -> componentsMet(met.done());
+      case Event.ComponentsGone gone -> componentsGone(gone.done());
       case Event.Finished finished ->
           out.print(
               "files: " + finished.files() + ", rewritten: " + finished.rewritten().size() + "\n");
@@ -537,6 +537,11 @@ final class EventSink {
     pruned.paths().forEach(path -> out.print(verb + path + "\n"));
   }
 
+  private void componentsMet(ComponentsAdded done) {
+    done.met().forEach(component -> out.print(componentLine(component) + "\n"));
+    done.libraries().forEach(library -> out.print(libraryLine(library) + "\n"));
+  }
+
   /// Draws a component `ae component add` met as one line: its id and fingerprint when it was
   /// added, its id and both jars when it was replaced, and its id alone when it was in the lock
   /// already.
@@ -561,6 +566,19 @@ final class EventSink {
         .to()
         .map(to -> "library replaced: " + library.id() + " " + library.from() + " -> " + to)
         .orElseGet(() -> "library removed: " + library.id() + " " + library.from());
+  }
+
+  /// Draws each component and library that left the lock, then the elements that leave the world
+  /// with the next plan, then each path that stays for the person to delete.
+  private void componentsGone(ComponentsRemoved done) {
+    done.removed()
+        .forEach(component ->
+            out.print("removed: " + component.id() + " " + lockedJar(component.jar()) + "\n"));
+    done.libraries().forEach(library -> out.print(libraryLine(library) + "\n"));
+    if (!done.withdrawn().isEmpty()) {
+      out.print("the next plan takes out: " + String.join(", ", done.withdrawn()) + "\n");
+    }
+    done.left().forEach(path -> out.print("left in place: " + path + "\n"));
   }
 
   /// Keep the refusal's precedence and list the individual dependencies in receipt order.

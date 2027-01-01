@@ -1,0 +1,1 @@
+One id given twice to ae component remove. Verifies R-DIST-10.

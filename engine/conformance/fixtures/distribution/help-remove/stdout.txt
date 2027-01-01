@@ -1,0 +1,6 @@
+Usage: ae component remove <id> [<id> ...] [--help]
+Removes components from the world's lock and deletes no files.
+      --help   Print this help, and run nothing. Not with --json.
+
+Example:
+  ae component remove sample.chime

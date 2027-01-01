@@ -144,6 +144,14 @@ When no component is locked under the library's ID, the second sentence is "Remo
 
 > The world still has blocks of sample.chime, built by the elements bell and tower. Add sample.chime to uses in world.ae again. If these elements are still in a design, take them out. Plan and apply, then remove sample.chime from uses and repeat this command.
 
+With one element the text says "the element bell" and "If this element is still in a design, take it out." While `uses` in `world.ae` still names the ID, the sentence that adds it again is left out.
+
+An element that a library declares is in the design as long as the lock names the library, and nobody can take it out of a design file. When a library that would leave with the components declares some of the elements, the text says so before the sentence on the designs:
+
+> Remove sample.chime under libraries in world.lock, because that library declares the element arch.
+
+The sentence on the designs then names the other elements, as in "If the element bell is still in a design, take it out.", and is left out when there are none. When a design file of the library cannot be read, the text does not mention the library.
+
 An index or a receipt that cannot be read, or a change that is still pending, refuses with its own finding, because nothing then shows that no blocks are left.
 
 `library_locked`: the lock names a library under the ID that did not come with the component. The four conditions of the section above decide this, with the removal in place of the new jar. An edited library, or something else at the place of its directory, is refused with AE8007 as in that section.
@@ -158,7 +166,7 @@ The elements a library declares leave the design with the library. Their blocks 
 
 The command takes the lock that `ae component add` takes, and looks at the library's place and the lock's bytes again just before it writes. The new lock must also load at least as well as the old one: a finding that a load of the world gives with the new lock and not with the old one refuses the run.
 
-Solved data of the component's elements under `data/solved/` and its private stores under `data/stores/<id>/` stay, in every assembly. The result names them, so the person can delete what they no longer need. A solved file counts when its header names the component. One that cannot be read is left out, since a compile reports it.
+Solved data of the component's elements under `data/solved/` and its private stores under `data/stores/<id>/` stay, in every assembly. The result names them, so the person can delete what they no longer need. A solved file counts when its header names the component and the table of solved bindings ties it only to elements that no design of the assembly declares. A header can name a component only because the world used it during the solve, so the header alone does not show that the file is no longer needed. A file is left out when it, its row in the table or a design of the assembly cannot be read. A compile reports it if nothing uses it.
 
 ```text
 removed: sample.chime 2.0.0 sha256:<jar>
@@ -168,11 +176,11 @@ left in place: bay/data/solved/bell.dat
 left in place: bay/data/stores/sample.chime/
 ```
 
-With `--json`, the finished event has `removed`, an array of objects with `id` and `fingerprint`, and `left`, an array of paths relative to the world. It has `libraries`, with the members of a library removed by `ae component add`, only when one was removed, and `withdrawn`, an array of the names of the built elements that left the design with a library, only when there are any. Components and libraries are in code point order by ID, and paths in code point order.
+With `--json`, the started event has `ids`, the IDs as the command line gave them. The finished event has `removed`, an array of objects with `id` and `fingerprint`, and `left`, an array of paths relative to the world. It has `libraries`, with the members of a library removed by `ae component add`, only when one was removed, and `withdrawn`, an array of the names of the built elements that left the design with a library, only when there are any. Components and libraries are in code point order by ID, and paths in code point order.
 
-Checking, applying and rolling back a plan made before the removal work as before, because they never load extension code.
+Checking, applying and rolling back a plan made before the removal work as before, because they never load extension code. Editing a design or `world.ae` for the removal is an edit like any other, so `ae check` answers that such a plan was not checked until the designs match it again.
 
-Test with synthetic components: one removed alone, one removed with its library, two that require each other, an ID the lock does not name beside one it does, an ID in `uses` of the world and of a locked library, a component that stays and requires the ID, blocks in a dimension other than the first, blocks of another component only, blocks of a component that only shares the start of a segment, a pending change, an unreadable index, a library locked by hand, an edited library, a missing jar with and without a library, a removed library with built elements, with none built and with a design file that cannot be read, a lock changed during the run, solved data and stores that stay, and both output forms. Check that a refused run keeps the bytes of the lock. Follow the steps of the `built` refusal to the end. Check, apply and roll back a plan from before the removal with the component's jar deleted.
+Test with synthetic components: one removed alone, one removed with its library, two that require each other, an ID the lock does not name beside one it does, an ID in `uses` of the world and of a locked library, a component that stays and requires the ID, blocks in a dimension other than the first, blocks of another component only, blocks of a component that only shares the start of a segment, a pending change, an unreadable index, a library locked by hand, an edited library, a missing jar with and without a library, a removed library with built elements, with none built and with a design file that cannot be read, a lock changed during the run, solved data and stores that stay, and both output forms. Check that a refused run keeps the bytes of the lock. Follow the steps of the `built` refusal to the end, once for an element of a design and once for an element of a library. Check, apply and roll back a plan from before the removal with the component's jar deleted.
 
 ## Compatibility and proof
 

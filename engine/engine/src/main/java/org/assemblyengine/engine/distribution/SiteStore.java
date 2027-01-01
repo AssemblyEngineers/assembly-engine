@@ -22,7 +22,7 @@ import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.RegistryFiles;
 
-/// The files of the site that `ae component add` reads and writes besides the lock: the jars under
+/// The files of the site that the `ae component` commands read and write: the jars under
 /// `.ae/components/`, the libraries under `.ae/libraries/` and `ae.lock` itself. A file, or the
 /// directory of a library, is written under a temporary name beside its place, made durable, and
 /// moved into place, so a stop never leaves half of one for a reader to find.

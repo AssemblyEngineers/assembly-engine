@@ -38,6 +38,7 @@ sealed interface SiteCommand
         IndexDiffCommand,
         IndexAcceptDriftCommand,
         ComponentAddCommand,
+        ComponentRemoveCommand,
         ExplainCommand,
         SolveCommand,
         CheckSolveCommand {

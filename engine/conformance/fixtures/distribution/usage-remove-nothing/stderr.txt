@@ -1,0 +1,2 @@
+error[AE1003]: `ae component remove` needs `<id>`.
+  = help: Write `ae component remove <id>`.

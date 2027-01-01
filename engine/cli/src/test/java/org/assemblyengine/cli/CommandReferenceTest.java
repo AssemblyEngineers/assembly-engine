@@ -28,7 +28,9 @@ class CommandReferenceTest {
 
     assertEquals(expected, commands().stream().map(command -> string(command, "name")).toList());
     assertTrue(expected.contains("ae component add"), expected.toString());
-    assertEquals(strings("ae component add"), command("ae component").members().get("subcommands"));
+    assertEquals(
+        strings("ae component add", "ae component remove"),
+        command("ae component").members().get("subcommands"));
   }
 
   @Test
@@ -77,6 +79,9 @@ class CommandReferenceTest {
     assertEquals(YES, file.members().get("repeatable"));
     assertEquals(
         YES, objects(command("ae check"), "arguments").getFirst().members().get("required"));
+    JsonObject removed = objects(command("ae component remove"), "arguments").getFirst();
+    assertEquals(YES, removed.members().get("required"));
+    assertEquals(YES, removed.members().get("repeatable"));
   }
 
   @Test

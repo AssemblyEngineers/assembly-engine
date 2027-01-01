@@ -30,12 +30,10 @@ import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.ComponentVersion;
-import org.assemblyengine.engine.registry.Families;
 import org.assemblyengine.engine.registry.JarDeclaration;
 import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.RegistryFiles;
-import org.jspecify.annotations.Nullable;
 
 /// Adds components to a site's lock, from the signed index a distribution file names or from jars
 /// on disk, each with the library its jar carries, locked under the component's id. A run takes the
@@ -54,8 +52,6 @@ public final class ComponentAdder {
   public static final Duration READ_TIMEOUT = Duration.ofMinutes(2);
 
   private static final int INDEX_LIMIT = 1_048_576;
-  // How a load finds a library directory that no longer has the files it was stored with.
-  private static final Set<Cause> EDITED = EnumSet.of(Cause.FINGERPRINT_MISMATCH, Cause.NOT_A_FILE);
   // The causes that are of a component's id, of the lock or of another component, and not of what
   // its jar or library holds. Refusing them for a finding the site already gives would keep it from
   // getting a library it lacks. Every other cause refuses, so a new one does until it is listed
@@ -73,8 +69,8 @@ public final class ComponentAdder {
           EnumSet.of(Cause.ASYMMETRIC_TRANSITION, Cause.SHARED_FAMILY));
 
   private final Path site;
-  private final @Nullable WorldView layout;
   private final RegistryFiles files;
+  private final LockedSite current;
   private final Duration readTimeout;
   private final FileDurability durability;
 
@@ -86,17 +82,17 @@ public final class ComponentAdder {
   /// An adder whose forces go through `durability`, so a test can stop a run before any of them.
   ComponentAdder(Path site, Duration readTimeout, FileDurability durability) {
     this.site = site;
-    layout = null;
     files = RegistryFiles.original(site);
+    current = new LockedSite(site, null, files);
     this.readTimeout = readTimeout;
     this.durability = durability;
   }
 
   /// Resolve the local distribution and jars from the world root, and publish its lock last.
   public ComponentAdder(WorldView layout, Duration readTimeout) {
-    this.site = layout.root();
-    this.layout = layout;
+    site = layout.root();
     files = RegistryFiles.of(layout);
+    current = new LockedSite(site, layout, files);
     this.readTimeout = readTimeout;
     durability = FileDurability.SYSTEM;
   }
@@ -106,7 +102,7 @@ public final class ComponentAdder {
   /// @throws EngineIoException when a file cannot be read or written or the host cannot be reached
   public Outcome<ComponentsAdded> add(ComponentSource source) throws EngineIoException {
     try (var _ = ComponentsLock.take(files)) {
-      return switch (layout == null ? SiteLock.read(site) : SiteLock.read(layout)) {
+      return switch (current.lock()) {
         case Outcome.Refused<SiteLock.Present> refused -> refused.refusedAs();
         case Outcome.Done<SiteLock.Present> present -> run(source, present.value());
       };
@@ -583,7 +579,7 @@ public final class ComponentAdder {
                 && library.stream().noneMatch(files -> lacks(id, files, additions))))) {
       additions.keep(id);
     } else if (changing) {
-      additions.replace(id, held(before), fingerprint, jar);
+      additions.replace(id, current.jar(before), fingerprint, jar);
     } else {
       additions.add(id, fingerprint, jar);
     }
@@ -592,12 +588,6 @@ public final class ComponentAdder {
     } else if (changing) {
       additions.drop(id);
     }
-  }
-
-  /// A jar the lock names, with its release when the site holds the jar.
-  private ComponentsAdded.LockedJar held(Fingerprint fingerprint) throws EngineIoException {
-    return new ComponentsAdded.LockedJar(
-        SiteStore.held(files, fingerprint).flatMap(JarDeclaration::release), fingerprint.text());
   }
 
   // Carried libraries
@@ -673,46 +663,10 @@ public final class ComponentAdder {
             + foreign);
   }
 
-  /// Refuses where the lock would stop naming a directory that holds something of the author's: a
-  /// load of the lock to be no longer looks there, so it would drop out of the design without a
-  /// word. A place with nothing at it, not even a link, has nothing to lose.
+  /// Ends the run where the lock would stop naming something of the author's.
   private void requireNothingLost(String id, Fingerprint locked) throws EngineIoException {
-    String directory = files.library(locked);
-    for (Finding finding : loaded()) {
-      if (!(finding instanceof Finding.Named named
-          && named.code() == Code.LOCK_LIBRARY
-          && named.name().equals(id))) {
-        continue;
-      }
-      if (EDITED.contains(named.cause())) {
-        throw refused(
-            named,
-            "The files of the library "
-                + id
-                + " in "
-                + directory
-                + " were edited, and this update would stop using them. Copy your changes to a"
-                + " library of your own under another ID, give its elements other names, then"
-                + " delete that directory and repeat this command.");
-      }
-      // A load calls a plain file or a dangling link at the directory's place a missing library.
-      if (named.cause() == Cause.MISSING && SiteStore.at(files, directory).isPresent()) {
-        throw refused(
-            named,
-            "Something that is not a directory is at "
-                + directory
-                + ", where the library "
-                + id
-                + " is stored. Move it away, then repeat this command.");
-      }
-    }
-  }
-
-  /// The load's own finding of a library, with the reason an update refuses for it.
-  private static Ended refused(Finding.Named load, String reason) {
-    return new Ended(
-        new Finding.Named(
-            load.code(), load.cause(), load.place(), load.name(), FindingCells.NONE, reason));
+    Optional<Finding> lost = current.lost(id, locked, "update");
+    if (lost.isPresent()) throw new Ended(lost.get());
   }
 
   /// A refused replacement says which condition of a library's replacement failed.
@@ -791,33 +745,15 @@ public final class ComponentAdder {
       additions.locked(id).ifPresent(jar -> jars.add(new Place.WholeFile(files.jar(jar))));
     }
 
-    List<Finding> known = loaded().stream().map(ComponentAdder::withoutUnmetNames).toList();
-    var proposed =
-        layout == null
-            ? ComponentRegistry.read(site, candidate)
-            : ComponentRegistry.read(layout, candidate);
-    return findings(proposed).stream()
+    List<Finding> known = current.loaded().stream().map(LockedSite::withoutUnmetNames).toList();
+    return current.loaded(candidate).stream()
         .filter(finding ->
-            !known.contains(withoutUnmetNames(finding))
+            !known.contains(LockedSite.withoutUnmetNames(finding))
                 || refusesAnyway(finding, carried, jars)
                 || (finding instanceof Finding.Named named
                     && named.batchAdvice()
                     && (additions.met(named.name()) || additions.met(named.provider()))))
         .toList();
-  }
-
-  /// The findings a load of the site as it is gives.
-  private List<Finding> loaded() throws EngineIoException {
-    return findings(layout == null ? ComponentRegistry.read(site) : ComponentRegistry.read(layout));
-  }
-
-  /// The finding, without the names of the components it lacks if it is of an unmet requirement.
-  /// Adding one of several missing components shortens that list, and the finding stays one that
-  /// the site already gives.
-  private static Finding withoutUnmetNames(Finding finding) {
-    return finding instanceof Finding.Named named && named.cause() == Cause.UNKNOWN_REQUIREMENT
-        ? new Finding.Named(named.code(), named.cause(), named.place(), named.name())
-        : finding;
   }
 
   /// Whether a finding is of a component whose library the run carries, by its name or by its place
@@ -830,10 +766,6 @@ public final class ComponentAdder {
             || (finding instanceof Finding.Named named && carried.contains(named.name()));
     return ofCarried
         && !OF_THE_SITE.getOrDefault(finding.code(), Set.of()).contains(finding.cause());
-  }
-
-  private static List<Finding> findings(Outcome<Families> read) {
-    return read instanceof Outcome.Refused<Families> refused ? refused.findings() : List.of();
   }
 
   private static Finding index(Cause cause, Place place, String name) {

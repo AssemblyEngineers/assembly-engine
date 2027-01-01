@@ -1,0 +1,4 @@
+component
+remove
+fixture.kit
+fixture.kit
