@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.plan.element;
+package org.assemblyengine.engine.core;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

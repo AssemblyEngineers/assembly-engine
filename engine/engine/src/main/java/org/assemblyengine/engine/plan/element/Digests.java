@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.language.Site;
 

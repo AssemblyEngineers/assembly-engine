@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Site;
@@ -25,7 +26,6 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.jspecify.annotations.Nullable;
 
 /// Derive the assembly's solved-file table from checked declarations, never from file names.

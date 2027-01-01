@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.plan.element;
+package org.assemblyengine.engine.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -142,6 +142,7 @@ class DataFingerprintsTest {
       return Fingerprint.of(bytes);
     });
   }
+
   private static EditorResult.Source named(EditorResult result) {
     return result.bound().orElseThrow().authoring().orElseThrow().named().get("tablet");
   }

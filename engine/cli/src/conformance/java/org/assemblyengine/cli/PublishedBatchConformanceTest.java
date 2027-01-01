@@ -22,7 +22,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
-import org.assemblyengine.engine.plan.element.HashCounts;
+import org.assemblyengine.engine.core.HashCounts;
 import org.assemblyengine.engine.solve.ReplayCounts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

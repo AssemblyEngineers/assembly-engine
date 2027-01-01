@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.plan.element;
+package org.assemblyengine.engine.core;
 
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.Fingerprint;

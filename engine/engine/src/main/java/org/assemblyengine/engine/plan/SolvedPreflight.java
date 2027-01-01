@@ -12,11 +12,11 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.language.Site;
@@ -317,7 +317,7 @@ final class SolvedPreflight {
         || !(extension.orElseThrow().effective().get(read.member())
             instanceof Site.MemberValue.DataFileValue file)) return false;
     byte[] bytes = files.get(file.path());
-    return bytes != null && Fingerprint.of(bytes).equals(read.digest());
+    return bytes != null && DataFingerprints.of(bytes).equals(read.digest());
   }
 
   /// A record belongs to one slot. Check its declarations before reusing a shared replay.

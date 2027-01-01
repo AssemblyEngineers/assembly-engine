@@ -8,7 +8,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.plan.element.DataFingerprints;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.extension.api.ValueDeclarations.Publication;
 import org.assemblyengine.extension.api.ValueKey;
 import org.assemblyengine.extension.api.space.Position;
