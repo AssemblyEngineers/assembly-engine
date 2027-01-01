@@ -66,6 +66,44 @@ class ForbiddenApiTest {
         .doTest();
   }
 
+  /// An object that hands out the time is as much a clock as a call that returns it.
+  @Test
+  void refusesEverySourceOfTheSystemTime() {
+    helper
+        .addSourceLines(
+            "TimeSources.java",
+            """
+            import java.time.Clock;
+            import java.time.Duration;
+            import java.time.Instant;
+            import java.time.InstantSource;
+            import java.time.ZoneOffset;
+            import java.util.function.Supplier;
+
+            class TimeSources {
+              void system() {
+                // BUG: Diagnostic contains: wall clock
+                InstantSource a = InstantSource.system();
+                // BUG: Diagnostic contains: wall clock
+                Supplier<InstantSource> b = InstantSource::system;
+                // BUG: Diagnostic contains: wall clock
+                Clock c = Clock.tickMillis(ZoneOffset.UTC);
+                // BUG: Diagnostic contains: wall clock
+                Clock d = Clock.tickSeconds(ZoneOffset.UTC);
+                // BUG: Diagnostic contains: wall clock
+                Clock e = Clock.tickMinutes(ZoneOffset.UTC);
+              }
+
+              Instant given(InstantSource source, Clock clock) {
+                InstantSource fixed = InstantSource.fixed(Instant.EPOCH);
+                Clock coarse = Clock.tick(clock, Duration.ofSeconds(1));
+                return fixed.instant().isBefore(coarse.instant()) ? source.instant() : Instant.EPOCH;
+              }
+            }
+            """)
+        .doTest();
+  }
+
   @Test
   void refusesDefaultLocaleDefaultCharsetAndUtf16Order() {
     helper
