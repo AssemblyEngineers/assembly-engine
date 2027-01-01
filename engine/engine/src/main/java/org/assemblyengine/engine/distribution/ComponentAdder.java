@@ -2,7 +2,6 @@ package org.assemblyengine.engine.distribution;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -327,7 +326,8 @@ public final class ComponentAdder {
     }
 
     /// A library that may not change ends the search, even where an older release would fit, so the
-    /// refusal names the release for the user to choose another. A release they named is no search.
+    /// refusal of one that did not come with the component names the release for the user to choose
+    /// another. A release they named is no search.
     private String stopped(Wanted wanted) {
       if (roots.contains(wanted.id()) && request.version().isPresent()) return "";
       return " The search stopped at "
@@ -571,7 +571,8 @@ public final class ComponentAdder {
           pinConflict(id, JarDeclaration.release(jar).orElse(""), additions.lock(), requested));
     }
 
-    // An index search has already judged this library, so no release is named here.
+    // An index search has already refused a library that did not come with its component, the one
+    // refusal that names a release, and this judges again what changed during a download.
     Optional<CarriedLibrary> library = carried(id, jar, additions, source, "");
     // A jar given twice is met again before the run has stored anything of it.
     if (!changing
@@ -598,7 +599,8 @@ public final class ComponentAdder {
   /// holds it, carries that library, and nothing of the author's is where it is stored. A component
   /// the run would add whose jar carries none is refused too when the lock has a library under its
   /// id. Only a requested component gets another jar, since an index search never revisits a locked
-  /// dependency. With --replace, the reason of a refusal ends with `after`.
+  /// dependency. With --replace, the reason ends with `after` when the library did not come with the
+  /// component. The other reasons say how to clear the way, and the same command then goes on.
   private Optional<CarriedLibrary> carried(
       String id, byte[] jar, Additions additions, ComponentSource source, String after)
       throws EngineIoException {
@@ -646,10 +648,9 @@ public final class ComponentAdder {
                           + id
                           + ", so its library cannot be checked. Add the locked release of "
                           + id
-                          + " again with --replace, then repeat this command."
-                          + after));
+                          + " again with --replace, then repeat this command."));
       if (CarriedLibrary.of(held).map(CarriedLibrary::fingerprint).equals(locked)) {
-        requireNothingLost(id, locked.get(), after);
+        requireNothingLost(id, locked.get());
         return library;
       }
     }
@@ -666,8 +667,7 @@ public final class ComponentAdder {
   /// Refuses where the lock would stop naming a directory that holds something of the author's: a
   /// load of the lock to be no longer looks there, so it would drop out of the design without a
   /// word. A place with nothing at it, not even a link, has nothing to lose.
-  private void requireNothingLost(String id, Fingerprint locked, String after)
-      throws EngineIoException {
+  private void requireNothingLost(String id, Fingerprint locked) throws EngineIoException {
     String directory = files.library(locked);
     for (Finding finding : loaded()) {
       if (!(finding instanceof Finding.Named named
@@ -684,20 +684,17 @@ public final class ComponentAdder {
                 + directory
                 + " were edited, and this update would stop using them. Copy your changes to a"
                 + " library of your own under another ID, give its elements other names, then"
-                + " delete that directory and repeat this command."
-                + after);
+                + " delete that directory and repeat this command.");
       }
       // A load calls a plain file or a dangling link at the directory's place a missing library.
-      if (named.cause() == Cause.MISSING
-          && Files.exists(files.root().resolve(directory), LinkOption.NOFOLLOW_LINKS)) {
+      if (named.cause() == Cause.MISSING && SiteStore.at(files, directory).isPresent()) {
         throw refused(
             named,
             "Something that is not a directory is at "
                 + directory
                 + ", where the library "
                 + id
-                + " is stored. Move it away, then repeat this command."
-                + after);
+                + " is stored. Move it away, then repeat this command.");
       }
     }
   }
@@ -745,6 +742,10 @@ public final class ComponentAdder {
 
     store(additions);
 
+    // A person may have edited a library after it was judged, while the run stored its files.
+    for (ComponentsAdded.LibraryChange change : done.value().libraries()) {
+      requireNothingLost(change.id(), additions.libraryAtStart(change.id()).orElseThrow());
+    }
     // Another run or a person may have written the lock while this one waited for the host. The
     // lock to be was made from the lock read at the start, so writing it would drop that change.
     if (!SiteStore.unchanged(files, present)) {

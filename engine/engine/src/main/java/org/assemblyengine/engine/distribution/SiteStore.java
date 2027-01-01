@@ -3,9 +3,11 @@ package org.assemblyengine.engine.distribution;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Map;
@@ -82,6 +84,23 @@ final class SiteStore {
   static boolean holdsLibrary(RegistryFiles files, Fingerprint fingerprint) {
     return Files.isDirectory(
         files.root().resolve(files.library(fingerprint)), LinkOption.NOFOLLOW_LINKS);
+  }
+
+  /// What is at the place of the library at this path, a link as itself, or empty when nothing is.
+  ///
+  /// @throws EngineIoException when the place cannot be looked at, since that does not show that
+  ///     nothing is there
+  static Optional<BasicFileAttributes> at(RegistryFiles files, String library)
+      throws EngineIoException {
+    try {
+      return Optional.of(
+          Files.readAttributes(
+              files.root().resolve(library), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+    } catch (NoSuchFileException _) {
+      return Optional.empty();
+    } catch (IOException e) {
+      throw new EngineIoException(library, "reading the library", e);
+    }
   }
 
   /// Stores the bytes of a jar at the path of its fingerprint, leaving a file that already has them

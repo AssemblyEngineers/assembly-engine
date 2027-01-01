@@ -1,0 +1,7 @@
+component
+add
+fixture.kit
+fixture.twin
+--replace
+--distribution
+{config}/distribution.json

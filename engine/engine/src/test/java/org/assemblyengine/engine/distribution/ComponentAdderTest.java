@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -15,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -33,6 +37,7 @@ import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -228,6 +233,54 @@ class ComponentAdderTest {
     assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
     assertEquals("authored", Files.readString(edited));
     assertFalse(Files.exists(site.resolve(".ae/components/" + KIT2 + ".jar")));
+  }
+
+  @Test
+  void aLibraryEditedWhileTheRunStoresStaysLocked() throws IOException {
+    give("bare.jar", KIT_BARE);
+    Path edited = addedKit().resolve("posts.ae");
+    byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
+    FileDurability editing =
+        (path, channel) -> {
+          Files.writeString(edited, "authored");
+          FileDurability.SYSTEM.force(path, channel);
+        };
+
+    for (String file : List.of("other.jar", "bare.jar")) {
+      Files.write(edited, kitLibrary().files().get("posts.ae"));
+
+      var outcome =
+          new ComponentAdder(site, Duration.ofSeconds(1), editing)
+              .add(new ComponentSource.Files(List.of(file), true));
+
+      assertRefused(Cause.FINGERPRINT_MISMATCH, outcome);
+      assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")), file);
+      assertEquals("authored", Files.readString(edited), file);
+    }
+  }
+
+  @Test
+  void aLibraryPlaceThatCannotBeLookedAtIsNotAnAbsentDirectory() throws IOException {
+    give("bare.jar", KIT_BARE);
+    Path library = addedKit();
+    Path libraries = library.getParent();
+    byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
+    assumeTrue(Files.getFileAttributeView(libraries, PosixFileAttributeView.class) != null);
+    var permissions = Files.getPosixFilePermissions(libraries);
+    Files.setPosixFilePermissions(libraries, Set.of());
+
+    try {
+      // A user that can read it anyway, such as root, cannot show the failure.
+      assumeFalse(Files.isReadable(libraries));
+      for (String file : List.of("other.jar", "bare.jar")) {
+        var failed = assertThrows(EngineIoException.class, () -> replace(file), file);
+        assertEquals(site.relativize(library).toString(), failed.path(), file);
+      }
+    } finally {
+      Files.setPosixFilePermissions(libraries, permissions);
+    }
+
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
   }
 
   // No fixture can hold a symbolic link.

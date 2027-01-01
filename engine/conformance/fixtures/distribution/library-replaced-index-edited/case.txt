@@ -1,1 +1,1 @@
-An index search with --replace meets an edited library: the refusal also names the release the search stopped at. Verifies R-DIST-51, R-DIST-52.
+An index search with --replace meets an edited library. It goes back to no older release, and the refusal names none, since no release would replace it. Verifies R-DIST-51, R-DIST-52.
