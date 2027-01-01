@@ -19,14 +19,6 @@ import picocli.CommandLine.Option;
       "Before creation, run it in the final world folder. The server must list it."
     },
     customSynopsis = "ae info --servers <file> --server <name> [--help]",
-    footer = {
-      "",
-      "Example with snapshot and registry hashes set after fetching them",
-      "ae info --servers servers.json --server main",
-      "ae world create hall --assembly bay --dimension minecraft:overworld \\",
-      "  --min 0,-1,0 --max 15,15,15",
-      "ae plan --assembly bay --snapshot \"$snapshot\" --registry \"$registry\""
-    },
     preprocessor = ArgumentOrder.Arguments.class)
 final class InfoCommand implements SiteCommand {
   @Option(

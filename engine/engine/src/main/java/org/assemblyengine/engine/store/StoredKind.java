@@ -1,5 +1,11 @@
 package org.assemblyengine.engine.store;
 
+import java.io.IOException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Pattern;
 import org.assemblyengine.engine.layout.WorldView;
 
 /// The two kinds of stored file, each with its own directory in the site.
@@ -10,6 +16,7 @@ public enum StoredKind {
   REGISTRY("registry");
 
   private static final String EXTENSION = ".json";
+  private static final Pattern FILE_NAME = Pattern.compile("[0-9a-f]{64}\\.json");
 
   private final String directory;
 
@@ -35,6 +42,27 @@ public enum StoredKind {
   /// The name of a stored file of this kind: its digest followed by `.json`.
   public String fileName(String digest) {
     return digest + EXTENSION;
+  }
+
+  /// Whether a name is that of a stored file, so that a stray entry beside the stored files does
+  /// not count as one.
+  public static boolean isFileName(String name) {
+    return FILE_NAME.matcher(name).matches();
+  }
+
+  /// Whether the world has a file named as one of this kind. It opens none and stops at the first,
+  /// since a directory can hold thousands. A directory that may not be read holds none.
+  public boolean isStored(WorldView layout) throws IOException {
+    Path stored = layout.root().resolve(directory(layout));
+    if (!Files.isDirectory(stored) || !Files.isReadable(stored)) return false;
+    try (DirectoryStream<Path> entries = Files.newDirectoryStream(stored)) {
+      for (Path entry : entries) {
+        if (isFileName(entry.getFileName().toString())) return true;
+      }
+      return false;
+    } catch (DirectoryIteratorException failure) {
+      throw failure.getCause();
+    }
   }
 
   /// The path of a stored file of this kind, relative to the site directory.

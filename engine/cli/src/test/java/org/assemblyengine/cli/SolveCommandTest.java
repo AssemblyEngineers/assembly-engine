@@ -64,6 +64,9 @@ class SolveCommandTest {
               --registry <hash>  The stored registry dump, by a hash prefix.
               --help             Print this help, and run nothing. Not with --json.
         Use ae --short before the command word for one line per finding.
+
+        Example:
+          ae solve --assembly bay melody --component sample.chime --solver tune
         """,
         out.toString(StandardCharsets.UTF_8));
     out.reset();

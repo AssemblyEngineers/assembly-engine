@@ -14,3 +14,6 @@ It reads only the snapshot, and reaches no server.
       --min <x,y,z>       The lowest corner of the box, in cells.
       --max <x,y,z>       The highest corner of the box, in cells.
       --help              Print this help, and run nothing. Not with --json.
+
+Example:
+  ae query --snapshot 3f9a2c1e --min 0,64,0 --max 15,64,15

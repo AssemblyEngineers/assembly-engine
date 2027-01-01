@@ -15,8 +15,9 @@ import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.TypeConversionException;
 
 /// What a command line asks for: a command to run in a rendering, a command's help, the version of
-/// the tool, or a usage error. The commands, their options and their help are the picocli commands
-/// under [Ae]; `--json` is global and so written before the command word.
+/// the tool, where to start when it is empty, or a usage error. The commands, their options and
+/// their help are the picocli commands under [Ae]; `--json` is global and so written before the
+/// command word.
 sealed interface Invocation {
   /// A command line that parses: the command to run, with its arguments bound, and the rendering
   /// its events are written in.
@@ -57,11 +58,15 @@ sealed interface Invocation {
   /// A command line that asks for the version of the tool.
   record Version() implements Invocation {}
 
+  /// A command line with nothing on it.
+  record Start() implements Invocation {}
+
   /// The system property picocli reads for the width of help.
   String USAGE_WIDTH = "picocli.usage.width";
 
   /// Reads the arguments that follow `ae`.
   static Invocation parse(List<String> arguments) {
+    if (arguments.isEmpty()) return new Start();
     var ae = new Ae();
     CommandLine line = ae.commandLine();
 

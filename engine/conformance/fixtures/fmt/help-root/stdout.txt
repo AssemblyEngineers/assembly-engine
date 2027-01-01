@@ -6,39 +6,54 @@ mod and rolls them back. Finds the world at or above the current directory.
       --short     Write one line per finding for fmt, fix, plan or solve.
       --version   Print the version of ae, and run nothing. Not with --json.
       --help      Print this help, and run nothing. Not with --json.
-Commands:
+
+Start a world
+  world        Create or inspect a world, convert a site or settle pending work.
+  component    Adds components to the world's lock from a signed index or from
+                 disk.
+
+Read the server
+  info         Lists the dimensions of a server.
+  fetch        Fetches a file from a server and stores it in the world, named
+                 by its hash.
+  query        Prints the cells of a box from a stored snapshot.
+
+Design
   fmt          Writes the world's headers, design files and kits in canonical
                  form.
-  kit          Inspects a kit.
   fix          Applies the mechanical fixes of the world's findings, then
                  writes every design file of the world in canonical form. ae
                  fmt formats kits.
-  fetch        Fetches a file from a server and stores it in the world, named
-                 by its hash.
-  info         Lists the dimensions of a server.
-  prune        Removes stored files that nothing in the world needs.
+  kit          Inspects a kit.
+  solve        Runs one solver and saves its result for review.
+  explain      Prints what a finding code means and how to fix it.
+
+Plan and look
   plan         Compiles an assembly against a stored snapshot and registry dump
                  into a plan.
-  apply        Applies a plan of the world to a server and keeps a receipt of
-                 the transaction in the world.
-  rollback     Rolls back a done apply receipt.
-  check        Answers whether the build an apply receipt applied landed,
-                 against a snapshot fetched after the apply.
+  assets       Builds the files that renders and scene tiles read.
   render       Draws one view of a plan as one image kind into the plan's
                  renders.
-  query        Prints the cells of a box from a stored snapshot.
-  assets       Builds the files that renders and scene tiles read.
+
+Change the world
   receipt      Records what was looked at before a live apply or rollback.
+  apply        Applies a plan of the world to a server and keeps a receipt of
+                 the transaction in the world.
+  check        Answers whether the build an apply receipt applied landed,
+                 against a snapshot fetched after the apply.
+  rollback     Rolls back a done apply receipt.
   index        Verifies the world's ownership index, or finds and accepts its
                  drift.
-  component    Adds components to the world's lock from a signed index or from
-                 disk.
-  explain      Prints what a finding code means and how to fix it.
-  solve        Runs one solver and saves its result for review.
-  check-solve  Checks a guarded solve review or world survey from standard
-                 input.
+
+Keep it small
+  prune        Removes stored files that nothing in the world needs.
+
+For other programs
+  batch        Runs solve, untimed plan and check from JSON lines.
   lsp          Serves editor features on standard input and output.
   serve        Serves editor features, tools and jobs on standard input and
                  output.
-  batch        Runs solve, untimed plan and check from JSON lines.
-  world        Create or inspect a world, convert a site or settle pending work.
+  check-solve  Checks a guarded solve review or world survey from standard
+                 input.
+
+First steps: https://assemblyengine.org/

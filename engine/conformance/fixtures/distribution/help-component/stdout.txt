@@ -3,3 +3,6 @@ Adds components to the world's lock from a signed index or from disk.
       --help   Print this help, and run nothing. Not with --json.
 Commands:
   add  Adds components and their requirements to the world's lock.
+
+Example:
+  ae component add sample.chime --distribution distribution.json

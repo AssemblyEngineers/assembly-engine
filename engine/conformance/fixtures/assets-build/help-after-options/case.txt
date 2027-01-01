@@ -22,3 +22,6 @@ It reads only files you give, and fetches nothing.
       --pack <zip>       A resource pack. A pack given later wins over an
                            earlier one.
       --help             Print this help, and run nothing. Not with --json.
+
+Example:
+  ae assets build --game 1.21.1 --client client.jar --out assets.zip

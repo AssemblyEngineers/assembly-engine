@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -59,7 +58,6 @@ public final class SnapshotStore {
   private static final String SNAPSHOT_PATH = "/v1/snapshot";
   private static final String REGISTRY_PATH = "/v1/registry";
   private static final String EXTENSION = ".json";
-  private static final Pattern DIGEST_NAME = Pattern.compile("[0-9a-f]{64}\\.json");
 
   private final Path site;
   private final StorePaths paths;
@@ -394,7 +392,7 @@ public final class SnapshotStore {
       try (Stream<Path> entries = Files.list(listed)) {
         entries
             .map(entry -> entry.getFileName().toString())
-            .filter(name -> DIGEST_NAME.matcher(name).matches())
+            .filter(StoredKind::isFileName)
             .filter(name -> name.startsWith(prefix.digits()))
             .sorted(CodePointOrder.INSTANCE)
             .forEach(name -> named.add(new Selectable(directory, name)));

@@ -277,7 +277,10 @@ class RefusalTest {
 
   @TestFactory
   Stream<DynamicTest> everyCommandSaysEverythingItNeeds() {
-    return commands().map(named -> dynamicTest(named.words().toString(), () -> assertNeeds(named)));
+    // `ae` itself needs nothing after it: alone it prints where to start.
+    return commands()
+        .filter(named -> !named.words().isEmpty())
+        .map(named -> dynamicTest(named.words().toString(), () -> assertNeeds(named)));
   }
 
   private void assertNeeds(Named named) {
@@ -291,7 +294,7 @@ class RefusalTest {
     }
     String err = run(named.words()).err();
     String command = "ae " + String.join(" ", named.words());
-    assertTrue(err.startsWith("error[AE1003]: `" + command.strip() + "` needs "), err);
+    assertTrue(err.startsWith("error[AE1003]: `" + command + "` needs "), err);
     assertTrue(err.contains("\n  = help: "), err);
     String heading = err.lines().findFirst().orElseThrow();
     for (ArgSpec argument : spec.args()) {

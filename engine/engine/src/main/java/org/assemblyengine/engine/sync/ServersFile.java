@@ -56,6 +56,17 @@ public final class ServersFile {
     };
   }
 
+  /// Whether the `servers.json` in the site directory names a server that [#find] would select for
+  /// the site. A file that is missing, unreadable or refused names none.
+  public static boolean hasServer(Path site) throws IOException {
+    Path file = site.resolve("servers.json");
+    return Files.isRegularFile(file)
+        && Files.isReadable(file)
+        && Servers.read(Files.readAllBytes(file))
+            instanceof Reading.Accepted<Servers.Accepted> accepted
+        && accepted.value().servers().values().stream().anyMatch(server -> server.serves(site));
+  }
+
   /// Finds the server among the accepted ones: a name the file lacks is unknown, and a server that
   /// does not list the site is refused as one the site is not listed for.
   private static Outcome<Selected> select(

@@ -89,7 +89,9 @@ In a world the first line names the world and its assemblies, and the first comm
 
 ASS-1048 writes the sentence for setting up the server. One place in the code holds it, and every command that needs a server uses it. Until then the row prints `` Connect a server: https://assemblyengine.org/ ``.
 
-To learn whether a snapshot or a registry dump is stored, stop at the first file that has the name of one. Do not open it, and do not list the rest. A world that cannot be read is no reason to fail: print the general text.
+To learn whether a snapshot or a registry dump is stored, stop at the first file that has the name of one. Do not open it, and do not list the rest.
+
+A world that is there and cannot be opened, such as a site from before worlds or a world with an interrupted conversion, is no reason to fail. The first line is `` There is a world here that `ae` cannot open. ``, and the reason every other command gives follows it. After an empty line come the rows `All commands:` and `First steps:`. Do not offer to create a world there.
 
 ## Help
 

@@ -12,3 +12,6 @@ Adds components and their requirements to the world's lock.
                                 jars. Include all components that must move
                                 together.
       --help                  Print this help, and run nothing. Not with --json.
+
+Example:
+  ae component add sample.chime --distribution distribution.json

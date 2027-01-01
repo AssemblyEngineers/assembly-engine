@@ -5,10 +5,12 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.WorldStart;
 import org.assemblyengine.engine.core.Finding;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
@@ -29,29 +31,30 @@ import picocli.CommandLine.Option;
         "Compiles .ae design files into exact world edits, applies them through the sync mod and"
             + " rolls them back. Finds the world at or above the current directory.",
     subcommands = {
-      FmtCommand.class,
-      KitCommand.class,
-      FixCommand.class,
-      FetchCommand.class,
-      InfoCommand.class,
-      PruneCommand.class,
-      PlanCommand.class,
-      ApplyCommand.class,
-      RollbackCommand.class,
-      CheckCommand.class,
-      RenderCommand.class,
-      QueryCommand.class,
-      AssetsCommand.class,
-      ReceiptCommand.class,
-      IndexCommand.class,
+      // In the order of [CommandHeading], so that a refusal names them as the help does.
+      WorldCommand.class,
       ComponentCommand.class,
-      ExplainCommand.class,
+      InfoCommand.class,
+      FetchCommand.class,
+      QueryCommand.class,
+      FmtCommand.class,
+      FixCommand.class,
+      KitCommand.class,
       SolveCommand.class,
-      CheckSolveCommand.class,
+      ExplainCommand.class,
+      PlanCommand.class,
+      AssetsCommand.class,
+      RenderCommand.class,
+      ReceiptCommand.class,
+      ApplyCommand.class,
+      CheckCommand.class,
+      RollbackCommand.class,
+      IndexCommand.class,
+      PruneCommand.class,
+      BatchCommand.class,
       LspCommand.class,
       ServeCommand.class,
-      BatchCommand.class,
-      WorldCommand.class
+      CheckSolveCommand.class
     },
     // A command word is required; picocli would write it as optional.
     synopsisSubcommandLabel = "COMMAND",
@@ -148,6 +151,10 @@ final class Ae {
       @Nullable StandaloneWorkers workers) {
     return switch (invocation) {
       case Invocation.Usage usage -> refuse(site, output, usage);
+      case Invocation.Start _ -> {
+        StartScreen.print(WorldStart.of(site), output);
+        yield ExitCode.USAGE.status();
+      }
       case Invocation.Help help -> {
         output.out().print(help.text(output.help()));
         yield ExitCode.FINISHED.status();
@@ -264,22 +271,39 @@ final class Ae {
     // with the default locale, which orders `image` after `view` under a Turkish locale.
     line.getCommandSpec().usageMessage().sortOptions(false).sortSynopsis(false);
 
+    if (line.getParent() == null) {
+      line.getHelpSectionMap().put(UsageMessageSpec.SECTION_KEY_COMMAND_LIST, CommandHeading::list);
+      // The headings of the list take the place of the one word above it.
+      line.getCommandSpec()
+          .usageMessage()
+          .commandListHeading("")
+          .footer("", "First steps: " + StartScreen.FIRST_STEPS);
+    } else {
+      withExample(line);
+    }
+
+    for (CommandLine command : line.getSubcommands().values()) {
+      withHelp(command);
+    }
+  }
+
+  /// Ends the help of a command under `ae` with its example.
+  private static void withExample(CommandLine line) {
+    var footer = new ArrayList<String>();
+    if (line.getCommand() instanceof FmtCommand
+        || line.getCommand() instanceof FixCommand
+        || line.getCommand() instanceof PlanCommand) {
+      footer.add("Use ae --short before the command word for one line per finding.");
+    }
+    footer.addAll(HelpExample.of(line.getCommandSpec()).footer());
+    line.getCommandSpec().usageMessage().footer(footer.toArray(String[]::new));
+
     if (line.getCommand() instanceof SolveCommand) {
       line.getHelpSectionMap()
           .put(
               SOLVE_HELP_SECTION,
               renderer -> renderer.colorScheme().ansi().string(SolveCommand.HELP));
-      line.setHelpSectionKeys(List.of(SOLVE_HELP_SECTION));
-    } else if (line.getCommand() instanceof FmtCommand
-        || line.getCommand() instanceof FixCommand
-        || line.getCommand() instanceof PlanCommand) {
-      line.getCommandSpec()
-          .usageMessage()
-          .footer("Use ae --short before the command word for one line per finding.");
-    }
-
-    for (CommandLine command : line.getSubcommands().values()) {
-      withHelp(command);
+      line.setHelpSectionKeys(List.of(SOLVE_HELP_SECTION, UsageMessageSpec.SECTION_KEY_FOOTER));
     }
   }
 }

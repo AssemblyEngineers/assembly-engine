@@ -8,3 +8,6 @@ Serves editor features, tools and jobs on standard input and output.
                             registry wait until a client selects a registry
                             dump.
       --help              Print this help, and run nothing. Not with --json.
+
+Example:
+  ae serve

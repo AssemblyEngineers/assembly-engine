@@ -12,3 +12,9 @@ Compiles an assembly against a stored snapshot and registry dump into a plan.
                             cells, 1 to 2000000.
       --help              Print this help, and run nothing. Not with --json.
 Use ae --short before the command word for one line per finding.
+
+Example:
+  ae plan --assembly bay --snapshot 3f9a2c1e --registry 91cc04d7
+
+Then draw it:
+  ae render p-e4747f74a8ae269a --assets assets.zip --view iso --image change

@@ -86,6 +86,9 @@ prints, and exits 0 with no event. `-h` asks for help wherever `--help` does, an
 followed by command words prints the help of the command they name (`R-HELP-5`). With `--json`,
 each of these lines is a usage error.
 
+`start-no-world` pins `ae` with nothing after it in a folder with no world: it prints where to start
+on standard error and exits 2. `--json` alone is a usage error.
+
 ## Version
 
 `R-VERSION-1`. A line without `--json` whose `--version` stands where the command word of `ae` is
