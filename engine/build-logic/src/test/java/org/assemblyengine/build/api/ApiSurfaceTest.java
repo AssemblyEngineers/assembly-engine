@@ -79,9 +79,10 @@ class ApiSurfaceTest {
           inherited type       | public class A extends B {} class B { public static class C {} } | public class A extends B {} class B { public static class C { public void d() {} } }
           hidden abstract      | public abstract class A {}                 | public abstract class A { abstract void b(); }
           hidden result        | public class A { public B b() { return null; } } class B {} | public class A { public B b() { return null; } } class B implements Runnable { public void run() {} }
-          hidden argument      | public class A { public java.util.List<? extends B[]> b; } class B {} | public class A { public java.util.List<? extends B[]> b; } class B { public void c() {} }
-          hidden bound         | public class A { public <T extends B> void b(T c) {} } class B {} | public class A { public <T extends B> void b(T c) {} } class B { public void c() {} }
-          hidden exception     | public class A { public void b() throws B {} } class B extends Exception {} | public class A { public void b() throws B {} } class B extends Exception { public void c() {} }
+          hidden argument      | public class A { public java.util.List<? extends B[]> b; } class B {} | public class A { public java.util.List<? extends B[]> b; } abstract class B implements Runnable {}
+          hidden bound         | public class A { public <T extends B> void b(T c) {} } class B {} | public class A { public <T extends B> void b(T c) {} } abstract class B implements Runnable {}
+          hidden exception     | public class A { public void b() throws B {} } class B extends Exception {} | public class A { public void b() throws B {} } class B extends RuntimeException {}
+          hidden supertype     | public class A { public B b; } class B extends C {} class C {} | public class A { public B b; } class B extends C {} class C extends Thread {}
           """)
   void aChangeThatCallersCanSeeChangesTheLines(String name, String before, String after)
       throws IOException {
@@ -97,6 +98,8 @@ class ApiSurfaceTest {
           private member   | public class A {}                         | public class A { private int b; private void c() {} }
           package member   | public class A {}                         | public class A { int b; void c() {} }
           hidden type      | public class A {}                         | public class A {} class B { public void c() {} }
+          hidden result    | public class A { public B b() { return null; } } class B {} | public class A { public B b() { return null; } } class B { public void c() {} public static class D {} }
+          hidden exception | public class A { public void b() throws B {} } class B extends Exception {} | public class A { public void b() throws B {} } class B extends Exception { public void c() {} }
           order of members | public class A { public int b; public int c; } | public class A { public int c; public int b; }
           parameter name   | public class A { public void b(int c) {} } | public class A { public void b(int d) {} }
           enum body        | public enum A { B; public int c() { return 1; } } | public enum A { B { @Override public int c() { return 2; } }; public int c() { return 1; } }

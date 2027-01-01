@@ -67,12 +67,15 @@ a new number, also when it only adds something.
 `published-api.txt` in each of these modules holds the last published version and what that version
 offers: the modules it requires, the exported packages and, in them, the public and protected types
 and members with their generic types, annotations and the values of constants. Record components,
-enum constants, permitted subtypes and whether an interface method has a default body count too. So
-does a hidden type that a public declaration names, since callers can use what it offers.
+enum constants, permitted subtypes and whether an interface method has a default body count too. A
+module required only with `static` does not count, since callers do not need it. A hidden type counts
+with its members when a public type extends it, and with its declaration alone when a public
+declaration only names it. Method bodies and comments do not count, and neither do packages exported
+only to named modules.
+
 `publishedApiCheck`, which is part of `check`, compares the record with the compiled classes. While
 the module has the recorded version, any difference fails the build and is listed. Raise the version
-in `build.gradle.kts` to go on. Method bodies and comments do not count, and neither do packages
-exported only to named modules.
+in `build.gradle.kts` to go on.
 
 To publish a version, record it first and merge the record. Then start the Publish API workflow by
 hand on `main`. It publishes only a version whose record matches the classes.

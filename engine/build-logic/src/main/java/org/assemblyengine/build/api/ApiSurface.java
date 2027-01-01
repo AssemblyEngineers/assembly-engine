@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -81,7 +83,9 @@ public final class ApiSurface {
     var surface = new ApiSurface(classes, exported);
     surface.addModule(descriptor, module);
     surface.addPackages();
-    surface.reachableClasses().forEach(name -> surface.addClass(classes.get(name)));
+    Set<String> open = surface.openClasses();
+    open.forEach(name -> surface.addClass(classes.get(name)));
+    surface.namedClasses(open).forEach(name -> surface.addDeclaration(classes.get(name)));
     return List.copyOf(surface.lines);
   }
 
@@ -114,10 +118,9 @@ public final class ApiSurface {
     }
   }
 
-  // Code outside the module can inherit from a type it cannot name, and call methods on a value of
-  // such a type. So a hidden type counts as soon as the declaration of a reachable one names it.
-  private Set<String> reachableClasses() {
-    var found = new TreeSet<String>();
+  // The types whose members code outside the module can use. A hidden type is one of them when an
+  // open type extends it, because the open type inherits its members and nested types.
+  private Set<String> openClasses() {
     var waiting = new ArrayDeque<String>();
     var nested = new TreeMap<String, List<String>>();
     classes.forEach((name, model) -> {
@@ -134,18 +137,40 @@ public final class ApiSurface {
       }
     });
 
-    while (!waiting.isEmpty()) {
-      String name = waiting.remove();
-      ClassModel model = classes.get(name);
-      if (model == null || !found.add(name)) continue;
+    return closure(
+        waiting,
+        (name, model) ->
+            Stream.concat(
+                nested.getOrDefault(name, List.of()).stream(),
+                Stream.concat(model.superclass().stream(), model.interfaces().stream())
+                    .map(ClassEntry::asInternalName)));
+  }
 
-      waiting.addAll(nested.getOrDefault(name, List.of()));
+  // The types that the declarations of open types name, with the types those extend. Code outside
+  // the module can pass a value of a hidden one to whatever takes one of its supertypes, but the
+  // compiler refuses every use of its members.
+  private Set<String> namedClasses(Set<String> open) {
+    var waiting = new ArrayDeque<String>();
+    for (String name : open) {
+      ClassModel model = classes.get(name);
       ApiSignatures.classes(model).forEach(waiting::add);
       model.fields().stream()
           .filter(field -> offered(field.flags()))
           .flatMap(field -> ApiSignatures.classes(ApiSignatures.of(field)))
           .forEach(waiting::add);
       offeredMethods(model).stream().flatMap(ApiSignatures::classes).forEach(waiting::add);
+    }
+    return closure(waiting, (_, model) -> ApiSignatures.classes(model));
+  }
+
+  // Leaves out the types that are not from this module.
+  private Set<String> closure(
+      Deque<String> waiting, BiFunction<String, ClassModel, Stream<String>> next) {
+    var found = new TreeSet<String>();
+    while (!waiting.isEmpty()) {
+      String name = waiting.remove();
+      ClassModel model = classes.get(name);
+      if (model != null && found.add(name)) next.apply(name, model).forEach(waiting::add);
     }
     return found;
   }
@@ -164,10 +189,10 @@ public final class ApiSurface {
   }
 
   private void addClass(ClassModel model) {
-    String owner = model.thisClass().asInternalName().replace('/', '.');
-    Set<AccessFlag> flags = nesting(model).map(InnerClassInfo::flags).orElse(model.flags().flags());
+    String owner = name(model.thisClass());
+    Set<AccessFlag> flags = flags(model);
 
-    addDeclaration(owner, model, flags);
+    addDeclaration(model);
     addAnnotations(owner, model);
     addEnumConstants(owner, model);
 
@@ -202,7 +227,13 @@ public final class ApiSurface {
     return inherited ? shown + "default " : shown;
   }
 
-  private void addDeclaration(String owner, ClassModel model, Set<AccessFlag> flags) {
+  private static Set<AccessFlag> flags(ClassModel model) {
+    return nesting(model).map(InnerClassInfo::flags).orElse(model.flags().flags());
+  }
+
+  private void addDeclaration(ClassModel model) {
+    String owner = name(model.thisClass());
+    Set<AccessFlag> flags = flags(model);
     var record = model.findAttribute(Attributes.record());
     String kind;
     if (flags.contains(AccessFlag.ANNOTATION)) kind = "@interface";
@@ -371,9 +402,8 @@ public final class ApiSurface {
     return entry.asInternalName().replace('/', '.');
   }
 
-  // The order of these names means nothing to a caller. For permitted subtypes it can be the order
-  // of
-  // the declarations in a source file.
+  // The order of these names means nothing to a caller. Permitted subtypes can come in the order
+  // that a source file declares them.
   private static void append(StringBuilder text, String label, Stream<String> names) {
     String joined = names.sorted().collect(Collectors.joining(", "));
     if (!joined.isEmpty()) text.append(label).append(joined);
