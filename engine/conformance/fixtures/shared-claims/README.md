@@ -7,7 +7,7 @@ cells and expected observations. They need no live server or extension.
 ## Interrupted publication
 
 For a shared publication, interrupt after the decision and after each
-rename. Inspect from a sibling. Expect `publish` at
+rename. Inspect at the world root. Expect `publish` at
 `.ae-world/.protection-shares-pending` and `ae world settle`. Refuse a
 new plan. Break the publishing design and settle from the sibling.
 Compare the exact plan, coverage and combined protections with an

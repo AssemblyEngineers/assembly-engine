@@ -63,7 +63,7 @@ record SharedCommit(
   /// Validate the marker before using its ID as a path or its digests to authorize a move.
   static SharedCommit read(byte[] bytes) throws Refusal {
     if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted)) {
-      throw new Refusal("AE4407 Invalid shared publication marker.");
+      throw new Refusal(SharedPublication.PENDING, "Invalid shared publication marker.");
     }
     var root = Tree.of(accepted.value(), Cause.INVALID_RECORD, SharedPublication.PENDING);
     try {
@@ -85,7 +85,7 @@ record SharedCommit(
           digest(payload.member("proof")),
           digest(payload.member("plan")));
     } catch (Abort invalid) {
-      throw new Refusal("AE4407 " + invalid.refusal().reason());
+      throw new Refusal(SharedPublication.PENDING, invalid.refusal().reason());
     }
   }
 

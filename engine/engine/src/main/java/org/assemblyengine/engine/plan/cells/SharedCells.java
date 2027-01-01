@@ -65,9 +65,9 @@ public final class SharedCells {
     try {
       return PlanReader.sharedFiles(world, id, location);
     } catch (EngineIoException failure) {
-      throw new ClaimDesign.Refusal("AE4407 " + failure.path() + " " + failure.getMessage());
+      throw new ClaimDesign.Refusal(failure.path(), Objects.requireNonNull(failure.getMessage()));
     } catch (WorldView.Invalid failure) {
-      throw new ClaimDesign.Refusal("AE4407 " + failure.path() + " " + failure.getMessage());
+      throw new ClaimDesign.Refusal(failure.path(), Objects.requireNonNull(failure.getMessage()));
     } catch (IOException failure) {
       throw new ClaimDesign.Refusal("AE4407 " + failure.getMessage());
     }

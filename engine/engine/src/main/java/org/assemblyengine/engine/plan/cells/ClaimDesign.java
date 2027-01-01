@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan.cells;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
@@ -11,6 +12,7 @@ import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.jspecify.annotations.Nullable;
 
 /// The result of checking and lowering one design, before ownership, rules or publication.
 public record ClaimDesign(
@@ -49,10 +51,31 @@ public record ClaimDesign(
   /// A candidate must either supply complete evidence or stop the entire comparison.
   public static final class Refusal extends IOException {
     private static final long serialVersionUID = 1L;
+    private final @Nullable String path;
+    private final String reason;
 
     /// Keep the finding code and the assembly or path that requires attention together.
     public Refusal(String message) {
       super(message);
+      path = null;
+      reason = message;
+    }
+
+    /// Keep the file and its diagnosis separate for structured settlement findings.
+    public Refusal(String path, String reason) {
+      super("AE4407 " + path + " " + reason);
+      this.path = path;
+      this.reason = reason;
+    }
+
+    /// The world-relative path when a reader identified the offending file.
+    public Optional<String> path() {
+      return Optional.ofNullable(path);
+    }
+
+    /// The reader's diagnosis before adding the finding code and path.
+    public String reason() {
+      return reason;
     }
   }
 

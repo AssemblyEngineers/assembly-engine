@@ -619,6 +619,17 @@
     "explanation": "Registry.finishedRule registers a check of the finished plan. It sees the cells its element sets and up to its declared height, 1 to 64 cells straight above each. It runs with the ordinary rules, after composition, including cells already in place. failed is a problem the rule returned, with the same text and position rules as AE4360. unknown_content means a cell the rule read had no known content. Its cells list the unknown positions. The plan blocks and the element keeps its cells. Neither cause refuses a solve, since a solve may supply the change that clears the problem. A rule that throws or reads outside its columns ends the compile without a plan. ae check does not run rules.",
     "example": "registry.finishedRule(new FinishedRuleDeclaration(new Name(\"shelf\"), new Name(\"clear\"), 3, new Clear()));\n"
   },
+  "AE4407": {
+    "name": "claims.evidence",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["invalid_record"],
+    "message": "Cannot verify shared claim evidence at {name}.",
+    "remedy": "Restore the recorded evidence from a trusted copy before retrying settlement.",
+    "explanation": "The Engine cannot prove the shared claim evidence at the named path. The finding gives the reason. During publication recovery the Engine checks the decision, the staged and installed files and competing operations before moving any file. It leaves the decision in place when the evidence is incomplete or contradictory.",
+    "example": "ae world settle\n"
+  },
   "AE5001": {
     "name": "plan.cells",
     "owner": "kernel",

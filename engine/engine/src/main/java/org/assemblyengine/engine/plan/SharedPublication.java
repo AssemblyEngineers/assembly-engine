@@ -16,6 +16,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.history.PendingOperation;
@@ -49,32 +50,43 @@ public final class SharedPublication {
     try (var _ = IndexFiles.planningLock(opened)) {
       var world = OpenedWorld.readAll(opened.root()).getFirst();
       if (!world.world().equals(opened.world()) || !world.features().equals(opened.features())) {
-        throw new Refusal("AE4407 The world changed. Reopen it before settlement.");
+        throw new Refusal(OpenedWorld.WORLD, "The world changed. Reopen it before settlement.");
       }
       var publication = new SharedPublication(world, FileDurability.SYSTEM);
       var competing = PendingOperation.competingWithPublication(world);
       if (competing.isPresent()) {
         throw new Refusal(
-            "AE4407 Cannot settle shared publication beside " + competing.get().path());
+            competing.get().path(), "Another operation is pending beside the shared publication.");
       }
       if (!present(publication.marker)) return new Outcome.Done<>(false);
       try (var _ = StoreLocks.recoverSharedPublication(world)) {
         publication.recover();
       }
       return new Outcome.Done<>(true);
-    } catch (Refusal | PendingOperation.InvalidReceipt | WorldView.Invalid invalid) {
-      return new Outcome.Refused<>(
-          List.of(
-              new Finding.Named(
-                  Code.PLAN_UNREADABLE,
-                  Cause.WRONG_FILES,
-                  new Place.WholeFile(PENDING),
-                  Objects.requireNonNull(invalid.getMessage()))));
+    } catch (Refusal invalid) {
+      return refused(invalid.path().orElseThrow(), invalid.reason());
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      return refused(invalid.path(), invalid.reason());
+    } catch (WorldView.Invalid invalid) {
+      return refused(invalid.path(), Objects.requireNonNull(invalid.getMessage()));
     } catch (EngineIoException failure) {
       throw failure;
     } catch (IOException failure) {
       throw new EngineIoException(PENDING, "recovering the shared publication", failure);
     }
+  }
+
+  /// Place the finding at the evidence that failed its check, even when it is a staged file.
+  private static Outcome<Boolean> refused(String path, String reason) {
+    return new Outcome.Refused<>(
+        List.of(
+            new Finding.Named(
+                Code.SHARED_EVIDENCE,
+                Cause.INVALID_RECORD,
+                new Place.WholeFile(path),
+                path,
+                FindingCells.NONE,
+                reason)));
   }
 
   private final OpenedWorld world;
@@ -123,7 +135,7 @@ public final class SharedPublication {
     if (present(marker) || present(world.root().resolve(PlanPaths.pending(world)))) {
       throw new Refusal("AE4407 Unsettled protection publication in " + store.getFileName() + ".");
     }
-    var record = checked(bytes(shares));
+    var record = checked(shares, bytes(shares));
     if (!Arrays.equals(bytes(server), ProtectionShareFile.serverBytes(record))) {
       throw new Refusal(
           "AE4407 .ae-world/protections.json differs from " + ProtectionShareFile.PATH);
@@ -132,12 +144,11 @@ public final class SharedPublication {
   }
 
   /// Preserve the codec's diagnosis of a damaged assembly.
-  private ProtectionShares checked(byte[] bytes) throws Refusal {
+  private ProtectionShares checked(Path path, byte[] bytes) throws Refusal {
     return switch (ProtectionShareFile.read(world.world(), bytes)) {
       case Reading.Accepted<ProtectionShares> accepted -> accepted.value();
       case Reading.Refused<ProtectionShares> refused ->
-          throw new Refusal(
-              "AE4407 " + ProtectionShareFile.PATH + " " + refused.refusal().reason());
+          throw new Refusal(world.root().relativize(path).toString(), refused.refusal().reason());
     };
   }
 
@@ -198,9 +209,9 @@ public final class SharedPublication {
   /// before moving anything, and force each parent even when its rename already happened.
   void recover() throws IOException {
     if (!present(marker)) return;
-    if (present(nextMarker) || present(world.root().resolve(PlanPaths.pending(world)))) {
-      throw new Refusal("AE4407 Competing plan publications.");
-    }
+    if (present(nextMarker)) throw damaged(nextMarker);
+    var ordinary = world.root().resolve(PlanPaths.pending(world));
+    if (present(ordinary)) throw damaged(ordinary);
     var decision = SharedCommit.read(bytes(marker));
     var target = plans.resolve(decision.id());
     var coverage = coverage(decision.id());
@@ -229,8 +240,14 @@ public final class SharedPublication {
     if (staged && (!decision.installing() || present(target))) throw damaged(target);
     if (decision.installing() && !staged && present(nextProof)) throw damaged(target);
     var location = staged ? PlanReader.Location.STAGED : PlanReader.Location.PUBLISHED;
-    var files = SharedCells.files(world, decision.id(), location);
-    if (!SharedCommit.fingerprint(files).equals(decision.plan())) throw damaged(target);
+    var directory = staged ? publication.stagedPlan() : target;
+    try {
+      var files = SharedCells.files(world, decision.id(), location);
+      if (!SharedCommit.fingerprint(files).equals(decision.plan())) throw damaged(directory);
+    } catch (Refusal invalid) {
+      if (invalid.path().isPresent()) throw invalid;
+      throw new Refusal(world.root().relativize(directory).toString(), invalid.reason());
+    }
   }
 
   /// A consumed proof requires both protection renames. A staged proof may replace only the exact
@@ -241,9 +258,7 @@ public final class SharedPublication {
       if (!Fingerprint.of(bytes(nextProof)).equals(decision.proof())) throw damaged(nextProof);
       if (!previousProof(coverage).equals(decision.previousProof())) {
         throw new Refusal(
-            "AE4407 Cannot prove the previous coverage at "
-                + world.root().relativize(coverage)
-                + ".");
+            world.root().relativize(coverage).toString(), "Cannot prove the previous coverage.");
       }
     } else if (present(nextServer)
         || present(nextShares)
@@ -256,13 +271,13 @@ public final class SharedPublication {
   /// the server rename, the old list is valid only beside the old or just installed share.
   private void checkProtections(SharedCommit decision) throws IOException {
     var current = bytes(shares);
-    var previous = checked(current);
+    var previous = checked(shares, current);
     var live = Fingerprint.of(current);
     boolean staged = present(nextShares);
     if (!live.equals(staged ? decision.before() : decision.after())) throw damaged(shares);
     var next = staged ? bytes(nextShares) : current;
     if (!Fingerprint.of(next).equals(decision.after())) throw damaged(nextShares);
-    var expected = ProtectionShareFile.serverBytes(checked(next));
+    var expected = ProtectionShareFile.serverBytes(checked(staged ? nextShares : shares, next));
     var list = bytes(server);
     if (present(nextServer)) {
       if (!Arrays.equals(bytes(nextServer), expected)) throw damaged(nextServer);
@@ -303,7 +318,6 @@ public final class SharedPublication {
   }
 
   private Refusal damaged(Path path) {
-    return new Refusal(
-        "AE4407 Missing, unreadable or altered " + world.root().relativize(path) + ".");
+    return new Refusal(world.root().relativize(path).toString(), "Missing, unreadable or altered.");
   }
 }

@@ -113,6 +113,7 @@ class LibraryFindingsTest {
           Code.SITE_FILE,
           Code.USES,
           Code.HEADER,
+          Code.SHARED_EVIDENCE,
           Code.PLAN_APPLY,
           Code.INDEX,
           Code.INDEX_DRIFT,
