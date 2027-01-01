@@ -410,26 +410,54 @@ public final class Planner {
 
   /// Recheck the directory before trusting its sibling. Only the checked rows select candidates.
   static SharedCells.Checked readShared(OpenedWorld opened, String id) throws IOException {
+    return withSharedLocks(opened, (views, acting) -> readSharedLocked(views, acting, id));
+  }
+
+  /// Check the selected request, including an offline change, under the same exclusive world lock
+  /// as planning. The result describes this read only. A writer must keep the lock through commit.
+  static SharedCells.Checked preflightShared(OpenedWorld opened, String id, int stage)
+      throws IOException {
     return withSharedLocks(
         opened,
-        (views, acting) -> {
-          requireSettled(views);
-          try (var _ = StoreLocks.readPublication(acting)) {
-            var published = new SharedPublication(acting, FileDurability.SYSTEM).read();
-            var files = SharedCells.files(acting, id, PlanReader.Location.PUBLISHED);
-            var checked = SharedCells.checked(acting, id, files);
-            var positions = new TreeSet<Position>();
-            for (var row : checked.rows()) positions.add(row.at());
-            verifyCoverage(acting, PlanFiles.manifest(files), positions, views);
-            var writes =
-                checked.plan().cells().units().stream()
-                    .flatMap(List::stream)
-                    .map(cell -> cell.at())
-                    .collect(Collectors.toCollection(LinkedHashSet::new));
-            published.checkWrites(acting, checked.rows(), writes, Map.of());
-            return checked;
-          }
-        });
+        (views, acting) ->
+            HistoryReads.sharing(
+                acting,
+                () -> {
+                  var checked = readSharedLocked(views, acting, id);
+                  if (stage != 0 || checked.plan().staging().isPresent()) {
+                    throw new ClaimDesign.Refusal(
+                        "AE4407 " + id + " Only unstaged shared plans support stage zero.");
+                  }
+                  if (checked.plan().blocking()) {
+                    throw new ClaimDesign.Refusal("AE4407 " + id + " The plan blocks apply.");
+                  }
+                  var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+                  var history = checkedHistory(acting, reads);
+                  var index = checkedIndex(acting, reads, history);
+                  SharedCells.checkCurrent(acting, checked, index, history);
+                  return checked;
+                }));
+  }
+
+  /// Both callers hold the world and snapshot locks while reading the publication.
+  private static SharedCells.Checked readSharedLocked(
+      List<OpenedWorld> views, OpenedWorld acting, String id) throws IOException {
+    requireSettled(views);
+    try (var _ = StoreLocks.readPublication(acting)) {
+      var published = new SharedPublication(acting, FileDurability.SYSTEM).read();
+      var files = SharedCells.files(acting, id, PlanReader.Location.PUBLISHED);
+      var checked = SharedCells.checked(acting, id, files);
+      var positions = new TreeSet<Position>();
+      for (var row : checked.rows()) positions.add(row.at());
+      verifyCoverage(acting, PlanFiles.manifest(files), positions, views);
+      var writes =
+          checked.plan().cells().units().stream()
+              .flatMap(List::stream)
+              .map(cell -> cell.at())
+              .collect(Collectors.toCollection(LinkedHashSet::new));
+      published.checkWrites(acting, checked.rows(), writes, Map.of());
+      return checked;
+    }
   }
 
   /// Recheck the current inputs without loading extensions or solving any candidate.
@@ -518,10 +546,7 @@ public final class Planner {
                   prepared.declared().rules().settings())
               .requireFresh(acting)
               .captured(capture.inputs());
-      var receipts = reads.checked();
-      if (receipts instanceof Outcome.Refused<List<StoredReceipt>> refused)
-        throw unproved(acting, refused);
-      var history = ((Outcome.Done<List<StoredReceipt>>) receipts).value();
+      var history = checkedHistory(acting, reads);
       var index = checkedIndex(acting, reads, history);
       var candidates = new TreeMap<String, ProtectionShare>(CodePointOrder.INSTANCE);
       candidates.put(acting.assembly(), ProtectionShare.from(acting.assembly(), compiled));
@@ -563,6 +588,15 @@ public final class Planner {
   }
 
   /// Preserve the failing companion path when ownership and history disagree.
+  private static List<StoredReceipt> checkedHistory(OpenedWorld acting, StoreReads reads)
+      throws IOException {
+    var receipts = reads.checked();
+    if (receipts instanceof Outcome.Refused<List<StoredReceipt>> refused)
+      throw unproved(acting, refused);
+    return ((Outcome.Done<List<StoredReceipt>>) receipts).value();
+  }
+
+  /// A shared comparison needs the whole index, including positions outside the plan.
   private static IndexView checkedIndex(
       OpenedWorld acting, StoreReads reads, List<StoredReceipt> history) throws IOException {
     var ownership = reads.sharedIndex(acting, history);

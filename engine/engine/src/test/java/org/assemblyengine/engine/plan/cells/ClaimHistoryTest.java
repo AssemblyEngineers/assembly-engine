@@ -35,6 +35,7 @@ import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.compose.Composition.Setter;
@@ -230,6 +231,98 @@ class ClaimHistoryTest {
     assertEquals(Map.of(P, hidden), read());
     Files.delete(entries.resolve(THIRD).resolve("claims.json"));
     assertThrows(ClaimDesign.Refusal.class, this::read);
+  }
+
+  /// The visible content and the numerical owner agree even when the hidden clear has changed.
+  @Test
+  void preflightIncludesHiddenClaimsAndEmptyLookups() throws IOException {
+    var current = read();
+    var empty =
+        new PlanRow(
+            P, 0, List.of(), Optional.empty(), List.of(), Optional.empty(), Optional.empty());
+    var stale =
+        new PlanRow(
+            P,
+            0,
+            List.of(),
+            Optional.empty(),
+            List.of(),
+            Optional.of(visible),
+            Optional.of(visible));
+    var exact =
+        new PlanRow(
+            P, 0, List.of(), Optional.empty(), List.of(), Optional.of(hidden), Optional.of(hidden));
+    ClaimPreflight.check(List.of(exact), List.of(), current);
+    for (var row : List.of(empty, stale)) {
+      var changed =
+          assertThrows(
+              ClaimDesign.Refusal.class,
+              () -> ClaimPreflight.check(List.of(row), List.of(), current));
+      assertTrue(changed.getMessage().contains("AE4406"));
+      assertTrue(changed.getMessage().contains(P.toString()));
+    }
+    assertThrows(
+        ClaimDesign.Refusal.class, () -> ClaimPreflight.check(List.of(exact), List.of(), Map.of()));
+  }
+
+  /// A receipt can add a dependent beyond the plan's rows without changing the support itself.
+  @Test
+  void preflightChecksNewDependentsOutsideTheFootprint() throws IOException {
+    var support = new Position(1, 0, 1);
+    var row =
+        new PlanRow(
+            support, 0, List.of(), Optional.empty(), List.of(), Optional.empty(), Optional.empty());
+    var old = visible.claims().getFirst();
+    var dependent =
+        new Contribution(old.setter(), old.unit(), List.of(support), old.source(), old.place());
+    var state =
+        new State(
+            visible.original(),
+            List.of(dependent),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    var changed =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> ClaimPreflight.check(List.of(row), List.of(), Map.of(P, state)));
+    assertTrue(changed.getMessage().contains("AE4406"));
+    assertTrue(changed.getMessage().contains(P.toString()));
+    assertTrue(changed.getMessage().contains(support.toString()));
+  }
+
+  /// A release cannot silently include an extra position, even for an ownerless contribution.
+  @Test
+  void preflightChecksTheEntireReleaseByName() throws IOException {
+    var current = read();
+    var other = new Position(2, 1, 1);
+    var claims =
+        hidden.claims().stream()
+            .map(claim ->
+                new Contribution(
+                    claim.setter(),
+                    List.of(other),
+                    claim.supports(),
+                    claim.source(),
+                    claim.place()))
+            .toList();
+    var added =
+        new State(hidden.original(), claims, hidden.result(), Optional.empty(), Optional.empty());
+    var row =
+        new PlanRow(
+            P, 0, List.of(), Optional.empty(), List.of(), Optional.of(hidden), Optional.empty());
+    for (var name : List.of("amber.a", "gone.b")) {
+      var changed =
+          assertThrows(
+              ClaimDesign.Refusal.class,
+              () ->
+                  ClaimPreflight.check(
+                      List.of(row), List.of(name), Map.of(P, hidden, other, added)));
+      assertTrue(changed.getMessage().contains("AE4406"));
+      assertTrue(changed.getMessage().contains(name));
+      assertTrue(changed.getMessage().contains(other.toString()));
+    }
+    ClaimPreflight.check(List.of(), List.of("amber.c"), current);
   }
 
   /// The numerical owner stays live even when only the condition's source changes.

@@ -162,28 +162,25 @@ public final class ClaimCoverage {
       throw new Refusal("AE4407 Expected the checked shared assembly.");
     }
     var scoped = index.in(acting.dimension());
-    var live =
-        scoped.chunks().values().stream()
-            .flatMap(List::stream)
-            .filter(IndexRecord::isLive)
-            .toList();
-    var incomplete =
-        live.stream()
-            .filter(record -> {
-              var state = states.get(Coordinates.fromSync(record.position()));
-              return state != null && state.legacy().isPresent();
-            })
-            .toList();
+    var live = liveRecords(scoped);
     var partners =
         new CellPartners(design.stored().registry(), WorldFaults.view(design.stored().snapshot()));
     var coverage =
-        new ClaimCoverage(EarlierClaims.checked(acting, scoped, receipts, incomplete), partners);
+        new ClaimCoverage(EarlierClaims.checked(acting, scoped, receipts, live, states), partners);
     var local = CellPlanner.claims(acting, design);
     coverage.candidates.put(acting.assembly(), design.inputs());
     coverage.index(local);
     var touched = new TreeSet<>(local.keySet());
     coverage.previous(acting, scoped, live, states, touched);
     return coverage.close(acting, views, touched, reader);
+  }
+
+  /// Only surviving numerical records can still supply earlier unit and support evidence.
+  static List<IndexRecord> liveRecords(IndexView scoped) {
+    return scoped.chunks().values().stream()
+        .flatMap(List::stream)
+        .filter(IndexRecord::isLive)
+        .toList();
   }
 
   /// Applied claims are indexed by position alone. A present header cannot exclude them.

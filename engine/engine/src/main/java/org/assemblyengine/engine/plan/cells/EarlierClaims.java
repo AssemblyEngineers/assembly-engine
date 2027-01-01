@@ -12,6 +12,7 @@ import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.ownership.OwnershipHistory;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.core.DirectSupport;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -28,20 +29,31 @@ final class EarlierClaims {
   /// Resolve a carried share to the receipt that established its content. A later release can
   /// advance the record without repeating the original transaction or its support evidence.
   static EarlierClaims checked(
-      OpenedWorld acting, IndexView index, List<StoredReceipt> receipts, List<IndexRecord> live)
+      OpenedWorld acting,
+      IndexView index,
+      List<StoredReceipt> receipts,
+      List<IndexRecord> live,
+      Map<Position, State> states)
       throws IOException {
     var result = new EarlierClaims();
-    if (live.isEmpty()) return result;
+    var incomplete =
+        live.stream()
+            .filter(record -> {
+              var state = states.get(Coordinates.fromSync(record.position()));
+              return state != null && state.legacy().isPresent();
+            })
+            .toList();
+    if (incomplete.isEmpty()) return result;
     var numbered = new TreeMap<Long, StoredReceipt>();
     for (var receipt : receipts) numbered.put(receipt.number(), receipt);
-    for (var record : live) {
+    for (var record : incomplete) {
       if (!numbered.containsKey(record.since())) {
         throw new ClaimDesign.Refusal("AE4407 Missing receipt for " + record.position() + ".");
       }
     }
     var store = new ReceiptStore(acting);
     var history = new OwnershipHistory(store, index, numbered, acting.dimension());
-    var expected = history.expected(live);
+    var expected = history.expected(incomplete);
     if (expected instanceof Outcome.Refused<?> refused) {
       throw new ClaimDesign.Refusal("AE4407 " + refused.findings().getFirst().message());
     }

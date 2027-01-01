@@ -438,6 +438,9 @@ class SharedPlanningTest {
     blue.publishShared(snapshot, registry, FileDurability.SYSTEM);
     var stale = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertTrue(stale.getMessage().contains("blue"));
+    var refused =
+        assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+    assertTrue(refused.getMessage().contains("blue"));
     assertThrows(ClaimDesign.Refusal.class, this::plan);
     Files.delete(root.resolve("blue/guard.ae"));
     assertThrows(ClaimDesign.Refusal.class, this::plan);
@@ -752,6 +755,63 @@ class SharedPlanningTest {
     settle(root);
     assertEquals(id, publish());
     assertEquals(plan().claims().rows(), Planner.readShared(acting, id).rows());
+  }
+
+  /// A separate receipt can add a claim without changing any of the plan's input files.
+  @Test
+  void preflightChecksOnlyTheAffectedHistory() throws IOException {
+    var id = publish();
+    assertEquals(plan().claims().rows(), Planner.preflightShared(acting, id, 0).rows());
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 1));
+    try (var _ = IndexFiles.planningLock(acting)) {
+      assertThrows(EngineIoException.class, () -> Planner.preflightShared(acting, id, 0));
+    }
+    installEarlierUnit();
+    header("amber", 0, 0);
+    var changed =
+        assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+    assertTrue(changed.getMessage().contains("AE4406"));
+    assertTrue(changed.getMessage().contains(R.toString()));
+    assertTrue(Files.exists(coverage(id)));
+  }
+
+  /// An empty request still needs the proof and the complete checked history.
+  @Test
+  void preflightChecksOfflineRequestsAndIgnoresDistantReceipts() throws IOException {
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var id = publish();
+    var checked = Planner.preflightShared(acting, id, 0);
+    assertTrue(checked.plan().cells().units().isEmpty());
+    installEarlierUnit();
+    header("amber", 0, 0);
+    assertEquals(checked.rows(), Planner.preflightShared(acting, id, 0).rows());
+    var companion =
+        root.resolve(".ae-world/ownership")
+            .resolve(Chunk.of(acting.dimension(), Coordinates.toSync(R)).claimsPath());
+    var saved = Files.readAllBytes(companion);
+    Files.delete(companion);
+    var damaged =
+        assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+    assertTrue(damaged.getMessage().contains("AE4407"));
+    Files.write(companion, saved);
+    Files.delete(coverage(id));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+  }
+
+  @Test
+  void preflightRefusesConflictsAndChangedYields() throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "dirt");
+    var conflict = publish();
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, conflict, 0));
+    write("world.ae", "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
+    var id = publish();
+    Planner.preflightShared(acting, id, 0);
+    write("world.ae", "world hall { format = 2 language = 1 }");
+    var refused =
+        assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+    assertTrue(refused.getMessage().contains("AE4406"));
+    assertTrue(refused.getMessage().contains(P.toString()));
   }
 
   /// Check the complete directory and sibling through the same locked entry used for rechecks.

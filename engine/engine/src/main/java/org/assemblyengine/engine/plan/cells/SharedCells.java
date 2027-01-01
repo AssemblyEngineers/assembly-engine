@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
@@ -27,6 +28,7 @@ import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
@@ -59,6 +61,18 @@ public final class SharedCells {
   /// The verified plan and every row, including empty lookups used by the coverage check.
   public record Checked(PlanReading.Accepted plan, List<PlanRow> rows) {}
 
+  /// The full replay binds every live owner and share to its state, even for earlier receipts.
+  public static void checkCurrent(
+      OpenedWorld acting, Checked checked, IndexView index, List<StoredReceipt> history)
+      throws IOException {
+    var current = ClaimHistory.read(acting, index, history);
+    ClaimPreflight.check(checked.rows(), checked.plan().releases().names(), current);
+    var scoped = index.in(acting.dimension());
+    var live = ClaimCoverage.liveRecords(scoped);
+    var earlier = EarlierClaims.checked(acting, scoped, history, live, current);
+    ClaimPreflight.checkEarlier(checked.rows(), earlier);
+  }
+
   /// Read the covered files under the publication lock and keep the assembly refusal boundary.
   public static Map<String, byte[]> files(
       OpenedWorld world, String id, PlanReader.Location location) throws ClaimDesign.Refusal {
@@ -76,39 +90,54 @@ public final class SharedCells {
   /// Require a fully checked stage-zero comparison before using its manifest or footprint.
   public static Checked checked(OpenedWorld world, String id, Map<String, byte[]> files)
       throws ClaimDesign.Refusal {
-    return switch (readShared(world, id, files)) {
-      case Reading.Accepted<Checked> accepted -> accepted.value();
-      case Reading.Refused<Checked> refused ->
-          throw new ClaimDesign.Refusal(
-              "AE4407 " + PlanPaths.directory(world, id) + " " + refused.refusal().reason());
-    };
+    try {
+      return parse(world, id, files);
+    } catch (ChangedYield changed) {
+      throw new ClaimDesign.Refusal(Objects.requireNonNull(changed.getMessage()));
+    } catch (Abort invalid) {
+      throw new ClaimDesign.Refusal(PlanPaths.directory(world, id), invalid.refusal().reason());
+    } catch (IllegalArgumentException invalid) {
+      throw new ClaimDesign.Refusal(
+          PlanPaths.directory(world, id), "claims.json " + invalid.getMessage());
+    }
   }
 
   /// Validate both the directory and the semantics of the claims it contains.
   public static Reading<Checked> readShared(
       OpenedWorld world, String id, Map<String, byte[]> files) {
-    return switch (PlanReader.readShared(world, id, files)) {
-      case Reading.Refused<PlanReader.Shared> refused -> new Reading.Refused<>(refused.refusal());
-      case Reading.Accepted<PlanReader.Shared> accepted -> check(world, accepted.value());
-    };
-  }
-
-  /// The directory reader already required canonical bytes for every file.
-  private static Reading<Checked> check(OpenedWorld world, PlanReader.Shared shared) {
     try {
-      var rows =
-          read(
-              world,
-              shared.plan(),
-              shared.contenders(),
-              CanonicalJson.write(shared.claims()),
-              shared.registry());
-      return new Reading.Accepted<>(new Checked(shared.plan(), rows));
+      return new Reading.Accepted<>(parse(world, id, files));
     } catch (Abort invalid) {
       return new Reading.Refused<>(invalid.refusal());
     } catch (IllegalArgumentException invalid) {
       return new Reading.Refused<>(
           new Refusal(PlanReading.Stage.CELLS.cause(), "claims.json " + invalid.getMessage()));
+    }
+  }
+
+  /// The directory reader already required canonical bytes for every file.
+  private static Checked parse(OpenedWorld world, String id, Map<String, byte[]> files) {
+    var shared =
+        switch (PlanReader.readShared(world, id, files)) {
+          case Reading.Refused<PlanReader.Shared> refused -> throw new Abort(refused.refusal());
+          case Reading.Accepted<PlanReader.Shared> accepted -> accepted.value();
+        };
+    var rows =
+        read(
+            world,
+            shared.plan(),
+            shared.contenders(),
+            CanonicalJson.write(shared.claims()),
+            shared.registry());
+    return new Checked(shared.plan(), rows);
+  }
+
+  /// Distinguish a changed rule from a malformed row at the locked reader boundary.
+  private static final class ChangedYield extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+
+    ChangedYield(Position at) {
+      super("AE4406 Yields changed at " + at + ". Plan again.");
     }
   }
 
@@ -218,6 +247,7 @@ public final class SharedCells {
             selection,
             row.design(),
             new ClaimComposition.Initial(snapshot, row.before()));
+    if (!comparison.row().yields().equals(row.yields())) throw new ChangedYield(row.at());
     if (!comparison.row().equals(row)
         || (comparison.blocked() && !plan.blocking())
         || !cell(comparison).equals(Optional.ofNullable(actual))) {
