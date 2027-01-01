@@ -66,6 +66,7 @@ public final class SharedCells {
       OpenedWorld acting, Checked checked, IndexView index, List<StoredReceipt> history)
       throws IOException {
     var current = ClaimHistory.read(acting, index, history);
+    for (var role : checked.plan().declared().roles().values()) ClaimPlan.checkRole(index, role);
     ClaimPreflight.check(checked.rows(), checked.plan().releases().names(), current);
     var scoped = index.in(acting.dimension());
     var live = ClaimCoverage.liveRecords(scoped);

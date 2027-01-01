@@ -263,17 +263,23 @@ public final class ClaimPlan {
 
   /// Reject incompatible declarations before a role can enter the plan table.
   private static void include(Map<String, Role> roles, IndexView index, Role role) throws Refusal {
+    checkRole(index, role);
+    if (!roles.getOrDefault(role.name(), role).equals(role)) throw inconsistentRole(role.name());
+    roles.put(role.name(), role);
+  }
+
+  /// An unrelated receipt can introduce a declaration even when it touches none of the plan rows.
+  static void checkRole(IndexView index, Role role) throws Refusal {
     var name = role.name();
     var known = index.manifest().roles().get(name);
     var expected =
         known == null
             ? role
             : new Role(name, known.spatialClass(), known.scoped(), known.runningWater());
-    if (!expected.equals(role)
-        || !roles.getOrDefault(name, role).equals(role)
-        || !ClaimFiles.validClass(role)) {
-      throw new Refusal("AE4407 .ae-world/ownership/manifest.json inconsistent role " + name + ".");
-    }
-    roles.put(name, role);
+    if (!expected.equals(role) || !ClaimFiles.validClass(role)) throw inconsistentRole(name);
+  }
+
+  private static Refusal inconsistentRole(String name) {
+    return new Refusal("AE4407 .ae-world/ownership/manifest.json inconsistent role " + name + ".");
   }
 }

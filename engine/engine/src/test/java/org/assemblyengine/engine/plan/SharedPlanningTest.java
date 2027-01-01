@@ -74,6 +74,8 @@ import org.assemblyengine.world.Coordinates;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /// Compare plans through the locked entry, including the bytes excluded from plan identity.
 class SharedPlanningTest {
@@ -775,6 +777,35 @@ class SharedPlanningTest {
     assertTrue(Files.exists(coverage(id)));
   }
 
+  /// A later receipt outside the footprint can still establish the meaning of a role used here.
+  @ParameterizedTest
+  @CsvSource({
+    "body, false, false, true",
+    "surface, false, false, false",
+    "body, true, false, false",
+    "body, false, true, false"
+  })
+  void preflightChecksAnIntroducedRole(
+      String spatialClass, boolean scoped, boolean runningWater, boolean matches)
+      throws IOException {
+    dab("amber", 5, 1, "stone");
+    write(
+        "amber/dabs.ae",
+        Files.readString(root.resolve("amber/dabs.ae")).replace("amber.b", "amber.a"));
+    var id = publish();
+    var original = Planner.preflightShared(acting, id, 0);
+    installEarlierUnit(new IndexManifest.Role(spatialClass, 1, scoped, runningWater));
+    header("amber", 0, 0);
+    if (matches) {
+      assertEquals(original.rows(), Planner.preflightShared(acting, id, 0).rows());
+    } else {
+      var refusal =
+          assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+      assertTrue(refusal.getMessage().contains("AE4407"));
+      assertTrue(refusal.getMessage().contains("inconsistent role core:base"));
+    }
+  }
+
   /// An empty request still needs the proof and the complete checked history.
   @Test
   void preflightChecksOfflineRequestsAndIgnoresDistantReceipts() throws IOException {
@@ -1173,8 +1204,12 @@ class SharedPlanningTest {
     return store.complete(prepared, new StoredReceipt.Status.Done(result));
   }
 
-  /// Two units share one earlier receipt. Only the near unit survives the later release.
   private void installEarlierUnit() throws IOException {
+    installEarlierUnit(new IndexManifest.Role("body", 1, false));
+  }
+
+  /// Two units share one earlier receipt. Only the near unit survives the later release.
+  private void installEarlierUnit(IndexManifest.Role role) throws IOException {
     write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
     header("amber", 0, 2);
     write(
@@ -1188,7 +1223,7 @@ class SharedPlanningTest {
     var manifest =
         new IndexManifest(
             new TreeMap<>(Map.of("amber.b", 1, "amber.c", 2, "amber.d", 3)),
-            new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
+            new TreeMap<>(Map.of("core:base", role)),
             4,
             2,
             new TreeMap<>(),
