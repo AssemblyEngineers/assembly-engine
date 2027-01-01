@@ -122,6 +122,23 @@ class TerminalTextTest {
   }
 
   @Test
+  void anExampleOfSeveralLinesStandsUnderItsInstruction() {
+    var step =
+        new Explanation.Step(
+            "Restore it\nhere.", Optional.of("site hall {\n\n  a = \"\u001b\"\n}\n"));
+    String printed = withHelp(List.of(step), List.of());
+    assertEquals(
+        """
+          = help: Restore it\\nhere.
+                  site hall {
+
+                    a = "\\u001b"
+                  }
+        """,
+        printed.substring(printed.indexOf("  = help: ")));
+  }
+
+  @Test
   void theLimitIncludesTheExampleAndTheCompleteFixTitle() {
     String sixty = "word ".repeat(59) + "word";
     String pointer = "  = help: See ae explain AE1001 for the next step.\n";

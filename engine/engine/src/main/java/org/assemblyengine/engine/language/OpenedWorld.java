@@ -57,7 +57,7 @@ public final class OpenedWorld extends WorldView {
   /// Finds the enclosing root without treating a lock or a store as a header.
   public static OpenedWorld discover(Path directory) throws IOException {
     Path found = enclosing(checkedDirectory(directory));
-    if (found == null) throw new Invalid(WORLD, "No enclosing world header.");
+    if (found == null) throw new NoWorld(WORLD);
     return open(found);
   }
 

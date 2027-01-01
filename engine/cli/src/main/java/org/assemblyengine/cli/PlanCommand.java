@@ -135,7 +135,7 @@ final class PlanCommand implements SiteCommand {
     }
     if (!layout.assembly().equals(assembly)) {
       started.decideWithoutStarting();
-      events.worldFailure("world.ae", "The world has no assembly named " + assembly + ".");
+      events.unknownAssembly(layout, assembly);
       return ExitCode.REFUSED;
     }
     if (limit.duration().isEmpty()) {

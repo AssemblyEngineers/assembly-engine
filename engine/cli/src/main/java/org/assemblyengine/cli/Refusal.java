@@ -30,14 +30,18 @@ record Refusal(UsageCause cause, String remedy, boolean missingAssembly, UsageTe
     return of(other, text);
   }
 
+  /// The same refusal to a program, in other words to a person.
+  Refusal saying(UsageText.Text other) {
+    return new Refusal(cause, remedy, missingAssembly, other);
+  }
+
   /// This refusal as a person reads it. A word with a character that has to be escaped cannot be
   /// written as it was typed, so a help that would hold one gives way to the usage of `command`.
   Refusal shown(CommandSpec command) {
     boolean writable =
         text.help().stream().allMatch(line -> line.codePoints().noneMatch(Lines::escaped));
     if (writable) return this;
-    var usage = new UsageText.Text(text.heading(), UsageText.usage(command));
-    return new Refusal(cause, remedy, missingAssembly, usage);
+    return saying(new UsageText.Text(text.heading(), UsageText.usage(command)));
   }
 
   /// The finding the line is refused with.

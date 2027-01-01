@@ -96,7 +96,12 @@ public final class LspRuntimeConformance {
     try (var process = new LspRuntimeProcess(command, site, TIMEOUT)) {
       if (serve) {
         process.requireExit(1);
-        if (!process.diagnostics().strip().equals("world.ae No enclosing world header.")) {
+        if (!process
+            .diagnostics()
+            .strip()
+            .equals(
+                "There is no world in this folder or above it. Go to the folder of your world, or"
+                    + " start one with `ae world create`.")) {
           throw new IOException("Unexpected missing-world refusal: " + process.diagnostics());
         }
       } else {

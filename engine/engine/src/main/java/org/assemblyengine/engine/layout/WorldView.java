@@ -79,7 +79,7 @@ public abstract class WorldView {
   public record LegacyPlan(Optional<String> manifest) {}
 
   /// Refuses with the offending world-relative path before a caller opens any store for writing.
-  public static final class Invalid extends IOException {
+  public static sealed class Invalid extends IOException permits NoWorld {
     private static final long serialVersionUID = 1L;
     private final String path;
     private final transient @Nullable Finding finding;
@@ -122,6 +122,17 @@ public abstract class WorldView {
     /// The path that refused the open.
     public String path() {
       return path;
+    }
+  }
+
+  /// No folder from the one that was asked about upward holds a world. It is a type of its own so
+  /// that a caller can tell a person how to start one, while programs keep reading the same reason.
+  public static final class NoWorld extends Invalid {
+    private static final long serialVersionUID = 1L;
+
+    /// Names the header that was looked for.
+    public NoWorld(String header) {
+      super(header, "No enclosing world header.");
     }
   }
 

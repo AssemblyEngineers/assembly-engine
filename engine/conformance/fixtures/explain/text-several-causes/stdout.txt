@@ -6,7 +6,7 @@ causes: missing, no_site_block, several_site_blocks
 message: The original header site.ae must hold exactly one site block: {cause}.
 remedy: For conversion, restore the original site.ae with one site block naming the language, dimension and bounds.
 explanation: The original format combines the world and assembly headers in a single site block in site.ae. Conversion needs the language version, dimension and bounds from that block.
-example:
+example input that causes the finding:
   site first {
     language = 1
     dimension = "minecraft:overworld"

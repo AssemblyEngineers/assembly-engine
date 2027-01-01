@@ -15,6 +15,7 @@ import java.util.Stack;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.UsageCause;
+import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.IParameterPreprocessor;
 import picocli.CommandLine.Model.ArgSpec;
 import picocli.CommandLine.Model.CommandSpec;
@@ -710,9 +711,9 @@ final class ArgumentOrder {
     var remaining = new OptionSequence(command, arguments, ids.isEmpty() ? 0 : 1);
     while (remaining.hasNext()) {
       Optional<Refusal> refusal = remaining.readOption(values);
-      if (refusal.isPresent()) return refusal;
+      if (refusal.isPresent()) return refusal.map(remaining::inWords);
     }
-    return together.cause(line, remaining.given);
+    return together.cause(line, remaining.given).map(remaining::inWords);
   }
 
   /// Commands without operands differ only in how they classify an unexpected dash word.
@@ -737,6 +738,8 @@ final class ArgumentOrder {
     private SolveSubject subject = SolveSubject.UNSPECIFIED;
     // The element of a solve as it was typed, once it is read.
     private String element = "";
+    // The first option that took another option of the command as its value, if one did.
+    private @Nullable OptionSpec tookAnOption;
     private int next;
 
     /// Starts after the positional operand when the command's grammar has already checked it.
@@ -761,9 +764,17 @@ final class ArgumentOrder {
       if (option.arity().max() == 0) return Optional.empty();
       if (!hasNext()) return noValue(option);
       String value = arguments.get(next++);
+      if (tookAnOption == null && options.containsKey(value)) tookAnOption = option;
       return values == Values.AS_READ && !inForm(option, value)
           ? notAccepted(value, name, form(option))
           : Optional.empty();
+    }
+
+    /// A refusal as a person should read it. In `--assembly --snapshot 0a1b2c3d` the snapshot is
+    /// what the table refuses, as a word no option takes, but the value left out before it is what
+    /// went wrong. The cause stays that of the table.
+    private Refusal inWords(Refusal refusal) {
+      return tookAnOption == null ? refusal : refusal.saying(UsageText.needsValue(tookAnOption));
     }
 
     /// Mode conflicts and repeats take precedence over the value, even when it is missing.
