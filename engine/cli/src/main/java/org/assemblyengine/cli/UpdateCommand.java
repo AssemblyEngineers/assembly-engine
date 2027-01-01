@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -38,6 +39,14 @@ final class UpdateCommand implements SiteCommand {
   @Option(names = "--yes", description = "Install without asking.")
   boolean yes;
 
+  @Option(
+      names = "--notice",
+      paramLabel = "<on|off>",
+      converter = Form.Notice.class,
+      description =
+          "Turn the daily line about a newer version on or off for you, and install nothing.")
+  UpdateNotice.@Nullable Setting notice;
+
   private @Nullable Surroundings surroundings;
 
   /// What the command finds around it.
@@ -45,18 +54,24 @@ final class UpdateCommand implements SiteCommand {
   /// @param copy finds how the running copy is installed at the moment it is asked
   /// @param releases the file that names the newest version, if there is one to ask
   /// @param terminal whether a person can read the question and answer it
+  /// @param folders where the person's setting is kept, if they have a home folder
   record Surroundings(
       Supplier<InstalledCopy> copy,
       ReleaseNumber running,
       Optional<ReleasesFile> releases,
-      boolean terminal) {
+      boolean terminal,
+      Optional<UserFolders> folders) {
     /// What is around this process.
     static Surroundings ofProcess() {
       return new Surroundings(
           () -> InstalledCopy.of(Path.of(System.getProperty("java.home"))),
           ReleaseNumber.parse(ToolVersion.current()).orElseThrow(),
           ReleasesFile.in(System.getenv()),
-          Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false));
+          Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false),
+          UserFolders.of(
+              System.getProperty("os.name"),
+              Path.of(System.getProperty("user.home")),
+              System.getenv()));
     }
   }
 
@@ -68,6 +83,12 @@ final class UpdateCommand implements SiteCommand {
   /// The command talks with a person, so it has no events for a program.
   @Override
   public Optional<Refusal> usage(UsageText.Typed line) {
+    if (yes && notice != null) {
+      return Optional.of(
+          Refusal.of(
+              UsageCause.UNEXPECTED_ARGUMENT,
+              UsageText.apart(line.command(), "--yes", "--notice")));
+    }
     boolean json =
         line.command().root().userObject() instanceof Ae ae && ae.rendering() == Rendering.JSON;
     if (!json) return Optional.empty();
@@ -80,12 +101,35 @@ final class UpdateCommand implements SiteCommand {
     Surroundings around = surroundings == null ? Surroundings.ofProcess() : surroundings;
     return SiteCommand.reportingFailure(
         events,
-        () ->
-            switch (around.copy().get()) {
-              case InstalledCopy.FromHomebrew _ -> refused(events, Cause.HOMEBREW);
-              case InstalledCopy.Other _ -> refused(events, Cause.OTHER_COPY);
-              case InstalledCopy.FromScript copy -> update(copy, around, events);
+        () -> {
+          if (notice != null) return turnNotice(notice, around, events);
+          return switch (around.copy().get()) {
+            case InstalledCopy.FromHomebrew _ -> refused(events, Cause.HOMEBREW);
+            case InstalledCopy.Other _ -> refused(events, Cause.OTHER_COPY);
+            case InstalledCopy.FromScript copy -> update(copy, around, events);
+          };
+        });
+  }
+
+  /// The setting belongs to the person and not to a copy, so any copy can change it.
+  private static ExitCode turnNotice(
+      UpdateNotice.Setting setting, Surroundings around, EventSink events)
+      throws EngineIoException {
+    UserFolders folders =
+        around
+            .folders()
+            .orElseThrow(() ->
+                new EngineIoException(
+                    "~", "finding your home folder", new NoSuchFileException("user.home")));
+    new UpdateNotice(folders).turn(setting);
+    events
+        .output()
+        .print(
+            switch (setting) {
+              case ON -> "ae says when a newer version is out, at most once a day.\n";
+              case OFF -> "ae no longer says when a newer version is out.\n";
             });
+    return ExitCode.FINISHED;
   }
 
   /// Asks for the newest version, then the person, and installs only after both answered.

@@ -269,6 +269,20 @@ class RefusalTest {
   }
 
   @Test
+  void anUpdateEitherInstallsOrTurnsTheNotice() {
+    assertRefused(
+        words("update --yes --notice off"),
+        cause("unexpected_argument"),
+        "`--yes` does not go with `--notice`.",
+        "Usage: ae update [--yes] [--notice <on|off>] [--help]");
+    assertRefused(
+        words("update --notice never"),
+        cause("invalid_value"),
+        "`never` is not accepted for `--notice`.",
+        "The notice is `on` or `off`. For example, `off`.");
+  }
+
+  @Test
   void aReplacingAddSaysWhatIsWrongWithItsIdsAndOptions() {
     assertRefused(
         words("component add acme.a acme.a --replace"),

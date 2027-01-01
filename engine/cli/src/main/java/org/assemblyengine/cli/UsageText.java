@@ -128,7 +128,7 @@ final class UsageText {
   static Text updateWithoutJson() {
     return of(
         code(Ae.JSON) + " does not go with " + code("ae update") + ".",
-        "Run " + code("ae update --yes") + ".");
+        "Leave out " + code(Ae.JSON) + ".");
   }
 
   /// An option the command does not take, with the words that were typed after the command.
