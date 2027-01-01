@@ -216,6 +216,11 @@ final class EditorProjection {
     SourcePositions document =
         positions.computeIfAbsent(
             range.path(), path -> new SourcePositions(source(path), encoding));
+    return range(document, range);
+  }
+
+  /// Project both endpoints against the same indexed capture.
+  static JsonObject range(SourcePositions document, EditorQuery.Range range) {
     int start = document.offsetOfCodePoint(range.start());
     int end = document.offsetOfCodePoint(range.end());
     return new JsonObject(

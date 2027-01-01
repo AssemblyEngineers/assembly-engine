@@ -7,6 +7,7 @@ import java.util.function.Function;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.TokenRanges;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.lsp.SourcePositions.Position;
@@ -25,6 +26,16 @@ final class DiagnosticRanges {
     this.result = result;
     this.encoding = encoding;
     this.scan = scan;
+  }
+
+  /// Use the same primary range as the published diagnostic for a standalone kit request.
+  JsonObject range(Explanation explanation) {
+    if (explanation.primary().isEmpty()) {
+      return range((Place.Position) explanation.finding().place());
+    }
+    var mark = explanation.primary().orElseThrow().range();
+    var file = files.computeIfAbsent(mark.path(), this::index);
+    return EditorProjection.range(file.positions(), mark);
   }
 
   /// The range from a finding's place to the end of the token there, or an empty range where no
