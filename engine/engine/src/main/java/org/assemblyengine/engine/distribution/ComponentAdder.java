@@ -188,6 +188,7 @@ public final class ComponentAdder {
     /// Rebuild the candidate from the surviving prefix after backtracking. Dependencies of an
     /// abandoned release must not leak into either the lock or the list of stored libraries.
     Additions resolve() throws EngineIoException {
+      constrained = lockedMinimum();
       Optional<Finding> highest = Optional.empty();
       while (true) {
         if (constrained
@@ -215,6 +216,20 @@ public final class ComponentAdder {
         if (highest.isEmpty()) highest = Optional.of(conflicts.getFirst());
         if (!advance()) throw new Ended(exhausted(highest.orElseThrow()));
       }
+    }
+
+    /// A retained consumer can constrain a requested provider even when the provider's own
+    /// descriptor is legacy. Unrelated locked minima do not change the search order.
+    private boolean lockedMinimum() throws EngineIoException {
+      for (var entry : present.components().entrySet()) {
+        if (roots.contains(entry.getKey())) continue;
+        var declaration = SiteStore.held(files, entry.getValue()).flatMap(JarDeclaration::read);
+        if (declaration.isPresent()
+            && declaration.get().minimumVersions().keySet().stream().anyMatch(roots::contains)) {
+          return true;
+        }
+      }
+      return false;
     }
 
     /// A publication error has no edge and must stop the search.
@@ -313,7 +328,7 @@ public final class ComponentAdder {
         if (present.components().containsKey(required) || index.versions(required).isPresent())
           continue;
         // A lone legacy root with a missing direct dependency fails before fetching any
-        // dependencies. Only a nested choice or another requested root can be reconsidered.
+        // dependencies. A retained consumer's minimum also permits reconsideration.
         if (!constrained
             && !declaration.constrained()
             && roots.size() == 1

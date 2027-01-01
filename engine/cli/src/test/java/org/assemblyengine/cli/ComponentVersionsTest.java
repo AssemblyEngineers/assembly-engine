@@ -300,6 +300,30 @@ class ComponentVersionsTest {
   }
 
   @Test
+  void aLockedMinimumAllowsReconsideringAnOtherwiseLegacyProvider() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", "", null, true);
+    Path consumer = jar("chime", "2.0.0", MINIMUM, fresh, false);
+    Path latest = jar("pulse", "3.0.0", "", null, true, "[\"sample.missing\"]");
+    Path site = site("lockedMinimum");
+    lock(site, old, consumer);
+    var index = new Index();
+    index.add("sample.pulse", "2.0.0", fresh);
+    index.add("sample.pulse", "3.0.0", latest);
+    var server = index.serve(work);
+    try {
+      Result result = indexAdd(site, "sample.pulse");
+      assertEquals(0, result.exit(), result.output());
+      String lock = Files.readString(site.resolve("world.lock"));
+      assertTrue(lock.contains(Fingerprint.of(Files.readAllBytes(fresh)).text()), lock);
+      assertFalse(lock.contains("sample.missing"), lock);
+    } finally {
+      server.stop(0);
+    }
+    assertEquals(0, plan(site, false).exit());
+  }
+
+  @Test
   void requestedEdgesMustImproveEvenWhenAlreadyBroken() throws Exception {
     Path old = jar("pulse", "1.9.0", "", null, false);
     Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);
