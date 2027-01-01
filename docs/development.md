@@ -74,8 +74,11 @@ world with it, and is part of `check`.
 ./gradlew :cli:packageCheck
 ```
 
-To release, set `releaseVersion`, then start the Release workflow by hand on `main`. It packages
-every system and drafts a release tagged `ae-<version>`, which a maintainer reads and publishes.
+To release, set `releaseVersion` and write the same number wherever a page in `docs` has that name in
+braces as a placeholder. Remove any instruction on the page about filling it in. Then start the
+Release workflow by hand on `main`. It stops if a placeholder is left. It packages every system and
+drafts a release tagged `ae-<version>`, which a maintainer reads and publishes.
+
 Before the draft it starts a new Minecraft server with the sync mod, on the oldest Fabric Loader the
 mod names, and plans, applies and rolls back on it. The same check runs by hand with Java 17 or 21
 as `java`, since that loader does not start on the Java 25 that the build needs. It downloads the
