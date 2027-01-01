@@ -1,0 +1,2 @@
+error[AE8031]: ae was not updated: Homebrew installed this copy.
+  = help: Run `brew upgrade ae`.

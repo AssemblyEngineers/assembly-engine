@@ -1,0 +1,1 @@
+A copy that neither the install script nor Homebrew keeps is refused with `AE8031` `other_copy`.
