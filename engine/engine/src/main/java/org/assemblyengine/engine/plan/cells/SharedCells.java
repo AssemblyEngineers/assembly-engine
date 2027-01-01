@@ -22,6 +22,7 @@ import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.extension.api.space.Position;
@@ -97,6 +98,8 @@ public final class SharedCells {
               CanonicalJson.write(shared.claims()),
               shared.registry());
       return new Reading.Accepted<>(new Checked(shared.plan(), rows));
+    } catch (Abort invalid) {
+      return new Reading.Refused<>(invalid.refusal());
     } catch (IllegalArgumentException invalid) {
       return new Reading.Refused<>(
           new Refusal(PlanReading.Stage.CELLS.cause(), "claims.json " + invalid.getMessage()));
