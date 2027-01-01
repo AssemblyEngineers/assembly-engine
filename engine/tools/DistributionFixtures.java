@@ -1630,20 +1630,23 @@ public final class DistributionFixtures {
   private static void helpCases() {
     new Case(
             "help-add",
-            "The help of ae component add: both usage lines, then the three options.",
+            "The help of ae component add: both usage lines, then the options.",
             "R-DIST-12")
         .run("component", "add", "--help")
         .prints(
-            "Usage: ae component add <id> --distribution <file> [--version <version>]\n"
-                + "                        [--help]\n"
-                + "       ae component add --file <jar> [--file <jar> ...] [--help]\n"
-                + "Adds a component, and the components it requires, to the world's lock.\n"
+            "Usage: ae component add <id> [<id> ...] --distribution <file>\n"
+                + "                        [--version <version>] [--replace] [--help]\n"
+                + "       ae component add --file <jar> [--file <jar> ...] [--replace] [--help]\n"
+                + "Adds components and their requirements to the world's lock.\n"
                 + "      --distribution <file>   The distribution file: where the index is hosted\n"
                 + "                                and the public keys that sign it.\n"
-                + "      --version <version>     The version to add: MAJOR.MINOR.PATCH. The\n"
-                + "                                highest the index lists when left out.\n"
+                + "      --version <version>     Pin one id to MAJOR.MINOR.PATCH. Otherwise\n"
+                + "                                prefer the highest compatible releases.\n"
                 + "      --file <jar>            Add this jar from disk, with no index and no\n"
                 + "                                signature. Given once for each jar.\n"
+                + "      --replace               Allow new pins for the named ids or supplied\n"
+                + "                                jars. Include all components that must move\n"
+                + "                                together.\n"
                 + "      --help                  Print this help, and run nothing. Not with --json.\n");
     new Case("help-component", "The help of ae component lists add.", "R-DIST-12")
         .run("component", "--help")
