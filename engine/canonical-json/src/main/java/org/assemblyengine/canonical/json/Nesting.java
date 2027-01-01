@@ -45,6 +45,11 @@ final class Nesting {
     }
 
     @Override
+    public boolean contains(Object value) {
+      return indexOf(value) >= 0;
+    }
+
+    @Override
     public int indexOf(Object value) {
       return super.indexOf(Objects.requireNonNull(value));
     }
