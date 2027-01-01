@@ -44,6 +44,11 @@ final class LspFixtures {
   private static final Pattern CITATION = Pattern.compile("R-LSP-[1-9][0-9]*");
   private static final Pattern SELECTOR = Pattern.compile("[0-9a-f]{1,64}");
   private static final Pattern CAUSE_WORD = Pattern.compile("\\b[a-z]+(?:_[a-z]+)+\\b");
+  private static final Pattern TOKEN =
+      Pattern.compile(
+          "#[^\\r\\n]*|\"(?:\\\\[\"\\\\]|[^\"\\\\\\r\\n])*\"?"
+              + "|[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)?"
+              + "|-?[0-9]+(?:[./][0-9]+)?|[^\\s]");
   private static final Comparator<String> ORDER = ReferenceJson::compareCodePoints;
 
   /// The external planning boundary, independent of the server whose examples are checked.
@@ -239,6 +244,35 @@ final class LspFixtures {
       }
     }
     return List.copyOf(findings);
+  }
+
+  /// Locate the token at the reported point, then follow a checked compound value to its end. The
+  /// scanner treats strings and comments as units, even when they contain brackets.
+  static int tokenEnd(String text, int from, JsonNode finding) {
+    var tokens = TOKEN.matcher(text);
+    while (tokens.find()) {
+      if (tokens.start() > from) break;
+      if (tokens.end() <= from) continue;
+      int end = tokens.end();
+      String token = tokens.group();
+      if (!token.equals("[") && !token.equals("{")) return end;
+      String code = finding.path("code").asString();
+      String cause = finding.path("cause").asString();
+      if (!code.equals("AE2004")
+          && !(code.equals("AE2320") && cause.equals("no_roles"))
+          && !(code.equals("AE2490") && cause.equals("no_names"))) return end;
+      int depth = 1;
+      while (tokens.find()) {
+        switch (tokens.group()) {
+          case "[", "{" -> depth++;
+          case "]", "}" -> depth--;
+          default -> {}
+        }
+        if (depth == 0) return tokens.end();
+      }
+      return end;
+    }
+    return from;
   }
 
   /// Reconstructs a session's buffers and independently projects each barrier's planner outcome.
@@ -1571,6 +1605,7 @@ final class LspFixtures {
           data.remove(
               List.of(
                   "category",
+                  "primaryLabel",
                   "compile",
                   "context",
                   "facts",
@@ -1591,6 +1626,7 @@ final class LspFixtures {
     private void explanation(JsonNode diagnostic) {
       JsonNode data = diagnostic.path("data");
       explanationHeader(diagnostic.path("message"), data);
+      primaryLabel(diagnostic, data);
       for (String list : List.of("facts", "steps", "details", "fixes", "references")) {
         if (!data.path(list).isArray()) {
           fail("diagnostic data has no " + list + " array");
@@ -1603,6 +1639,32 @@ final class LspFixtures {
       if (!root.isNull()
           && !(root.path("code").isString() && root.path("uri").asString().startsWith(URI))) {
         fail("a root is neither null nor a finding with a location");
+      }
+    }
+
+    /// A captured point has a label, even at EOF. The fallback is the summary without the step.
+    private void primaryLabel(JsonNode diagnostic, JsonNode data) {
+      if (!data.path("line").isIntegralNumber()
+          || !data.path("column").isIntegralNumber()
+          || data.path("cause").asString().equals("invalid_encoding")) {
+        if (data.has("primaryLabel")) fail("a diagnostic without a source has a primary label");
+        return;
+      }
+      String summary = diagnostic.path("message").asString("");
+      JsonNode steps = data.path("steps");
+      if (!steps.isEmpty()) {
+        String suffix = "\n" + steps.get(0).path("text").asString();
+        if (summary.endsWith(suffix)) {
+          summary = summary.substring(0, summary.length() - suffix.length());
+        }
+      }
+      String expected =
+          diagnostic.path("code").asString().equals("AE2005")
+              ? "This name is used more than once."
+              : summary;
+      if (!data.path("primaryLabel").isString()
+          || !expected.equals(data.path("primaryLabel").asString())) {
+        fail("a diagnostic has a missing or incorrect primary label");
       }
     }
 
@@ -1758,18 +1820,7 @@ final class LspFixtures {
       from +=
           lines[line].offsetByCodePoints(
               0, Math.min(column, lines[line].codePointCount(0, lines[line].length())));
-      var tokens =
-          Pattern.compile(
-                  "#[^\\r\\n]*|\"(?:\\\\.|[^\"\\\\])*\"|[a-zA-Z_][a-zA-Z_0-9]*|-?[0-9]+|[^\\s]")
-              .matcher(text);
-      int end = from;
-      while (tokens.find()) {
-        if (tokens.start() <= from && from < tokens.end()) {
-          end = tokens.end();
-          break;
-        }
-      }
-      return span(text, from, end);
+      return span(text, from, tokenEnd(text, from, finding));
     }
 
     /// Hashes actual effective and disk inputs with the open versions, including absent inputs.
