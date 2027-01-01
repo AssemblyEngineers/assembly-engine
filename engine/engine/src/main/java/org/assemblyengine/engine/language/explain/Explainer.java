@@ -109,8 +109,8 @@ public final class Explainer {
     int end = token.map(Token::end).orElse(offset);
     boolean value =
         finding.code() == Code.VALUE
-            || finding.code() == Code.OWNS && finding.cause() == Cause.NO_ROLES
-            || finding.code() == Code.PROTECTION && finding.cause() == Cause.NO_NAMES;
+            || (finding.code() == Code.OWNS && finding.cause() == Cause.NO_ROLES)
+            || (finding.code() == Code.PROTECTION && finding.cause() == Cause.NO_NAMES);
     if (value && token.isPresent()) {
       String spelling = token.orElseThrow().spelling();
       if (spelling.equals("[") || spelling.equals("{")) {
