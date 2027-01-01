@@ -38,9 +38,6 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.plan.cells.ClaimDesign;
-import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
-import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.reader.Abort;
@@ -172,52 +169,36 @@ public final class PlanReader {
         layout.root(), planId, relative, new PlanScope(layout, imported, scope, dimension, false));
   }
 
-  /// Check private shared plan bytes independently of the sibling proof. Keep the rows with the
-  /// checked directory so coverage can use the actual footprint, including empty lookups.
-  public record Shared(PlanReading.Accepted plan, List<PlanRow> rows) {}
+  /// The checked directory and the evidence still to be compared by the claims reader.
+  public record Shared(
+      PlanReading.Accepted plan,
+      Map<Position, List<String>> contenders,
+      JsonValue claims,
+      Registry registry) {}
 
-  /// Read the exact covered files under the publication lock. A shared plan cannot be imported and
-  /// a linked entry must never supply or conceal a covered file.
-  public static Map<String, byte[]> sharedFiles(OpenedWorld world, String id)
-      throws ClaimDesign.Refusal {
-    return sharedFiles(world, id, PlanPaths.directory(world, id));
+  /// Select the current directory or the private staging tree during publication recovery.
+  public enum Location {
+    PUBLISHED,
+    STAGED
   }
 
-  /// Recovery must check the staged tree even if the publishing assembly has since disappeared.
-  public static Map<String, byte[]> stagedSharedFiles(OpenedWorld world, String id)
-      throws ClaimDesign.Refusal {
-    return sharedFiles(world, id, PlanPaths.plans(world) + "/.publish");
-  }
-
-  /// Use the same strict walk for a new directory and its private staging tree.
-  private static Map<String, byte[]> sharedFiles(OpenedWorld world, String id, String relative)
-      throws ClaimDesign.Refusal {
+  /// Read the exact covered files under the publication lock. Recovery uses the same checks for the
+  /// private staging tree, even if the publishing assembly has since disappeared.
+  public static Map<String, byte[]> sharedFiles(OpenedWorld world, String id, Location location)
+      throws IOException {
     if (!PLAN_ID.matcher(id).matches() || PlanPaths.imported(world, id)) {
-      throw new ClaimDesign.Refusal("AE4407 Expected a new shared plan ID.");
+      throw new IOException("AE4407 Expected a new shared plan ID.");
     }
+    String relative =
+        location == Location.STAGED
+            ? PlanPaths.plans(world) + "/.publish"
+            : PlanPaths.directory(world, id);
     Path directory = world.root().resolve(relative);
-    try {
-      WorldView.checkManagedParent(world.root(), directory);
-      if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-        throw new ClaimDesign.Refusal("AE4407 " + relative + " Expected a plan directory.");
-      }
-      return rawFiles(directory, relative, PlanScope.sharedWorld(world));
-    } catch (ClaimDesign.Refusal refusal) {
-      throw refusal;
-    } catch (IOException failure) {
-      throw new ClaimDesign.Refusal("AE4407 " + relative + " " + failure.getMessage());
+    WorldView.checkManagedParent(world.root(), directory);
+    if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+      throw new IOException("AE4407 " + relative + " Expected a plan directory.");
     }
-  }
-
-  /// Require a fully checked stage-zero comparison before using its manifest or footprint.
-  public static Shared checkedShared(OpenedWorld world, String id, Map<String, byte[]> bytes)
-      throws ClaimDesign.Refusal {
-    return switch (readShared(world, id, bytes)) {
-      case Reading.Accepted<Shared> accepted -> accepted.value();
-      case Reading.Refused<Shared> refused ->
-          throw new ClaimDesign.Refusal(
-              "AE4407 " + PlanPaths.directory(world, id) + " " + refused.refusal().reason());
-    };
+    return rawFiles(directory, relative, PlanScope.sharedWorld(world));
   }
 
   /// The ordinary disk reader still refuses this feature's files.
@@ -231,7 +212,17 @@ public final class PlanReader {
       raw.putAll(bytes);
       var scope = PlanScope.sharedWorld(world);
       var files = readFiles(raw, scope);
-      return new Reading.Accepted<>(check(id, files, scope));
+      var checked = check(id, files, scope);
+      if (!(Registry.read(present(files, REGISTRY).bytes())
+          instanceof Parsed.Accepted<Registry> accepted)) {
+        throw refusal(PlanReading.Stage.SCHEMA, "Invalid registry for shared cells");
+      }
+      return new Reading.Accepted<>(
+          new Shared(
+              checked.plan(),
+              checked.contenders(),
+              present(files, PlanPaths.CLAIMS).value(),
+              accepted.value()));
     } catch (Abort e) {
       return new Reading.Refused<>(e.refusal());
     } catch (IllegalArgumentException e) {
@@ -435,8 +426,11 @@ public final class PlanReader {
     };
   }
 
+  /// Keep the parsed contenders beside the common plan until the claims are checked.
+  private record Checked(PlanReading.Accepted plan, Map<Position, List<String>> contenders) {}
+
   /// Checks identity before the contents it covers, then assembles the result from validated data.
-  private static Shared check(
+  private static Checked check(
       String planId, SequencedMap<String, PlanFile> files, PlanScope scope) {
     PlanFile manifestFile = present(files, PlanPaths.MANIFEST);
     Manifest manifest = manifest(manifestFile.value(), scope);
@@ -474,20 +468,7 @@ public final class PlanReader {
             manifest.releases(),
             floating,
             new PlanReading.PlanMetadata(families, manifest.dataFiles(), views));
-    if (scope.shared() && scope.world() instanceof OpenedWorld world) {
-      if (!(Registry.read(registry.bytes()) instanceof Parsed.Accepted<Registry> accepted)) {
-        throw refusal(PlanReading.Stage.SCHEMA, "Invalid registry for shared cells");
-      }
-      var rows =
-          SharedCells.read(
-              world,
-              plan,
-              layout.contenders(),
-              present(files, PlanPaths.CLAIMS).bytes(),
-              accepted.value());
-      return new Shared(plan, rows);
-    }
-    return new Shared(plan, List.of());
+    return new Checked(plan, layout.contenders());
   }
 
   /// Reads `floating.json` against its schema and the order of its cells: each component from the

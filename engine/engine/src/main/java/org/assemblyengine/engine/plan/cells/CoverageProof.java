@@ -20,7 +20,6 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.plan.ClaimInputs;
 import org.assemblyengine.engine.plan.cells.ClaimCoverage.Projection;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Inputs;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -38,7 +37,7 @@ public final class CoverageProof {
 
   /// Supply the complete current inventory without loading registrations or lowering a design.
   @FunctionalInterface
-  interface InventoryReader {
+  public interface InventoryReader {
     /// Return every observation for this assembly or refuse the check.
     Inputs read(OpenedWorld candidate, Identity plan, List<String> absentData) throws IOException;
   }
@@ -54,21 +53,9 @@ public final class CoverageProof {
     return CanonicalJson.write(document(plan, candidates));
   }
 
-  /// The caller holds the world lock. Use all headers from this check and all positions in the
-  /// checked claims file, including reads with no contributors. Never select from proof data.
+  /// Use the locked headers and checked footprint, including empty lookups. The caller supplies the
+  /// inventory reader so the proof never needs to load a design or run an extension.
   public static void verify(
-      OpenedWorld acting, byte[] manifest, Set<Position> checkedPositions, List<OpenedWorld> views)
-      throws IOException {
-    verify(
-        acting,
-        manifest,
-        checkedPositions,
-        views,
-        (view, plan, missing) -> ClaimInputs.read(view, plan.snapshot(), plan.registry(), missing));
-  }
-
-  /// Keep synthetic inventories available to the codec fixture without exposing them to callers.
-  static void verify(
       OpenedWorld acting,
       byte[] manifest,
       Set<Position> checkedPositions,
@@ -121,7 +108,8 @@ public final class CoverageProof {
   }
 
   /// The full manifest fingerprint covers the information excluded from the short plan ID.
-  record Identity(String path, Fingerprint snapshot, Fingerprint registry, JsonObject fields) {
+  public record Identity(
+      String path, Fingerprint snapshot, Fingerprint registry, JsonObject fields) {
     Refusal invalid(String reason) {
       return new Refusal("AE4407 " + path + " " + reason + ".");
     }

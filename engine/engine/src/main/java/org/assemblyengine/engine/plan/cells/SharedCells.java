@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.cells;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
@@ -17,7 +19,11 @@ import org.assemblyengine.engine.plan.compose.ConfirmCell;
 import org.assemblyengine.engine.plan.compose.ConflictCell;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
@@ -45,6 +51,56 @@ public final class SharedCells {
       return Optional.of(new ConfirmCell(at, comparison.snapshot(), owner.orElseThrow()));
     }
     return Optional.empty();
+  }
+
+  /// The verified plan and every row, including empty lookups used by the coverage check.
+  public record Checked(PlanReading.Accepted plan, List<PlanRow> rows) {}
+
+  /// Read the covered files under the publication lock and keep the assembly refusal boundary.
+  public static Map<String, byte[]> files(
+      OpenedWorld world, String id, PlanReader.Location location) throws ClaimDesign.Refusal {
+    try {
+      return PlanReader.sharedFiles(world, id, location);
+    } catch (IOException failure) {
+      throw new ClaimDesign.Refusal("AE4407 " + id + " " + failure.getMessage());
+    }
+  }
+
+  /// Require a fully checked stage-zero comparison before using its manifest or footprint.
+  public static Checked checked(OpenedWorld world, String id, Map<String, byte[]> files)
+      throws ClaimDesign.Refusal {
+    return switch (readShared(world, id, files)) {
+      case Reading.Accepted<Checked> accepted -> accepted.value();
+      case Reading.Refused<Checked> refused ->
+          throw new ClaimDesign.Refusal(
+              "AE4407 " + PlanPaths.directory(world, id) + " " + refused.refusal().reason());
+    };
+  }
+
+  /// Validate both the directory and the semantics of the claims it contains.
+  public static Reading<Checked> readShared(
+      OpenedWorld world, String id, Map<String, byte[]> files) {
+    return switch (PlanReader.readShared(world, id, files)) {
+      case Reading.Refused<PlanReader.Shared> refused -> new Reading.Refused<>(refused.refusal());
+      case Reading.Accepted<PlanReader.Shared> accepted -> check(world, accepted.value());
+    };
+  }
+
+  /// The directory reader already required canonical bytes for every file.
+  private static Reading<Checked> check(OpenedWorld world, PlanReader.Shared shared) {
+    try {
+      var rows =
+          read(
+              world,
+              shared.plan(),
+              shared.contenders(),
+              CanonicalJson.write(shared.claims()),
+              shared.registry());
+      return new Reading.Accepted<>(new Checked(shared.plan(), rows));
+    } catch (IllegalArgumentException invalid) {
+      return new Reading.Refused<>(
+          new Refusal(PlanReading.Stage.CELLS.cause(), "claims.json " + invalid.getMessage()));
+    }
   }
 
   /// Check both compositions, including their exact yield pairs, before trusting the cell files.

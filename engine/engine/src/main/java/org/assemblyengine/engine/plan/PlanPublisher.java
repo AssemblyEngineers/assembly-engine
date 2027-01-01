@@ -22,6 +22,7 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -72,7 +73,7 @@ final class PlanPublisher {
     if (layout != world) throw new IllegalArgumentException("Expected the locked assembly.");
     var plan = comparison.files();
     var id = plan.planId();
-    var checked = PlanReader.checkedShared(world, id, plan.files());
+    var checked = SharedCells.checked(world, id, plan.files());
     if (!checked.rows().equals(comparison.claims().rows())
         || !checked.rows().stream()
             .map(row -> row.at())
@@ -102,8 +103,8 @@ final class PlanPublisher {
   /// Reuse can retain a different engine build, but the snapshot must be the one just compared.
   private static Map<String, byte[]> verifyShared(OpenedWorld world, PlanFiles.Built plan)
       throws IOException {
-    var stored = PlanReader.sharedFiles(world, plan.planId());
-    var checked = PlanReader.checkedShared(world, plan.planId(), stored);
+    var stored = SharedCells.files(world, plan.planId(), PlanReader.Location.PUBLISHED);
+    var checked = SharedCells.checked(world, plan.planId(), stored);
     var manifest = PlanFiles.manifest(stored);
     if (!PlanFiles.withoutInfo(manifest)
             .equals(PlanFiles.withoutInfo(PlanFiles.manifest(plan.files())))

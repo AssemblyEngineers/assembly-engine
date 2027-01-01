@@ -62,6 +62,7 @@ import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.ClaimPlan;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
+import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Connection;
@@ -425,17 +426,17 @@ public final class Planner {
   }
 
   /// Recheck the directory before trusting its sibling. Only the checked rows select candidates.
-  static PlanReader.Shared readShared(OpenedWorld opened, String id) throws IOException {
+  static SharedCells.Checked readShared(OpenedWorld opened, String id) throws IOException {
     return withSharedLocks(
         opened,
         (views, acting) -> {
           try (var _ = StoreLocks.readPublication(acting)) {
             var published = new SharedPublication(acting, FileDurability.SYSTEM).read();
-            var files = PlanReader.sharedFiles(acting, id);
-            var checked = PlanReader.checkedShared(acting, id, files);
+            var files = SharedCells.files(acting, id, PlanReader.Location.PUBLISHED);
+            var checked = SharedCells.checked(acting, id, files);
             var positions = new TreeSet<Position>();
             for (var row : checked.rows()) positions.add(row.at());
-            CoverageProof.verify(acting, PlanFiles.manifest(files), positions, views);
+            verifyCoverage(acting, PlanFiles.manifest(files), positions, views);
             var writes =
                 checked.plan().cells().units().stream()
                     .flatMap(List::stream)
@@ -445,6 +446,18 @@ public final class Planner {
             return checked;
           }
         });
+  }
+
+  /// Recheck the current inputs without loading extensions or solving any candidate.
+  static void verifyCoverage(
+      OpenedWorld acting, byte[] manifest, Set<Position> positions, List<OpenedWorld> views)
+      throws IOException {
+    CoverageProof.verify(
+        acting,
+        manifest,
+        positions,
+        views,
+        (view, plan, missing) -> ClaimInputs.read(view, plan.snapshot(), plan.registry(), missing));
   }
 
   /// Use the same world and snapshot lock order for compilation and disk checks.

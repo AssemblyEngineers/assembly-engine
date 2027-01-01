@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -82,6 +83,16 @@ class ClaimCoverageTest {
   @TempDir Path root;
   private DigestPrefix snapshot;
   private DigestPrefix registry;
+
+  /// Start each check from disk, including when the preceding check found no contributors.
+  private SortedMap<Position, List<Contribution>> readClaims(Set<Position> touched)
+      throws IOException {
+    return ClaimCoverage.read(
+        OpenedWorld.readAll(root),
+        "amber",
+        touched,
+        view -> Planner.readClaimDesign(view, snapshot, registry));
+  }
 
   /// A single captured chunk covers both nearby assemblies.
   @BeforeEach
@@ -263,7 +274,7 @@ class ClaimCoverageTest {
   /// The reader must reject a cached absence after the header moves.
   @Test
   void distantAssembliesNeedOnlyHeadersAndMovingOneInChangesAnEmptyProjection() throws IOException {
-    var empty = ClaimCoverage.read(root, "amber", Set.of(P, Q), snapshot, registry);
+    var empty = readClaims(Set.of(P, Q));
     assertTrue(empty.isEmpty());
     for (int i = 0; i < 24; i++) {
       int x = 256 + 16 * i;
@@ -280,10 +291,10 @@ class ClaimCoverageTest {
             Set.of(P, Q),
             view -> fail("Unexpected design read for " + view.assembly())));
     dab("far_0", 256, 1, "grass");
-    assertEquals(empty, ClaimCoverage.read(root, "amber", Set.of(Q, P), snapshot, registry));
+    assertEquals(empty, readClaims(Set.of(Q, P)));
     header("far_0", 0, 0);
     dab("far_0", 2, 1, "stone");
-    var rows = ClaimCoverage.read(root, "amber", Set.of(Q, P), snapshot, registry);
+    var rows = readClaims(Set.of(Q, P));
     assertEquals(Set.of(Q), rows.keySet());
     var claim = rows.get(Q).getFirst();
     assertEquals("far_0.b", claim.setter().name());
@@ -749,7 +760,7 @@ class ClaimCoverageTest {
   void checksActualSupportsOutsideBoundsAndRechecksSameSizeEdits() throws IOException {
     header("blue", 0, 2);
     dab("blue", 1, 2, "grass");
-    var before = ClaimCoverage.read(root, "amber", Set.of(P), snapshot, registry);
+    var before = readClaims(Set.of(P));
     assertEquals(Set.of(R), before.keySet());
     assertEquals(List.of(P), before.get(R).getFirst().supports());
     var file = root.resolve("blue/dabs.ae");
@@ -758,9 +769,9 @@ class ClaimCoverageTest {
     dab("blue", 1, 2, "stone");
     Files.setLastModifiedTime(file, time);
     assertEquals(size, Files.size(file));
-    assertTrue(ClaimCoverage.read(root, "amber", Set.of(P), snapshot, registry).isEmpty());
+    assertTrue(readClaims(Set.of(P)).isEmpty());
     dab("blue", 1, 2, "grass");
-    assertEquals(before, ClaimCoverage.read(root, "amber", Set.of(P), snapshot, registry));
+    assertEquals(before, readClaims(Set.of(P)));
   }
 
   /// A local conflict cannot remove a contender from the foreign design evidence.
@@ -771,8 +782,8 @@ class ClaimCoverageTest {
     Files.writeString(
         root.resolve("blue/pair.ae"),
         "cells blue.a { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:tall_grass\" }");
-    var rows = ClaimCoverage.read(root, "amber", Set.of(R), snapshot, registry);
-    assertEquals(rows, ClaimCoverage.read(root, "amber", Set.of(P), snapshot, registry));
+    var rows = readClaims(Set.of(R));
+    assertEquals(rows, readClaims(Set.of(P)));
     var upper = new Position(1, 3, 1);
     assertEquals(Set.of(R, upper), rows.keySet());
     assertEquals(
@@ -792,7 +803,7 @@ class ClaimCoverageTest {
         root.resolve("cyan/pair.ae"),
         "cells cyan.a { box = { min = [1,2,1] max = [1,3,1] } block = \"minecraft:tall_grass\" }");
     dab("blue", 1, 3, "stone");
-    var rows = ClaimCoverage.read(root, "amber", Set.of(P), snapshot, registry);
+    var rows = readClaims(Set.of(P));
     assertEquals(
         List.of("blue.b", "cyan.a"),
         rows.get(new Position(1, 3, 1)).stream().map(claim -> claim.setter().name()).toList());
@@ -948,10 +959,7 @@ class ClaimCoverageTest {
   void refusesUnitsThatLeaveTheBounds() throws IOException {
     header("blue", 0, 2);
     dab("blue", 1, 15, "tall_grass");
-    var refused =
-        assertThrows(
-            ClaimDesign.Refusal.class,
-            () -> ClaimCoverage.read(root, "amber", Set.of(R), snapshot, registry));
+    var refused = assertThrows(ClaimDesign.Refusal.class, () -> readClaims(Set.of(R)));
     assertTrue(refused.getMessage().contains("AE4407"));
     assertTrue(refused.getMessage().contains("blue/dabs.ae"));
   }

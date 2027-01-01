@@ -1,7 +1,6 @@
 package org.assemblyengine.engine.plan.cells;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -12,13 +11,11 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
-import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
@@ -119,17 +116,6 @@ public final class ClaimCoverage {
   public interface Reader {
     /// Supply the checked inputs for this assembly, including the saved solution verdict.
     ClaimDesign read(OpenedWorld view) throws IOException;
-  }
-
-  /// Start each check from disk, including when the preceding check found no contributors.
-  static SortedMap<Position, List<Contribution>> read(
-      Path root, String acting, Set<Position> touched, DigestPrefix snapshot, DigestPrefix registry)
-      throws IOException {
-    return read(
-        OpenedWorld.readAll(root),
-        acting,
-        touched,
-        view -> Planner.readClaimDesign(view, snapshot, registry));
   }
 
   /// Read only candidates, then discard the headers and all unrelated design evidence.

@@ -39,6 +39,7 @@ import org.assemblyengine.engine.language.PhysicalReads;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.reader.Reading;
@@ -547,11 +548,12 @@ class SharedPlanningTest {
   }
 
   /// Check the actual hashed directory without installing a plan or its coverage proof.
-  private PlanReader.Shared checked(Planner.SharedPlan comparison) {
+  private SharedCells.Checked checked(Planner.SharedPlan comparison) {
     var built = comparison.files();
-    var result = PlanReader.readShared(comparison.claims().acting(), built.planId(), built.files());
+    var result =
+        SharedCells.readShared(comparison.claims().acting(), built.planId(), built.files());
     assertTrue(result instanceof Reading.Accepted<?>, result.toString());
-    var checked = ((Reading.Accepted<PlanReader.Shared>) result).value();
+    var checked = ((Reading.Accepted<SharedCells.Checked>) result).value();
     assertEquals(comparison.claims().rows(), checked.rows());
     return checked;
   }
@@ -576,7 +578,8 @@ class SharedPlanningTest {
     assertEquals(PlanReader.idOf(identity), built.planId());
     assertNotEquals(conflict.files().planId(), built.planId());
     assertTrue(
-        PlanReader.readShared(acting, built.planId(), built.files()) instanceof Reading.Refused<?>);
+        SharedCells.readShared(acting, built.planId(), built.files())
+            instanceof Reading.Refused<?>);
     var checked = checked(comparison);
     assertFalse(checked.plan().blocking());
     assertEquals(Set.of("amber.b"), checked.plan().declared().elements());
@@ -615,7 +618,7 @@ class SharedPlanningTest {
     manifest.put("plan_id", new JsonString(id));
     manifest.put("info", info);
     files.put("manifest.json", CanonicalJson.write(new JsonObject(manifest)));
-    assertTrue(PlanReader.readShared(acting, id, files) instanceof Reading.Refused<?>, changed);
+    assertTrue(SharedCells.readShared(acting, id, files) instanceof Reading.Refused<?>, changed);
   }
 
   @Test
@@ -670,7 +673,7 @@ class SharedPlanningTest {
     var missing = new TreeMap<>(built.files());
     missing.remove("claims.json");
     assertTrue(
-        PlanReader.readShared(acting, built.planId(), missing) instanceof Reading.Refused<?>);
+        SharedCells.readShared(acting, built.planId(), missing) instanceof Reading.Refused<?>);
   }
 
   /// A finished rival supplies the intended winner but cannot place its own block.
@@ -1091,7 +1094,7 @@ class SharedPlanningTest {
   /// Recheck from disk without a planner or a component session.
   private void verify(byte[] manifest) throws IOException {
     var views = OpenedWorld.readAll(root);
-    CoverageProof.verify(views.getFirst(), manifest, Set.of(P), views);
+    Planner.verifyCoverage(views.getFirst(), manifest, Set.of(P), views);
   }
 
   /// Remove one selected file at a time so each refusal identifies its own lookup.
@@ -1161,7 +1164,7 @@ class SharedPlanningTest {
     var failure =
         assertThrows(
             ClaimDesign.Refusal.class,
-            () -> CoverageProof.verify(views.getFirst(), manifest, Set.of(P), views));
+            () -> Planner.verifyCoverage(views.getFirst(), manifest, Set.of(P), views));
     assertTrue(failure.getMessage().contains("AE4407 blue blue/"), failure.getMessage());
     Files.move(root.resolve("moved"), directory);
     write(".ae-world/bindings/blue.json", "{}");

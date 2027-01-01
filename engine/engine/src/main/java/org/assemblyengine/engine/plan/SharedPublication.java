@@ -13,6 +13,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.reader.Reading;
@@ -182,10 +183,8 @@ final class SharedPublication {
   private void checkPlan(SharedCommit decision, Path target) throws IOException {
     boolean staged = present(publication.stagedPlan());
     if (staged && (!decision.installing() || present(target))) throw damaged(target);
-    var files =
-        staged
-            ? PlanReader.stagedSharedFiles(world, decision.id())
-            : PlanReader.sharedFiles(world, decision.id());
+    var location = staged ? PlanReader.Location.STAGED : PlanReader.Location.PUBLISHED;
+    var files = SharedCells.files(world, decision.id(), location);
     if (!SharedCommit.fingerprint(files).equals(decision.plan())) throw damaged(target);
   }
 
