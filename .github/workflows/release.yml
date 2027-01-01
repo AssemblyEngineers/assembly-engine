@@ -75,6 +75,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A page can name the release that first has a feature before its number is known. The draft
+      # needs this job, so a page that still has the placeholder stops the release.
+      - name: Find pages without their release number
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          found=0
+          git grep -nF '{releaseVersion}' -- docs || found=$?
+          if [ "$found" -eq 0 ]; then
+            echo "::error::Write the release number in the pages above, then start the release again."
+          fi
+          test "$found" -eq 1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
