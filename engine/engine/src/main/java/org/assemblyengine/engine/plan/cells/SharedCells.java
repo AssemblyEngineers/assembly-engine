@@ -9,8 +9,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
@@ -25,6 +27,7 @@ import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
@@ -88,7 +91,7 @@ public final class SharedCells {
     }
   }
 
-  /// Require a fully checked stage-zero comparison before using its manifest or footprint.
+  /// Require a fully checked comparison before using its manifest or footprint.
   public static Checked checked(OpenedWorld world, String id, Map<String, byte[]> files)
       throws ClaimDesign.Refusal {
     try {
@@ -155,22 +158,24 @@ public final class SharedCells {
     if (!json.usedRoles().equals(plan.declared().roles())) {
       throw new IllegalArgumentException("The manifest lists a role no claim names.");
     }
-    if (plan.staging().isPresent() || rows.stream().anyMatch(row -> row.stage() != 0)) {
-      throw new IllegalArgumentException(
-          "Only unstaged shared plans with stage zero are supported.");
-    }
-    var selection = selection(world, plan, rows);
+    var comparison = comparisons(rows);
+    var selection = selection(world, plan, comparison);
     var cells = new LinkedHashMap<Position, PlanCell>();
     var units = new LinkedHashMap<Position, Integer>();
+    var order = new ArrayList<List<WriteCell>>();
     for (var unit : plan.cells().units()) {
-      int group = units.size();
+      int group = order.size();
+      var ordered = new ArrayList<WriteCell>();
       for (var write : unit) {
         var at = Coordinates.fromSync(write.at());
         units.put(at, group);
         var owner = Optional.ofNullable(plan.cells().owners().get(write.at()));
         var shares = plan.cells().coOwners().getOrDefault(write.at(), List.of());
-        cells.put(at, new WriteCell(at, write.expect(), write.write(), owner, shares));
+        var cell = new WriteCell(at, write.expect(), write.write(), owner, shares);
+        cells.put(at, cell);
+        ordered.add(cell);
       }
+      order.add(ordered);
     }
     checkPartners(registry, cells, units);
     for (var confirm : plan.cells().confirms()) {
@@ -182,14 +187,40 @@ public final class SharedCells {
       var position = Coordinates.fromSync(at);
       cells.put(position, new ConflictCell(position, names));
     });
+    var remaining = new LinkedHashMap<>(cells);
     var footprint = new LinkedHashSet<Position>();
-    rows.forEach(row -> footprint.add(row.at()));
-    for (var row : rows) {
-      checkRow(world, selection, row, cells.remove(row.at()), plan);
-      checkDependencies(row, footprint);
+    comparison.forEach(row -> footprint.add(row.at()));
+    for (var row : comparison) {
+      checkRow(world, selection, row, remaining.remove(row.at()), plan);
+      if (plan.staging().isEmpty()) checkDependencies(row, footprint);
     }
-    if (!cells.isEmpty()) throw new IllegalArgumentException("A plan cell lacks a claim row.");
+    if (!remaining.isEmpty()) throw new IllegalArgumentException("A plan cell lacks a claim row.");
+    if (plan.staging().isPresent()) {
+      var split = plan.staging().orElseThrow();
+      if (!Staging.split(split.maxCells(), order).equals(new Outcome.Done<>(split))) {
+        throw new IllegalArgumentException("Stages differ from the ordered write units.");
+      }
+      var expected =
+          ClaimStages.partition(comparison, List.copyOf(cells.values()), order, split, registry);
+      if (!expected.equals(rows)) {
+        throw new IllegalArgumentException("Claim rows differ from the stage requirements.");
+      }
+    } else if (!comparison.equals(rows) || rows.stream().anyMatch(row -> row.stage() != 0)) {
+      throw new IllegalArgumentException(
+          "An unstaged plan requires one row per position in stage zero.");
+    }
     return rows;
+  }
+
+  /// A repeated read cannot replace the actual change or introduce a second design. Recompose each
+  /// position once, then compare every supplied row with the derived stage footprint.
+  private static List<PlanRow> comparisons(List<PlanRow> rows) {
+    var positions = new TreeMap<Position, PlanRow>();
+    for (var row : rows) {
+      if (row.before().equals(row.after())) positions.putIfAbsent(row.at(), row);
+      else positions.put(row.at(), row);
+    }
+    return List.copyOf(positions.values());
   }
 
   /// Every missing local name in the before states must be released, including hidden clears and
@@ -244,7 +275,7 @@ public final class SharedCells {
     var comparison =
         composition.compare(
             row.at(),
-            0,
+            row.stage(),
             selection,
             row.design(),
             new ClaimComposition.Initial(snapshot, row.before()));

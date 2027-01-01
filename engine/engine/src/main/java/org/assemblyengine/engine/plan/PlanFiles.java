@@ -221,7 +221,7 @@ final class PlanFiles {
     var checked =
         new Planning(
             units,
-            Optional.empty(),
+            claims.staging(),
             planning.planned(),
             planning.releases(),
             planning.ruleMargin());

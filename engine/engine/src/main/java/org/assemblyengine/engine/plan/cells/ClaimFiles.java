@@ -210,14 +210,28 @@ final class ClaimFiles {
 
   /// A position can be read in multiple stages, but its change belongs to just one.
   static List<PlanRow> checkPlan(String assembly, List<PlanRow> rows) {
-    var changed = new LinkedHashMap<Position, Integer>();
+    var changed = new LinkedHashMap<Position, PlanRow>();
     Optional<PlanRow> previous = Optional.empty();
     for (var row : rows) {
       if (previous.isPresent() && compare(previous.orElseThrow(), row) >= 0) {
         throw new IllegalArgumentException("Expected distinct rows in stage and position order.");
       }
-      if (!row.before().equals(row.after()) && changed.putIfAbsent(row.at(), row.stage()) != null) {
-        throw new IllegalArgumentException("A position changes in more than one stage.");
+      if (!row.before().equals(row.after())) {
+        if (changed.putIfAbsent(row.at(), row) != null) {
+          throw new IllegalArgumentException("A position changes in more than one stage.");
+        }
+      } else if (row.stage() > 0
+          && !row.before()
+              .equals(Optional.ofNullable(changed.get(row.at())).flatMap(PlanRow::after))) {
+        row.before()
+            .ifPresent(state -> {
+              state.checkRecorded(row.at());
+              if (state.claims().isEmpty()
+                  && state.legacy().isEmpty()
+                  && state.refresh().isEmpty()) {
+                throw new IllegalArgumentException("A pending refresh needs its earlier proposal.");
+              }
+            });
       }
       row.intended().ifPresent(result -> ClaimJson.checkResult(row.design(), result));
       checkRefresh(assembly, row);
@@ -257,14 +271,14 @@ final class ClaimFiles {
 
   /// A changed contribution's unit cannot be split across stages. An unchanged hidden unit need not
   /// be rewritten when another element takes its visible cell.
-  private static void checkUnits(PlanRow row, Map<Position, Integer> changed) {
+  private static void checkUnits(PlanRow row, Map<Position, PlanRow> changed) {
     var before = row.before().map(State::claims).orElse(List.of());
     var after = row.after().map(State::claims).orElse(List.of());
     for (var side : List.of(before, after)) {
       for (var claim : side) {
         if (before.contains(claim) && after.contains(claim)) continue;
         for (var position : claim.unit()) {
-          if (changed.getOrDefault(position, row.stage()) != row.stage()) {
+          if (changed.getOrDefault(position, row).stage() != row.stage()) {
             throw new IllegalArgumentException("A changed unit spans multiple stages.");
           }
         }

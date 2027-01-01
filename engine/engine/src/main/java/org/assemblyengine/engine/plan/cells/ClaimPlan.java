@@ -18,17 +18,22 @@ import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Registry;
+import org.jspecify.annotations.Nullable;
 
-/// The checked, unstaged comparison of the locked footprint. The local placement is still
-/// responsible for ordinary findings. These rows describe the proposed shared states.
+/// The checked comparison of the locked footprint. The local placement is still responsible for
+/// ordinary findings. These rows describe the proposed shared states.
 public final class ClaimPlan {
   /// Keep a position even for a warning that refers to an unchanged or hidden claim.
   public record Finding(
       Position at, String element, String code, String message, boolean blocking) {}
 
   private final List<PlanRow> rows;
+  private final @Nullable Staging staging;
   private final OpenedWorld acting;
   private final List<PlanCell> cells;
   private final List<String> selected;
@@ -45,6 +50,7 @@ public final class ClaimPlan {
       Map<String, Role> roles,
       List<Finding> findings) {
     this.acting = acting;
+    staging = null;
     rows =
         ClaimFiles.checkPlan(
             acting.assembly(), comparisons.values().stream().map(Comparison::row).toList());
@@ -60,7 +66,34 @@ public final class ClaimPlan {
             .toList();
   }
 
-  /// Include empty lookups, unchanged contenders and support reads in stage zero.
+  /// Keep the original diagnostics and cells when projecting one comparison into stages.
+  private ClaimPlan(ClaimPlan source, Staging split, List<PlanRow> rows) {
+    acting = source.acting;
+    staging = split;
+    this.rows = ClaimFiles.checkPlan(acting.assembly(), rows);
+    cells = source.cells;
+    selected = source.selected;
+    releases = source.releases;
+    roles = source.roles;
+    findings = source.findings;
+  }
+
+  /// The split is computed from the shared writes, including foreign winners and restores.
+  public ClaimPlan staged(Staging split, List<List<WriteCell>> units, Registry registry)
+      throws Refusal {
+    try {
+      return new ClaimPlan(this, split, ClaimStages.partition(rows, cells, units, split, registry));
+    } catch (IllegalArgumentException invalid) {
+      throw new Refusal("AE4407 " + invalid.getMessage());
+    }
+  }
+
+  /// The same boundaries govern the write order and the claim rows.
+  public Optional<Staging> staging() {
+    return Optional.ofNullable(staging);
+  }
+
+  /// Include empty lookups, unchanged contenders and support reads in the stages that need them.
   public List<PlanRow> rows() {
     return rows;
   }

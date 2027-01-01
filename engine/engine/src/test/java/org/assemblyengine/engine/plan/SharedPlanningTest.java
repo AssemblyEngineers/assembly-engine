@@ -1105,6 +1105,87 @@ class SharedPlanningTest {
     for (var row : checked.rows()) {
       if (!row.design().isEmpty()) assertEquals(List.of(P, R), row.design().getLast().unit());
     }
+    var staged = checked(planner.planShared(snapshot, registry, 1));
+    for (int stage : List.of(0, 1)) {
+      assertEquals(
+          List.of(P, R),
+          staged.rows().stream()
+              .filter(row -> row.stage() == stage && !row.design().isEmpty())
+              .map(row -> row.at())
+              .toList());
+    }
+  }
+
+  @Test
+  void stagesSharedWritesAndRepeatsTheSupportAsAnUnresolvedProposal() throws IOException {
+    write(
+        "amber/top.ae",
+        "cells amber.c { box = { min = [1,2,1] max = [1,2,1] } block = \"minecraft:grass\" }");
+    var comparison = planner.planShared(snapshot, registry, 1);
+    var checked = checked(comparison);
+    assertFalse(checked.plan().blocking());
+    assertEquals(List.of(1, 1), checked.plan().staging().orElseThrow().stages());
+    assertEquals(List.of(P, P, R), checked.rows().stream().map(row -> row.at()).toList());
+    assertEquals(List.of(0, 1, 1), checked.rows().stream().map(row -> row.stage()).toList());
+    var support = checked.rows().get(1);
+    assertEquals(checked.rows().getFirst().after(), support.before());
+    assertEquals(support.before(), support.after());
+    assertTrue(support.before().orElseThrow().claims().getFirst().source().isEmpty());
+    assertEquals(List.of(Coordinates.toSync(P)), checked.plan().stage(1).supports());
+    var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    assertEquals(comparison.files().planId(), id);
+    assertEquals(checked.rows(), Planner.readShared(acting, id).rows());
+    for (int stage : List.of(0, 1)) {
+      assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, stage));
+    }
+    assertFalse(Files.exists(root.resolve(".ae-world/history")));
+    assertFalse(Files.exists(root.resolve(".ae-world/ownership/manifest.json")));
+  }
+
+  @Test
+  void refusesRehashedStageOrderAndMissingStageReads() throws IOException {
+    write(
+        "amber/top.ae",
+        "cells amber.c { box = { min = [1,2,1] max = [1,2,1] } block = \"minecraft:grass\" }");
+    var built = planner.planShared(snapshot, registry, 1).files();
+    refusesChange(built, "order.json", "[[1,1,1]],[[1,2,1]]", "[[1,2,1]],[[1,1,1]]");
+    refusesChange(built, "stages.json", "\"max_cells\":1", "\"max_cells\":2");
+    var claims =
+        new String(built.files().get("claims.json"), java.nio.charset.StandardCharsets.UTF_8);
+    int start = claims.indexOf(",{\"after\":", claims.indexOf("\"stage\":0"));
+    int end = claims.indexOf(",{\"after\":", start + 1);
+    refusesChange(built, "claims.json", claims.substring(start, end), "");
+    refusesChange(built, "claims.json", "\"stage\":1", "\"stage\":2");
+  }
+
+  @Test
+  void keepsAnIndexOnlyChangeInStageZero() throws IOException {
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
+    var captured =
+        new Snapshot(
+            "minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
+    var checked = checked(planner.planShared(snapshot, registry, 1));
+    assertTrue(checked.plan().staging().orElseThrow().stages().isEmpty());
+    assertTrue(checked.plan().cells().units().isEmpty());
+    assertEquals(1, checked.plan().cells().confirms().size());
+    assertEquals(0, checked.rows().getFirst().stage());
+    assertNotEquals(checked.rows().getFirst().before(), checked.rows().getFirst().after());
+  }
+
+  @Test
+  void refusesAnOversizeVisibleUnitBeforePublishing() throws IOException {
+    write(
+        "amber/dabs.ae",
+        "cells amber.b { box = { min = [1,1,1] max = [1,2,1] } block = \"minecraft:tall_grass\" }");
+    var refusal =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM));
+    assertTrue(refusal.getMessage().contains("AE5260"), refusal.getMessage());
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
   }
 
   @Test
@@ -1159,6 +1240,9 @@ class SharedPlanningTest {
     assertEquals(R, issue.at());
     assertEquals("AE4409", issue.code());
     assertTrue(issue.message().contains("Apply blue to build blue.b first."));
+    var staged = checked(planner.planShared(snapshot, registry, 1));
+    assertTrue(staged.plan().blocking());
+    assertTrue(staged.rows().getFirst().after().isEmpty());
   }
 
   /// The same receipt records supports next to each unit, including the unowned upper cell.

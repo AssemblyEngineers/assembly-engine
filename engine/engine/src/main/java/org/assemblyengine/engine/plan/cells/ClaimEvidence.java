@@ -186,7 +186,7 @@ public final class ClaimEvidence {
       claims.forEach(claim -> claim.checkAt(at));
     }
 
-    /// Only the proposed after state can contain contributions awaiting a receipt.
+    /// History and initial plan states require a receipt for every contribution.
     void checkRecorded(Position at) {
       checkUnits(at);
       if (claims.stream().anyMatch(claim -> claim.source().isEmpty())) {
@@ -234,7 +234,12 @@ public final class ClaimEvidence {
           throw new IllegalArgumentException("Expected a design claim at the row position.");
         }
       }
-      before.ifPresent(state -> state.checkRecorded(at));
+      if (stage > 0 && before.equals(after)) {
+        // A later read can refer to a proposal, provided the plan proves the preceding change.
+        before.ifPresent(state -> state.checkUnits(at));
+      } else {
+        before.ifPresent(state -> state.checkRecorded(at));
+      }
       after.ifPresent(state -> state.checkUnits(at));
     }
   }

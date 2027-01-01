@@ -77,6 +77,8 @@ final class PlanPublisher {
     if (!checked.rows().equals(comparison.claims().rows())
         || !checked.rows().stream()
             .map(row -> row.at())
+            .distinct()
+            .sorted()
             .toList()
             .equals(comparison.coverage().footprint())) {
       throw new ClaimDesign.Refusal("AE4407 Shared rows differ from the locked comparison.");

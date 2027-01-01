@@ -369,7 +369,13 @@ public final class Planner {
   /// Use the existing world and snapshot locks in writer order. The retained layout selects the
   /// assembly only. Every header used for the comparison must come from this locked read.
   SharedPlan planShared(DigestPrefix snapshot, DigestPrefix registry) throws IOException {
-    return lockedShared(snapshot, registry, comparison -> comparison);
+    return lockedShared(snapshot, registry, OptionalInt.empty(), comparison -> comparison);
+  }
+
+  /// Stage the shared writes only after the locked comparison has resolved every winner.
+  SharedPlan planShared(DigestPrefix snapshot, DigestPrefix registry, int maxCells)
+      throws IOException {
+    return lockedShared(snapshot, registry, OptionalInt.of(maxCells), comparison -> comparison);
   }
 
   /// Keep the world and snapshot locks through publication of this exact comparison.
@@ -378,6 +384,19 @@ public final class Planner {
     return lockedShared(
         snapshot,
         registry,
+        OptionalInt.empty(),
+        comparison ->
+            new PlanPublisher(comparison.claims().acting(), durability).publishShared(comparison));
+  }
+
+  /// Publish a staged comparison under the same locks as an unstaged one.
+  String publishShared(
+      DigestPrefix snapshot, DigestPrefix registry, int maxCells, FileDurability durability)
+      throws IOException {
+    return lockedShared(
+        snapshot,
+        registry,
+        OptionalInt.of(maxCells),
         comparison ->
             new PlanPublisher(comparison.claims().acting(), durability).publishShared(comparison));
   }
@@ -390,7 +409,8 @@ public final class Planner {
   }
 
   /// Keep publication outside the history cache so reuse always sees the stored files.
-  private <T> T lockedShared(DigestPrefix snapshot, DigestPrefix registry, ComparisonWork<T> work)
+  private <T> T lockedShared(
+      DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage, ComparisonWork<T> work)
       throws IOException {
     if (!(layout instanceof OpenedWorld opened)) {
       throw new ClaimDesign.Refusal("AE4407 Expected a shared assembly.");
@@ -403,7 +423,7 @@ public final class Planner {
                   acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
           var comparison =
               HistoryReads.sharing(
-                  acting, () -> planner.compileShared(views, acting, snapshot, registry));
+                  acting, () -> planner.compileShared(views, acting, snapshot, registry, stage));
           return work.finish(comparison);
         });
   }
@@ -517,7 +537,11 @@ public final class Planner {
   /// Select the snapshot and registrations once. A candidate binds its own files against those
   /// inputs, without a foreign solve or a second selection by prefix.
   private SharedPlan compileShared(
-      List<OpenedWorld> views, OpenedWorld acting, DigestPrefix snapshot, DigestPrefix registry)
+      List<OpenedWorld> views,
+      OpenedWorld acting,
+      DigestPrefix snapshot,
+      DigestPrefix registry,
+      OptionalInt stage)
       throws IOException {
     requireSettled(views);
     var published = new SharedPublication(acting, FileDurability.SYSTEM).readCommitted();
@@ -578,6 +602,17 @@ public final class Planner {
       var result = planOutcome(compiling, prepared.source(), placement);
       if (result instanceof Outcome.Refused<CompiledPlan> refused) throw unproved(acting, refused);
       var units = sharedOrder(stored, families, claims);
+      if (stage.isPresent()) {
+        if (stage.getAsInt() < Staging.MIN_CELLS || stage.getAsInt() > Staging.MAX_CELLS) {
+          throw new ClaimDesign.Refusal("AE5260 Invalid maximum stage size.");
+        }
+        var split = Staging.split(stage.getAsInt(), units);
+        if (split instanceof Outcome.Refused<Staging> refused) {
+          var finding = refused.findings().getFirst();
+          throw new ClaimDesign.Refusal("AE5260 " + finding.message());
+        }
+        claims = claims.staged(((Outcome.Done<Staging>) split).value(), units, stored.registry());
+      }
       return new SharedPlan(
           ((Outcome.Done<CompiledPlan>) result).value(),
           projection,
