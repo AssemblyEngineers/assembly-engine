@@ -21,6 +21,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -37,6 +38,7 @@ import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.ChunkFile;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexManifest;
@@ -1146,11 +1148,132 @@ class SharedPlanningTest {
     var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
     assertEquals(comparison.files().planId(), id);
     assertEquals(checked.rows(), Planner.readShared(acting, id).rows());
-    for (int stage : List.of(0, 1)) {
+    assertEquals(checked.rows(), Planner.preflightShared(acting, id, 0).rows());
+    for (int stage : List.of(-1, 1, 2)) {
       assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, stage));
     }
     assertFalse(Files.exists(root.resolve(".ae-world/history")));
     assertFalse(Files.exists(root.resolve(".ae-world/ownership/manifest.json")));
+    installFirstStage(comparison, id, 0);
+    assertEquals(checked.rows(), Planner.preflightShared(acting, id, 1).rows());
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+    installFirstStage(comparison, "p-0123456789abcdef", 0);
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 1));
+    installFirstStage(comparison, id, 1);
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 1));
+    installFirstStage(comparison, id, 0);
+    Files.delete(root.resolve(".ae-world/history/entries/r-000000000001/claims.json"));
+    var missing =
+        assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 1));
+    assertTrue(missing.getMessage().contains("AE4407"));
+    assertEquals(
+        ".ae-world/history/entries/r-000000000001/claims.json", missing.path().orElseThrow());
+  }
+
+  /// Install canonical history evidence for the single support write without running an apply.
+  private void installFirstStage(Planner.SharedPlan comparison, String plan, int stage)
+      throws IOException {
+    var id = "r-000000000001";
+    var directory = Files.createDirectories(root.resolve(".ae-world/history/entries/" + id));
+    var request =
+        new TransactionRequest(
+            plan + ":" + id,
+            acting.dimension(),
+            10,
+            Map.of(),
+            checked(comparison).plan().stageUnits(0));
+    var file = directory.resolve("request.json");
+    Files.write(file, request.toBytes());
+    var answer =
+        new TransactionState(
+            request.key(),
+            new TransactionState.Request.Recorded(fingerprint(file).value()),
+            1,
+            1,
+            new Progress.Done(3));
+    var metadata = new TreeMap<String, JsonValue>();
+    metadata.put("format", new JsonInteger(2));
+    metadata.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
+    metadata.put("world", new JsonString("hall"));
+    metadata.put("assembly", new JsonString("amber"));
+    metadata.put("kind", new JsonString("apply"));
+    metadata.put("plan_id", new JsonString(plan));
+    metadata.put("receipt_id", new JsonString(id));
+    metadata.put("server", new JsonString("sandbox"));
+    metadata.put("state", new JsonString("done"));
+    metadata.put("stage", new JsonInteger(stage));
+    metadata.put("request", fingerprint(file));
+    metadata.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
+    var claims = directory.resolve("claims.json");
+    var evidence = firstStageEvidence(comparison, id);
+    Files.write(claims, CanonicalJson.write(new JsonObject(evidence)));
+    metadata.put("claims", fingerprint(claims));
+    var manifest = installFirstStageIndex(id, evidence);
+    metadata.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
+    Files.write(directory.resolve("receipt.json"), CanonicalJson.write(new JsonObject(metadata)));
+  }
+
+  /// The receipt records only the changed row and the declaration referenced by that row.
+  private static Map<String, JsonValue> firstStageEvidence(
+      Planner.SharedPlan comparison, String id) {
+    var files = comparison.files().files();
+    var value = ((ReadResult.Accepted) CanonicalJson.read(files.get("claims.json"))).value();
+    var evidence = new TreeMap<>(((JsonObject) value).members());
+    var rows = (JsonArray) evidence.get("rows");
+    var first = ((JsonObject) rows.elements().getFirst()).members();
+    var after = new TreeMap<>(((JsonObject) first.get("after")).members());
+    var claims = (JsonArray) after.get("claims");
+    var claim = new TreeMap<>(((JsonObject) claims.elements().getFirst()).members());
+    claim.put("source", new JsonString(id));
+    after.put("claims", new JsonArray(List.of(new JsonObject(claim))));
+    var changed =
+        new JsonObject(
+            Map.of(
+                "at",
+                first.get("at"),
+                "before",
+                first.get("before"),
+                "after",
+                new JsonObject(after)));
+    evidence.put("rows", new JsonArray(List.of(changed)));
+    var manifest = PlanFiles.withoutInfo(files.get("manifest.json")).orElseThrow();
+    evidence.put("roles", manifest.members().get("roles"));
+    return evidence;
+  }
+
+  /// Use the same state in the companion and its numerical owner record.
+  private Path installFirstStageIndex(String id, Map<String, JsonValue> evidence)
+      throws IOException {
+    var directory = root.resolve(".ae-world/ownership");
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var file = directory.resolve(chunk.path());
+    Files.createDirectories(file.getParent());
+    Files.write(file, ChunkFile.write(List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1))));
+    var index =
+        new IndexManifest(
+            new TreeMap<>(Map.of("amber.b", 1)),
+            new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
+            2,
+            2,
+            new TreeMap<>(Map.of(chunk.path(), fingerprint(file).value())),
+            id);
+    var manifest = directory.resolve("manifest.json");
+    Files.write(manifest, index.bytes(acting));
+    var fields = fields(manifest);
+    var companion = directory.resolve(chunk.claimsPath());
+    var body = new TreeMap<>(evidence);
+    body.remove("roles");
+    body.remove("assembly");
+    var row = ((JsonObject) ((JsonArray) body.get("rows")).elements().getFirst()).members();
+    body.put(
+        "rows",
+        new JsonArray(
+            List.of(new JsonObject(Map.of("at", row.get("at"), "state", row.get("after"))))));
+    Files.write(companion, CanonicalJson.write(new JsonObject(body)));
+    fields.put("features", body.get("features"));
+    fields.put("claims", new JsonObject(Map.of(chunk.claimsPath(), fingerprint(companion))));
+    Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
+    return manifest;
   }
 
   @Test
@@ -1210,6 +1333,9 @@ class SharedPlanningTest {
     assertEquals(1, checked.plan().cells().confirms().size());
     assertEquals(0, checked.rows().getFirst().stage());
     assertNotEquals(checked.rows().getFirst().before(), checked.rows().getFirst().after());
+    var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    assertEquals(checked.rows(), Planner.preflightShared(acting, id, 0).rows());
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 1));
   }
 
   @Test

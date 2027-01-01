@@ -181,6 +181,11 @@ class ClaimHistoryTest {
 
   /// The caller holds the world lock throughout the receipt, index and companion checks.
   private Map<Position, State> readLocked() throws IOException {
+    return verify("").current();
+  }
+
+  /// Observe only the commits retained after checking both the history and the index.
+  private ClaimHistory.Verified verify(String plan) throws IOException {
     var history = new ReceiptStore(world).read();
     if (history instanceof Reading.Refused<?> refused)
       throw new ClaimDesign.Refusal(refused.refusal().reason());
@@ -188,7 +193,50 @@ class ClaimHistoryTest {
     var index = IndexReader.whole(world, receipts);
     if (index instanceof Reading.Refused<?> refused)
       throw new ClaimDesign.Refusal(refused.refusal().reason());
-    return ClaimHistory.read(world, ((Reading.Accepted<IndexView>) index).value(), receipts);
+    return ClaimHistory.verify(
+        world, ((Reading.Accepted<IndexView>) index).value(), receipts, plan);
+  }
+
+  /// A hidden change has the same owner and visible block as the earlier state.
+  @Test
+  void bindsTheWholeHiddenTransitionAndExcludesUndoneOrFailedEvidence() throws IOException {
+    var plan = "p-0123456789abcdef";
+    try (var _ = IndexFiles.planningLock(world)) {
+      var verified = verify(plan);
+      assertEquals(1, verified.commits().size());
+      var commit = verified.commits().getFirst();
+      var clear = hidden.claims().getFirst();
+      var proposed =
+          new Contribution(
+              clear.setter(), clear.unit(), clear.supports(), Optional.empty(), clear.place());
+      var after =
+          new State(
+              hidden.original(),
+              List.of(proposed, visible.claims().getFirst()),
+              hidden.result(),
+              Optional.empty(),
+              Optional.empty());
+      var row =
+          new PlanRow(
+              P,
+              0,
+              List.of(),
+              Optional.empty(),
+              List.of(),
+              Optional.of(visible),
+              Optional.of(after));
+      var expected = new TreeMap<Position, State>();
+      ClaimPreflight.bind(List.of(row), commit, expected);
+      assertEquals(Map.of(P, hidden), expected);
+      assertThrows(
+          ClaimDesign.Refusal.class, () -> ClaimPreflight.bind(List.of(), commit, expected));
+      assertTrue(verify("p-1111111111111111").commits().isEmpty());
+    }
+    inverse(hidden);
+    install(THIRD, visible, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    try (var _ = IndexFiles.planningLock(world)) {
+      assertTrue(verify(plan).commits().isEmpty());
+    }
   }
 
   /// Settlement and replay both need the shared companions, including the hidden contribution.
@@ -229,6 +277,10 @@ class ClaimHistoryTest {
     assertEquals(Map.of(P, hidden), read());
     receipt(THIRD, "amber", "failed", new HistoryRow(P, Optional.of(hidden), Optional.of(visible)));
     assertEquals(Map.of(P, hidden), read());
+    try (var _ = IndexFiles.planningLock(world)) {
+      var commits = verify("p-0123456789abcdef").commits();
+      assertEquals(List.of(SECOND), commits.stream().map(commit -> commit.receipt().id()).toList());
+    }
     Files.delete(entries.resolve(THIRD).resolve("claims.json"));
     assertThrows(ClaimDesign.Refusal.class, this::read);
   }
@@ -252,17 +304,23 @@ class ClaimHistoryTest {
     var exact =
         new PlanRow(
             P, 0, List.of(), Optional.empty(), List.of(), Optional.of(hidden), Optional.of(hidden));
-    ClaimPreflight.check(List.of(exact), List.of(), current);
+    ClaimPreflight.check(List.of(exact), List.of(), current, Map.of(P, hidden));
     for (var row : List.of(empty, stale)) {
       var changed =
           assertThrows(
               ClaimDesign.Refusal.class,
-              () -> ClaimPreflight.check(List.of(row), List.of(), current));
+              () ->
+                  ClaimPreflight.check(
+                      List.of(row),
+                      List.of(),
+                      current,
+                      row.before().isPresent() ? Map.of(P, visible) : Map.of()));
       assertTrue(changed.getMessage().contains("AE4406"));
       assertTrue(changed.getMessage().contains(P.toString()));
     }
     assertThrows(
-        ClaimDesign.Refusal.class, () -> ClaimPreflight.check(List.of(exact), List.of(), Map.of()));
+        ClaimDesign.Refusal.class,
+        () -> ClaimPreflight.check(List.of(exact), List.of(), Map.of(), Map.of(P, hidden)));
   }
 
   /// A receipt can add a dependent beyond the plan's rows without changing the support itself.
@@ -285,7 +343,7 @@ class ClaimHistoryTest {
     var changed =
         assertThrows(
             ClaimDesign.Refusal.class,
-            () -> ClaimPreflight.check(List.of(row), List.of(), Map.of(P, state)));
+            () -> ClaimPreflight.check(List.of(row), List.of(), Map.of(P, state), Map.of()));
     assertTrue(changed.getMessage().contains("AE4406"));
     assertTrue(changed.getMessage().contains(P.toString()));
     assertTrue(changed.getMessage().contains(support.toString()));
@@ -317,12 +375,18 @@ class ClaimHistoryTest {
               ClaimDesign.Refusal.class,
               () ->
                   ClaimPreflight.check(
-                      List.of(row), List.of(name), Map.of(P, hidden, other, added)));
+                      List.of(row),
+                      List.of(name),
+                      Map.of(P, hidden, other, added),
+                      Map.of(P, hidden)));
       assertTrue(changed.getMessage().contains("AE4406"));
       assertTrue(changed.getMessage().contains(name));
       assertTrue(changed.getMessage().contains(other.toString()));
     }
-    ClaimPreflight.check(List.of(), List.of("amber.c"), current);
+    ClaimPreflight.check(List.of(), List.of("amber.c"), current, Map.of());
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> ClaimPreflight.check(List.of(), List.of("amber.a"), Map.of(), Map.of(P, hidden)));
   }
 
   /// The numerical owner stays live even when only the condition's source changes.

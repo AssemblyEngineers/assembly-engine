@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan.cells;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -32,6 +33,12 @@ final class ClaimHistory {
   private final Map<String, Role> roles = new TreeMap<>();
   private final Map<String, Map<Position, State>> states = new TreeMap<>();
 
+  /// Only retain the requested plan's surviving applies, after checking the full chain.
+  record Commit(StoredReceipt receipt, ClaimFiles.Receipt claims) {}
+
+  /// The checked current dimension and any surviving commits for the requested plan.
+  record Verified(Map<Position, State> current, List<Commit> commits) {}
+
   /// The numerical role table supplies declarations even for hidden contributions.
   private ClaimHistory(OpenedWorld world, IndexView index) {
     this.world = world;
@@ -48,16 +55,31 @@ final class ClaimHistory {
   /// Return the selected dimension only after checking the complete history.
   static Map<Position, State> read(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
       throws IOException {
+    return verify(world, index, receipts, "").current();
+  }
+
+  /// An empty plan ID selects no commits during planning.
+  static Verified verify(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, String planId)
+      throws IOException {
     var history = new ClaimHistory(world, index);
     var prefix = history.earlier(receipts);
     history.readChunks();
     var shared = receipts.subList(prefix.size(), receipts.size());
     var replay = new ClaimReplay(world, index, history.store, history.roles, prefix, shared);
+    var commits = new ArrayList<Commit>();
     for (var receipt : shared) {
-      history.readReceipt(replay, receipt);
+      var claims = history.readReceipt(replay, receipt);
+      if (receipt.kind() instanceof StoredReceipt.Kind.Apply
+          && receipt.status() instanceof StoredReceipt.Status.Done
+          && receipt.indexAfter().isPresent()
+          && planId.equals(receipt.planId())
+          && receipt.claimEntry().orElseThrow().assembly().equals(world.assembly())) {
+        commits.add(new Commit(receipt, claims));
+      }
     }
     replay.check(history.states);
-    return history.states.getOrDefault(world.dimension(), Map.of());
+    return new Verified(history.states.getOrDefault(world.dimension(), Map.of()), commits);
   }
 
   /// Only the initial single-assembly history can predate the feature. A missing declaration inside
@@ -124,7 +146,8 @@ final class ClaimHistory {
   }
 
   /// A failed proposal may introduce a role that never reached the index.
-  private void readReceipt(ClaimReplay replay, StoredReceipt receipt) throws IOException {
+  private ClaimFiles.Receipt readReceipt(ClaimReplay replay, StoredReceipt receipt)
+      throws IOException {
     var entry = receipt.claimEntry().orElseThrow();
     String path = store.directory() + "/" + receipt.id() + "/claims.json";
     byte[] bytes = checked(path, entry.fingerprint().orElseThrow());
@@ -138,6 +161,7 @@ final class ClaimHistory {
         throw refusal(path, "missing indexed role declaration");
       }
       replay.accept(path, receipt, request.dimension(), claims, writes);
+      return claims;
     } catch (Abort | IllegalArgumentException e) {
       throw refusal(path, String.valueOf(e.getMessage()));
     }

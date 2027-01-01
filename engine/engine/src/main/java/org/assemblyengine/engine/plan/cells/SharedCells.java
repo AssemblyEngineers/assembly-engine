@@ -66,15 +66,15 @@ public final class SharedCells {
 
   /// The full replay binds every live owner and share to its state, even for earlier receipts.
   public static void checkCurrent(
-      OpenedWorld acting, Checked checked, IndexView index, List<StoredReceipt> history)
+      OpenedWorld acting, Checked checked, IndexView index, List<StoredReceipt> history, int stage)
       throws IOException {
-    var current = ClaimHistory.read(acting, index, history);
+    var verified = ClaimHistory.verify(acting, index, history, checked.plan().planId());
     for (var role : checked.plan().declared().roles().values()) ClaimPlan.checkRole(index, role);
-    ClaimPreflight.check(checked.rows(), checked.plan().releases().names(), current);
+    var selected = ClaimPreflight.check(acting, checked, verified, stage);
     var scoped = index.in(acting.dimension());
     var live = ClaimCoverage.liveRecords(scoped);
-    var earlier = EarlierClaims.checked(acting, scoped, history, live, current);
-    ClaimPreflight.checkEarlier(checked.rows(), earlier);
+    var earlier = EarlierClaims.checked(acting, scoped, history, live, verified.current());
+    ClaimPreflight.checkEarlier(selected, earlier);
   }
 
   /// Read the covered files under the publication lock and keep the assembly refusal boundary.

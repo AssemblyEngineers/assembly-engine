@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -9,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -430,7 +432,8 @@ public final class Planner {
 
   /// Recheck the directory before trusting its sibling. Only the checked rows select candidates.
   static SharedCells.Checked readShared(OpenedWorld opened, String id) throws IOException {
-    return withSharedLocks(opened, (views, acting) -> readSharedLocked(views, acting, id));
+    return withSharedLocks(
+        opened, (views, acting) -> readSharedLocked(views, acting, id, OptionalInt.empty()));
   }
 
   /// Check the selected request, including an offline change, under the same exclusive world lock
@@ -443,25 +446,22 @@ public final class Planner {
             HistoryReads.sharing(
                 acting,
                 () -> {
-                  var checked = readSharedLocked(views, acting, id);
-                  if (stage != 0 || checked.plan().staging().isPresent()) {
-                    throw new ClaimDesign.Refusal(
-                        "AE4407 " + id + " Only unstaged shared plans support stage zero.");
-                  }
+                  var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage));
                   if (checked.plan().blocking()) {
                     throw new ClaimDesign.Refusal("AE4407 " + id + " The plan blocks apply.");
                   }
                   var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
                   var history = checkedHistory(acting, reads);
                   var index = checkedIndex(acting, reads, history);
-                  SharedCells.checkCurrent(acting, checked, index, history);
+                  SharedCells.checkCurrent(acting, checked, index, history, stage);
                   return checked;
                 }));
   }
 
   /// Both callers hold the world and snapshot locks while reading the publication.
   private static SharedCells.Checked readSharedLocked(
-      List<OpenedWorld> views, OpenedWorld acting, String id) throws IOException {
+      List<OpenedWorld> views, OpenedWorld acting, String id, OptionalInt stage)
+      throws IOException {
     requireSettled(views);
     try (var _ = StoreLocks.readPublication(acting)) {
       var published = new SharedPublication(acting, FileDurability.SYSTEM).read();
@@ -470,8 +470,17 @@ public final class Planner {
       var positions = new TreeSet<Position>();
       for (var row : checked.rows()) positions.add(row.at());
       verifyCoverage(acting, PlanFiles.manifest(files), positions, views);
+      var units = checked.plan().cells().units();
+      if (stage.isPresent()) {
+        int selected = stage.getAsInt();
+        int count = checked.plan().staging().map(split -> split.stages().size()).orElse(0);
+        if (selected < 0 || selected >= Math.max(1, count)) {
+          throw new ClaimDesign.Refusal("AE4407 " + id + " Invalid stage " + selected + ".");
+        }
+        if (count > 0) units = checked.plan().stageUnits(selected);
+      }
       var writes =
-          checked.plan().cells().units().stream()
+          units.stream()
               .flatMap(List::stream)
               .map(cell -> cell.at())
               .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -527,7 +536,14 @@ public final class Planner {
   /// A plan check and a new comparison both need a settled world. During compilation the receipt
   /// scan shares its reads with the ownership and claim checks.
   private static void requireSettled(List<OpenedWorld> views) throws IOException {
-    var pending = PendingOperation.readAll(views);
+    Optional<PendingOperation> pending;
+    try {
+      pending = PendingOperation.readAll(views);
+    } catch (NoSuchFileException missing) {
+      var path = Path.of(Objects.requireNonNull(missing.getFile()));
+      throw new ClaimDesign.Refusal(
+          views.getFirst().root().relativize(path).toString(), "Missing history evidence.");
+    }
     if (pending.isPresent()) {
       throw new ClaimDesign.Refusal(
           "AE4407 " + pending.orElseThrow().path() + " requires ae world settle.");

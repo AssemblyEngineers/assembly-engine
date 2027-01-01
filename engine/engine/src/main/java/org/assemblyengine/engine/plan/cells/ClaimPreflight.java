@@ -1,44 +1,151 @@
 package org.assemblyengine.engine.plan.cells;
 
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Compare the checked stage-zero footprint with the replayed states, including empty lookups.
+/// Resolve only the changes proved by the committed prefix of this plan.
 final class ClaimPreflight {
   private ClaimPreflight() {}
 
-  /// Compare every recorded lookup before looking for new claims outside the reviewed positions.
-  static void check(List<PlanRow> rows, List<String> releases, Map<Position, State> current)
+  /// A later read may depend on a change whose receipt introduced a source or refresh marker.
+  static List<PlanRow> check(
+      OpenedWorld acting, SharedCells.Checked checked, ClaimHistory.Verified history, int stage)
+      throws IOException {
+    var plan = checked.plan();
+    var commits = history.commits();
+    if (commits.size() != stage) {
+      throw new Refusal(
+          "AE4407 "
+              + plan.planId()
+              + " Expected exactly "
+              + stage
+              + " committed preceding stages.");
+    }
+    var selected = new ArrayList<PlanRow>();
+    var changes = new TreeMap<Integer, List<PlanRow>>();
+    var expected = new TreeMap<Position, State>();
+    var seen = new TreeSet<Position>();
+    for (var row : checked.rows()) {
+      if (seen.add(row.at())) row.before().ifPresent(state -> expected.put(row.at(), state));
+      if (row.stage() == stage) selected.add(row);
+      if (row.stage() < stage && !row.before().equals(row.after())) {
+        changes.computeIfAbsent(row.stage(), _ -> new ArrayList<>()).add(row);
+      }
+    }
+    var store = new ReceiptStore(acting);
+    for (int i = 0; i < stage; i++) {
+      var commit = commits.get(i);
+      var receipt = commit.receipt();
+      var apply = (StoredReceipt.Kind.Apply) receipt.kind();
+      if (apply.stage().orElse(-1) != i || ReceiptPlan.match(store, receipt, plan).isEmpty()) {
+        throw new Refusal("AE4407 " + receipt.id() + " Does not match stage " + i + ".");
+      }
+      bind(changes.getOrDefault(i, List.of()), commit, expected);
+    }
+    check(selected, plan.releases().names(), history.current(), expected);
+    return List.copyOf(selected);
+  }
+
+  /// Compare the entire changed set before using any of its rows to resolve a later read.
+  static void bind(List<PlanRow> changes, ClaimHistory.Commit commit, Map<Position, State> expected)
+      throws Refusal {
+    var id = commit.receipt().id();
+    var rows =
+        changes.stream()
+            .map(row ->
+                new HistoryRow(
+                    row.at(), row.before(), row.after().map(state -> resolve(row, state, id))))
+            .toList();
+    if (!rows.equals(commit.claims().rows())) {
+      throw new Refusal("AE4407 " + id + " Claim changes differ from the checked stage.");
+    }
+    for (var row : rows) {
+      if (row.after().isPresent()) expected.put(row.at(), row.after().orElseThrow());
+      else expected.remove(row.at());
+    }
+  }
+
+  /// Keep surviving sources and refresh markers. Only a newly closed gap takes this receipt.
+  private static State resolve(PlanRow row, State state, String id) {
+    var claims =
+        state.claims().stream()
+            .map(claim ->
+                claim.source().isPresent()
+                    ? claim
+                    : new Contribution(
+                        claim.setter(),
+                        claim.unit(),
+                        claim.supports(),
+                        Optional.of(id),
+                        claim.place(),
+                        claim.conditions()))
+            .toList();
+    var refresh =
+        row.before().flatMap(State::legacy).isPresent() ? Optional.of(id) : state.refresh();
+    return new State(state.original(), claims, state.result(), state.legacy(), refresh);
+  }
+
+  /// Check every selected lookup, including empty positions, and the whole release by name.
+  static void check(
+      List<PlanRow> rows,
+      List<String> releases,
+      Map<Position, State> current,
+      Map<Position, State> expected)
       throws Refusal {
     var footprint = new TreeSet<Position>();
     for (var row : rows) {
-      if (row.stage() != 0) throw new Refusal("AE4407 Expected stage zero at " + row.at() + ".");
-      if (!row.before().equals(Optional.ofNullable(current.get(row.at())))) {
-        throw changed(row.at(), "Claim evidence changed");
-      }
+      checkState(row.at(), expected, current);
       footprint.add(row.at());
     }
     var released = Set.copyOf(releases);
+    if (!released.isEmpty()) {
+      for (var entry : expected.entrySet()) {
+        if (releasedName(entry.getValue(), released).isPresent()) {
+          checkState(entry.getKey(), expected, current);
+        }
+      }
+    }
     for (var entry : current.entrySet()) {
       var at = entry.getKey();
       if (footprint.contains(at)) continue;
       var state = entry.getValue();
-      checkRelease(at, state, released);
+      if (state.equals(expected.get(at))) continue;
+      var extra = releasedName(state, released);
+      if (extra.isPresent()) throw changed(at, "Release of " + extra.orElseThrow() + " changed");
       // A new dependent can reach a checked support from outside the recorded footprint.
       for (var claim : state.claims()) {
+        if (expected.containsKey(at) && expected.get(at).claims().contains(claim)) continue;
         for (var support : claim.supports()) {
           if (footprint.contains(support)) {
             throw changed(at, "New dependent " + claim.setter().name() + " uses " + support);
           }
         }
       }
+    }
+  }
+
+  /// A missing entry on either side represents an empty lookup.
+  private static void checkState(
+      Position at, Map<Position, State> expected, Map<Position, State> current) throws Refusal {
+    if (!Objects.equals(expected.get(at), current.get(at))) {
+      throw changed(at, "Claim evidence changed");
     }
   }
 
@@ -51,17 +158,17 @@ final class ClaimPreflight {
     if (!linked.isEmpty()) throw changed(linked.first(), "Earlier dependency changed");
   }
 
-  /// Exact equality inside the footprint proves both directions there. Outside it, even a hidden
-  /// clear or an earlier co-owner would be an unreviewed addition to the release.
-  private static void checkRelease(Position at, State state, Set<String> released) throws Refusal {
-    for (var claim : state.claims()) checkName(at, claim.setter().name(), released);
+  /// Include hidden clears and earlier co-owners even when the primary owner is foreign.
+  private static Optional<String> releasedName(State state, Set<String> released) {
     var result = state.result();
-    if (result.owner().isPresent()) checkName(at, result.owner().orElseThrow().element(), released);
-    for (var name : result.coOwners()) checkName(at, name, released);
-  }
-
-  private static void checkName(Position at, String name, Set<String> released) throws Refusal {
-    if (released.contains(name)) throw changed(at, "Release of " + name + " has an extra claim");
+    if (result.owner().filter(owner -> released.contains(owner.element())).isPresent()) {
+      return result.owner().map(owner -> owner.element());
+    }
+    for (var name : result.coOwners()) if (released.contains(name)) return Optional.of(name);
+    return state.claims().stream()
+        .map(claim -> claim.setter().name())
+        .filter(released::contains)
+        .findFirst();
   }
 
   private static Refusal changed(Position at, String reason) {
