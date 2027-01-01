@@ -54,7 +54,11 @@ final class LoggingProgram {
       case "objects" -> {
         log.debug("detail");
         log.info("{} {} {}", new Broken(), new int[] {1, 2}, null);
-        log.atWarn().addKeyValue("key", "{}").addKeyValue("b", new Broken()).log("with {}", "keys");
+        log.atWarn()
+            .addKeyValue("a", "{}")
+            .addKeyValue("b", new Broken())
+            .addKeyValue("key", "live")
+            .log("with {}", "keys");
       }
       case "builder" ->
           log.atError().log("cannot read {}", "a.ae", new IllegalStateException("broken"));

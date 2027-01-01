@@ -130,7 +130,9 @@ final class LoggingProcessTest {
     assertTrue(
         lines
             .getLast()
-            .endsWith("key={} b=[no text, because of java.lang.IllegalStateException] with keys"),
+            .endsWith(
+                "a={} b=[no text, because of java.lang.IllegalStateException] key=[removed]"
+                    + " with keys"),
         lines.getLast());
   }
 
