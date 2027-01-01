@@ -640,7 +640,25 @@ final class SourceExplanations {
         explainer.kind(at.path(), block).map(EditorResult.Kind::names).orElse(Map.of());
     if (kind == Cause.UNKNOWN) {
       unknownMember(draft, at, owner, name, declared, names);
-    } else if (kind == Cause.MISSING && inBox) {
+    } else if (inBox) {
+      boxCorner(explainer, draft, at, block, owner, name, kind);
+    } else if (kind == Cause.MISSING) {
+      missingMember(explainer, draft, at, block, owner, name, declared);
+    } else if (kind == Cause.DUPLICATE) {
+      duplicateMember(explainer, draft, at, block, owner, name);
+    }
+  }
+
+  /// Missing and repeated corners belong to the box, not to the members of the element.
+  private static void boxCorner(
+      Explainer explainer,
+      Draft draft,
+      Located at,
+      Block block,
+      String owner,
+      String name,
+      Cause kind) {
+    if (kind == Cause.MISSING) {
       draft
           .summary(owner + " is missing `" + name + "`, a position written `[x, y, z]`.")
           .fact("expected_type", "POINT")
@@ -648,12 +666,8 @@ final class SourceExplanations {
               "Add `"
                   + name
                   + " = [x, y, z]` inside the box, using the coordinates of that corner.");
-    } else if (kind == Cause.MISSING) {
-      missingMember(explainer, draft, at, block, owner, name, declared);
-    } else if (kind == Cause.DUPLICATE && inBox) {
-      duplicateNestedMember(explainer, draft, at, block, owner + " gives", name);
     } else if (kind == Cause.DUPLICATE) {
-      duplicateMember(explainer, draft, at, block, owner, name);
+      duplicateNestedMember(explainer, draft, at, block, owner + " gives", name);
     }
   }
 
