@@ -6,15 +6,35 @@ questions, observable answers and review outcomes for the example component
 
 ## Scope
 
-The [world contract](worlds.md) governs stage 2. Published values are an opt-in
-feature for local reads within one assembly. Use `["published_values"]`
-in `.ae-world/format.json`. The default is `[]`. A declaration, a
-question or a solved file cannot turn the feature on. Reject attempts to
-use it without the declaration. Keep the stage 2 layout and single
-assembly rule.
+The [world contract](worlds.md) defines the format 2 layout. Published
+values are an opt-in feature for local reads within one assembly.
+The default feature list is empty. A declaration, question or solved
+file cannot turn the feature on. Refuse use without `published_values`
+in `.ae-world/format.json`.
+
+Both `published_values` and [`shared_claims`](shared-claims.md) may be
+enabled in the same world. Each value still belongs to one assembly.
+Neither a peer query nor a written reference can read a value across
+that boundary. A world with only `published_values` has one assembly.
 
 Follow the [Studio handshake](worlds.md#studio-handshake) before enabling
 this feature.
+
+## Enabling published values
+
+When a component requires published values, `ae component add` previews
+the change to the world and asks for confirmation. Use `--replace` for a
+component already in the lock. Explain that the world will require the new feature,
+that older versions of ae and Studio cannot open it, and that undoing
+a conversion will be refused. Confirm the component change and the
+addition of `published_values` to the sorted feature list together.
+Keep every other enabled feature. Refusal or cancellation leaves the
+lock and world declaration unchanged.
+
+If a component already in the lock requires the feature, the missing
+feature finding from `ae plan` and `ae solve` names that component and
+gives the exact `ae component add` command with `--replace` to enable it.
+Never ask for this change in a world without a component that needs it.
 
 A solver needs a fact determined by another solve, such as a set of positions.
 It can discover the other element during the solve. Its design alone cannot
