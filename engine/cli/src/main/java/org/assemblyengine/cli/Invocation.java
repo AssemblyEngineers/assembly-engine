@@ -89,8 +89,12 @@ sealed interface Invocation {
       }
 
       CommandSpec reached = parsed.getLast().getCommandSpec();
+      UsageText.Typed typed = typed(reached, arguments);
+      var leftOut = ArgumentOrder.ValueLeftOut.of(typed);
       return command
-          .usage(typed(reached, parsed.size() - 1, arguments))
+          .usage(typed)
+          .map(leftOut::inWords)
+          .or(leftOut::alone)
           .<Invocation>map(
               refusal -> new Usage(refusal.shown(reached), refusedIn(reached, arguments), false))
           .orElseGet(() -> new Run(ae.rendering(), command));
@@ -103,7 +107,9 @@ sealed interface Invocation {
       // it is a value a converter of Form refused.
       if (e.getCause() instanceof TypeConversionException) {
         CommandSpec refused = e.getCommandLine().getCommandSpec();
-        Refusal value = Refusal.of(UsageCause.INVALID_VALUE, notAccepted(e));
+        Refusal value =
+            ArgumentOrder.ValueLeftOut.of(typed(refused, arguments))
+                .inWords(Refusal.of(UsageCause.INVALID_VALUE, notAccepted(e)));
         return new Usage(value.shown(refused), refusedIn(refused, arguments), false);
       }
       throw new EngineFault(
@@ -111,10 +117,14 @@ sealed interface Invocation {
     }
   }
 
-  /// The words typed after the command word at `depth` under `ae`. Before the first command word
-  /// come only options of `ae`, none of which takes a value.
-  private static UsageText.Typed typed(CommandSpec command, int depth, List<String> arguments) {
+  /// The words typed after the word of `command`. Before the first command word come only options
+  /// of `ae`, none of which takes a value.
+  private static UsageText.Typed typed(CommandSpec command, List<String> arguments) {
     int options = (int) arguments.stream().takeWhile(word -> word.startsWith("-")).count();
+    int depth = 0;
+    for (CommandSpec above = command.parent(); above != null; above = above.parent()) {
+      depth += 1;
+    }
     return new UsageText.Typed(command, arguments.subList(options + depth, arguments.size()));
   }
 

@@ -43,7 +43,7 @@ The heading names the command and the word, option or value it is about. The hel
 
 A line that leaves something out lists all of it at once: the id, the required options, options that are only given together and, where a command has several forms, the choice between them. The canonical line for `--json` keeps the shorter list it has today.
 
-An option that is followed by another option of the same command has no value, even when the line would otherwise be complete: `ae component add --file --replace` is refused. A file with such a name can be written as `./--replace`. When the line has a second mistake, the text names the missing value and the cause for `--json` stays that of the second mistake.
+An option that is followed by another option of the same command has no value, even when the line would otherwise be complete: `ae component add --file --replace` is refused. So is one followed by such an option joined to a value, as in `--file --version=1.0.0`. A file with such a name can be written as `./--replace`. When the line has a second mistake, including a value outside its form, the text names the missing value and the cause for `--json` stays that of the second mistake.
 
 A whole line that the help says to write is accepted once its placeholders are filled in, and keeps every word that was typed, so `--stage` stays in every such line of `ae rollback`. A word that a shell would not read as it is written is quoted, including one that starts with `=`. A word with a character that has to be escaped cannot be shown as it was typed, so the help then gives the usage line of the command instead of a line to write.
 

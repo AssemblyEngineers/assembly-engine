@@ -222,6 +222,22 @@ class RefusalTest {
         adds("add <name> after --server"),
         "`--server` needs a value.",
         "Write `--server <name>`.");
+    assertRefused(
+        words("component add --file --version=1.0.0"),
+        adds("add <jar> after --file"),
+        "`--file` needs a value.",
+        "Write `--file <jar>`.");
+    // A program still reads the cause of a value outside its form, and of a command's own check.
+    assertRefused(
+        words("index diff --snapshot --snapshot"),
+        cause("invalid_value"),
+        "`--snapshot` needs a value.",
+        "Write `--snapshot <hash>`.");
+    assertRefused(
+        words("world undo-conversion --confirm --confirm --preview"),
+        cause("unexpected_argument"),
+        "`--confirm` needs a value.",
+        "Write `--confirm <fingerprint>`.");
     // What was wrong before the option keeps its own words.
     assertRefused(
         words("plan house --assembly --snapshot 00bcae6d"),
