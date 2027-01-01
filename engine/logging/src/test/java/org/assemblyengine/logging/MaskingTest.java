@@ -189,6 +189,11 @@ final class MaskingTest {
             "ws://play.example.com:25565?v=2&",
             "{url=https://play.example.com;",
             "[url=https://play.example.com,",
+            "https://play.example.com:8443#",
+            "https://play.example.com(",
+            "Server[https://play.example.com][",
+            "https://play.example.com?a_long_name_of_an_option_",
+            "/home/grace#",
             "root=/home/grace&");
     assertNoSecretIsLeft(
         before,
@@ -268,6 +273,9 @@ final class MaskingTest {
     assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Ada van Dyk\\x"));
     assertEquals("/home/[user]/x", mask("/home/Grace Hopper 2/x"));
     assertEquals("/home/[user]/x", mask("/home/Grace (Hopper)/x"));
+    assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Mary Key\\x"));
+    assertEquals("/home/[user]/x", mask("/home/Mary Jane Key/x"));
+    assertEquals("/home/[user]/x", mask("/home/Ann Smith-Key/x"));
     assertEquals("/Users/[user] was read", mask("/Users/grace was read"));
     assertEquals("read /Users/[user], wrote a/b", mask("read /Users/grace, wrote a/b"));
     assertEquals("/home/[user] and then/or", mask("/home/grace and then/or"));
