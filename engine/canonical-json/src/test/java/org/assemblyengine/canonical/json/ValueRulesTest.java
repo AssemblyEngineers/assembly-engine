@@ -3,6 +3,7 @@ package org.assemblyengine.canonical.json;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -10,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Spliterator;
 import org.junit.jupiter.api.Test;
 
 /// Pins the value rules as the value types enforce them: a string with a lone surrogate and a value
@@ -109,6 +111,17 @@ class ValueRulesTest {
     int deepest = 0;
     for (var child : children) deepest = Math.max(deepest, recursiveDepth(child));
     return deepest + 1;
+  }
+
+  @Test
+  void objectViewsKeepCodePointOrderInTheirSpliterators() {
+    var object = new JsonObject(Map.of("😀", JsonBoolean.TRUE, "\uE000", JsonBoolean.FALSE));
+    var members = object.members();
+    assertTrue(members.keySet().spliterator().hasCharacteristics(Spliterator.ORDERED));
+    assertTrue(members.values().spliterator().hasCharacteristics(Spliterator.ORDERED));
+    assertEquals(List.of("\uE000", "😀"), members.keySet().parallelStream().toList());
+    assertEquals(
+        List.of(JsonBoolean.FALSE, JsonBoolean.TRUE), members.values().parallelStream().toList());
   }
 
   @Test
