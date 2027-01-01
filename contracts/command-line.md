@@ -1,0 +1,109 @@
+# The command line for ASS-935
+
+This contract covers what `ae` says when it cannot run a command line, what its help shows, and how it starts somebody off. It covers the text a person reads. Every line with `--json` before the command word keeps its exact bytes, and every exit status stays as it is.
+
+## What stays
+
+- With `--json` a refused line prints the one line `AE1003 <cause>: ...` on standard error, as today, and no event.
+- The six causes of AE1003, which cause a line has, and the order in which the rules of `ArgumentOrder` are read. The cause is for programs. The text can say more than the cause does, such as which option was given twice.
+- A refused line exits with status 2 and runs nothing. Text goes to standard error.
+
+## A refused line
+
+The layout is the one `terminal-findings.md` sets for a finding with no place: a heading, then one or more lines of help.
+
+```text
+error[AE1003]: `ae` has no command `plna`.
+  = help: Did you mean `ae plan`?
+```
+
+With `--short` only the heading is printed. Escape what was typed as that contract escapes untrusted text, and cut a word after 80 columns with an ASCII ellipsis.
+
+The heading names the command and the word, option or value it is about. The help gives the line to write, or the help page that lists the choices. It never prints a cause such as `missing_option`.
+
+| What is wrong | Heading | Help |
+| --- | --- | --- |
+| A word that names no command | `` `ae` has no command `plna`. `` | The suggestion, or `` Run `ae --help` for the commands. `` |
+| A group with no command after it | `` `ae world` needs a command after it. `` | The commands of the group, in the order of its help |
+| An option the command does not take | `` `ae plan` has no option `--asembly`. `` | The suggestion, or `` Run `ae plan --help` for its options. `` |
+| `--json` or `--short` after the command word | `` `--json` goes before the command. `` | `` Write `ae --json plan`. `` |
+| An option written as `--name=value` | `` `--assembly=house` has to be two words. `` | `` Write `--assembly house`. `` |
+| Something required is left out | `` `ae check` needs `<receipt-id>` and `--snapshot <hash>`. `` | The line as typed with everything missing added as placeholders |
+| An option with no value after it | `` `--assembly` needs a value. `` | The option with its placeholder |
+| An option given twice | `` `--snapshot` is given twice. `` | `Give it once.` |
+| A word the command does not take | `` `ae index verify` does not take `house`. `` | The usage line of the command |
+| Options that do not go together | `` `--version` does not go with `--file`. `` | The usage line of the command |
+| A value outside its form | `` `overworld` is not accepted for `--dimension`. `` | The form in words, with an example |
+
+A line that leaves something out lists all of it at once: the id, the required options and, where a command has several forms, the choice between them. The canonical line for `--json` keeps the shorter list it has today.
+
+Every value form has one sentence that says what it accepts and one example that the form itself accepts, and the build checks both. A rule that several values break together, such as a lowest corner above the highest one, names those options.
+
+A suggestion is a command of the same group or an option of the same command, chosen by the code that suggests names inside a design file. Two letters that changed places count as one mistake. With no single closest name there is no suggestion. `ae` never runs the suggested line.
+
+`ae prune scene` keeps its one cause for `--json`, and its text names the real mistake.
+
+## Asking for help
+
+Without `--json` these print the same help as `--help`, on standard output, with status 0:
+
+- `-h` wherever `--help` asks for help. As the value of an option it stays that value.
+- `ae help`, and `ae help` followed by the words of a command, such as `ae help world create`. A word after `help` that names no command is refused as above.
+
+With `--json` all of them are refused as today. `help` is not a command of a group, so `ae world help` is refused, with `ae world --help` as the help.
+
+## `ae` alone
+
+`ae` with nothing after it prints where to start, on standard error, with status 2. It reads the folder it is in and never loads an extension, contacts a server or writes. With `--json` it is refused as today.
+
+In a folder with no world here or above:
+
+```text
+There is no world in this folder.
+
+Create one:       ae world create --help
+All commands:     ae --help
+First steps:      https://assemblyengine.org/
+```
+
+In a world the first line names the world and its assemblies, and the first command is the likely next step: `ae fetch snapshot` and `ae fetch registry` while the world has no stored snapshot or registry dump, and `ae plan` with the name of the assembly after that. A world that cannot be read is no reason to fail: print the general text.
+
+## Help
+
+`ae --help` lists the commands in the order of the work, under headings:
+
+| Heading | Commands |
+| --- | --- |
+| Start a world | `world`, `component` |
+| Read the server | `info`, `fetch`, `query` |
+| Design | `fmt`, `fix`, `kit`, `solve`, `explain` |
+| Plan and look | `plan`, `assets`, `render` |
+| Change the world | `receipt`, `apply`, `check`, `rollback`, `index` |
+| Keep it small | `prune` |
+| For other programs | `batch`, `lsp`, `serve` and any other command that speaks a protocol |
+
+A command under no heading fails the build, so a new one cannot be forgotten. The help ends with the address of the first steps.
+
+The help of every command ends with one example that the command line accepts. The build parses each example. Names of worlds, assemblies and extensions in examples are invented. The help of `plan`, `render`, `receipt note`, `apply` and `check` ends with the command that usually follows. The help of `apply` says that a live apply needs a receipt note and a dry run does not.
+
+## Outside a world, and names the world does not have
+
+A command that needs a world and finds none says that there is no world in this folder or above it, and names `ae world create`. An unknown assembly lists the assemblies the world has. Both keep their code, cause, exit status and JSON message.
+
+## The catalog
+
+The remedy and explanation of AE1003 become short. They say what the code means and point to `ae --help` and `ae <command> --help`, and they carry no list of commands, which went out of date twice. `ae explain` labels the example of every code as the input that causes the finding.
+
+The help of a finding never shows `\n` in place of a line break. A step with an example of several lines prints them as lines.
+
+## Order of the work
+
+1. Refused lines, asking for help, and the catalog entry of AE1003.
+2. `ae` alone, and the help.
+3. Outside a world, unknown assemblies, the label in `ae explain`, and line breaks in the help of a finding.
+
+`ae world inspect` without `--json`, and the advice `ae fmt` gives for a missing `]`, are separate changes.
+
+## Verification
+
+Pin every row of the table in both text forms, and check in the same test that the line with `--json` still has its old bytes. Cover a wrong value for every form, every command with everything left out, and controls, wide characters and a very long word in what was typed. Generate the tests that walk all commands from the command model, so that a new command is covered without being listed.
