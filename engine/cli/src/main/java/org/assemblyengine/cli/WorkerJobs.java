@@ -744,6 +744,7 @@ final class WorkerJobs implements Worker.Jobs {
     }
 
     var members = new LinkedHashMap<>(base(job, end, files, reports).members());
+    StopPlaces.add(members, end, active.start().binding(), StopPlaces.Destination.LIVE);
     acceptance.ifPresent(value -> members.put("acceptance", value));
     var record = new JsonObject(members);
     channel.jobEnded(job, record);

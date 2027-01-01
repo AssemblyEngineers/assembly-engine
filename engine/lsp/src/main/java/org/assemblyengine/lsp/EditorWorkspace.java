@@ -249,7 +249,7 @@ final class EditorWorkspace implements AutoCloseable {
   /// The projection a ready compile's diagnostics were published with.
   DiagnosticProjection projection(Workspace.Ready ready) {
     EditorResult result = ready.result().result();
-    var spans = new EditorProjection(result.sources(), this::uri, config.encoding());
+    var spans = new EditorProjection(result::placed, this::uri, config.encoding());
     return new DiagnosticProjection(
         this::uri,
         diagnosticRanges(result)::range,

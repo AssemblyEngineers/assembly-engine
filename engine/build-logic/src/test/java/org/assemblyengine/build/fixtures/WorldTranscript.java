@@ -126,6 +126,15 @@ final class WorldTranscript {
     String code = diagnostic.path("code").asString();
     String name = data.path("name").asString("");
     String message = prose(diagnostic.path("message").asString());
+    boolean summaryLabel =
+        data.has("primaryLabel")
+            && diagnostic
+                .path("message")
+                .asString()
+                .lines()
+                .findFirst()
+                .filter(data.path("primaryLabel").asString()::equals)
+                .isPresent();
     if (FixtureWorld.ELEMENT_CODES.contains(code)) {
       String catalog = data.path("catalogMessage").asString();
       String qualified = catalog.replaceFirst("\\b" + Pattern.quote(name) + "\\b", "bay." + name);
@@ -159,6 +168,10 @@ final class WorldTranscript {
         substitute(diagnostic, "message", local, visible);
         for (JsonNode step : data.path("steps")) substitute(step, "text", local, visible);
       }
+    }
+    if (summaryLabel) {
+      data.put(
+          "primaryLabel", diagnostic.path("message").asString().lines().findFirst().orElseThrow());
     }
   }
 

@@ -298,6 +298,7 @@ final class SolveCommand implements SiteCommand {
             return ExitCode.FINISHED;
           }
           Cause cause = outcome.equals("stopped") ? Cause.STOPPED : Cause.SOLVER_FAILED;
+          events.stops(message, result);
           events.emit(new Event.SolveRefused(List.of(finding(cause)), Optional.of(result)));
           return ExitCode.REFUSED;
         }

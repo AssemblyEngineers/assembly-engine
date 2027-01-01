@@ -299,6 +299,13 @@ class TerminalFindingsConformanceTest {
             expected.get("message").asString().replace("tick", "bay.tick"),
             finding.get("message").asString());
         var stop = event.at("/result/report/stops/0");
+        var primary = finding.at("/explanation/primary");
+        assertEquals(FILE, primary.path("path").asString());
+        assertEquals("[1,21]", primary.path("start").toString());
+        assertEquals("[1,22]", primary.path("end").toString());
+        assertEquals(stop.get("reason"), primary.get("message"));
+        assertTrue(finding.path("line").isMissingNode());
+        assertTrue(finding.path("column").isMissingNode());
         assertEquals(expected.get("reason"), stop.get("reason"));
         assertEquals(expected.get("box"), stop.get("box"));
         assertEquals(expected.get("subject").get("member"), stop.at("/subject/member"));
@@ -306,7 +313,15 @@ class TerminalFindingsConformanceTest {
         assertEquals(
             event.get("result"), JSON.readTree(Files.readString(root.resolve(JobLines.path(job)))));
       } else {
-        String heading = "error[AE8026]: The solve for bay.tick cannot finish: the solver stopped.";
+        String location = mode.isEmpty() ? "" : " at bay/pulse.ae:1:21";
+        String heading =
+            "error[AE8026]"
+                + location
+                + ": The solve for bay.tick cannot finish: the solver stopped.";
+        if (mode.isEmpty()) {
+          assertTrue(
+              run.out().contains(" --> bay/pulse.ae:1:21: " + expected.get("reason").asString()));
+        }
         assertEquals(heading, run.out().lines().toList().get(1));
         assertTrue(run.out().contains("The pulse could not be placed."), run.out());
         assertTrue(run.out().contains("2 4 6 to 3 4 6"), run.out());
@@ -326,6 +341,36 @@ class TerminalFindingsConformanceTest {
     StopSubjectSite.installComponent(root, "fixture.pulses");
     WorkerListFixtures.world(root, "min = [0,0,0] max = [15,15,15]", "\"fixture.pulses\"");
     Files.writeString(root.resolve(FILE), "pulse tick { rate = 4 }\n");
+  }
+
+  @Test
+  void groupsAllWrittenNamesAcrossFilesAndExcludesDescriptiveBlocks() throws IOException {
+    installPulse();
+    Files.writeString(root.resolve(FILE), "pulse bay.amber { rate = 4 }\n");
+    Files.writeString(
+        root.resolve("bay/second.ae"),
+        """
+        view amber { look = top box = { min = [0,0,0] max = [1,1,1] } }
+        protection amber { box = { min = [0,0,0] max = [1,1,1] } }
+        owns amber { roles = ["core:base"] }
+        """);
+    var command = COMMANDS.get(2);
+    var item = finding(run(command, "--json"));
+    assertEquals("AE2005", item.path("code").asString());
+    assertEquals("bay.amber", item.path("name").asString());
+    var explanation = item.path("explanation");
+    assertEquals(editor("AE2005"), explanation);
+    assertEquals("[1,7]", explanation.at("/primary/start").toString());
+    assertEquals("[1,16]", explanation.at("/primary/end").toString());
+    assertEquals(
+        "This name is used more than once.", explanation.at("/primary/message").asString());
+    assertEquals(2, explanation.path("related").size());
+    assertEquals("[1,6]", explanation.at("/related/0/start").toString());
+    assertEquals("[1,11]", explanation.at("/related/0/end").toString());
+    assertEquals("[2,12]", explanation.at("/related/1/start").toString());
+    assertEquals("[2,17]", explanation.at("/related/1/end").toString());
+    assertTrue(run(command, "").out().contains("^^^^^^^^^"));
+    assertTrue(run(command, "--short").out().contains(" at bay/pulse.ae:1:7:"));
   }
 
   @Test

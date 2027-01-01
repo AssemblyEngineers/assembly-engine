@@ -2,6 +2,7 @@ package org.assemblyengine.engine.editor;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.assemblyengine.canonical.json.JsonValue;
 
 /// Immutable data returned by read-only editor queries. Offsets count Unicode code points.
@@ -10,6 +11,9 @@ public final class EditorQuery {
 
   /// A half-open range in one captured source.
   public record Range(String path, int start, int end) {}
+
+  /// A bound member's value, optionally narrowed to one zero-based item and one field.
+  public record ValuePlace(EditorResult.Value member, OptionalInt row, Optional<String> field) {}
 
   /// A completion's insertion word, semantic category, type and any declaration facts.
   public record Completion(

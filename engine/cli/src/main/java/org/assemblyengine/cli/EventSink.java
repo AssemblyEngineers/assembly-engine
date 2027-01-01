@@ -62,6 +62,10 @@ final class EventSink {
     if (explanations != null) explanations.capture(result);
   }
 
+  void stops(JsonObject reply, JsonObject result) {
+    if (explanations != null) explanations.stops(reply, result);
+  }
+
   /// Holds the streams and rendering selected for a command invocation, a protocol session writing
   /// to `out` itself.
   EventSink(Rendering rendering, InputStream in, PrintStream out, PrintStream err) {

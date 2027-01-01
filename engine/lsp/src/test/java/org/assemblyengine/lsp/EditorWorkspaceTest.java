@@ -43,6 +43,8 @@ import org.assemblyengine.workspace.OpenBuffers;
 import org.assemblyengine.workspace.Workspace;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /// Tests read-only editor compiles, retained binding and buffer resynchronization.
 class EditorWorkspaceTest {
@@ -60,6 +62,66 @@ class EditorWorkspaceTest {
           Initialize.RenamePreparation.UNSTATED);
 
   @TempDir Path site;
+
+  @ParameterizedTest
+  @EnumSource(Encoding.class)
+  void movesTheGroupAndClearsItsOldPublication(Encoding encoding) throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    String design = Files.readString(site.resolve("floor.ae")).replace("floor", "amber");
+    Files.writeString(site.resolve("floor.ae"), design);
+    Files.writeString(site.resolve("second.ae"), design);
+    Files.writeString(site.resolve("third.ae"), design);
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers = Executors.newFixedThreadPool(2);
+    var notifications = new CopyOnWriteArrayList<JsonObject>();
+    var config =
+        new EditorWorkspace.Config(
+            site,
+            EditorContext.start(BOTH),
+            encoding,
+            notifications::add,
+            new Workspace.Threads(timer, workers),
+            EditorWorkspace.StatusNotifications.OMIT);
+    try (var workspace = new EditorWorkspace(config)) {
+      workspace.start();
+      workspace.current().get(10, TimeUnit.SECONDS);
+      String first = site.resolve("floor.ae").toUri().toString();
+      String second = site.resolve("second.ae").toUri().toString();
+      var initial = published(notifications, first);
+      assertEquals(1, initial.elements().size());
+      var diagnostic = assertInstanceOf(JsonObject.class, initial.elements().getFirst());
+      var data = assertInstanceOf(JsonObject.class, diagnostic.members().get("data"));
+      assertEquals(
+          new JsonString("This name is used more than once."), data.members().get("primaryLabel"));
+      assertEquals(
+          2,
+          assertInstanceOf(JsonArray.class, diagnostic.members().get("relatedInformation"))
+              .elements()
+              .size());
+      workspace.open("floor.ae", new OpenBuffers.Buffer(1, ""));
+      workspace.current().get(10, TimeUnit.SECONDS);
+      assertTrue(published(notifications, first).elements().isEmpty());
+      assertEquals(1, published(notifications, second).elements().size());
+      workspace.open("second.ae", new OpenBuffers.Buffer(1, ""));
+      workspace.current().get(10, TimeUnit.SECONDS);
+      assertTrue(published(notifications, second).elements().isEmpty());
+    } finally {
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  private static JsonArray published(List<JsonObject> notifications, String uri) {
+    var params =
+        notifications.reversed().stream()
+            .map(message -> (JsonObject) message.members().get("params"))
+            .filter(value -> new JsonString(uri).equals(value.members().get("uri")))
+            .findFirst()
+            .orElseThrow();
+    return assertInstanceOf(JsonArray.class, params.members().get("diagnostics"));
+  }
 
   @Test
   void retainsLastBindingAndRecompilesAcceptedBufferVersions() throws Exception {

@@ -13,6 +13,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -21,11 +22,49 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult.Diagnostic;
 import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /// Tests diagnostic messages, evidence, related places, grouping, severity and clearing.
 class DiagnosticProjectionTest {
   private static final JsonObject RANGE = range(0, 2);
+
+  @ParameterizedTest
+  @EnumSource(Encoding.class)
+  void projectsTheWholeValueAcrossLinesInTheNegotiatedEncoding(Encoding encoding) {
+    String text = "cells amber { block = \"😀\" box = [\r\n  1, 2\r\n] }\n";
+    var result = FindingContext.sources(Map.of("a.ae", text.getBytes(StandardCharsets.UTF_8)));
+    var finding =
+        new Finding.Named(Code.VALUE, Cause.WRONG_TYPE, new Place.Position("a.ae", 1, 33), "box");
+    var explanation = new FindingContext(result).explain(finding);
+    var spans = new EditorProjection(result.sources(), path -> "file:///site/" + path, encoding);
+    var projection =
+        new DiagnosticProjection(
+            path -> "file:///site/" + path,
+            _ -> RANGE,
+            spans::range,
+            new DiagnosticProjection.Stamp(7, 2));
+    var publications =
+        projection.project(
+            List.of(new Diagnostic(finding, Finding.Standing.ERROR)),
+            List.of(explanation),
+            Map.of(),
+            Set.of());
+    var diagnostic = first(publications.getFirst());
+    assertEquals(
+        new JsonObject(
+            Map.of(
+                "start",
+                EditorWorkspace.position(
+                    new SourcePositions.Position(0, encoding == Encoding.UTF16 ? 33 : 32)),
+                "end",
+                EditorWorkspace.position(new SourcePositions.Position(2, 1)))),
+        diagnostic.members().get("range"));
+    var data = (JsonObject) diagnostic.members().get("data");
+    assertEquals(new JsonString(explanation.summary()), data.members().get("primaryLabel"));
+  }
 
   @Test
   void groupsFindingsAndClearsPreviouslyPublishedPaths() {
@@ -73,6 +112,7 @@ class DiagnosticProjectionTest {
             List.of(
                 new Explanation.Step("Name an element that can be read.", Optional.of("ex")),
                 new Explanation.Step("Or change `floor`.", Optional.empty())),
+            Optional.of(new Explanation.Related(new EditorQuery.Range("a.ae", 0, 4), "The name.")),
             List.of(
                 new Explanation.Related(
                     new EditorQuery.Range("a.ae", 0, 4), "`on` names `floor` here.")),
@@ -101,6 +141,7 @@ class DiagnosticProjectionTest {
             + ",\"uri\":\"file:///site/a.ae\"},\"message\":\"`on` names `floor` here.\"}]",
         json(diagnostic.members().get("relatedInformation")));
     var data = (JsonObject) diagnostic.members().get("data");
+    assertEquals(range(0, 4), diagnostic.members().get("range"));
     assertEquals(
         "{\"catalogMessage\":\"bust cannot be lowered: unknown_read.\",\"category\":\"source\","
             + "\"cause\":\"unknown_read\",\"cells\":[],\"cellsOmitted\":0,\"column\":1,"
@@ -108,7 +149,8 @@ class DiagnosticProjectionTest {
             + "\"details\":[\"Background.\"],\"facts\":[{\"name\":\"member\",\"value\":\"on\"},"
             + "{\"name\":\"target\",\"value\":\"floor\"}],\"fixes\":[{\"effect\":\"The value"
             + " moves.\",\"preferred\":true,\"title\":\"Rename\"}],\"line\":1,\"member\":null,"
-            + "\"name\":\"bust\",\"references\":[\"contracts/findings.json#AE3003\"],\"root\":{\"cause\":"
+            + "\"name\":\"bust\",\"primaryLabel\":\"The name.\","
+            + "\"references\":[\"contracts/findings.json#AE3003\"],\"root\":{\"cause\":"
             + "\"unknown\",\"code\":\"AE2003\",\"name\":\"blok\",\"range\":"
             + json(RANGE)
             + ",\"uri\":\"file:///site/b.ae\"},\"steps\":[{\"example\":\"ex\",\"text\":\"Name an"
@@ -243,6 +285,7 @@ class DiagnosticProjectionTest {
         List.of(),
         List.of(),
         List.of(),
+        Optional.empty(),
         List.of(),
         List.of(),
         Optional.empty(),

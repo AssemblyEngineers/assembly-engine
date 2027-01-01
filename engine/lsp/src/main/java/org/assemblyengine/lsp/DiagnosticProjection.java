@@ -98,7 +98,12 @@ final class DiagnosticProjection {
     members.put("message", new JsonString(message(explanation)));
     members.put("source", new JsonString("ae"));
     members.put("severity", new JsonInteger(severity(diagnostic.standing())));
-    members.put("range", location(finding.place()));
+    members.put(
+        "range",
+        explanation
+            .primary()
+            .map(place -> span.apply(place.range()))
+            .orElseGet(() -> location(finding.place())));
 
     List<JsonValue> related = related(explanation);
     if (!related.isEmpty()) {
@@ -166,6 +171,9 @@ final class DiagnosticProjection {
         "name",
         finding instanceof Finding.Named named ? new JsonString(named.name()) : JsonNull.NULL);
     data.put("catalogMessage", new JsonString(finding.message()));
+    explanation
+        .primary()
+        .ifPresent(mark -> data.put("primaryLabel", new JsonString(mark.message())));
     if (standing == Finding.Standing.PENDING) {
       data.put("standing", new JsonString(standing.text()));
     }

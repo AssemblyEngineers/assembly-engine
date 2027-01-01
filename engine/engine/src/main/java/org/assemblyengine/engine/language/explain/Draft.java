@@ -9,6 +9,7 @@ import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.Explanation.Category;
+import org.jspecify.annotations.Nullable;
 
 /// One explanation as it is written: each handler adds what it knows, and [#done] freezes it.
 final class Draft {
@@ -21,6 +22,8 @@ final class Draft {
   // What can be done with the finding's file left as it is, which is all a locked library allows.
   private final List<Explanation.Step> leavingFile = new ArrayList<>();
   private final List<Explanation.Related> related = new ArrayList<>();
+  private EditorQuery.@Nullable Range primary;
+  private @Nullable String label;
   private final List<Explanation.Fix> fixes = new ArrayList<>();
   private final List<String> references = new ArrayList<>();
   // At most one: the finding this one follows from.
@@ -87,6 +90,14 @@ final class Draft {
     return this;
   }
 
+  void primary(EditorQuery.Range range) {
+    primary = range;
+  }
+
+  void label(String message) {
+    label = message;
+  }
+
   Draft related(EditorQuery.Range range, String message) {
     related.add(new Explanation.Related(range, message));
     return this;
@@ -144,6 +155,8 @@ final class Draft {
         facts,
         details,
         steps,
+        Optional.ofNullable(primary)
+            .map(range -> new Explanation.Related(range, label == null ? summary : label)),
         related,
         fixes,
         roots.stream().findFirst(),

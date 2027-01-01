@@ -61,28 +61,3 @@ Related:
 Details:
 
 - The name of an element or a protection identifies it across the whole assembly, in plans, ownership and findings. Two blocks of one name in the design files, in one file or in two, would make every reference to that name ambiguous, so cells, protection and view blocks share one set of names. The two headers have separate names.
-
-### AE2005 duplicate_name at `upper.ae` 1:7 (error, source)
-
-Before: Another block of the design files is also named floor.
-
-After:
-
-> More than one block is named `floor`: `cells floor` in `floor.ae` line 1 and `cells floor` in `upper.ae` line 1. Element names are shared by all design files, so a reference to `floor` would be ambiguous.
-> Rename all but one of them, and update any member that names the renamed element. The new name is your choice, so no edit is offered.
-
-Facts:
-
-- name = floor
-
-Next steps:
-
-1. Rename all but one of them, and update any member that names the renamed element. The new name is your choice, so no edit is offered.
-
-Related:
-
-- `floor.ae` 1:7: Also named `floor`.
-
-Details:
-
-- The name of an element or a protection identifies it across the whole assembly, in plans, ownership and findings. Two blocks of one name in the design files, in one file or in two, would make every reference to that name ambiguous, so cells, protection and view blocks share one set of names. The two headers have separate names.

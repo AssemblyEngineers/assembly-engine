@@ -1023,11 +1023,12 @@ final class SourceExplanations {
                 + "` you mean and delete the others. This is your choice, so no edit is offered.");
   }
 
-  /// `AE2005`: two blocks share a name.
+  /// `AE2005`: one finding for all blocks that share a name.
   static void duplicateElement(Explainer explainer, Draft draft, Located at) {
     String name = ((Finding.Named) draft.finding()).name();
-    List<EditorQueries.Declaration> all =
-        explainer.declarations().getOrDefault(explainer.queries().identity(name), List.of());
+    List<EditorQueries.Declaration> all = explainer.designNames(name);
+    draft.label("This name is used more than once.");
+    if (all.size() < 2) return;
     var places = new ArrayList<String>();
     for (EditorQueries.Declaration declaration : all) {
       Token token = declaration.block().name();
@@ -1040,7 +1041,7 @@ final class SourceExplanations {
       if (!(declaration.path().equals(at.path()) && token.start() == at.offset())) {
         draft.related(
             Explainer.range(declaration.path(), token.start(), token.end()),
-            "Also named `" + name + "`.");
+            "Also named `" + token.spelling() + "`.");
       }
     }
     draft
@@ -1138,6 +1139,7 @@ final class SourceExplanations {
     // A name written as a string is in the list too, and proposing it would repeat it.
     Set<String> listed = explainer.listed(at.path(), at.member().orElseThrow());
     Optional<String> near = explainer.elementNames().single(identity, listed);
+    near.ifPresent(other -> explainer.definition(draft, other));
     near.ifPresent(other -> renamedAllowance(draft, at.path(), token, other));
     removedAllowance(draft, at.path(), list, token);
     if (near.isEmpty()) {
@@ -1210,6 +1212,7 @@ final class SourceExplanations {
         .fact("name", identity);
     if (near.isPresent() && at.block().isPresent()) {
       Token token = at.block().orElseThrow().name();
+      explainer.definition(draft, near.orElseThrow());
       draft
           .summary(
               block

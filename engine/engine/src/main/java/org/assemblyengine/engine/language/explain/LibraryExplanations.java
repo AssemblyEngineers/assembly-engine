@@ -184,7 +184,10 @@ final class LibraryExplanations {
   /// edit such a file, into one its reader can act on. Any other explanation is left as it is.
   static void apply(Explainer explainer, Draft draft, Located at) {
     boolean withheld = draft.withholdFixes(edit -> library(explainer, edit.range().path()));
-    if (!withheld && !library(explainer, subject(draft.finding(), at))) return;
+    var duplicates = duplicatePaths(explainer, draft.finding());
+    if (!withheld
+        && !library(explainer, subject(draft.finding(), at))
+        && duplicates.stream().noneMatch(path -> library(explainer, path))) return;
 
     restate(draft);
     String header = explainer.queries().assemblyHeader();
@@ -194,7 +197,7 @@ final class LibraryExplanations {
         .map(step -> step.replace("assembly.ae", header))
         .forEach(draft::stepIfLocked);
     elementStep(explainer, draft, at);
-    otherSide(explainer, draft);
+    otherSide(explainer, draft, duplicates);
     draft.leaveFile();
     // With no step of the site's left, no edit of the site's resolves the finding.
     if (!draft.hasSteps()) draft.category(Category.ENVIRONMENT);
@@ -269,8 +272,18 @@ final class LibraryExplanations {
         .findFirst();
   }
 
+  /// A duplicate name has one finding for every declaration taken together.
+  private static List<String> duplicatePaths(Explainer explainer, Finding finding) {
+    if (finding.code() != Code.DUPLICATE_ELEMENT || !(finding instanceof Finding.Named named)) {
+      return List.of();
+    }
+    return explainer.designNames(named.name()).stream()
+        .map(declaration -> declaration.path())
+        .toList();
+  }
+
   /// Adds the step for the site's side of a clash, when the other side is in the site's own files.
-  private static void otherSide(Explainer explainer, Draft draft) {
+  private static void otherSide(Explainer explainer, Draft draft, List<String> duplicates) {
     Finding finding = draft.finding();
     List<Remedy> fitting = CLASHES.stream().filter(clash -> clash.fits(finding)).toList();
     // The other side takes every finding of the compile to find, so only a code that has advice
@@ -278,12 +291,14 @@ final class LibraryExplanations {
     if (fitting.isEmpty()) return;
 
     List<String> own =
-        explainer.result().findings().stream()
-            .map(EditorResult.Diagnostic::finding)
-            .filter(other -> clashes(finding, other))
-            .map(Finding::place)
-            .filter(Place.Position.class::isInstance)
-            .map(place -> ((Place.Position) place).path())
+        (duplicates.isEmpty()
+                ? explainer.result().findings().stream()
+                    .map(EditorResult.Diagnostic::finding)
+                    .filter(other -> clashes(finding, other))
+                    .map(Finding::place)
+                    .filter(Place.Position.class::isInstance)
+                    .map(place -> ((Place.Position) place).path())
+                : duplicates.stream())
             .filter(path -> !library(explainer, path))
             .distinct()
             .map(path -> "`" + path + "`")

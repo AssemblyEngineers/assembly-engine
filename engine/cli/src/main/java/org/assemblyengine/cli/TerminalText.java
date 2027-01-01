@@ -9,8 +9,8 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.Explanation;
 import org.jspecify.annotations.Nullable;
 
-/// Plain finding output. Only the primary point and related ranges supplied by the engine are
-/// marked. A missing source still leaves its location and the explanation visible.
+/// Plain finding output. Only the primary and related ranges supplied by the engine are marked. A
+/// missing source still leaves its location and the explanation visible.
 final class TerminalText {
   // One command can capture several sources and print several lists of findings.
   private final Set<String> shown = new LinkedHashSet<>();
@@ -21,31 +21,46 @@ final class TerminalText {
     var explanation = finding.explanation();
     var heading = FindingText.of(explanation);
     var place = explanation.finding().place();
+    var context = finding.context();
     String location =
-        switch (place) {
-          case Place.None _ -> "";
-          case Place.WholeFile file -> Lines.printable(file.path());
-          case Place.Position point -> location(point.path(), point.line(), point.column());
-        };
+        explanation
+            .primary()
+            .map(primary -> {
+              var range = primary.range();
+              var start = context.position(range.path(), range.start());
+              return location(range.path(), start.line(), start.column());
+            })
+            .orElseGet(() ->
+                switch (place) {
+                  case Place.None _ -> "";
+                  case Place.WholeFile file -> Lines.printable(file.path());
+                  case Place.Position point -> location(point.path(), point.line(), point.column());
+                });
     var text = new StringBuilder(finding.standing()).append('[').append(heading.code()).append(']');
     if (shortForm && !location.isEmpty()) text.append(" at ").append(location);
     text.append(": ").append(heading.message()).append('\n');
     if (shortForm) return text.toString();
 
-    int gutter = gutter(finding.context(), explanation);
-    if (!location.isEmpty()) text.append(" --> ").append(location).append('\n');
-    if (place instanceof Place.Position point) {
-      excerpt(
-          text,
-          gutter,
-          finding.source().orElse(null),
-          point.line(),
-          point.column(),
-          point.column(),
-          "^");
+    int gutter = gutter(context, explanation);
+    if (explanation.primary().isPresent()) {
+      var primary = explanation.primary().orElseThrow();
+      String label = primary.message().equals(explanation.summary()) ? "" : primary.message();
+      mark(text, gutter, context, primary, label, "^");
+    } else {
+      if (!location.isEmpty()) text.append(" --> ").append(location).append('\n');
+      if (place instanceof Place.Position point) {
+        excerpt(
+            text,
+            gutter,
+            finding.source().orElse(null),
+            point.line(),
+            point.column(),
+            point.column(),
+            "^");
+      }
     }
     for (var related : explanation.related()) {
-      related(text, gutter, finding.context(), related);
+      mark(text, gutter, context, related, related.message(), "-");
     }
     for (var fact : explanation.facts()) {
       String label = fact.name().replace('_', ' ');
@@ -84,6 +99,10 @@ final class TerminalText {
   /// Align every excerpt to the widest line number.
   private static int gutter(FindingContext context, Explanation explanation) {
     int largest = explanation.finding().place() instanceof Place.Position point ? point.line() : 1;
+    if (explanation.primary().isPresent()) {
+      var range = explanation.primary().orElseThrow().range();
+      largest = context.position(range.path(), range.start()).line();
+    }
     for (var related : explanation.related()) {
       var range = related.range();
       largest = Math.max(largest, context.position(range.path(), range.start()).line());
@@ -95,17 +114,23 @@ final class TerminalText {
     return Lines.printable(path) + ":" + line + ":" + column;
   }
 
-  /// A related range can cross files and lines. Mark its first line.
-  private static void related(
-      StringBuilder text, int gutter, FindingContext context, Explanation.Related related) {
-    var range = related.range();
+  /// Show a multiline range's first line and its exclusive end.
+  private static void mark(
+      StringBuilder text,
+      int gutter,
+      FindingContext context,
+      Explanation.Related place,
+      String label,
+      String mark) {
+    var range = place.range();
     var start = context.position(range.path(), range.start());
     var end = context.position(range.path(), range.end());
-    text.append(" --> ")
-        .append(location(range.path(), start.line(), start.column()))
-        .append(": ")
-        .append(Lines.printable(related.message()))
-        .append('\n');
+    text.append(" --> ").append(location(range.path(), start.line(), start.column()));
+    if (start.line() != end.line()) {
+      text.append(" to ").append(end.line()).append(':').append(end.column());
+    }
+    if (!label.isEmpty()) text.append(": ").append(Lines.printable(label));
+    text.append('\n');
     excerpt(
         text,
         gutter,
@@ -113,7 +138,7 @@ final class TerminalText {
         start.line(),
         start.column(),
         start.line() == end.line() ? end.column() : Integer.MAX_VALUE,
-        "-");
+        mark);
   }
 
   /// The gutter and mark share the displayed width of the escaped, clipped source.

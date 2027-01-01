@@ -7,25 +7,28 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.language.CapturedValues;
 import org.assemblyengine.engine.language.explain.Explainer;
 import org.assemblyengine.engine.language.explain.Prose;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Utf8;
+import org.jspecify.annotations.Nullable;
 
 /// One operation's captured evidence. A command can explain findings that arose after its compile,
 /// such as a solver stop, using the same sources and handlers as the editor.
 public final class FindingContext {
   private final EditorResult result;
-  private final Explainer explainer;
+  private @Nullable Explainer explainer;
   private final Map<Finding, Finding.Standing> standings = new LinkedHashMap<>();
   private final Map<String, Utf8.Decoded> texts = new LinkedHashMap<>();
+  private final Map<String, CapturedValues> values = new LinkedHashMap<>();
 
   /// Retain the captured diagnostics and prepare the editor handlers once.
   public FindingContext(EditorResult result) {
     this.result = result;
-    this.explainer = new Explainer(result);
     result.diagnostics().forEach(d -> standings.put(d.finding(), d.standing()));
   }
 
@@ -51,7 +54,13 @@ public final class FindingContext {
 
   /// Explain a finding using the facts of this operation.
   public Explanation explain(Finding finding) {
-    return explainer.explain(finding);
+    return explainer().explain(finding);
+  }
+
+  /// A worker resolving a stop needs only the selected value's file.
+  private Explainer explainer() {
+    if (explainer == null) explainer = new Explainer(result);
+    return explainer;
   }
 
   /// A command publishes its compile's findings in order. Distinguish identical failures by their
@@ -59,7 +68,7 @@ public final class FindingContext {
   public Explanation explain(Finding finding, int index) {
     if (index < result.findings().size()) {
       var diagnostic = result.findings().get(index);
-      if (diagnostic.finding().equals(finding)) return explainer.explain(diagnostic);
+      if (diagnostic.finding().equals(finding)) return explainer().explain(diagnostic);
     }
     return explain(finding);
   }
@@ -83,6 +92,19 @@ public final class FindingContext {
   public Position position(String path, int offset) {
     var at = text(path).orElseThrow().lineColumn(offset);
     return new Position(at.line(), at.column());
+  }
+
+  /// Locate a bound member or one of its items or fields in the capture that supplied it.
+  public Optional<EditorQuery.Range> value(EditorQuery.ValuePlace place) {
+    String path = place.member().start().path();
+    return text(path)
+        .map(source -> values.computeIfAbsent(path, _ -> new CapturedValues(source)))
+        .flatMap(index -> index.range(place));
+  }
+
+  /// Convert a one-based source position to its original code point offset.
+  public int offset(String path, int line, int column) {
+    return text(path).orElseThrow().offset(line, column);
   }
 
   /// Show the complete line when it was captured and its bytes are valid UTF-8.

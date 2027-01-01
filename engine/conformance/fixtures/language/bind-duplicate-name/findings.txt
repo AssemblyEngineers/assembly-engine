@@ -1,2 +1,1 @@
 AE2005 duplicate_name floor.ae 1:7
-AE2005 duplicate_name plots/east.ae 1:7

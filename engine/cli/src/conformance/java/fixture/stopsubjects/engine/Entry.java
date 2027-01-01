@@ -1,14 +1,17 @@
 package fixture.stopsubjects.engine;
 
 import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 
 /// Declares the differently shaped members of the stop fixture's platform and crossing.
 public final class Entry implements Component, Lowerer {
@@ -22,6 +25,11 @@ public final class Entry implements Component, Lowerer {
             List.of(
                 level,
                 Member.records(new Name("rows"), base, level),
+                Member.optional(
+                    Member.records(
+                        new Name("beats"),
+                        Member.definesName(new Name("key"), new Name("tempo")),
+                        level)),
                 Member.optional(Member.records(new Name("empty_rows"), level)),
                 Member.optional(Member.records(new Name("unset_rows"), level)),
                 Member.optional(new Name("corners"), Member.Type.POSITIONS),
@@ -30,17 +38,24 @@ public final class Entry implements Component, Lowerer {
             List.of(),
             List.of(),
             this));
+    registry.nestedBlock(
+        new NestedBlock(
+            new Name("platform"),
+            new Name("beats"),
+            new Name("pulse"),
+            new Name("key"),
+            true,
+            Map.of()));
     registry.elementKind(
-        new ElementKind(
-            new Name("crossing"),
-            List.of(new Member(new Name("clearance"), Member.Type.INTEGER)),
-            List.of(),
-            List.of(),
-            this));
+        ElementKind.dataOnly(
+            new Name("crossing"), List.of(new Member(new Name("clearance"), Member.Type.INTEGER))));
   }
 
   @Override
-  public List<Form> lower(Element element) {
+  public List<Form> lower(Element element) throws LoweringRefusal {
+    if (element.has(new Name("beats")) && !element.has(new Name("answer"))) {
+      throw new LoweringRefusal("missing_solution");
+    }
     return List.of();
   }
 }
