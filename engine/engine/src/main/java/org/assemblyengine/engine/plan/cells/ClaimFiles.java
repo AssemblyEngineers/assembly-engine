@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -369,6 +370,18 @@ final class ClaimFiles {
         throw new IllegalArgumentException("Expected a changed receipt row.");
     }
     return ordered(rows, HistoryRow::at);
+  }
+
+  /// Acceptance rows use the same recorded states as receipts, with roles supplied by the index.
+  static JsonArray acceptance(Map<String, Role> roles, List<HistoryRow> rows) {
+    return array(checkHistory(rows), new ClaimJson(roles)::history);
+  }
+
+  /// Reject unordered, duplicate or incomplete rows before comparing their transitions.
+  static List<HistoryRow> readAcceptance(Map<String, Role> roles, JsonArray rows, String path) {
+    var tree = Tree.of(rows, Cause.INCONSISTENT, path);
+    var json = new ClaimJson(roles);
+    return tree.build(() -> checkHistory(tree.array(1).stream().map(json::readHistory).toList()));
   }
 
   /// Reject duplicate or misplaced positions instead of sorting evidence on read.

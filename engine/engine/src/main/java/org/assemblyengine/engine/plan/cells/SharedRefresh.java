@@ -145,10 +145,10 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
   }
 
   /// The changed companions and the paths whose last state disappeared.
-  private record Companions(Map<String, byte[]> chunks, Set<String> removed) {}
+  record Companions(Map<String, byte[]> chunks, Set<String> removed) {}
 
   /// A companion is independent of the numerical chunk, including on reversal.
-  private static Companions companions(
+  static Companions companions(
       Identity identity,
       IndexView index,
       Map<Position, State> states,
@@ -239,6 +239,31 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
       }
     }
     ClaimHistory.read(world, index, history);
+  }
+
+  /// A receipt-free decision may touch only the chunks containing accepted cells.
+  @Override
+  public void verifyAcceptance(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> history,
+      Map<String, byte[]> staged,
+      Set<String> removed)
+      throws IOException {
+    var acceptance = index.acceptances().getLast();
+    ClaimHistory.verify(
+        world, index, history, "", world.assembly(), acceptance.dimension(), staged);
+    var touched = new TreeSet<String>();
+    for (var record : acceptance.records()) {
+      var chunk = Chunk.of(acceptance.dimension(), record.at());
+      touched.add(chunk.path());
+      touched.add(chunk.claimsPath());
+    }
+    var named = new TreeSet<>(staged.keySet());
+    named.addAll(removed);
+    if (!touched.equals(named)) {
+      throw new Refusal("accepted", "Pending files differ from the acceptance.");
+    }
   }
 
   /// Replay a proposed index against the entire receipt chain, including an interrupted refresh.

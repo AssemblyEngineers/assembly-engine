@@ -194,6 +194,12 @@ public final class IndexReader {
 
   /// Only the locked journal can supply the proposed files in place of the installed bytes.
   private record Proposed(Map<String, byte[]> files, Set<String> removed) {
+    Optional<String> acceptance() {
+      return files.keySet().stream()
+          .filter(path -> IndexAcceptance.number(path).isPresent())
+          .findFirst();
+    }
+
     byte[] manifest() {
       return java.util.Objects.requireNonNull(files.get(IndexManifest.NAME));
     }
@@ -219,7 +225,10 @@ public final class IndexReader {
       if (proposed == null) pending();
 
       Listing listing = listing(proposed);
-      List<IndexAcceptance> acceptances = acceptances(receipts, listing.acceptancePaths());
+      List<IndexAcceptance> acceptances =
+          proposed == null
+              ? acceptances(receipts, listing.acceptancePaths())
+              : proposedAcceptances(receipts, listing.acceptancePaths(), proposed);
       IndexManifest manifest =
           proposed != null
               ? manifest(receipts, acceptances, proposed.manifest())
@@ -235,7 +244,7 @@ public final class IndexReader {
         numerical.removeAll(proposed.removed());
         present.removeAll(proposed.removed());
         for (var path : proposed.files().keySet()) {
-          if (path.equals(IndexManifest.NAME)) continue;
+          if (path.equals(IndexManifest.NAME) || IndexAcceptance.number(path).isPresent()) continue;
           if (Chunk.parseClaims(path).isPresent()) present.add(path);
           else numerical.add(path);
         }
@@ -259,6 +268,31 @@ public final class IndexReader {
     }
   }
 
+  /// The pending acceptance can already be installed. Exclude it from the prior sequence and
+  /// require its exact bytes at the next number, whether staged or installed.
+  private List<IndexAcceptance> proposedAcceptances(
+      List<StoredReceipt> receipts, List<String> paths, Proposed proposed)
+      throws EngineIoException {
+    if (proposed.acceptance().isEmpty()) return acceptances(receipts, paths);
+    var path = proposed.acceptance().orElseThrow();
+    var previous = paths.stream().filter(name -> !name.equals(path)).toList();
+    var all = new ArrayList<>(acceptances(receipts, previous));
+    if (!path.equals(IndexAcceptance.path(all.size() + 1L)))
+      throw breaks(Cause.INCONSISTENT, path, "unexpected acceptance number");
+    var shown = indexPath + "/" + path;
+    var bytes = java.util.Objects.requireNonNull(proposed.files().get(path));
+    if (paths.contains(path) && !java.util.Arrays.equals(bytes, read(site.resolve(shown), shown)))
+      throw breaks(Cause.INCONSISTENT, shown, "installed acceptance differs from the journal");
+    var value = canonical(bytes, shown, "the acceptance file is not canonical JSON");
+    var next =
+        IndexAcceptance.parse(
+            Tree.of(value, Cause.INVALID_MEMBERS, shown, shown), new IndexScope(layout, false));
+    if (next.claims().isEmpty())
+      throw breaks(Cause.INCONSISTENT, shown, "missing shared acceptance evidence");
+    all.add(next);
+    return all;
+  }
+
   /// The installed manifest is either the exact proposed one or the previous checked manifest.
   private void checkPrevious(
       List<StoredReceipt> receipts,
@@ -267,11 +301,13 @@ public final class IndexReader {
       Proposed change)
       throws EngineIoException {
     var path = site.resolve(manifestPath);
-    var prior = receipts.subList(0, receipts.size() - 1);
-    var before = emptyOrPrevious(path, prior, acceptances, change);
+    boolean accepting = change.acceptance().isPresent();
+    var prior = accepting ? receipts : receipts.subList(0, receipts.size() - 1);
+    var earlier = accepting ? acceptances.subList(0, acceptances.size() - 1) : acceptances;
+    var before = emptyOrPrevious(path, prior, earlier, change);
     if (before.isEmpty()) return;
     var previous = before.orElseThrow();
-    if (receipts.getLast().kind() instanceof StoredReceipt.Kind.Rollback
+    if ((accepting || receipts.getLast().kind() instanceof StoredReceipt.Kind.Rollback)
         && (!proposed.elements().equals(previous.elements())
             || !proposed.roles().equals(previous.roles()))) {
       throw breaks(Cause.INCONSISTENT, manifestPath, "inverse changed the numerical tables");
@@ -292,6 +328,7 @@ public final class IndexReader {
     }
     change.files().forEach((name, bytes) -> expected.put(name, Fingerprint.of(bytes).text()));
     expected.remove(IndexManifest.NAME);
+    change.acceptance().ifPresent(expected::remove);
     var actual = new TreeMap<>(proposed.files());
     actual.putAll(proposed.claims().orElseThrow());
     if (!expected.equals(actual)) {
@@ -666,6 +703,7 @@ public final class IndexReader {
     if (world == null || manifest.claims().isEmpty()) return print;
     var latest = receipts.stream().filter(r -> r.id().equals(manifest.receipt())).findFirst();
     if (latest.isEmpty()
+        || (!acceptances.isEmpty() && acceptances.getLast().claims().isPresent())
         || latest
             .orElseThrow()
             .claimEntry()

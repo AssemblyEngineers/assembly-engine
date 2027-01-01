@@ -22,11 +22,16 @@ record IndexScope(@Nullable WorldView layout, boolean imported) {
 
   /// Only local evidence can omit the world identity.
   Tree check(Tree root, List<String> members) {
+    return check(root, members, List.of());
+  }
+
+  /// Earlier acceptances retain the shape in effect when they were written.
+  Tree check(Tree root, List<String> members, List<String> optional) {
     var world = layout;
     if (world == null || imported) return root.object(members, List.of());
     var required = new ArrayList<>(members);
     required.addAll(List.of("format", "world"));
-    root.object(required, List.of());
+    root.object(required, optional);
     if (root.member("format").integer() != 2
         || !world.world().equals(root.member("world").string())) {
       throw root.mismatch("must identify this world in format 2");

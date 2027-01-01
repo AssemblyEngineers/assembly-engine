@@ -185,6 +185,15 @@ public final class IndexFiles {
         Map<String, byte[]> staged,
         Set<String> removed)
         throws IOException;
+
+    /// A shared acceptance has no new receipt. Prove its rows against the same checked history.
+    void verifyAcceptance(
+        OpenedWorld world,
+        IndexView index,
+        List<StoredReceipt> history,
+        Map<String, byte[]> staged,
+        Set<String> removed)
+        throws IOException;
   }
 
   /// An offline decision names a prepared receipt. A write names the durable server result.
@@ -228,6 +237,19 @@ public final class IndexFiles {
     public StoredReceipt commit(SharedChange change, SharedHistory history) throws IOException {
       check();
       return held.files.commitShared(world, change, history);
+    }
+
+    /// Make a receipt-free shared decision under the same lock as the snapshot judgment.
+    public void accept(
+        IndexManifest manifest,
+        Map<String, byte[]> chunks,
+        Set<String> removed,
+        long number,
+        IndexAcceptance acceptance,
+        SharedHistory history)
+        throws IOException {
+      check();
+      held.files.acceptShared(world, manifest, chunks, removed, number, acceptance, history);
     }
 
     /// Finish a pending decision. Without one, return a sent receipt that still needs settlement.
@@ -501,21 +523,10 @@ public final class IndexFiles {
         || !Files.notExists(site.resolve(pendingPath), LinkOption.NOFOLLOW_LINKS)) {
       throw new Refusal(pendingPath, "Expected one unindexed change and no pending work.");
     }
-    var staged = site.resolve(stagedPath);
-    WorldView.checkManagedParent(site, staged);
-    Files.createDirectories(staged);
-    var files = new TreeMap<String, Entry>(CodePointOrder.INSTANCE);
-    var manifest = change.manifest().bytes(world);
-    files.put(IndexManifest.NAME, stage(site, staged, manifest));
-    for (var path : change.removed()) files.put(path, new Entry.Remove());
-    for (var file : change.chunks().entrySet()) {
-      files.put(file.getKey(), stage(site, staged, file.getValue()));
-    }
-    sync(staged, stagedPath);
-    syncJournal(site);
+    var files = stageShared(world, change.manifest(), change.chunks(), change.removed());
     var pending =
         new Pending(
-            Fingerprint.of(manifest).text(),
+            Fingerprint.of(change.manifest().bytes(world)).text(),
             files,
             Optional.of(change.receipt().id()),
             Optional.of(store.preparedFingerprint(change.receipt())),
@@ -524,6 +535,57 @@ public final class IndexFiles {
     OpenedWorld.requireSharedPublication(world);
     place(site, site.resolve(directory), "pending.json", pendingBytes(pending), pendingPath);
     return finishShared(site, store, receipts, pending);
+  }
+
+  /// Both kinds of shared decision anchor the staged directory before writing the journal.
+  private Map<String, Entry> stageShared(
+      OpenedWorld world, IndexManifest proposed, Map<String, byte[]> chunks, Set<String> removed)
+      throws IOException {
+    var site = world.root();
+    var staged = site.resolve(stagedPath);
+    WorldView.checkManagedParent(site, staged);
+    Files.createDirectories(staged);
+    var files = new TreeMap<String, Entry>(CodePointOrder.INSTANCE);
+    var manifest = proposed.bytes(world);
+    files.put(IndexManifest.NAME, stage(site, staged, manifest));
+    for (var path : removed) files.put(path, new Entry.Remove());
+    for (var file : chunks.entrySet()) {
+      files.put(file.getKey(), stage(site, staged, file.getValue()));
+    }
+    sync(staged, stagedPath);
+    syncJournal(site);
+    return files;
+  }
+
+  /// Verify the complete proposed index before the receipt-free decision becomes durable.
+  private void acceptShared(
+      OpenedWorld world,
+      IndexManifest manifest,
+      Map<String, byte[]> chunks,
+      Set<String> removed,
+      long number,
+      IndexAcceptance acceptance,
+      SharedHistory history)
+      throws IOException {
+    var site = world.root();
+    var store = new ReceiptStore(world);
+    var receipts = checkedReceipts(store);
+    if (!Files.notExists(site.resolve(pendingPath), LinkOption.NOFOLLOW_LINKS))
+      throw new Refusal(pendingPath, "Another change is pending.");
+    var files = new TreeMap<>(chunks);
+    files.put(IndexAcceptance.path(number), acceptance.bytes(world));
+    var staged = stageShared(world, manifest, files, removed);
+    var pending =
+        new Pending(
+            Fingerprint.of(manifest.bytes(world)).text(),
+            staged,
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty());
+    verifyAcceptance(world, receipts, pending, history);
+    OpenedWorld.requireSharedPublication(world);
+    place(site, site.resolve(directory), "pending.json", pendingBytes(pending), pendingPath);
+    complete(site, store, receipts, pending);
   }
 
   /// Refuse a damaged receipt sequence before either committing or discarding work.
@@ -557,6 +619,12 @@ public final class IndexFiles {
       pending = pending(read(marker, pendingPath));
     } catch (EngineFault broken) {
       throw new Refusal(pendingPath, Objects.requireNonNull(broken.getMessage()));
+    }
+    if (pending.receipt().isEmpty()) {
+      verifyAcceptance(world, receipts, pending, history);
+      syncJournal(site);
+      complete(site, store, receipts, pending);
+      return Optional.empty();
     }
     verifyShared(world, store, receipts, pending, history);
     syncJournal(site);
@@ -695,6 +763,37 @@ public final class IndexFiles {
     history.verify(world, index, proposed, files, removed);
   }
 
+  /// The receipt-free journal admits exactly one acceptance and the chunks it changes.
+  private void verifyAcceptance(
+      OpenedWorld world, List<StoredReceipt> receipts, Pending pending, SharedHistory history)
+      throws IOException {
+    var files = new TreeMap<String, byte[]>();
+    var removed = new TreeSet<String>();
+    String acceptance = "";
+    for (var entry : pending.files().entrySet()) {
+      var path = entry.getKey();
+      boolean chunk = Chunk.parse(path).isPresent() || Chunk.parseClaims(path).isPresent();
+      if (entry.getValue() instanceof Entry.Put put
+          && (chunk
+              || path.equals(IndexManifest.NAME)
+              || IndexAcceptance.number(path).isPresent())) {
+        files.put(path, checkedPut(world.root(), path, put));
+        if (IndexAcceptance.number(path).isPresent()) {
+          if (!acceptance.isEmpty()) throw new Refusal(pendingPath, "Multiple acceptances.");
+          acceptance = path;
+        }
+      } else if (chunk && entry.getValue() instanceof Entry.Remove) {
+        WorldView.checkManagedParent(world.root(), world.root().resolve(index).resolve(path));
+        removed.add(path);
+      } else throw new Refusal(pendingPath, "Unexpected acceptance destination.");
+    }
+    if (acceptance.isEmpty()) throw new Refusal(pendingPath, "Missing acceptance.");
+    var manifest = Objects.requireNonNull(files.remove(IndexManifest.NAME));
+    var proposed = checkedIndex(IndexReader.proposed(world, receipts, manifest, files, removed));
+    files.remove(acceptance);
+    history.verifyAcceptance(world, proposed, receipts, files, removed);
+  }
+
   /// A missing staged file is safe only when its destination already has the committed bytes.
   private byte[] checkedPut(Path site, String path, Entry.Put put) throws IOException {
     var staged = site.resolve(stagedPath).resolve(digits(put.fingerprint()));
@@ -815,7 +914,7 @@ public final class IndexFiles {
     touched.add(index);
 
     var ordered = new ArrayList<>(pending.files().entrySet());
-    if (pending.prepared().isPresent()) {
+    if (sharedDecision(pending)) {
       ordered.sort(Comparator.comparing(file -> file.getKey().equals(IndexManifest.NAME)));
     }
     for (var file : ordered) {
@@ -825,7 +924,7 @@ public final class IndexFiles {
 
       if (file.getValue() instanceof Entry.Put put) {
         // The installed manifest is proof that all chunk entries already survived a crash.
-        if (pending.prepared().isPresent() && file.getKey().equals(IndexManifest.NAME)) {
+        if (sharedDecision(pending) && file.getKey().equals(IndexManifest.NAME)) {
           syncTouched(site, touched);
         }
         install(site, target, parent, put, shown, pending);
@@ -851,12 +950,17 @@ public final class IndexFiles {
     }
   }
 
+  private boolean sharedDecision(Pending pending) {
+    return pending.prepared().isPresent()
+        || (layout != null && layout.features().contains(WorldFormat.SHARED_CLAIMS));
+  }
+
   /// Checks a staged file before creating or replacing its destination.
   private void install(
       Path site, Path target, Path parent, Entry.Put put, String shown, Pending pending)
       throws EngineIoException {
     String staged = stagedPath + "/" + digits(put.fingerprint());
-    if (pending.prepared().isPresent()
+    if (sharedDecision(pending)
         && Files.notExists(site.resolve(staged), LinkOption.NOFOLLOW_LINKS)) {
       if (!Fingerprint.of(read(target, shown)).text().equals(put.fingerprint())) {
         throw new EngineFault("index-staged-file-unchanged", shown + " is not its digest");
@@ -991,10 +1095,13 @@ public final class IndexFiles {
       Tree root =
           Tree.of(value, Cause.INCONSISTENT, pendingPath)
               .object(
-                  shared
-                      ? List.of("after", "files", "prepared", "receipt")
-                      : List.of("after", "files"),
-                  shared ? List.of("rolls_back") : List.of("receipt"));
+                  List.of("after", "files"),
+                  shared ? List.of("rolls_back", "prepared", "receipt") : List.of("receipt"));
+      if (shared
+          && (root.has("receipt") != root.has("prepared")
+              || (root.has("rolls_back") && !root.has("prepared")))) {
+        throw root.mismatch("expected a prepared receipt or a receipt-free acceptance");
+      }
       String after = root.member("after").string(FINGERPRINT, "must be a fingerprint");
 
       Map<String, Entry> files = files(root);

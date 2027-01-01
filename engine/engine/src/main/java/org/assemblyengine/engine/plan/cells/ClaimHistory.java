@@ -48,12 +48,19 @@ final class ClaimHistory {
     this.index = index;
     this.scan = scan;
     store = new ReceiptStore(world);
+    roles.putAll(roles(index));
+  }
+
+  /// Use the permanent declarations for both receipt and acceptance evidence.
+  static Map<String, Role> roles(IndexView index) {
+    var roles = new TreeMap<String, Role>();
     index
         .manifest()
         .roles()
         .forEach((name, role) ->
             roles.put(
                 name, new Role(name, role.spatialClass(), role.scoped(), role.runningWater())));
+    return roles;
   }
 
   /// Return the selected dimension only after checking the complete history.

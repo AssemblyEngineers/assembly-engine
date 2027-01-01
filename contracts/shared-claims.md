@@ -634,6 +634,17 @@ index protocol. Include accepted rows in evidence checks so retired
 contributions cannot reappear through replay or rollback. If every cell
 is refused, create no acceptance or pending change.
 
+Read the accepted rows at their receipt pointer, in acceptance order,
+before the next receipt. Each row must match the complete preceding
+state and exactly one retired live record in the same dimension.
+Check the owner, role, shares, start receipt and expected content.
+The acceptance closes that span even if a later apply restores the
+same block. Block an inverse crossing the acceptance at that cell.
+The pending decision names the acceptance, manifest and changed chunks
+and companions. It has no receipt, prepared fingerprint or rollback
+target. Verify the proposed history before installing it or clearing
+the decision on recovery.
+
 ## Findings
 
 Use these codes for this feature. Report full names and dimension and

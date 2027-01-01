@@ -81,6 +81,23 @@ class WorldSchemaTest {
   }
 
   @Test
+  void sharedAcceptanceUpdatesBothFilesWithoutNamingAReceipt() throws Exception {
+    var pending = schema("index-pending");
+    var change = JSON.createObjectNode().put("after", HASH);
+    var files = change.putObject("files").put("manifest.json", HASH);
+    String chunk = "minecraft/overworld/r.0.0/c.0.0";
+    files.putNull(chunk + ".own").putNull(chunk + ".claims.json");
+    assertFalse(pending.validate(change).isEmpty());
+    files.put("accepted/a-000000000001.json", HASH);
+    assertTrue(pending.validate(change).isEmpty());
+    change.put("receipt", "r-000000000001");
+    assertFalse(pending.validate(change).isEmpty());
+    change.remove("receipt");
+    files.putNull("accepted/a-000000000001.json");
+    assertFalse(pending.validate(change).isEmpty());
+  }
+
+  @Test
   void sharedPendingChangesRetainNumericalHistoryAndCanRemoveAnEmptyCompanion() throws Exception {
     var pending = schema("index-pending");
     var change =

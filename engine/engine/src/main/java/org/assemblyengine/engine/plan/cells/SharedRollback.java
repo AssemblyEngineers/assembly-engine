@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
@@ -41,7 +42,8 @@ public final class SharedRollback {
     SUPPORT,
     UNIT,
     LATER_STAGE,
-    REFRESH
+    REFRESH,
+    ACCEPTANCE
   }
 
   /// Retained marks evidence that survives the receipt's own reversal.
@@ -152,6 +154,7 @@ public final class SharedRollback {
   private final Map<String, Change> changes = new TreeMap<>();
   private final Map<String, Set<Position>> retained = new TreeMap<>();
   private final Map<String, Set<Position>> refreshes = new TreeMap<>();
+  private final List<Blocker> accepted = new ArrayList<>();
 
   private SharedRollback(ReceiptStore store, StoredReceipt target, String dimension) {
     this.store = store;
@@ -226,6 +229,7 @@ public final class SharedRollback {
     if (target.claimEntry().orElseThrow().fingerprint().isEmpty()) scan.earlier(index);
     var current =
         ClaimHistory.checkRollback(world, index, receipts, scan, scan.dimension, Map.of());
+    scan.checkAcceptances(index, Long.MAX_VALUE);
     return new Checked(scan.result(world), target, index, current);
   }
 
@@ -272,6 +276,7 @@ public final class SharedRollback {
     }
     var scan = new SharedRollback(store, target, store.walk(target, _ -> {}).dimension());
     var current = ClaimHistory.checkRollback(world, index, receipts, scan, scan.dimension, staged);
+    scan.checkAcceptances(index, inverse.number());
     var result = scan.result(world);
     if (result instanceof Blocked blocked) throw new Refusal(blocked.message());
     var ready = (Ready) result;
@@ -297,6 +302,12 @@ public final class SharedRollback {
   /// A pre-feature receipt can touch a refresh through an adoption or release outside its request.
   private void earlier(IndexView index) throws IOException {
     store.walk(target, cell -> affected.add(Coordinates.fromSync(cell.at())));
+    for (var acceptance : index.acceptances()) {
+      if (!acceptance.dimension().equals(dimension)) continue;
+      for (var record : acceptance.records()) {
+        if (record.since().equals(target.id())) affected.add(Coordinates.fromSync(record.at()));
+      }
+    }
     for (var records : index.in(dimension).chunks().values()) {
       for (var record : records) {
         if (record.since() == target.number() || record.until() == target.number())
@@ -351,6 +362,24 @@ public final class SharedRollback {
     }
   }
 
+  /// An inverse cannot restore a predecessor across a permanent acceptance. When replaying an
+  /// inverse, only retirements before that inverse can have blocked it.
+  private void checkAcceptances(IndexView index, long inverse) {
+    long number = 0;
+    for (var acceptance : index.acceptances()) {
+      String id = IndexAcceptance.id(++number);
+      long pointer = Long.parseLong(acceptance.receipt().substring(2));
+      if (pointer < target.number()
+          || pointer >= inverse
+          || !acceptance.dimension().equals(dimension)) continue;
+      for (var record : acceptance.records()) {
+        var at = Coordinates.fromSync(record.at());
+        if (affected.contains(at))
+          accepted.add(new Blocker(id, assembly(target), dimension, at, Cause.ACCEPTANCE, true));
+      }
+    }
+  }
+
   /// Expand higher stages in receipt order, even when only their predecessor touched the target.
   private Result result(OpenedWorld world) throws IOException {
     var blockers = new ArrayList<Blocker>();
@@ -377,6 +406,7 @@ public final class SharedRollback {
                       cause,
                       retained.containsKey(receipt.id())))));
     }
+    blockers.addAll(accepted);
     if (!blockers.isEmpty()) return new Blocked(blockers);
     var change = changes.get(target.id());
     if (change == null) throw refusal(target.id(), "missing shared inverse evidence");

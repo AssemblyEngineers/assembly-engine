@@ -8,7 +8,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -18,6 +20,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Transition;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.receipt.WaterWrites;
@@ -31,7 +34,13 @@ import org.jspecify.annotations.Nullable;
 final class ClaimReplay {
   private final String directory;
   private final ClaimOwnership ownership;
+  private final IndexView index;
+  private final Map<String, Role> roles;
+  private int nextAcceptance;
+  private boolean sharedAcceptance;
+  private final int earlierLimit;
   private final Map<String, Map<Position, State>> current = new TreeMap<>();
+  private final Map<String, Map<Position, Long>> retiredAt = new TreeMap<>();
   private final Map<String, Change> reversible = new TreeMap<>();
   private final TreeSet<String> targets = new TreeSet<>();
 
@@ -48,11 +57,93 @@ final class ClaimReplay {
       List<StoredReceipt> shared)
       throws IOException {
     directory = IndexReader.directory(world) + "/";
+    this.index = index;
+    this.roles = roles;
     ownership = new ClaimOwnership(index, roles, directory);
     ownership.seed(store, earlier, current);
+    earlierLimit = earlier.size();
     for (var receipt : shared) {
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback)
         targets.add(rollback.rollsBack());
+    }
+  }
+
+  /// Each acceptance follows its indexed receipt and precedes the next receipt, even when several
+  /// acceptances keep the same receipt pointer.
+  private void acceptNext() throws Refusal {
+    var acceptance = index.acceptances().get(nextAcceptance);
+    var path = directory + IndexAcceptance.path(++nextAcceptance);
+    if (acceptance.claims().isEmpty()) {
+      if (Long.parseLong(acceptance.receipt().substring(2)) > earlierLimit || sharedAcceptance) {
+        throw refusal(path, "missing shared acceptance evidence");
+      }
+      return;
+    }
+    sharedAcceptance = true;
+    try {
+      retire(path, acceptance);
+    } catch (Abort | IllegalArgumentException e) {
+      throw refusal(path, String.valueOf(e.getMessage()));
+    }
+  }
+
+  /// A failed proposal consumes no index pointer. It can precede or follow an acceptance at that
+  /// pointer. Its checked before states determine how far to advance without changing the chain.
+  private void before(StoredReceipt receipt, Map<Position, State> cells, List<HistoryRow> rows)
+      throws Refusal {
+    while (nextAcceptance < index.acceptances().size()) {
+      var next = index.acceptances().get(nextAcceptance);
+      if (Long.parseLong(next.receipt().substring(2)) >= receipt.number()) return;
+      if (receipt.indexAfter().isEmpty()
+          && rows.stream()
+              .allMatch(row -> row.before().equals(Optional.ofNullable(cells.get(row.at())))))
+        return;
+      acceptNext();
+    }
+  }
+
+  /// Pair the position-ordered history with the chunk-ordered numerical records.
+  private void retire(String path, IndexAcceptance acceptance) throws Refusal {
+    var rows = new TreeMap<Position, HistoryRow>();
+    for (var row : ClaimFiles.readAcceptance(roles, acceptance.claims().orElseThrow(), path))
+      rows.put(row.at(), row);
+    var dimension = acceptance.dimension();
+    var cells = current.computeIfAbsent(dimension, _ -> new TreeMap<>());
+    String previous = "";
+    Position last = null;
+    for (var entry : acceptance.records()) {
+      var at = Coordinates.fromSync(entry.at());
+      var chunk = Chunk.of(dimension, entry.at()).path();
+      var row = rows.remove(at);
+      var state = cells.get(at);
+      if (row == null
+          || state == null
+          || state.result().owner().isEmpty()
+          || CodePointOrder.INSTANCE.compare(previous, chunk) > 0
+          || (chunk.equals(previous) && last != null && last.compareTo(at) >= 0)) {
+        throw refusal(path, "missing or misplaced acceptance at " + at);
+      }
+      previous = chunk;
+      last = at;
+      checkRetirement(path, entry, row, state);
+      ownership.accept(path, dimension, SharedDrift.numerical(index, entry), state);
+      retiredAt
+          .computeIfAbsent(dimension, _ -> new TreeMap<>())
+          .put(at, Long.parseLong(acceptance.receipt().substring(2)));
+      if (row.after().isPresent()) cells.put(at, row.after().orElseThrow());
+      else cells.remove(at);
+    }
+    if (!rows.isEmpty()) throw refusal(path, "unexpected acceptance rows");
+  }
+
+  /// Reconstruct the only permitted transition from the complete preceding state.
+  private static void checkRetirement(
+      String path, IndexAcceptance.Accepted entry, HistoryRow row, State state) throws Refusal {
+    if (SharedDrift.shared(SharedDrift.contributors(state))
+        || !entry.expected().equals(state.result().content())
+        || entry.expected().equals(entry.found())
+        || !row.equals(SharedDrift.retirement(row.at(), state, entry))) {
+      throw refusal(path, "invalid retirement at " + row.at());
     }
   }
 
@@ -69,6 +160,7 @@ final class ClaimReplay {
     boolean inverse = receipt.kind() instanceof StoredReceipt.Kind.Rollback;
     if (!inverse && claims.rows().isEmpty()) throw refusal(path, "missing changed rows");
     var cells = current.computeIfAbsent(dimension, _ -> new TreeMap<>());
+    before(receipt, cells, claims.rows());
     if (!inverse) {
       SharedOwnership.checkChunks(dimension, receipt, claims.rows(), writes.keySet(), cells);
     }
@@ -124,6 +216,14 @@ final class ClaimReplay {
     }
     if (!target.claims().inverse(SharedRollback.skipped(rollback)).equals(inverse.claims())) {
       throw refusal(path, "changes differ from the inverse of " + rollback.rollsBack());
+    }
+    // An acceptance can leave an empty refresh identical to the result of an older release.
+    // Equality alone cannot authorize the restoration of that release's predecessor.
+    var boundaries = retiredAt.getOrDefault(inverse.dimension(), Map.of());
+    long number = Long.parseLong(rollback.rollsBack().substring(2));
+    for (var row : target.claims().rows()) {
+      if (boundaries.getOrDefault(row.at(), 0L) >= number)
+        throw refusal(path, "inverse crosses an acceptance at " + row.at());
     }
   }
 
@@ -207,6 +307,7 @@ final class ClaimReplay {
 
   /// Compare both directions so deleting the only hidden claim or the last refresh marker fails.
   void check(Map<String, Map<Position, State>> stored) throws Refusal {
+    while (nextAcceptance < index.acceptances().size()) acceptNext();
     for (var dimension : current.entrySet()) {
       for (var cell : dimension.getValue().entrySet()) {
         var actual = stored.getOrDefault(dimension.getKey(), Map.of()).get(cell.getKey());

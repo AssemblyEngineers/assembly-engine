@@ -64,12 +64,17 @@ final class ClaimOwnership {
     earlierLimit = earlier.size();
     var numbered = new TreeMap<Long, StoredReceipt>();
     for (var receipt : earlier) numbered.put(receipt.number(), receipt);
+    var byDimension = new TreeMap<String, List<IndexRecord>>();
+    // An acceptance can remove a span before the first shared apply. Prove its earlier state
+    // from the same receipts as any surviving span at the activation boundary.
     for (var acceptance : index.acceptances()) {
-      if (earlier.stream().noneMatch(receipt -> receipt.id().equals(acceptance.receipt()))) {
-        throw refusal(directory + "accepted", "missing shared acceptance evidence");
+      if (acceptance.claims().isEmpty()) continue;
+      for (var entry : acceptance.records()) {
+        if (!numbered.containsKey(Long.parseLong(entry.since().substring(2)))) continue;
+        var live = byDimension.computeIfAbsent(acceptance.dimension(), _ -> new ArrayList<>());
+        live.add(SharedDrift.numerical(index, entry));
       }
     }
-    var byDimension = new TreeMap<String, List<IndexRecord>>();
     for (var file : index.chunks().entrySet()) {
       var chunk = Chunk.parse(file.getKey()).orElseThrow();
       var live =
@@ -229,6 +234,17 @@ final class ClaimOwnership {
     var shares =
         record.coOwners().stream().map(elements::get).sorted(CodePointOrder.INSTANCE).toList();
     return new Result(content, Optional.of(owner), shares);
+  }
+
+  /// A drift acceptance removes the live span without opening a new receipt.
+  void accept(String path, String dimension, IndexRecord record, State state) throws Refusal {
+    var at = Coordinates.fromSync(record.position());
+    var starts = spans.getOrDefault(dimension, Map.of());
+    if (!Objects.equals(starts.get(at), record.since())
+        || !result(record, state.result().content()).equals(state.result())) {
+      throw refusal(path, "acceptance differs from ownership at " + at);
+    }
+    starts.remove(at);
   }
 
   /// Check both sides of the numerical history. Older retirements predate shared evidence.

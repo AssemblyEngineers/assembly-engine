@@ -1,0 +1,218 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.assemblyengine.engine.plan.cells.ClaimHistory.refusal;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.command.DriftAccepted;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.ChunkFile;
+import org.assemblyengine.engine.index.IndexAcceptance;
+import org.assemblyengine.engine.index.IndexAcceptance.Accepted;
+import org.assemblyengine.engine.index.IndexChange;
+import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexRecord;
+import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.SnapshotLoad;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
+
+/// Retire a checked drift selection in one shared index decision. The caller judges the snapshot
+/// under the same lock. Only the checked history can establish which assemblies claim a cell.
+public final class SharedDrift {
+  private final IndexFiles.SharedLock lock;
+  private final IndexView index;
+  private final SnapshotLoad snapshot;
+  private final Map<Position, State> current;
+
+  /// Keep the checked claims and the snapshot together for the duration of the locked judgment.
+  public SharedDrift(
+      IndexFiles.SharedLock lock,
+      IndexView index,
+      List<StoredReceipt> receipts,
+      SnapshotLoad snapshot)
+      throws IOException {
+    this.lock = lock;
+    this.index = index;
+    this.snapshot = snapshot;
+    var world = lock.world();
+    current =
+        ClaimHistory.verify(
+                world,
+                index,
+                receipts,
+                "",
+                world.assembly(),
+                snapshot.snapshot().dimension(),
+                Map.of())
+            .current();
+  }
+
+  /// A checked result remains available even if the original confirmation plan has been removed.
+  public State state(org.assemblyengine.sync.protocol.Position at) {
+    return java.util.Objects.requireNonNull(current.get(Coordinates.fromSync(at)));
+  }
+
+  /// A partially accepted selection reports each blocked position alongside the accepted count.
+  public record Decision(DriftAccepted accepted, List<String> findings) {
+    public Decision {
+      findings = List.copyOf(findings);
+    }
+  }
+
+  /// Use the exact snapshot and index that supplied the drift judgment.
+  public Decision accept(List<Accepted> selected) throws IOException {
+    var world = lock.world();
+    var dimension = snapshot.snapshot().dimension();
+    var selection = classify(index, dimension, current, selected);
+    if (selection.rows().isEmpty()) {
+      return new Decision(new DriftAccepted(0, Optional.empty()), selection.findings());
+    }
+    var identity = new Identity(world.world(), dimension, world.features());
+    var roles = ClaimHistory.roles(index);
+    var companions = SharedRefresh.companions(identity, index, current, roles, selection.rows());
+    var change = IndexChange.accept(index, selection.retired());
+    var manifest =
+        SharedOwnership.withCompanions(
+            change.manifest(), index.manifest(), companions.chunks(), companions.removed());
+    var acceptance =
+        new IndexAcceptance(
+            Fingerprint.of(manifest.bytes(world)).text(),
+            dimension,
+            manifest.receipt(),
+            selection.records(),
+            "sha256:" + snapshot.digest(),
+            snapshot.snapshot().tick(),
+            Optional.of(ClaimFiles.acceptance(roles, selection.rows())));
+    change
+        .chunks()
+        .forEach((path, records) -> {
+          if (records.isEmpty()) companions.removed().add(path);
+          else companions.chunks().put(path, ChunkFile.write(records));
+        });
+    long number = index.acceptances().size() + 1L;
+    lock.accept(
+        manifest,
+        companions.chunks(),
+        companions.removed(),
+        number,
+        acceptance,
+        new SharedRefresh());
+    return new Decision(
+        new DriftAccepted(selection.rows().size(), Optional.of(IndexAcceptance.id(number))),
+        selection.findings());
+  }
+
+  /// Numerical records retain chunk order. Rows and diagnostics use position order.
+  private record Selection(
+      TreeMap<String, List<IndexRecord>> retired,
+      List<Accepted> records,
+      List<HistoryRow> rows,
+      List<String> findings) {}
+
+  /// Validate the entire selection first, including every visible span and hidden contributor.
+  private static Selection classify(
+      IndexView index, String dimension, Map<Position, State> current, List<Accepted> selected)
+      throws Refusal {
+    var retired = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
+    var rows = new TreeMap<Position, HistoryRow>();
+    var findings = new TreeMap<Position, String>();
+    var records = new ArrayList<Accepted>();
+    var live = new TreeMap<Position, IndexRecord>();
+    for (var chunk : index.in(dimension).chunks().values()) {
+      for (var record : chunk) {
+        if (record.isLive()) live.put(Coordinates.fromSync(record.position()), record);
+      }
+    }
+    for (var entry : selected) {
+      var at = Coordinates.fromSync(entry.at());
+      var state = current.get(at);
+      var record = live.remove(at);
+      var path = Chunk.of(dimension, entry.at()).path();
+      if (state == null
+          || record == null
+          || !record.equals(numerical(index, entry))
+          || !state.result().content().equals(entry.expected())
+          || entry.expected().equals(entry.found())) {
+        throw refusal(path, "drift selection differs from live evidence at " + at);
+      }
+      var names = contributors(state);
+      if (shared(names)) {
+        findings.put(
+            at,
+            "AE4410 "
+                + dimension
+                + " "
+                + at
+                + " "
+                + String.join(", ", names)
+                + ". Put the block back, or change the designs and apply until only one assembly claims it, then accept.");
+        continue;
+      }
+      retired.computeIfAbsent(path, _ -> new ArrayList<>()).add(record);
+      records.add(entry);
+      rows.put(at, retirement(at, state, entry));
+    }
+    return new Selection(
+        retired, records, List.copyOf(rows.values()), List.copyOf(findings.values()));
+  }
+
+  /// Resolve the exact live span using the permanent ID table, including the order of co-owners.
+  static IndexRecord numerical(IndexView index, Accepted entry) throws Refusal {
+    var manifest = index.manifest();
+    var role = manifest.roles().get(entry.role());
+    var owner = manifest.elements().get(entry.element());
+    Map<String, Integer> elements = manifest.elements();
+    var shares = entry.coOwners().stream().map(elements::get).toList();
+    if (role == null || owner == null || shares.stream().anyMatch(java.util.Objects::isNull)) {
+      throw refusal("accepted", "unknown owner or role at " + entry.at());
+    }
+    return IndexRecord.live(
+        entry.at(), role.id(), owner, Long.parseLong(entry.since().substring(2)), shares);
+  }
+
+  /// An ownerless clear still carries its setter. Earlier evidence has only the visible names.
+  static Set<String> contributors(State state) {
+    var names = new TreeSet<String>(CodePointOrder.INSTANCE);
+    state.claims().forEach(claim -> names.add(claim.setter().name()));
+    state.result().owner().ifPresent(owner -> names.add(owner.element()));
+    names.addAll(state.result().coOwners());
+    return names;
+  }
+
+  static boolean shared(Set<String> names) {
+    var first = names.iterator().next();
+    var prefix = first.substring(0, first.indexOf('.') + 1);
+    return names.stream().anyMatch(name -> !name.startsWith(prefix));
+  }
+
+  /// Preserve an irreversible refresh boundary, rebasing its empty state on the observed block.
+  static HistoryRow retirement(Position at, State state, Accepted entry) {
+    var found = entry.found();
+    var after =
+        state
+            .refresh()
+            .map(id ->
+                new State(
+                    found,
+                    List.of(),
+                    new Result(found, Optional.empty(), List.of()),
+                    Optional.empty(),
+                    Optional.of(id)));
+    return new HistoryRow(at, Optional.of(state), after);
+  }
+}

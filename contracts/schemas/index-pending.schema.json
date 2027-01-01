@@ -20,8 +20,19 @@
     }
   },
   "else": {
-    "properties": {
-      "files": {"propertyNames": {"not": {"pattern": "\\.claims\\.json$"}}}
+    "if": {
+      "properties": {"files": {"propertyNames": {"not": {"pattern": "\\.claims\\.json$"}}}}
+    },
+    "else": {
+      "not": {"required": ["receipt"]},
+      "properties": {
+        "files": {
+          "minProperties": 4,
+          "propertyNames": {"pattern": "^(manifest\\.json|accepted/a-[0-9]{12}\\.json|.+\\.(own|claims\\.json))$"},
+          "patternProperties": {"^accepted/": {"$ref": "#/$defs/Fingerprint"}},
+          "not": {"propertyNames": {"not": {"pattern": "^accepted/"}}}
+        }
+      }
     }
   },
   "properties": {
@@ -39,7 +50,7 @@
       "$ref": "#/$defs/Fingerprint"
     },
     "files": {
-      "description": "Each path of the index the change writes, with the fingerprint of the bytes it writes there, and each path it removes, with null. A shared change may remove a numerical chunk only when its receipt proves an inverse. An offline inverse leaving all units may change only the manifest.",
+      "description": "Each path of the index the change writes, with the fingerprint of the bytes it writes there, and each path it removes, with null. A shared inverse or acceptance may remove an emptied numerical chunk. An offline inverse leaving all units may change only the manifest.",
       "type": "object",
       "required": ["manifest.json"],
       "propertyNames": {
