@@ -206,6 +206,22 @@ class RefusalTest {
         cause("unexpected_argument"),
         "`--file` needs a value.",
         "Write `--file <jar>`.");
+    // Without the value left out, these lines would be complete.
+    assertRefused(
+        words("component add --file --replace"),
+        adds("add <jar> after --file"),
+        "`--file` needs a value.",
+        "Write `--file <jar>`.");
+    assertRefused(
+        words("component add sample.chime --distribution --replace"),
+        adds("add <file> after --distribution"),
+        "`--distribution` needs a value.",
+        "Write `--distribution <file>`.");
+    assertRefused(
+        words("apply p-e47 --servers s.json --server --dry-run"),
+        adds("add <name> after --server"),
+        "`--server` needs a value.",
+        "Write `--server <name>`.");
     // What was wrong before the option keeps its own words.
     assertRefused(
         words("plan house --assembly --snapshot 00bcae6d"),

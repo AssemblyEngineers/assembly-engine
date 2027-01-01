@@ -54,10 +54,11 @@ import picocli.CommandLine.Model.PositionalParamSpec;
 /// | An option that takes a value, with none after it | `missing_option` |
 /// | For a command read by [ValuesAsRead], the value of an option is not of its form | `invalid_value` |
 /// | At the end, a required option is not given | `missing_option` |
+/// | At the end, an option has another option of the command as its value | `missing_option` |
 ///
 /// An option is due after the id, after a flag and after an option's value. The argument after an
-/// option that takes a value is that value whatever it starts with. `ae fmt` takes any number of
-/// files among its options, so to it a word that does not start with `-` is a file.
+/// option that takes a value is read as that value whatever it starts with. `ae fmt` takes any
+/// number of files among its options, so to it a word that does not start with `-` is a file.
 final class ArgumentOrder {
   // What picocli's preprocessor sets to have the help of the command printed.
   private static final String USAGE_HELP_REQUESTED = "usageHelpRequested";
@@ -713,7 +714,10 @@ final class ArgumentOrder {
       Optional<Refusal> refusal = remaining.readOption(values);
       if (refusal.isPresent()) return refusal.map(remaining.leftOut::inWords);
     }
-    return together.cause(line, remaining.given).map(remaining.leftOut::inWords);
+    return together
+        .cause(line, remaining.given)
+        .map(remaining.leftOut::inWords)
+        .or(remaining.leftOut::alone);
   }
 
   /// Commands without operands differ only in how they classify an unexpected dash word.
@@ -731,6 +735,7 @@ final class ArgumentOrder {
   /// Finds the first option of a line that took another option as its value. In `--assembly
   /// --snapshot 0a1b2c3d` the table refuses the hash, as a word no option takes, but the value left
   /// out before it is what went wrong, so a person is told that. The cause stays that of the table.
+  /// In `--file --replace` the table refuses nothing, and would read a file named `--replace`.
   private static final class ValueLeftOut {
     private final Map<String, OptionSpec> options;
     private @Nullable OptionSpec found;
@@ -749,6 +754,11 @@ final class ArgumentOrder {
     /// The refusal as a person should read it, given everything read so far.
     private Refusal inWords(Refusal refusal) {
       return found == null ? refusal : refusal.saying(UsageText.needsValue(found));
+    }
+
+    /// The refusal of a line in which the table finds no other mistake.
+    private Optional<Refusal> alone() {
+      return found == null ? Optional.empty() : noValue(found);
     }
   }
 
@@ -873,7 +883,7 @@ final class ArgumentOrder {
   private static Optional<Refusal> afterAdd(List<String> arguments, CommandSpec command) {
     Map<String, OptionSpec> options = taken(command);
     var leftOut = new ValueLeftOut(options);
-    return readAdd(arguments, command, options, leftOut).map(leftOut::inWords);
+    return readAdd(arguments, command, options, leftOut).map(leftOut::inWords).or(leftOut::alone);
   }
 
   /// Reads the line in the order [#afterAdd] gives, and notes what each option took.

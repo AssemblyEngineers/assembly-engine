@@ -426,9 +426,9 @@ class CommandsTest {
   }
 
   @Test
-  void theArgumentAfterAnOptionIsItsValueWhateverItIs() {
-    // The note under the usage table of apply, for the arguments picocli treats specially.
-    for (String value : List.of("--", "--dry-run", "@servers", "-x", "fmt")) {
+  void theArgumentAfterAnOptionIsItsValueUnlessItIsAnotherOption() {
+    // Arguments picocli treats specially, and a dash word that is no option of the command.
+    for (String value : List.of("--", "--dry-runs", "@servers", "-x", "fmt")) {
       var run =
           (Invocation.Run)
               Invocation.parse(List.of("apply", "p-e47", "--servers", "s.json", "--server", value));
