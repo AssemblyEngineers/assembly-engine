@@ -7,6 +7,75 @@ import org.junit.jupiter.api.Test;
 /// record is checked.
 class RecordCollectionCopyTest {
   @Test
+  void acceptsOnlyTheExactCanonicalJsonCopiesInTheirModule() {
+    checkJsonFactories("org.assemblyengine.canonical.json", "");
+    checkJsonFactories("other", "// BUG: Diagnostic contains: Record collection");
+  }
+
+  private void checkJsonFactories(String module, String diagnostic) {
+    CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
+        .addSourceLines(
+            "module-info.java",
+            "module " + module + " { exports org.assemblyengine.canonical.json; }")
+        .addSourceLines(
+            "org/assemblyengine/canonical/json/Example.java",
+            """
+            package org.assemblyengine.canonical.json;
+            import java.util.*;
+            interface JsonValue {}
+            final class Nesting {
+              static final class Elements extends ArrayList<JsonValue> {
+                static Elements copyOf(List<JsonValue> source) { return new Elements(); }
+                static Elements copyOf(Collection<JsonValue> source) { return new Elements(); }
+                static Elements other(List<JsonValue> source) { return new Elements(); }
+              }
+              static final class Members extends HashMap<String,JsonValue> {
+                static Members copyOf(Map<String,JsonValue> source) { return new Members(); }
+              }
+            }
+            final class Other {
+              static final class Elements extends ArrayList<JsonValue> {
+                static Elements copyOf(List<JsonValue> source) { return new Elements(); }
+              }
+            }
+            public class Example {
+              public record Array(List<JsonValue> values) {
+                %s
+                public Array {
+                  values = Nesting.Elements.copyOf(values);
+                }
+              }
+              public record Object(Map<String,JsonValue> values) {
+                %s
+                public Object {
+                  values = Nesting.Members.copyOf(values);
+                }
+              }
+              public record Bad(List<JsonValue> values) {
+                // BUG: Diagnostic contains: Record collection
+                public Bad {
+                  values = Nesting.Elements.other(values);
+                }
+              }
+              public record WrongParameter(List<JsonValue> values) {
+                // BUG: Diagnostic contains: Record collection
+                public WrongParameter {
+                  values = Nesting.Elements.copyOf((Collection<JsonValue>) values);
+                }
+              }
+              public record WrongOwner(List<JsonValue> values) {
+                // BUG: Diagnostic contains: Record collection
+                public WrongOwner {
+                  values = Other.Elements.copyOf(values);
+                }
+              }
+            }
+            """
+                .formatted(diagnostic, diagnostic))
+        .doTest();
+  }
+
+  @Test
   void rejectsMissingCopiesAndBorrowedWrappers() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
         .addSourceLines(
