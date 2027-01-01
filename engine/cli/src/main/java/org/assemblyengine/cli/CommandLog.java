@@ -1,8 +1,7 @@
 package org.assemblyengine.cli;
 
-import java.util.ArrayList;
+import java.nio.file.FileSystemException;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.JobEnd;
@@ -12,10 +11,11 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.Verification;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.layout.WorldView;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
@@ -26,8 +26,8 @@ import org.slf4j.event.Level;
 /// A person may pass the file on to someone who helps them, so a line never holds what a design
 /// says or what was typed. A finding is logged as its code, its cause and its place, since its
 /// message quotes the design, and a command as its words, without its options and their values. An
-/// exception is logged whole, unless the code of an extension had a part in it. That code can write
-/// what the design says into a message, so such an exception is logged without any.
+/// exception is logged without its message, since an extension can write what the design says into
+/// one, and the engine what it found in a damaged file.
 final class CommandLog {
   // A broken design can have thousands of findings, and the first ones explain a refusal.
   private static final int FINDINGS = 20;
@@ -36,7 +36,6 @@ final class CommandLog {
   // The fixed reasons of a conversion are sentences. What a reader says about a damaged file is
   // not, and can name what the file holds.
   private static final Pattern FIXED_REASON = Pattern.compile("[A-Z][A-Za-z0-9 .,]*\\.");
-  private static final Set<String> OWN_LOADERS = Set.of("app", "platform");
 
   private static final Logger LOG = LoggerFactory.getLogger(CommandLog.class);
 
@@ -46,8 +45,7 @@ final class CommandLog {
   /// log that it has run out.
   static void makeReady() {
     LOG.isErrorEnabled();
-    var thrown = new IllegalStateException();
-    var _ = extensionHadAPart(thrown) + new WithoutMessages(thrown).toString();
+    var _ = new WithoutMessages(new IllegalStateException()).toString();
   }
 
   /// A command begins, named by its words, such as `ae world create`.
@@ -67,7 +65,7 @@ final class CommandLog {
 
   /// An exception ended what was going on.
   static void failed(Throwable thrown) {
-    thrown("failed", thrown);
+    LOG.error("failed: {}", new WithoutMessages(thrown));
   }
 
   /// Something failed without an exception. The reason is fixed text.
@@ -78,6 +76,12 @@ final class CommandLog {
   /// Something was refused without a finding. The reason is fixed text.
   static void refused(String reason) {
     LOG.warn("refused: {}", reason);
+  }
+
+  /// Something was refused by an exception, whose stack trace tells one refusal from another. The
+  /// reason is fixed text.
+  static void refused(String reason, Throwable thrown) {
+    LOG.warn("refused: {}: {}", reason, new WithoutMessages(thrown));
   }
 
   /// Findings refused what was going on.
@@ -136,14 +140,14 @@ final class CommandLog {
             () -> failed("what the solver or the survey returned cannot be used"));
   }
 
-  /// An exception ended a solve or a survey. Its message is left out, because the code of an
-  /// extension can write a part of the design into it.
+  /// An exception ended a solve or a survey.
   static void jobFailed(Throwable thrown) {
     LOG.error("the solver or the survey failed: {}", new WithoutMessages(thrown));
   }
 
-  /// The classes and stack traces of an exception and its causes. They are read only when the log
-  /// asks for the text, which also handles an exception whose own methods fail.
+  /// The classes and stack traces of an exception and its causes, with what the engine's own
+  /// exceptions say in fixed words. They are read only when the log asks for the text, which also
+  /// handles an exception whose own methods fail.
   private record WithoutMessages(Throwable thrown) {
     @Override
     public String toString() {
@@ -152,54 +156,29 @@ final class CommandLog {
       // A chain of causes can lead back to its start.
       for (int depth = 0; next != null && depth < CAUSES; depth++) {
         if (depth > 0) text.append("\nCaused by: ");
-        text.append(next.getClass().getName());
+        text.append(next.getClass().getName()).append(fixedWords(next));
         for (StackTraceElement frame : next.getStackTrace()) text.append("\nat ").append(frame);
         next = next.getCause();
       }
       return text.toString();
     }
+
+    /// The invariant a fault names, or what the engine did to which file. The failure of a request
+    /// has the address of a server in place of a file, so its place is left out.
+    private static String fixedWords(Throwable thrown) {
+      return switch (thrown) {
+        case EngineFault fault -> ": " + fault.invariant();
+        case EngineIoException failure when failure.getCause() instanceof FileSystemException ->
+            ": " + failure.getMessage() + ": " + failure.path();
+        case EngineIoException failure -> ": " + failure.getMessage();
+        default -> "";
+      };
+    }
   }
 
   /// Nothing caught the exception, and the process ends.
   static void uncaught(Throwable thrown) {
-    thrown("nothing caught this error, so the process ends", thrown);
-  }
-
-  private static void thrown(String what, Throwable thrown) {
-    if (extensionHadAPart(thrown)) LOG.error("{}: {}", what, new WithoutMessages(thrown));
-    else LOG.error(what, thrown);
-  }
-
-  /// Whether the code of an extension threw the exception or was running when it was thrown, or
-  /// this holds for an exception it carries: the engine can copy the message of a cause into its
-  /// own. An exception that does not show where it is from counts as well.
-  private static boolean extensionHadAPart(Throwable thrown) {
-    var chain = new ArrayList<Throwable>();
-    chain.add(thrown);
-    for (int at = 0; at < chain.size(); at++) {
-      // A chain can lead back to its start.
-      if (at == CAUSES) return true;
-      Throwable next = chain.get(at);
-      // The class comes first, since the methods of an extension's exception can do anything.
-      ClassLoader loader = next.getClass().getClassLoader();
-      if (loader != null && !own(loader.getName())) return true;
-      StackTraceElement[] frames = next.getStackTrace();
-      if (frames.length == 0) return true;
-      for (StackTraceElement frame : frames) {
-        // The frames of the Java runtime's core have no name here.
-        String name = frame.getClassLoaderName();
-        if (name != null && !own(name)) return true;
-      }
-      if (next.getCause() != null) chain.add(next.getCause());
-      chain.addAll(List.of(next.getSuppressed()));
-    }
-    return false;
-  }
-
-  /// Whether the class loader is one of the Java runtime, which the engine's classes come from. An
-  /// extension has a loader of its own.
-  private static boolean own(@Nullable String loader) {
-    return loader != null && OWN_LOADERS.contains(loader);
+    LOG.error("nothing caught this error, so the process ends: {}", new WithoutMessages(thrown));
   }
 
   /// Logs the findings of an event and the verdict of a comparison. Every other event is the result

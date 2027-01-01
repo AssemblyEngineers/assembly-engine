@@ -20,9 +20,13 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.workspace.KeptErrors;
 import org.assemblyengine.workspace.MessageBound;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Runs one framed JSON-RPC session while editor operations complete asynchronously.
 final class LspSession {
+  private static final Logger LOG = LoggerFactory.getLogger(LspSession.class);
+
   private final Channel channel;
   private final Operations operations;
   private final PendingRequests requests = new PendingRequests();
@@ -267,6 +271,7 @@ final class LspSession {
     } else if (request.method().equals("initialize")) {
       initialize(request);
     } else if (state == State.NEW) {
+      LOG.warn("refused a request that came before the session started");
       channel.write(JsonRpc.error(id, -32002, "Server not initialized"));
     } else if (request.method().equals("shutdown")) {
       state = State.SHUTDOWN;
@@ -289,12 +294,14 @@ final class LspSession {
     }
     Optional<Initialize.Selection> selection = request.params().flatMap(Initialize::read);
     if (selection.isEmpty()) {
+      LOG.warn("refused to start the session: the parameters are not valid");
       channel.write(JsonRpc.error(request.id(), -32602, "Invalid params"));
       return;
     }
     Initialize.Selection accepted = selection.orElseThrow();
     try {
       if (!operations.accepts(accepted, request.params().orElseThrow())) {
+        LOG.warn("refused to start the session: the client has another world, assembly or format");
         channel.write(JsonRpc.error(request.id(), -32602, "Invalid params"));
         return;
       }
@@ -304,6 +311,10 @@ final class LspSession {
           finding.isPresent()
               ? FindingContext.openingMessage(finding.orElseThrow())
               : Objects.toString(invalid.getMessage(), "Invalid world");
+      // The message of a finding quotes the design, and its code does not.
+      LOG.warn(
+          "refused to start the session: the world cannot be opened: {}",
+          finding.isPresent() ? finding.orElseThrow().code().text() : message);
       channel.write(JsonRpc.error(request.id(), -32602, message));
       return;
     }
@@ -474,6 +485,7 @@ final class LspSession {
 
   /// A malformed body invalidates open-buffer synchronization for the entire session.
   private void parseError() throws IOException {
+    LOG.warn("refused a message that is not JSON");
     operations.resynchronize();
     channel.write(JsonRpc.error(JsonNull.NULL, -32700, "Parse error"));
     channel.write(JsonRpc.notification("ae/resync"));

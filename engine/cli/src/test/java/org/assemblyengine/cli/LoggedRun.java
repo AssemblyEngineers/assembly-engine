@@ -27,12 +27,16 @@ final class LoggedRun {
   /// The word before the role of a child process.
   static final String CHILD = "child";
 
+  /// What the exception of `throw` says.
+  static final String MESSAGE = "what the exception says";
+
   private LoggedRun() {}
 
   /// Takes the log folder or `off`, the time it is, and the arguments of `ae`. In place of those,
-  /// `throw` throws an exception that nothing catches, `throw-in-session` an error, as in a process
-  /// of a serve session, and `child` with a role runs that child process. The worker of a solve
-  /// that `ae` starts has the log and the time of its parent.
+  /// `throw` throws an exception that nothing catches and that is the cause of its own cause,
+  /// `throw-in-session` an error, as in a process of a serve session, and `child` with a role runs
+  /// that child process. The worker of a solve that `ae` starts has the log and the time of its
+  /// parent.
   public static void main(String[] arguments) {
     var now = new AtomicReference<>(Instant.parse(arguments[1]));
     InstantSource clock = now::get;
@@ -45,7 +49,11 @@ final class LoggedRun {
     }
 
     List<String> line = Arrays.asList(arguments).subList(2, arguments.length);
-    if (line.equals(List.of("throw"))) throw new IllegalStateException("broken");
+    if (line.equals(List.of("throw"))) {
+      var thrown = new IllegalStateException(MESSAGE);
+      thrown.initCause(new IllegalStateException(MESSAGE, thrown));
+      throw thrown;
+    }
     if (line.equals(List.of("throw-in-session"))) {
       UncaughtFaults.serveASession();
       throw new StackOverflowError();

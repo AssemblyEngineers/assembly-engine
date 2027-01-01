@@ -58,8 +58,7 @@ final class CheckSolveCommand implements SiteCommand {
       CommandLog.refused(invalid);
       return refuse(events, Objects.requireNonNull(invalid.getMessage()));
     } catch (IllegalArgumentException invalid) {
-      // The reason can quote the review or the design, so the log has only that it was refused.
-      CommandLog.refused("the solve review was refused");
+      CommandLog.refused("the solve review was refused", invalid);
       var reason = invalid.getMessage();
       return refuse(events, reason == null || reason.isBlank() ? "invalid solve review" : reason);
     } catch (IOException invalid) {
