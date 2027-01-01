@@ -29,24 +29,33 @@ final class Masking {
           + "|credential)";
   private static final String PASSWORD = "pass(?:word|wd|phrase)";
   // A text in quotes, in which a backslash protects the next character. The quotes may have
-  // backslashes themselves, as in JSON that stands in a string.
+  // backslashes themselves, as in JSON that stands in a string. There four of them are one
+  // backslash of the text, and three before a quote are a quote of the text.
   private static final String QUOTED =
-      "\\\\\"(?:[^\"\\\\\\n]|\\\\{3}\"|\\\\(?!\"))*+(?:\\\\\")?|\"(?:[^\"\\\\\\n]|\\\\.)*+\"?|'(?:[^'\\\\\\n]|\\\\.)*+'?";
+      "\\\\\"(?:[^\"\\\\\\n]|\\\\{4}|\\\\{3}\"|\\\\(?!\"))*+(?:\\\\\")?"
+          + "|\"(?:[^\"\\\\\\n]|\\\\.)*+\"?|'(?:[^'\\\\\\n]|\\\\.)*+'?";
+  // The quote that may end a name or start a value, in JSON that stands in strings of strings too.
+  private static final String QUOTE = "\\\\{0,7}[\"']?";
   // A text up to a space. A separator before the space is not part of it.
   private static final String WORD = "(?:[^\\s,;&]|[,;&](?!\\s|$))++";
   // An element of a list as Java prints it, up to the next comma and space or the closing bracket.
   private static final String ELEMENT = "(?:[^,\\]\\r\\n]|,(?!\\s)|\\](?!\\s|[\\]),.;:]|$))++";
-  private static final String SECRET_OPTION = "--[\\w-]{0,30}" + SECRET_WORD + "[\\w-]{0,20}";
+  private static final String SECRET_OPTION =
+      "--(?:[\\w-]{0,30}" + SECRET_WORD + "[\\w-]{0,20}|(?:[\\w-]{0,30}-)?key)";
   // What a compiler calls a token. Only these words say so: "invalid token: foo" may be a secret.
   private static final String SYNTAX = "(?<=\\bunexpected )token:\\s{1,3}\\S{1,15}(?:\\s|$)";
   private static final String FAULT = "[\\w-]{0,40}(?:exception|error):";
   // The name of a server's key in servers.json and in the settings of the sync mod, alone or at the
   // end of a longer name such as serverKey.
-  private static final String KEY = "(?:(?<![A-Za-z])(?i:key)|(?<=[a-z])Key)\\\\?[\"']?";
+  private static final String KEY =
+      "(?:(?<![A-Za-z])(?i:key)|(?<=[a-z])Key|(?i:serverkey)|(?<=-D)key)" + QUOTE;
   // What else the Engine calls a key: a fingerprint and the keys of transactions. A server's key
   // has no colon, so it never looks like one of these.
   private static final String OTHER_KEY =
-      "\\\\?[\"']?(?:sha256:|fidelity:|p-[0-9a-f]{16}:)|\\[removed\\]";
+      QUOTE + "(?:sha256:|fidelity:|p-[0-9a-f]{16}:)|\\[removed\\]";
+  // Between the name of a key and the key. Only a key in quotes may stand on the next line, because
+  // a message that ends in "key:" may have a stack trace there.
+  private static final String KEY_SEPARATOR = "\\s*+[:=](?:\\h*+|\\s*+(?=\\\\*+[\"']))";
 
   // A word in the name of a home folder.
   private static final String NAME = "[^/\\\\\\s:\"',;]++";
@@ -60,11 +69,21 @@ final class Masking {
           // Secrets, before anything takes their lines apart.
           rule("(?i)(authorization[\"']?\\s{0,3}[:=]\\s{0,3})[^\\r\\n]++", "$1" + REMOVED),
           rule("(?i)\\b(bearer\\s{1,3})[\\w.~+/=-]++", "$1" + REMOVED),
-          rule("\\b(?:gh[pousr]_|github_pat_|sk-)[\\w-]{10,}+", REMOVED),
+          // A server's key may start like one of these tokens and go on after its end.
+          rule("\\b(?:gh[pousr]_|github_pat_|sk-)[\\w-]{10,}+(?:[.~+/=-]++\\w++)*+=*+", REMOVED),
           rule(
               "(?s)-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----.*?"
                   + "(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|\\z)",
               REMOVED),
+          // Home folders of other users, before a rule takes the start of such a path and leaves
+          // the rest of the name. Words after a space belong to the name only when the path goes on
+          // after them and the last one starts with a letter that is not small, unlike "and a/b". A
+          // number may follow it.
+          rule(
+              ("(/Users/|/home/|\\\\Users\\\\{1,2})" + NAME)
+                  + ("(?:(?: " + NAME + ")? (?=\\(?[\\p{L}&&[^\\p{Ll}]])" + NAME)
+                  + "(?: \\d++)?(?=[/\\\\]))?",
+              "$1[user]"),
           // A password may consist of several words, so without quotes the whole line goes.
           rule(
               ("(?i)(" + PASSWORD + "(?!" + FAULT + ")[\\w-]{0,20}:\\s{1,3})")
@@ -72,19 +91,14 @@ final class Masking {
               "$1" + REMOVED),
           rule(
               ("(?i)((?!" + SYNTAX + ")" + SECRET_WORD + "(?!" + FAULT + ")")
-                  + ("[\\w-]{0,20}\\\\?[\"']?\\s{0,3}[:=]\\s{0,3})(?:" + QUOTED + "|" + WORD + ")"),
+                  + ("[\\w-]{0,20}" + QUOTE + "\\s{0,3}[:=]\\s{0,3})")
+                  + ("(?:" + QUOTED + "|" + WORD + ")"),
               "$1" + REMOVED),
           rule(
               ("(?i)(" + SECRET_OPTION + "[\"']?\\s{0,3},\\s{0,3})")
                   + ("(?:" + QUOTED + "|" + ELEMENT + ")"),
               "$1" + REMOVED),
           rule("(?i)(" + SECRET_OPTION + "\\s{1,3})(?:" + QUOTED + "|\\S++)", "$1" + REMOVED),
-          // The key of a server can be any word. A properties file may have only a space before it,
-          // and there only a long one is told from a sentence.
-          rule(
-              ("(" + KEY + "(?:\\s{0,3}[:=]\\s{0,3}|\\s{1,3}(?=[\\w-]{32})))")
-                  + ("(?!\\s|" + OTHER_KEY + ")(?:" + QUOTED + "|" + WORD + ")"),
-              "$1" + REMOVED),
           // Servers.
           rule("(?i)\\b([a-z][a-z0-9+.-]{0,15}://)[^/\\s\"'<>]++", "$1" + SERVER),
           // A version such as 25.0.5.1+1 has the shape of an address, except for what follows it.
@@ -96,22 +110,28 @@ final class Masking {
           // dot.
           rule("(?<![\\w.+-])[\\w.+-]++@[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)++" + PORT, SERVER),
           // A name with a dot and a port, unless it is a file with a line, or a line and a column.
+          // After "key" the digits may be the start of a key, which the last rules take as a whole.
           rule(
-              ("(?<![\\w.-])[\\w-]++(?:\\.[\\w-]++)++(?<!" + FILE + ")") + ":\\d{2,5}(?!\\w|:\\d)",
+              ("(?<![\\w.-])[\\w-]++(?:\\.[\\w-]++)++(?<!" + FILE + "|(?i:key))")
+                  + ":\\d{2,5}(?!\\w|:\\d)",
               SERVER),
           // Any name with five digits, like the usual ports of a game server. Few files have that
           // many lines. It also takes "pid:40406", so write a number as "pid=40406" or "pid 40406".
           rule(
-              "(?<![\\w.:-])[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)*+(?<!\\.(?:java|kt))"
+              "(?<![\\w.:-])[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)*+(?<!\\.(?:java|kt)|(?i:key))"
                   + ":\\d{5}(?!\\w|:\\d)",
               SERVER),
-          // Home folders of other users. Words after a space belong to the name only when the path
-          // goes on after them and the last one starts with a letter that is not small, unlike "and
-          // a/b".
+          // The key of a server can be any word. It comes last, because it takes only one word and
+          // would leave the rest of an address. In a properties file there may be only a space
+          // before it. Then a short one is told from a sentence only when the line has nothing
+          // else.
           rule(
-              ("(/Users/|/home/|\\\\Users\\\\{1,2})" + NAME)
-                  + ("(?:(?: " + NAME + ")? (?!\\p{Ll})(?=\\p{L})" + NAME + "(?=[/\\\\]))?"),
-              "$1[user]"));
+              ("(" + KEY + "(?:" + KEY_SEPARATOR + "|\\h++(?=[\\w.~+/-]{32})))")
+                  + ("(?!\\s|" + OTHER_KEY + ")(?:" + QUOTED + "|" + WORD + ")"),
+              "$1" + REMOVED),
+          rule(
+              "(?m)(^\\h*+(?i:key)\\h++)(?![:=]|" + OTHER_KEY + ")\\S++(?=\\h*+$)",
+              "$1" + REMOVED));
 
   private final List<Rule> rules = new ArrayList<>();
 
