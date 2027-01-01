@@ -9,7 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,12 +85,41 @@ final class LogFilesTest {
   void leavesOtherFilesAlone() throws IOException {
     var others =
         List.of(
-            "ae-2020-01-01.1.log.bak", "ae-2020-99-99.1.log", "ae.log", "studio-2020-01-01.1.log");
+            "ae-2020-01-01.1.log.bak",
+            "ae-2020-01-01.01.log",
+            "ae-2020-99-99.1.log",
+            "ae.log",
+            "studio-2020-01-01.1.log");
     for (String other : others) put(other, "x".repeat(200));
     append(DAY);
 
     assertTrue(names().containsAll(others));
     assertEquals(others.size() + 1, names().size());
+  }
+
+  /// Each thread stands for a process: they share nothing but the folder.
+  @Test
+  void writesWhileOthersDeleteTheSameFiles() throws Exception {
+    for (int round = 0; round < 50; round++) {
+      for (int number = 1; number <= 30; number++) put("ae-2020-01-01." + number + ".log", LINE);
+      Files.deleteIfExists(folder.resolve("ae-2027-01-31.1.log"));
+
+      var together = new CyclicBarrier(4);
+      Callable<Void> process =
+          () -> {
+            var own = new LogFiles(folder, "ae", LogFiles.Limits.STANDARD);
+            together.await();
+            own.append(DAY, LINE.getBytes(StandardCharsets.UTF_8));
+            return null;
+          };
+      try (var threads = Executors.newFixedThreadPool(4)) {
+        for (var result : threads.invokeAll(Collections.nCopies(4, process))) result.get();
+      }
+
+      assertEquals(List.of("ae-2027-01-31.1.log"), names());
+      // One that looks while another writes may leave an empty line.
+      assertEquals(LINE.repeat(4), read("ae-2027-01-31.1.log").replaceAll("\n+", "\n"));
+    }
   }
 
   @Test

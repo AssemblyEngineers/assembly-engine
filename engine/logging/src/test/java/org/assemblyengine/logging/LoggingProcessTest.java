@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Whole programs log to real files. Whatever happens to the log, a program prints and returns the
@@ -83,13 +85,35 @@ final class LoggingProcessTest {
   @Test
   void goesOnAfterAProgramThatWasKilled() throws IOException, InterruptedException {
     Running killed = start(folder.toString(), "forever", "a");
-    while (Files.size(killed.out()) == 0 && killed.process().isAlive()) Thread.sleep(5);
+    while (!hasLogged() && killed.process().isAlive()) Thread.sleep(5);
     killed.process().destroyForcibly().waitFor();
     assertEquals(UNDISTURBED, start(folder.toString(), "many", "b").result());
 
     List<String> lines = lines();
     assertTrue(lines.stream().anyMatch(line -> line.contains(": a ")));
     assertEquals(2_000, lines.stream().filter(line -> line.matches("20.*: b \\d+ end")).count());
+  }
+
+  @Test
+  @DisabledOnOs(OS.WINDOWS) // Java cannot ask a program to end there, only kill it.
+  void writesTheLastLinesWhenASignalEndsTheProgram() throws IOException, InterruptedException {
+    Running stopped = start(folder.toString(), "waiting", "a");
+    while (Files.size(stopped.out()) == 0 && stopped.process().isAlive()) Thread.sleep(1);
+    stopped.process().destroy();
+
+    assertEquals(new Result(143, "waiting\n", ""), stopped.result());
+    assertEquals(2_000, lines().size());
+  }
+
+  @Test
+  void leavesAProgramAloneThatIsAlreadyEnding() throws IOException, InterruptedException {
+    assertEquals(UNDISTURBED, start("off", "late", folder.toString()).result());
+  }
+
+  @Test
+  void logsFromThreadsThatAllBeginAtOnce() throws IOException, InterruptedException {
+    assertEquals(UNDISTURBED, start(folder.toString(), "threads").result());
+    assertEquals(9, lines().size(), lines().toString());
   }
 
   @Test
@@ -103,7 +127,11 @@ final class LoggingProcessTest {
             .getFirst()
             .endsWith("[no text, because of java.lang.IllegalStateException] [1, 2] null"),
         lines.getFirst());
-    assertTrue(lines.getLast().endsWith("key=value with a key"), lines.getLast());
+    assertTrue(
+        lines
+            .getLast()
+            .endsWith("key={} b=[no text, because of java.lang.IllegalStateException] with keys"),
+        lines.getLast());
   }
 
   @Test
@@ -165,6 +193,10 @@ final class LoggingProcessTest {
                 LoggingProgram.class.getName()));
     command.addAll(List.of(arguments));
     return command;
+  }
+
+  private boolean hasLogged() throws IOException {
+    return Files.isDirectory(folder) && !lines().isEmpty();
   }
 
   private List<String> lines() throws IOException {

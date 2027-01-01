@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.InstantSource;
 import java.time.ZoneId;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
 /// Turns on the log file of this process. Code logs through SLF4J and needs nothing from here.
@@ -34,8 +35,16 @@ public final class Logging {
     var files = new LogFiles(settings.folder(), settings.filePrefix(), LogFiles.Limits.STANDARD);
     var writer = new LogWriter(files, settings.home(), ZoneId.systemDefault());
     writer.start();
-    Runtime.getRuntime().addShutdownHook(new Thread(() -> finish(writer), "log-writer-end"));
     running = new Running(writer, settings.level(), settings.clock());
+    try {
+      Runtime.getRuntime().addShutdownHook(new Thread(() -> finish(writer), "log-writer-end"));
+    } catch (IllegalStateException ending) {
+      // As after an early Ctrl-C. Nothing waits for the writer then, but the program must not fail.
+      log(Level.WARN, Logging.class.getName(), "the last lines may be missing: " + ending);
+    }
+    // While SLF4J looks for its provider, it gives other threads loggers that lose lines and prints
+    // a warning about them. Here the program usually has no other threads yet.
+    LoggerFactory.getILoggerFactory();
   }
 
   /// Whether lines of this level are written.

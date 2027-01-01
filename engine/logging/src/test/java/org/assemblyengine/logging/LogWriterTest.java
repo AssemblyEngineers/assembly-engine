@@ -41,6 +41,15 @@ final class LogWriterTest {
   }
 
   @Test
+  void doesNotTakeTheNameOfAClassForASecret() throws InterruptedException {
+    LogWriter writer = started(this::append);
+    writer.log(new LogLine(TIME, Level.INFO, "main", "org.x.TokenReader", "unexpected element"));
+    writer.awaitWritten(Duration.ofSeconds(20));
+
+    assertTrue(written.toString().endsWith("org.x.TokenReader: unexpected element\n"));
+  }
+
+  @Test
   void countsTheLinesThatCouldNotBeWritten() throws InterruptedException {
     LogWriter writer = started(this::append);
     full = true;

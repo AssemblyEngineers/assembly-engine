@@ -3,18 +3,22 @@ package org.assemblyengine.logging;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Marker;
+import org.slf4j.event.KeyValuePair;
 import org.slf4j.event.Level;
+import org.slf4j.event.LoggingEvent;
 import org.slf4j.helpers.LegacyAbstractLogger;
 import org.slf4j.helpers.MessageFormatter;
+import org.slf4j.spi.LoggingEventAware;
 
 /// The SLF4J logger of one name. It turns message, arguments and exception into text on the thread
 /// that logs, since the objects may change afterwards.
-final class FileLogger extends LegacyAbstractLogger {
+final class FileLogger extends LegacyAbstractLogger implements LoggingEventAware {
   private static final long serialVersionUID = 1L;
 
   FileLogger(String name) {
@@ -58,11 +62,28 @@ final class FileLogger extends LegacyAbstractLogger {
       @Nullable String message,
       Object @Nullable [] arguments,
       @Nullable Throwable thrown) {
-    String text = message(message, arguments);
-    if (thrown != null) {
-      text += "\n" + shown(() -> stackTrace(thrown));
+    write(level, message(message, arguments), thrown);
+  }
+
+  /// Logs what `atInfo()` and its siblings collected. Without this method SLF4J would turn the
+  /// values into text itself, and print to standard error about one that fails.
+  @Override
+  public void log(LoggingEvent event) {
+    var values = new StringBuilder();
+    List<KeyValuePair> pairs = event.getKeyValuePairs();
+    if (pairs != null) {
+      for (KeyValuePair pair : pairs) {
+        values.append(pair.key).append('=').append(shown(() -> text(pair.value))).append(' ');
+      }
     }
-    Logging.log(level, getName(), text);
+    // Put in front of the finished message, since braces in a value must not take its arguments.
+    String text = values + message(event.getMessage(), event.getArgumentArray());
+    write(event.getLevel(), text, event.getThrowable());
+  }
+
+  private void write(Level level, String text, @Nullable Throwable thrown) {
+    String trace = thrown == null ? "" : "\n" + shown(() -> stackTrace(thrown));
+    Logging.log(level, getName(), text + trace);
   }
 
   /// The message with its arguments filled in. They become strings here first, because SLF4J would
