@@ -83,11 +83,14 @@ final class LogWriterTest {
 
   @Test
   void leavesOutTheEndOfATextThatIsTooLongToMask() throws InterruptedException {
-    // The limit divides the name of the server from its port.
-    String server = "host.example";
-    String start = "a\n".repeat((LogLine.LONGEST_TEXT - server.length()) / 2);
-    log(started(this::append), start + server + ":2556 and more");
+    // The limit divides the name of the server from its port. Masking the token leaves so little
+    // that the name would stand in the part of the start that is kept.
+    String start = "first\n" + "a\n".repeat(1_000) + "token: ";
+    String server = "\nhost.example";
+    String token = "x".repeat(LogLine.LONGEST_TEXT - start.length() - server.length());
+    log(started(this::append), start + token + server + ":2556 and more");
 
+    assertTrue(written.toString().contains("test: first\n"));
     assertTrue(written.toString().endsWith("(some of this entry was left out here)\n"));
     assertFalse(written.toString().contains("host.example"));
   }

@@ -14,6 +14,8 @@ record LogLine(Instant time, Level level, String thread, String logger, String t
   // A stack trace of this length has several hundred frames.
   private static final int WRITTEN_LENGTH = 32_000;
   private static final int END_LENGTH = 8_000;
+  // Longer than the name of a server, a user or a home folder that the limit may have divided.
+  private static final int CUT_MARGIN = 1_000;
   private static final String CUT = "\n(some of this entry was left out here)";
 
   LogLine {
@@ -25,13 +27,14 @@ record LogLine(Instant time, Level level, String thread, String logger, String t
   ///
   /// Only masked text may be shortened this way. A cut before the masking could take a secret away
   /// from the word that announces it, or a server's name from its port, and neither would be
-  /// recognized. For the same reason a text that reached the limit before it was masked loses its
-  /// end as well.
+  /// recognized. For the same reason a text that reached the limit before it was masked keeps only
+  /// its start, and never what stood right before the limit, even when the masking left little
+  /// else.
   String shortened(String masked) {
     boolean whole = text.length() < LONGEST_TEXT;
     if (whole && masked.length() <= WRITTEN_LENGTH) return masked;
-    int startLength = Math.min(masked.length(), WRITTEN_LENGTH - END_LENGTH);
-    String start = masked.substring(0, startLength) + CUT;
+    int safeLength = whole ? masked.length() : Math.max(0, masked.length() - CUT_MARGIN);
+    String start = masked.substring(0, Math.min(safeLength, WRITTEN_LENGTH - END_LENGTH)) + CUT;
     if (!whole) return start;
     int lineEnd = masked.indexOf('\n', masked.length() - END_LENGTH);
     return lineEnd < 0 ? start : start + masked.substring(lineEnd);

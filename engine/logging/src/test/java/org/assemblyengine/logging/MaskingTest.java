@@ -352,6 +352,7 @@ final class MaskingTest {
             "password",
             "key",
             "key ",
+            "key\u00a0",
             "key=\\\"",
             "key\n",
             "\n",
