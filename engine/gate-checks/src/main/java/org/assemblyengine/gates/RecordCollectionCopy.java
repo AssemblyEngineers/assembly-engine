@@ -33,10 +33,11 @@ import javax.lang.model.element.ModuleElement;
 /// canonical constructor and to expose them unchanged. The rule is read from the record's own
 /// source: the last assignment to each collection component is a top-level statement of the
 /// constructor, and its value is `List.copyOf`, `Set.copyOf`, `Map.copyOf`, a stream `toList`, or a
-/// `Collections.unmodifiable...` wrapper around a new JDK collection. A constructor body with a
-/// `return` is refused, since the last assignment in source order may not be the one that runs. An
-/// accessor of such a component is exactly `return field;`. Records of other packages, and records
-/// that are not public, are not checked.
+/// `Collections.unmodifiable...` wrapper around a new JDK collection. The canonical JSON module can
+/// also use its two immutable copies that carry a checked depth. A constructor body with a `return`
+/// is refused, since the last assignment in source order may not be the one that runs. An accessor
+/// of such a component is exactly `return field;`. Records of other packages, and records that are
+/// not public, are not checked.
 @BugPattern(
     summary = "Record collection components need a defensive copy and immutable exposure",
     severity = ERROR)
@@ -103,7 +104,7 @@ public final class RecordCollectionCopy extends BugChecker implements ClassTreeM
                   .findFirst()
                   .orElseThrow()
               : field(record, component);
-      if (!copiedLast(constructor.getBody(), target)) {
+      if (!copiedLast(constructor.getBody(), target, state)) {
         state.reportMatch(
             buildDescription(constructor)
                 .setMessage(
@@ -210,7 +211,7 @@ public final class RecordCollectionCopy extends BugChecker implements ClassTreeM
 
   /// Whether the last assignment to the target, in source order, is a statement of the body itself,
   /// not nested in a branch, and assigns a copy.
-  private static boolean copiedLast(BlockTree body, Symbol target) {
+  private static boolean copiedLast(BlockTree body, Symbol target, VisitorState state) {
     var assignments = new ArrayList<AssignmentTree>();
     new TreeScanner<Void, Void>() {
       @Override
@@ -232,11 +233,11 @@ public final class RecordCollectionCopy extends BugChecker implements ClassTreeM
             .anyMatch(statement ->
                 statement instanceof ExpressionStatementTree expression
                     && expression.getExpression() == last)
-        && copy(last.getExpression());
+        && copy(last.getExpression(), state);
   }
 
   /// Whether the expression is one of the calls that yields a collection nothing else holds.
-  private static boolean copy(ExpressionTree expression) {
+  private static boolean copy(ExpressionTree expression, VisitorState state) {
     if (!(expression instanceof MethodInvocationTree call)) {
       return false;
     }
@@ -249,11 +250,37 @@ public final class RecordCollectionCopy extends BugChecker implements ClassTreeM
     String owner = method.owner.getQualifiedName().toString();
     String name = method.name.toString();
     return COPY_OWNERS.contains(owner) && name.equals("copyOf")
+        || jsonCopy(method, state)
         || owner.equals("java.util.stream.Stream") && name.equals("toList")
         || owner.equals("java.util.Collections")
             && name.startsWith("unmodifiable")
             && call.getArguments().getFirst() instanceof NewClassTree created
             && createsStorage(created);
+  }
+
+  /// The two private JSON collection types take defensive copies and retain their checked depth. A
+  /// JDK copy would discard that depth. Only their exact factories in the defining module qualify.
+  private static boolean jsonCopy(Symbol.MethodSymbol method, VisitorState state) {
+    String json = "org.assemblyengine.canonical.json";
+    String owner = method.owner.getQualifiedName().toString();
+    String parameter =
+        switch (owner) {
+          case "org.assemblyengine.canonical.json.Nesting.Elements" ->
+              "java.util.List<org.assemblyengine.canonical.json.JsonValue>";
+          case "org.assemblyengine.canonical.json.Nesting.Members" ->
+              "java.util.Map<java.lang.String,org.assemblyengine.canonical.json.JsonValue>";
+          default -> "";
+        };
+    if (parameter.isEmpty()) return false;
+    var module = state.getElements().getModuleOf(method.owner);
+    return module != null
+        && module.getQualifiedName().contentEquals(json)
+        && (method.owner.flags() & Flags.FINAL) != 0
+        && (method.flags() & Flags.STATIC) != 0
+        && method.name.contentEquals("copyOf")
+        && method.getParameters().size() == 1
+        && method.getParameters().getFirst().asType().toString().equals(parameter)
+        && method.getReturnType().tsym == method.owner;
   }
 
   private static boolean createsStorage(NewClassTree created) {
