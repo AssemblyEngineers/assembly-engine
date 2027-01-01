@@ -66,6 +66,9 @@ class ComponentAdderTest {
       "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e";
   private static final String TWIN =
       "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19";
+  // fixture.kit at a version that carries no library.
+  private static final String KIT_BARE =
+      "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc";
 
   @TempDir Path site;
 
@@ -238,6 +241,39 @@ class ComponentAdderTest {
 
     assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
     assertFalse(Files.exists(site.resolve(".ae/components/" + KIT2 + ".jar")));
+  }
+
+  @Test
+  void aLinkToNothingAtTheLibrarysPlaceIsNotAnAbsentDirectory() throws IOException {
+    give("bare.jar", KIT_BARE);
+    Path library = addedKit();
+    byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
+    Files.move(library, site.resolve("moved"));
+    Files.createSymbolicLink(library, site.resolve("nowhere"));
+
+    for (String file : List.of("other.jar", "bare.jar")) {
+      var refused = assertInstanceOf(Outcome.Refused.class, replace(file));
+      assertEquals(1, refused.findings().size(), file);
+      assertRefused(Cause.MISSING, replace(file));
+      var finding = (Finding) refused.findings().getFirst();
+      assertTrue(
+          finding.message().contains("Something that is not a directory is at"), finding.message());
+    }
+
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
+    assertTrue(Files.isSymbolicLink(library));
+    assertFalse(Files.exists(site.resolve(".ae/components/" + KIT2 + ".jar")));
+  }
+
+  @Test
+  void aLibraryBehindALinkToItsDirectoryIsReplaced() throws IOException {
+    Path library = addedKit();
+    Path moved = Files.move(library, site.resolve("moved"));
+    Files.createSymbolicLink(library, moved);
+
+    assertInstanceOf(Outcome.Done.class, replace("other.jar"));
+
+    assertHolds(kitLibrary().files(), moved, "the old library");
   }
 
   @Test

@@ -1,0 +1,1 @@
+An index search with --replace meets an edited library: the refusal also names the release the search stopped at. Verifies R-DIST-51, R-DIST-52.

@@ -1,0 +1,1 @@
+The edited library again, with the release pinned by --version: there is no search, so the refusal names no release. Verifies R-DIST-51, R-DIST-52.

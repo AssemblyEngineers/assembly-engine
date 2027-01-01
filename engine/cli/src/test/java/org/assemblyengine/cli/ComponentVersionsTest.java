@@ -767,6 +767,40 @@ class ComponentVersionsTest {
     }
   }
 
+  /// The highest release needs a newer echo than the index lists, so judging it as a lock would add
+  /// that conflict to the refusal, and going on to the release below would hide the edit.
+  @Test
+  void anEditedLibraryEndsTheIndexSearchAtTheFirstReleaseThatWouldReplaceIt() throws Exception {
+    String wanting = ",\"minimumVersions\":{\"sample.echo\":\"9.0.0\"}";
+    Path old = carrying(jar("pulse", "1.0.0", "", null, false), "first");
+    Path fitting = carrying(jar("pulse", "2.0.0", "", null, false), "second");
+    Path highest =
+        carrying(jar("pulse", "3.0.0", wanting, null, false, "[\"sample.echo\"]"), "third");
+    var index = new Index();
+    index.add("sample.echo", "1.0.0", jar("echo", "1.0.0", "", null, false));
+    index.add("sample.pulse", "2.0.0", fitting);
+    index.add("sample.pulse", "3.0.0", highest);
+    var server = index.serve(work);
+    try {
+      Path site = site("edited");
+      add(site, false, 0, old);
+      byte[] before = Files.readAllBytes(site.resolve("world.lock"));
+      String digits = library(site, "sample.pulse").substring("sha256:".length());
+      Files.writeString(site.resolve(".ae-world/libraries/" + digits + "/first.ae"), "# mine\n");
+
+      Result result = indexAdd(site, "sample.pulse");
+
+      assertEquals(1, result.exit(), result.output());
+      assertTrue(
+          result.output().contains("The search stopped at sample.pulse 3.0.0."), result.output());
+      assertTrue(result.output().contains("AE8007"), result.output());
+      assertFalse(result.output().contains("AE8006"), result.output());
+      assertArrayEquals(before, Files.readAllBytes(site.resolve("world.lock")));
+    } finally {
+      server.stop(0);
+    }
+  }
+
   /// The jar with a library of one design file, so that two designs make two libraries.
   private static Path carrying(Path jar, String design) throws IOException {
     try (var zip = FileSystems.newFileSystem(jar)) {

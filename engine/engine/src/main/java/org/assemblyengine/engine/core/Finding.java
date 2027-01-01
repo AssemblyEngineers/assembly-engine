@@ -220,7 +220,9 @@ public sealed interface Finding {
       return (code == Code.DISTRIBUTION_COMPONENT
               && (cause == Cause.LOCKED || cause == Cause.LIBRARY_LOCKED))
           || (code == Code.LOCK_LIBRARY
-              && (cause == Cause.FINGERPRINT_MISMATCH || cause == Cause.NOT_A_FILE));
+              && (cause == Cause.FINGERPRINT_MISMATCH
+                  || cause == Cause.NOT_A_FILE
+                  || cause == Cause.MISSING));
     }
 
     /// Whether the reason is what a class scan found, which the message already says in full. The

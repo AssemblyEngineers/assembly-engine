@@ -1,0 +1,6 @@
+component
+add
+fixture.kit
+--replace
+--distribution
+{config}/distribution.json
