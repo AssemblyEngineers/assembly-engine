@@ -170,7 +170,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
         if (!assembly.equals(original.assembly())) continue;
         try (var _ = StoreLocks.readPublication(original)) {
           var files = SharedCells.files(original, last.planId(), PlanReader.Location.PUBLISHED);
-          var checked = SharedCells.checked(original, last.planId(), files);
+          var checked = SharedCells.historical(original, last.planId(), files);
           SharedCells.checkCurrent(original, checked, index, history, apply.stage().orElse(0));
           return;
         }

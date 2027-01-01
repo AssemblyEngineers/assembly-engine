@@ -1312,6 +1312,57 @@ class SharedPlanningTest {
     }
   }
 
+  /// A changed rule can affect the next plan even as the previous transaction awaits settlement.
+  @ParameterizedTest
+  @ValueSource(strings = {"prepared", "done"})
+  void settlesTheRecordedWinnerAfterAYieldChanges(String boundary) throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "dirt");
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    var id = publish();
+    var key = id + ":" + ReceiptStore.idOf(1);
+    var marker = root.resolve(IndexReader.pending(acting));
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      if (boundary.equals("prepared")) {
+        mod.on("POST /v1/transactions", new Reply(202, "{}"));
+        assertInstanceOf(Outcome.Refused.class, send(id, FileDurability.SYSTEM));
+        assertInstanceOf(StoredReceipt.Status.Prepared.class, receipts().getLast().status());
+        mod.on("GET /v1/info", serverInfo())
+            .on(
+                "GET /v1/transactions/" + TransactionState.idOf(key),
+                writeResult(key, 200, new Progress.Done(3)));
+      } else {
+        mod.on("POST /v1/transactions", writeResult(key, 202, new Progress.Done(3)));
+        assertThrows(
+            EngineIoException.class,
+            () ->
+                send(
+                    id,
+                    (path, channel) -> {
+                      channel.force(true);
+                      if (path.equals(marker.resolveSibling("staged")))
+                        throw new IOException("Stopped before decision.");
+                    }));
+        assertInstanceOf(StoredReceipt.Status.Done.class, receipts().getLast().status());
+      }
+      assertFalse(Files.exists(marker));
+      write("world.ae", "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
+      assertTrue(Files.isDirectory(root.resolve(PlanPaths.directory(acting, id))));
+      var settled =
+          SharedWriter.recover(
+              acting, boundary.equals("prepared") ? "servers.json" : "absent.json");
+      assertEquals(new Outcome.Done<>(receipts()), settled);
+      assertEquals(settled, SharedWriter.recover(acting, "absent.json"));
+      assertEquals(1, receipts().size());
+      checkPublishedWrite();
+      assertEquals(1, mod.requests().stream().filter(name -> name.startsWith("POST ")).count());
+      var changed =
+          assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+      assertTrue(changed.getMessage().contains("AE4406"));
+    }
+  }
+
   /// A done receipt commits before the first staged file. Every later stop is replayable.
   @ParameterizedTest
   @ValueSource(strings = {"staged", "pending", "chunk", "manifest", "indexed"})

@@ -17,6 +17,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.Yields;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Comparison;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
@@ -132,8 +133,21 @@ public final class SharedCells {
   /// Require a fully checked comparison before using its manifest or footprint.
   public static Checked checked(OpenedWorld world, String id, Map<String, byte[]> files)
       throws ClaimDesign.Refusal {
+    return checked(world, id, files, Rules.CURRENT);
+  }
+
+  /// A sent request is bound to the comparison that passed preflight under the world lock.
+  static Checked historical(OpenedWorld world, String id, Map<String, byte[]> files)
+      throws ClaimDesign.Refusal {
+    return checked(world, id, files, Rules.RECORDED);
+  }
+
+  /// Keep the same directory and cell checks for both sources of rules.
+  private static Checked checked(
+      OpenedWorld world, String id, Map<String, byte[]> files, Rules rules)
+      throws ClaimDesign.Refusal {
     try {
-      return parse(world, id, files);
+      return parse(world, id, files, rules);
     } catch (ChangedYield changed) {
       throw new ClaimDesign.Refusal(Objects.requireNonNull(changed.getMessage()));
     } catch (Abort invalid) {
@@ -148,7 +162,7 @@ public final class SharedCells {
   public static Reading<Checked> readShared(
       OpenedWorld world, String id, Map<String, byte[]> files) {
     try {
-      return new Reading.Accepted<>(parse(world, id, files));
+      return new Reading.Accepted<>(parse(world, id, files, Rules.CURRENT));
     } catch (Abort invalid) {
       return new Reading.Refused<>(invalid.refusal());
     } catch (IllegalArgumentException invalid) {
@@ -158,7 +172,8 @@ public final class SharedCells {
   }
 
   /// The directory reader already required canonical bytes for every file.
-  private static Checked parse(OpenedWorld world, String id, Map<String, byte[]> files) {
+  private static Checked parse(
+      OpenedWorld world, String id, Map<String, byte[]> files, Rules rules) {
     var shared =
         switch (PlanReader.readShared(world, id, files)) {
           case Reading.Refused<PlanReader.Shared> refused -> throw new Abort(refused.refusal());
@@ -170,7 +185,8 @@ public final class SharedCells {
             shared.plan(),
             shared.contenders(),
             CanonicalJson.write(shared.claims()),
-            shared.registry());
+            shared.registry(),
+            rules);
     return new Checked(shared.plan(), rows);
   }
 
@@ -183,6 +199,23 @@ public final class SharedCells {
     }
   }
 
+  /// Recover one set of direct rules for the entire plan. Recomposition checks each row's exact
+  /// subset, including pairs that must recur wherever the same assemblies meet.
+  private enum Rules {
+    CURRENT,
+    RECORDED;
+
+    /// Each recorded direction may occur in several rows or stages.
+    List<Yields.Pair> pairs(OpenedWorld world, List<PlanRow> rows) {
+      if (this == CURRENT) return world.yields();
+      return rows.stream()
+          .flatMap(row -> row.yields().stream())
+          .distinct()
+          .map(pair -> new Yields.Pair(pair.loser(), pair.winner()))
+          .toList();
+    }
+  }
+
   /// Check both compositions, including their exact yield pairs, before trusting the cell files.
   public static List<PlanRow> read(
       OpenedWorld world,
@@ -190,6 +223,17 @@ public final class SharedCells {
       Map<org.assemblyengine.sync.protocol.Position, List<String>> contenders,
       byte[] bytes,
       Registry registry) {
+    return read(world, plan, contenders, bytes, registry, Rules.CURRENT);
+  }
+
+  /// Recompose each position under the selected rules before checking its stage footprint.
+  private static List<PlanRow> read(
+      OpenedWorld world,
+      PlanReading.Accepted plan,
+      Map<org.assemblyengine.sync.protocol.Position, List<String>> contenders,
+      byte[] bytes,
+      Registry registry,
+      Rules rules) {
     var identity = new ClaimFiles.Identity(world.world(), world.dimension(), world.features());
     var json = new ClaimJson(plan.declared().roles());
     var rows = ClaimFiles.readPlan(identity, world.assembly(), json, bytes);
@@ -197,6 +241,7 @@ public final class SharedCells {
       throw new IllegalArgumentException("The manifest lists a role no claim names.");
     }
     var comparison = comparisons(rows);
+    var pairs = rules.pairs(world, rows);
     var selection = selection(world, plan, comparison);
     var cells = new LinkedHashMap<Position, PlanCell>();
     var units = new LinkedHashMap<Position, Integer>();
@@ -229,7 +274,7 @@ public final class SharedCells {
     var footprint = new LinkedHashSet<Position>();
     comparison.forEach(row -> footprint.add(row.at()));
     for (var row : comparison) {
-      checkRow(world, selection, row, remaining.remove(row.at()), plan);
+      checkRow(world.dimension(), pairs, selection, row, remaining.remove(row.at()), plan);
       if (plan.staging().isEmpty()) checkDependencies(row, footprint);
     }
     if (!remaining.isEmpty()) throw new IllegalArgumentException("A plan cell lacks a claim row.");
@@ -300,7 +345,8 @@ public final class SharedCells {
   /// A new claim takes its original from the snapshot. For a cell with no transaction entry the
   /// only available evidence is the visible before content or the newly recorded original.
   private static void checkRow(
-      OpenedWorld world,
+      String dimension,
+      List<Yields.Pair> pairs,
       ClaimComposition.Selection selection,
       PlanRow row,
       @org.jspecify.annotations.Nullable PlanCell actual,
@@ -316,7 +362,7 @@ public final class SharedCells {
           case ConflictCell _ -> unchanged;
           case null -> unchanged;
         };
-    var composition = new ClaimComposition(world.dimension(), world.yields(), merges(row));
+    var composition = new ClaimComposition(dimension, pairs, merges(row));
     var comparison =
         composition.compare(
             row.at(),
