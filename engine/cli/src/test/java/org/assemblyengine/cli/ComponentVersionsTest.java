@@ -304,6 +304,21 @@ class ComponentVersionsTest {
   }
 
   @Test
+  void aJarBuiltAgainUnderTheSameReleaseIsNamedAsAnotherJar() throws Exception {
+    Path site = site("rebuilt");
+    add(site, false, 0, jar("pulse", "1.9.0", "", null, false));
+    Path rebuilt = jar("pulse", "1.9.0", "", null, true);
+    Result refused = run(site, false, List.of("component", "add", "--file", rebuilt.toString()));
+    assertEquals(1, refused.exit(), refused.output());
+    assertTrue(
+        refused
+            .output()
+            .contains(
+                "sample.pulse 1.9.0, and only --replace changes that to another jar of 1.9.0."),
+        refused.output());
+  }
+
+  @Test
   void allPairingsAndAnOfflineBatch() throws Exception {
     Path old = jar("pulse", "1.9.0", "", null, false);
     Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);

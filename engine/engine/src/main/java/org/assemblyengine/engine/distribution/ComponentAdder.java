@@ -868,7 +868,8 @@ public final class ComponentAdder {
             + " "
             + locked.get()
             + ", and only --replace changes that to "
-            + wanted
+            // A jar can be built again without a new release, and then only its bytes differ.
+            + (wanted.equals(locked.get()) ? "another jar of " + wanted : wanted)
             + ". "
             + ComponentRegistry.replacementCommands(ids));
   }
