@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.extension.api.Name;
@@ -68,8 +69,18 @@ final class NestedQueries {
 
   /// Find the enclosing declared row, including the end of an unfinished body.
   static Optional<Row> at(EditorResult.Kind kind, Block root, int offset) {
-    return rows(kind, root).stream()
-        .filter(row -> row.block().kind().start() <= offset)
+    return enclosing(rows(kind, root), offset, block -> block.kind().start() <= offset);
+  }
+
+  /// Complete a child word in its parent. The child owns the rest of its header and body.
+  static Optional<Row> completionScope(List<Row> rows, int offset) {
+    return enclosing(rows, offset, block -> block.kind().end() < offset);
+  }
+
+  /// Parents precede their children, so the last containing row is the innermost one.
+  private static Optional<Row> enclosing(List<Row> rows, int offset, Predicate<Block> entered) {
+    return rows.stream()
+        .filter(row -> entered.test(row.block()))
         .filter(row ->
             offset < row.block().end() || (!row.block().complete() && offset == row.block().end()))
         .reduce((_, inner) -> inner);

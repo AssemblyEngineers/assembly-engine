@@ -115,6 +115,25 @@ class NestedQueriesTest {
   }
 
   @Test
+  void completesAChildWordInItsParentBody() {
+    String source = "sequence dawn { pulse high { chime echo {} } }";
+    int offset = source.indexOf("chime") + 2;
+    assertEquals(
+        List.of("chime"),
+        queries(source).completion(PATH, offset).stream()
+            .map(EditorQuery.Completion::label)
+            .toList());
+  }
+
+  @Test
+  void keepsUndeclaredChildrenInsideAQualifiedElement() {
+    String source = "sequence song.dawn { sequence hidden {} }";
+    assertEquals(
+        List.of("song.dawn"),
+        queries(source).symbols(PATH).stream().map(EditorQuery.Symbol::name).toList());
+  }
+
+  @Test
   void hidesListsSuppliedByDescendantsOfAnotherList() {
     var chime =
         new NestedBlock(
