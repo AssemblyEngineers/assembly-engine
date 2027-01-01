@@ -160,10 +160,9 @@ public final class ComponentRemover {
   /// The IDs each library that stays uses. A library that is edited or broken gives none, and a
   /// load of the world already reports it.
   private Map<String, List<String>> libraryUses(Removal removal) throws EngineIoException {
-    Set<String> locked = removal.present().components().keySet();
     var uses = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
     for (Map.Entry<String, Fingerprint> library : removal.libraries().entrySet()) {
-      LockedLibraries.uses(layout, library.getValue(), locked)
+      LockedLibraries.uses(layout, library.getValue())
           .ifPresent(ids -> uses.put(library.getKey(), ids));
     }
     return uses;
@@ -358,10 +357,27 @@ public final class ComponentRemover {
 
   /// The findings a load gives with the new lock and does not give now.
   private List<Finding> worse(byte[] lock) throws EngineIoException {
-    List<Finding> known = current.loaded().stream().map(LockedSite::withoutUnmetNames).toList();
+    List<Finding> known = current.loaded().stream().map(ComponentRemover::withoutAdvice).toList();
     return current.loaded(new ComponentRegistry.Candidate(lock, Map.of())).stream()
-        .filter(finding -> !known.contains(LockedSite.withoutUnmetNames(finding)))
+        .filter(finding -> !known.contains(withoutAdvice(finding)))
         .toList();
+  }
+
+  /// The finding without the parts that change when another component leaves the lock. A release
+  /// finding suggests a command that lists every component with a failing release, so its text gets
+  /// shorter although the two releases it is about are the same.
+  private static Finding withoutAdvice(Finding finding) {
+    return finding instanceof Finding.Named named && named.releaseRefusal()
+        ? new Finding.Named(
+            named.code(),
+            named.cause(),
+            named.place(),
+            named.name(),
+            FindingCells.NONE,
+            "",
+            Finding.Propagation.NONE,
+            named.provider())
+        : LockedSite.withoutUnmetNames(finding);
   }
 
   // What the run did

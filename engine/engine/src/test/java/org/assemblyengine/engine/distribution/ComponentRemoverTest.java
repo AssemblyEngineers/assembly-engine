@@ -63,6 +63,12 @@ class ComponentRemoverTest {
       "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc";
   private static final String TWIN_JAR =
       "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19";
+  private static final String BASE_JAR =
+      "7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145";
+  private static final String LEFT_JAR =
+      "7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0";
+  private static final String RIGHT_JAR =
+      "ca767e5ed512fadbf0a6fb987932405b672c38233109be9cb79874c6f3a62796";
   private static final String KIT = "fixture.kit";
   private static final String TWIN = "fixture.twin";
   private static final String OVERWORLD = "minecraft:overworld";
@@ -134,6 +140,37 @@ class ComponentRemoverTest {
       }
     }
     return bytes.toByteArray();
+  }
+
+  /// Locks and stores a fixture's jar as release 1.0.0 of the id, with these members added to its
+  /// descriptor.
+  private Fingerprint release(String id, String fixture, String members) throws IOException {
+    var bytes = new ByteArrayOutputStream();
+    try (var in = new ZipInputStream(Files.newInputStream(JARS.resolve(fixture + ".jar")));
+        var out = new ZipOutputStream(bytes)) {
+      out.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+      out.write(
+          "Manifest-Version: 1.0\r\nImplementation-Version: 1.0.0\r\n\r\n"
+              .getBytes(StandardCharsets.UTF_8));
+      out.closeEntry();
+      for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+        if (entry.getName().startsWith("META-INF/assembly/library")) continue;
+        out.putNextEntry(new ZipEntry(entry.getName()));
+        String text = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+        if (entry.getName().equals("component.json")) {
+          text =
+              text.replaceFirst("\"id\": \"[^\"]+\"", "\"id\": \"" + id + "\"")
+                  .replaceFirst("\\{", "{" + members);
+        }
+        out.write(text.getBytes(StandardCharsets.ISO_8859_1));
+        out.closeEntry();
+      }
+    }
+    Fingerprint print = Fingerprint.of(bytes.toByteArray());
+    Files.write(jar(print), bytes.toByteArray());
+    components.put(id, print);
+    writeLock();
+    return print;
   }
 
   private void writeLock() throws IOException {
@@ -338,6 +375,44 @@ class ComponentRemoverTest {
   }
 
   @Test
+  void aLibraryThatAlsoUsesAnUnlockedIdKeepsTheComponent() throws IOException {
+    lock(KIT, KIT_JAR, Map.of());
+    lock(
+        TWIN,
+        TWIN_JAR,
+        Map.of("library.json", "{\"uses\": [\"fixture.kit\", \"sample.other\"]}\n"));
+
+    assertTrue(
+        refused(KIT).stream()
+            .anyMatch(finding ->
+                finding.cause() == Cause.USED
+                    && finding.message().contains("The locked library fixture.twin uses")));
+  }
+
+  @Test
+  void aReleaseThatStaysTooOldDoesNotKeepAnotherComponent() throws IOException {
+    String minimum = "\"minimumVersions\": {\"fixture.base\": \"2.0.0\"},";
+    release("fixture.base", BASE_JAR, "");
+    release("fixture.left", LEFT_JAR, minimum);
+    release("fixture.right", RIGHT_JAR, minimum);
+
+    assertEquals("fixture.left", removed("fixture.left").removed().getFirst().id());
+    assertLocked(List.of("fixture.base", "fixture.right"), List.of());
+  }
+
+  @Test
+  void aFindingThatOnlyTheNewLockGivesRefuses() throws IOException {
+    // Two IDs with one last segment stop a load before it looks for the missing jar.
+    Files.delete(jar(release(KIT, KIT_JAR, "")));
+    release("sample.kit", KIT_JAR, "");
+
+    var finding = refused("sample.kit").getFirst();
+
+    assertEquals(Code.LOCK_COMPONENT, finding.code(), finding.message());
+    assertTrue(finding.message().contains(KIT), finding.message());
+  }
+
+  @Test
   void aLibraryOfAComponentCanGoInTheSameCommand() throws IOException {
     lock(KIT, KIT_JAR, Map.of());
     lock(TWIN, TWIN_JAR, ARCH_LIBRARY);
@@ -503,6 +578,18 @@ class ComponentRemoverTest {
     assertEquals(
         List.of("bay/data/solved/bell.dat", "bay/data/stores/fixture.kit/"), removed(KIT).left());
     assertTrue(Files.exists(root.resolve("bay/data/solved/bell.dat")));
+  }
+
+  @Test
+  void aSolvedFileWhosePathADesignStillContainsIsNotNamed() throws IOException {
+    lock(KIT, KIT_JAR, Map.of());
+    Files.writeString(
+        root.resolve("bay/tower.ae"), "post tower { shape = \"data/solved/bell.dat\" }\n");
+    solved("bell.dat", KIT);
+    solved("gong.dat", KIT);
+    bindings(Map.of("bell.dat", "bay.bell", "gong.dat", "bay.gong"));
+
+    assertEquals(List.of("bay/data/solved/gong.dat"), removed(KIT).left());
   }
 
   @Test

@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.distribution;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.SolutionBindings;
@@ -57,13 +59,26 @@ final class LeftInPlace {
                       .isPresent())
               .toList();
       Map<String, Set<String>> bound = SolutionBindings.elements(layout, named);
+      List<String> designs = designs(layout);
       return named.stream()
           .filter(bound::containsKey)
           .filter(path -> Collections.disjoint(bound.get(path), declared.get()))
+          .filter(path -> designs.stream().noneMatch(text -> text.contains(path)))
           .toList();
     } catch (EngineIoException _) {
       return List.of();
     }
+  }
+
+  /// The texts of the assembly's designs. The table of bindings knows only the members that were
+  /// solved, and any other member can read the same file by its path, which has one spelling.
+  private static List<String> designs(WorldView layout) throws EngineIoException {
+    var texts = new ArrayList<String>();
+    for (String file : SiteDirectory.list(layout.assemblyRoot())) {
+      texts.add(
+          new String(SiteDirectory.read(layout.assemblyRoot(), file), StandardCharsets.UTF_8));
+    }
+    return texts;
   }
 
   /// Whether a group of a checked header is of one of the components. A group starts with its
