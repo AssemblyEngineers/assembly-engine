@@ -14,6 +14,8 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import net.ltgt.gradle.errorprone.CheckSeverity;
 import net.ltgt.gradle.errorprone.ErrorProneOptions;
+import org.assemblyengine.build.api.PublishedApiCheck;
+import org.assemblyengine.build.api.RecordPublishedApi;
 import org.assemblyengine.build.modules.ModuleTableCheck;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -28,6 +30,7 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult;
 import org.gradle.api.plugins.ExtensionAware;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository;
 import org.gradle.api.tasks.ClasspathNormalizer;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SourceSet;
@@ -46,7 +49,8 @@ import org.gradle.testing.jacoco.tasks.JacocoReport;
 
 /// The convention every engine module applies: the Java 25 compiler targeting the module's level,
 /// the compile-time gates, the Eclipse compiler check of every source set, the formatter, JUnit, a
-/// conformance test source set and the module table check.
+/// conformance test source set, the module table check and, for a published module, the check of
+/// its API against the published one.
 public final class AssemblyJavaPlugin implements Plugin<Project> {
   private static final String BASE_PACKAGE = "org.assemblyengine";
   private static final int COMPILER_LEVEL = 25;
@@ -85,6 +89,66 @@ public final class AssemblyJavaPlugin implements Plugin<Project> {
       configureTests(project, settings);
       registerModuleTableCheck(project, settings);
     });
+    // Every module that can be published gets these checks, without having to ask for them.
+    project
+        .getPluginManager()
+        .withPlugin("maven-publish", _ -> registerPublishedApiChecks(project));
+  }
+
+  private static void registerPublishedApiChecks(Project project) {
+    var tasks = project.getTasks();
+    var record = project.getLayout().getProjectDirectory().file("published-api.txt");
+    var classes =
+        tasks.named("compileJava", JavaCompile.class).flatMap(JavaCompile::getDestinationDirectory);
+    Provider<String> version = project.provider(() -> project.getVersion().toString());
+
+    tasks
+        .withType(PublishedApiCheck.class)
+        .configureEach(check -> {
+          check.setGroup("verification");
+          check.getClasses().set(classes);
+          check.getRecord().from(record);
+          check.getModule().set(project.getName());
+          check.getModuleVersion().set(version);
+        });
+    var published =
+        tasks.register(
+            "publishedApiCheck",
+            PublishedApiCheck.class,
+            check -> {
+              check.setDescription("Fails when the API differs from the one this version has.");
+              check.getPublishing().set(false);
+            });
+    tasks.named("check", check -> check.dependsOn(published));
+
+    var recorded =
+        tasks.register(
+            "recordedApiCheck",
+            PublishedApiCheck.class,
+            check -> {
+              check.setDescription("Fails when the version to publish is not recorded.");
+              check.getPublishing().set(true);
+            });
+    // A local repository is for trying a version out, so it takes one that is not recorded.
+    tasks
+        .withType(PublishToMavenRepository.class)
+        .configureEach(publish ->
+            publish.dependsOn(
+                project.provider(() ->
+                    "file".equals(publish.getRepository().getUrl().getScheme())
+                        ? List.of()
+                        : List.of(recorded))));
+
+    tasks.register(
+        "recordPublishedApi",
+        RecordPublishedApi.class,
+        task -> {
+          task.setGroup("publishing");
+          task.setDescription("Records the API of the version that is published next.");
+          task.getClasses().set(classes);
+          task.getRecord().set(record);
+          task.getModuleVersion().set(version);
+        });
   }
 
   private static void addDependencies(Project project, VersionCatalog libs) {

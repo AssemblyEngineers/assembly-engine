@@ -58,6 +58,36 @@ for the client of the test host.
 ./gradlew check
 ```
 
+## Published APIs
+
+`extension-api` and `authoring-api` are published as libraries, each with its own version in its
+`build.gradle.kts`. A published version never changes, so a change to what the library offers needs
+a new number, also when it only adds something.
+
+`published-api.txt` in each of these modules holds the last published version and what that version
+offers: the modules it requires, the exported packages and, in them, the public and protected types
+and members with their generic types, annotations and the values of constants. Record components,
+enum constants, permitted subtypes and whether an interface method has a default body count too. A
+module required only with `static` does not count, since callers do not need it. A hidden type counts
+with its members when a public type extends it, and with its declaration alone when a public
+declaration only names it. A public type inside a hidden one counts with its members as soon as a
+public declaration names it, since callers can use them. Method bodies and comments do not count,
+and neither do packages exported only to named modules.
+
+`publishedApiCheck`, which is part of `check`, compares the record with the compiled classes. While
+the module has the recorded version, any difference fails the build and is listed. Raise the version
+in `build.gradle.kts` to go on.
+
+To publish a version, record it first and merge the record. Then start the Publish API workflow by
+hand on `main`. It publishes only a version whose record matches the classes.
+
+```sh
+./gradlew :extension-api:recordPublishedApi
+```
+
+The task does not rewrite a version that is already recorded. If the API has to change between the
+record and its publication, raise the version again.
+
 ## Releases
 
 A release holds `ae` for macOS and Linux, on arm64 and x64, the sync mod for Minecraft 1.20.1,
