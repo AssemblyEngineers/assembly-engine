@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +16,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -283,6 +286,95 @@ class CommandLogProcessTest {
     assertFalse(log.contains("fixture failure"), log);
   }
 
+  /// The solver ends well, and what it solved no longer fits the world that was edited meanwhile.
+  @Test
+  void explainsASolveThatWasRefusedAfterItsSolver() throws IOException, InterruptedException {
+    Path site = Files.createDirectories(temp.resolve("solve"));
+    TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, "transport track {}\n");
+    Files.writeString(site.resolve("solve-done"), "");
+    Path hold = Files.writeString(site.resolve("solve-hold"), "");
+    var edit =
+        CompletableFuture.runAsync(() -> {
+          try {
+            while (Files.notExists(site.resolve("solve-waiting"))) Thread.sleep(20);
+            Files.writeString(
+                site.resolve("bay/extra.ae"), "box " + PRIVATE + " {\n  " + PRIVATE + "\n");
+            Files.delete(hold);
+          } catch (IOException | InterruptedException failure) {
+            throw new IllegalStateException(failure);
+          }
+        });
+    Outcome outcome =
+        runIn(
+            site,
+            logs(),
+            EARLY,
+            "--json solve bay.track --component fixture.transport --solver route".split(" ", -1));
+    assertTrue(edit.isDone(), outcome.toString());
+    edit.join();
+
+    assertEquals(1, outcome.status(), outcome.out() + outcome.err());
+    String log = log(Path.of(logs()));
+    String line =
+        "refused: the solved result cannot be offered for review:"
+            + " java.lang.IllegalArgumentException\n    at ";
+    assertTrue(log.contains(line), log);
+    assertTrue(log.contains("SolveAcceptance."), log);
+    assertFalse(log.contains(PRIVATE), log);
+  }
+
+  /// The solver ends well, and its result cannot be kept.
+  @Test
+  void explainsASolvedResultThatCannotBeUsed() throws IOException, InterruptedException {
+    Path site = Files.createDirectories(temp.resolve("solve"));
+    TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, "transport track {}\n");
+    Files.writeString(site.resolve("solve-collide"), "");
+    Outcome outcome =
+        runIn(
+            site,
+            logs(),
+            EARLY,
+            "--json solve bay.track --component fixture.transport --solver route".split(" ", -1));
+
+    assertEquals(1, outcome.status(), outcome.out() + outcome.err());
+    assertTrue(outcome.out().contains("cannot stage solution"), outcome.out());
+    String log = log(Path.of(logs()));
+    assertTrue(
+        log.contains(
+            "the solver or the survey failed: java.lang.IllegalArgumentException\n    at "),
+        log);
+    assertTrue(log.contains("WorkerResult."), log);
+  }
+
+  @Test
+  void explainsAFailedRequestWithoutTheAddress() throws IOException, InterruptedException {
+    Path site = world("site");
+    int closed;
+    try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      closed = socket.getLocalPort();
+    }
+    // The key is the base point of the curve, since nothing is ever signed with it.
+    Files.writeString(
+        site.resolve("distribution.json"),
+        "{\"index\":\"http://127.0.0.1:%d/%s/\",\"keys\":[\"58%s\"]}"
+            .formatted(closed, PRIVATE, "66".repeat(31)));
+    Outcome outcome =
+        runIn(
+            site,
+            logs(),
+            EARLY,
+            "component add sample.chime --distribution distribution.json".split(" ", -1));
+
+    assertEquals(4, outcome.status(), outcome.out() + outcome.err());
+    assertTrue((outcome.out() + outcome.err()).contains(PRIVATE), outcome.toString());
+    String log = log(Path.of(logs()));
+    assertTrue(
+        log.matches("(?s).*EngineIoException: requesting the server failed: [A-Za-z]+\n    at .*"),
+        log);
+    assertFalse(log.contains(PRIVATE), log);
+    assertFalse(log.contains("127.0.0.1"), log);
+  }
+
   @Test
   void explainsAFailedRegistrationWithoutWhatItSaid() throws IOException, InterruptedException {
     Path site = Files.createDirectories(temp.resolve("solve"));
@@ -431,7 +523,8 @@ class CommandLogProcessTest {
     Outcome outcome = runWith(input, site, logs(), EARLY, "lsp");
 
     String log = log(Path.of(logs()));
-    assertTrue(log.matches("(?s).*refused[a-z :]*AE\\d{4}.*"), outcome + log);
+    String line = "refused to start the session: the world cannot be opened: AE\\d{4}\n";
+    assertTrue(log.matches("(?s).*" + line + ".*"), outcome + log);
     assertFalse(log.contains(PRIVATE), log);
   }
 

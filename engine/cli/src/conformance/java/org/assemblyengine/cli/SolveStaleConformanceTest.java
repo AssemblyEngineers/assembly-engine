@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -150,6 +151,45 @@ class SolveStaleConformanceTest {
         text.out());
     assertEquals(before, tree(site));
     assertTrue(Files.notExists(site.resolve(".ae-world/jobs/serve-1")));
+  }
+
+  /// The solvers end well, and what they solved no longer fits the world that was edited meanwhile.
+  /// The log file names the fault and where it was found, and nothing that the design says.
+  @Test
+  void logsWhyTheSolvedResultsCannotBeOffered() throws Exception {
+    Path site = temp.resolve("edited");
+    LinkSite.layWorld(site, "line beta {}\nline alpha {}\n", "");
+    Files.writeString(site.resolve(LoggedRun.HELD), "box privateword {\n  privateword\n");
+    Path logs = temp.resolve("logs");
+    Path printed = temp.resolve("printed");
+    var command = LoggedRun.command();
+    command.addAll(List.of(logs.toString(), "2027-01-31T10:00:00Z"));
+    command.addAll(List.of("--json", "solve", "--assembly", "bay", "--stale"));
+    command.addAll(SolveGuardConformanceTest.selectors(site));
+    Process process =
+        new ProcessBuilder(command)
+            .directory(site.toFile())
+            .redirectErrorStream(true)
+            .redirectOutput(printed.toFile())
+            .start();
+    try {
+      process.getOutputStream().close();
+      assertTrue(process.waitFor(2, TimeUnit.MINUTES), "the command did not end");
+    } finally {
+      process.destroyForcibly();
+    }
+
+    assertEquals(1, process.exitValue(), Files.readString(printed));
+    var log = new StringBuilder();
+    try (var files = Files.list(logs)) {
+      for (Path file : files.sorted().toList()) log.append(Files.readString(file));
+    }
+    String reason =
+        "refused: the solved results cannot be offered for review:"
+            + " java.lang.IllegalArgumentException\n    at ";
+    assertTrue(log.indexOf(reason) >= 0, log + Files.readString(printed));
+    assertTrue(log.indexOf("SolveAcceptance.") >= 0, log::toString);
+    assertEquals(-1, log.indexOf("privateword"), log::toString);
   }
 
   /// The steps of an ambiguous refusal are followed as written, each running one solver on the
