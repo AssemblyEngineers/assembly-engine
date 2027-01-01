@@ -188,6 +188,7 @@ final class StandaloneWorker {
     try {
       reported = result(jobs, job, selected, element, end, earlier);
     } catch (IllegalArgumentException invalid) {
+      CommandLog.jobFailed(invalid);
       String summary = invalid.getClass().getName() + ": " + invalid.getMessage();
       var failed = new JobEnd.Failed(summary);
       reported = result(jobs, job, selected, element, failed, earlier);

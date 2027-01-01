@@ -74,7 +74,8 @@ class CommandLogProcessTest {
 
     assertEquals(0, outcome.status(), outcome.err());
     String log = log(Path.of(logs()));
-    assertTrue(log.contains("ae " + ToolVersion.current() + " started (Java "), log);
+    String java = " started (Java " + Runtime.version() + ", ";
+    assertTrue(log.contains("ae " + ToolVersion.current() + java), log);
     assertTrue(log.contains("command: ae plan\n"), log);
     assertTrue(log.contains("ended with status 0 (FINISHED) after 1500 ms"), log);
   }
@@ -149,6 +150,148 @@ class CommandLogProcessTest {
     assertTrue(log.contains("LoggedRun.main(LoggedRun.java:"), log);
   }
 
+  @Test
+  void explainsARefusedConversion() throws IOException, InterruptedException {
+    Path site = Files.createDirectories(temp.resolve("original"));
+    Path header = site.resolve("site.ae");
+    Files.writeString(header, "site " + PRIVATE + " {\n  language = 1\n");
+    Outcome preview = convert(site, "--preview");
+
+    assertEquals(1, preview.status(), preview.err());
+    assertTrue(preview.out().contains(PRIVATE), preview.out());
+    String log = log(Path.of(logs()));
+    assertTrue(log.matches("(?s).*refused: (site\\.ae: )?AE1001.*"), log);
+    assertFalse(log.contains(PRIVATE), log);
+
+    Files.writeString(
+        header,
+        "site hall { language = 1 dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    Files.writeString(
+        Files.createDirectories(site.resolve(".ae/index")).resolve("pending.json"), "{}");
+    assertEquals(1, convert(site, "--preview").status());
+    assertTrue(log(Path.of(logs())).contains("refused: .ae/index/pending.json: "), this::logged);
+
+    Outcome confirmed = convert(site, "--confirm", "0".repeat(64));
+    assertEquals(1, confirmed.status(), confirmed.out() + confirmed.err());
+    assertTrue(log(Path.of(logs())).contains("Preview changed. Review it again.\n"), this::logged);
+  }
+
+  private Outcome convert(Path site, String... options) throws IOException, InterruptedException {
+    var arguments = new ArrayList<>(List.of("world", "convert", "--assembly", "bay"));
+    arguments.addAll(List.of(options));
+    return runIn(site, logs(), EARLY, arguments.toArray(String[]::new));
+  }
+
+  @Test
+  void explainsAFailedSolverWithoutWhatItSaid() throws IOException, InterruptedException {
+    Path site = Files.createDirectories(temp.resolve("solve"));
+    TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, "transport track {}\n");
+    Files.writeString(site.resolve("solve-fail"), "");
+    Outcome outcome =
+        runIn(
+            site,
+            logs(),
+            EARLY,
+            "--json solve bay.track --component fixture.transport --solver route".split(" ", -1));
+
+    assertEquals(1, outcome.status(), outcome.out() + outcome.err());
+    assertTrue(outcome.out().contains("fixture failure"), outcome.out());
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("running as the standalone child process\n"), log);
+    assertTrue(
+        log.contains("the solver or the survey failed: java.lang.IllegalStateException\n    at "),
+        log);
+    assertTrue(log.contains("SolveTools."), log);
+    assertFalse(log.contains("fixture failure"), log);
+  }
+
+  @Test
+  void explainsARunThatItsTimeLimitEnded() throws IOException, InterruptedException {
+    Path site = PlanTimeLimitTest.site("timed-out", temp.resolve("timed-out"));
+    Outcome outcome =
+        runIn(
+            site,
+            logs(),
+            EARLY,
+            "plan --assembly bay --snapshot bda5 --registry 505d --time-limit 1s".split(" ", -1));
+
+    assertEquals(5, outcome.status(), outcome.err());
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("refused: the time limit ran out before the plan was decided\n"), log);
+  }
+
+  @Test
+  void leavesTheRepliesOfABatchAlone() throws IOException, InterruptedException {
+    Path first = world("first");
+    Path second = world("second");
+    String broken = "box " + PRIVATE + " {\n  " + PRIVATE + "\n";
+    for (Path site : List.of(first, second)) {
+      Files.writeString(site.resolve("bay/floor.ae"), broken);
+    }
+    Outcome without = runWith(batch(first), first, "off", EARLY, "batch");
+    Outcome logged = runWith(batch(second), second, logs(), EARLY, "batch");
+
+    assertEquals(without, logged);
+    assertTrue(logged.out().contains(PRIVATE), logged.toString());
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("command: ae plan\n"), log);
+    assertTrue(log.contains("refused: AE"), log);
+    assertTrue(log.contains("request ended with status 1\n"), log);
+    assertFalse(log.contains(PRIVATE), log);
+  }
+
+  /// A request that the design refuses, and one that no command can take.
+  private static Input batch(Path site) {
+    String words = "\"" + String.join("\",\"", PLAN.split(" ", -1)) + "\"";
+    String request = "{\"id\":\"1\",\"site\":\"" + site + "\",\"args\":[" + words + "]}\n";
+    return new Input(request + "no request\n", "invalid request");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"lsp", "serve"})
+  void leavesTheMessagesOfASessionAlone(String command) throws IOException, InterruptedException {
+    Path site = world("session").toRealPath();
+    String messages =
+        frame(WorkerListFixtures.initialize(site, ""))
+            + frame("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}")
+            + frame("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
+    var input = new Input(messages, "\"id\":2");
+    Outcome without = runWith(input, site, "off", EARLY, command);
+    Outcome logged = runWith(input, site, logs(), EARLY, command);
+
+    assertEquals(0, without.status(), without.toString());
+    assertTrue(without.out().startsWith("Content-Length: "), without.toString());
+    assertEquals(without, logged);
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("command: ae " + command + "\n"), log);
+    assertEquals(command.equals("serve"), log.contains("started the compile process "), log);
+  }
+
+  private static String frame(String body) {
+    return "Content-Length: " + body.length() + "\r\n\r\n" + body;
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"compile", "worker", "standalone"})
+  void namesTheRoleOfAChildProcess(String role) throws IOException, InterruptedException {
+    Path site = world("site");
+    Outcome without = runIn(site, "off", EARLY, LoggedRun.CHILD, role);
+
+    assertEquals(without, runIn(site, logs(), EARLY, LoggedRun.CHILD, role));
+    assertTrue(
+        log(Path.of(logs())).contains("running as the " + role + " child process\n"), this::logged);
+  }
+
+  /// The log for the message of a failed assertion.
+  private String logged() {
+    try {
+      return log(Path.of(logs()));
+    } catch (IOException failure) {
+      return failure.toString();
+    }
+  }
+
   private String logs() {
     return temp.resolve("logs").toString();
   }
@@ -167,15 +310,18 @@ class CommandLogProcessTest {
   /// Runs `ae` in the world in a process of its own, as logging starts once for each process.
   private Outcome runIn(Path site, String logs, String time, String... arguments)
       throws IOException, InterruptedException {
-    var command =
-        new ArrayList<>(
-            List.of(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp",
-                System.getProperty("java.class.path"),
-                LoggedRun.class.getName(),
-                logs,
-                time));
+    return runWith(new Input("", ""), site, logs, time, arguments);
+  }
+
+  /// What a command reads, and the text of its last reply. Its input stays open until that reply,
+  /// as the end of the input ends a session at once.
+  private record Input(String text, String lastReply) {}
+
+  /// Runs `ae` as [#runIn] does, with the input.
+  private Outcome runWith(Input input, Path site, String logs, String time, String... arguments)
+      throws IOException, InterruptedException {
+    var command = LoggedRun.command();
+    command.addAll(List.of(logs, time));
     command.addAll(List.of(arguments));
     Path out = Files.createTempFile(temp, "out", "");
     Path err = Files.createTempFile(temp, "err", "");
@@ -186,6 +332,13 @@ class CommandLogProcessTest {
             .redirectError(err.toFile())
             .start();
     try {
+      try (var in = process.getOutputStream()) {
+        in.write(input.text().getBytes(StandardCharsets.UTF_8));
+        in.flush();
+        while (process.isAlive() && !Files.readString(out).contains(input.lastReply())) {
+          Thread.sleep(20);
+        }
+      }
       assertTrue(process.waitFor(60, TimeUnit.SECONDS), "the command did not end");
     } finally {
       process.destroyForcibly();

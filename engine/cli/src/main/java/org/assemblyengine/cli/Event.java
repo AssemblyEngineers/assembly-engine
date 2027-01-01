@@ -8,9 +8,11 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
@@ -27,6 +29,7 @@ import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.layout.WorldView;
 
 /// One event of a command's stream: started, progress, then exactly one of finished, refused or
 /// failed; a sandbox apply's warnings come between the start and the rest. An event carries no
@@ -40,13 +43,18 @@ import org.assemblyengine.engine.core.Finding;
 /// refusal and the failure.
 sealed interface Event {
   /// A conversion preview, confirmation or recovery returns one complete canonical object.
-  record WorldConversion(JsonObject result, int createdFiles, long stagingBytes) implements Event {
-    WorldConversion(JsonObject result) {
-      this(result, 0, 0);
+  ///
+  /// @param refusal what refused the operation as a whole, for the log, since the result can quote
+  ///   a design
+  record WorldConversion(
+      JsonObject result, int createdFiles, long stagingBytes, Optional<WorldView.Invalid> refusal)
+      implements Event {
+    WorldConversion(ConversionOutcome outcome) {
+      this(outcome.result(), 0, 0, outcome.refusal());
     }
 
     WorldConversion(ConversionPreview preview) {
-      this(preview.result(), preview.createdFiles(), preview.stagingBytes());
+      this(preview.result(), preview.createdFiles(), preview.stagingBytes(), preview.refusal());
     }
 
     /// Space is a local observation outside the canonical preview.
@@ -59,9 +67,15 @@ sealed interface Event {
     boolean refused(Rendering rendering) {
       if (new JsonString("refused").equals(result.members().get("status"))) return true;
       if (rendering == Rendering.TEXT && insufficientSpace()) return true;
+      return !refusals().isEmpty();
+    }
+
+    /// The refusals a preview lists, each with its path and its reason.
+    List<JsonValue> refusals() {
       return result.members().get("preview") instanceof JsonObject preview
-          && preview.members().get("refusals") instanceof JsonArray refusals
-          && !refusals.elements().isEmpty();
+              && preview.members().get("refusals") instanceof JsonArray refusals
+          ? refusals.elements()
+          : List.of();
     }
   }
 

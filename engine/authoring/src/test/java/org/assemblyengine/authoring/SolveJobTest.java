@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.DataFile;
 import org.assemblyengine.authoring.api.Outcome;
@@ -172,6 +173,35 @@ class SolveJobTest {
         SolveJob.summary(new IllegalStateException(half)));
   }
 
+  @Test
+  void keepsWhatTheCallbackThrewAndNothingElse() {
+    var broken = new IllegalStateException("broken");
+    var failing = job(new ArrayList<>());
+    assertEquals(Optional.empty(), failing.thrown());
+    failing.run(
+        offered((problem, job) -> {
+          throw broken;
+        }),
+        null,
+        ROUTE,
+        List.of());
+    assertSame(broken, failing.thrown().orElseThrow());
+
+    var surveying = job(new ArrayList<>());
+    surveying.run(
+        offeredSurvey((problem, job) -> {
+          throw broken;
+        }),
+        null);
+    assertSame(broken, surveying.thrown().orElseThrow());
+
+    // It failed, but for what it returned.
+    var empty = job(new ArrayList<>());
+    assertInstanceOf(
+        JobEnd.Failed.class, empty.run(offered((problem, job) -> null), null, ROUTE, List.of()));
+    assertEquals(Optional.empty(), empty.thrown());
+  }
+
   /// A throwable whose binary name differs from its canonical name.
   static final class Nested extends RuntimeException {
     private static final long serialVersionUID = 1L;
@@ -182,12 +212,14 @@ class SolveJobTest {
   }
 
   private static JobEnd survey(Surveyor surveyor) {
-    var offered =
-        new OfferedSurvey(
-            "fixture.roads",
-            new SurveyDeclaration(new Name("copy"), List.of(), surveyor),
-            EditorResult.Presentation.EMPTY);
-    return job(new ArrayList<>()).run(offered, null);
+    return job(new ArrayList<>()).run(offeredSurvey(surveyor), null);
+  }
+
+  private static OfferedSurvey offeredSurvey(Surveyor surveyor) {
+    return new OfferedSurvey(
+        "fixture.roads",
+        new SurveyDeclaration(new Name("copy"), List.of(), surveyor),
+        EditorResult.Presentation.EMPTY);
   }
 
   @Test

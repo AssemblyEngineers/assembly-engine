@@ -268,6 +268,8 @@ tasks.check {
 tasks.register<Sync>("lspReplayClasspath") {
     dependsOn(tasks.testClasses)
     inputs.dir(fixtureRoot).withPropertyName("fixtureRoot").withPathSensitivity(PathSensitivity.RELATIVE)
-    from(sourceSets.test.get().runtimeClasspath)
+    // Gradle's own jar brings a logger for SLF4J that prints to standard output. The conformance run
+    // starts `ae` on this class path, where that logger would take the place of the log file's.
+    from(sourceSets.test.get().runtimeClasspath) { exclude("gradle-api-*.jar") }
     into(layout.buildDirectory.dir("lsp-replay-classpath"))
 }

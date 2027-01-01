@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.conversion.evidence.ArchiveEntry;
@@ -54,7 +55,7 @@ public final class Conversion {
   }
 
   /// Confirm and report against the inventory rechecked under the index lock.
-  public static JsonObject convertWithProgress(
+  public static ConversionOutcome convertWithProgress(
       Path root, String assembly, String confirmation, Progress progress) throws EngineIoException {
     return convert(root, assembly, confirmation, FileDurability.SYSTEM, progress);
   }
@@ -63,17 +64,17 @@ public final class Conversion {
   public static JsonObject convert(
       Path root, String assembly, String confirmation, FileDurability disk)
       throws EngineIoException {
-    return convert(root, assembly, confirmation, disk, (_, _) -> {});
+    return convert(root, assembly, confirmation, disk, (_, _) -> {}).result();
   }
 
   /// Prepare twice so that a stale confirmation cannot start a transaction or a counter.
-  private static JsonObject convert(
+  private static ConversionOutcome convert(
       Path root, String assembly, String confirmation, FileDurability disk, Progress progress)
       throws EngineIoException {
     try {
       var initial = prepare(root, assembly);
       String refusal = refusal(initial.preview(), confirmation);
-      if (!refusal.isEmpty()) return result("refused", refusal);
+      if (!refusal.isEmpty()) return refused(refusal);
       LedgerRestore.checkSupport(initial.root(), initial.inputs().entries());
       try (var accept = AcceptLock.acquire(initial.root(), disk);
           var ledgers = LedgerLocks.acquire(initial.root());
@@ -82,7 +83,7 @@ public final class Conversion {
         temporary.addAll(accept.created());
         var current = prepare(initial.root(), assembly, temporary, ledgers);
         refusal = refusal(current.preview(), confirmation);
-        if (!refusal.isEmpty()) return result("refused", refusal);
+        if (!refusal.isEmpty()) return refused(refusal);
         var before = current.inputs().entries();
         accept.verify(current.root());
         var after = Baseline.entries(current.target(), before, current.archive());
@@ -96,7 +97,7 @@ public final class Conversion {
       }
     } catch (WorldView.Invalid blocked) {
       if (originalHeaderFinding(blocked)) {
-        return result("refused", blocked.path() + "  " + headerReason(blocked));
+        return refused(blocked, blocked.path() + "  " + headerReason(blocked));
       }
       return refused(blocked);
     } catch (IOException failure) {
@@ -112,8 +113,10 @@ public final class Conversion {
   /// Count restored files from the archive, including files retired by conversion.
   public static ConversionPreview undoReview(Path root) throws EngineIoException {
     var blocked = conflict(root);
-    if (blocked.isPresent())
-      return new ConversionPreview(blockedPreview(root, null, blocked.orElseThrow()), 0, 0);
+    if (blocked.isPresent()) {
+      var result = blockedPreview(root, null, blocked.orElseThrow());
+      return new ConversionPreview(result, 0, 0, blocked);
+    }
     try {
       var proposal = Undo.prepare(root);
       var result = envelope(proposal.layout().root(), proposal.preview());
@@ -126,7 +129,7 @@ public final class Conversion {
       for (var path : created.elements()) {
         if (files.contains(((JsonString) path).value())) count++;
       }
-      return new ConversionPreview(result, count, stagingBytes(proposal.after()));
+      return new ConversionPreview(result, count, stagingBytes(proposal.after()), Optional.empty());
     } catch (IOException failure) {
       throw new EngineIoException(".", "Preparing undo", failure);
     }
@@ -134,25 +137,25 @@ public final class Conversion {
 
   /// Refuse changes made since conversion, including history and generated files.
   public static JsonObject undo(Path root, String confirmation) throws EngineIoException {
-    return undo(root, confirmation, (_, _) -> {});
+    return undo(root, confirmation, (_, _) -> {}).result();
   }
 
   /// Count the inputs of the undo, including entries absent from the original archive.
-  public static JsonObject undo(Path root, String confirmation, Progress progress)
+  public static ConversionOutcome undo(Path root, String confirmation, Progress progress)
       throws EngineIoException {
     var blocked = conflict(root);
     if (blocked.isPresent()) return refused(blocked.orElseThrow());
     try {
       var initial = Undo.prepare(root);
       String refusal = refusal(initial.preview(), confirmation);
-      if (!refusal.isEmpty()) return result("refused", refusal);
+      if (!refusal.isEmpty()) return refused(refusal);
       LedgerRestore.checkSupport(initial.layout().root(), initial.after());
       try (var accept = AcceptLock.acquire(initial.layout().root(), FileDurability.SYSTEM);
           var lock = OperationLock.acquire(initial.layout().root())) {
         var current = Undo.prepare(initial.layout().root());
         accept.verify(current.layout().root());
         refusal = refusal(current.preview(), confirmation);
-        if (!refusal.isEmpty()) return result("refused", refusal);
+        if (!refusal.isEmpty()) return refused(refusal);
         requireSpace(current.layout().root(), current.after());
         var journal =
             new Journal(
@@ -176,11 +179,12 @@ public final class Conversion {
 
   /// Recover an interrupted operation using the recorded decision under the original index lock.
   public static JsonObject recover(Path directory) throws EngineIoException {
-    return recover(directory, (_, _) -> {});
+    return recover(directory, (_, _) -> {}).result();
   }
 
   /// Recovery reports only an inventory bound to the interrupted operation.
-  public static JsonObject recover(Path directory, Progress progress) throws EngineIoException {
+  public static ConversionOutcome recover(Path directory, Progress progress)
+      throws EngineIoException {
     try {
       Path root = directory.toRealPath();
       AcceptLock.checkPending(root);
@@ -239,13 +243,26 @@ public final class Conversion {
     return bytes;
   }
 
-  private static JsonObject result(String status, String reason) {
+  private static ConversionOutcome result(String status, String reason) {
+    return new ConversionOutcome(statement(status, reason), Optional.empty());
+  }
+
+  private static JsonObject statement(String status, String reason) {
     return new JsonObject(
         Map.of("status", new JsonString(status), "reason", new JsonString(reason)));
   }
 
-  private static JsonObject refused(WorldView.Invalid blocked) {
-    return result("refused", Objects.requireNonNull(blocked.getMessage()));
+  /// Refuse for a reason that is about the whole world rather than one of its files.
+  private static ConversionOutcome refused(String reason) {
+    return refused(new WorldView.Invalid(".", reason));
+  }
+
+  private static ConversionOutcome refused(WorldView.Invalid blocked) {
+    return refused(blocked, Objects.requireNonNull(blocked.getMessage()));
+  }
+
+  private static ConversionOutcome refused(WorldView.Invalid blocked, String reason) {
+    return new ConversionOutcome(statement("refused", reason), Optional.of(blocked));
   }
 
   private static boolean originalHeaderFinding(WorldView.Invalid blocked) {
@@ -291,9 +308,10 @@ public final class Conversion {
       var target = proposal.target();
       int created = target.generated().size() + 1;
       var after = Baseline.entries(target, proposal.inputs().entries(), proposal.archive());
-      return new ConversionPreview(result, created, stagingBytes(after));
+      return new ConversionPreview(result, created, stagingBytes(after), Optional.empty());
     } catch (WorldView.Invalid blocked) {
-      return new ConversionPreview(blockedPreview(root, assembly, blocked), 0, 0);
+      var result = blockedPreview(root, assembly, blocked);
+      return new ConversionPreview(result, 0, 0, Optional.of(blocked));
     } catch (IOException failure) {
       throw new EngineIoException(".", "Preparing conversion", failure);
     }

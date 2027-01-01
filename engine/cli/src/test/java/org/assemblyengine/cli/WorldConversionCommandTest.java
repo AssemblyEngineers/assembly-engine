@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -285,7 +286,7 @@ class WorldConversionCommandTest {
         new TreeMap<>(run(0, "convert", "--assembly", "bay", "--preview", "--json").members());
     fields.put("free_bytes", new JsonInteger(10));
     var result = new JsonObject(fields);
-    var event = new Event.WorldConversion(result, 5, 11);
+    var event = new Event.WorldConversion(result, 5, 11, Optional.empty());
     var bytes = new ByteArrayOutputStream();
     var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
     var sink = new EventSink(Rendering.TEXT, InputStream.nullInputStream(), output, output);

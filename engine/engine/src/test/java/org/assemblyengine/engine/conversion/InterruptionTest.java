@@ -113,6 +113,7 @@ class InterruptionTest {
                   assertTrue(counts.isEmpty() || counts.getLast() < done);
                   counts.add(done);
                 })
+            .result()
             .members()
             .get("status"));
     if (!hasJournal) {

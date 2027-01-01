@@ -2,6 +2,7 @@ package org.assemblyengine.engine.world;
 
 import java.nio.file.Path;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.conversion.Conversion;
@@ -33,7 +34,7 @@ public final class WorldConversion {
   }
 
   /// Report each input entry once, including directories, after the confirmation is accepted.
-  public static JsonObject convert(
+  public static ConversionOutcome convert(
       Path root, String assembly, String confirmation, Progress progress) throws EngineIoException {
     return Conversion.convertWithProgress(root, assembly, confirmation, progress);
   }
@@ -49,7 +50,7 @@ public final class WorldConversion {
   }
 
   /// Report progress against the converted inputs in the undo preview.
-  public static JsonObject undo(Path root, String confirmation, Progress progress)
+  public static ConversionOutcome undo(Path root, String confirmation, Progress progress)
       throws EngineIoException {
     return Conversion.undo(root, confirmation, progress);
   }
@@ -60,7 +61,7 @@ public final class WorldConversion {
   }
 
   /// Report progress against the original sealed inventory while the journal exists.
-  public static JsonObject recover(Path root, Progress progress) throws EngineIoException {
+  public static ConversionOutcome recover(Path root, Progress progress) throws EngineIoException {
     return Conversion.recover(root, progress);
   }
 }

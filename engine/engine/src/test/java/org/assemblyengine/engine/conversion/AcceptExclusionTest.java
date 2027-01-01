@@ -127,7 +127,7 @@ class AcceptExclusionTest {
     var converted =
         Conversion.convertWithProgress(
             root, "bay", confirmation(preview), (done, total) -> checkExclusion(root, done, total));
-    assertEquals(new JsonString("converted"), converted.members().get("status"));
+    assertEquals(new JsonString("converted"), converted.result().members().get("status"));
     assertEquals(identity, LockedInput.identity(file));
     assertEquals(1, probe(root));
     var archive = UndoArchive.checked(WorldLayout.open(root)).orElseThrow();
@@ -145,7 +145,7 @@ class AcceptExclusionTest {
     var restored =
         Conversion.undo(
             root, confirmation(undo), (done, total) -> checkExclusion(root, done, total));
-    assertEquals(new JsonString("restored"), restored.members().get("status"));
+    assertEquals(new JsonString("restored"), restored.result().members().get("status"));
     assertEquals(identity, LockedInput.identity(file));
     assertEquals(original, tree());
     assertEquals(1, probe(root));
@@ -179,7 +179,7 @@ class AcceptExclusionTest {
             "bay",
             confirmation(Conversion.preview(root, "bay")),
             (_, _) -> startWaiting(root, waiting));
-    assertEquals(new JsonString("converted"), converted.members().get("status"));
+    assertEquals(new JsonString("converted"), converted.result().members().get("status"));
     assertEquals(0, waiting.getAndSet(null).waitFor());
     // Report a stationary path before the first quarantine move in the reverse direction.
     Files.createFile(Files.createDirectories(root.resolve("bay/.ae/index")).resolve("lock"));
@@ -188,7 +188,7 @@ class AcceptExclusionTest {
             root,
             confirmation(Conversion.undoPreview(root)),
             (_, _) -> startWaiting(root, waiting));
-    assertEquals(new JsonString("restored"), restored.members().get("status"));
+    assertEquals(new JsonString("restored"), restored.result().members().get("status"));
     assertEquals(0, waiting.get().waitFor());
   }
 
