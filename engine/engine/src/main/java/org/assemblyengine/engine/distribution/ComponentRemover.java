@@ -244,8 +244,9 @@ public final class ComponentRemover {
     });
   }
 
-  /// Refuses while blocks of the component are in the world, with the steps that take them out. An
-  /// element of a library leaves the design only with the library, so those steps name it.
+  /// Refuses while the index records blocks of the component, with the steps that give up those
+  /// records. An element of a library leaves the design only with the library, so the steps name
+  /// it. A plan writes nothing for an element that left, so the text says that the blocks stay.
   private void built(String id, Removal removal, BuiltElements index, List<Finding> refusals) {
     SortedSet<String> elements = index.of(id);
     if (elements.isEmpty()) return;
@@ -287,7 +288,8 @@ public final class ComponentRemover {
     reason
         .append(" Plan and apply, then remove ")
         .append(id)
-        .append(" from uses and repeat this command.");
+        .append(" from uses and repeat this command. These steps leave the blocks in the world. To")
+        .append(" take them out too, first roll back the apply that built them.");
     refusals.add(refusal(Cause.BUILT, Place.NONE, id, reason.toString()));
   }
 

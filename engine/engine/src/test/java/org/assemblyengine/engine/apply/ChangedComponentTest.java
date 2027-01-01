@@ -135,8 +135,7 @@ class ChangedComponentTest {
     assertBuilt("Remove fixture.shapes under libraries in world.lock");
 
     uses("\"fixture.shapes\"");
-    var lock = ((Outcome.Done<SiteLock.Present>) SiteLock.read(layout())).value();
-    Files.write(root.resolve("world.lock"), SiteLock.text(lock.components(), new TreeMap<>()));
+    Files.write(root.resolve("world.lock"), SiteLock.text(lock().components(), new TreeMap<>()));
     apply(plan(PlanData.STONE), 2);
     uses("");
 
@@ -164,18 +163,32 @@ class ChangedComponentTest {
 
     replace(Map.of());
 
+    assertEquals(Map.of(), lock().libraries());
     assertEquals(Map.of(), written(plan(PlanData.STONE)));
   }
 
   @Test
-  void blocksOfALibraryThatIsGoneCanBeRolledBack() throws IOException {
+  void blocksOfALibraryThatIsGoneCanBeRolledBackUntilAPlanIsApplied() throws IOException {
     add(library(TILE));
     String plan = plan(ApplySnapshots.AIR);
     apply(plan, 1);
 
     replace(Map.of());
 
+    assertEquals(Map.of(), lock().libraries());
+    plan(PlanData.STONE);
     rollBack(plan);
+  }
+
+  @Test
+  void anAppliedPlanWithoutTheLibraryStandsInTheWayOfTheRollback() throws IOException {
+    add(library(TILE));
+    String plan = plan(ApplySnapshots.AIR);
+    apply(plan, 1);
+    replace(Map.of());
+    apply(plan(PlanData.STONE), 2);
+
+    assertInstanceOf(RollbackOutcome.Declined.class, rollBackFirst(plan, 3));
   }
 
   @Test
@@ -286,11 +299,17 @@ class ChangedComponentTest {
 
   /// Rolls back the first receipt, which applied this plan.
   private void rollBack(String plan) throws IOException {
+    var rolled = rollBackFirst(plan, 2);
+    assertInstanceOf(RollbackOutcome.RolledBack.class, rolled, rolled.toString());
+  }
+
+  /// Asks to roll back the first receipt, which applied this plan, under the receipt with this
+  /// number.
+  private RollbackOutcome rollBackFirst(String plan, int receipt) throws IOException {
     try (var sandbox = new ScriptedMod();
         var live = new ScriptedMod()) {
-      serve(sandbox, live, plan, 2);
-      var rolled = new Rollbacker(layout()).rollBack(ApplyReplies.id(1), "servers.json", "sandbox");
-      assertInstanceOf(RollbackOutcome.RolledBack.class, rolled, rolled.toString());
+      serve(sandbox, live, plan, receipt);
+      return new Rollbacker(layout()).rollBack(ApplyReplies.id(1), "servers.json", "sandbox");
     }
   }
 
@@ -304,6 +323,10 @@ class ChangedComponentTest {
             sandbox,
             live,
             ApplyReplies.state(key, 2, 202, 2, new Progress.Done(receipt + 1)));
+  }
+
+  private SiteLock.Present lock() throws IOException {
+    return ((Outcome.Done<SiteLock.Present>) SiteLock.read(layout())).value();
   }
 
   private ComponentsRemoved removed() throws IOException {

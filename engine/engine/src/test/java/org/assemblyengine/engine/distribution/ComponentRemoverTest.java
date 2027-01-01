@@ -437,7 +437,8 @@ class ComponentRemoverTest {
         "The world still has blocks of fixture.kit, built by the elements bell and tower. Add"
             + " fixture.kit to uses in world.ae again. If these elements are still in a design,"
             + " take them out. Plan and apply, then remove fixture.kit from uses and repeat this"
-            + " command.",
+            + " command. These steps leave the blocks in the world. To take them out too, first"
+            + " roll back the apply that built them.",
         refused(KIT).getFirst());
   }
 
