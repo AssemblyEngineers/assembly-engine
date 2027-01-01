@@ -332,11 +332,12 @@ class SharedPlanningTest {
   @Test
   void recoversEveryInterruptedSharedPublication() throws IOException {
     var pending = root.resolve(SharedPublication.PENDING);
-    for (int cut = 1; cut <= 4; cut++) {
+    for (int cut = 1; cut <= 5; cut++) {
       protect("amber", cut + 2, "");
       var id = plan().files().planId();
       var target = root.resolve(PlanPaths.directory(acting, id));
-      var old = Files.readAllBytes(server());
+      var oldShares = Files.readAllBytes(shares());
+      var oldServer = Files.readAllBytes(server());
       int boundary = cut;
       int[] forces = {0};
       FileDurability interrupted =
@@ -348,12 +349,25 @@ class SharedPlanningTest {
           };
       assertThrows(IOException.class, () -> planner.publishShared(snapshot, registry, interrupted));
       assertTrue(Files.exists(pending));
-      assertFalse(Files.exists(target) && !Files.exists(coverage(id)));
+      assertEquals(cut == 1, Arrays.equals(oldShares, Files.readAllBytes(shares())));
+      assertEquals(cut <= 2, Arrays.equals(oldServer, Files.readAllBytes(server())));
+      assertEquals(cut >= 4, Files.exists(coverage(id)));
+      assertEquals(cut == 5, Files.exists(target));
+      if (cut == 2 || cut == 3) {
+        // Retry with the same failed force after the corresponding source has been consumed.
+        forces[0] = 0;
+        var recovery = new SharedPublication(acting, interrupted);
+        assertThrows(IOException.class, recovery::recover);
+        assertEquals(cut, forces[0]);
+        assertTrue(Files.exists(pending));
+        assertEquals(cut == 2, Arrays.equals(oldServer, Files.readAllBytes(server())));
+        assertFalse(Files.exists(coverage(id)));
+      }
       requireProtectionRefusalWithoutPublishing(id);
       write("amber/guard.ae", "broken");
       assertThrows(ClaimDesign.Refusal.class, this::publish);
       assertFalse(Files.exists(pending));
-      assertFalse(Arrays.equals(old, Files.readAllBytes(server())));
+      assertFalse(Arrays.equals(oldServer, Files.readAllBytes(server())));
       assertTrue(Files.exists(target));
       assertTrue(ProtectionsFile.read(acting) instanceof Reading.Accepted<?>);
       protect("amber", cut + 2, "");

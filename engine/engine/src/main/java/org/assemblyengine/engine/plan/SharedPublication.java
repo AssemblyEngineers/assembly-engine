@@ -164,6 +164,8 @@ final class SharedPublication {
     checkProtections(decision);
     durability.force(store);
     install(nextShares, shares);
+    // A durable server rename must never outlive the share it describes, even on retry.
+    durability.force(store);
     install(nextServer, server);
     durability.force(store);
     install(nextProof, coverage);
