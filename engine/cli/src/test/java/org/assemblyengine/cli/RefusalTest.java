@@ -22,6 +22,7 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 import picocli.CommandLine.Model.ArgSpec;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Model.OptionSpec;
 
 /// Pins what a person reads when a command line is refused and how help is asked for. The tests
@@ -518,7 +519,7 @@ class RefusalTest {
           run(words("help plan " + flag)));
     }
     assertRefused(
-        words("help plan --snapshot x"),
+        words("help plan --snapshot"),
         cause("unknown_command"),
         "`--snapshot` does not go with `help`.",
         "Write `ae help plan`.");
@@ -624,6 +625,132 @@ class RefusalTest {
         cause("unknown_option"),
         "`--json` goes before the command.",
         "Write `ae --json fmt '=ls'`.");
+  }
+
+  @Test
+  void aLongWordIsCutInAHeadingAndWholeInALineToWrite() {
+    String servers = "/srv/" + "building-site/".repeat(7) + "servers.json";
+    assertRefused(
+        words("info --servers=" + servers + " --server m"),
+        cause("unknown_option"),
+        "`" + TerminalColumns.cut("--servers=" + servers, 80) + "` has to be two words.",
+        "Write `--servers " + servers + "`.");
+
+    String element = "lamp".repeat(30);
+    Result solve = run(List.of("solve", element, "--component", "acme.a"));
+    assertTrue(
+        solve.err().contains("Or name the element as `<assembly>." + element + "`."), solve.err());
+  }
+
+  @Test
+  void aWordThatCannotBeShownAsTypedGetsTheUsageLine() {
+    assertRefused(
+        words("info --servers=a\u202eb --server m"),
+        cause("unknown_option"),
+        "`--servers=a\\u202eb` has to be two words.",
+        "Usage: ae info --servers <file> --server <name> [--help]");
+    assertRefused(
+        words("component add acme.lamps --distribution a\u0007 --json"),
+        cause("unknown_option"),
+        "`--json` goes before the command.",
+        ADD_BY_ID,
+        ADD_BY_FILE);
+  }
+
+  @TestFactory
+  Stream<DynamicTest> aUsageLineHoldsEveryOptionOfItsCommand() {
+    return commands()
+        .map(named ->
+            dynamicTest(
+                named.words().toString(),
+                () -> assertWholeUsage(named.command().getCommandSpec())));
+  }
+
+  private static void assertWholeUsage(CommandSpec command) {
+    List<String> lines = UsageText.usage(command);
+    String usage = String.join("\n", lines);
+    for (String line : lines) {
+      assertTrue(line.startsWith("Usage: ae"), usage);
+    }
+    command.options().stream()
+        .filter(option -> !option.hidden())
+        .forEach(option -> assertTrue(usage.contains(option.longestName()), usage));
+    command.positionalParameters().stream()
+        .filter(argument -> !argument.hidden())
+        .forEach(argument -> assertTrue(usage.contains(argument.paramLabel()), usage));
+  }
+
+  @Test
+  void aUsageLineIsNotWrapped() {
+    assertRefused(
+        words("render " + PLAN + " b"),
+        cause("unexpected_argument"),
+        "`ae render` does not take `b`.",
+        "Usage: ae render <plan> --assets <archive> --view <name> --image <kind>"
+            + " [--orbit <degrees>] [--tilt <degrees>] [--distance <percent>] [--shift <x,y,z>]"
+            + " [--help]");
+  }
+
+  @Test
+  void aGroupWithOneCommandPointsToItsHelp() {
+    for (String line : List.of("kit heights", "assets build", "receipt note", "component add")) {
+      String group = line.substring(0, line.indexOf(' '));
+      assertRefused(
+          words(group),
+          cause("missing_command"),
+          "`ae " + group + "` needs a command after it.",
+          "Run `ae " + line + " --help` to see how to write it.");
+    }
+  }
+
+  @Test
+  void anOptionAfterHelpLeavesALineThatNamesACommand() {
+    var written = new LinkedHashMap<String, String>();
+    written.put("help --verbose plan", "--verbose does not go with help: ae help plan");
+    written.put("help --json x", "--json does not go with help: ae help");
+    written.put("help --json world create", "--json does not go with help: ae help world create");
+    written.put("help plan --assembly house", "--assembly does not go with help: ae help");
+    written.forEach((line, expected) -> {
+      String option = expected.substring(0, expected.indexOf(' '));
+      String write = expected.substring(expected.indexOf(": ") + 2);
+      String text =
+          "error[AE1003]: `"
+              + option
+              + "` does not go with `help`.\n  = help: Write `"
+              + write
+              + "`.\n";
+      assertEquals(new Result(2, "", text), run(words(line)), line);
+    });
+  }
+
+  @Test
+  void aMisspelledOrValuedStageIsNamed() {
+    String rest = " " + RECEIPT + " --servers s.json --server m";
+    assertRefused(
+        words("rollback --stag" + rest),
+        cause("unknown_option"),
+        "`ae rollback` has no option `--stag`.",
+        "Did you mean `--stage`?");
+    assertRefused(
+        words("rollback --stage=x" + rest),
+        cause("unknown_option"),
+        "`--stage` takes no value.",
+        "Write `--stage`.");
+  }
+
+  // A value that reads like the flag to be moved stays where it is.
+  @Test
+  void onlyTheFlagItselfIsMovedBeforeTheCommand() {
+    assertRefused(
+        words("component add acme.lamps --distribution --json --json"),
+        cause("unknown_option"),
+        "`--json` goes before the command.",
+        "Write `ae --json component add acme.lamps --distribution --json`.");
+    assertRefused(
+        words("solve --assembly --json"),
+        cause("unknown_option"),
+        "`--json` goes before the command.",
+        "Write `ae --json solve --assembly`.");
   }
 
   static Stream<Named> commands() {

@@ -1,2 +1,2 @@
 error[AE1003]: `ae receipt` needs a command after it.
-  = help: Write `ae receipt note`.
+  = help: Run `ae receipt note --help` to see how to write it.

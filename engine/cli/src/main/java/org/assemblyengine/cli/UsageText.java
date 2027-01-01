@@ -11,10 +11,11 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Model.OptionSpec;
 
 /// What a person reads about a refused command line: a heading that names what is wrong, and lines
-/// that say what to write. Every word that was typed is escaped and cut here, so nothing typed can
-/// control the terminal.
+/// that say what to write. A typed word is escaped and cut in a heading. In a line to write it is
+/// whole, and [Refusal#shown] replaces a line that would hold a character to escape, so nothing
+/// typed can control the terminal.
 final class UsageText {
-  // The columns of a typed word that are shown before it is cut.
+  // The columns of a typed word that a heading shows before it is cut.
   private static final int WORD_COLUMNS = 80;
 
   // A word a shell reads as it is written. zsh reads one that starts with `=` as the path of a
@@ -25,6 +26,9 @@ final class UsageText {
   static final List<String> SHORT_COMMANDS = List.of("fmt", "fix", "plan", "solve");
 
   private static final String USAGE = "Usage: ";
+
+  // A width for help that no usage line reaches, so that none is wrapped.
+  private static final int UNWRAPPED = 10_000;
 
   private UsageText() {}
 
@@ -49,26 +53,20 @@ final class UsageText {
             ? leading.typedFlag()
             : Optional.empty();
     flag.ifPresent(line::add);
-    boolean value = false;
-    for (String word : written.toList()) {
-      if (!value && flag.filter(word::equals).isPresent()) continue;
-      OptionSpec option = command.findOption(word);
-      value = !value && option != null && option.arity().max() > 0;
-      line.add(word);
-    }
+    List<String> words = written.toList();
+    line.addAll(flag.map(name -> without(command, name, words)).orElse(words));
     return String.join(" ", line);
   }
 
-  /// A typed word as it is shown.
+  /// A typed word as a heading shows it.
   static String typed(String word) {
     return TerminalColumns.cut(word, WORD_COLUMNS);
   }
 
-  /// A typed word as it can be written on a line again.
+  /// A typed word as it can be written on a line again. It is whole, since a word that is cut or
+  /// escaped is another word.
   static String shell(String word) {
-    return PLAIN_WORD.matcher(word).matches()
-        ? typed(word)
-        : "'" + typed(word).replace("'", "'\\''") + "'";
+    return PLAIN_WORD.matcher(word).matches() ? word : "'" + word.replace("'", "'\\''") + "'";
   }
 
   /// A piece of a command line, marked as such in a sentence.
@@ -105,7 +103,9 @@ final class UsageText {
     var names = group.subcommands().keySet();
     String help =
         names.size() == 1
-            ? "Write " + code(command + " " + names.iterator().next()) + "."
+            ? "Run "
+                + code(command + " " + names.iterator().next() + " " + Ae.HELP)
+                + " to see how to write it."
             : "Write " + code(command) + " and then " + either(names) + ".";
     return of(code(command) + " needs a command after it.", help);
   }
@@ -135,15 +135,27 @@ final class UsageText {
       return beforeCommand(command, word, words);
     }
     String heading = code(command.qualifiedName()) + " has no option " + code(typed(word)) + ".";
-    if (shortElsewhere) return of(heading, shortOnly());
+    return shortElsewhere ? of(heading, shortOnly()) : unlisted(command, word, heading);
+  }
 
+  /// A word that starts like an option and is not one: an option joined to its value, or a name
+  /// written wrong.
+  private static Text unlisted(CommandSpec command, String word, String heading) {
     int equals = word.indexOf('=');
     String name = equals > 0 ? word.substring(0, equals) : word;
+    // The command reads this flag itself, so the model does not list it.
+    Optional<String> own =
+        command.userObject() instanceof ArgumentOrder.LeadingFlag leading
+            ? Optional.of(leading.flag())
+            : Optional.empty();
+    if (equals > 0 && own.filter(name::equals).isPresent()) return noValue(name);
     OptionSpec option = command.findOption(name);
     if (equals > 0 && option != null) {
       return twoWords(option, word, word.substring(equals + 1));
     }
-    List<String> names = command.options().stream().map(OptionSpec::longestName).toList();
+    List<String> names =
+        Stream.concat(command.options().stream().map(OptionSpec::longestName), own.stream())
+            .toList();
     return of(
         heading,
         Engine.closestName(name, names)
@@ -263,7 +275,15 @@ final class UsageText {
 
   /// The usage lines of the command's help, each on one line.
   static List<String> usage(CommandSpec command) {
-    String help = new Invocation.Help(command.commandLine()).text(Ansi.OFF);
+    // The help page is wrapped to its width; a usage line in a refusal is whole.
+    int width = command.usageMessage().width();
+    command.usageMessage().width(UNWRAPPED);
+    String help;
+    try {
+      help = new Invocation.Help(command.commandLine()).text(Ansi.OFF);
+    } finally {
+      command.usageMessage().width(width);
+    }
     var lines = new ArrayList<String>();
     for (String line : help.split("\n", -1)) {
       if (lines.isEmpty()) {
@@ -298,7 +318,7 @@ final class UsageText {
   private static Text beforeCommand(CommandSpec command, String flag, List<String> words) {
     String root = command.root().name();
     String rest =
-        line(command, words.stream().filter(word -> !word.equals(flag)).map(UsageText::shell))
+        line(command, without(command, flag, words).stream().map(UsageText::shell))
             .substring(root.length())
             .strip();
     String missing =
@@ -311,12 +331,30 @@ final class UsageText {
     return of(code(flag) + " goes before the command.", "Write " + code(line) + ".");
   }
 
+  /// The words without `flag` where it stands as itself. As the value of an option it stays.
+  private static List<String> without(CommandSpec command, String flag, List<String> words) {
+    // No value of a solve starts with `-`.
+    boolean plainValues = command.userObject() instanceof SolveCommand;
+    var kept = new ArrayList<String>();
+    boolean value = false;
+    for (String word : words) {
+      if (plainValues && word.startsWith("-")) value = false;
+      if (!value && word.equals(flag)) continue;
+      OptionSpec option = command.findOption(word);
+      value = !value && option != null && option.arity().max() > 0;
+      kept.add(word);
+    }
+    return kept;
+  }
+
+  private static Text noValue(String name) {
+    return of(code(name) + " takes no value.", "Write " + code(name) + ".");
+  }
+
   /// An option joined to a value with `=`, which no command reads.
   private static Text twoWords(OptionSpec option, String word, String value) {
     String name = option.longestName();
-    if (option.arity().max() == 0) {
-      return of(code(name) + " takes no value.", "Write " + code(name) + ".");
-    }
+    if (option.arity().max() == 0) return noValue(name);
     return of(
         code(typed(word)) + " has to be two words.",
         "Write " + code(name + " " + (value.isEmpty() ? option.paramLabel() : shell(value))) + ".");

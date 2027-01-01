@@ -1699,7 +1699,9 @@ public final class DistributionFixtures {
     new Case("usage-component-alone", "ae component with no word after it.", "R-DIST-11")
         .run("component")
         .usage("missing_command")
-        .reads("`ae component` needs a command after it.", "Write `ae component add`.");
+        .reads(
+            "`ae component` needs a command after it.",
+            "Run `ae component add --help` to see how to write it.");
     new Case(
             "usage-component-unknown",
             "ae component followed by a word that is not add.",

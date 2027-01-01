@@ -92,6 +92,9 @@ final class ArgumentOrder {
   /// A command with a flag that it reads itself, right after its name and nowhere else. Picocli
   /// does not know the flag, so a line written again has to be told to keep it.
   interface LeadingFlag {
+    /// The name of the flag, which the command reads itself.
+    String flag();
+
     /// The flag, when the line has it anywhere other than as the value of an option.
     Optional<String> typedFlag();
 
@@ -196,21 +199,26 @@ final class ArgumentOrder {
     }
 
     /// Why the first of the words left, an option, does not stand after `ae help` and the words of
-    /// `path`. `--json` and `--short` leave the words after them to be meant; another option takes
-    /// them with it, as they may be its value.
+    /// `path`, with the line that leaves the options out. The other words stay if they name a
+    /// command.
     private static UsageText.Text notWithHelp(
         CommandSpec root, List<String> path, List<String> left) {
-      String flag = left.getFirst();
-      var written = new ArrayList<>(List.of(Ae.HELP_WORD));
-      written.addAll(path);
-      List<String> renderings = List.of(Ae.JSON, Ae.SHORT);
-      if (renderings.contains(flag)) {
-        left.stream()
-            .filter(word -> !renderings.contains(word))
-            .map(UsageText::shell)
-            .forEach(written::add);
+      var others = new ArrayList<>(path);
+      left.stream().filter(word -> !word.startsWith("-")).forEach(others::add);
+      Stream<String> command = namesACommand(root, others) ? others.stream() : Stream.empty();
+      String line = UsageText.line(root, Stream.concat(Stream.of(Ae.HELP_WORD), command));
+      return UsageText.notWithHelp(left.getFirst(), line);
+    }
+
+    /// Whether the words are a command of `root`, each a command of the one before it. No words
+    /// name `root` itself.
+    private static boolean namesACommand(CommandSpec root, List<String> words) {
+      CommandSpec reached = root;
+      for (String word : words) {
+        if (!reached.subcommands().containsKey(word)) return false;
+        reached = reached.subcommands().get(word).getCommandSpec();
       }
-      return UsageText.notWithHelp(flag, UsageText.line(root, written.stream()));
+      return true;
     }
 
     /// Whether a word is the option of this command that asks for the version. Only `ae` has one.
@@ -386,7 +394,7 @@ final class ArgumentOrder {
           UsageText.of(
               needed.heading(),
               needed.help().getFirst(),
-              "Or name the element as " + code("<assembly>." + UsageText.typed(element)) + ".");
+              "Or name the element as " + code("<assembly>." + UsageText.shell(element)) + ".");
       return Optional.of(new Refusal(UsageCause.INVALID_VALUE, "", true, text));
     }
     if (given.contains(STALE)) {

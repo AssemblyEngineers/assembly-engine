@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.UsageCause;
+import picocli.CommandLine.Model.CommandSpec;
 
 /// Why a command line is refused: the cause of its finding, which a program reads with `--json`,
 /// and the words a person reads, which can say more than the cause does.
@@ -27,6 +28,16 @@ record Refusal(UsageCause cause, String remedy, boolean missingAssembly, UsageTe
   /// The same words under the one cause of a command that gives every refused line that cause.
   Refusal because(UsageCause other) {
     return of(other, text);
+  }
+
+  /// This refusal as a person reads it. A word with a character that has to be escaped cannot be
+  /// written as it was typed, so a help that would hold one gives way to the usage of `command`.
+  Refusal shown(CommandSpec command) {
+    boolean writable =
+        text.help().stream().allMatch(line -> line.codePoints().noneMatch(Lines::escaped));
+    if (writable) return this;
+    var usage = new UsageText.Text(text.heading(), UsageText.usage(command));
+    return new Refusal(cause, remedy, missingAssembly, usage);
   }
 
   /// The finding the line is refused with.

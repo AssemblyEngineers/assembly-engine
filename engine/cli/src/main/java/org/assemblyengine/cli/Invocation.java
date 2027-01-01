@@ -86,21 +86,20 @@ sealed interface Invocation {
       CommandSpec reached = parsed.getLast().getCommandSpec();
       return command
           .usage(typed(reached, parsed.size() - 1, arguments))
-          .<Invocation>map(refusal -> new Usage(refusal, refusedIn(reached, arguments), false))
+          .<Invocation>map(
+              refusal -> new Usage(refusal.shown(reached), refusedIn(reached, arguments), false))
           .orElseGet(() -> new Run(ae.rendering(), command));
     } catch (UsageError e) {
+      CommandSpec refused = e.getCommandLine().getCommandSpec();
       return new Usage(
-          e.refusal(),
-          refusedIn(e.getCommandLine().getCommandSpec(), arguments),
-          e.missingSelection());
+          e.refusal().shown(refused), refusedIn(refused, arguments), e.missingSelection());
     } catch (ParameterException e) {
       // ArgumentOrder accepts only a line whose order picocli reads, so what picocli refuses after
       // it is a value a converter of Form refused.
       if (e.getCause() instanceof TypeConversionException) {
-        return new Usage(
-            Refusal.of(UsageCause.INVALID_VALUE, notAccepted(e)),
-            refusedIn(e.getCommandLine().getCommandSpec(), arguments),
-            false);
+        CommandSpec refused = e.getCommandLine().getCommandSpec();
+        Refusal value = Refusal.of(UsageCause.INVALID_VALUE, notAccepted(e));
+        return new Usage(value.shown(refused), refusedIn(refused, arguments), false);
       }
       throw new EngineFault(
           "argument-order-agrees-with-picocli", Objects.requireNonNullElse(e.getMessage(), ""));

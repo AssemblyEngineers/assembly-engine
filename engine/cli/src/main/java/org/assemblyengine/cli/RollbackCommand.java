@@ -42,6 +42,11 @@ final class RollbackCommand implements SiteCommand, ArgumentOrder.LeadingFlag {
   private boolean stageLater;
 
   @Override
+  public String flag() {
+    return STAGE;
+  }
+
+  @Override
   public Optional<String> typedFlag() {
     return stages || stageLater ? Optional.of(STAGE) : Optional.empty();
   }
