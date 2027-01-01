@@ -583,8 +583,7 @@ class ComponentRemoverTest {
   @Test
   void aSolvedFileWhosePathADesignStillContainsIsNotNamed() throws IOException {
     lock(KIT, KIT_JAR, Map.of());
-    Files.writeString(
-        root.resolve("bay/tower.ae"), "post tower { shape = \"data/solved/bell.dat\" }\n");
+    Files.writeString(root.resolve("bay/tower.ae"), "post tower { shape = \"solved/bell.dat\" }\n");
     solved("bell.dat", KIT);
     solved("gong.dat", KIT);
     bindings(Map.of("bell.dat", "bay.bell", "gong.dat", "bay.gong"));

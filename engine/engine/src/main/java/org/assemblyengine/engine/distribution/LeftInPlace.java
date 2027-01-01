@@ -63,7 +63,11 @@ final class LeftInPlace {
       return named.stream()
           .filter(bound::containsKey)
           .filter(path -> Collections.disjoint(bound.get(path), declared.get()))
-          .filter(path -> designs.stream().noneMatch(text -> text.contains(path)))
+          .filter(path -> {
+            // A design writes the path of a data file without `data/`.
+            String written = path.substring("data/".length());
+            return designs.stream().noneMatch(text -> text.contains(written));
+          })
           .toList();
     } catch (EngineIoException _) {
       return List.of();
