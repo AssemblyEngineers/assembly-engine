@@ -152,7 +152,16 @@ final class InputExplanations {
       lockSummary(draft, name);
     }
 
-    if (code == Code.LOCK_LIBRARY) {
+    if (componentManifest) {
+      descriptor(draft);
+    } else {
+      lockStep(draft, name, cause);
+    }
+  }
+
+  /// Give the next action for the failed lock, descriptor or archive check.
+  private static void lockStep(Draft draft, String name, Cause cause) {
+    if (draft.finding().code() == Code.LOCK_LIBRARY) {
       library(draft, name, cause);
     } else if (cause == Cause.MISSING) {
       draft.step(
@@ -162,10 +171,14 @@ final class InputExplanations {
       draft.step(
           "The file no longer has the digest `world.lock` names. Put back the exact file the lock was"
               + " written for, or, if you meant to upgrade it, change its digest in `world.lock`.");
-    } else if (componentManifest) {
-      descriptor(draft);
     } else if (cause == Cause.INVALID_MEMBERS || cause == Cause.NOT_A_VALUE) {
       draft.step("Fix `world.lock` so it is a JSON object of `components` and `libraries`.");
+    } else if (cause == Cause.UNSUPPORTED_API) {
+      draft
+          .category(Category.COMPONENT)
+          .step(
+              "Update ae to a version that supports the API level in component.json, "
+                  + "or install a version of the component built for this ae.");
     } else if (cause == Cause.UNKNOWN_REQUIREMENT) {
       draft
           .category(Category.COMPONENT)
@@ -328,6 +341,18 @@ final class InputExplanations {
   /// register.
   static void component(Explainer explainer, Draft draft) {
     String name = draft.finding() instanceof Finding.Named named ? named.name() : "";
+    if (draft.finding() instanceof Finding.Named named
+        && named.code() == Code.REGISTRATION
+        && !named.reason().isEmpty()) {
+      draft
+          .category(Category.COMPONENT)
+          .reference("contracts/aspects.md")
+          .summary(named.message())
+          .step(
+              "Check the aspect declaration and claim in the component, then rebuild and lock "
+                  + "the corrected jar.");
+      return;
+    }
     draft
         .category(Category.COMPONENT)
         .summary(

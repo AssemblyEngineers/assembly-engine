@@ -1,3 +1,3 @@
-AE8008 unknown_aspect The component cannot register bell: unknown_aspect: sample.echo 1.2.3 does not define sample.echo:missing. It defines sample.echo:tunable.
+AE8008 unknown_aspect The component cannot register bell: unknown_aspect: sample.echo 1.2.3 does not define sample.echo:missing. It defines sample.echo:adjustable, sample.echo:tunable.
 AE8008 missing_aspect_requirement The component cannot register bell: missing_aspect_requirement: To claim sample.music:tunable, add sample.music to requires in component.json.
 AE8008 unknown_aspect The component cannot register bell: unknown_aspect: sample.silent (release unavailable) does not define sample.silent:tunable. It defines no aspects.

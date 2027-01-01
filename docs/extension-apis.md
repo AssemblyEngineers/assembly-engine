@@ -3,13 +3,26 @@
 The guides on the website show [how to write an extension](https://assemblyengine.org/docs/latest/extensions/overview/).
 This page covers the newest calls and what each one requires.
 
-Use `org.assemblyengine:extension-api:0.5.31` to register kinds and lower elements,
+Use `org.assemblyengine:extension-api:0.5.32` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.19` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.31 accepts components declaring 0.5.31 and earlier 0.5
+that carries extension API 0.5.32 accepts components declaring 0.5.32 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.6.0 carries extension API 0.5.30.
+
+Declare `"api": "0.5.32"` in `component.json` to define an `Aspect` with
+`Registry.aspect` or claim one with `ElementKind.withAspects`. Update `ae` before
+installing such a component. An Engine carrying extension API 0.5.31 refuses it
+with `AE8006 unsupported_api` before it loads the entry class.
+
+The reader exports the aspect ID, which pairs its full component ID with a local
+name. The claiming component lists the reader in `requires`. Registration checks
+the kind's top-level writable member names and types. A claim promises those
+declarations alone. The reader must still check whether optional values are
+present, whether values are usable and whether they agree with one another.
+Having matching members does not create a claim. See the
+[aspect contract](../contracts/aspects.md) for an example.
 
 Declare `"api": "0.5.31"` in `component.json` to register a `NestedBlock` with
 `Registry.nestedBlock`. Each block adds a row to the kind's records member.

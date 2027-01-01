@@ -17,5 +17,9 @@ public final class Echo implements Component {
     var echo = ElementKind.dataOnly(new Name("echo"), List.of(Member.integers(delay)));
     registry.elementKind(echo.withAspects(id));
     registry.aspect(new Aspect(id, List.of(new Aspect.Need(delay, Member.Type.INTEGERS))));
+    registry.aspect(
+        new Aspect(
+            new Aspect.Id("sample.echo", new Name("adjustable")),
+            List.of(new Aspect.Need(delay, Member.Type.INTEGERS))));
   }
 }

@@ -15,6 +15,21 @@ public interface Registry {
   /// @throws IllegalStateException when the component's `register` has returned
   void elementKind(ElementKind kind);
 
+  /// Defines an aspect for this component. Kinds may claim it before this call. The registry checks
+  /// each claim after all components have registered. A registry without aspect support refuses the
+  /// call rather than silently dropping the definition.
+  ///
+  /// Requires extension API 0.5.32. Declare that level in `component.json`.
+  ///
+  /// @param aspect the named requirements on writable members
+  /// @throws NullPointerException when the aspect is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  /// @throws UnsupportedOperationException when this registry cannot register aspects
+  default void aspect(Aspect aspect) {
+    java.util.Objects.requireNonNull(aspect, "an aspect is null");
+    throw new UnsupportedOperationException("this registry cannot register aspects");
+  }
+
   /// Registers an element kind with a conservative bound for nearby peer queries. A registry
   /// without support for places registers the kind alone, so its elements count as near everything.
   ///

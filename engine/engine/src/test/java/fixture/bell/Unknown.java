@@ -11,9 +11,10 @@ public final class Unknown implements Component {
   @Override
   public void register(Registry registry) {
     var bell = new ElementKind(new Name("bell"));
-    registry.elementKind(bell.withAspects(
-        new Aspect.Id("sample.silent", new Name("tunable")),
-        new Aspect.Id("sample.music", new Name("tunable")),
-        new Aspect.Id("sample.echo", new Name("missing"))));
+    registry.elementKind(
+        bell.withAspects(
+            new Aspect.Id("sample.silent", new Name("tunable")),
+            new Aspect.Id("sample.music", new Name("tunable")),
+            new Aspect.Id("sample.echo", new Name("missing"))));
   }
 }
