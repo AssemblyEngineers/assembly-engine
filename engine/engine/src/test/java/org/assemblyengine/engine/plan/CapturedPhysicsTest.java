@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -216,6 +217,28 @@ class CapturedPhysicsTest {
     shared.stranded(List.of(cell), Map.of());
     shared.stranded(List.of(), Map.of(cell, log));
     assertEquals(3, reads.get());
+  }
+
+  @Test
+  void anEditKeepsItsOwnCopyOfTheReplacements() {
+    var cell = new Cell(WEST_COLUMN, LOWER_LAYER, WORLD_Z_ORIGIN);
+    var log = new State(LOG.block(), Map.of("axis", "x"));
+    var checked = new ArrayList<Map<Cell, State>>();
+    PhysicalCheck check =
+        (removed, states) -> {
+          checked.add(states);
+          return List.of();
+        };
+    var shared = CapturedPhysics.sharedReplay(check, REPLAY_BUDGET);
+    var queries = new StrandedQueries();
+
+    var edit = new HashMap<>(Map.of(cell, log));
+    shared.stranded(List.of(), edit);
+    queries.observe(check, List.of(), edit);
+    edit.clear();
+    assertEquals(List.of(Map.of(cell, log), Map.of(cell, log)), checked);
+    checked.forEach(
+        states -> assertThrows(UnsupportedOperationException.class, () -> states.remove(cell)));
   }
 
   @Test

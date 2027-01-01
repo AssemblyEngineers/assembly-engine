@@ -46,7 +46,10 @@ public final class StrandedQueries {
     /// snapshot can refuse it.
     private Query {
       var ordered = new TreeMap<Cell, State>(CELL_ORDER);
-      ordered.putAll(Map.copyOf(replacements));
+      // Map.copyOf probes linearly, and the hashes of neighboring cells run together, so copying a
+      // large edit that way takes time that grows with the square of its size.
+      replacements.forEach((cell, state) ->
+          ordered.put(Objects.requireNonNull(cell), Objects.requireNonNull(state)));
       replacements = Collections.unmodifiableMap(ordered);
       var removed = new TreeSet<Cell>(CELL_ORDER);
       removed.addAll(List.copyOf(clears));

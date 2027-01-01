@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -238,9 +239,14 @@ public final class CapturedPhysics {
 
   /// A saved query's complete edit, independent of the result its member expects.
   private record Edit(List<Cell> clears, Map<Cell, State> replacements) {
+    /// Keeps the edit apart from the caller's collections and refuses a missing cell or state.
     private Edit {
       clears = List.copyOf(clears);
-      replacements = Map.copyOf(replacements);
+      // As in StrandedQueries, Map.copyOf would take far too long for a large edit.
+      var states = new LinkedHashMap<Cell, State>();
+      replacements.forEach(
+          (cell, state) -> states.put(Objects.requireNonNull(cell), Objects.requireNonNull(state)));
+      replacements = Collections.unmodifiableMap(states);
     }
 
     /// Count the entry itself so even empty edits consume space.
