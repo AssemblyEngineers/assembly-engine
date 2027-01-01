@@ -244,9 +244,10 @@ public final class EditorQueries {
   private void completeBody(
       String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
     var kind = registered(path, block);
+    var rows = kind.map(found -> NestedQueries.rows(found, block)).orElse(List.of());
     if (kind.isPresent()) {
-      var row = NestedQueries.at(kind.orElseThrow(), block, cursor.offset());
-      if (row.isPresent() && cursor.offset() > row.orElseThrow().block().kind().end()) {
+      var row = NestedQueries.completionScope(rows, cursor.offset());
+      if (row.isPresent()) {
         completeRow(path, block, kind.orElseThrow(), row.orElseThrow(), cursor, items);
         return;
       }
@@ -267,7 +268,7 @@ public final class EditorQueries {
     var presentation = presentation(path, block);
     var optional = optional(path, block);
     kind.ifPresent(found -> {
-      NestedQueries.rows(found, block).forEach(row -> assigned.add(row.word().member().text()));
+      rows.forEach(row -> assigned.add(row.word().member().text()));
       for (var word : found.nestedBlocks()) {
         if (word.root()
             && block.members().stream()

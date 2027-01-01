@@ -65,7 +65,7 @@ final class EditorSyntax {
     List<Token> tokens = all.stream().filter(token -> token.kind() != Tokens.Kind.COMMENT).toList();
     // In a complete file the braces determine the scope even for a word the kind does not accept.
     // Only an unfinished file needs to recover a subsequent header.
-    boolean matched = Parser.parse(source) instanceof Parser.Result.Matched;
+    boolean matched = Parser.parseDesign(source) instanceof Parser.Result.Matched;
 
     var blocks = new ArrayList<Block>();
     int at = 0;
