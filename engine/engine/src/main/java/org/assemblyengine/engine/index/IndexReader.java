@@ -189,19 +189,31 @@ public final class IndexReader {
 
   /// A full read checks every file named by the manifest, including retired records.
   private Reading<IndexView> whole(List<StoredReceipt> receipts) throws EngineIoException {
-    return whole(receipts, null, Set.of());
+    return whole(receipts, null);
   }
 
-  /// Only the locked journal can supply a proposed manifest and the companion puts it names.
+  /// Only the locked journal can supply the proposed files in place of the installed bytes.
+  private record Proposed(Map<String, byte[]> files, Set<String> removed) {
+    byte[] manifest() {
+      return java.util.Objects.requireNonNull(files.get(IndexManifest.NAME));
+    }
+  }
+
+  /// Use the exact checked journal bytes for the proposed manifest and chunk files.
   static Reading<IndexView> proposed(
-      WorldView layout, List<StoredReceipt> receipts, byte[] manifest, Set<String> companions)
+      WorldView layout,
+      List<StoredReceipt> receipts,
+      byte[] manifest,
+      Map<String, byte[]> files,
+      Set<String> removed)
       throws EngineIoException {
-    return new IndexReader(layout.root(), layout).whole(receipts, manifest, companions);
+    var entries = new TreeMap<>(files);
+    entries.put(IndexManifest.NAME, manifest);
+    return new IndexReader(layout.root(), layout).whole(receipts, new Proposed(entries, removed));
   }
 
   /// Recovery uses the same ownership checks with the journal's proposed files in view.
-  private Reading<IndexView> whole(
-      List<StoredReceipt> receipts, byte @Nullable [] proposed, Set<String> companions)
+  private Reading<IndexView> whole(List<StoredReceipt> receipts, @Nullable Proposed proposed)
       throws EngineIoException {
     try {
       if (proposed == null) pending();
@@ -210,15 +222,29 @@ public final class IndexReader {
       List<IndexAcceptance> acceptances = acceptances(receipts, listing.acceptancePaths());
       IndexManifest manifest =
           proposed != null
-              ? manifest(receipts, acceptances, proposed)
+              ? manifest(receipts, acceptances, proposed.manifest())
               : listing.hasManifest() ? manifest(receipts, acceptances) : emptyManifest(receipts);
 
-      if (proposed != null) checkPrevious(receipts, acceptances, manifest, proposed, companions);
+      if (proposed != null) checkPrevious(receipts, acceptances, manifest, proposed);
       Known known = Known.of(manifest, receipts);
-      SortedMap<String, List<IndexRecord>> read = chunks(manifest, known, listing.chunks());
-      everyListedFileRead(manifest, read);
+      SortedMap<String, List<IndexRecord>> read = new TreeMap<>(CodePointOrder.INSTANCE);
+      var numerical = new TreeSet<String>(CodePointOrder.INSTANCE);
+      listing.chunks().forEach(chunk -> numerical.add(chunk.path()));
       var present = new TreeSet<>(listing.claims());
-      present.addAll(companions);
+      if (proposed != null) {
+        present.removeAll(proposed.removed());
+        for (var path : proposed.files().keySet()) {
+          if (path.equals(IndexManifest.NAME)) continue;
+          if (Chunk.parseClaims(path).isPresent()) present.add(path);
+          else numerical.add(path);
+        }
+      }
+      for (var path : numerical) {
+        var chunk = Chunk.parse(path).orElseThrow();
+        var bytes = proposed == null ? null : proposed.files().get(path);
+        read.put(path, chunk(manifest, known, chunk, bytes));
+      }
+      everyListedFileRead(manifest, read);
       checkCompanions(manifest, present);
 
       return new Reading.Accepted<>(
@@ -232,36 +258,60 @@ public final class IndexReader {
     }
   }
 
-  /// The installed manifest is either the exact proposed one or the previous checked manifest. A
-  /// refresh may only extend the role table and replace the companions it names.
+  /// The installed manifest is either the exact proposed one or the previous checked manifest.
   private void checkPrevious(
       List<StoredReceipt> receipts,
       List<IndexAcceptance> acceptances,
       IndexManifest proposed,
-      byte[] bytes,
-      Set<String> companions)
+      Proposed change)
       throws EngineIoException {
-    var installed = read(site.resolve(manifestPath), manifestPath);
-    if (java.util.Arrays.equals(installed, bytes)) return;
-    var before = manifest(receipts.subList(0, receipts.size() - 1), acceptances, installed);
-    if (!before.elements().equals(proposed.elements())
-        || !before.files().equals(proposed.files())
-        || before.nextElement() != proposed.nextElement()
-        || !proposed.roles().entrySet().containsAll(before.roles().entrySet())
-        || proposed.nextRole() - before.nextRole()
-            != proposed.roles().size() - before.roles().size()) {
-      throw breaks(Cause.INCONSISTENT, manifestPath, "refresh changed numerical ownership");
+    var path = site.resolve(manifestPath);
+    var prior = receipts.subList(0, receipts.size() - 1);
+    var before = emptyOrPrevious(path, prior, acceptances, change);
+    if (before.isEmpty()) return;
+    var previous = before.orElseThrow();
+    if (!proposed.elements().entrySet().containsAll(previous.elements().entrySet())
+        || proposed.nextElement() - previous.nextElement()
+            != proposed.elements().size() - previous.elements().size()
+        || !proposed.roles().entrySet().containsAll(previous.roles().entrySet())
+        || proposed.nextRole() - previous.nextRole()
+            != proposed.roles().size() - previous.roles().size()) {
+      throw breaks(Cause.INCONSISTENT, manifestPath, "shared change altered existing ids");
     }
-    var expected = new TreeMap<>(before.claims().orElseThrow());
-    var claims = proposed.claims().orElseThrow();
-    for (var path : companions) {
-      if (!claims.containsKey(path))
-        throw breaks(Cause.INCONSISTENT, path, "missing companion fingerprint");
-      expected.put(path, claims.get(path));
+    var expected = new TreeMap<>(previous.files());
+    expected.putAll(previous.claims().orElseGet(TreeMap::new));
+    for (var removed : change.removed()) {
+      if (expected.remove(removed) == null)
+        throw breaks(Cause.INCONSISTENT, removed, "missing earlier companion");
     }
-    if (!expected.equals(claims)) {
-      throw breaks(Cause.INCONSISTENT, manifestPath, "refresh changed an unlisted companion");
+    change.files().forEach((name, bytes) -> expected.put(name, Fingerprint.of(bytes).text()));
+    expected.remove(IndexManifest.NAME);
+    var actual = new TreeMap<>(proposed.files());
+    actual.putAll(proposed.claims().orElseThrow());
+    if (!expected.equals(actual)) {
+      throw breaks(Cause.INCONSISTENT, manifestPath, "shared change differs from the journal");
     }
+  }
+
+  /// A first claim may create the manifest. A replay after its installation must still prove every
+  /// journal entry against its final destination.
+  private Optional<IndexManifest> emptyOrPrevious(
+      Path path, List<StoredReceipt> prior, List<IndexAcceptance> acceptances, Proposed change)
+      throws EngineIoException {
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return Optional.of(emptyManifest(prior));
+    var installed = read(path, manifestPath);
+    if (!java.util.Arrays.equals(installed, change.manifest()))
+      return Optional.of(manifest(prior, acceptances, installed));
+    for (var entry : change.files().entrySet()) {
+      var shown = indexPath + "/" + entry.getKey();
+      if (!java.util.Arrays.equals(read(site.resolve(shown), shown), entry.getValue()))
+        throw breaks(Cause.INCONSISTENT, shown, "installed bytes differ from the journal");
+    }
+    for (var removed : change.removed()) {
+      if (!Files.notExists(site.resolve(indexPath).resolve(removed), LinkOption.NOFOLLOW_LINKS))
+        throw breaks(Cause.INCONSISTENT, removed, "removed companion is still present");
+    }
+    return Optional.empty();
   }
 
   /// Reads the manifest, every acceptance file and the chunk files of the chunks given, with the
@@ -410,7 +460,7 @@ public final class IndexReader {
 
   /// Sorts every file under `index/` by what it is, refusing the first whose path is none of the
   /// index's files.
-  private Listing listing(byte @Nullable [] proposed) throws EngineIoException {
+  private Listing listing(@Nullable Proposed proposed) throws EngineIoException {
     Path index = site.resolve(indexPath);
     List<String> files = Files.isDirectory(index) ? walk(index) : List.of();
     boolean hasManifest = false;
@@ -779,16 +829,6 @@ public final class IndexReader {
     return List.copyOf(byPath.values());
   }
 
-  /// The records of every chunk file given, by the file's path.
-  private SortedMap<String, List<IndexRecord>> chunks(
-      IndexManifest manifest, Known known, List<Chunk> chunks) throws EngineIoException {
-    var read = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
-    for (Chunk chunk : chunks) {
-      read.put(chunk.path(), chunk(manifest, known, chunk));
-    }
-    return read;
-  }
-
   /// The records of the chunk files that exist, among the chunks asked for. A chunk with no file
   /// has no records, unless the manifest lists its file.
   private SortedMap<String, List<IndexRecord>> chunksAsked(
@@ -826,6 +866,13 @@ public final class IndexReader {
   /// type comment.
   private List<IndexRecord> chunk(IndexManifest manifest, Known known, Chunk chunk)
       throws EngineIoException {
+    return chunk(manifest, known, chunk, null);
+  }
+
+  /// Validate journal bytes by the same rules as bytes already installed.
+  private List<IndexRecord> chunk(
+      IndexManifest manifest, Known known, Chunk chunk, byte @Nullable [] staged)
+      throws EngineIoException {
     String path = chunk.path();
     String shown = indexPath + "/" + path;
     String listed = manifest.files().get(path);
@@ -834,7 +881,7 @@ public final class IndexReader {
           Cause.FINGERPRINT_MISMATCH, shown, "the manifest's files does not list the chunk file");
     }
 
-    byte[] bytes = read(site.resolve(shown), shown);
+    byte[] bytes = staged == null ? read(site.resolve(shown), shown) : staged;
 
     if (!Fingerprint.of(bytes).text().equals(listed)) {
       throw breaks(

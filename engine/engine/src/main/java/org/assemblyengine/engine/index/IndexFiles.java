@@ -173,15 +173,22 @@ public final class IndexFiles {
     void verifyHistory(OpenedWorld world, IndexView index, List<StoredReceipt> history)
         throws IOException;
 
-    /// Prove the proposed state with every changed companion supplied by the journal.
+    /// Prove the proposed state with every changed file supplied by the journal.
     void verify(
-        OpenedWorld world, IndexView index, List<StoredReceipt> history, Map<String, byte[]> staged)
+        OpenedWorld world,
+        IndexView index,
+        List<StoredReceipt> history,
+        Map<String, byte[]> staged,
+        Set<String> removed)
         throws IOException;
   }
 
-  /// A refresh changes only companions and the manifest that points to them.
+  /// A shared index-only change preserves retired records and can remove empty companions.
   public record Refresh(
-      StoredReceipt prepared, IndexManifest manifest, Map<String, byte[]> chunks) {}
+      StoredReceipt prepared,
+      IndexManifest manifest,
+      Map<String, byte[]> chunks,
+      Set<String> removed) {}
 
   /// A broken decision or inconsistent evidence must stay pending for inspection.
   private static final class Refusal extends IOException {
@@ -480,6 +487,7 @@ public final class IndexFiles {
     var files = new TreeMap<String, Entry>(CodePointOrder.INSTANCE);
     var manifest = change.manifest().bytes(world);
     files.put(IndexManifest.NAME, stage(site, staged, manifest));
+    for (var path : change.removed()) files.put(path, new Entry.Remove());
     for (var file : change.chunks().entrySet()) {
       files.put(file.getKey(), stage(site, staged, file.getValue()));
     }
@@ -579,11 +587,9 @@ public final class IndexFiles {
   private static void checkRefresh(StoredReceipt receipt) throws Refusal {
     if (!receipt.indexOnly()
         || !(receipt.kind() instanceof StoredReceipt.Kind.Apply apply)
-        || !apply.confirmChunks().isEmpty()
-        || !apply.releaseChunks().isEmpty()
         || apply.stage().isPresent()
         || receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isEmpty()) {
-      throw new Refusal(receipt.id(), "Expected an offline shared refresh.");
+      throw new Refusal(receipt.id(), "Expected an offline shared change.");
     }
   }
 
@@ -613,17 +619,23 @@ public final class IndexFiles {
             .withStatus(new StoredReceipt.Status.Done(Optional.empty()))
             .withIndexAfter(pending.after()));
     var files = new TreeMap<String, byte[]>();
+    var removed = new TreeSet<String>();
     for (var entry : pending.files().entrySet()) {
-      if (!(entry.getValue() instanceof Entry.Put put)
-          || !(entry.getKey().equals(IndexManifest.NAME)
-              || Chunk.parseClaims(entry.getKey()).isPresent())) {
-        throw new Refusal(pendingPath, "Unexpected refresh destination.");
+      var path = entry.getKey();
+      boolean companion = Chunk.parseClaims(path).isPresent();
+      if (entry.getValue() instanceof Entry.Put put
+          && (path.equals(IndexManifest.NAME) || companion || Chunk.parse(path).isPresent())) {
+        files.put(path, checkedPut(world.root(), path, put));
+      } else if (companion && entry.getValue() instanceof Entry.Remove) {
+        WorldView.checkManagedParent(world.root(), world.root().resolve(index).resolve(path));
+        removed.add(path);
+      } else {
+        throw new Refusal(pendingPath, "Unexpected shared index destination.");
       }
-      files.put(entry.getKey(), checkedPut(world.root(), entry.getKey(), put));
     }
     var manifest = Objects.requireNonNull(files.remove(IndexManifest.NAME));
-    var index = checkedIndex(IndexReader.proposed(world, proposed, manifest, files.keySet()));
-    history.verify(world, index, proposed, files);
+    var index = checkedIndex(IndexReader.proposed(world, proposed, manifest, files, removed));
+    history.verify(world, index, proposed, files, removed);
   }
 
   /// A missing staged file is safe only when its destination already has the committed bytes.

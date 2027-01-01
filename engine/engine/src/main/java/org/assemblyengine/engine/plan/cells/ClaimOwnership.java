@@ -190,10 +190,9 @@ final class ClaimOwnership {
     if (targets.contains(receipt.id()) && current.containsKey(at)) {
       reversed.computeIfAbsent(receipt.id(), _ -> new TreeMap<>()).put(at, current.get(at));
     }
-    var before = row.before().map(State::result);
     var after = row.after().map(State::result);
     if (after.flatMap(Result::owner).isEmpty()) current.remove(at);
-    else if (!after.equals(before)) current.put(at, receipt.number());
+    else if (row.changesOwnership()) current.put(at, receipt.number());
   }
 
   /// Co-owners are ordered by numeric ID in a chunk and by full name in a companion.

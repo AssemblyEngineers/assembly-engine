@@ -655,9 +655,9 @@ public final class ReceiptStore {
 
   /// Allocate the source ID under the world lock before serializing the companion that names it.
   public StoredReceipt prepareShared(
-      String planId, String server, java.util.function.Function<String, byte[]> evidence)
+      IndexOnlyInputs inputs, java.util.function.Function<String, byte[]> evidence)
       throws EngineIoException {
-    if (!(layout instanceof OpenedWorld world))
+    if (!(layout instanceof OpenedWorld world) || !world.dimension().equals(inputs.dimension()))
       throw new IllegalArgumentException("Expected a shared world.");
     OpenedWorld.requireSharedPublication(world);
     var id = nextId();
@@ -667,9 +667,10 @@ public final class ReceiptStore {
     var receipt =
         new StoredReceipt(
             id,
-            new StoredReceipt.Kind.Apply(List.of()),
-            planId,
-            server,
+            new StoredReceipt.Kind.Apply(
+                inputs.confirmChunks(), OptionalInt.empty(), inputs.releaseChunks()),
+            inputs.planId(),
+            inputs.server(),
             new StoredReceipt.Request.Unsent(world.dimension()),
             new StoredReceipt.Status.Prepared(),
             Optional.empty(),

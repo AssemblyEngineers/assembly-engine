@@ -81,6 +81,27 @@ class WorldSchemaTest {
   }
 
   @Test
+  void sharedPendingChangesRetainNumericalHistoryAndCanRemoveAnEmptyCompanion() throws Exception {
+    var pending = schema("index-pending");
+    var change =
+        JSON.createObjectNode()
+            .put("after", HASH)
+            .put("prepared", HASH)
+            .put("receipt", "r-000000000001");
+    var files = change.putObject("files").put("manifest.json", HASH);
+    String chunk = "minecraft/overworld/r.0.0/c.0.0";
+    files.put(chunk + ".own", HASH).putNull(chunk + ".claims.json");
+    assertTrue(pending.validate(change).isEmpty());
+    files.putNull(chunk + ".own");
+    assertFalse(pending.validate(change).isEmpty());
+    files.put(chunk + ".own", HASH).put("scope.json", HASH);
+    assertFalse(pending.validate(change).isEmpty());
+    files.remove("scope.json");
+    change.remove("prepared");
+    assertFalse(pending.validate(change).isEmpty());
+  }
+
+  @Test
   void inspectionPathsShareOneNamespace() throws Exception {
     var schema = schema("inspection-record");
     String id = "p-0123456789abcdef";

@@ -44,6 +44,7 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
+import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
 import org.assemblyengine.engine.layout.WorldView;
@@ -1714,6 +1715,222 @@ class SharedPlanningTest {
     assertFalse(Files.exists(root.resolve(IndexReader.pending(acting))));
   }
 
+  /// Releasing the primary owner promotes a hidden contribution without replacing its source.
+  @Test
+  void handsOverEqualContentAndRetainsTheSurvivingSource() throws IOException {
+    captureStone();
+    var original = applyOffline();
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "stone");
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    selectAssembly("blue");
+    var shared = applyOffline();
+    var both = checked(plan()).rows().getFirst().before().orElseThrow();
+    assertEquals(PlanData.STONE, both.original());
+    assertEquals("amber.b", both.result().owner().orElseThrow().element());
+    assertEquals(2, both.claims().size());
+    selectAssembly("amber");
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var released = applyOffline();
+    var apply = (StoredReceipt.Kind.Apply) released.kind();
+    var chunk = new StoredReceipt.ConfirmChunk(0, 0);
+    assertEquals(List.of(chunk), apply.confirmChunks());
+    assertEquals(List.of(chunk), apply.releaseChunks());
+    selectAssembly("blue");
+    var after = checked(plan()).rows().getFirst().before().orElseThrow();
+    assertEquals(PlanData.STONE, after.original());
+    assertEquals("blue.b", after.result().owner().orElseThrow().element());
+    assertEquals(List.of(), after.result().coOwners());
+    assertEquals(Optional.of(shared.id()), after.claims().getFirst().source());
+    var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+    var at = Coordinates.toSync(P);
+    assertEquals(
+        List.of(
+            IndexRecord.live(at, 1, 1, original.number()).withUntil(released.number()),
+            IndexRecord.live(at, 1, 2, released.number())),
+        index.records(Chunk.of(acting.dimension(), at)));
+    assertEquals(
+        Optional.empty(),
+        Planner.refreshShared(acting, publish(), "sandbox", FileDurability.SYSTEM));
+    assertEquals(3, receipts().size());
+  }
+
+  /// An earlier co-owner can leave without changing the primary owner's block or original.
+  @Test
+  void retiresAnEarlierShareDuringRefresh() throws IOException {
+    installEarlierUnit();
+    header("amber", 0, 0);
+    dab("amber", 1, 2, "stone");
+    captureStone();
+    var receipt = applyOffline();
+    var apply = (StoredReceipt.Kind.Apply) receipt.kind();
+    assertEquals(List.of(new StoredReceipt.ConfirmChunk(0, 0)), apply.confirmChunks());
+    assertEquals(List.of(new StoredReceipt.ConfirmChunk(0, 0)), apply.releaseChunks());
+    var state =
+        checked(plan()).rows().stream()
+            .filter(row -> row.at().equals(R))
+            .findFirst()
+            .orElseThrow()
+            .before()
+            .orElseThrow();
+    assertEquals(PlanData.AIR, state.original());
+    assertTrue(state.result().coOwners().isEmpty());
+    assertEquals(Optional.of(receipt.id()), state.refresh());
+    var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+    var at = Coordinates.toSync(R);
+    assertEquals(
+        List.of(
+            IndexRecord.live(at, 1, 1, 1, List.of(2)).withUntil(receipt.number()),
+            IndexRecord.live(at, 1, 1, receipt.number())),
+        index.records(Chunk.of(acting.dimension(), at)));
+  }
+
+  /// A losing assembly can replace and remove a hidden contribution without retiring the winner.
+  @Test
+  void updatesAndReleasesAHiddenContributionWithoutChangingTheSpan() throws IOException {
+    captureStone();
+    var visible = applyOffline();
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "dirt");
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    selectAssembly("blue");
+    var path =
+        root.resolve(IndexReader.directory(acting))
+            .resolve(Chunk.of(acting.dimension(), Coordinates.toSync(P)).path());
+    var before = Files.readAllBytes(path);
+    applyOffline();
+    dab("blue", 1, 1, "grass");
+    var hidden = applyOffline();
+    var state =
+        checked(plan()).rows().stream()
+            .filter(row -> row.at().equals(P))
+            .findFirst()
+            .orElseThrow()
+            .before()
+            .orElseThrow();
+    assertEquals(Optional.of(visible.id()), state.claims().getFirst().source());
+    assertEquals(Optional.of(hidden.id()), state.claims().getLast().source());
+    Files.delete(root.resolve("blue/dabs.ae"));
+    var removed = applyOffline();
+    assertTrue(((StoredReceipt.Kind.Apply) removed.kind()).releaseChunks().isEmpty());
+    assertArrayEquals(before, Files.readAllBytes(path));
+    selectAssembly("amber");
+    assertEquals(
+        List.of(state.claims().getFirst()),
+        checked(plan()).rows().getFirst().before().orElseThrow().claims());
+  }
+
+  /// The last release leaves a retired span but no companion in the chunk.
+  @ParameterizedTest
+  @ValueSource(strings = {"staged", "prepared", "chunk", "manifest", "indexed"})
+  void recoversLastReleaseWithoutThePlan(String boundary) throws IOException {
+    captureStone();
+    var initial = applyOffline();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var id = publish();
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var directory = root.resolve(IndexReader.directory(acting));
+    var companion = directory.resolve(chunk.claimsPath());
+    var before = Files.readAllBytes(directory.resolve(chunk.path()));
+    interruptRefresh(id, boundary);
+    Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
+    Planner.recoverSharedRefresh(acting);
+    Planner.recoverSharedRefresh(acting);
+    var last = receipts().getLast();
+    assertEquals(2, receipts().size());
+    assertFalse(Files.exists(directory.resolve("pending.json")));
+    if (boundary.equals("staged")) {
+      assertTrue(last.status() instanceof StoredReceipt.Status.FailedUnanswered);
+      assertTrue(Files.exists(companion));
+      assertArrayEquals(before, Files.readAllBytes(directory.resolve(chunk.path())));
+      return;
+    }
+    assertTrue(last.indexAfter().isPresent());
+    assertFalse(Files.exists(companion));
+    assertEquals(
+        List.of(
+            IndexRecord.live(Coordinates.toSync(P), 1, 1, initial.number())
+                .withUntil(last.number())),
+        ChunkFile.read(Files.readAllBytes(directory.resolve(chunk.path()))).orElseThrow());
+    assertTrue(checked(plan()).rows().isEmpty());
+  }
+
+  /// A release includes positions acquired after publication even if their name is unchanged.
+  @Test
+  void refusesAStaleReleaseWithNewOwnershipOutsideItsRows() throws IOException {
+    captureStone();
+    applyOffline();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var release = publish();
+    write(
+        "amber/dabs.ae",
+        "cells amber.b { box = { min = [1,1,1] max = [2,1,1] } block = \"minecraft:stone\" }");
+    applyOffline();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var refused =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> Planner.refreshShared(acting, release, "sandbox", FileDurability.SYSTEM));
+    assertTrue(refused.getMessage().contains("AE4406"));
+    assertEquals(2, receipts().size());
+    assertFalse(Files.exists(root.resolve(IndexReader.pending(acting))));
+  }
+
+  /// A pending release cannot proceed without its exact numerical retirement.
+  @ParameterizedTest
+  @ValueSource(strings = {"missing", "damaged", "omitted"})
+  void refusesInvalidNumericalEvidenceBeforeRemovingACompanion(String damage) throws IOException {
+    captureStone();
+    applyOffline();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    interruptRefresh(publish(), "prepared");
+    var marker = root.resolve(IndexReader.pending(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var record = fields(marker);
+    var files = new TreeMap<>(((JsonObject) record.get("files")).members());
+    var digest = ((JsonString) files.get(chunk.path())).value().substring(7);
+    var staged = marker.resolveSibling("staged").resolve(digest);
+    if (damage.equals("missing")) Files.delete(staged);
+    else if (damage.equals("damaged")) Files.writeString(staged, "{}");
+    else {
+      files.remove(chunk.path());
+      record.put("files", new JsonObject(files));
+      Files.write(marker, CanonicalJson.write(new JsonObject(record)));
+    }
+    var old = Files.readAllBytes(marker.resolveSibling(chunk.path()));
+    assertThrows(IOException.class, () -> Planner.recoverSharedRefresh(acting));
+    assertTrue(Files.exists(marker));
+    assertTrue(Files.exists(marker.resolveSibling(chunk.claimsPath())));
+    assertArrayEquals(old, Files.readAllBytes(marker.resolveSibling(chunk.path())));
+    assertTrue(receipts().getLast().status() instanceof StoredReceipt.Status.Prepared);
+  }
+
+  /// A request that would change the block cannot take the offline path.
+  @Test
+  void refusesWritesBeforePreparingOfflineEvidence() throws IOException {
+    var id = publish();
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> Planner.refreshShared(acting, id, "sandbox", FileDurability.SYSTEM));
+    assertTrue(receipts().isEmpty());
+  }
+
+  /// Reopen the current world as a sibling with the same checked snapshot.
+  private void selectAssembly(String name) throws IOException {
+    acting = OpenedWorld.readAssembly(root, name);
+    planner = new Planner(acting, BUILD, new ComponentRegistry.Session(), new SnapshotCache());
+  }
+
+  /// Publish and apply through the locked path and require an indexed, unstaged receipt.
+  private StoredReceipt applyOffline() throws IOException {
+    var receipt =
+        Planner.refreshShared(acting, publish(), "sandbox", FileDurability.SYSTEM).orElseThrow();
+    assertTrue(receipt.indexOnly());
+    assertTrue(receipt.indexAfter().isPresent());
+    assertTrue(((StoredReceipt.Kind.Apply) receipt.kind()).stage().isEmpty());
+    return receipt;
+  }
+
   /// A clear of already empty space adds a claim without changing the effective owner or content.
   @ParameterizedTest
   @ValueSource(strings = {"direct", "prepared", "chunk"})
@@ -1955,7 +2172,9 @@ class SharedPlanningTest {
   /// Stop after the requested durable file or directory has been forced.
   private void interruptRefresh(String id, String boundary) throws IOException {
     var marker = root.resolve(IndexReader.pending(acting));
-    var entry = root.resolve(new ReceiptStore(acting).directory()).resolve("r-000000000003");
+    var entry =
+        root.resolve(new ReceiptStore(acting).directory())
+            .resolve(ReceiptStore.idOf(receipts().size() + 1));
     var chunk =
         marker.resolveSibling(Chunk.of(acting.dimension(), Coordinates.toSync(R)).claimsPath());
     var manifest = marker.resolveSibling("manifest.json");
@@ -1968,7 +2187,8 @@ class SharedPlanningTest {
               switch (boundary) {
                 case "staged" -> path.equals(marker.resolveSibling("staged"));
                 case "prepared" -> Files.exists(marker);
-                case "chunk" -> !Arrays.equals(old, Files.readAllBytes(chunk));
+                case "chunk" ->
+                    !Files.exists(chunk) || !Arrays.equals(old, Files.readAllBytes(chunk));
                 case "manifest" -> !Arrays.equals(before, Files.readAllBytes(manifest));
                 case "indexed" -> path.equals(entry);
                 default -> throw new IllegalArgumentException(boundary);
@@ -2039,7 +2259,7 @@ class SharedPlanningTest {
     assertEquals(checked(plan()).rows(), noWrites.rows());
   }
 
-  /// The earlier receipt's two members still have their recorded content.
+  /// Every position in the captured chunk has the same content.
   private void captureStone() throws IOException {
     var chunk =
         new SnapshotChunk.Ok(

@@ -126,10 +126,36 @@ class ClaimHistoryTest {
     fields.put("receipt_id", new JsonString(id));
     fields.put("server", new JsonString("sandbox"));
     fields.put("state", new JsonString(status));
+    if (row.changesOwnership()
+        && row.after().flatMap(state -> state.result().owner()).isPresent()) {
+      fields.put(
+          "confirm_chunks",
+          new JsonArray(
+              List.of(
+                  new JsonArray(
+                      List.of(new JsonInteger(CHUNK.cx()), new JsonInteger(CHUNK.cz()))))));
+    }
     if (status.equals("done"))
       fields.put(
           "index", new JsonObject(Map.of("after", new JsonString(Fingerprint.of(claims).text()))));
     Files.write(directory.resolve("receipt.json"), CanonicalJson.write(new JsonObject(fields)));
+  }
+
+  /// A confirmation cannot disappear or appear on a hidden change in the earlier chain.
+  @Test
+  void rejectsIncorrectOfflineConfirmationChunks() throws IOException {
+    var first = entries.resolve(FIRST).resolve("receipt.json");
+    var second = entries.resolve(SECOND).resolve("receipt.json");
+    var original = Files.readAllBytes(first);
+    var visibleReceipt = fields(original);
+    var chunks = visibleReceipt.remove("confirm_chunks");
+    Files.write(first, CanonicalJson.write(new JsonObject(visibleReceipt)));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
+    Files.write(first, original);
+    var hiddenReceipt = fields(Files.readAllBytes(second));
+    hiddenReceipt.put("confirm_chunks", chunks);
+    Files.write(second, CanonicalJson.write(new JsonObject(hiddenReceipt)));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
   }
 
   /// Bind the exact ownership bytes to the latest receipt, including when no numerical file exists.
@@ -478,6 +504,7 @@ class ClaimHistoryTest {
     receipt(THIRD, assembly, "done", new HistoryRow(P, Optional.of(after), Optional.of(visible)));
     var third = entries.resolve(THIRD).resolve("receipt.json");
     var inverse = fields(Files.readAllBytes(third));
+    inverse.remove("confirm_chunks");
     inverse.put("kind", new JsonString("rollback"));
     inverse.put("rolls_back", new JsonString(SECOND));
     Files.write(third, CanonicalJson.write(new JsonObject(inverse)));
@@ -554,6 +581,7 @@ class ClaimHistoryTest {
             units.size(),
             new Progress.Done(3));
     fields.remove("dimension");
+    fields.remove("confirm_chunks");
     fields.put("request", new JsonString(print));
     fields.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
     Files.write(file, CanonicalJson.write(new JsonObject(fields)));
@@ -595,6 +623,7 @@ class ClaimHistoryTest {
     receipt(SECOND, "gone", "done", new HistoryRow(q, Optional.of(atQ), Optional.empty()));
     var second = entries.resolve(SECOND).resolve("receipt.json");
     var inverse = fields(Files.readAllBytes(second));
+    inverse.remove("confirm_chunks");
     inverse.put("kind", new JsonString("rollback"));
     inverse.put("rolls_back", new JsonString(FIRST));
     inverse.put(

@@ -11,8 +11,8 @@
     "properties": {
       "files": {
         "minProperties": 2,
-        "propertyNames": {"pattern": "^(manifest\\.json|.+\\.claims\\.json)$"},
-        "additionalProperties": {"$ref": "#/$defs/Fingerprint"}
+        "propertyNames": {"pattern": "^(manifest\\.json|.+\\.(own|claims\\.json))$"},
+        "patternProperties": {"\\.own$": {"$ref": "#/$defs/Fingerprint"}}
       }
     }
   },
@@ -23,7 +23,7 @@
   },
   "properties": {
     "prepared": {
-      "description": "For an offline shared refresh, the fingerprint of the canonical prepared receipt.json without the informational ae_version label.",
+      "description": "For an offline shared change, the fingerprint of the canonical prepared receipt.json without the informational ae_version label.",
       "$ref": "#/$defs/Fingerprint"
     },
     "after": {

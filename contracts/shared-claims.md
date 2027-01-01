@@ -503,7 +503,7 @@ the receipt indexed before clearing the marker. For an index-only change
 the durable pending marker commits the change. Before that point discard
 uncommitted staging and settle the prepared receipt as failed.
 
-For an offline shared refresh, the marker also carries `prepared`, the
+For an offline shared change, the marker also carries `prepared`, the
 fingerprint of the canonical prepared `receipt.json` without the
 informational `ae_version` label. Preserve the label on disk. On recovery
 reconstruct that form from the checked receipt by setting `state` to
@@ -511,6 +511,20 @@ reconstruct that form from the checked receipt by setting `state` to
 even if the receipt has already been indexed. This binds the recorded assembly,
 dimension, plan, server and claims to the decision. The receipt omits
 `stage` because it sends no request, even if the plan used `--stage`.
+
+Record the plan's confirmation chunks and the chunks holding live owners
+or shares of released names. Check both against the plan and the previous
+index before the decision. The receipt's claim rows cover hidden and
+ownerless changes too. Without the plan, verify confirmations from the
+visible transitions and check releases against the earlier ownership.
+The prepared fingerprint binds the exact release selection, since a name
+can remain declared without placing a block.
+
+Retire the old numerical span and start a new one when the primary owner,
+role or shares change. Keep the old span for hidden changes. Retain retired
+records in `.own` and remove a companion when its last state disappears.
+Keep a companion with an empty refresh boundary. A first claim can create
+the manifest and both kinds of chunk in one decision.
 
 On recovery verify the receipt, its file, request and pending fingerprints.
 For an uncertain transaction reconcile the original key first. A failed

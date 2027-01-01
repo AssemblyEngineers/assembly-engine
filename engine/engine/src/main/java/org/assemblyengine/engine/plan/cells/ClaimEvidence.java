@@ -255,14 +255,11 @@ public final class ClaimEvidence {
       after.ifPresent(state -> state.checkRecorded(at));
     }
 
-    /// Absent evidence leaves the saved original in place, without an owner or shares.
-    boolean preservesResult() {
-      var original = before.or(() -> after).orElseThrow().original();
-      var unclaimed = new Result(original, Optional.empty(), List.of());
-      return before
-          .map(State::result)
-          .orElse(unclaimed)
-          .equals(after.map(State::result).orElse(unclaimed));
+    /// A hidden change leaves the existing numerical span intact.
+    boolean changesOwnership() {
+      return !before.map(State::result).equals(after.map(State::result))
+          && (before.flatMap(state -> state.result().owner()).isPresent()
+              || after.flatMap(state -> state.result().owner()).isPresent());
     }
   }
 

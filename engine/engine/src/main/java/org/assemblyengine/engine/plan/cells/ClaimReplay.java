@@ -65,6 +65,8 @@ final class ClaimReplay {
     var change = new Change(assembly, dimension, claims);
     if (claims.rows().isEmpty()) throw refusal(path, "missing changed rows");
     boolean inverse = receipt.kind() instanceof StoredReceipt.Kind.Rollback;
+    if (!inverse && receipt.indexOnly())
+      SharedOwnership.checkChunks(dimension, receipt, claims.rows());
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
       checkInverse(path, rollback, change);
     } else if (targets.contains(receipt.id())) {
