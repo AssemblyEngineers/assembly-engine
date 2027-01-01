@@ -101,6 +101,19 @@ class TerminalProseTest {
   }
 
   @Test
+  void aRepeatedLocalNamePointsToTheDefinitions() {
+    var finding = new Finding.Named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, Place.NONE, "sample");
+    String full = new TerminalFindings().text(finding, Rendering.TEXT);
+    assertEquals(
+        List.of(
+            HELP
+                + "Rename the repeated definitions so each name is unique in its scope. "
+                + "For nested blocks, check the full names joined with underscores. "
+                + "Update any references."),
+        full.lines().filter(line -> line.startsWith(HELP)).toList());
+  }
+
+  @Test
   void aMissingCauseStepPointsToTheCode() {
     var finding = new Finding.Named(Code.PLAN_APPLY, Cause.EMPTY, Place.NONE, "sample");
     String full = new TerminalFindings().text(finding, Rendering.TEXT);
