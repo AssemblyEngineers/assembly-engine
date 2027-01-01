@@ -9,8 +9,8 @@ are available from GitHub Packages. Keep the API dependencies on the compile cla
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
 that carries extension API 0.5.30 accepts components declaring 0.5.30 and earlier 0.5
-patches. The version of `ae` shares the first two numbers of that level and counts its own
-patches.
+patches. The version of `ae` is counted on its own: `ae` 0.6.0 carries extension API
+0.5.30.
 
 Declare extension API `0.5.30` to call `Kit.hasSurface(name)`. It returns true
 for a role with declared partial heights and false for a plain or missing role.
