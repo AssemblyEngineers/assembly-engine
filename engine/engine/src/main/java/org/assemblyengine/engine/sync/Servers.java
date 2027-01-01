@@ -31,6 +31,8 @@ public final class Servers {
   private static final Pattern ABSOLUTE = Pattern.compile("/|[A-Za-z]:[\\\\/]");
   private static final List<String> MEMBERS = List.of("key", "port", "sandbox", "sites");
   private static final int MAX_PORT = 65_535;
+  private static final String NOT_JSON =
+      "this is not valid JSON. Check for a missing quote, or a comma too many or too few";
 
   private Servers() {}
 
@@ -92,11 +94,12 @@ public final class Servers {
     return read("servers.json", bytes);
   }
 
-  /// Reads a named `servers.json`, keeping its path in the refusal reason.
+  /// Reads a named `servers.json`, keeping its path in the refusal reason. The reason of the JSON
+  /// reader is left out, since it can quote the file, and a key without its quotes is read as a
+  /// number.
   public static Reading<Accepted> read(String file, byte[] bytes) {
     return switch (CanonicalJson.readValue(bytes)) {
-      case ReadResult.Refused refused ->
-          new Reading.Refused<>(new Refusal(Cause.NOT_A_VALUE, refused.reason()));
+      case ReadResult.Refused _ -> new Reading.Refused<>(new Refusal(Cause.NOT_A_VALUE, NOT_JSON));
       case ReadResult.Accepted accepted -> readValue(accepted.value(), file);
     };
   }

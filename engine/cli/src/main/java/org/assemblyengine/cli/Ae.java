@@ -279,12 +279,22 @@ final class Ae {
           .commandListHeading("")
           .footer("", "First steps: " + StartScreen.FIRST_STEPS);
     } else {
+      withServerGuide(line.getCommandSpec().usageMessage());
       withExample(line);
     }
 
     for (CommandLine command : line.getSubcommands().values()) {
       withHelp(command);
     }
+  }
+
+  /// Ends a description that asks for a server with the address of the guide. An annotation cannot
+  /// hold it, since it names the version. It is a line of its own, which picocli does not break.
+  private static void withServerGuide(UsageMessageSpec usage) {
+    var description = new ArrayList<>(List.of(usage.description()));
+    if (!description.contains(ServerSetup.HELP)) return;
+    description.add(ServerSetup.guide());
+    usage.description(description.toArray(String[]::new));
   }
 
   /// Ends the help of a command under `ae` with its example.

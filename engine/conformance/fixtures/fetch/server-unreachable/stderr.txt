@@ -1,5 +1,6 @@
 io failure http://127.0.0.1:{closed}/v1/info: requesting the server failed: ConnectException
 Nothing on this computer answers at that port. A Minecraft server with the sync mod has to
 be running there. The sync mod is the Fabric mod through which `ae` reads and changes a
-world. Its port is in config/assembly-sync.properties in the server's folder.
-How to set up a server: https://assemblyengine.org/docs/latest/guides/connect-a-server/
+world. Its port is in config/assembly-sync.properties in the server's folder, and is 28741
+if that file names none.
+How to set up a server: https://assemblyengine.org/docs/{version}/guides/connect-a-server/

@@ -23,15 +23,19 @@ import org.junit.jupiter.api.io.TempDir;
 class ServerSetupTest {
   private static final String CREATE =
       "world create hall --assembly bay --dimension minecraft:overworld --min 0,0,0 --max 1,1,1";
-  private static final String FETCH = "fetch registry --servers servers.json --server sandbox";
+  private static final String FETCH = "fetch registry --servers ../servers.json --server sandbox";
 
-  @TempDir Path folder;
+  @TempDir Path computer;
+  private Path folder;
+  private Path servers;
 
   /// What one run printed, and how it ended.
   private record Result(int status, String out, String err) {}
 
   @BeforeEach
-  void createWorld() {
+  void createWorld() throws IOException {
+    folder = Files.createDirectory(computer.resolve("hall"));
+    servers = computer.resolve("servers.json");
     assertEquals(ExitCode.FINISHED.status(), run(folder, words(CREATE)).status());
   }
 
@@ -40,21 +44,21 @@ class ServerSetupTest {
     Result missing = run(folder, words(FETCH));
     assertTrue(missing.err().contains("There is no such file yet."), missing.err());
 
-    Files.writeString(folder.resolve("servers.json"), atClosedPort(example(missing.err())));
+    Files.writeString(servers, atClosedPort(example(missing.err())));
     Result unreachable = run(folder, words(FETCH));
 
     assertEquals("", unreachable.out());
     assertTrue(unreachable.err().contains("Nothing on this computer answers"), unreachable.err());
-    assertTrue(unreachable.err().contains(ServerSetup.GUIDE), unreachable.err());
+    assertTrue(unreachable.err().contains(ServerSetup.guide()), unreachable.err());
   }
 
   @Test
   void theEntryPrintedForARefusedFileIsAcceptedAsItStands() throws IOException {
-    Files.writeString(folder.resolve("servers.json"), "{\"sandbox\":{\"key\":\"k\"}}");
+    Files.writeString(servers, "{\"sandbox\":{\"key\":\"k\"}}");
     Result refused = run(folder, words(FETCH));
     assertTrue(refused.out().contains("must have the member port."), refused.out());
 
-    Files.writeString(folder.resolve("servers.json"), atClosedPort(example(refused.out())));
+    Files.writeString(servers, atClosedPort(example(refused.out())));
 
     assertEquals("", run(folder, words(FETCH)).out());
   }
@@ -69,14 +73,14 @@ class ServerSetupTest {
   @Test
   void aProgramReadsNoneOfThis() throws IOException {
     assertOnlyEvents(run(folder, json()));
-    Files.writeString(folder.resolve("servers.json"), "{\"sandbox\":{\"key\":\"k\"}}");
+    Files.writeString(servers, "{\"sandbox\":{\"key\":\"k\"}}");
     assertOnlyEvents(run(folder, json()));
   }
 
   private static void assertOnlyEvents(Result result) {
     assertEquals("", result.err());
     assertTrue(result.out().lines().allMatch(line -> line.startsWith("{\"")), result.out());
-    assertFalse(result.out().contains(ServerSetup.GUIDE), result.out());
+    assertFalse(result.out().contains(ServerSetup.guide()), result.out());
     assertFalse(result.out().contains("must have the member"), result.out());
   }
 

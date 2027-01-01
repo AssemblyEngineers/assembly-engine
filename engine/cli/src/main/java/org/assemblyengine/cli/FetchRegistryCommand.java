@@ -9,7 +9,7 @@ import picocli.CommandLine.Option;
 /// the site.
 @Command(
     name = "registry",
-    description = {"Fetches the registry dump of a server.", ServerSetup.HELP, ServerSetup.GUIDE},
+    description = {"Fetches the registry dump of a server.", ServerSetup.HELP},
     preprocessor = ArgumentOrder.Arguments.class)
 final class FetchRegistryCommand implements SiteCommand {
   @Option(

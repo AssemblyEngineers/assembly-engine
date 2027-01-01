@@ -15,18 +15,22 @@ import org.assemblyengine.engine.core.ScalarText;
 /// problem. These texts say what to install and what to write, so that nobody has to know the
 /// format of the file before the first command works.
 final class ServerSetup {
-  /// Where a person reads how to set up a server. In help it is a description line of its own,
-  /// since picocli would break it in the middle of a paragraph.
-  static final String GUIDE = "https://assemblyengine.org/docs/latest/guides/connect-a-server/";
-
-  /// The sentence before [#GUIDE] in the help of each command that needs a server.
+  /// The last description line of each command that needs a server. Its help goes on with [#guide].
   static final String HELP =
       "The server needs the sync mod, a Fabric mod through which ae reads and changes a Minecraft"
           + " world. How to set it up:";
 
-  private static final String GUIDE_LINE = "How to set up a server: " + GUIDE + "\n";
-
   private ServerSetup() {}
+
+  /// Where a person reads how to set up a server for the `ae` they run, which may be older than the
+  /// latest release.
+  static String guide() {
+    return "https://assemblyengine.org/docs/" + ToolVersion.current() + "/guides/connect-a-server/";
+  }
+
+  private static String guideLine() {
+    return "How to set up a server: " + guide() + "\n";
+  }
 
   /// What to do about a finding, or nothing for a finding that is not about `servers.json`.
   static String after(Finding finding, Path world) {
@@ -45,16 +49,19 @@ final class ServerSetup {
       case SERVERS_FILE ->
           """
           There is no such file yet. It tells `ae` how to reach your Minecraft servers, and you write
-          it yourself. A relative path after --servers starts at the world's folder.
+          it yourself. Keep it outside the world's folder, since it holds the server's key. A relative
+          path after --servers starts at the world's folder, so --servers ../servers.json names a file
+          next to that folder.
           """
               + example(world);
       case SYNC_SERVER ->
           """
           Nothing on this computer answers at that port. A Minecraft server with the sync mod has to
           be running there. The sync mod is the Fabric mod through which `ae` reads and changes a
-          world. Its port is in config/assembly-sync.properties in the server's folder.
+          world. Its port is in config/assembly-sync.properties in the server's folder, and is 28741
+          if that file names none.
           """
-              + GUIDE_LINE;
+              + guideLine();
     };
   }
 
@@ -77,7 +84,7 @@ final class ServerSetup {
     that is only for tests, and false for one that people play on.
     """
             .replace("{world}", json(world))
-        + GUIDE_LINE;
+        + guideLine();
   }
 
   /// A folder as a JSON string. A folder's name may hold what would change the terminal, and both

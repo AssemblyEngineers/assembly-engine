@@ -19,7 +19,7 @@ record HelpExample(String line, Optional<Next> next) {
   /// @param line the command
   record Next(String when, String line) {}
 
-  private static final String SERVER = " --servers servers.json --server main";
+  private static final String SERVER = " --servers ../servers.json --server main";
   private static final String PLAN_ID = "p-e4747f74a8ae269a";
   private static final String BREAK = " \\\n    ";
 
@@ -48,7 +48,7 @@ record HelpExample(String line, Optional<Next> next) {
                   + BREAK
                   + "--min 0,-64,0 --max 31,63,31"),
           alone("ae world inspect", " --json"),
-          alone("ae world settle", " --servers servers.json"),
+          alone("ae world settle", " --servers ../servers.json"),
           alone("ae world convert", " --assembly bay --preview"),
           alone("ae world undo-conversion", " --preview"),
           alone("ae world recover", ""),

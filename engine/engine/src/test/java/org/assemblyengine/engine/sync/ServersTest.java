@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -149,6 +151,28 @@ class ServersTest {
   @Test
   void refusesAPortWrittenAsAFractionAtTheValueStage() {
     assertEquals(Cause.NOT_A_VALUE, refused(bytes(server("25575.0", "k"))).refusal().cause());
+  }
+
+  @Test
+  void aFileThatIsNotJsonIsRefusedWithoutQuotingIt() {
+    String key = "98765432109876543210123";
+
+    String reason =
+        refused(bytes("{\"main\":{\"port\":1,\"key\":" + key + "}}")).refusal().reason();
+
+    assertFalse(reason.contains(key), reason);
+    assertEquals(
+        reason, refused(bytes("{\"main\":{\"key\":\"k\",\"port\":1,}}")).refusal().reason());
+  }
+
+  @Test
+  void onlyARefusedConnectionShowsThatNoServerIsThere() {
+    assertEquals(
+        Optional.of(EngineIoException.Setup.SYNC_SERVER),
+        SyncClient.unanswered("address", new ConnectException()).missing());
+    assertEquals(
+        Optional.empty(),
+        SyncClient.unanswered("address", new HttpTimeoutException("no answer")).missing());
   }
 
   @Test

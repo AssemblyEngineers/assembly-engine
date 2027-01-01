@@ -11,8 +11,7 @@ import picocli.CommandLine.Command;
     name = "fetch",
     description = {
       "Fetches a file from a server and stores it in the world, named by its hash.",
-      ServerSetup.HELP,
-      ServerSetup.GUIDE
+      ServerSetup.HELP
     },
     subcommands = {FetchRegistryCommand.class, FetchSnapshotCommand.class},
     synopsisSubcommandLabel = "COMMAND",

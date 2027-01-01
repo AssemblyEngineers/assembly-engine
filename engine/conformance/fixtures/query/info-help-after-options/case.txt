@@ -14,10 +14,10 @@ It sends one request, and writes nothing.
 Before creation, run it in the final world folder. The server must list it.
 The server needs the sync mod, a Fabric mod through which ae reads and changes
 a Minecraft world. How to set it up:
-https://assemblyengine.org/docs/latest/guides/connect-a-server/
+https://assemblyengine.org/docs/{version}/guides/connect-a-server/
       --servers <file>   Absolute path or path relative to the world folder.
       --server <name>    The server of servers.json to ask.
       --help             Print this help, and run nothing. Not with --json.
 
 Example:
-  ae info --servers servers.json --server main
+  ae info --servers ../servers.json --server main

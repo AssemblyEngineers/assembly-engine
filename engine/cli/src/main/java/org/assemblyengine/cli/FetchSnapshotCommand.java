@@ -23,8 +23,7 @@ import picocli.CommandLine.Option;
     name = "snapshot",
     description = {
       "Fetches a snapshot of a box of chunks, or tiles of regions, from a server.",
-      ServerSetup.HELP,
-      ServerSetup.GUIDE
+      ServerSetup.HELP
     },
     preprocessor = ArgumentOrder.FetchSnapshotArguments.class)
 final class FetchSnapshotCommand implements SiteCommand {
