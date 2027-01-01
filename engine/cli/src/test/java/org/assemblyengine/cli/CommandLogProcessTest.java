@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /// The log file of `ae`: a failed command and a crash can be explained from it alone, it holds
@@ -177,6 +178,31 @@ class CommandLogProcessTest {
     assertTrue(log(Path.of(logs())).contains("Preview changed. Review it again.\n"), this::logged);
   }
 
+  /// What a reader says about a damaged receipt can name what is in it.
+  @Test
+  void keepsTheContentOfADamagedReceiptOut() throws IOException, InterruptedException {
+    Path site = Files.createDirectories(temp.resolve("damaged"));
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall { language = 1 dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [1,1,1] } }");
+    String receipt = "receipts/r-000000000001";
+    Path base = Path.of(System.getProperty("assembly.fixtureRoot"), "receipt/prepared", receipt);
+    Path target = Files.createDirectories(site.resolve(receipt));
+    Files.copy(base.resolve("request.json"), target.resolve("request.json"));
+    String valid = Files.readString(base.resolve("receipt.json"));
+    Files.writeString(
+        target.resolve("receipt.json"),
+        valid.replaceFirst("\\{", "{\"" + PRIVATE.replace('p', 'a') + "\":1,"));
+    Outcome preview = convert(site, "--preview");
+
+    assertEquals(1, preview.status(), preview.err());
+    assertTrue(preview.out().contains(PRIVATE.replace('p', 'a')), preview.out());
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("receipts: its content cannot be used\n"), log);
+    assertFalse(log.contains(PRIVATE.replace('p', 'a')), log);
+  }
+
   private Outcome convert(Path site, String... options) throws IOException, InterruptedException {
     var arguments = new ArrayList<>(List.of("world", "convert", "--assembly", "bay"));
     arguments.addAll(List.of(options));
@@ -204,6 +230,46 @@ class CommandLogProcessTest {
         log);
     assertTrue(log.contains("SolveTools."), log);
     assertFalse(log.contains("fixture failure"), log);
+  }
+
+  @Test
+  void explainsAFailedRegistrationWithoutWhatItSaid() throws IOException, InterruptedException {
+    Path site = Files.createDirectories(temp.resolve("solve"));
+    TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, "transport track {}\n");
+    Files.writeString(site.resolve("solve-fail-registration"), "");
+    Outcome outcome =
+        runIn(
+            site,
+            logs(),
+            EARLY,
+            "--json solve bay.track --component fixture.transport --solver route".split(" ", -1));
+
+    assertEquals(1, outcome.status(), outcome.out() + outcome.err());
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("failed: java.lang.IllegalStateException\n    at "), log);
+    assertTrue(log.contains("SolveTools.register("), log);
+    assertFalse(log.contains("fixture failure"), log);
+  }
+
+  /// An exception and an error, which end the command on different ways.
+  @ParameterizedTest
+  @CsvSource({
+    "refusing, failed: java.lang.IllegalStateException",
+    "broken, 'nothing caught this error, so the process ends: java.lang.AssertionError'"
+  })
+  void explainsAFailedLowererWithoutWhatItSaid(String kind, String line, @TempDir Path classes)
+      throws IOException, InterruptedException {
+    Path site = Files.createDirectories(temp.resolve("lowerer"));
+    MachineFailureProcessTest.writeSite(site, kind, MachineFailureProcessTest.jar(classes));
+    String plan = "plan --assembly bay --snapshot bda5 --registry 505d";
+    Outcome outcome = runIn(site, logs(), EARLY, plan.split(" ", -1));
+
+    assertEquals(3, outcome.status(), outcome.out() + outcome.err());
+    assertTrue((outcome.out() + outcome.err()).contains("a broken invariant"), outcome.toString());
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains(line + "\n    at "), log);
+    assertTrue(log.contains("fixture.faults.Entry$"), log);
+    assertFalse(log.contains("a broken invariant"), log);
   }
 
   @Test
@@ -238,14 +304,22 @@ class CommandLogProcessTest {
     assertTrue(log.contains("command: ae plan\n"), log);
     assertTrue(log.contains("refused: AE"), log);
     assertTrue(log.contains("request ended with status 1\n"), log);
+    assertTrue(log.contains("refused: a batch session does not run this command\n"), log);
+    assertTrue(log.contains("refused: a line of the batch session is not a request\n"), log);
     assertFalse(log.contains(PRIVATE), log);
   }
 
-  /// A request that the design refuses, and one that no command can take.
+  /// A request that the design refuses, one for a command that a session does not run, and a line
+  /// that is no request.
   private static Input batch(Path site) {
-    String words = "\"" + String.join("\",\"", PLAN.split(" ", -1)) + "\"";
-    String request = "{\"id\":\"1\",\"site\":\"" + site + "\",\"args\":[" + words + "]}\n";
-    return new Input(request + "no request\n", "invalid request");
+    String lines =
+        request("1", site, PLAN) + request("2", site, "verify " + PRIVATE) + "no request\n";
+    return new Input(lines, "invalid request");
+  }
+
+  private static String request(String id, Path site, String line) {
+    String words = "\"" + String.join("\",\"", line.split(" ", -1)) + "\"";
+    return "{\"id\":\"" + id + "\",\"site\":\"" + site + "\",\"args\":[" + words + "]}\n";
   }
 
   @ParameterizedTest

@@ -1,6 +1,8 @@
 package org.assemblyengine.cli;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.JobEnd;
@@ -13,6 +15,7 @@ import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.layout.WorldView;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
@@ -23,12 +26,17 @@ import org.slf4j.event.Level;
 /// A person may pass the file on to someone who helps them, so a line never holds what a design
 /// says or what was typed. A finding is logged as its code, its cause and its place, since its
 /// message quotes the design, and a command as its words, without its options and their values. An
-/// exception is logged whole, except one that ended the code of an extension.
+/// exception is logged whole, unless the code of an extension had a part in it. That code can write
+/// what the design says into a message, so such an exception is logged without any.
 final class CommandLog {
   // A broken design can have thousands of findings, and the first ones explain a refusal.
   private static final int FINDINGS = 20;
   private static final int CAUSES = 10;
   private static final Pattern FINDING_REASON = Pattern.compile("AE\\d{4}");
+  // The fixed reasons of a conversion are sentences. What a reader says about a damaged file is
+  // not, and can name what the file holds.
+  private static final Pattern FIXED_REASON = Pattern.compile("[A-Z][A-Za-z0-9 .,]*\\.");
+  private static final Set<String> OWN_LOADERS = Set.of("app", "platform");
 
   private static final Logger LOG = LoggerFactory.getLogger(CommandLog.class);
 
@@ -38,6 +46,8 @@ final class CommandLog {
   /// log that it has run out.
   static void makeReady() {
     LOG.isErrorEnabled();
+    var thrown = new IllegalStateException();
+    var _ = extensionHadAPart(thrown) + new WithoutMessages(thrown).toString();
   }
 
   /// A command begins, named by its words, such as `ae world create`.
@@ -57,7 +67,7 @@ final class CommandLog {
 
   /// An exception ended what was going on.
   static void failed(Throwable thrown) {
-    LOG.error("failed", thrown);
+    thrown("failed", thrown);
   }
 
   /// Something failed without an exception. The reason is fixed text.
@@ -84,8 +94,7 @@ final class CommandLog {
             () -> LOG.warn("refused: {}: {}", invalid.path(), invalid.getMessage()));
   }
 
-  /// A conversion, an undo or a recovery was refused. The reasons in its result are fixed text
-  /// unless a finding gave them, and such a reason starts with the code of the finding.
+  /// A conversion, an undo or a recovery was refused.
   static void refused(Event.WorldConversion conversion) {
     conversion
         .refusal()
@@ -97,19 +106,25 @@ final class CommandLog {
             });
   }
 
-  /// Logs the first refusals of a preview. The message of a finding is left out, as it can quote
-  /// the design.
+  /// Logs the first refusals of a preview.
   private static void refusals(List<JsonValue> refusals) {
     for (JsonValue element : refusals.subList(0, Math.min(FINDINGS, refusals.size()))) {
       if (element instanceof JsonObject refusal
           && refusal.members().get("path") instanceof JsonString path
           && refusal.members().get("reason") instanceof JsonString reason) {
-        Matcher code = FINDING_REASON.matcher(reason.value());
-        LOG.warn("refused: {}: {}", path.value(), code.lookingAt() ? code.group() : reason.value());
+        LOG.warn("refused: {}: {}", path.value(), withoutContent(reason.value()));
       }
     }
     int left = refusals.size() - FINDINGS;
     if (left > 0) LOG.warn("refused: and {} more reasons", left);
+  }
+
+  /// A reason that is fixed text, the code alone of one that a finding gave, and for every other
+  /// reason only that there is one.
+  private static String withoutContent(String reason) {
+    Matcher code = FINDING_REASON.matcher(reason);
+    if (code.lookingAt()) return code.group();
+    return FIXED_REASON.matcher(reason).matches() ? reason : "its content cannot be used";
   }
 
   /// A solve or a survey ended. Only a failure is logged, since every other end is a result.
@@ -147,7 +162,44 @@ final class CommandLog {
 
   /// Nothing caught the exception, and the process ends.
   static void uncaught(Throwable thrown) {
-    LOG.error("nothing caught this error, so the process ends", thrown);
+    thrown("nothing caught this error, so the process ends", thrown);
+  }
+
+  private static void thrown(String what, Throwable thrown) {
+    if (extensionHadAPart(thrown)) LOG.error("{}: {}", what, new WithoutMessages(thrown));
+    else LOG.error(what, thrown);
+  }
+
+  /// Whether the code of an extension threw the exception or was running when it was thrown, or
+  /// this holds for an exception it carries: the engine can copy the message of a cause into its
+  /// own. An exception that does not show where it is from counts as well.
+  private static boolean extensionHadAPart(Throwable thrown) {
+    var chain = new ArrayList<Throwable>();
+    chain.add(thrown);
+    for (int at = 0; at < chain.size(); at++) {
+      // A chain can lead back to its start.
+      if (at == CAUSES) return true;
+      Throwable next = chain.get(at);
+      // The class comes first, since the methods of an extension's exception can do anything.
+      ClassLoader loader = next.getClass().getClassLoader();
+      if (loader != null && !own(loader.getName())) return true;
+      StackTraceElement[] frames = next.getStackTrace();
+      if (frames.length == 0) return true;
+      for (StackTraceElement frame : frames) {
+        // The frames of the Java runtime's core have no name here.
+        String name = frame.getClassLoaderName();
+        if (name != null && !own(name)) return true;
+      }
+      if (next.getCause() != null) chain.add(next.getCause());
+      chain.addAll(List.of(next.getSuppressed()));
+    }
+    return false;
+  }
+
+  /// Whether the class loader is one of the Java runtime, which the engine's classes come from. An
+  /// extension has a loader of its own.
+  private static boolean own(@Nullable String loader) {
+    return loader != null && OWN_LOADERS.contains(loader);
   }
 
   /// Logs the findings of an event and the verdict of a comparison. Every other event is the result
