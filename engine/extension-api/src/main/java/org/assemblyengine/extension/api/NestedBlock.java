@@ -9,7 +9,8 @@ import java.util.Objects;
 ///
 /// @param kind the kind that owns the member
 /// @param member the records member to fill
-/// @param word the word that introduces a block, unique within this kind
+/// @param word the word that introduces a block, unique within this kind. The language reserves
+///   `each` for future named rows.
 /// @param nameField the field defining the local name of the row
 /// @param root whether the word can stand directly inside the element
 /// @param parents each allowed parent word and the field that refers to its row's local name

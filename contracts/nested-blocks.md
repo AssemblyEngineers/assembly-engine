@@ -39,10 +39,11 @@ constructors, equality, solver reads and the order of declared fields keep
 their meaning. The registration belongs to the component that owns the kind.
 The registry checks it against the final declarations. A missing kind, list,
 field or parent, a duplicate block word within one kind or an incompatible
-field is a registration error. Each word selects one list. Several words may
-select one list. The name field defines a local name and a parent field refers
-to a name in the parent's scope. Those fields must be distinct. A parent field
-that can be absent at the root must be optional.
+field is a registration error. Registering `each` as a block word is also an
+error. The language reserves it for future named rows. Each word selects one
+list. Several words may select one list. The name field defines a local name
+and a parent field refers to a name in the parent's scope. Those fields must
+be distinct. A parent field that can be absent at the root must be optional.
 
 ## Reading and writing
 
