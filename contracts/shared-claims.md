@@ -1,6 +1,6 @@
 # Separate assemblies and shared claims
 
-ASS-736 after ASS-593. Read with [world files and shared
+Read with [world files and shared
 history](worlds.md) and the [synthetic cases](../engine/conformance/fixtures/shared-claims/README.md).
 
 ## Scope
@@ -12,9 +12,11 @@ compiles, solves, plans, applies and rolls back separately. Keep local names,
 bindings, data paths and releases local. A receipt identifies the acting assembly
 even when the result restores a foreign owner.
 
-Use the [world feature handshake](worlds.md#studio-handshake) from ASS-593. Preserve the
+Use the [world feature handshake](worlds.md#studio-handshake). Preserve the
 existing rules for worlds without `shared_claims`. Enable only after the
-readers support it. The default remains off.
+readers support it. The default remains off. This feature can coexist
+with [published values](published-values.md). A value is still readable
+only within its own assembly.
 
 ## Commands
 
@@ -40,6 +42,17 @@ will be refused once it is enabled. Adding further assemblies keeps the
 existing feature list and history.
 
 Check the first assembly's current design before enabling the feature.
+Bind its declarations and check its components. Use that design alone
+to determine its protections, even before the first fetch. Planning
+still checks the snapshot and solved state. If a box depends on a
+snapshot or a solved file, refuse and name the protection. Verify all
+existing ownership evidence even when no current element needs it.
+
+If the current boxes differ from the last published list, show the
+differences in the preview. Keep the previously published boxes in
+force until that assembly's next plan replaces them. The server keeps
+its list until the next apply publishes the replacement.
+
 If it fails, show its own findings and the command to check it again,
 for example `ae plan --assembly bay --snapshot <hash> --registry <hash>`.
 Refuse the addition without changing any files.
@@ -100,8 +113,12 @@ before making the change. Neither command writes blocks or contacts a server.
 Keep one versioned record at `.ae-world/protection-shares.json` with the
 world's publication and recovery data. At activation seed the existing
 assembly from its checked current design. Refuse activation if the check
-fails. The old server list omits protections with `allows`. Include the
-record in conversion and undo with the same publication boundary.
+fails. The old server list omits protections with `allows`. Preserve
+its unconditional boxes separately when they differ from the current
+design. Keep them in the combined list and enforce them in planning
+until the original assembly publishes its next plan. Never infer
+exceptions from the old server list. Include the record in conversion
+and undo with the same publication boundary.
 
 Use canonical JSON with `format` equal to 1, the `world` name, and two
 objects keyed by assembly. Each value of `shares` holds a `dimension`
@@ -277,7 +294,7 @@ On release, recompute from remaining applied contributions. Restore the
 winning content and ownership, or the exact original when none remain.
 Never infer a contribution from the original or a current design. For an
 equal block with a different winner, confirm ownership without a block write
-and preserve the original (ASS-760). Validate foreign winners against checked
+and preserve the original. Validate foreign winners against checked
 history. A foreign name alone never authorizes a placement or release.
 
 Use built supports and the ordered changes in this plan. A missing support

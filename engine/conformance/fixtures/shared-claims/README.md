@@ -1,8 +1,27 @@
 # Shared claim fixtures
 
-Proposed golden cases for [ASS-736](../../../../contracts/shared-claims.md).
+Cases for [separate assemblies and shared claims](../../../../contracts/shared-claims.md).
 Use a fresh isolated world per case. These tables supply synthetic lowered
 cells and expected observations. They need no live server or extension.
+
+## Adding a second assembly
+
+Create an empty world and add a second assembly before the first fetch.
+Preview leaves every file untouched. Confirm the same fingerprint and
+expect both headers, an empty protection list and no invented ownership.
+
+Repeat with a named protection whose box cannot be determined without
+a snapshot or solved file. Expect refusal naming the protection and no
+change. For a design error retain the original finding.
+
+Publish a box at P, then edit the design to protect Q instead. Preview
+shows the difference. After confirming, a sibling still cannot write P.
+The original assembly's next plan replaces the previous boxes. The
+server receives the replacement on apply.
+
+Repeat with a nonempty history and damage an ownership chunk outside
+the new assembly's bounds. Refuse before publishing the new header,
+including when the current design no longer declares the owner.
 
 ## Interrupted publication
 
