@@ -17,7 +17,7 @@ final class Faults {
   static Event.Fault of(Throwable thrown) {
     String message = ScalarText.replaced(Objects.requireNonNullElse(thrown.getMessage(), ""));
     return switch (thrown) {
-      case EngineIoException io -> new Event.Fault.Io(io.path(), message);
+      case EngineIoException io -> new Event.Fault.Io(io.path(), message, io.missing());
       case EngineFault fault -> new Event.Fault.Engine(fault.invariant(), message);
       default -> new Event.Fault.Engine(thrown.getClass().getSimpleName(), message);
     };

@@ -281,9 +281,13 @@ class ApplyConformanceTest {
               directory, test.history(), plan, test.end(), sandbox, live);
       CaseFiles.Run run = WorldSettlementCases.run(work, arguments, recovery);
       if (WorldSettlementCases.pending(original)) {
-        assertRecovery(directory, test, run, sandbox, live);
+        assertRecovery(directory, work, test, run, sandbox, live);
       } else {
-        CaseFiles.assertOutputs(directory, arguments, run, plan::output);
+        CaseFiles.assertOutputs(
+            directory,
+            arguments,
+            run,
+            text -> plan.output(text).replace("{site}", work.toString()));
         if (directory.getFileName().toString().equals("refused-dimension-path")) {
           assertEquals(List.of(), sandbox.requests());
           assertEquals(List.of(), live.requests());
@@ -305,7 +309,12 @@ class ApplyConformanceTest {
 
   /// A refused settlement stops the new apply before either server's initial info request.
   private void assertRecovery(
-      Path directory, ApplyCase test, CaseFiles.Run run, ScriptedMod sandbox, ScriptedMod live)
+      Path directory,
+      Path work,
+      ApplyCase test,
+      CaseFiles.Run run,
+      ScriptedMod sandbox,
+      ScriptedMod live)
       throws IOException {
     if (test.arguments().contains("--dry-run")) {
       assertEquals(List.of(), sandbox.requests());
@@ -336,7 +345,8 @@ class ApplyConformanceTest {
             plan.output(text)
                 .replaceFirst(
                     "\\{\"command\":\"apply\",\"event\":\"started\",[^\\n]*",
-                    "{\"command\":\"world settle\",\"event\":\"started\"}"));
+                    "{\"command\":\"world settle\",\"event\":\"started\"}")
+                .replace("{site}", work.toString()));
   }
 
   /// The selected world plan and the complete expected ledger after the scripted run.

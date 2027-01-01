@@ -1,1 +1,17 @@
 AE8001 invalid_members at servers.json: servers.json is not accepted: invalid_members.
+What is wrong: servers.json /main must have the member port.
+A file with one server looks like this:
+
+{
+  "sandbox": {
+    "port": 28741,
+    "key": "your-key",
+    "sandbox": true,
+    "sites": ["{site}"]
+  }
+}
+
+The name before the braces is the one that --server takes. The port and the key are those in
+config/assembly-sync.properties in the server's folder. Write "sandbox": true for a server
+that is only for tests, and false for one that people play on.
+How to set up a server: https://assemblyengine.org/docs/latest/guides/connect-a-server/

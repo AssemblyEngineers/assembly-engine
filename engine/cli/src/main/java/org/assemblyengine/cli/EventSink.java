@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +45,13 @@ final class EventSink {
   private final InputStream in;
   private final OutputStream protocol;
   private @Nullable TerminalFindings explanations;
+  private @Nullable Path world;
+
+  /// The folder of the world a command runs in, which what it prints about setting up a server
+  /// names.
+  void inWorld(Path root) {
+    world = root;
+  }
 
   /// The four commands that explain findings share one context for their operation.
   void explainFindings() {
@@ -265,7 +273,16 @@ final class EventSink {
       case Event.Refused refused -> findings(refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
-      case Event.Failed failed -> err.print(Lines.fault(failed.fault()) + "\n");
+      case Event.Failed failed -> failed(failed.fault());
+    }
+  }
+
+  /// A failure is its line, and below it what the person has to set up first, if that is why.
+  private void failed(Event.Fault fault) {
+    err.print(Lines.fault(fault) + "\n");
+    if (world != null && fault instanceof Event.Fault.Io io) {
+      Path root = world;
+      io.missing().ifPresent(missing -> err.print(ServerSetup.after(missing, root)));
     }
   }
 
@@ -331,7 +348,8 @@ final class EventSink {
     finding(finding, 0);
   }
 
-  /// Draws a finding as its line, and after it the cells the user has to act on.
+  /// Draws a finding as its line, and after it the cells the user has to act on or what they have
+  /// to change in `servers.json`.
   private void finding(Finding finding, int index) {
     if (explanations != null) {
       out.print(explanations.text(finding, rendering, index));
@@ -340,6 +358,9 @@ final class EventSink {
     }
     if (finding.code() == Code.APPLY_NOT_PUT_BACK) {
       notPutBack(finding);
+    }
+    if (world != null) {
+      out.print(ServerSetup.after(finding, world));
     }
   }
 

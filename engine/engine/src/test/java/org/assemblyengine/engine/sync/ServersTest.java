@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -225,7 +226,9 @@ class ServersTest {
             new Finding.Plain(
                 Code.SERVERS_FILE,
                 Cause.INVALID_MEMBERS,
-                new Place.WholeFile("machine-servers.json"))),
+                new Place.WholeFile("machine-servers.json"),
+                "",
+                "machine-servers.json /main must have the member key")),
         refused.findings());
   }
 
@@ -328,6 +331,17 @@ class ServersTest {
     assertEquals("config/missing-servers.json", failure.path());
     assertEquals("reading the file failed: NoSuchFileException", failure.getMessage());
     assertInstanceOf(IOException.class, failure.getCause());
+    assertEquals(Optional.of(EngineIoException.Setup.SERVERS_FILE), failure.missing());
+  }
+
+  @Test
+  void aFileThatIsThereButCannotBeReadIsNotReportedAsMissing() throws IOException {
+    Files.createDirectory(site.resolve("servers.json"));
+
+    var failure =
+        assertThrows(EngineIoException.class, () -> ServersFile.find(site, "servers.json", "main"));
+
+    assertEquals(Optional.empty(), failure.missing());
   }
 
   private static String named(String name) {

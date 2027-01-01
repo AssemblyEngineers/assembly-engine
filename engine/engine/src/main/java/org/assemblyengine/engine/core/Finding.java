@@ -99,9 +99,15 @@ public sealed interface Finding {
   }
 
   /// A finding that does not name a catalog part, and may specify a grammar expectation.
-  record Plain(Code code, Cause cause, Place place, String expectation) implements Finding {
-    /// Checks that the code takes the cause, and that only a file that cannot be read and a command
-    /// line that leaves something out have an expectation.
+  ///
+  /// @param expectation the message that replaces the catalog's, empty for the catalog's own
+  /// @param detail what exactly is wrong in a refused `servers.json`, for a person to read below
+  ///   the message, empty for other findings; the message and the protocols leave it out
+  record Plain(Code code, Cause cause, Place place, String expectation, String detail)
+      implements Finding {
+    /// Checks that the code takes the cause, that only a file that cannot be read and a command
+    /// line that leaves something out have an expectation, and that only `servers.json` has a
+    /// detail.
     public Plain {
       if (code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -118,6 +124,14 @@ public sealed interface Finding {
         throw new EngineFault(
             "finding-expectation-matches-grammar", code.text() + " with cause " + cause.text());
       }
+      if (!detail.isEmpty() && code != Code.SERVERS_FILE) {
+        throw new EngineFault("finding-detail-matches-code", code.text());
+      }
+    }
+
+    /// A finding with no detail.
+    public Plain(Code code, Cause cause, Place place, String expectation) {
+      this(code, cause, place, expectation, "");
     }
 
     /// A finding with the default catalog message.

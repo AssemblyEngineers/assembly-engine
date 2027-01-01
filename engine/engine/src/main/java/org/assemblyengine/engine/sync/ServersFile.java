@@ -2,6 +2,7 @@ package org.assemblyengine.engine.sync;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -42,15 +43,22 @@ public final class ServersFile {
     Reading<Servers.Accepted> outcome;
     try {
       outcome = Servers.read(serversFile, Files.readAllBytes(site.resolve(serversFile)));
+    } catch (NoSuchFileException e) {
+      throw new EngineIoException(
+          serversFile, "reading the file", e, EngineIoException.Setup.SERVERS_FILE);
     } catch (IOException e) {
       throw new EngineIoException(serversFile, "reading the file", e);
     }
 
     return switch (outcome) {
-      case Reading.Refused<Servers.Accepted> refused ->
+      case Reading.Refused<Servers.Accepted>(var refused) ->
           refusal(
               new Finding.Plain(
-                  Code.SERVERS_FILE, refused.refusal().cause(), new Place.WholeFile(serversFile)));
+                  Code.SERVERS_FILE,
+                  refused.cause(),
+                  new Place.WholeFile(serversFile),
+                  "",
+                  refused.reason()));
       case Reading.Accepted<Servers.Accepted> accepted ->
           select(accepted.value(), site, serversFile, serverName);
     };

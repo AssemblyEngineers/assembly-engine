@@ -9,7 +9,11 @@ import picocli.CommandLine.Command;
 /// server; `ae plan` reads only what it stored. The word after `fetch` says what to fetch.
 @Command(
     name = "fetch",
-    description = "Fetches a file from a server and stores it in the world, named by its hash.",
+    description = {
+      "Fetches a file from a server and stores it in the world, named by its hash.",
+      ServerSetup.HELP,
+      ServerSetup.GUIDE
+    },
     subcommands = {FetchRegistryCommand.class, FetchSnapshotCommand.class},
     synopsisSubcommandLabel = "COMMAND",
     preprocessor = ArgumentOrder.CommandWord.class)

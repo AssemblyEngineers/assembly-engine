@@ -12,3 +12,4 @@ main
 1
 == stdout
 AE8002 site_not_listed at servers.json: The server main cannot be used: site_not_listed.
+Add the folder of this world to the `sites` of that server: "{site}"
