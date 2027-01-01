@@ -57,6 +57,7 @@ import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.ownership.OriginalHistory;
+import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.cells.ClaimCoverage;
@@ -84,6 +85,7 @@ import org.assemblyengine.engine.plan.element.GroupSettings;
 import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Family;
@@ -474,6 +476,30 @@ public final class Planner {
             return change.isEmpty()
                 ? Optional.empty()
                 : Optional.of(lock.commit(change.orElseThrow(), new SharedRefresh()));
+          });
+    }
+  }
+
+  /// Keep the lock from the second coverage read through publication of the prepared directory.
+  static StoredReceipt prepareSharedWrite(
+      OpenedWorld opened, String id, OptionalInt stage, ApplyPreparation preparation)
+      throws IOException {
+    try (var _ = IndexFiles.sharedLock(opened, FileDurability.SYSTEM)) {
+      return withSharedWorld(
+          opened,
+          (views, acting) -> {
+            var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage.orElse(0)));
+            var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+            var history = checkedHistory(acting, reads);
+            var index = checkedIndex(acting, reads, history);
+            var evidence = SharedCells.writeEvidence(acting, checked, index, history, stage);
+            var request = checked.plan().request(stage).orElseThrow();
+            var releases =
+                ReceiptPlan.releaseChunks(index.in(acting.dimension()), request.releases());
+            var inputs = preparation.inputs(request, releases, preparation.supports(request));
+            return new ReceiptStore(acting)
+                .prepareSharedWrite(
+                    inputs, stage, preparation.review(), preparation.builder(request), evidence);
           });
     }
   }

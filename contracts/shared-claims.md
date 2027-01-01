@@ -503,6 +503,15 @@ the receipt indexed before clearing the marker. For an index-only change
 the durable pending marker commits the change. Before that point discard
 uncommitted staging and settle the prepared receipt as failed.
 
+For a write, prepare the original transaction and the claim file together.
+Use the selected request's stage, supports, rollback order, confirmations
+and releases. Record the transaction fingerprint and the claim fingerprint
+in the same receipt. With the checked plan, compare the ordered units and
+their boundaries, the selected changes and their role declarations, and
+the chunks against the ownership before this request. Check failed
+proposals too. Without the plan, match each write to a change of visible
+content and each confirmation to an unwritten change of ownership.
+
 For an offline shared change, the marker also carries `prepared`, the
 fingerprint of the canonical prepared `receipt.json` without the
 informational `ae_version` label. Preserve the label on disk. On recovery

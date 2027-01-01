@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan.cells;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -9,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -18,11 +20,33 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.receipt.StoredReceipt.ConfirmChunk;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
 
 /// Resolve only the changes proved by the committed prefix of this plan.
 final class ClaimPreflight {
   private ClaimPreflight() {}
+
+  /// Omit unchanged reads and changes assigned to other requests.
+  static List<PlanRow> changes(SharedCells.Checked checked, int stage) {
+    return checked.rows().stream()
+        .filter(row -> row.stage() == stage && !row.before().equals(row.after()))
+        .toList();
+  }
+
+  /// Round-trip the exact role subset and resolved rows before the receipt becomes durable.
+  static byte[] evidence(
+      OpenedWorld world, SharedCells.Checked checked, List<PlanRow> changes, String id) {
+    var identity = new ClaimFiles.Identity(world.world(), world.dimension(), world.features());
+    var roles = checked.plan().declared().roles();
+    var rows = resolve(changes, id);
+    var bytes = ClaimFiles.writeReceipt(identity, world.assembly(), roles, rows);
+    if (!rows.equals(ClaimFiles.readReceipt(identity, world.assembly(), roles, bytes))) {
+      throw new IllegalArgumentException("Claim changes differ from the checked stage.");
+    }
+    return bytes;
+  }
 
   /// A later read may depend on a change whose receipt introduced a source or refresh marker.
   static List<PlanRow> check(
@@ -45,22 +69,73 @@ final class ClaimPreflight {
     for (var row : checked.rows()) {
       if (seen.add(row.at())) row.before().ifPresent(state -> expected.put(row.at(), state));
       if (row.stage() == stage) selected.add(row);
-      if (row.stage() < stage && !row.before().equals(row.after())) {
+      if (!row.before().equals(row.after())) {
         changes.computeIfAbsent(row.stage(), _ -> new ArrayList<>()).add(row);
       }
     }
     var store = new ReceiptStore(acting);
+    for (var proposal : history.proposals()) {
+      match(store, checked, proposal, expected, changes);
+    }
     for (int i = 0; i < stage; i++) {
       var commit = commits.get(i);
       var receipt = commit.receipt();
       var apply = (StoredReceipt.Kind.Apply) receipt.kind();
-      if (apply.stage().orElse(-1) != i || ReceiptPlan.match(store, receipt, plan).isEmpty()) {
+      if (apply.stage().orElse(-1) != i) {
         throw new Refusal("AE4407 " + receipt.id() + " Does not match stage " + i + ".");
       }
       bind(changes.getOrDefault(i, List.of()), commit, expected);
     }
     check(selected, plan.releases().names(), history.current(), expected);
     return List.copyOf(selected);
+  }
+
+  /// A failed request still names a precise stage. Its evidence must match without advancing it.
+  private static void match(
+      ReceiptStore store,
+      SharedCells.Checked checked,
+      ClaimHistory.Commit proposal,
+      Map<Position, State> before,
+      Map<Integer, List<PlanRow>> changes)
+      throws IOException {
+    var receipt = proposal.receipt();
+    var plan = checked.plan();
+    var apply = (StoredReceipt.Kind.Apply) receipt.kind();
+    var matched = ReceiptPlan.match(store, receipt, plan);
+    if (matched.isEmpty() || plan.blocking()) {
+      throw new Refusal("AE4407 " + receipt.id() + " Request differs from the checked plan.");
+    }
+    var request = matched.orElseThrow().request();
+    var supports = new ArrayList<org.assemblyengine.sync.protocol.Position>();
+    store.supports(receipt, supports::add);
+    if (!supports.containsAll(request.supports())
+        || !apply
+            .releaseChunks()
+            .equals(releases(request.dimension(), request.releases().names(), before))
+        || !plan.declared().roles().entrySet().containsAll(proposal.claims().roles().entrySet())
+        || !resolve(changes.getOrDefault(apply.stage().orElse(0), List.of()), receipt.id())
+            .equals(proposal.claims().rows())) {
+      throw new Refusal("AE4407 " + receipt.id() + " Evidence differs from the checked stage.");
+    }
+  }
+
+  /// The plan covers the entire release footprint, including owners and shares outside the writes.
+  private static List<ConfirmChunk> releases(
+      String dimension, List<String> names, Map<Position, State> before) {
+    if (names.isEmpty()) return List.of();
+    var released = Set.copyOf(names);
+    var chunks =
+        new TreeSet<>(
+            Comparator.comparingLong(ConfirmChunk::cx).thenComparingLong(ConfirmChunk::cz));
+    before.forEach((at, state) -> {
+      var result = state.result();
+      if (result.owner().filter(owner -> released.contains(owner.element())).isPresent()
+          || result.coOwners().stream().anyMatch(released::contains)) {
+        var chunk = Chunk.of(dimension, Coordinates.toSync(at));
+        chunks.add(new ConfirmChunk(chunk.cx(), chunk.cz()));
+      }
+    });
+    return List.copyOf(chunks);
   }
 
   /// Compare the entire changed set before using any of its rows to resolve a later read.

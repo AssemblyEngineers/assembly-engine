@@ -17,6 +17,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -654,16 +655,11 @@ public final class ReceiptStore {
   }
 
   /// Allocate the source ID under the world lock before serializing the companion that names it.
-  public StoredReceipt prepareShared(
-      IndexOnlyInputs inputs, java.util.function.Function<String, byte[]> evidence)
+  public StoredReceipt prepareShared(IndexOnlyInputs inputs, Function<String, byte[]> evidence)
       throws EngineIoException {
-    if (!(layout instanceof OpenedWorld world) || !world.dimension().equals(inputs.dimension()))
-      throw new IllegalArgumentException("Expected a shared world.");
-    OpenedWorld.requireSharedPublication(world);
+    var world = sharedWorld(inputs.dimension());
     var id = nextId();
     var claims = evidence.apply(id);
-    var entry =
-        new StoredReceipt.ClaimEntry(world.assembly(), Optional.of(Fingerprint.of(claims).text()));
     var receipt =
         new StoredReceipt(
             id,
@@ -674,22 +670,81 @@ public final class ReceiptStore {
             new StoredReceipt.Request.Unsent(world.dimension()),
             new StoredReceipt.Status.Prepared(),
             Optional.empty(),
-            Optional.of(entry));
-    var bytes =
-        ReceiptFiles.receiptBytes(
-            receipt, ReceiptFiles.Unkept.NONE.withVersion(ReceiptVersion.current()), world);
-    var context = new ReceiptReading.Context(entriesPath + "/" + id + "/", world, id);
-    try {
-      ReceiptFiles.read(id, bytes, new ReceiptFiles.RequestBytes(Optional.empty()), context);
-    } catch (Abort invalid) {
-      throw new EngineIoException(
-          entriesPath, "preparing a shared receipt", new IOException(invalid.refusal().reason()));
-    }
-    return store(
+            Optional.of(claimEntry(world, claims)));
+    return storeShared(
+        world,
         receipt,
         new ReceiptFiles.RequestBytes(Optional.empty()),
         ReceiptFiles.Unkept.NONE,
         new Review(Optional.empty()),
+        claims);
+  }
+
+  /// Only the acting assembly can prepare evidence in its own dimension.
+  private OpenedWorld sharedWorld(String dimension) throws EngineIoException {
+    if (!(layout instanceof OpenedWorld world) || !world.dimension().equals(dimension))
+      throw new IllegalArgumentException("Expected a shared world.");
+    OpenedWorld.requireSharedPublication(world);
+    return world;
+  }
+
+  private static StoredReceipt.ClaimEntry claimEntry(OpenedWorld world, byte[] claims) {
+    return new StoredReceipt.ClaimEntry(
+        world.assembly(), Optional.of(Fingerprint.of(claims).text()));
+  }
+
+  /// Check the actual serialized files before publishing any part of the receipt.
+  private StoredReceipt storeShared(
+      OpenedWorld world,
+      StoredReceipt receipt,
+      ReceiptFiles.RequestBytes request,
+      ReceiptFiles.Unkept unkept,
+      Review review,
+      byte[] claims)
+      throws EngineIoException {
+    var id = receipt.id();
+    var bytes =
+        ReceiptFiles.receiptBytes(receipt, unkept.withVersion(ReceiptVersion.current()), world);
+    var context = new ReceiptReading.Context(entriesPath + "/" + id + "/", world, id);
+    try {
+      ReceiptFiles.read(id, bytes, request, context);
+    } catch (Abort invalid) {
+      throw new EngineIoException(
+          entriesPath, "preparing a shared receipt", new IOException(invalid.refusal().reason()));
+    }
+    return store(receipt, request, unkept, review, claims);
+  }
+
+  /// Allocate one ID for the transaction key and every newly introduced claim source.
+  public StoredReceipt prepareSharedWrite(
+      ApplyInputs inputs,
+      OptionalInt stage,
+      Review review,
+      RequestBuilder builder,
+      Function<String, byte[]> evidence)
+      throws EngineIoException {
+    var preparation =
+        new SentPreparation(
+            new StoredReceipt.Kind.Apply(inputs.confirmChunks(), stage, inputs.releaseChunks()),
+            inputs.supports(),
+            inputs.rollbackOrder(),
+            inputs.planId(),
+            inputs.server(),
+            review,
+            inputs.runningWater(),
+            builder);
+    var id = nextId();
+    var request = builder.build(id);
+    var world = sharedWorld(request.dimension());
+    var claims = evidence.apply(id);
+    var bytes = request.toBytes();
+    var receipt = sentReceipt(preparation, id, request, bytes, claimEntry(world, claims));
+    return storeShared(
+        world,
+        receipt,
+        new ReceiptFiles.RequestBytes(Optional.of(bytes)),
+        metadata(preparation, request),
+        review,
         claims);
   }
 
@@ -877,26 +932,37 @@ public final class ReceiptStore {
   private StoredReceipt prepareSent(
       SentPreparation preparation, String id, TransactionRequest request, byte[] requestBytes)
       throws EngineIoException {
-    Optional<List<Integer>> order = rollbackOrderOf(preparation, request);
-
-    var receipt =
-        new StoredReceipt(
-            id,
-            preparation.kind(),
-            preparation.planId(),
-            preparation.server(),
-            StoredReceipt.Request.Sent.of(
-                request,
-                ReceiptFiles.fingerprint(requestBytes),
-                WaterWrites.of(request.units(), preparation.runningWater())),
-            new StoredReceipt.Status.Prepared(),
-            Optional.empty());
-
     return store(
-        receipt,
+        sentReceipt(preparation, id, request, requestBytes, null),
         new ReceiptFiles.RequestBytes(Optional.of(requestBytes)),
-        new ReceiptFiles.Unkept(preparation.supports(), order),
+        metadata(preparation, request),
         preparation.review());
+  }
+
+  /// Bind the original bytes and water permissions to the same apply or inverse.
+  private static StoredReceipt sentReceipt(
+      SentPreparation preparation,
+      String id,
+      TransactionRequest request,
+      byte[] requestBytes,
+      StoredReceipt.@Nullable ClaimEntry entry) {
+    return new StoredReceipt(
+        id,
+        preparation.kind(),
+        preparation.planId(),
+        preparation.server(),
+        StoredReceipt.Request.Sent.of(
+            request,
+            ReceiptFiles.fingerprint(requestBytes),
+            WaterWrites.of(request.units(), preparation.runningWater())),
+        new StoredReceipt.Status.Prepared(),
+        Optional.empty(),
+        Optional.ofNullable(entry));
+  }
+
+  private static ReceiptFiles.Unkept metadata(
+      SentPreparation preparation, TransactionRequest request) {
+    return new ReceiptFiles.Unkept(preparation.supports(), rollbackOrderOf(preparation, request));
   }
 
   /// The `rollback_order` an apply receipt keeps, which is the order given or plain reverse order,

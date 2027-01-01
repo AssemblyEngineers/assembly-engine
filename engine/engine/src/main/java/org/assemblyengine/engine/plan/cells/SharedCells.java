@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
@@ -63,6 +65,25 @@ public final class SharedCells {
 
   /// The verified plan and every row, including empty lookups used by the coverage check.
   public record Checked(PlanReading.Accepted plan, List<PlanRow> rows) {}
+
+  /// The selected request supplies all transaction data. Only changed rows become evidence.
+  public static Function<String, byte[]> writeEvidence(
+      OpenedWorld acting,
+      Checked checked,
+      IndexView index,
+      List<StoredReceipt> history,
+      OptionalInt stage)
+      throws IOException {
+    var plan = checked.plan();
+    var request = plan.request(stage);
+    if (plan.blocking() || request.isEmpty() || request.orElseThrow().cells().units().isEmpty()) {
+      throw new ClaimDesign.Refusal("AE4407 " + plan.planId() + " Expected a checked write stage.");
+    }
+    int number = stage.orElse(0);
+    current(acting, checked, index, history, number);
+    var changes = ClaimPreflight.changes(checked, number);
+    return id -> ClaimPreflight.evidence(acting, checked, changes, id);
+  }
 
   /// The full replay binds every live owner and share to its state, even for earlier receipts.
   public static void checkCurrent(

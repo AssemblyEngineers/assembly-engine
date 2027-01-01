@@ -45,7 +45,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     if (plan.blocking() || !plan.cells().units().isEmpty() || request.isEmpty()) {
       throw new Refusal(plan.planId(), "Expected a checked index-only change.");
     }
-    var changes = checked.rows().stream().filter(row -> !row.before().equals(row.after())).toList();
+    var changes = ClaimPreflight.changes(checked, 0);
     if (changes.isEmpty()) return Optional.empty();
     var roles = plan.declared().roles();
     var identity = new Identity(world.world(), world.dimension(), world.features());
@@ -62,9 +62,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
             .prepareShared(
                 inputs,
                 id -> {
-                  var bytes =
-                      ClaimFiles.writeReceipt(
-                          identity, world.assembly(), roles, ClaimPreflight.resolve(changes, id));
+                  var bytes = ClaimPreflight.evidence(world, checked, changes, id);
                   used.putAll(
                       ClaimFiles.readForRecovery(identity, world.assembly(), roles, bytes).roles());
                   return bytes;

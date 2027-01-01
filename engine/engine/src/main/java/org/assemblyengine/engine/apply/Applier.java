@@ -32,9 +32,8 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
+import org.assemblyengine.engine.plan.ApplyPreparation;
 import org.assemblyengine.engine.plan.ProtectionsFile;
-import org.assemblyengine.engine.plan.RollbackOrder;
-import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -59,7 +58,6 @@ import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.ProtectionList;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Route;
-import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.jspecify.annotations.Nullable;
 
 /// Applies a validated plan to a sandbox or an inspected live server. One index lock covers
@@ -693,33 +691,20 @@ public final class Applier {
       throws EngineIoException {
     ReceiptStore store = held.store();
     PlanReading.Request request = transaction.request();
-    Map<String, Mask> masks =
-        Fidelity.masks(run.families(), request.cells().units(), RequestMasks.Form.of(info));
-    ReceiptStore.RequestBuilder builder =
-        id ->
-            new TransactionRequest(
-                request.planId() + ":" + id,
-                request.dimension(),
-                info.tick() + ServerRules.EXPIRY_TICKS,
-                masks,
-                request.cells().units());
-    List<StoredReceipt.ConfirmChunk> released =
-        request.releases().names().isEmpty() ? List.of() : transaction.releaseChunks();
-    List<Integer> order =
-        RollbackOrder.of(request.cells().units(), transaction.registry(), run.families());
-    var inputs =
-        new ReceiptStore.ApplyInputs(
-            request.planId(),
+    var preparation =
+        new ApplyPreparation(
             run.targetName(),
-            ReceiptPlan.confirmChunks(request),
-            released,
-            transaction.supports(),
-            Optional.of(order),
-            at -> request.cells().air(at) == Air.RUNNING_WATER);
+            info.tick() + ServerRules.EXPIRY_TICKS,
+            RequestMasks.Form.of(info),
+            transaction.registry(),
+            run.families(),
+            new ReceiptStore.Review(run.review()));
+    var inputs = preparation.inputs(request, transaction.releaseChunks(), transaction.supports());
+    var builder = preparation.builder(request);
 
     if (request.stageNumber().isPresent()) {
       return store.prepareStage(
-          inputs, request.stageNumber().getAsInt(), new ReceiptStore.Review(run.review()), builder);
+          inputs, request.stageNumber().getAsInt(), preparation.review(), builder);
     }
     if (run.review().isPresent()) {
       return store.prepareLive(inputs, run.review().orElseThrow(), builder);

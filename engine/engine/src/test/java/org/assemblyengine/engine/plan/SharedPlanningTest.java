@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -57,6 +58,7 @@ import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.store.FileDurability;
@@ -1173,6 +1175,175 @@ class SharedPlanningTest {
     assertTrue(missing.getMessage().contains("AE4407"));
     assertEquals(
         ".ae-world/history/entries/r-000000000001/claims.json", missing.path().orElseThrow());
+  }
+
+  private static ApplyPreparation target() {
+    return new ApplyPreparation(
+        "sandbox",
+        610,
+        RequestMasks.Form.WITHOUT_PREDICTED,
+        PlanData.supported(),
+        List.of(),
+        new ReceiptStore.Review(Optional.empty()));
+  }
+
+  /// The support read belongs to stage one, but its change and source belong to stage zero.
+  @Test
+  void preparesTheSelectedWriteAndKeepsFailedEvidenceOutOfTheIndex() throws IOException {
+    write(
+        "amber/top.ae",
+        "cells amber.c { box = { min = [1,2,1] max = [1,2,1] } block = \"minecraft:grass\" }");
+    var comparison = planner.planShared(snapshot, registry, 1);
+    var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
+    var stage = OptionalInt.of(1);
+    assertThrows(
+        ClaimDesign.Refusal.class, () -> Planner.prepareSharedWrite(acting, id, stage, target()));
+    assertTrue(receipts().isEmpty());
+    installFirstStage(comparison, id, 0);
+    var store = new ReceiptStore(acting);
+    var receipt = Planner.prepareSharedWrite(acting, id, stage, target());
+    assertInstanceOf(StoredReceipt.Status.Prepared.class, receipt.status());
+    assertEquals(receipt, receipts().getLast());
+    var apply = (StoredReceipt.Kind.Apply) receipt.kind();
+    assertEquals(stage, apply.stage());
+    var request =
+        new TransactionRequest(
+            id + ":" + receipt.id(),
+            acting.dimension(),
+            610,
+            Map.of(),
+            checked(comparison).plan().stageUnits(1));
+    assertArrayEquals(request.toBytes(), store.requestBytes(receipt));
+    var directory = root.resolve(store.directory()).resolve(receipt.id());
+    var metadata = fields(directory.resolve("receipt.json"));
+    assertEquals(fingerprint(directory.resolve("request.json")), metadata.get("request"));
+    assertEquals(fingerprint(directory.resolve("claims.json")), metadata.get("claims"));
+    assertEquals(new JsonArray(List.of(new JsonInteger(0))), metadata.get("rollback_order"));
+    assertEquals(
+        new JsonArray(
+            List.of(
+                new JsonArray(
+                    List.of(new JsonInteger(1), new JsonInteger(1), new JsonInteger(1))))),
+        metadata.get("supports"));
+    var claims = fields(directory.resolve("claims.json"));
+    var rows = ((JsonArray) claims.get("rows")).elements();
+    assertEquals(1, rows.size());
+    var row = ((JsonObject) rows.getFirst()).members();
+    var after = ((JsonObject) row.get("after")).members();
+    var claim = ((JsonArray) after.get("claims")).elements().getFirst();
+    assertEquals(new JsonString(receipt.id()), ((JsonObject) claim).members().get("source"));
+    assertEquals(1, ((JsonObject) claims.get("roles")).members().size());
+    var failure = new Failure(FailureCode.STOPPED, "stopped", List.of(), 0);
+    var result =
+        new TransactionState(
+            request.key(),
+            new TransactionState.Request.Recorded(receipt.requestFingerprint()),
+            1,
+            1,
+            new Progress.Failed(failure, 4, List.of()));
+    store.complete(receipt, new StoredReceipt.Status.Failed(result));
+    Planner.preflightShared(acting, id, 1);
+    assertEquals(
+        receipt.number() + 1, Planner.prepareSharedWrite(acting, id, stage, target()).number());
+  }
+
+  /// The request restores the upper cell and adopts the lower cell without writing it.
+  @Test
+  void bindsConfirmationsAndReleasesToThePreviousLiveOwnership() throws IOException {
+    installUnchangedDesign();
+    applyOffline();
+    write(
+        "amber/dabs.ae",
+        "cells amber.c { box = { min = [1,2,1] max = [1,2,1] } block = \"minecraft:stone\" }");
+    var id = publish();
+    var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
+    var apply = (StoredReceipt.Kind.Apply) receipt.kind();
+    var chunks = List.of(new StoredReceipt.ConfirmChunk(0, 0));
+    assertEquals(chunks, apply.confirmChunks());
+    assertEquals(chunks, apply.releaseChunks());
+    var store = new ReceiptStore(acting);
+    var cell = new Cell(Coordinates.toSync(UPPER), PlanData.STONE, PlanData.AIR);
+    assertEquals(List.of(List.of(cell)), store.request(receipt).units());
+    store.complete(receipt, new StoredReceipt.Status.FailedUnanswered());
+    Planner.preflightShared(acting, id, 0);
+    var metadata = root.resolve(store.directory()).resolve(receipt.id()).resolve("receipt.json");
+    var fields = fields(metadata);
+    fields.remove("release_chunks");
+    Files.write(metadata, CanonicalJson.write(new JsonObject(fields)));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, id, 0));
+  }
+
+  /// A matching request fingerprint cannot excuse a different write, even without a plan.
+  @Test
+  void checksFailedWritesAgainstTheCompanionDuringHistoryReplay() throws IOException {
+    var id = publish();
+    var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
+    var store = new ReceiptStore(acting);
+    store.complete(receipt, new StoredReceipt.Status.FailedUnanswered());
+    var directory = root.resolve(store.directory()).resolve(receipt.id());
+    var request =
+        new TransactionRequest(
+            receipt.sentRequest().key(),
+            acting.dimension(),
+            610,
+            Map.of(),
+            List.of(List.of(new Cell(Coordinates.toSync(P), PlanData.AIR, PlanData.DIRT))));
+    var file = directory.resolve("request.json");
+    Files.write(file, request.toBytes());
+    var metadata = directory.resolve("receipt.json");
+    var fields = fields(metadata);
+    fields.put("request", fingerprint(file));
+    Files.write(metadata, CanonicalJson.write(new JsonObject(fields)));
+    var refusal = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(refusal.getMessage().contains("request disagrees with claim contents"));
+  }
+
+  /// A failed proposal still has to match the plan, even after its companion is rehashed.
+  @Test
+  void refusesARewrittenFailedProposalBeforeAllocatingAnotherReceipt() throws IOException {
+    var id = publish();
+    var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
+    var store = new ReceiptStore(acting);
+    store.complete(receipt, new StoredReceipt.Status.FailedUnanswered());
+    Planner.preflightShared(acting, id, 0);
+    var directory = root.resolve(store.directory()).resolve(receipt.id());
+    var claims = directory.resolve("claims.json");
+    var evidence = fields(claims);
+    var roles = new TreeMap<>(((JsonObject) evidence.get("roles")).members());
+    var name = roles.firstKey();
+    var role = new TreeMap<>(((JsonObject) roles.get(name)).members());
+    role.put(
+        "scoped",
+        role.get("scoped").equals(JsonBoolean.TRUE) ? JsonBoolean.FALSE : JsonBoolean.TRUE);
+    roles.put(name, new JsonObject(role));
+    evidence.put("roles", new JsonObject(roles));
+    Files.write(claims, CanonicalJson.write(new JsonObject(evidence)));
+    var metadata = directory.resolve("receipt.json");
+    var fields = fields(metadata);
+    fields.put("claims", fingerprint(claims));
+    Files.write(metadata, CanonicalJson.write(new JsonObject(fields)));
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target()));
+    assertEquals(1, receipts().size());
+  }
+
+  @Test
+  void refusesWritePreparationWithStaleCoverageOrWithoutTheLock() throws IOException {
+    var id = publish();
+    try (var _ = IndexFiles.planningLock(acting)) {
+      assertThrows(
+          EngineIoException.class,
+          () -> Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target()));
+    }
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> Planner.prepareSharedWrite(acting, id, OptionalInt.of(0), target()));
+    dab("amber", 2, 1, "stone");
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target()));
+    assertTrue(receipts().isEmpty());
   }
 
   /// Install canonical history evidence for the single support write without running an apply.

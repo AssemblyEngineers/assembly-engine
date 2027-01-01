@@ -18,6 +18,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.receipt.WaterWrites;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.world.Coordinates;
@@ -65,8 +66,10 @@ final class ClaimReplay {
     var change = new Change(assembly, dimension, claims);
     if (claims.rows().isEmpty()) throw refusal(path, "missing changed rows");
     boolean inverse = receipt.kind() instanceof StoredReceipt.Kind.Rollback;
-    if (!inverse && receipt.indexOnly())
-      SharedOwnership.checkChunks(dimension, receipt, claims.rows());
+    if (!inverse) {
+      SharedOwnership.checkChunks(dimension, receipt, claims.rows(), writes.keySet());
+      if (!receipt.indexOnly()) checkWater(path, receipt, claims.rows(), writes);
+    }
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
       checkInverse(path, rollback, change);
     } else if (targets.contains(receipt.id())) {
@@ -87,6 +90,26 @@ final class ClaimReplay {
     }
     if (!writes.isEmpty())
       throw refusal(path, "missing row for request cell " + writes.keySet().iterator().next());
+  }
+
+  /// The ordinal is in transaction order. The permission belongs to the resulting owner.
+  private static void checkWater(
+      String path, StoredReceipt receipt, List<HistoryRow> rows, Map<Position, Cell> writes)
+      throws Refusal {
+    var allowed = new TreeSet<Position>();
+    for (var row : rows) {
+      if (row.after()
+          .flatMap(state -> state.result().owner())
+          .filter(owner -> owner.role().runningWater())
+          .isPresent()) allowed.add(row.at());
+    }
+    var expected =
+        WaterWrites.of(
+            List.of(List.copyOf(writes.values())),
+            at -> allowed.contains(Coordinates.fromSync(at)));
+    if (!expected.equals(receipt.sentRequest().runningWater())) {
+      throw refusal(path, "running water permissions differ from the recorded owners");
+    }
   }
 
   /// An inverse restores the original sources and declarations, including hidden contributors.
@@ -160,7 +183,7 @@ final class ClaimReplay {
     var after = row.after().map(state -> state.result().content()).orElse(original);
     if (write == null
         ? !before.equals(after)
-        : !before.equals(write.expect()) || !after.equals(write.write())) {
+        : before.equals(after) || !before.equals(write.expect()) || !after.equals(write.write())) {
       throw refusal(path, "request disagrees with claim contents at " + row.at());
     }
   }

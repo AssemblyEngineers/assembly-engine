@@ -150,9 +150,10 @@ final class SharedOwnership {
     if (!opened.isEmpty()) throw new Refusal(receipt.id(), "Unexpected ownership spans.");
   }
 
-  /// An unsent apply confirms each new visible result. Only an earlier local owner or share that
-  /// has left the contribution set can supply a release chunk.
-  static void checkChunks(String dimension, StoredReceipt receipt, List<HistoryRow> rows)
+  /// An apply confirms each new visible result outside its writes. Only an earlier local owner or
+  /// share that has left the contribution set can supply a release chunk.
+  static void checkChunks(
+      String dimension, StoredReceipt receipt, List<HistoryRow> rows, Set<Position> writes)
       throws Refusal {
     var confirms =
         new TreeSet<ConfirmChunk>(
@@ -163,7 +164,8 @@ final class SharedOwnership {
       if (!row.changesOwnership()) continue;
       var chunk = Chunk.of(dimension, Coordinates.toSync(row.at()));
       var coordinate = new ConfirmChunk(chunk.cx(), chunk.cz());
-      if (row.after().map(State::result).flatMap(result -> result.owner()).isPresent())
+      if (!writes.contains(row.at())
+          && row.after().map(State::result).flatMap(result -> result.owner()).isPresent())
         confirms.add(coordinate);
       if (row.before().isEmpty()) continue;
       var result = row.before().orElseThrow().result();
@@ -175,6 +177,7 @@ final class SharedOwnership {
     }
     var apply = (StoredReceipt.Kind.Apply) receipt.kind();
     if (!List.copyOf(confirms).equals(apply.confirmChunks())
+        || (apply.stage().orElse(0) > 0 && !apply.releaseChunks().isEmpty())
         || !releases.containsAll(apply.releaseChunks())) {
       throw new Refusal(receipt.id(), "Receipt chunks differ from the changes.");
     }

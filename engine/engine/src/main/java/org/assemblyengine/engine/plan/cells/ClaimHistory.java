@@ -3,6 +3,8 @@ package org.assemblyengine.engine.plan.cells;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -35,8 +37,8 @@ final class ClaimHistory {
   /// Only retain the requested plan's surviving applies, after checking the full chain.
   record Commit(StoredReceipt receipt, ClaimFiles.Receipt claims) {}
 
-  /// The checked current dimension and any surviving commits for the requested plan.
-  record Verified(Map<Position, State> current, List<Commit> commits) {}
+  /// Proposals include failed and reversed applies. Only surviving commits advance a stage.
+  record Verified(Map<Position, State> current, List<Commit> commits, List<Commit> proposals) {}
 
   /// The numerical role table supplies declarations even for hidden contributions.
   private ClaimHistory(OpenedWorld world, IndexView index) {
@@ -79,21 +81,28 @@ final class ClaimHistory {
     var shared = receipts.subList(prefix.size(), receipts.size());
     var replay = new ClaimReplay(world, index, history.store, history.roles, prefix, shared);
     var commits = new TreeMap<String, Commit>();
+    var proposals = new ArrayList<Commit>();
     for (var receipt : shared) {
       var claims = history.readReceipt(replay, receipt);
+      boolean selected =
+          receipt.kind() instanceof StoredReceipt.Kind.Apply
+              && planId.equals(receipt.planId())
+              && receipt.claimEntry().orElseThrow().assembly().equals(assembly);
+      if (selected) proposals.add(new Commit(receipt, claims));
       if (!(receipt.status() instanceof StoredReceipt.Status.Done)
           || receipt.indexAfter().isEmpty()) continue;
       // A committed inverse can precede the update to its target's status.
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
         commits.remove(rollback.rollsBack());
-      } else if (planId.equals(receipt.planId())
-          && receipt.claimEntry().orElseThrow().assembly().equals(assembly)) {
+      } else if (selected) {
         commits.put(receipt.id(), new Commit(receipt, claims));
       }
     }
     replay.check(history.states);
     return new Verified(
-        history.states.getOrDefault(world.dimension(), Map.of()), List.copyOf(commits.values()));
+        history.states.getOrDefault(world.dimension(), Map.of()),
+        List.copyOf(commits.values()),
+        List.copyOf(proposals));
   }
 
   /// Only the initial single-assembly history can predate the feature. A missing declaration inside
@@ -169,7 +178,7 @@ final class ClaimHistory {
     var entry = receipt.claimEntry().orElseThrow();
     String path = store.directory() + "/" + receipt.id() + "/claims.json";
     byte[] bytes = checked(path, entry.fingerprint().orElseThrow());
-    var writes = new TreeMap<Position, Cell>();
+    var writes = new LinkedHashMap<Position, Cell>();
     var request = store.walk(receipt, cell -> writes.put(Coordinates.fromSync(cell.at()), cell));
     try {
       var claims =
