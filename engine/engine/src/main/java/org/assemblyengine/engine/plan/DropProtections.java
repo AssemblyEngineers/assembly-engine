@@ -84,7 +84,7 @@ final class DropProtections {
     } catch (WorldView.Invalid invalid) {
       return refused(invalid.path() + " " + invalid.getMessage());
     } catch (PendingOperation.InvalidReceipt invalid) {
-      return refused(invalid.path() + " " + invalid.reason());
+      return refused(invalid.reason());
     }
   }
 
@@ -123,8 +123,8 @@ final class DropProtections {
       List<OpenedWorld> views, ProtectionShares record, ProtectionShares.Removal removal)
       throws IOException {
     var current = views.getFirst();
-    var history = HistoryReads.checked(current, () -> countBuilt(current));
-    var inputs = new TreeMap<>(history.inputs());
+    var built = countBuilt(current);
+    var inputs = new TreeMap<>(HistoryReads.inputs(current));
     for (var view : views) inputs.putAll(view.headerInputs());
     inputs.put(ProtectionShareFile.PATH, removal.record());
     inputs.put(SERVER, Fingerprint.of(ProtectionShareFile.serverBytes(record)));
@@ -137,7 +137,7 @@ final class DropProtections {
             Fingerprint.of(ProtectionShareFile.serverBytes(after)));
     var warnings = new ArrayList<String>();
     warnings.add(SERVER_WARNING);
-    if (history.value() > 0) {
+    if (built > 0) {
       warnings.add(
           "The blocks stay in the world and their records stay in history. To remove"
               + " them, restore the "
@@ -145,7 +145,7 @@ final class DropProtections {
               + " folder, empty its design, plan and apply the"
               + " removal, then delete the folder. Other assemblies keep their blocks.");
     }
-    return new Preview(removal, inputs, changes, history.value(), List.copyOf(warnings));
+    return new Preview(removal, inputs, changes, built, List.copyOf(warnings));
   }
 
   /// Replay gives one result per position in each dimension. Only the built result owns the block,

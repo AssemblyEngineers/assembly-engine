@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -112,8 +113,15 @@ public final class SharedPublication {
       // A pending decision requires its original lock file. A writer could recreate a missing one.
       settledViews();
       try (var _ = removalPublicationLock(mode)) {
-        var views = settledViews();
-        var result = work.run(read(), views);
+        // Even an empty imported history depends on the inventory and archive checked for pending
+        // work. Keep that final scan and the ownership replay in the same comparison.
+        var result =
+            HistoryReads.sharing(
+                world,
+                () -> {
+                  var views = settledViews();
+                  return work.run(read(), views);
+                });
         if ((missingIndex && present(indexLock))
             || (missingPublication && !StoreLocks.publicationLockAbsent(world))) {
           throw new Refusal("A writer started during the preview. Preview the removal again.");

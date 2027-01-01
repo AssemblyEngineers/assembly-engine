@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.Baseline;
 import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
@@ -123,7 +124,8 @@ public record PendingOperation(String operation, String path) {
     var imported =
         !layout.features().isEmpty() && layout.origin().isPresent()
             ? ConversionInventory.read(layout)
-                .orElseThrow(() -> new IOException("Missing checked conversion inventory."))
+                .orElseThrow(() ->
+                    new InvalidReceipt(Baseline.PATH, Cause.WRONG_FILES, "is missing or invalid"))
             : null;
 
     var journal = pendingJournal(layout, purpose);
@@ -137,7 +139,7 @@ public record PendingOperation(String operation, String path) {
     if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
         .isDirectory()) {
 
-      throw new IOException("Expected a receipt directory at " + entries);
+      throw new InvalidReceipt(base, Cause.WRONG_FILES, "is not a directory");
     }
     int count = 0;
     try (var files = Files.list(entries)) {
@@ -149,7 +151,8 @@ public record PendingOperation(String operation, String path) {
             || !Files.readAttributes(
                     directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
                 .isDirectory()) {
-          throw new IOException("Invalid receipt directory at " + directory);
+          throw new InvalidReceipt(
+              base + "/" + id, Cause.WRONG_FILES, "is not a receipt directory");
         }
         String expected = ReceiptStore.idOf(++count);
         if (!id.equals(expected)) {

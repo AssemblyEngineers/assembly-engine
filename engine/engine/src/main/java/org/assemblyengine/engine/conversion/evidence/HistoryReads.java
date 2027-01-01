@@ -27,20 +27,17 @@ public final class HistoryReads {
     store = world.store();
   }
 
-  /// Bind only for the duration of a shared plan, after acquiring both planning locks.
+  /// Bind only for the duration of a comparison, after acquiring both locks.
   public static <T> T sharing(WorldView world, ScopedValue.CallableOp<T, IOException> operation)
       throws IOException {
     return ScopedValue.where(LOCKED, new HistoryReads(world)).call(operation);
   }
 
   /// Bind the exact files the readers used, without reopening them or reserializing old records.
-  public record Checked<T>(T value, Map<String, Fingerprint> inputs) {}
-
-  /// Only expose the fingerprints after the complete comparison succeeds.
-  public static <T> Checked<T> checked(WorldView world, ScopedValue.CallableOp<T, IOException> read)
-      throws IOException {
-    var history = new HistoryReads(world);
-    var value = ScopedValue.where(LOCKED, history).call(read);
+  /// The caller finishes every check in the same locked scope before taking this snapshot.
+  public static Map<String, Fingerprint> inputs(WorldView world) {
+    var history = LOCKED.get();
+    if (!world.store().equals(history.store)) throw new IllegalArgumentException("Wrong world.");
     var inputs = new LinkedHashMap<String, Fingerprint>();
     history.files.forEach((file, bytes) ->
         inputs.put(SiteDirectory.relative(world.root(), file), Fingerprint.of(bytes)));
@@ -48,7 +45,7 @@ public final class HistoryReads {
     if (archive != null) {
       inputs.put(SiteDirectory.relative(world.root(), archive.file()), archive.expected());
     }
-    return new Checked<>(value, Map.copyOf(inputs));
+    return Map.copyOf(inputs);
   }
 
   /// Readers treat the returned bytes as immutable. Unlocked callers always read from disk.

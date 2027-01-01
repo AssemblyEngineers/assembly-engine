@@ -663,6 +663,52 @@ class SharedPlanningTest {
   }
 
   @Test
+  void bindsTheConversionEvidenceEvenWithoutReceipts(@TempDir Path world) throws IOException {
+    var existing = converted(world, false);
+    var activation = new ActivationPublication(world, FileDurability.SYSTEM);
+    activation.confirm(existing, activation.preview(existing, addition(), snapshot, registry));
+    Files.move(world.resolve("bay"), world.resolve("removed"));
+    Files.delete(world.resolve("removed/assembly.ae"));
+    var sibling = OpenedWorld.readAssembly(world, "loft");
+    var preview = DropProtections.preview(sibling, "bay");
+    var print = removalFingerprint(preview);
+    var data = (JsonObject) preview.data().members().get("preview");
+    var inputs = (JsonObject) data.members().get("inputs");
+    var inventory = world.resolve(".ae-world/conversion.json");
+    var archive = world.resolve(".ae-world/undo.pack");
+    assertEquals(fingerprint(inventory), inputs.members().get(".ae-world/conversion.json"));
+    assertEquals(fingerprint(archive), inputs.members().get(".ae-world/undo.pack"));
+    var shares = world.resolve(ProtectionShareFile.PATH);
+    var original = Files.readAllBytes(shares);
+    Files.delete(archive);
+    var withoutArchive = DropProtections.preview(sibling, "bay");
+    assertNotEquals(print, removalFingerprint(withoutArchive));
+    assertBlocked(DropProtections.confirm(sibling, "bay", print));
+    assertArrayEquals(original, Files.readAllBytes(shares));
+    Files.delete(inventory);
+    var refused = DropProtections.preview(sibling, "bay");
+    assertBlocked(refused);
+    assertTrue(refused.text().contains(".ae-world/conversion.json"));
+    assertBlocked(DropProtections.confirm(sibling, "bay", removalFingerprint(withoutArchive)));
+    assertArrayEquals(original, Files.readAllBytes(shares));
+  }
+
+  @Test
+  void reportsUnexpectedReceiptEntriesBeforeRemovingProtections() throws IOException {
+    removedAmber();
+    selectAssembly("blue");
+    var print = removalFingerprint(DropProtections.preview(acting, "amber"));
+    var entries = Files.createDirectories(root.resolve(ReceiptStore.directory(acting)));
+    Files.writeString(entries.resolve("notes.txt"), "notes");
+    var before = SiteInventory.converted(acting).entries();
+    var preview = DropProtections.preview(acting, "amber");
+    assertBlocked(preview);
+    assertTrue(preview.text().contains(".ae-world/history/entries/notes.txt"));
+    assertBlocked(DropProtections.confirm(acting, "amber", print));
+    assertEquals(before, SiteInventory.converted(acting).entries());
+  }
+
+  @Test
   void bindsUncoveredBoxesAndTheEntirePublicationToTheCommand() throws IOException {
     write(
         "amber/exception.ae",
