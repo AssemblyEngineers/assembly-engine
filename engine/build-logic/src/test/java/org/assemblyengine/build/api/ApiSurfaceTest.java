@@ -83,6 +83,9 @@ class ApiSurfaceTest {
           hidden bound         | public class A { public <T extends B> void b(T c) {} } class B {} | public class A { public <T extends B> void b(T c) {} } abstract class B implements Runnable {}
           hidden exception     | public class A { public void b() throws B {} } class B extends Exception {} | public class A { public void b() throws B {} } class B extends RuntimeException {}
           hidden supertype     | public class A { public B b; } class B extends C {} class C {} | public class A { public B b; } class B extends C {} class C extends Thread {}
+          open in hidden       | public class A { public B.C b; } class B { public static class C { public void d() {} } } | public class A { public B.C b; } class B { public static class C {} }
+          open in private      | public class A { public B.C b() { return null; } private static class B { public static class C { public int d; } } } | public class A { public B.C b() { return null; } private static class B { public static class C {} } }
+          open through open    | public class A { public B.C b; } class B { public static class C { public D.E c; } } class D { public interface E { void f(); } } | public class A { public B.C b; } class B { public static class C { public D.E c; } } class D { public interface E {} }
           """)
   void aChangeThatCallersCanSeeChangesTheLines(String name, String before, String after)
       throws IOException {

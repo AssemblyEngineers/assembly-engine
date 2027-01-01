@@ -83,9 +83,11 @@ public final class ApiSurface {
     var surface = new ApiSurface(classes, exported);
     surface.addModule(descriptor, module);
     surface.addPackages();
-    Set<String> open = surface.openClasses();
-    open.forEach(name -> surface.addClass(classes.get(name)));
-    surface.namedClasses(open).forEach(name -> surface.addDeclaration(classes.get(name)));
+    for (String name : surface.openClasses()) {
+      ClassModel open = classes.get(name);
+      surface.addClass(open);
+      surface.namedClasses(open).forEach(named -> surface.addDeclaration(classes.get(named)));
+    }
     return List.copyOf(surface.lines);
   }
 
@@ -120,14 +122,16 @@ public final class ApiSurface {
 
   // The types whose members code outside the module can use. A hidden type is one of them when an
   // open type extends it, because the open type inherits its members and nested types.
+  //
+  // A public type inside a hidden one is open when an open type names it. For a call on such a
+  // value, the compiler looks only at the access of the type itself.
   private Set<String> openClasses() {
     var waiting = new ArrayDeque<String>();
     var nested = new TreeMap<String, List<String>>();
     classes.forEach((name, model) -> {
       Optional<InnerClassInfo> nesting = nesting(model);
       if (nesting.isEmpty()) {
-        boolean open = model.flags().has(AccessFlag.PUBLIC) && exported.contains(packageOf(name));
-        if (open) waiting.add(name);
+        if (accessible(name)) waiting.add(name);
       } else if (offered(nesting.get().flags())) {
         nesting
             .get()
@@ -140,27 +144,31 @@ public final class ApiSurface {
     return closure(
         waiting,
         (name, model) ->
-            Stream.concat(
-                nested.getOrDefault(name, List.of()).stream(),
-                Stream.concat(model.superclass().stream(), model.interfaces().stream())
-                    .map(ClassEntry::asInternalName)));
+            Stream.of(
+                    nested.getOrDefault(name, List.of()).stream(),
+                    Stream.concat(model.superclass().stream(), model.interfaces().stream())
+                        .map(ClassEntry::asInternalName),
+                    namedClasses(model).stream().filter(this::accessible))
+                .flatMap(names -> names));
   }
 
-  // The types that the declarations of open types name, with the types those extend. Code outside
-  // the module can pass a value of a hidden one to whatever takes one of its supertypes, but the
-  // compiler refuses every use of its members.
-  private Set<String> namedClasses(Set<String> open) {
+  // The types that the declarations of an open type and its members name, with the types those
+  // extend. Code outside the module can pass a value of a hidden one to whatever takes one of its
+  // supertypes, but the compiler refuses every use of its members.
+  private Set<String> namedClasses(ClassModel open) {
     var waiting = new ArrayDeque<String>();
-    for (String name : open) {
-      ClassModel model = classes.get(name);
-      ApiSignatures.classes(model).forEach(waiting::add);
-      model.fields().stream()
-          .filter(field -> offered(field.flags()))
-          .flatMap(field -> ApiSignatures.classes(ApiSignatures.of(field)))
-          .forEach(waiting::add);
-      offeredMethods(model).stream().flatMap(ApiSignatures::classes).forEach(waiting::add);
-    }
+    ApiSignatures.classes(open).forEach(waiting::add);
+    open.fields().stream()
+        .filter(field -> offered(field.flags()))
+        .flatMap(field -> ApiSignatures.classes(ApiSignatures.of(field)))
+        .forEach(waiting::add);
+    offeredMethods(open).stream().flatMap(ApiSignatures::classes).forEach(waiting::add);
     return closure(waiting, (_, model) -> ApiSignatures.classes(model));
+  }
+
+  private boolean accessible(String name) {
+    return flags(classes.get(name)).contains(AccessFlag.PUBLIC)
+        && exported.contains(packageOf(name));
   }
 
   // Leaves out the types that are not from this module.

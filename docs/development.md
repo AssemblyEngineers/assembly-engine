@@ -70,8 +70,9 @@ and members with their generic types, annotations and the values of constants. R
 enum constants, permitted subtypes and whether an interface method has a default body count too. A
 module required only with `static` does not count, since callers do not need it. A hidden type counts
 with its members when a public type extends it, and with its declaration alone when a public
-declaration only names it. Method bodies and comments do not count, and neither do packages exported
-only to named modules.
+declaration only names it. A public type inside a hidden one counts with its members as soon as a
+public declaration names it, since callers can use them. Method bodies and comments do not count,
+and neither do packages exported only to named modules.
 
 `publishedApiCheck`, which is part of `check`, compares the record with the compiled classes. While
 the module has the recorded version, any difference fails the build and is listed. Raise the version
