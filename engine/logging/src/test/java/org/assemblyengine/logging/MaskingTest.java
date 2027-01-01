@@ -47,6 +47,8 @@ final class MaskingTest {
             + " | java.net.ConnectException: [server]: Connection refused",
         "server play.example.ae:25565 | server [server]",
         "server survival:25565: refused | server [server]: refused",
+        "connect to monkey:25565 | connect to [server]",
+        "connect to play.monkey:25565 failed | connect to [server] failed",
         "ssh ada@play.example.com -p 22 | ssh [server] -p 22",
         "git@play.example.com:org/repo.git | [server]:org/repo.git",
       })
@@ -139,6 +141,56 @@ final class MaskingTest {
     assertEquals("port 1\nkey [removed]\na 2", mask("port 1\nkey live\na 2"));
   }
 
+  /// A rule for paths or servers must not take the name of a secret and leave its value.
+  @Test
+  void hidesSecretsWhateverStandsBesideThem() {
+    var before =
+        List.of(
+            "",
+            "HOME=/home/grace ",
+            "HOME=/home/grace USER=grace ",
+            "ae --root /home/Grace Hopper ",
+            "C:\\Users\\grace ",
+            "GET https://play.example.com/home/login?",
+            "/home/login?a=b&",
+            "at play.example.com:25565 ",
+            "at 192.0.2.7 ",
+            "ssh ada@play.example.com ",
+            "[--root, /home/grace, ");
+    var secrets =
+        List.of(
+            "API_TOKEN=%s",
+            "access_token=ab:%s",
+            "token=ab;%s",
+            "password=\"%s\"",
+            "--token %s",
+            "--password %s",
+            "--server-key %s",
+            "--token, %s]",
+            "SERVER_KEY=%s",
+            "key %s",
+            "\"key\": \"%s\"");
+    String value = "Ab1c/Qz9+Wm4xT7vR2nK8sL5pD3gH6jF0bY/Ue";
+    for (String start : before) {
+      for (String secret : secrets) {
+        for (String end : List.of("", " PATH=/bin", " at /home/grace/x", " to monkey:25565")) {
+          String line = start + secret.replace("%s", value) + end;
+          String masked = mask(line);
+          for (String part : List.of("Ab1c", "Qz9", "F0bY", "/Ue")) {
+            assertFalse(masked.contains(part), () -> line + " became " + masked);
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void findsAKeyInTheTextOfASettingsFile() {
+    String key = "0123456789abcdef".repeat(4);
+    assertEquals("{\"a\":\"port = 1\\nkey = [removed]", mask("{\"a\":\"port = 1\\nkey = " + key));
+    assertEquals("the key [removed] is wrong", mask("the key \"" + key + "\" is wrong"));
+  }
+
   @Test
   void hidesNamesThatFollowTheWordKey() {
     assertEquals("no key: [removed]", mask("no key: /home/Grace Hopper/keys/server.pem"));
@@ -196,6 +248,9 @@ final class MaskingTest {
         "the key is missing, turkey=3",
         "bad key:\n  at org.example.Plan.read(Plan.java:12)",
         "key p-fa33de085ac59a25:r-000000000001",
+        "Duplicate key org.assemblyengine.engine.registry.Lock (attempted merging values 1 and 2)",
+        "unknown key sites/main/elements/bridge-deck.ae in the plan",
+        "the key \"span\" is unknown",
         "took 12:34:56 for Foo::add at 10, 64, -20",
         "minecraft:stone_bricks[half=top]",
         "jar:file:///opt/ae/lib/cli.jar!/a",
