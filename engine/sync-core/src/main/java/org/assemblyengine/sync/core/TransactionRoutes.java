@@ -19,6 +19,8 @@ import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.ScratchBox;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// The transaction routes of the sync protocol: `POST /v1/transactions`, `GET
 /// /v1/transactions/{id}` and `POST /v1/transactions/{id}/restore`.
@@ -31,7 +33,7 @@ final class TransactionRoutes {
   /// The largest body the mod reads, 64 MiB.
   static final int MAX_BODY_BYTES = TransactionRequest.MAX_BODY_BYTES;
 
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final Place ID_PARAMETER = new Place.Parameter("id");
 
   private final GameAccess game;
@@ -95,7 +97,7 @@ final class TransactionRoutes {
       transactions.confirm(
           transactions.journal.append(Journal.REGISTRY, accepted.queued().toBytes()));
     } catch (IOException e) {
-      LOG.log(System.Logger.Level.ERROR, "A transaction could not be made durable", e);
+      LOG.error("A transaction could not be made durable", e);
       game.onServerThread(() -> {
         transactions.abandon(accepted.queued());
         return Boolean.TRUE;
@@ -165,7 +167,7 @@ final class TransactionRoutes {
     try {
       run = CleanupRun.load(transactions, state);
     } catch (IOException e) {
-      LOG.log(System.Logger.Level.ERROR, "The journal of a fidelity run could not be read", e);
+      LOG.error("The journal of a fidelity run could not be read", e);
       return Refusals.fault("the journal of the fidelity run could not be read");
     }
 

@@ -12,6 +12,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Writes the lines of a stream answer to a connection, one at a time, and gives up on a connection
 /// that stops taking them.
@@ -24,7 +26,7 @@ import java.util.function.BooleanSupplier;
 /// writer interrupts that thread, which closes the connection, and writes nothing more, an end
 /// frame included: there is no way to tell a client that cannot read.
 final class StreamWriter {
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final int SLICE_BYTES = 64 * 1024;
 
   private final OutputStream out;
@@ -112,7 +114,7 @@ final class StreamWriter {
   /// Closes the connection by interrupting the write, which closes the channel it is blocked on.
   private boolean giveUp(Future<?> taken, String step) {
     taken.cancel(true);
-    LOG.log(System.Logger.Level.WARNING, "A stream was closed with no end frame: {0}", step);
+    LOG.warn("A stream was closed with no end frame: {}", step);
     trace.step(step);
     return false;
   }

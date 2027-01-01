@@ -1,10 +1,10 @@
 package org.assemblyengine.sync.core;
 
-import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import org.assemblyengine.sync.protocol.ChunkPos;
+import org.slf4j.Logger;
 
 /// The handoff of the items a transaction's writes made the game drop, from the moment its `done`
 /// line is staged until the game has added all of them or the handoff stops short.
@@ -59,7 +59,7 @@ final class DropHandoff {
     OVER
   }
 
-  private final System.Logger log;
+  private final Logger log;
   private final String key;
   private final String dimension;
   // The chunk of each held item, in the order the game drops them, from the staging of `done`.
@@ -71,7 +71,7 @@ final class DropHandoff {
   private Stage stage = Stage.WRITING;
 
   /// A handoff for the transaction of a key in a dimension, which has staged nothing yet.
-  DropHandoff(System.Logger log, String key, String dimension) {
+  DropHandoff(Logger log, String key, String dimension) {
     this.log = log;
     this.key = key;
     this.dimension = dimension;
@@ -84,15 +84,12 @@ final class DropHandoff {
     items = List.copyOf(held);
     stage = Stage.AWAITING_DONE;
     if (!items.isEmpty()) {
-      log.log(
-          Level.INFO,
-          "Transaction "
-              + key
-              + " holds "
-              + items.size()
-              + " items its writes made the game drop in "
-              + dimension
-              + ", which it gives the game once its done line is durable.");
+      log.info(
+          "Transaction {} holds {} items its writes made the game drop in {}, which it gives the"
+              + " game once its done line is durable.",
+          key,
+          items.size(),
+          dimension);
     }
   }
 
@@ -134,13 +131,8 @@ final class DropHandoff {
       if (items.isEmpty()) {
         return;
       }
-      log.log(
-          Level.INFO,
-          "Transaction "
-              + key
-              + " added all "
-              + items.size()
-              + " items its writes made the game drop.");
+      log.info(
+          "Transaction {} added all {} items its writes made the game drop.", key, items.size());
     }
   }
 
@@ -206,29 +198,21 @@ final class DropHandoff {
     if (shortfall.missing() == 0) {
       return;
     }
-    log.log(
-        Level.WARNING,
-        "Transaction "
-            + key
-            + " is done, but "
-            + shortfall.missing()
-            + " of the "
-            + items.size()
-            + " items its writes made the game drop in "
-            + dimension
-            + " are not known to be in the world, because "
-            + reason.words
-            + ": "
-            + shortfall.added()
-            + " added, "
-            + shortfall.refused()
-            + " refused by the game, "
-            + shortfall.unconfirmed()
-            + " given to the game without it confirming either, "
-            + shortfall.neverGiven()
-            + " never given to the game. They lie in chunks "
-            + chunks(items.subList(shortfall.added(), items.size()))
-            + ". The mod never gives them to the game again.");
+    log.warn(
+        "Transaction {} is done, but {} of the {} items its writes made the game drop in {} are not"
+            + " known to be in the world, because {}: {} added, {} refused by the game, {} given to"
+            + " the game without it confirming either, {} never given to the game. They lie in"
+            + " chunks {}. The mod never gives them to the game again.",
+        key,
+        shortfall.missing(),
+        items.size(),
+        dimension,
+        reason.words,
+        shortfall.added(),
+        shortfall.refused(),
+        shortfall.unconfirmed(),
+        shortfall.neverGiven(),
+        chunks(items.subList(shortfall.added(), items.size())));
   }
 
   /// Ends the handoff of a transaction whose `done` line was not seen durable, which owes its items
@@ -238,20 +222,15 @@ final class DropHandoff {
     if (items.isEmpty()) {
       return;
     }
-    log.log(
-        Level.WARNING,
-        "Transaction "
-            + key
-            + " held "
-            + items.size()
-            + " items its writes made the game drop in "
-            + dimension
-            + " when the server stopped before its done line was confirmed, and gave none of"
-            + " them to the game. If the transaction reads done after the restart, they are"
-            + " lost; if it reads failed, its cells were put back and no item is owed. They lie"
-            + " in chunks "
-            + chunks(items)
-            + ".");
+    log.warn(
+        "Transaction {} held {} items its writes made the game drop in {} when the server stopped"
+            + " before its done line was confirmed, and gave none of them to the game. If the"
+            + " transaction reads done after the restart, they are lost; if it reads failed, its"
+            + " cells were put back and no item is owed. They lie in chunks {}.",
+        key,
+        items.size(),
+        dimension,
+        chunks(items));
   }
 
   /// The distinct chunks, ascending by cz and then by cx, at most 64 and the count of the rest.

@@ -9,6 +9,8 @@ import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.StreamEnd;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// The lines of the answer to a snapshot stream: one snapshot for each box, in the order the
 /// request lists them, and then the end frame that says how it went.
@@ -17,7 +19,7 @@ import org.assemblyengine.sync.protocol.StreamEnd;
 /// time however many boxes there are. A failure after the answer began cannot change its status, so
 /// it ends the stream with an end frame that names it.
 final class SnapshotStream implements FrameSource {
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final String STOPPED = "The server began to stop before the last box was read.";
 
   private final GameAccess game;
@@ -61,7 +63,7 @@ final class SnapshotStream implements FrameSource {
       frames++;
       return Optional.of(new Line(text(snapshot.toBytes()), "write " + frames));
     } catch (IllegalArgumentException | IllegalStateException | UncheckedIOException e) {
-      LOG.log(System.Logger.Level.ERROR, "A box of a stream could not be read", e);
+      LOG.error("A box of a stream could not be read", e);
       // A server that is stopping fails the tasks it can no longer run, which is the stop and
       // not a broken invariant.
       StreamEnd failed = stopping.getAsBoolean() ? stopped() : fault(e);

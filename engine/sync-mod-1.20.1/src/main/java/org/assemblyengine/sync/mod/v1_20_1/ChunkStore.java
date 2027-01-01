@@ -37,6 +37,8 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.assemblyengine.sync.core.game.ChunkRecord;
 import org.assemblyengine.sync.mod.v1_20_1.mixin.ChunkMapAccessor;
 import org.assemblyengine.sync.protocol.Content;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Reads chunks as the game stores them, for the snapshot route, without loading a chunk or making
 /// the game generate terrain. A read writes no chunk data, but the game's storage pads a region
@@ -57,7 +59,7 @@ import org.assemblyengine.sync.protocol.Content;
 /// opening one creates it, and neither is one whose offset table is cut short, because closing one
 /// pads the table and the chunks it lost would then read as never saved.
 final class ChunkStore {
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final int SECTION = 16;
   private static final int BIOME_SIDE = 4;
   private static final int REGION_SHIFT = 5;
@@ -276,7 +278,7 @@ final class ChunkStore {
         throw new IllegalStateException("A saved chunk could not be read", e);
       }
 
-      LOG.log(System.Logger.Level.WARNING, "A saved chunk could not be read", e.getCause());
+      LOG.warn("A saved chunk could not be read", e.getCause());
       return Optional.of(new CompoundTag());
     }
   }
